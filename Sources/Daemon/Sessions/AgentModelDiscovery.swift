@@ -28,12 +28,14 @@ extension AgentsModels: Handled {
         }
         // Kiro can start device-code login on --list-models. Don't call it without an existing login.
         if source == .kiro, read(["whoami"]) == nil { return [] }
-        guard let args = source.args else {
+        guard var args = source.args else {
             guard let home = AgentHome.dir(agent, env: env),
                 let settings = Data(head: 4 << 20, of: home.appendingPathComponent("settings.json"))
             else { return [] }
             return Self.choices(source.models(settings))
         }
+        // Asked without it, OpenCode 2 starts the server that all its terminals share, and leaves it running.
+        if source == .opencode, setup.openCode2.runs([exe]) { args.append(OpenCode2.standalone) }
         guard let data = read(args, input: source.input) else { return [] }
         if source == .hermes {
             // `hermes model` is an interactive *settings editor*. Read the authenticated picker cache next to this
@@ -133,10 +135,10 @@ extension AgentsModels: Handled {
 }
 
 extension SessionSetup {
-    /// The environment a question to an agent's own CLI runs in: `profile`'s, with the agent's login of
-    /// `account`.
+    /// The environment a question to an agent's own CLI runs in, as its chats do (`launchEnv`): what the login shell
+    /// exports, `profile`'s, and the agent's login of `account`.
     func askingEnv(_ manifest: AgentManifest, profile: String?, account: String?) -> [String: String] {
-        var overrides = manifest.resolvedEnv.merging(profiles.env(profile)) { $1 }
+        var overrides = LoginPath.environment.merging(manifest.resolvedEnv) { $1 }.merging(profiles.env(profile)) { $1 }
         if let account, let home = self.profile(account, agent: manifest.id) {
             overrides[home.key] = home.dir
         }
@@ -154,6 +156,9 @@ extension SessionOffers: Handled {
         // A paused chat is asked for as it's opened, before it runs.
         guard let session = try addons.live[id]?.snapshot ?? addons.store.session(id), session.tmux == nil
         else { return Offers() }
+        if let files = TuningFiles(session, in: addons.setup.root.appendingPathComponent("history")) {
+            return files.offers?.listed ?? Offers()
+        }
         if let tuning = AgentTuning(agent: session.agent) {
             let asked = AgentsModels(agent: tuning.rawValue, worktreeId: session.worktreeId)
             return Offers(models: try asked.offered(tuning, addons.setup), modes: tuning.modes)
@@ -204,12 +209,25 @@ extension SessionOffers: Handled {
 extension SessionTune: AsyncHandled {
     static let agents = AgentAccess.none   // the user's own choice; an agent's chat is its user's to set
     func handle(_ chats: ChatReopening) async throws -> Bool {
-        guard let live = chats.sessions.existing(id), live.snapshot.tmux == nil else { return false }
-        guard live.snapshot.agent != Session.claudeAgent else {
-            defer { chats.sessions.publish(live) }   // with what was chosen
-            return try await live.tune(self)
+        guard let session = try chats.sessions.existing(id)?.snapshot ?? chats.sessions.store.session(id),
+            session.tmux == nil
+        else { return false }
+        let live = chats.sessions.existing(id), conversations = chats.sessions.agentUsage.conversations
+        if let files = conversations.tuning(of: session) {
+            if let live {
+                return try await live.pick(self, files, in: conversations.conversation(of: session, live: live))
+            }
+            guard files.offers != nil else { return false }
+            // A chat that sleeps takes it as it wakes.
+            try files.put(.init(ChatChoice(self, after: files.pick?.due(nil)), in: nil, over: nil))
+            return true
         }
-        return try await chats.sessions.offloads.run { try chats.reopen(self) }
+        guard session.agent == Session.claudeAgent else {
+            return AgentTuning(agent: session.agent) == nil ? false : try await chats.tune(self)
+        }
+        guard let live else { return false }
+        defer { chats.sessions.publish(live) }   // with what was chosen
+        return try await live.tune(self)
     }
 }
 

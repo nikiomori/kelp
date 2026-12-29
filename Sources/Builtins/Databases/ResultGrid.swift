@@ -23,6 +23,9 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
     var edits = DatabaseEdits() {
         didSet { editsChanged(from: oldValue) }   // ⌘Z puts them back
     }
+    /// What the steps of ⌘Z are for, and where they are: the window's, also while another tab is shown in it.
+    let steps = NSObject()
+    weak var undoes: UndoManager?
     var editable = false
     /// What a change did to these rows, when they are the rows of a run that changed something. An update's cells show
     /// what they were, a delete's rows are struck out in red, and an insert's rows are green.
@@ -142,7 +145,8 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
 
     /// Shows the rows as they are now, none of them chosen, in the cells on screen: made anew, those of a page took a
     /// tenth of a second.
-    private func refill() {
+    func refill() {
+        discardTyping()   // the cell typed in shows another row next, or what the database has now
         table.deselectAll(nil)
         table.refillRows()
         table.enumerateAvailableRowViews { [self] in paint($0, $1) }
@@ -338,20 +342,31 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
         if let rows {
             table.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integersIn: 0..<table.numberOfColumns))
         } else {
-            commitTyping()   // text half typed in a cell is an edit too
             refill()
         }
         onChange()
     }
 
+    /// Marks the rows that an agent changed. That is asked for after the rows are shown, when one may be typed in
+    /// already, so none of their cells is filled again, which ends the typing in its row: only what VoiceOver says of
+    /// a row's number is new.
+    func mark(_ rows: [Int]) {
+        marked = Set(rows)
+        table.enumerateAvailableRowViews { [self] view, row in
+            paint(view, row)
+            (view.view(atColumn: 0) as? NSView)?.setAccessibilityLabel(rowName(row))
+        }
+    }
+
     func discard() {
-        discardTyping()
+        discardTyping()   // before the edits go, else it's one of them again
         edits.clear()
         changed()
     }
 
     /// Adds a new row at the end, ready to type into.
     func addRow(_ values: [String?]? = nil) {
+        commitTyping()
         edits.add(values ?? Array(repeating: nil, count: columns.count))
         changed()
         table.scrollRowToVisible(count - 1)
@@ -360,6 +375,7 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
 
     /// Marks the selected rows to be deleted (a row marked already is kept again); new rows are simply removed.
     func deleteSelected() {
+        commitTyping()   // while its row is still where it was
         for row in table.selectedRowIndexes.sorted(by: >) {
             if row >= rows.count { edits.removeAdded(row - rows.count) } else { edits.toggleDeleted(row) }
         }

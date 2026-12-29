@@ -45,7 +45,7 @@ extension UsageTasks: Handled {
 
     /// A row's conversation. A Claude Code subagent's log, kept under its chat's (`<chat>/subagents/…`), is that
     /// chat's. Calls that name no conversation go together by folder.
-    private static func chat(_ row: AgentUsage.AgentRow) -> String {
+    static func chat(_ row: AgentUsage.AgentRow) -> String {
         if let chat = row.row.chat { return chat.id }
         guard !row.row.file.isEmpty else { return row.agent + ":" + row.row.cwd }
         return conversation(row.row.file.components(separatedBy: "/subagents/")[0], agent: row.agent)
@@ -53,59 +53,41 @@ extension UsageTasks: Handled {
 
     /// The conversation a log keeps, named after it.
     private static func conversation(_ log: String, agent: String) -> String {
-        let name = ((log as NSString).lastPathComponent as NSString).deletingPathExtension
+        let name = AgentUsage.chatId(log)
         return agent == Session.codexAgent ? String(name.suffix(36)) : name   // rollout-<time>-<thread>
     }
 
-    /// Kelp's chats by the conversation each one is: Claude Code's by its id, the others' by the file it keeps, the
-    /// running chats first and then the newest. A file is one chat's only.
-    private static func chats(
-        _ sessions: [Session], _ rows: [AgentUsage.AgentRow], _ work: WorkReader
-    ) -> [String: String] {
+    /// Kelp's chats by the conversation each one is in, as the chat view finds it: the running chats first and then the
+    /// newest, because a conversation is one chat's only.
+    static func chats(_ sessions: [Session], _ rows: [AgentUsage.AgentRow], _ work: WorkReader) -> [String: String] {
         var out = work.usage.kelpChats()
-        let since = AgentUsage.since(days: counted), rollouts = Rollouts(rows)
+        let conversations = work.usage.conversations, since = AgentUsage.since(days: counted)
+        // The other agents whose calls name their conversation: Antigravity's don't.
+        let others = Set(rows.filter { $0.row.chat != nil || !$0.row.file.isEmpty }.map(\.agent))
+            .subtracting(AgentUsage.told)
         let rest = sessions.filter {
-            $0.agent != Session.claudeAgent && $0.agent != nil && $0.isAgent && ($0.statusAt ?? $0.createdAt) >= since
-                && work.usage.conversations.host(of: $0) == nil
+            others.contains($0.agent ?? "") && $0.isAgent && ($0.statusAt ?? $0.createdAt) >= since
+                && conversations.host(of: $0) == nil
+        }
+        func real(_ path: String) -> String { Paths.real(path) ?? path }
+        let rollouts = Dictionary(grouping: rows.filter { $0.agent == Session.codexAgent }) { real($0.row.cwd) }
+            .mapValues { Set($0.map(\.row.file)).map { URL(fileURLWithPath: $0) } }
+        /// Codex's are looked for among the rows, which say their folder: opening every log for it takes seconds.
+        func file(of chat: Session, _ live: LiveSession?, _ pick: Conversations.Pick?) -> URL? {
+            guard chat.agent == Session.codexAgent else { return conversations.file(of: chat, live: live, pick) }
+            let free = rollouts[real(chat.cwd)]?.filter { out[conversation($0.path, agent: Session.codexAgent)] == nil }
+            return Conversations.left(by: chat, free ?? [], pick, begun: CodexHistory.begun) { _ in chat.cwd }
         }
         for session in rest.sorted(by: { ($1.running(work), $1.createdAt) < ($0.running(work), $0.createdAt) }) {
-            guard let agent = session.agent else { continue }
-            let live = work.live[session.id], name: String?
-            if agent == Session.codexAgent {
-                let open = live.flatMap { Conversations.openRollout(pid: $0.snapshot.pid) }
-                name =
-                    open.map { conversation($0.path, agent: agent) }
-                    ?? rollouts.since(session.createdAt, in: session.cwd).first { out[$0] == nil }
-            } else {
-                name = work.usage.conversations.conversationFile(of: session, live: live)
-                    .map { conversation($0.path, agent: agent) }
-            }
-            if let name, out[name] == nil { out[name] = session.id }
+            let live = work.live[session.id], agent = session.agent ?? ""
+            let own =
+                live.flatMap { conversations.conversation(of: $0.snapshot, live: $0) } ?? Conversations.named(session)
+                ?? conversations.chatFile(
+                    of: session, live: live, among: sessions.filter { $0.agent == agent && $0.id != session.id }, file
+                ).flatMap { Conversations.id(of: $0, agent) }
+            if let name = own.map({ conversation($0, agent: agent) }), out[name] == nil { out[name] = session.id }
         }
         return out
-    }
-
-    /// Codex's conversations by folder. A Codex that isn't running doesn't say which was its own: it is the first one
-    /// begun in its folder after it started that no newer chat has.
-    /// Limit: a Codex run there outside Kelp in between is taken for the chat's.
-    private struct Rollouts {
-        private var names: [String: Set<String>] = [:]   // by folder: "rollout-<time>-<thread>"
-        private let stamp = DateFormatter()
-
-        init(_ rows: [AgentUsage.AgentRow]) {
-            for (agent, row) in rows where agent == Session.codexAgent {
-                names[Paths.real(row.cwd) ?? row.cwd, default: []].insert((row.file as NSString).lastPathComponent)
-            }
-            stamp.locale = Locale(identifier: "en_US_POSIX")
-            stamp.dateFormat = "'rollout-'yyyy-MM-dd'T'HH-mm-ss"
-        }
-
-        /// The conversations begun in `folder` since `start`, the oldest first.
-        func since(_ start: Date, in folder: String) -> [String] {
-            let first = stamp.string(from: start)
-            return (names[Paths.real(folder) ?? folder] ?? []).filter { $0 >= first }.sorted()
-                .map { conversation($0, agent: Session.codexAgent) }
-        }
     }
 
     private static func title(_ rows: [AgentUsage.AgentRow], agent: String) -> String? {

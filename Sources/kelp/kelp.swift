@@ -142,7 +142,8 @@ func printDecision(on payload: JSONValue?, of hook: SessionHook) async throws {
         let answer = try await connect().call(SessionPermissionWait(id: hook.id, at: hook.at))
     else { return }
     let decision = try SessionPermissionWait.decision(
-        answer, offers: payload?["permission_suggestions"]?.array, input: payload?["tool_input"])
+        answer, offers: payload?["permission_suggestions"]?.array, tool: payload?["tool_name"]?.string,
+        input: payload?["tool_input"])
     print(#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"# + decision + "}}")
 }
 
@@ -204,6 +205,11 @@ func printDecision(on payload: JSONValue?, of hook: SessionHook) async throws {
                     hook.hookName = payload["hook_event_name"]?.string
                     hook.agentId = payload["agent_id"]?.string
                     hook.agentType = payload["agent_type"]?.string
+                    // Codex tells what a subagent is there for as that one's own prompt.
+                    let prompt = hook.agentId == nil ? nil : payload["prompt"]?.string
+                    hook.agentTask =
+                        payload["agent_task"]?.string
+                        ?? prompt?.split(whereSeparator: \.isNewline).first.map { String($0.prefix(300)) }
                     hook.transcript = payload["transcript_path"]?.string
                     hook.cwd = payload["cwd"]?.string   // Where the agent works now, maybe its own worktree.
                     hook.trigger = payload["trigger"]?.string   // PreCompact: manual (/compact) or auto
@@ -226,7 +232,7 @@ func printDecision(on payload: JSONValue?, of hook: SessionHook) async throws {
                     if hook.hookName == "Stop" { hook.reply = payload["last_assistant_message"]?.string }
                 }
                 try await hook.send(socket: ProcessInfo.processInfo.environment["KELP_SOCKET"] ?? Paths.socket.path)
-                if let name = hook.hookName, SessionGiven.hooks.contains(name) {
+                if let name = hook.hookName, hook.agentId == nil, SessionGiven.hooks.contains(name) {
                     do {
                         let words = try await connect().call(SessionGiven(id: id))
                         if let words { print(try SessionGiven.answer(words, to: name)) }
@@ -276,6 +282,7 @@ func printDecision(on payload: JSONValue?, of hook: SessionHook) async throws {
         case "client": try await clients(sub, client)
         case "artifact": try await artifacts(sub, client)
         case "task": try await tasks(sub, client)
+        case "tree": try await trees(sub, client)
         case "vm": try await vm(sub, client)
         case "db": try await db(sub, client)
         case "mcp": try await addons(.server, sub, client)

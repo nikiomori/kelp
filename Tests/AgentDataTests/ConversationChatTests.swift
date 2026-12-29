@@ -83,6 +83,33 @@ private var claude: [[String: Any]] {
     #expect(chat.turns.map(\.text) == ["Here it is.\n\n# Free each slot once\n\n1. Count a dropped upload once"])
 }
 
+/// Codex tells and asks the user something with a call and works on. The words are its own, and the call no step.
+@Test func whatCodexSaysAmidItsWorkIsAMessage() throws {
+    func line(_ type: String, _ payload: [String: Any], _ second: Int) -> [String: Any] {
+        ["type": type, "timestamp": at(second), "payload": payload]
+    }
+    func call(_ id: String, _ name: String, _ second: Int) -> [String: Any] {
+        line("response_item", ["type": "function_call", "call_id": id, "name": name, "arguments": "{}"], second)
+    }
+    func item(_ id: String, _ text: String, _ second: Int, _ more: [String: Any]) -> [String: Any] {
+        let item: [String: Any] = ["type": "AgentMessage", "id": id, "content": [["type": "Text", "text": text]]]
+        return line("event_msg", ["type": "item_completed", "item": item.merging(more) { $1 }], second)
+    }
+    let first: [String: Any] = [
+        "type": "message", "role": "assistant", "content": [["type": "output_text", "text": "I look."]]
+    ]
+    let chat = ConversationTurns.chat(
+        inTail: try data([
+            item("m", "I look.", 1, [:]), line("response_item", first, 1),
+            call("a", "send_message_to_user_async", 2), item("a", "It is line 14.", 2, ["delivery": "async"]),
+            call("b", "exec_command", 3), call("c", "request_user_input_async", 4),
+            item("c", "How many tries?\n- Three\n- Five", 4, ["delivery": "async"])
+        ]), cut: false)
+    #expect(
+        chat.turns.map(\.text) == ["I look.\n\nIt is line 14.", "Ran 1 command", "How many tries?\n- Three\n- Five"])
+    #expect(chat.turns.flatMap { $0.steps ?? [] }.map(\.id) == ["b"])
+}
+
 /// Codex's code mode runs its tools from a script, which holds the command, or the patch with its lines.
 @Test func aCodexScriptReadsAsWhatItRuns() throws {
     func call(_ id: String, _ script: String, _ second: Int) -> [String: Any] {
@@ -212,26 +239,31 @@ func whoACodexAsksIsRead(approval: String, reviewer: String, sandbox: String, mo
     #expect(chat.setup == ChatSetup(model: "gpt-5", mode: mode))
 }
 
-/// Codex plans from its command on, given between two turns, until it is told to build. Then it asks whom it did before.
+/// Codex plans from its command on, given between two turns, until it is told to build. Then it asks whom it did
+/// before. Each of the two modes has an effort of its own, and a model may be chosen between two turns as well.
 @Test(arguments: [
-    (["turn default", "set plan"], ChatSetup.Mode.plan), (["turn plan"], .plan),
-    (["turn plan", "turn default"], .manual),
-    (["turn default", "set plan", "set default"], .manual)
+    (["turn default a high", "set plan a medium"], "a medium plan"), (["turn plan a medium"], "a medium plan"),
+    (["turn plan a medium", "turn default a high"], "a high manual"),
+    (["turn default a high", "set plan a medium", "set default a high"], "a high manual"),
+    (["turn default a high", "set default b low"], "b low manual")
 ])
-func whetherACodexPlansIsRead(lines: [String], mode: ChatSetup.Mode) throws {
+func whetherACodexPlansIsRead(lines: [String], runs: String) throws {
     let entries = lines.map { line -> [String: Any] in
+        let words = line.split(separator: " ").map(String.init)
         let settings: [String: Any] = [
-            "approval_policy": "on-request", "collaboration_mode": ["mode": String(line.split(separator: " ")[1])]
+            "approval_policy": "on-request", "collaboration_mode": ["mode": words[1]], "model": words[2],
+            words[0] == "turn" ? "effort" : "reasoning_effort": words[3]
         ]
-        return line.hasPrefix("turn")
+        return words[0] == "turn"
             ? ["type": "turn_context", "payload": settings]
             : ["type": "event_msg", "payload": ["type": "thread_settings_applied", "thread_settings": settings]]
     }
-    #expect(ConversationTurns.chat(inTail: try data(entries), cut: false).setup?.mode == mode)
+    let setup = ConversationTurns.chat(inTail: try data(entries), cut: false).setup
+    #expect([setup?.model, setup?.effort, setup?.mode?.rawValue] == runs.split(separator: " ").map(String.init))
 }
 
 /// A run names each artifact page once, with what was last done there. A failed call, and a page Kelp doesn't know,
-/// name none.
+/// name none. One it changed and then read, to check it, was changed.
 @Test func aRunNamesTheArtifactsItUsed() throws {
     func artifact(_ id: String, _ name: String, _ slug: String, _ second: Int) -> [String: Any] {
         tool(id, "mcp__claude-artifacts__" + name, ["slug": slug], second)
@@ -244,6 +276,7 @@ func whetherACodexPlansIsRead(lines: [String], mode: ChatSetup.Mode) throws {
         inTail: try data([
             artifact("a", "list_files", "notes", 1), result("a", 2),
             artifact("b", "publish_files", "notes", 3), result("b", 4),
+            artifact("r", "read_artifact", "notes", 4), result("r", 5),
             tool("c", "Read", ["file_path": doc], 5), result("c", 6),
             artifact("d", "publish_files", "broken", 7), result("d", 8, failed: true),
             artifact("e", "read_artifact", "unknown", 9), result("e", 10)
@@ -315,6 +348,11 @@ private func local(_ text: String, _ second: Int) -> [String: Any] {
     ["type": "system", "subtype": "local_command", "timestamp": at(second), "content": text]
 }
 private func printed(_ text: String) -> String { "<local-command-stdout>\(text)</local-command-stdout>" }
+private let compacted = """
+    \u{1B}[2mCompacted (ctrl+o to see full summary)\u{1B}[22m
+    \u{1B}[2mPreCompact [kelp hook compacting] completed successfully\u{1B}[22m
+    \u{1B}[2mPreCompact [mine.sh] completed successfully\u{1B}[22m
+    """
 
 /// A slash command that prints is a prompt with its answer. One that only chose the model, opened a screen or cleared
 /// the chat leaves nothing.
@@ -329,6 +367,10 @@ private func printed(_ text: String) -> String { "<local-command-stdout>\(text)<
         ([command("rename", "Retries (fork)"), printed("Renamed")], []),   // Kelp's own, as it copied the chat
         ([command("rename", "Retries" + ForkPoints.unseen), printed("Renamed")], []),
         ([command("clear"), printed("")], []), ([command("color", "red")], []),
+        (
+            [command("compact"), printed(compacted)],
+            ["/compact", "Compacted\nPreCompact [mine.sh] completed successfully"]
+        ),
         (["<command-message>init</command-message>\n<command-name>/init</command-name>"], ["/init"])
     ] as [([String], [String])])
 func whatACommandPrintsIsItsAnswer(lines: [String], shown: [String]) throws {

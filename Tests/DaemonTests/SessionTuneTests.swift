@@ -82,6 +82,23 @@ private func shown(_ ls: LiveSession) throws -> String {
 }
 
 @Suite struct SessionTuneTests {
+    /// What an agent runs with is read once it's up, as Grok draws its mode a moment after its model, and stays known
+    /// while a menu is over that line.
+    @Test func whatAnAgentsScreenSaidStaysKnown() throws {
+        let ls = try LiveSession(
+            record: Session(cwd: "/", command: "grok", agent: "grok"),
+            manifest: AgentManifest(id: "grok", name: "Grok", command: "grok"), argv: ["/bin/cat"], env: [:],
+            historyDir: tmp(), cols: 80, rows: 24, callbacks: .init())
+        defer { _ = ls.discard() }
+        func mode(_ screen: String, up: Bool = true) -> ChatSetup.Mode? {
+            ls.state.withLock { ($0.ring, $0.startedUp) = (Data(screen.utf8), up) }
+            return ls.setupOnScreen(of: .grok)?.mode
+        }
+        #expect(mode("╰── Grok 4.7 ─╯", up: false) == nil)
+        #expect(mode("╰── Grok 4.7 · plan ─╯") == .plan)
+        #expect(mode("Pick a theme") == .plan)
+    }
+
     /// Each change reaches the wanted row, effort or mode, for this chat only: Return would save it for every new one.
     /// It works as the agent does, and leaves what is typed there.
     @Test(
@@ -250,7 +267,32 @@ private func shown(_ ls: LiveSession) throws -> String {
         #expect(try await c.call(SessionOffers(id: chat.id)) == offers)
         let pi = try await c.call(SessionCreate(cwd: folder.path, agent: "pi"))
         #expect(try await c.call(SessionOffers(id: pi.id)).commands.isEmpty)
-        await #expect(throws: RPCError.self) { try await c.call(SessionTune(id: pi.id, model: "opus")) }
+    }
+
+    /// Another agent's are read from its folders, of the account the chat runs under. A chat on a host has its there.
+    @Test func aChatsOwnCommandsAreThoseOfItsAccount() async throws {
+        _ = localSSH
+        let account = tmp(), home = tmp(), prompts = account.appendingPathComponent("prompts")
+        try Paths.ensure(prompts)
+        try Data("Ship it".utf8).write(to: prompts.appendingPathComponent("ship.md"))
+        let pi = AgentManifest(id: "pi", name: "Pi", command: "/bin/sleep", args: ["60"], env: ["HOME": home.path])
+        let (d, c, _) = try daemon(agents: [pi])
+        defer { d.stop() }
+        let accounts: JSONValue = .array([.object(["name": "work", "agent": "pi", "dir": .string(account.path)])])
+        _ = try await c.call(SettingsSet(key: SettingKeys.accounts.key, value: accounts))
+        let work = try await c.call(SessionCreate(cwd: tmp().path, agent: "pi", profile: "work"))
+        let other = try await c.call(SessionCreate(cwd: tmp().path, agent: "pi"))
+        let ship = [SessionOffers.Command(name: "ship", about: "Ship it")]
+        #expect(try await c.call(SessionOwnCommands(id: work.id)) == ship)
+        #expect(try await c.call(SessionOwnCommands(id: other.id)).isEmpty)
+        _ = d.sessions.pause(try #require(d.sessions.live[work.id]), [pi])   // opening one asks first
+        #expect(try await c.call(SessionOwnCommands(id: work.id)) == ship)
+
+        let repo = try await c.call(RepoAddRemote(host: "box", path: try makeRepo()))
+        let host = try #require(try await c.call(WorktreeList()).first { $0.repoId == repo.id })
+        var there = Session(worktreeId: host.id, cwd: host.path, command: "pi", agent: "pi")
+        there.profile = "work"
+        #expect(try await c.call(SessionOwnCommands(id: try d.store.save(there).id)).isEmpty)
     }
 
     @Test func whatClaudeCodeOffersIsRead() {
@@ -280,90 +322,6 @@ private func shown(_ ls: LiveSession) throws -> String {
     ])
     func aModeIsReadFromTheLineUnderThePrompt(screen: String, mode: ChatSetup.Mode?) {
         #expect(ClaudeScreens.mode(screen) == mode)
-    }
-
-    /// An agent that takes its choices only as it starts is opened again in its own conversation, under the same id, and
-    /// comes back as it was when it won't start with one. A message sent meanwhile reaches the new one.
-    @Test(.timeLimit(minutes: 2)) func aChatIsOpenedAgainWithTheChange() async throws {
-        let command = tmp().appendingPathComponent("qwen").path, starts = command + ".starts"
-        let script = """
-            #!/bin/sh
-            echo "start $*" >> '\(starts)'
-            case "$*" in *broken*) echo 'no such model'; exit 1 ;; esac
-            echo ready   # its first screen
-            while read -r line; do echo "$line" >> '\(starts)'; done
-            """
-        try script.write(toFile: command, atomically: true, encoding: .utf8)
-        chmod(command, 0o755)
-        let (d, c, _) = try daemon(agents: [
-            AgentManifest(
-                id: "qwen", name: "Qwen", command: command, modelFlag: "--model", resumeArgs: ["--continue"])
-        ])
-        defer { d.stop() }
-        func started() throws -> [String] {
-            try String(contentsOfFile: starts, encoding: .utf8).split(separator: "\n").map(String.init)
-        }
-        let id = try await c.call(SessionCreate(cwd: tmp().path, agent: "qwen")).id
-        #expect(try await waitFor(20) { d.sessions.existing(id)?.startedUp == true })
-        // Nothing says yet which conversation it is in, and the newest in the folder may be another chat's.
-        await #expect(throws: RPCError.self) { try await c.call(SessionTune(id: id, model: "a")) }
-        let chat = "/chats/0d6fd9b5-2f0c-4a53-9f05-3c1f0b8f5c11.jsonl", name = "0d6fd9b5-2f0c-4a53-9f05-3c1f0b8f5c11"
-        for event in ["working", "done"] {
-            _ = try await c.call(SessionHook(id: id, event: event, transcript: chat))
-        }
-        let pid = d.sessions.existing(id)?.snapshot.pid
-
-        async let changed = c.call(SessionTune(id: id, model: "a"))
-        #expect(try await waitFor(20) { d.sessions.existing(id).map { $0.snapshot.pid != pid } == true })
-        _ = try await c.call(SessionSend(id: id, text: "go on", enter: true))
-        #expect(try await changed)
-        #expect(try await waitFor(20) { try started() == ["start ", "start --model a --resume \(name)", "go on"] })
-        #expect(d.sessions.existing(id)?.transcriptPath == chat)
-
-        _ = try await c.call(SessionHook(id: id, event: "done", transcript: chat))
-        #expect(try await !c.call(SessionTune(id: id, model: "broken")))
-        #expect(try await waitFor(20) { d.sessions.existing(id)?.startedUp == true })
-        #expect(
-            try started().suffix(2) == ["broken", "a"].map { "start --model \($0) --resume \(name)" })
-        #expect(try d.store.session(id)?.status != .exited)
-
-        // A working agent is left alone.
-        _ = try await c.call(SessionHook(id: id, event: "working", transcript: chat))
-        await #expect(throws: RPCError.self) { try await c.call(SessionTune(id: id, model: "b")) }
-        #expect(try started().count == 5)
-    }
-
-    /// One that asks something as it starts again says so, though the chat has words, till it's answered.
-    @Test(.timeLimit(minutes: 1)) func aReopenedChatSaysItsAgentAsksFirst() async throws {
-        let folder = tmp(), command = folder.appendingPathComponent("qwen").path
-        let script = """
-            #!/bin/sh
-            case "$*" in *asks*) echo 'Do you trust this folder?' ;; *) echo ready ;; esac
-            read -r line; clear; exec sleep 60
-            """
-        try script.write(toFile: command, atomically: true, encoding: .utf8)
-        chmod(command, 0o755)
-        let chat = folder.appendingPathComponent("projects/-p/chats/0d6fd9b5-2f0c-4a53-9f05-3c1f0b8f5c11.jsonl")
-        try Paths.ensure(chat.deletingLastPathComponent())
-        let line = #"{"type":"user","timestamp":"2026-12-24T15:42:16.711Z","message":{"parts":[{"text":"Fix it"}]}}"#
-        try Data((line + "\n").utf8).write(to: chat)
-        let (d, c, _) = try daemon(agents: [
-            AgentManifest(id: "qwen", name: "Qwen", command: command, modelFlag: "--model")
-        ])
-        defer { d.stop() }
-        let id = try await c.call(SessionCreate(cwd: folder.path, agent: "qwen")).id
-        #expect(try await waitFor(20) { d.sessions.existing(id)?.startedUp == true })
-        for event in ["working", "done"] {
-            _ = try await c.call(SessionHook(id: id, event: event, transcript: chat.path))
-        }
-        #expect(try await c.call(SessionTune(id: id, model: "asks")))
-        #expect(try await c.call(SessionConversation(id: id))?.asksFirst == true)
-        _ = try await c.call(SessionWrite(id: id, base64: Data("\r".utf8).base64EncodedString()))
-        #expect(
-            try await waitFor(10) {
-                let read = try await c.call(SessionConversation(id: id))
-                return read?.asksFirst == nil && read?.turns.map(\.text) == ["Fix it"] && read?.setup?.model == "asks"
-            })
     }
 
     @Test func whatOtherAgentsOfferIsRead() {

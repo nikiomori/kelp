@@ -87,10 +87,11 @@ struct DiffPicture: Equatable, Sendable {
     }
 }
 
-/// What one side of a picture's row shows.
+/// What one side of a picture's row shows, or of the row of a file that is neither text nor a picture.
 enum PictureSide: Equatable {
     case none, waiting
     case picture(DiffPicture)
+    case file(bytes: Int?)   // no picture; its size is nil when it couldn't be read
     case missing(String)
 
     var picture: DiffPicture? { if case .picture(let picture) = self { picture } else { nil } }

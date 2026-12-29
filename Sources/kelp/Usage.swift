@@ -239,6 +239,14 @@ let usage = """
                                            From Agents Overview's chat, what it comes back to itself, about every
                                            project or --repo's; --once "2027-01-04 9:00": a single time
       routine list | run <id> | rm <id>    routines and their runs of the last two weeks; run now; delete
+      tree new "<what you want done>" [--repo id]   a goal: Agents Overview's agent splits it into tasks, and once you
+                                           said OK Kelp starts each when what it builds on is merged; you merge
+      tree list | show <id> | ok <id> <n> | pause <id> | resume <id> | stop <id> | answer <id> <question> "…"
+                                           <n> is the number `show` ends with: an OK covers only what you read
+      tree put <id> <task> [--title "…"] [--words "…"] [--done "…"] [--needs a,b] [--agent id] | drop <id> <task>
+      tree ask <id> "…" [--choice "…"]… [--holds a,b] | tell <id> "…" | name <id> "…"
+                                           for Agents Overview's agent, as `put` and `drop` are, or you
+      tree say <id> "…"                    your words about a goal to its agent: what to add or change
       client create <name> [--repo <id|name>]… [--approvals]
                                            let a background program start agents in these projects (default: this one).
                                            --approvals also lets it answer one-time tool permissions in any OMP, Codex

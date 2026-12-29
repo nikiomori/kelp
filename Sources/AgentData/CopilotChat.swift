@@ -22,7 +22,7 @@ public enum CopilotChat {
                 guard ["user", nil].contains(event["source"] as? String), let words = event["content"] as? String
                 else { continue }
                 let content = [ChatLines.text(words)] + pictures(event["attachments"], assets)
-                out.append(ChatLines.message(["role": "user", "content": content], at: at))
+                out.append(ChatLines.message(["role": "user", "content": content], at: at, id: entry["id"] as? String))
             case "assistant.message":
                 model = event["model"] as? String ?? model
                 for call in event["toolRequests"] as? [[String: Any]] ?? [] where call["name"] as? String == "ask_user"
@@ -33,8 +33,8 @@ public enum CopilotChat {
                 }
                 out.append(ChatLines.message(["role": "assistant", "content": said(event, forms)], at: at))
             case "session.error":
-                let failed = ["role": "assistant", "content": [], "stopReason": "error"] as [String: Any]
-                out.append(ChatLines.message(failed.merging(["errorMessage": event["message"] ?? ""]) { $1 }, at: at))
+                out.append(ChatLines.failed(event["message"], at: at))
+            case "abort": out.append(ChatLines.stopped(at: at))
             case "assistant.turn_start":
                 mode = (event["agentMode"] as? String).flatMap { modes[$0] } ?? mode
             case "session.usage_record":

@@ -17,6 +17,8 @@ final class Conversations: Sendable {
     /// ends.
     let openProbes: OpenProbes
     let chats = ChatReadings()
+    /// What there is to pick for the chats of OpenCode and Kilo: a chat that is watched asks several times a second.
+    let tunings = StatMemo<TuningFiles.Offers?>()
     /// The default folders where Claude Code and Codex keep their conversations, not counting account profiles (tests
     /// set it before the first call).
     let homes = OSAllocatedUnfairLock(
@@ -58,9 +60,18 @@ final class Conversations: Sendable {
     }
 
     /// Where a Claude Code session writes its conversation: what its hooks said, else the id Kelp started or resumed it
-    /// with (a woken or restarted session has sent no hook yet, but its conversation is already there).
+    /// with (a woken or restarted session has sent no hook yet, but its conversation is already there). OpenCode and
+    /// Kilo say a chat's id there, and no file. Claude Code names a copy's own file with the first message, and writes
+    /// into it a moment later: until then the conversation it was made from has the words.
     func transcript(of ls: LiveSession) -> URL? {
-        ls.transcriptPath.map { URL(fileURLWithPath: $0) } ?? transcript(of: ls.snapshot)
+        let told = ls.transcriptPath.flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
+        let own = told ?? transcript(of: ls.snapshot)
+        guard let first = ls.copiedFrom else { return own }
+        guard let own, FileManager.default.fileExists(atPath: own.path), ClaudeHistory.info(own) != nil else {
+            return first
+        }
+        ls.copiedFrom = nil
+        return own
     }
     func transcript(of session: Session) -> URL? {
         let argv = session.argv
@@ -137,8 +148,11 @@ final class Conversations: Sendable {
     private static func said(_ turns: [ConversationTurns.Turn]) -> String? { turns.last { $0.role == .agent }?.text }
     /// Whether the agent's lines are read as pi's (`ChatLines`).
     private static func rewritten(_ session: Session) -> Bool {
-        ["grok", "antigravity", "copilot", "opencode", "kilo", "droid", "qwen", "crush", "cursor"].contains(
-            session.agent) || session.bot != nil
+        [
+            "grok", "antigravity", "copilot", "opencode", "kilo", "droid", "qwen", "crush", "cursor", "muse", "fx",
+            "hermes"
+        ]
+        .contains(session.agent) || session.bot != nil
     }
 
     /// How much of a conversation's end is read from a host: enough for its last turns, quick over ssh.
@@ -242,7 +256,13 @@ final class Conversations: Sendable {
 
     /// The conversation a running Codex has open, which is the one thing that tells whose it is when two work in a
     /// folder. The program behind Codex's node wrapper holds the file open, so every process in its group is checked.
-    static func openRollout(pid: Int32) -> URL? { openFile(pid: pid) { $0.contains("/rollout-") } }
+    /// It keeps the one before open after /new, /clear or a plan carried out "with a clear context", and may have some
+    /// of its own open too: the user's is the one written to last.
+    static func openRollout(pid: Int32) -> URL? {
+        let open = openFiles(pid: pid) { $0.hasSuffix(".jsonl") && $0.contains("/rollout-") }
+        guard open.count > 1 else { return open.first }
+        return open.filter { !CodexHistory.isChild($0) }.max { written($0) < written($1) }
+    }
 
     /// The .jsonl file a program of `pid`'s group has open whose path fits.
     static func openFile(pid: Int32, _ fits: (Substring) -> Bool) -> URL? {

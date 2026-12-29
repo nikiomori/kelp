@@ -1,9 +1,9 @@
-import AgentData
 import Core
 import Foundation
 import GitKit
 import Testing
 
+@testable import AgentData
 @testable import Daemon
 
 /// Writes a Claude Code log of priced calls ($2 each), each made at a time on a branch; every call ends a turn.
@@ -136,37 +136,84 @@ private struct Work {
     #expect(try await w.tasks().committed.keys.sorted() == [first.id])
 }
 
-/// Each Codex chat has the rollout begun in its folder after it started, not the folder's newest: that is the next
-/// chat's.
-@Test func eachCodexChatHasItsOwnRollout() async throws {
-    let w = try Work(), iso = ISO8601DateFormatter(), now = Date()
-    let sessions = w.logs.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("sessions")
-    let stamp = DateFormatter()
-    stamp.locale = Locale(identifier: "en_US_POSIX")
-    stamp.dateFormat = "yyyy/MM/dd/'rollout-'yyyy-MM-dd'T'HH-mm-ss"
-    func codex(_ minutesAgo: Double, thread: String) throws -> Session {
-        let start = now.addingTimeInterval(-minutesAgo * 60), begun = start.addingTimeInterval(30)
+extension Work {
+    /// A conversation of Codex's in the project's folder, begun that many minutes ago.
+    fileprivate func rollout(_ thread: String, begun minutes: Double) throws {
+        let sessions = logs.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("sessions")
+        let stamp = DateFormatter(), begun = Date().addingTimeInterval(-minutes * 60)
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.dateFormat = "yyyy/MM/dd/'rollout-'yyyy-MM-dd'T'HH-mm-ss"
         let file = sessions.appendingPathComponent("\(stamp.string(from: begun))-\(thread).jsonl")
-        let at = iso.string(from: begun)
+        let at = ISO8601DateFormatter().string(from: begun)
         let lines = [
-            #"{"timestamp":"\#(at)","type":"session_meta","payload":{"id":"\#(thread)","timestamp":"\#(at)","cwd":"\#(w.path)","git":{"branch":"docs"}}}"#,
-            #"{"timestamp":"\#(at)","type":"turn_context","payload":{"cwd":"\#(w.path)","model":"gpt-5.5"}}"#,
+            #"{"timestamp":"\#(at)","type":"session_meta","payload":{"id":"\#(thread)","timestamp":"\#(at)","cwd":"\#(path)","git":{"branch":"docs"}}}"#,
+            #"{"timestamp":"\#(at)","type":"turn_context","payload":{"cwd":"\#(path)","model":"gpt-5.5"}}"#,
             #"{"timestamp":"\#(at)","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":100,"output_tokens":20},"total_token_usage":{"total_tokens":120}}}}"#
         ]
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try (lines.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.creationDate: start], ofItemAtPath: file.path)
-        let session = Session(
-            worktreeId: w.work.id, cwd: w.path, command: "codex", agent: Session.codexAgent, createdAt: start,
-            argv: ["codex"])
-        try w.daemon.store.save(session)
-        return session
+        try FileManager.default.setAttributes([.creationDate: begun.addingTimeInterval(-30)], ofItemAtPath: file.path)
     }
-    let threads = ["019a0000-0000-7000-8000-000000000001", "019a0000-0000-7000-8000-000000000002"]
-    let chats = [try codex(90, thread: threads[0]), try codex(5, thread: threads[1])]
+}
+
+/// A Codex chat has the cost of the conversation its command names. One that names none yet has the first begun in its
+/// folder after it was opened that no other chat has, and one where nothing was said has none.
+@Test(
+    arguments: [
+        ([(90, nil, "Docs"), (5, nil, "Docs")], [89, 4], [0, 1]),   // not the folder's newest
+        ([(60, nil, "Docs"), (50, nil, "Docs")], [40, 30], [1, 0]),   // the newer one was asked first
+        ([(60, nil, "Docs"), (10, 0, "Docs")], [90, 5], [1, 0]),   // opened again, the newer went on with its own
+        ([(60, nil, "Docs"), (8, nil, "")], [5], [0])
+    ] as [(chats: [(opened: Double, resumes: Int?, title: String)], begun: [Double], whose: [Int])])
+func eachCodexChatHasItsOwnRollout(
+    chats: [(opened: Double, resumes: Int?, title: String)], begun: [Double], whose: [Int]
+) async throws {
+    let w = try Work(), threads = begun.indices.map { "019a0000-0000-7000-8000-00000000000\($0)" }
+    for (thread, begun) in zip(threads, begun) { try w.rollout(thread, begun: begun) }
+    let sessions = chats.map { chat in
+        Session(
+            worktreeId: w.work.id, cwd: w.path, command: "codex", agent: Session.codexAgent,
+            createdAt: Date().addingTimeInterval(-chat.opened * 60), title: chat.title,
+            argv: ["codex"] + (chat.resumes.map { ["resume", threads[$0]] } ?? []))
+    }
+    for session in sessions { try w.daemon.store.save(session) }
     let answer = try (try await w.daemon.handle("usage.tasks", .obj([:]), conn: -1)).decode(UsageTasks.Result.self)
     let parts = answer.parts.filter { $0.agent == Session.codexAgent }
     #expect(parts.map(\.chat) == threads)
-    #expect(parts.map(\.session) == chats.map(\.id))
+    #expect(parts.map(\.session) == whose.map { sessions[$0].id })
     #expect(parts.allSatisfy { $0.branch == "docs" && $0.turns == 1 })
+}
+
+/// The other agents' costs too are of the chat whose command names the conversation, as each one's log or database
+/// calls it.
+@Test(
+    arguments: [
+        (["grok", "--session-id", "g1"], "/h/.grok/sessions/%2Fp/g1/updates.jsonl", nil),
+        (["omp", "--resume", "/h/.omp/sessions/-p/o1.jsonl"], "/h/.omp/sessions/-p/o1.jsonl", nil),
+        (["qwen", "--resume", "q1"], "/h/.qwen/projects/-p/chats/q1.jsonl", nil),
+        (["copilot", "--resume", "c1"], "", "c1"), (["opencode", "--session", "ses_1"], "", "ses_1"),
+        (["kilo", "--session", "ses_2"], "", "ses_2")
+    ] as [([String], String, String?)])
+func eachAgentsCostIsOfTheChatThatNamesIt(argv: [String], file: String, conversation: String?) throws {
+    let d = try Daemon(root: tmp()), agent = argv[0]
+    let session = Session(cwd: "/no such/p", command: agent, agent: agent, title: "Docs", argv: argv)
+    try d.store.save(session)
+    let row = UsageIndex.Row(
+        day: UsageIndex.day(Date()), model: "m", cwd: "/no such/p", tally: .init(), file: file,
+        chat: conversation.map { .init(id: $0, title: nil) })
+    #expect(UsageTasks.chats([session], [(agent, row)], .of(d)) == [UsageTasks.chat((agent, row)): session.id])
+}
+
+/// Grok and Kimi call every log the same: its folder tells the conversation, and a subagent's is its chat's.
+@Test(arguments: [
+    ("claude", "/h/.claude/projects/-p/s1.jsonl", "s1"),
+    ("claude", "/h/.claude/projects/-p/s1/subagents/agent-a.jsonl", "s1"),
+    ("grok", "/h/.grok/sessions/%2Fp/g1/updates.jsonl", "g1"),
+    ("kimi", "/h/.kimi-code/sessions/p/session_k1/agents/main/wire.jsonl", "session_k1"),
+    ("kimi", "/h/.kimi-code/sessions/p/session_k1/agents/look/wire.jsonl", "session_k1"),
+    ("antigravity", "", "antigravity:/p")
+])
+func aCallIsOfItsLogsConversation(agent: String, file: String, conversation: String) {
+    let row = UsageIndex.Row(day: "2026-12-29", model: "m", cwd: "/p", tally: .init(), file: file)
+    #expect(UsageTasks.chat((agent, row)) == conversation)
 }

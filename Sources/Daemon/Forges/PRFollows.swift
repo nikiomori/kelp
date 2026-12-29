@@ -27,20 +27,24 @@ final class PRFollows: Sendable {
     private let state = OSAllocatedUnfairLock(initialState: State())
     private let forges: Forges, chats: Chats
     let joints: JointMerges
+    /// The trees of tasks, whose pull requests are seen through here.
+    let trees: Trees
     /// Renders a prompt of the project's (`RecipeRender`): a workspace, its name and its values.
     private let recipe: @Sendable (String, String, [String: String]) throws -> String
 
     init(_ forges: Forges, _ sessions: Sessions, _ workspaces: Workspaces, joints: JointMerges) {
         (self.forges, self.joints) = (forges, joints)
+        trees = Trees(forges, sessions, workspaces)
         chats = Chats(
             live: sessions.live, edit: { try sessions.edit($0, $1) }, hand: { sessions.hand($1, to: $0) },
             asks: { sessions.events.phoneHeard($0) })
         recipe = { try RecipeRender(id: $0, name: $1, vars: $2).handle(workspaces) }
     }
 
-    /// Runs on the ticker. With nothing followed or going in it does nothing.
+    /// Runs on the ticker. With no tree at work and nothing followed or going in it does nothing.
     func tick(now: Date = Date()) {
         joints.tick(now: now, handing: self)
+        trees.tick(now: now, following: self)
         if state.withLock({ $0.ids == nil }) {
             let kept = Log.store.attempt("reading the followed pull requests") {
                 try forges.store.sessions().filter { $0.follow != nil && $0.status != .exited }.map(\.id)
@@ -128,9 +132,34 @@ final class PRFollows: Sendable {
         await look(id)
     }
 
+    /// Follows the chat's pull request, or gives the number of one that was merged before anybody followed it.
+    func startUnlessMerged(_ id: String) async throws -> Int? {
+        do {
+            try await start(id)
+            return nil
+        } catch let refused as RPCError {
+            guard let number = try await merged(by: id) else { throw refused }
+            return number
+        }
+    }
+
+    /// A pull request from before the chat's folder was made is other work's, on a branch of the same name.
+    private func merged(by id: String) async throws -> Int? {
+        guard let chat = record(id) else { return nil }
+        let place = try place(of: chat)
+        let found = try await forges.offloads.run { [forges] in
+            try GitHub.pullRequest(cwd: place.path, branch: forges.checkedOut(place))
+        }
+        guard let found, found.state == "MERGED", let made = found.createdAt.flatMap(CIRuns.date),
+            made >= place.createdAt.addingTimeInterval(-60)   // GitHub's clock isn't the Mac's
+        else { return nil }
+        return found.number
+    }
+
     func stop(_ id: String) {
         state.withLock { _ = $0.ids?.remove(id) }
         Log.session.attempt("ending the following of \(id)") { try chats.edit(id) { $0.follow = nil } }
+        trees.soon()   // the pull request may be merged, and then what was built on it starts
     }
 
     private func record(_ id: String) -> Session? {

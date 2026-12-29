@@ -126,8 +126,9 @@ public enum ConversationTurns {
             var asking: String?
             /// What the two lines count.
             var deeds: [ChatDeed]?, askingDeeds: [ChatDeed]?
-            /// The user sent it while the agent worked; the agent said the turn is over with these words.
-            var amid = false, over = false
+            /// The user sent it while the agent worked; the agent said the turn is over with these words, or it was
+            /// stopped there (false).
+            var amid = false, over: Bool?
             /// What the agent's program said, when the turn is that and no run of tools.
             var note: ChatNotice?
         }
@@ -153,18 +154,22 @@ public enum ConversationTurns {
                     entry["isCompactSummary"] as? Bool != true, !JSONL.isFiller(entry)
                 else { return }
                 let message = entry["message"] as? [String: Any]
+                if JSONL.isStop(message?["content"]) { return stop() }
                 say(role, message?["content"], at: at)
                 if Self.ends.contains(message?["stop_reason"] as? String) { end() }
             case ("message", _):
                 if let message = entry["message"] as? [String: Any] { readPi(message, at: at) }
             case ("response_item", "message"?): say(payload?["role"] as? String, payload?["content"], at: at)
             case ("event_msg", "task_complete"?): end()
+            case ("event_msg", "turn_aborted"?): stop()
+            case ("event_msg", "item_completed"?): aside(payload?["item"])
+            case ("compacted", _): shorten(to: payload?["message"] as? String)
             case ("response_item", "reasoning"?): think(JSONL.texts(payload?["summary"]).joined(separator: "\n\n"))
             case ("response_item", let kind?) where kind.hasSuffix("_call"):
                 let raw = payload?["arguments"] ?? payload?["input"] ?? payload?["action"]
                 let sent: Any? = (raw as? String).flatMap { JSONL.object(Data($0.utf8)) } ?? raw
                 let name = payload?["name"] as? String ?? (kind == "local_shell_call" ? "shell" : nil)
-                if !asks(name, sent, call: payload?["call_id"]) {
+                if name.map(ConversationTurns.asides.contains) != true, !asks(name, sent, call: payload?["call_id"]) {
                     called(payload?["call_id"] ?? payload?["id"], at: at) { $0.used(name, sent) }
                 }
             default: break
@@ -272,6 +277,7 @@ public enum ConversationTurns {
                     }
                 }
                 if Self.ends.contains(message["stopReason"] as? String) { end() }
+                if message["stopReason"] as? String == "aborted" { stop() }
                 if commands, failed { noteFailures(of: message) }
             case "toolResult": plans.returned(message)
             default: break
@@ -328,7 +334,7 @@ public enum ConversationTurns {
             guard !text.isEmpty || pictures > 0 else { return }
             endRun()
             if role == .agent, printed == nil, let last = turns.indices.last, turns[last].role == .agent,
-                sources[last].printed == nil, !sources[last].over
+                sources[last].printed == nil, sources[last].over == nil
             {
                 turns[last].text += "\n\n" + text
                 sources[last].ended = self.at
@@ -348,6 +354,12 @@ public enum ConversationTurns {
         /// The agent says its turn is over with what it said last. It may be woken later, by its background work.
         private mutating func end() {
             if run.calls.isEmpty, turns.last?.role == .agent { sources[sources.count - 1].over = true }
+        }
+
+        /// The person stopped the agent after what was said or done last.
+        private mutating func stop() {
+            endRun()
+            if let last = sources.indices.last, sources[last].over == nil { sources[last].over = false }
         }
 
         /// Takes off what was said from the first message after `place` turns.

@@ -108,6 +108,22 @@ func workInTheBackgroundIsANote(summary: String, status: String?, note: ChatNoti
     #expect(try notes([pi]) == [expected])
 }
 
+/// Codex writes its own summary down as if it had said it. The one that OpenAI makes for it isn't in the file.
+@Test(arguments: [("Here it is:\nWhat was done.\n", "What was done."), ("", nil)] as [(String, String?)])
+func aCompactionOfCodexSaysSo(message: String, more: String?) throws {
+    func says(_ text: String) -> [String: Any] {
+        [
+            "type": "response_item",
+            "payload": ["type": "message", "role": "assistant", "content": [["type": "output_text", "text": text]]]
+        ]
+    }
+    let turn = try chat(
+        [says("A slot."), ["type": "event_msg", "payload": ["type": "task_complete"]]]
+            + (more.map { [says($0 + "\n")] } ?? []) + [["type": "compacted", "payload": ["message": message]]])
+    #expect(turn.map(\.role) == [.agent, .did] && turn.first?.text == "A slot.")
+    #expect(turn.last?.note == ChatNotice(.compacted, more: more))
+}
+
 @Test func anotherModelIsANote() throws {
     let fields = ["type": "system", "originalModel": "claude-opus-5-6", "fallbackModel": "claude-sonnet-5-6"]
     var expected = ChatNotice(.model, "claude-sonnet-5-6", from: "claude-opus-5-6")

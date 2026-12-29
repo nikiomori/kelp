@@ -31,17 +31,22 @@ extension DrawnWords {
             }
             index += 1
             let open = index > end   // still written, so a mark of Markdown's may be one that isn't closed yet
-            if row.kind == .code {
+            if row.kind == .edge {
+                continue
+            } else if row.kind == .code {
+                let over = index > 1 && rows[index - 2].kind == .edge ? rows[index - 2].text : ""   // ─ swift ────
+                let language = over.split(separator: " ").dropFirst().first ?? ""
                 var code = [row]
                 while let next = rows[index...].firstIndex(where: { !$0.isBlank }), rows[next].kind == .code {
                     code += rows[index...next]
                     index = next + 1
                 }
+                guard !row.isBlank || code.count > 1 else { continue }   // a line that is still to come
                 let blanks = code.filter { !$0.isBlank }.map(\.blanks).min() ?? 0
                 let own = min(blanks, items.last { $0.mark < blanks }?.words ?? 0)   // the item's, not the code's
                 // Grok sets no code in. What comes after it tells whether it is in the item.
-                let next = rows[index...].first { !$0.isBlank }?.blanks ?? 0
-                block(["````"] + code.map { $0.dropping(own).text } + ["````"], at: max(blanks, next))
+                let next = rows[index...].first { !$0.isBlank && $0.kind != .edge }?.blanks ?? 0
+                block(["````" + language] + code.map { $0.dropping(own).text } + ["````"], at: max(blanks, next))
             } else if case .heading(let level) = row.kind {
                 block([String(repeating: "#", count: level) + " " + inline(row.words)])
             } else if row.isBlank {

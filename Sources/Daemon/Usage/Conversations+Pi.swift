@@ -12,13 +12,24 @@ extension Conversations {
             argv.lastIndex(where: flags.contains).flatMap { $0 + 1 < argv.count ? argv[$0 + 1] : nil }
         }
         if let file = given(["--session", "--resume"]), file.hasSuffix(".jsonl") { return URL(fileURLWithPath: file) }
-        if session.agent == "omp", runs {   // it holds its file open
+        if session.agent == "omp", runs {   // it holds its file open, once it writes on after its first answer
             return openFile(pid: session.pid) { $0.contains(/\/[0-9T:.-]+Z_[0-9a-f-]{36}\.jsonl$/) }
+                ?? noted(by: session.pid, root: root)
         }
         guard let root else { return nil }
         // Nil until its first prompt, which makes the file.
         if let id = given(["--session-id", "--session"]) { return PiHistory.file(id: id, root: root) }
         return left(by: session, PiHistory.files(cwd: session.cwd, root: root), pick) { _ in session.cwd }
+    }
+
+    /// The file oh-my-pi noted for its terminal, which `--continue` goes on with there. nil until its first answer
+    /// makes the file.
+    private static func noted(by pid: Int32, root: URL?) -> URL? {
+        let note = root.flatMap { note(by: pid, in: $0.deletingLastPathComponent()) }
+        guard let file = note?.split(separator: "\n").dropFirst().first.map(String.init),
+            FileManager.default.fileExists(atPath: file)
+        else { return nil }
+        return URL(fileURLWithPath: file)
     }
 
     /// pi launches with a pinned ID; OMP normally has no such flag, but holds its JSONL file open. Never use the

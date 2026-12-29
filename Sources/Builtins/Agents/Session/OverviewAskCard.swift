@@ -8,7 +8,8 @@ import SwiftUI
 /// Over the bottom of Agents Overview's conversation while Kelp asks for something of the user's (`OverviewAsk`: a
 /// merge, failed checks run again, a chat stopped, a workspace archived), as a database change is asked over its
 /// agent's (`DatabaseAskCard`): what it is about, what a yes means, Deny and the button that does it. The conversation
-/// shown as a chat asks it in the chat (`AskCard`); closed, the page's row does (`AskRow`).
+/// shown as a chat asks it in the chat (`AskCard`). The page's stage asks it too (`ChatAsks`), as the pane may be
+/// closed.
 struct OverviewAskCard: View {
     let app: AppModel, id: String
 

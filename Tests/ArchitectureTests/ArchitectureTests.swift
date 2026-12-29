@@ -158,6 +158,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // browser's tabs have as the chats do.
     // +1: what came of asking the pages whether Kelp may quit (`QuitAnswer`).
     // +2: how every web view is set up, so all share one of WebKit's process pools (`WKWebViewConfiguration.pooled`).
+    // +2: a page an agent made, in its chat (`ListedPages.view`), and how it stands there.
     // +13: what is asked about a login of the user's password manager (`LoginAsks`), which the browser knows and the
     // card over the agent's terminal shows.
     // +1: whether Kelp itself started kelpd, whose programs 1Password would then let in with it (`isDaemonsParent`).
@@ -165,9 +166,18 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +4: an agent's page on a card over the chats (`Workbench.look`), until it ends; and whether a page stands small,
     // or beside the chats, where it opens in place of that one.
     // +2: two fingers that rest on a swipe back: a page hears them before AppKit does, and fills the agent's sign.
-    // +2: a host's file copied here (`HostCopy`), for Files as well as for a terminal.
+    // +4: a host's file copied here (`HostCopy`), for Files as well as for a terminal, and downloaded from its tab.
     // +4: which files are shown rather than read as text (`FilePreviews`), which tabs, chats and panels all ask.
-    #expect(declared == 747, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +5: a document that is no file yet, which a chat opens as (`NewDocument`, `Workbench.openDocument`).
+    // +4: the app a file opens in by itself (`WorkspaceActions.ownApp`), first in Open In and in a preview's bar.
+    // +1: a tab's own zoom, which most tabs don't have (`TabContent.zoomContent`).
+    // +9: what waits for the user in every project (`OverviewNeed`), which Agents Overview shows and its row in the
+    // sidebar counts, the goals behind it, and the chat that works on a goal's task.
+    // +1: when a paste is more than words (`StartPrompt.isMuch`), one rule for the start page and a chat's field.
+    // +1: the steps ⌘Z takes back in a field for words to an agent, which go with it (`StartPrompt.undoManager`).
+    // +1: the database card gives its link its place itself, and an override is `package` as its class is.
+    // +3: how often the user gave each agent something to hear (`AppModel.given`), which takes its chat to the end.
+    #expect(declared == 778, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -185,8 +195,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     }
     // 15: ⌥⌘↩ hands the selection of whatever tab is in front to an agent (`sendSelectionToAgent`): a file's, a diff's
     // and a terminal's each answer it, and the command can't know their kinds.
-    #expect(requirements.count <= 15, "\(requirements)")
-    #expect(requirements.count >= 15, "fewer now: lower the ceiling")
+    // 16: ⌘+, ⌘− and ⌘0 zoom a picture or a PDF in front, and size the text over any other tab (`zoomContent`).
+    #expect(requirements.count <= 16, "\(requirements)")
+    #expect(requirements.count >= 16, "fewer now: lower the ceiling")
 }
 
 /// The daemon's events reach the app as their types (`RPCClient.onEvent`, decoded once on the client's reader thread):
@@ -235,8 +246,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 340, "lines over 120: \(over120)")
-    #expect(over120 >= 340, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 338, "lines over 120: \(over120)")
+    #expect(over120 >= 338, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -398,6 +409,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "KelpKit/Sidebar/Parking.swift": (1, "a park for an hour ends when its hour is up, which nothing announces"),
         "Builtins/Files/MarkdownTab+Sound.swift": (1, "a scrubbed sound plays for an eighth of a second"),
+        "Builtins/Files/Artifacts/PageInChat.swift": (
+            1, "a page in a chat is drawn again once its pane's width is at rest"
+        ),
         "Builtins/Files/MarkdownTab+Sources.swift": (
             1, "a dashboard set to update every 15 minutes or hour, while open"
         ),
@@ -547,8 +561,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         in: sessions.text, range: NSRange(sessions.text.startIndex..., in: sessions.text))
     // 23: the user's OpenBot bots (`Bots`), told to their chats as hooks tell an agent's, and typed to through them.
     // 24: questions asked beside the chats' work (`Asides`), answered by copies of their conversations.
-    #expect(held <= 24, "Sessions' stored properties: \(held)")
-    #expect(held >= 24, "fewer now: lower the ceiling")
+    // 25: whether this Mac has a network (`hasNetwork`), which kelpd tells and a chat that goes on by itself waits for.
+    #expect(held <= 25, "Sessions' stored properties: \(held)")
+    #expect(held >= 25, "fewer now: lower the ceiling")
     // Nor its methods: a feature gets a type of its own that's handed what it uses, not one more `extension Sessions`.
     let grown = try matches(#"^extension Sessions\b"#, in: ["Sources/Daemon"])
     #expect(grown.count <= 6, "extensions of Sessions: \(grown.count)")
@@ -808,7 +823,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 /// feature's data needn't live in KelpKit. And the model's own observed state stays what every part reads: the
 /// connection, projects, workspaces, sessions and the sidebar's arrangement.
 /// AppModel mirrors the daemon; what a feature does is its own type's. The files that add to it outside AppModel.swift
-/// only read the daemon's records (the watch, a workspace's git folder, the projects by server).
+/// only read the daemon's records (the watch, a workspace's git folder, the projects by server, the goals and the chats
+/// at their tasks).
 @Test func appModelIsTheDaemonsMirror() {
     let names = sources(["Sources/KelpKit", "Sources/Builtins"]).filter { file in
         !file.path.hasSuffix("/AppModel.swift")
@@ -816,8 +832,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             && file.text.range(of: #"(?m)^(@\w+ +)*(\w+ +)?extension AppModel\b"#, options: .regularExpression)
                 != nil
     }.map(\.path).sorted()
-    #expect(names.count <= 3, "files extending AppModel: \(names)")
-    #expect(names.count >= 3, "fewer now (\(names)): lower the ceiling")
+    #expect(names.count <= 4, "files extending AppModel: \(names)")
+    #expect(names.count >= 4, "fewer now (\(names)): lower the ceiling")
 }
 
 @Test func pushedStateLandsInOneStore() throws {

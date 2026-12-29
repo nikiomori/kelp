@@ -3,6 +3,7 @@ import Agents
 import Core
 import Foundation
 import Testing
+import os
 
 @testable import Daemon
 
@@ -165,6 +166,78 @@ func antigravityUsageIsReadAsJSONThenAsText(usage: String, used: Double) throws 
     #expect(working.due(every: 600, now: now))
     idle.readings = [.init(kind: "session", percent: 90, resets: "in 5m")]   // reset 5 minutes after the reading
     #expect(idle.due(every: 600, now: now))
+}
+
+/// A finished chat marked read, renamed or moved has used nothing since its plan was read, so no reading is asked for:
+/// each is a whole run of the agent. Its next turn's end asks for one.
+@Test(arguments: ["claude", "codex"])
+func onlyATurnsEndAsksForAPlanReading(agent: String) async throws {
+    let w = try await world(agents: [
+        AgentManifest(id: agent, name: agent, command: "/bin/bash", args: ["-c", staysUp, "x"])
+    ])
+    defer { w.d.stop() }
+    let usage = w.d.agentUsage, screen = try await firstWorkspace(w)
+    let other = try await w.c.call(WorkspaceCreate(repoId: w.repo.id))
+    let chat = try await w.c.call(SessionCreate(worktreeId: screen.id, agent: agent))
+    func turn() async throws {
+        for event in ["working", "done"] { _ = try await w.c.call(SessionHook(id: chat.id, event: event)) }
+        await saved(w, chat.id)
+    }
+    func tried() -> Date? {
+        agent == "codex" ? usage.codexLive.withLock { $0.at } : usage.plans.withLock { $0[agent]?.at }
+    }
+    try await turn()
+    let now = Date()   // the plan is read after that turn
+    usage.plans.withLock { $0[agent] = .init(at: now, readAt: now) }
+    usage.codexLive.withLock { $0.at = now }
+    _ = try await w.c.call(SessionMarkRead(id: chat.id))
+    _ = try await w.c.call(SessionRename(id: chat.id, title: "Mine"))
+    _ = try await w.c.call(SessionMove(id: chat.id, worktreeId: other.id))
+    await saved(w, chat.id)
+    let record = try #require(w.d.sessions.existing(chat.id)?.snapshot)
+    #expect(!record.unread && record.title == "Mine" && record.worktreeId == other.id && record.status == .done)
+    #expect(tried() == now && usage.plans.withLock { $0[agent]?.usedAt } == nil)
+    try await turn()
+    #expect(try #require(tried()) < now)
+}
+
+/// However a turn ends, nobody uses the plan any more: one stopped with Esc leaves its chat idle, and a chat can be
+/// paused or closed in the middle of one.
+@Test func aPlanIsInUseOnlyWhileAChatWorks() throws {
+    let d = try Daemon(root: tmp()), now = Date()
+    defer { d.stop() }
+    let usage = d.agentUsage
+    usage.plans.withLock { $0["claude"] = .init(at: now, readAt: now) }
+    var chat = Session(cwd: "/tmp", command: "claude", agent: "claude")
+    for status in AgentStatus.allCases {
+        chat.status = .working
+        usage.heard(chat)
+        #expect(usage.plans.withLock { $0["claude"]?.working } == true)
+        chat.status = status
+        usage.heard(chat)
+        #expect(usage.plans.withLock { $0["claude"]?.working } == (status == .working), "\(status)")
+    }
+}
+
+/// A turn that ends while its agent is being read isn't in that reading, so the chat still asks for the next one.
+@Test func aTurnEndingDuringAPlanReadingIsNotInIt() async throws {
+    let d = try Daemon(root: tmp())
+    defer { d.stop() }
+    let usage = d.agentUsage
+    let chat = OSAllocatedUnfairLock(
+        initialState: Session(cwd: "/tmp", command: "claude", agent: "claude", status: .working))
+    usage.usedLatelyRead.withLock { $0 = (Date(), ["claude"]) }
+    let probe = AgentUsage.PlanProbe(
+        agent: "claude", command: "/bin/echo", every: 600,
+        parse: { _ in
+            chat.withLock { $0.status = .done }
+            return [.init(kind: "session", percent: 14, resets: nil)]
+        }, printArgs: ["14%"])
+    usage.refreshPlansIfStale([probe])
+    #expect(try await waitFor { usage.plans.withLock { $0["claude"]?.running == false } })
+    let tried = try #require(usage.plans.withLock { $0["claude"]?.at })
+    usage.heard(chat.withLock { $0 })
+    #expect(try #require(usage.plans.withLock { $0["claude"]?.at }) < tried)
 }
 
 /// The usage indexes an older parser left (a lower number in the name) go when the daemon starts; the ones in use and

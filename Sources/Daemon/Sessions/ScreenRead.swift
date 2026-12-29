@@ -22,12 +22,12 @@ enum Screen {
         return try text(of: log, cols: start.cols, rows: start.rows)
     }
 
-    /// What stands before the cursor on its row after `bytes`.
-    static func beforeCursor(of bytes: Data, cols: UInt16, rows: UInt16) throws -> String {
+    /// The rows down to the cursor after `bytes`, of the last what stands before it.
+    static func toCursor(of bytes: Data, cols: UInt16, rows: UInt16) throws -> [String] {
         let mark = "\u{10FFFD}"   // printed there, to be found in the text
         let shown = try text(of: bytes + Data(mark.utf8), cols: cols, rows: rows)
-        guard let at = shown.range(of: mark) else { return "" }
-        return String(shown[..<at.lowerBound].split(separator: "\n", omittingEmptySubsequences: false).last ?? "")
+        guard let at = shown.range(of: mark) else { return [] }
+        return shown[..<at.lowerBound].split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
     }
 
     /// What a `cols`×`rows` terminal shows after `bytes`, as text: no scrollback, trailing spaces trimmed.
@@ -41,8 +41,9 @@ enum Screen {
     final class Terminal {
         private let terminal: GhosttyTerminal, formatter: GhosttyFormatter
 
-        /// `styled`: its text has the codes of its styles (`DrawnRow.rows`).
-        init(cols: UInt16, rows: UInt16, styled: Bool = false) throws {
+        /// `styled`: its text has the codes of its styles (`DrawnRow.rows`). `joins`: a line that it broke itself, at
+        /// its edge, is one row of the text.
+        init(cols: UInt16, rows: UInt16, styled: Bool = false, joins: Bool = false) throws {
             var made: GhosttyTerminal?, writes: GhosttyFormatter?
             guard ghostty_terminal_new(nil, &made, max(cols, 1), max(rows, 1)) == GHOSTTY_SUCCESS, let made else {
                 throw RPCError.internalError("Couldn't make a terminal to read the screen in.")
@@ -56,7 +57,8 @@ enum Screen {
             var noScrollback = 0
             _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &noScrollback)
             guard styled else { return }
-            var emit = GHOSTTY_FORMATTER_FORMAT_VT, extras: GhosttyFormatterExtras = 0
+            var emit = GHOSTTY_FORMATTER_FORMAT_VT, extras: GhosttyFormatterExtras = 0, joins = joins
+            _ = ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_UNWRAP, &joins)
             _ = ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_EMIT, &emit)
             _ = ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_EXTRAS, &extras)
         }

@@ -260,6 +260,16 @@ extension OneAtATime {
         #expect(try shown()[1] == nil)
         go(to: 0)
         #expect(try shown().keys.sorted() == first.keys.sorted())
+        // Tab goes to the card past the edge. It comes into sight, and the one after it is made, where Tab goes next.
+        let window = NSWindow(contentRect: scroll.frame, styleMask: [.titled], backing: .buffered, defer: true)
+        window.contentView?.addSubview(scroll)
+        defer { withExtendedLifetime(window) {} }
+        let edge = first.count - 1, card = try #require(shown()[edge])
+        #expect(card.becomeFirstResponder())
+        let next = try #require(shown()[edge + 1]), cards = cells(in: scroll).compactMap(\.superview)
+        _ = card.nextValidKeyView   // the window works the order out when it's asked for it
+        let after = sequence(first: card) { $0.nextKeyView }.dropFirst().prefix(50)
+        #expect(after.first { view in cards.contains { $0 === view } } === next)
         // Narrower than its columns, it scrolls sideways, and stands as tall as the tab when the tasks are few.
         scroll.frame.size.width = 300
         #expect(try #require(scroll.documentView).frame.width >= 3 * 160 && !(try shown()).isEmpty)
@@ -315,6 +325,60 @@ extension OneAtATime {
 }
 
 extension OneAtATime {
+    /// A board's card takes another task as it stands. The mark of that task's chat is there at once, not fading in
+    /// over the last one's, which leaves nothing behind when there is none to show: the task has no chat, or an idle
+    /// one. Nor does a plan's pie fill on from the last one's share. A chat's own change of state fades.
+    @Test func aCardsMarkFadesOnlyForItsOwnChat() throws {
+        _ = NSApplication.shared
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let app = AppModel(builtins: [])
+        app.sessions = ["c0", "c1", "c2"].map { Session(id: $0, cwd: "/r", command: "claude") }
+        app.sessions[0].status = .working
+        app.sessions[1].status = .error
+        app.sessions[2].status = .idle
+        let lines = ["c0", "c1", nil, "c1", "c1", "c2"].enumerated().map { n, chat in
+            TaskLine(id: "t\(n)", text: "Task \(n)", line: 4 + n, section: "Inbox", chats: chat.map { [$0] })
+        }
+        let list = TaskPage(
+            path: "/tmp/kelp-card/.kelp/artifacts/tasks/doc.md", slug: "tasks", title: "Tasks", tasks: lines,
+            isList: true, sections: ["Inbox"])
+        let rows = TaskViews.rows([("r", [list])], session: app.session)
+        let cell = TaskCell(app, rows[0], place: "")
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 40), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.contentView = cell
+        defer { withExtendedLifetime(window) {} }
+        let mark = try #require(cell.allSubviews(of: StatusMark.self).first)
+        var fades: Bool { mark.layer?.animation(forKey: kCATransition) != nil }
+        cell.show(app, rows[1], place: "")
+        #expect(mark.status == .error && !fades)
+        app.sessions[1].status = .waiting
+        cell.show(app, rows[1], place: "")
+        #expect(mark.status == .waiting && fades)
+        window.contentView?.layoutSubtreeIfNeeded()   // a mark with no size leaves no picture
+        for (task, shows) in [(2, false), (3, true), (4, true), (5, false)] {
+            cell.show(app, rows[task], place: "")
+            #expect(mark.isHidden != shows && !fades && mark.superview?.ghosts.isEmpty == true, "task \(task)")
+        }
+        app.sessions[2].status = .paused
+        cell.show(app, rows[5], place: "")
+        #expect(!mark.isHidden)
+        app.sessions[2].status = .idle   // the paused chat was opened
+        cell.show(app, rows[5], place: "")
+        #expect(mark.isHidden)
+        let pie = try #require(mark.layer?.sublayers?.compactMap { $0 as? CAShapeLayer }.last)
+        app.sessions[1].status = .working
+        (app.sessions[0].progress, app.sessions[1].progress) = (20, 80)
+        for (task, progress, fills) in [(0, 20, false), (1, 80, false), (1, 90, true)] {
+            app.sessions[1].progress = max(progress, 80)
+            cell.show(app, rows[task], place: "")
+            #expect(!pie.isHidden && abs(pie.strokeEnd - Double(progress) / 100) < 0.001)
+            #expect((pie.animation(forKey: "strokeEnd") != nil) == fills, "\(progress) %")
+        }
+    }
+
     // A hot key and a key window are the process's own: one at a time.
     /// Quick Entry comes in as Quick Open does, growing as it fades in, and Escape fades it away before it goes.
     @Test func quickEntryComesAndGoesAsQuickOpenDoes() async throws {

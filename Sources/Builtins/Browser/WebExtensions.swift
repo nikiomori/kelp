@@ -50,6 +50,8 @@ final class WebExtensions: NSObject {
     @ObservationIgnored let ownPages = NSMapTable<WKWebView, WKWebExtensionContext>.weakToWeakObjects()
     /// How often a background is kept from going idle. A test has less time.
     @ObservationIgnored var awakeEvery = Duration.seconds(10)
+    /// The backgrounds that run, followed by their extension's id (`ExtensionAwake`).
+    @ObservationIgnored var backgrounds: [String: NSKeyValueObservation] = [:]
     /// The tabs they were told of, and the one in front.
     @ObservationIgnored private var told: (tabs: [ObjectIdentifier: BrowserTab], front: BrowserTab?) = ([:], nil)
 
@@ -125,7 +127,7 @@ final class WebExtensions: NSObject {
         for popup in popups where popup.context === context { popup.close() }
         let tabs = endPages(of: context)   // before its background: see `ExtensionAwake`
         Logger.kelp("browser").attempt("stopping an extension") { try controller.unload(context) }
-        running[id] = nil
+        (running[id], backgrounds[id]) = (nil, nil)
         for (tab, address) in tabs { place?.renew(tab, at: address) }
     }
     func follow() {

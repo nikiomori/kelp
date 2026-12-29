@@ -96,6 +96,8 @@ func page(_ md: String) -> [String] {
         ("a\n\n![p](x.png)", ["a", "page ![p](x.png)"]), ("<div>\nx\n</div>", ["page <div>\nx\n</div>"]),
         ("```mermaid\ngraph\n```", ["page ```mermaid\ngraph\n```"]), ("> [!NOTE]\n> x", ["page > [!NOTE]\n> x"]),
         ("a\n\n---\n\nb", ["a", "rule ---", "b"]), ("cost $5\n\n$x^2$", ["cost $5", "page $x^2$"]),
+        // A formula begins and ends on one line.
+        ("a $x\nb$ c", ["a $x b$ c"]), ("a $x\r\nb$ c", ["a $x b$ c"]),
         ("[a][r]\n\n[r]: http://e.com\n", ["a", "source [r]: http://e.com"])
     ] as [(String, [String])])
 func aTextIsAPage(md: String, rows: [String]) { #expect(page(md) == rows) }
@@ -105,6 +107,7 @@ func aTextIsAPage(md: String, rows: [String]) { #expect(page(md) == rows) }
     arguments: [
         ("a\n\n| b |\n|---|\n| é |\n\nc", "| b |\n|---|\n| é |"),
         ("- a\n\n  | b |\n  |---|\n  | c |", "| b |\n|---|\n| c |"),
+        ("- a\n\n  | b |\n  |---|\n  | c\u{2028}  d |", "| b |\n|---|\n| c\u{2028}  d |"),
         ("> | b |\n> |---|\n> | > |", "| b |\n|---|\n| > |"), ("> <div>\n>   x\n> </div>", "<div>\n  x\n</div>")
     ])
 func whatIsDrawnStandsByItself(md: String, source: String) throws {
@@ -124,6 +127,9 @@ func whatIsDrawnStandsByItself(md: String, source: String) throws {
             [("https://e.com", .link("https://e.com")), ("https://a.b/c", .link("https://a.b/c"))]
         ),
         (#"1\. a\*b \x"#, #"1. a*b \x"#, []), ("[](u) [x]", "[](u) [x]", []),
+        // One `~` means "about" and strikes nothing out.
+        ("5~10 **or 20~30** ~c~", "5~10 or 20~30 ~c~", [("or 20~30", .bold)]),
+        ("~~5~10~~ [é~a](~/b~c)", "5~10 é~a", [("5~10", .strike), ("é~a", .link("~/b~c"))]),
         ("a\n**b**\n  `c`", "a b c", [("b", .bold), ("c", .code)]),
         ("[a\n  **b**](u) *c\n d*", "a b c d", [("a\n  **b**", .link("u")), ("b", .bold), ("c\n d", .italic)]),
         ("x [a\n**b**\n  c](u) _d_", "x a b c d", [("a\n**b**\n  c", .link("u")), ("b", .bold), ("d", .italic)])

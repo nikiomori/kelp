@@ -259,23 +259,25 @@ extension Artifacts {
     }
     /// Writes Kelp's copy of a published page into its folder. The copy is the whole page when it was sent whole, the
     /// bytes of the file that was sent (HTML only, at most 16 MB), or the copy already there with the sent edits
-    /// applied. When there is no copy yet, edits write nothing.
+    /// applied, to the page or to the file beside it they name. When there is no copy yet, edits write nothing. A file
+    /// that only stands in for the page (`PublishedPage.standIn`) never replaces the page of a copy.
     static func keepPage(_ page: PublishedPage?, in folder: URL) throws {
         let copy = folder.appendingPathComponent(pageCopy)
         if let html = page?.html {
             try Data(html.utf8).write(to: copy, options: .atomic)
-        } else if let path = page?.file {
+        } else if let path = page?.file, page?.standIn != true || fileStat(copy.path) == nil {
             guard path.hasSuffix(".html"), let data = small(path, limit: 16 << 20) else { return }
             try data.write(to: copy, options: .atomic)
-            if let others = page?.others { keepOthers(others, in: folder) }   // after the page, which matters most
         } else if let edits = page?.edits {
-            guard let data = small(copy.path) else { return }
+            let file = page?.edited.map { kept($0, in: folder) } ?? copy
+            guard let copy = file, let data = small(copy.path) else { return }
             var text = String(decoding: data, as: UTF8.self)
             for edit in edits {
                 if let range = text.range(of: edit.old) { text.replaceSubrange(range, with: edit.new) }
             }
             try Data(text.utf8).write(to: copy, options: .atomic)
         }
+        if let others = page?.others { keepOthers(others, in: folder) }   // after the page, which matters most
     }
 
     /// Recovers copies of pages on a service that were published before Kelp kept copies. For each page it replays, in

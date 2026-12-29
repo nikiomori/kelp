@@ -5,9 +5,24 @@ import Foundation
 import os
 
 extension SessionSetup {
-    /// The argv that brings this session's own conversation back, as it ran.
+    /// `resumeArgv` for the session itself: what was due with its next start isn't any more. A mode chosen for one that
+    /// comes back in its plan mode still is: it is opened again once it's out of that (`ChatReopening`).
+    func resuming(_ rec: inout Session, _ manifest: AgentManifest) -> [String] {
+        let argv = resumeArgv(rec, manifest)
+        guard let due = rec.due else { return argv }
+        let plans =
+            AgentTuning(agent: rec.agent)?.keepsPlanning(due) == true
+            && agentUsage.conversations.chat(of: rec, live: nil, limit: nil)?.setup?.mode == .plan
+        if !plans { rec.chosen = nil }
+        return argv
+    }
+
+    /// The argv that brings this session's own conversation back, as it ran, with what was chosen for it since.
     func resumeArgv(_ rec: Session, _ manifest: AgentManifest) -> [String] {
         let argv = goingOn(rec, manifest)
+        if let due = rec.due, let tuning = AgentTuning(agent: rec.agent) {
+            return tuning.argv(argv, conversation: nil, .init(due))
+        }
         guard rec.agent == Session.claudeAgent, remotes.of(rec.cwd) == nil else { return argv }
         let read = agentUsage.conversations.chat(of: rec, live: nil, limit: 1 << 10)?.setup
         return manifest.keeping(read, chosen: rec.chosen, argv)

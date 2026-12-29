@@ -45,6 +45,7 @@ public enum Metrics {
     public static let searchField: CGFloat = 190   // a filter field given a width of its own (a page's bar)
     public static let numberField: CGFloat = 56   // a number's field beside its stepper
     public static let settingField: CGFloat = 240   // a text setting's field, on every Settings page
+    public static let wordsRoom: CGFloat = 200   // the least a row's words keep beside its buttons, which else go under
     // A chat: the sides of the user's messages and of the field, and the field's foot; the space between two turns,
     // which is also how far words stand in from a message's sides; and the send button.
     public static let chatInset: CGFloat = 14
@@ -64,6 +65,7 @@ public enum Metrics {
     public static let readingGap: CGFloat = 5   // between lines of `TextSize.reading`, 22 pt a line
     public static let chatPicture: CGFloat = 320   // the tallest a picture alone in the chat is drawn
     public static let chatPictureRow: CGFloat = 160   // the height of several in a row
+    public static let chatPage: CGFloat = 400   // the tallest an agent's page in the chat is drawn; a click scrolls it
     public static let commentCard: CGFloat = 500   // the widest a comment's card under a line of a diff grows
     public static let diffNumber: CGFloat = 52   // a diff's column of line numbers
     public static let menuDrop: CGFloat = 4   // how far under its button a menu opens (`popUpMenuBelow`)

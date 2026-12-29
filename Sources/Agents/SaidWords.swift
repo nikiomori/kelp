@@ -14,14 +14,18 @@ public enum SaidWords {
     // one did.
 
     /// A message cut to fit keeps its end, and one that was stopped has more in the file, so its last words are looked
-    /// for.
+    /// for. The space between them doesn't count: Claude Code shows the texts of one message without any.
     private static func known(_ said: [String], in written: String) -> Int {
-        var written = written[...], known = 0
+        var written = unspaced(written)[...], known = 0
         for (index, text) in said.enumerated() {
-            guard let found = written.range(of: text.suffix(200), options: .literal) else { continue }
+            guard let found = written.range(of: unspaced(text).suffix(200), options: .literal) else { continue }
             (written, known) = (written[found.upperBound...], index + 1)
         }
         return known
+    }
+
+    private static func unspaced(_ text: String) -> String {
+        String(decoding: text.utf8.filter { $0 > 32 }, as: UTF8.self)
     }
 
     /// Of messages read off a screen, which the file writes a little differently: by the letters they begin or end

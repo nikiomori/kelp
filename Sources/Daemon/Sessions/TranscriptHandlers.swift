@@ -44,26 +44,22 @@ extension SessionSubagentSteps: Handled {
     static let agents = AgentAccess.reads
     func handle(_ sessions: Sessions) throws -> Result {
         guard let ls = sessions.existing(id) else { return [:] }
-        var last: Result = [:]
-        guard let parent = sessions.agentUsage.conversations.transcript(of: ls) else {
-            for (id, file) in sessions.agentUsage.conversations.piHelpers(of: ls) {
-                last[id] = sessions.agentUsage.subagentTails.value(file.path, { Self.last(file) })
-            }
-            return last
+        let session = ls.snapshot, usage = sessions.agentUsage
+        var files = usage.conversations.helpers(of: ls)
+        for run in session.runningSubagents {
+            files[run.id] = usage.conversations.helper(run.id, of: session, live: ls)
         }
-        for run in ls.snapshot.runningSubagents {
-            guard let file = SubagentTranscript.file(parent: parent, id: run.id),
-                let step = sessions.agentUsage.subagentTails.value(file.path, { Self.last(file) })
-            else { continue }
-            last[run.id] = step
+        return files.compactMapValues { file in
+            // A database's file changes with every chat in it.
+            file.fragment == nil ? usage.subagentTails.value(file.path) { Self.last(file) } : Self.last(file)
         }
-        return last
     }
 
     private static func last(_ file: URL) -> Last? {
-        guard let tail = Data(tail: 262_144, of: file), let step = SubagentTranscript.lastStep(tail: tail),
-            let written = Artifacts.fileStat(file.path)?.mtime
-        else { return nil }
+        guard let step = SubagentTranscript.lastStep(file) else { return nil }
+        guard file.fragment == nil, let written = Artifacts.fileStat(file.path)?.mtime else {
+            return Last(step: step, touched: step.at)
+        }
         let touched = Date(timeIntervalSince1970: TimeInterval(written.tv_sec) + TimeInterval(written.tv_nsec) / 1e9)
         return Last(step: step, touched: touched, task: SubagentTranscript.task(file))
     }
@@ -91,6 +87,7 @@ extension SessionConversation: Handled {
         if let last = chat?.turns.last, last.role == .user, live?.tookBack(last.at) == true {
             chat?.turns.removeLast()
         }
+        chat?.add(try reader.store.stoppedWords(of: id))
         if let answered = live?.state.withLock({ $0.kept.permissions }) { chat?.add(answered) }
         if session.agent == Session.claudeAgent {
             // A chat with nothing said has no file yet, and its screen says what it runs with.
@@ -106,10 +103,30 @@ extension SessionConversation: Handled {
                 chat?.setup = setup
             }
         }
+        if let files = reader.usage.conversations.tuning(of: session) {
+            if let live, let setup = live.setup(files, chat?.setup, said: chat?.turns.last?.at ?? .distantPast) {
+                chat = chat ?? .init(turns: [], more: false, known: false)
+                chat?.setup = setup
+            } else if live == nil, let read = chat?.setup, let offers = files.offers {
+                chat?.setup = files.agent.setup(read, pick: files.pick, offers.listed, asleep: true)
+            }
+        }
+        if chat?.turns.isEmpty != false, case let waiting = try reader.waiting(in: session), !waiting.isEmpty {
+            chat = chat ?? .init(turns: [], more: false, known: false)
+            chat?.waiting = waiting
+        }
         var starting = chat?.turns.isEmpty != false   // nothing was said since it started
-        if let tuning = AgentTuning(agent: session.agent), let live, let last = chat?.turns.last?.at {
-            starting = live.state.withLock(\.started) > last
-            let setup = tuning.setup(chat?.setup, argv: session.argv, startedSince: starting)
+        if let tuning = AgentTuning(agent: session.agent), let live {
+            let started = live.state.withLock(\.started), turns = chat?.turns ?? []
+            if let last = turns.last?.at { starting = started > last }
+            let setup = tuning.setup(
+                chat?.setup, argv: session.argv, started: started,
+                answered: turns.contains { $0.role != .user && $0.at.map { $0 > started } != false },
+                shown: live.setupOnScreen(of: tuning))
+            // One opened again has words, though its agent may not have their file open yet.
+            if setup != nil, Conversations.named(session) == nil {
+                chat = chat ?? .init(turns: [], more: false, known: false)
+            }
             chat?.setup = setup
         }
         guard starting, live?.asksTheUser == true else { return chat }

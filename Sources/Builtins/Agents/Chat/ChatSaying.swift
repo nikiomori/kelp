@@ -5,10 +5,14 @@ import Foundation
 extension ChatModel {
     /// The agent's words as it shows them, message by message, until its file has them.
     var saying: [String] {
-        let drawn = app.latest(ConversationEvent.self, id)?.drawn == true
+        let drawn = app.latest(ConversationEvent.self, id)?.drawn == true, turns = turns
         let said = Array(sayingAll.drop { drawn && past.contains($0) })
-        let turn = turns.reversed().prefix { $0.role != .user || $0.amid == true }.filter { $0.role == .agent }
-        let written = turn.reversed().map(\.text).joined(separator: "\n\n")
+        // A slash command that prints starts no turn: what was said before it isn't new under it.
+        let asked = turns.indices.last {
+            turns[$0].role == .user && turns[$0].amid != true && turns[($0 + 1)...].first?.printed == nil
+        }
+        let turn = turns[(asked.map { $0 + 1 } ?? 0)...].filter { $0.role == .agent && $0.printed == nil }
+        let written = turn.map(\.text).joined(separator: "\n\n")
         return SaidWords.left(of: said, in: written, drawn: drawn, over: !working)
     }
 

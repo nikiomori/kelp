@@ -271,9 +271,8 @@ extension Sessions {
     }
 
     /// A restart is a new session in the old session's place: its children stay its children (and what the old one
-    /// started becomes the new one's), and what the old one hadn't typed yet the new one types. `owed` is what was
-    /// taken from the old session as it stopped.
-    func passChildren(of old: String, to new: String, owed: [OwedInput]) throws {
+    /// started becomes the new one's), and what the old one hadn't typed yet the new one types.
+    func passChildren(of old: String, to new: String) throws {
         // What an agent typed into the old session started (`typed:`) moves too, as do the workspaces the old session
         // or that agent made.
         let typedOld = Caller.typedAgent(old).origin, typedNew = Caller.typedAgent(new).origin
@@ -306,6 +305,6 @@ extension Sessions {
                 $0.follow = was.follow
             }
         }
-        existing(new)?.giveBack(owed + (existing(old)?.takeOwed() ?? []) + (try store.takeOwed(old)))
+        existing(new)?.giveBack(try store.takeOwed(old) + (existing(old)?.takeOwed() ?? []))
     }
 }

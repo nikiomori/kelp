@@ -90,6 +90,19 @@ extension Asked {
         })
 }
 
+/// What was allowed or denied stands in the chat, also with an answer that is the agent's own.
+@Test(arguments: [("Yes, proceed", false), ("No, and tell Codex what to do differently", true)])
+func itsOwnAnswerToAPermissionIsNoted(answer: String, denied: Bool) async throws {
+    let a = try await Asked(asker(menu(one.0, one.1), "gone"))
+    defer { a.w.d.stop() }
+    try await a.working()
+    try await a.hears("PermissionRequest", "waiting", command(one.0, one.1))
+    try #require(try await waitFor(15) { try await a.row()?.choices?.contains(answer) == true })
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: answer, question: "Allow touch notes.txt?")))
+    let noted = try #require(a.w.d.sessions.existing(a.id)).state.withLock(\.kept.permissions)
+    #expect(noted.map(\.what) == ["Allow touch notes.txt?"] && noted.map(\.denied) == [denied])
+}
+
 /// Of two commands asked about at once, the row has the one on the screen, whichever hook came last, and an answer for
 /// the other isn't taken. A "No" ends the turn, so nothing more is asked.
 @Test func twoAtOnceAreAnsweredEachInItsMenu() async throws {
@@ -195,6 +208,97 @@ extension Asked {
     #expect(try await a.row()?.summary == "Stopped by you")
 }
 
+/// What the agent reports of itself, one state after the other.
+private func says(_ states: String) -> String {
+    states.split(separator: " ").map { "\u{1B}]7501;state=\($0)\u{07}" }.joined()
+}
+
+/// Claude Code and Codex report their question beside the hook, so its answers are read off the screen. No hook says
+/// that a "No" ended the turn. Their reports do, with an "idle" that no "done" came before: the screen words it by the
+/// tool, and shows an older stop again after a Yes. Of others the screen says it, whatever they report: "working" after
+/// a "No" too, or "idle" after every turn. The answer is given in the chat, from a notification ("deny") or with a key
+/// in the terminal.
+@Test(arguments: [
+    ("claude", "No", "idle", "⎿ Rejected update to notes.txt", true),
+    ("claude", "deny", "idle", "⎿ Rejected write to notes.txt", true),
+    ("claude", "3", "idle", "⎿ Rejected update to notes.txt", true),
+    ("claude", "Yes", "working", "⎿ Interrupted · What should Claude do instead?", false),
+    ("codex", "No", "working idle", "✗ You canceled the request to run touch notes.txt", true),
+    ("codex", "Yes", "working", "■ Conversation interrupted", false),
+    ("codex", "Yes", "working done idle", "■ Conversation interrupted", false),
+    ("asker", "No", "working", "■ Conversation interrupted", true),
+    ("asker", "Yes", "working idle", "Wrote notes.txt", false)
+])
+func aNoInItsMenuEndsTheTurnAndAYesDoesnt(
+    agent: String, answer: String, report: String, screen: String, ends: Bool
+) async throws {
+    let keys = ["3": "3;", "Yes": "RET;"][answer] ?? "ARROW;ARROW;RET;"
+    let menus = keys.split(separator: ";").indices.map { at in
+        let answers = ["1. Yes", "2. Yes, and don’t ask again for: touch *", "3. No"].enumerated()
+        return says("blocked:kind=permission") + " Bash command\n\n   touch notes.txt\n\n Do you want to proceed?\n"
+            + answers.map { ($0 == at ? " ❯ " : "   ") + $1 }.joined(separator: "\n")
+    }
+    var asks = asker(says("working") + "ready")
+    (asks.id, asks.hooks) = (agent, .settingsFlag("--settings"))
+    asks.args += menus + [says(report) + screen]
+    let a = try await Asked(asks)
+    defer { a.w.d.stop() }
+    try await a.working()
+    let chat = try #require(a.w.d.sessions.existing(a.id))
+    chat.write(Data("\r".utf8))
+    try #require(try await waitFor(10) { try await a.row()?.status == .waiting })
+    try await a.hears("PermissionRequest", "waiting", command(one.0, one.1))
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 3 })
+    if answer == "3" {
+        _ = try await a.w.c.call(SessionWrite(id: a.id, base64: Data(answer.utf8).base64EncodedString()))
+    } else {
+        let asked = try #require(try await a.row())
+        #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: answer, question: asked.summary)))
+    }
+    if ends {
+        #expect(try await waitFor(10) { try await a.row()?.status == .idle })
+        #expect(try await a.row()?.summary == "Stopped by you")
+    } else {
+        try #require(
+            try await waitFor(10) { chat.state.withLock { $0.interruptArmed?.seen.contains(screen) == true } })
+        chat.tick()
+        #expect(try await a.row()?.status == .working)
+    }
+    #expect(a.pressed == "RET;" + keys)
+}
+
+/// A report that comes late ends no turn by itself. Stop does then: its key means nothing to an agent at rest.
+@Test func stopEndsTheTurnOfAnAgentAtRest() async throws {
+    var claude = asker("ready", says("working idle") + "at its prompt", "still there")
+    (claude.id, claude.hooks) = ("claude", .settingsFlag("--settings"))
+    let a = try await Asked(claude)
+    defer { a.w.d.stop() }
+    try await a.working()
+    let chat = try #require(a.w.d.sessions.existing(a.id))
+    chat.write(Data("\r".utf8))
+    try #require(try await waitFor(10) { chat.state.withLock { $0.kept.ownTurn == .cut } })
+    #expect(try await a.row()?.status == .working)
+    _ = try await a.w.c.call(SessionStop(id: a.id))
+    #expect(try await waitFor(10) { try await a.row()?.status == .idle })
+    #expect(try await a.row()?.summary == "Stopped by you")
+}
+
+/// Before its first turn an agent rests after an answer too, whether it trusts the folder. That stops nothing.
+@Test func anAnswerBeforeTheFirstTurnIsNoStop() async throws {
+    var claude = asker(
+        says("blocked:kind=permission") + "Do you trust this folder?\n ❯ 1. Yes\n   2. No", says("idle") + "ready")
+    (claude.id, claude.hooks) = ("claude", .settingsFlag("--settings"))
+    let a = try await Asked(claude)
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(10) { try await a.row()?.status == .waiting })
+    _ = try await a.w.c.call(SessionWrite(id: a.id, base64: Data("\r".utf8).base64EncodedString()))
+    let chat = try #require(a.w.d.sessions.existing(a.id))
+    try #require(try await waitFor(10) { chat.state.withLock { $0.interruptArmed != nil && $0.kept.ownTurn == .over } })
+    chat.tick()
+    #expect(try await a.row()?.status == .idle)
+    #expect(try await a.row()?.summary != "Stopped by you")
+}
+
 private func form(_ tool: String) -> JSONValue {
     func question(_ words: String, _ options: [(String, String)]) -> JSONValue {
         .obj([
@@ -229,7 +333,8 @@ extension Asked {
     }
 }
 
-/// A form is asked page by page, each with its own answers in the hook's words. Its tool's end is the form's.
+/// A form is asked page by page, each with its own answers in the hook's words. Its tool's end is the form's. What is
+/// sent meanwhile stays over the chat's field from page to page.
 @Test func aFormIsAskedPageByPage() async throws {
     let a = try await Asked(asker(pages[0], pages[1], "gone"))
     defer { a.w.d.stop() }
@@ -238,28 +343,44 @@ extension Asked {
     try #require(try await waitFor(15) { try await a.row()?.choices == ["Three", "Five"] })
     #expect(try await a.row()?.summary == "Which limit?")
     #expect(try await a.row()?.choiceNotes == ["As the server allows", "Faster"])
+    _ = try await a.w.c.call(SessionSend(id: a.id, text: "And this"))
+    try #require(try await waitFor(10) { try await a.row()?.next == ["And this"] })
     #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Three", question: "Which limit?")))
-    try #require(try await waitFor(15) { try await a.row()?.choices == ["The cause", "The fix"] })
+    var stays = true
+    try #require(
+        try await waitFor(15) {
+            let row = try await a.row()
+            stays = stays && row?.next == ["And this"]
+            return row?.choices == ["The cause", "The fix"]
+        })
+    #expect(stays)
     #expect(try await a.row()?.summary == "What goes in the notes?" && a.pressed == "RET;")
     #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "The cause", question: "What goes in the notes?")))
     try #require(try await waitFor(10) { a.pressed == "RET;RET;" })
     try await a.hears("PostToolUse", "working", form("ask_user_question"))
     #expect(try await waitFor(10) { try await a.row()?.status == .working })
     #expect(try await a.row()?.choices == nil)
+    #expect(try await waitFor(10) { try await a.row()?.next == nil })
 }
 
-/// Words of the user's own are typed into the page's row for them and sent, though the form is still open.
-@Test func ownWordsAnswerAPage() async throws {
+/// Words of the user's own are typed into the page's row for them and sent, though the form is still open: as soon as
+/// they show there, also a path, which goes between two spaces (`AgentManifest.spaced`).
+@Test(arguments: [("At most four.", "At most four."), ("/tmp/four.", " /tmp/four. ")])
+func ownWordsAnswerAPage(words: String, typed: String) async throws {
     func typing(_ words: String) -> String {
         pages[0].replacing("❯ 1.", with: "  1.").replacing("  3. Type something...", with: "❯ 3. > \(words)")
     }
-    let a = try await Asked(asker(pages[0], typing("Type something..."), typing("At most four."), pages[1]))
+    let start = "\u{1B}[?2004h" + pages[0]   // it takes pastes, as the real ones do
+    let a = try await Asked(asker(start, typing("Type something..."), typing(words), pages[1]))
     defer { a.w.d.stop() }
     try await a.working()
     try await a.hearsAForm()
     try #require(try await waitFor(15) { try await a.row()?.choices == ["Three", "Five"] })
-    #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: ["Which limit?": ["At most four."]])))
-    #expect(try await waitFor(10) { a.pressed?.replacing(";", with: "") == "3At most four.RET" })
+    #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: ["Which limit?": [words]])))
+    #expect(try await waitFor(10) { a.pressed?.replacing(";", with: "").hasPrefix("3" + typed) == true })
+    let shown = Date()
+    #expect(try await waitFor(10) { a.pressed?.replacing(";", with: "") == "3\(typed)RET" })
+    #expect(Date().timeIntervalSince(shown) < 2 * testSlowness, "it waits 3 s for words it doesn't find")
     #expect(try await waitFor(15) { try await a.row()?.choices == ["The cause", "The fix"] })
 }
 

@@ -6,6 +6,7 @@ enum QwenChat {
     static func messages(_ data: Data) -> Data {
         var out: [[String: Any]] = [], model: String?, used: Int?, window: Int?
         var places: [String: Int] = [:]   // how much of `out` there was once an entry was read
+        var kept: Set<String> = []   // the messages it goes back to: those typed in its terminal
         for line in JSONL.lines(data) {
             guard let entry = JSONL.object(line), entry["isSidechain"] as? Bool != true,
                 let at = (entry["timestamp"] as? String).flatMap(JSONL.date)
@@ -13,8 +14,14 @@ enum QwenChat {
             defer { if let id = entry["uuid"] as? String { places[id] = out.count } }
             let parts = (entry["message"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
             switch entry["type"] as? String {
-            case "user" where entry["subtype"] == nil:
-                out.append(ChatLines.message(["role": "user", "content": asked(parts)], at: at))
+            case "user" where [nil, "mid_turn_user_message"].contains(entry["subtype"] as? String):
+                let id = entry["promptId"] as? String   // one sent while it worked has none
+                // It doesn't note that it was stopped, but a turn that wasn't ends with its words.
+                if id != nil, let last = out.last?["message"] as? [String: Any], last["role"] as? String != "assistant"
+                {
+                    out.append(ChatLines.stopped(at: at))
+                }
+                out.append(ChatLines.message(["role": "user", "content": asked(parts)], at: at, id: id))
             case "assistant":
                 model = entry["model"] as? String ?? model
                 window = entry["contextWindowSize"] as? Int ?? window
@@ -23,6 +30,9 @@ enum QwenChat {
             case "system" where entry["subtype"] as? String == "chat_compression":
                 let info = (entry["systemPayload"] as? [String: Any])?["info"] as? [String: Any]
                 used = info?["newTokenCount"] as? Int ?? used
+            case "system" where entry["subtype"] as? String == "file_history_snapshot":
+                let snapshots = (entry["systemPayload"] as? [String: Any])?["snapshots"] as? [[String: Any]] ?? []
+                kept.formUnion(snapshots.compactMap { $0["promptId"] as? String })
             case "system" where entry["subtype"] as? String == "rewind":   // goes on from the entry it names
                 out = Array(out.prefix((entry["parentUuid"] as? String).map { places[$0] ?? out.count } ?? 0))
             case "tool_result":
@@ -35,6 +45,7 @@ enum QwenChat {
             default: break
             }
         }
+        for at in out.indices where (out[at]["id"] as? String).map(kept.contains) == false { out[at]["id"] = nil }
         return ChatLines.data(out + ChatLines.setup(model: model, effort: nil, used: used, window: window))
     }
 

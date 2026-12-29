@@ -322,9 +322,10 @@ extension OneAtATime {
     }
 }
 
-/// A move of two fingers on a trackpad.
+/// A move of two fingers on a trackpad. A page glides on as fast as the moves followed each other by their `time`.
 @MainActor func wheel(
-    _ phase: NSEvent.Phase, _ dx: Int32, up dy: Int32 = 0, coasts: Bool = false, at place: NSPoint? = nil
+    _ phase: NSEvent.Phase, _ dx: Int32, up dy: Int32 = 0, coasts: Bool = false, at place: NSPoint? = nil,
+    time: UInt64 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
 ) throws -> NSEvent {
     let made = try #require(
         CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0))
@@ -335,7 +336,7 @@ extension OneAtATime {
     made.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
     made.setIntegerValueField(
         coasts ? .scrollWheelEventMomentumPhase : .scrollWheelEventScrollPhase, value: codes[phase.rawValue] ?? 0)
-    made.timestamp = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+    made.timestamp = time
     if let place { made.location = CGPoint(x: place.x, y: (NSScreen.screens.first?.frame.height ?? 0) - place.y) }
     return try #require(NSEvent(cgEvent: made))
 }

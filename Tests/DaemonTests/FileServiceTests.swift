@@ -33,6 +33,39 @@ import Testing
     await expectRefusal(says: "Not an absolute path") { _ = try await c.call(FilesRead(path: "a.txt")) }   // relative: whose folder?
 }
 
+/// A file in another encoding is read as text by a method of its own, with the stamp a save is checked against, here
+/// and on a host. What is no text in any encoding, a pipe and a file that's gone are refused as `files.read` refuses
+/// them.
+@Test func aFileInAnotherEncodingIsReadAsText() async throws {
+    _ = localSSH
+    let (d, c, _) = try daemon()
+    defer { d.stop() }
+    let there = try makeRepo(), here = tmp().path
+    let remote = try await c.call(RepoAddRemote(host: "box", path: there))
+    let text = "Имя;Сумма\r\nИванов;100\r\n", bytes = try #require(text.data(using: .windowsCP1251))
+    for (folder, path) in [(here, here), (there, remote.path)] {
+        try bytes.write(to: URL(fileURLWithPath: folder + "/sums.csv"))
+        try "привет\n".write(toFile: folder + "/plain.txt", atomically: true, encoding: .utf8)
+        try Data([0x4D, 0x5A, 0x90, 0x00, 0xFF]).write(to: URL(fileURLWithPath: folder + "/tool.exe"))
+        #expect(mkfifo(folder + "/pipe", 0o600) == 0)
+        let read = try await c.call(FilesDecode(path: path + "/sums.csv"))
+        #expect(read.text == text && read.encoding == .windowsCyrillic && read.isWhole && !read.isUTF8, "\(path)")
+        #expect(try await c.call(FilesDecode(path: path + "/plain.txt")).isUTF8, "\(path)")
+        for (name, reason) in [("tool.exe", Unopenable.binary), ("pipe", .special)] {
+            do {
+                _ = try await c.call(FilesDecode(path: path + "/" + name))
+                Issue.record("read \(path)/\(name)")
+            } catch { #expect(Unopenable(error) == reason, "\(path)/\(name)") }
+        }
+        await expectRefusal(says: "moved or deleted") { _ = try await c.call(FilesDecode(path: path + "/gone.txt")) }
+        // Written as UTF-8 over the version that was read, and not over a later one.
+        let write = FilesWrite(path: path + "/sums.csv", text: read.text, base: read.stamp)
+        #expect(try await c.call(write).stamp != nil, "\(path)")
+        #expect(try Data(contentsOf: URL(fileURLWithPath: folder + "/sums.csv")) == Data(text.utf8), "\(path)")
+        #expect(try await c.call(write).conflict != nil, "\(path)")
+    }
+}
+
 /// A save goes in only over the version it was read as: an agent's edit meanwhile comes back to ask about, a file that's
 /// gone isn't brought back, and a symlink keeps pointing at the file it was written through.
 @Test func aWriteGoesInOnlyOverTheVersionItWasGiven() async throws {

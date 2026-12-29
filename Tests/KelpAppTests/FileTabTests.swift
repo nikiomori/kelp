@@ -478,7 +478,7 @@ extension AppOfItsOwn {
         }
         try png(10)
         let tab = FileTab(uri: TabURI.file(p), app: rig.app)
-        func side() -> CGFloat? { (tab.view.subviews.first as? ImagePreview)?.image?.size.width }
+        func side() -> CGFloat? { (tab.following?.shown as? PicturePreview)?.picture.image?.size.width }
         #expect(try await waitFor { side() == 10 })
         #expect(try await waitFor { rig.app.latest(FileEvent.self, p)?.stamp != nil })
         try png(20)
@@ -535,7 +535,7 @@ extension AppOfItsOwn {
 }
 
 /// The words of the banners standing in the app's windows.
-@MainActor private func bannerWords() -> [String] {
+@MainActor func bannerWords() -> [String] {
     func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
     let views = NSApp.windows.compactMap { $0.contentView?.superview ?? $0.contentView }.flatMap(all)
     return views.filter { String(describing: type(of: $0)) == "BannerCard" }.flatMap {

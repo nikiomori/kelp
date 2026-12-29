@@ -64,9 +64,52 @@ struct ChatSheet: Equatable {
     }
 }
 
+/// The answer ↩ takes: the arrows move it, and its number marks it. A message may begin with a number too ("2 tries are
+/// enough"), so ↩ takes the answer only while nothing follows.
+extension ChatModel {
+    /// Moves the answer ↩ picks, and says whether there was one to move.
+    func move(_ by: Int) -> Bool {
+        if sheet != nil {
+            sheet?.move(by)
+            return true
+        }
+        guard case .choices(let labels)? = asks else { return false }
+        moved = ((chosen ?? (by > 0 ? -1 : 0)) + by + labels.count) % labels.count
+        return true
+    }
+
+    /// Marks the answer whose number was typed first. True when it isn't to stay in the field: where several can be
+    /// ticked, each number ticks its own.
+    func marks(_ typed: String) -> Bool {
+        guard let index = answer(numbered: typed) else { return false }
+        moved = index
+        sheet?.tick(index)
+        return sheet?.question.several == true
+    }
+
+    /// Whether `text` is no message but the number that marked an answer.
+    func isNumber(_ text: String) -> Bool {
+        guard let index = answer(numbered: text) else { return false }
+        return sheet?.isTicked(index) ?? (index == moved)
+    }
+
+    /// Whether ↩ takes the chosen answer: there is nothing to send, or only the number that marked it.
+    var returnAnswers: Bool {
+        comments.isEmpty && (draft.isEmpty || draft.files.isEmpty && isNumber(draft.text))
+    }
+
+    private func answer(numbered typed: String) -> Int? {
+        if let sheet { return ChatSheet.answer(typed, of: sheet.question.options.count) }
+        guard case .choices(let labels)? = asks else { return nil }
+        return session?.keys(of: labels).firstIndex(of: typed)
+    }
+}
+
 /// The questions in one card, one at a time, with Back and Next.
 struct QuestionsCard: View {
     let model: ChatModel, sheet: ChatSheet
+    static let next = String(
+        localized: "Next (button)", defaultValue: "Next", comment: "Goes on to the next of the agent’s questions")
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
@@ -74,7 +117,7 @@ struct QuestionsCard: View {
             VStack(spacing: 0) {
                 ForEach(Array(sheet.question.options.enumerated()), id: \.offset) { index, option in
                     AnswerRow(
-                        number: index + 1, label: option.label, note: option.about, chosen: sheet.isTicked(index),
+                        key: "\(index + 1)", label: option.label, note: option.about, chosen: sheet.isTicked(index),
                         ticked: sheet.question.several ? sheet.isTicked(index) : nil
                     ) { model.sheet?.tick(index) }
                 }
@@ -86,7 +129,7 @@ struct QuestionsCard: View {
             HStack(spacing: Metrics.gapWide) {
                 Spacer(minLength: 0)
                 if sheet.index > 0 { Button(String(localized: "Back")) { model.sheet?.back() } }
-                Button(sheet.isLast ? String(localized: "Send") : String(localized: "Next")) { model.nextQuestion() }
+                Button(sheet.isLast ? String(localized: "Send") : Self.next) { model.nextQuestion() }
                     .buttonStyle(.borderedProminent).disabled(!sheet.isAnswered || !model.isArmed)
             }
             .padding(.horizontal, Metrics.gapWide)

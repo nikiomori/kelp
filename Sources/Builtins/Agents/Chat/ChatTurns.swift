@@ -8,6 +8,8 @@ struct TurnView: View, Equatable {
     let turn: ChatModel.Turn, model: ChatModel, code: NSColor
     /// What opens the page the agent works on now, when this is the turn it does so in.
     var page: String?
+    /// The agent still writes in it: Crush keeps its words in the conversation as they come.
+    var isOpen = false
     /// Set on the words a finished answer ends with.
     var answer: ChatAnswer?
     /// What find looks for.
@@ -23,6 +25,7 @@ struct TurnView: View, Equatable {
     nonisolated static func == (left: TurnView, right: TurnView) -> Bool {
         left.turn == right.turn && left.code == right.code && left.page == right.page && left.answer == right.answer
             && left.needle == right.needle && left.place == right.place && left.isWork == right.isWork
+            && left.isOpen == right.isOpen
     }
 
     var body: some View {
@@ -55,7 +58,7 @@ struct TurnView: View, Equatable {
                 .background(
                     Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
             case .agent:
-                let blocks = translation?.blocks ?? ChatMarkdown.blocks(turn.text)
+                let blocks = translation?.blocks ?? ChatMarkdown.blocks(turn.text, open: isOpen)
                 AnswerText(
                     turn: turn.id, blocks: blocks, code: Color(nsColor: code), needle: needle, model: model
                 )
@@ -114,6 +117,11 @@ extension TurnView {
                 model.toggleTranslation(of: turn)
             }
         }
+        // What shows only while the message is pointed at has to be reached without pointing too.
+        if let answer {
+            ForEach(model.ways(from: answer), id: \.title) { way in Button(way.title) { Task { await way.go() } } }
+        }
+        if let place { Button(ChatEdit.title) { Task { await model.edit(turn, at: place) } } }
     }
 
     @ViewBuilder private func note(_ translation: ChatTranslation?) -> some View {
@@ -148,13 +156,21 @@ struct PromptBand: View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
             let pictures = ChatPicture.split(text, pictures).pictures
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
+            let (documents, words) = sentFiles(in: words)
+            if !documents.isEmpty {
+                PictureRows { ForEach(documents, id: \.self) { ChatFileTile(path: $0, model: model) } }
+            }
             if !words.isEmpty {
+                let shown = translated.map { String($0.characters) } ?? words
                 ChatPageChip.text(
                     ChatWords.marked(translated ?? ChatWords.typed(words), needle), pages, dark: scheme == .dark
                 )
                 .font(.ui(TextSize.reading)).lineSpacing(Metrics.readingGap)
                 .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                .reads(as: translated.map { String($0.characters) } ?? words)
+                .reads(as: shown)
+                // VoiceOver can go from one message of the user's to the next, as ⌥↑ and ⌥↓ do.
+                .accessibilityLabel([String(localized: "You"), shown].joined(separator: ": "))
+                .accessibilityAddTraits(.isHeader)
             }
             if let extras, case let rest = ChatExtra.words(in: extras, but: pages), !rest.isEmpty {
                 Label(rest, systemImage: "paperclip")
@@ -171,6 +187,13 @@ struct PromptBand: View {
             Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
         )
         .overlay(alignment: .bottomTrailing) { edit }
+    }
+
+    /// The documents sent with the words, which stand as tiles over them. A host's aren't here to draw.
+    /// Limit: words in another language keep the paths, which were translated with them, and have no tiles.
+    private func sentFiles(in words: String) -> (files: [String], words: String) {
+        guard translated == nil, model.host == nil else { return ([], words) }
+        return ChatDraft.documents(in: words)
     }
 
     /// The words typed, without what names a picture sent with them, and what else was sent, which the agent reads as
@@ -220,7 +243,7 @@ private struct RunOfTools: View {
             withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
         } label: {
             HStack(spacing: Metrics.gap) {
-                Text(verbatim: model.line(of: turn)).lineLimit(1).truncationMode(.tail)
+                Text(verbatim: model.line(of: turn))
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
                     .rotationEffect(.degrees(open ? 90 : 0))
             }
@@ -243,8 +266,8 @@ private struct RunOfTools: View {
 /// The agent's words, block by block.
 struct AnswerText: View {
     let turn: String, blocks: [ChatMarkdown.Block], code: Color, needle: String, model: ChatModel
-    /// Each block fades in as it comes.
-    var fades = false
+    /// Each block fades in as it comes, over this colour, which the words stand on.
+    var fadesOver: NSColor?
     /// The files the words name, looked up after they are shown.
     @State private var files: [String: URL] = [:]
 
@@ -252,7 +275,7 @@ struct AnswerText: View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 ChatBlock(block: block, files: files, code: code, needle: needle, model: model)
-                    .modifier(FadesIn(on: fades)).id(ChatSpot(turn: turn, block: index))
+                    .modifier(FadesIn(over: fadesOver)).id(ChatSpot(turn: turn, block: index))
             }
         }
         .textSelection(.enabled)

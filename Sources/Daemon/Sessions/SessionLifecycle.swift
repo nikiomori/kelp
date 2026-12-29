@@ -20,6 +20,7 @@ extension Sessions {
     /// pauses and updates, which touch sessions at rest too and only read flags). Returns the count of sessions ticked.
     @discardableResult
     func tick(now: Date = Date()) -> Int {
+        if !hasNetwork.withLock(\.self) { live.all.forEach { $0.waitForNetwork(now: now) } }
         let ticked = live.all.count { $0.tick() }
         applyKeepAwake()
         if idlePauseDue(now) { hibernateIdle(now: now) }
@@ -76,24 +77,28 @@ extension Sessions {
 
     /// Brings a paused session back under the same id (layout and links stay), resuming its conversation, or one whose
     /// host connection dropped (`connectionLost`), attached again to its tmux session there with its turns kept.
-    func wake(_ id: String, cols: UInt16 = 120, rows: UInt16 = 32, argv: [String]? = nil) throws -> LiveSession {
+    func wake(
+        _ id: String, size: (cols: UInt16, rows: UInt16) = (120, 32), argv: [String]? = nil,
+        as status: AgentStatus = .idle, onTrial: Bool = false
+    ) throws -> LiveSession {
         wakeTries.withLock { $0 += 1 }
         guard var rec = try store.session(id) else { throw RPCError.noSession(id) }
         guard isPaused(rec) || rec.connectionLost else { throw RPCError.notRunning(id) }
-        (rec.exitCode, rec.lastReport, rec.typed) = (nil, nil, nil)   // one typed into a terminal comes back by itself
+        (rec.exitCode, rec.lastReport, rec.typed, rec.status) = (nil, nil, nil, status)   // typed: comes back by itself
         let manifest = try setup.manifest(rec.agent, command: nil, fallbackArgv: rec.argv)
-        let argv = argv ?? setup.resumeArgv(rec, manifest)
-        rec.argv = argv   // the conversation it found is this session's from now on
+        let resumed = argv ?? setup.resuming(&rec, manifest)   // it asks whether something was typed (`wasTold`)
+        try agentUsage.conversations.forgetHeard(rec)   // by its old argv
+        rec.argv = resumed   // the conversation it found is this session's from now on
         var env = setup.launchEnv(manifest, rec)
-        rec.status = .idle
-        let run = try setup.launch(argv, cwd: rec.cwd, manifest: manifest, tmux: rec.tmux, env: &env)
+        let run = try setup.launch(rec.argv, cwd: rec.cwd, manifest: manifest, tmux: rec.tmux, env: &env)
         let ls = try LiveSession(
             record: rec,
             manifest: setup.liveManifest(
-                manifest, cwd: rec.cwd, worktreeId: rec.worktreeId, env: env, argv: argv + run),
-            argv: run, env: env, historyDir: root.appendingPathComponent("history"), cols: cols, rows: rows,
+                manifest, cwd: rec.cwd, worktreeId: rec.worktreeId, env: env, argv: rec.argv + run),
+            argv: run, env: env, historyDir: root.appendingPathComponent("history"), cols: size.cols, rows: size.rows,
             callbacks: callbacks(for: rec))
         if rec.tmux != nil { ls.attachedToRunning() }
+        ls.state.withLock { $0.onTrial = onTrial }
         do { try live.add(ls) } catch {   // its record stays paused
             ls.discard()
             ls.start()
@@ -102,6 +107,7 @@ extension Sessions {
         ls.giveBackOwed(from: store)
         publish(ls)
         ls.start()
+        if argv == nil { ChatReopening(sessions: self).waitAgain(ls) }
         return ls
     }
 
@@ -173,14 +179,12 @@ extension Sessions {
         let held = live.holds.hides(session)   // a closed tab's session, kept for Undo: nobody hears of it
         if !held { notify(session) }
         turns.databases.databases?.agents.heard(session, closed: held)   // its turn's work, and Allow All
+        if let folder = session.branchFolder { watches.follow(.init(topic: .git, key: session.branchKey), in: folder) }
         let turn = session.status.rawValue   // a turn ended or began: news for its context and its (slowed) work map
         let read: [WatchTopic] = [.context, .work, .conversation]
         read.forEach { watches.touched(.init(topic: $0, key: session.id), tag: turn) }
         if let ls = existing(session.id) { touchCommands(ls) }   // a command may end with its turn or its program
-        if let agent = session.agent, [.working, .done, .waiting].contains(session.status) {
-            agentUsage.planSeen(agent, working: session.status == .working)
-            if session.status != .working { agentUsage.planUsed(agent) }
-        }
+        agentUsage.heard(session)
         familyHeard(session)
         guard !held else { return }
         events.heard(session)
@@ -329,6 +333,7 @@ extension Sessions {
             // Events and turns get each change, in order: a result passed on late, its agent ended, is still one.
             if snapshot.status != ls.snapshot.status, !live.holds.hides(snapshot) { events.heard(snapshot) }
             publishHere(ls)
+            if [.idle, .error, .exited].contains(snapshot.status) { ls.keepStopped(in: store) }
             ls.noteTurn(snapshot.status, remotes: remotes)
             // Answered in the terminal, a question's hook goes without. Read as it is now: a new one may wait already.
             if ls.snapshot.status != .waiting { permissions.answerPermission(sid, nil) }
@@ -353,7 +358,9 @@ extension Sessions {
             self?.keepArtifactVersions(session: sid, worktree: rec.worktreeId, prompt: prompt, sent: sent)
             if let self, let ls = existing(sid), setup.noteConversation(of: ls, among: live.all) { publish(ls) }
         }
-        callbacks.openCommands = { [weak self] ls in self.map { ls.openCommands($0.agentUsage) } ?? [] }
+        callbacks.chatFile = { [weak self] ls in
+            self?.agentUsage.conversations.chatFile(of: ls.snapshot, live: ls)
+        }
         if let bot = rec.bot {
             callbacks.say = { [weak self] text in if let self { bots.say(text, in: sid, to: bot, self) } }
         }

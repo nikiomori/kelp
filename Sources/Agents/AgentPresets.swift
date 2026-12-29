@@ -26,7 +26,8 @@ extension AgentManifest {
 
     /// The effort levels Claude Code, Codex and Antigravity all take (2026-11).
     static let efforts = ["low", "medium", "high", "xhigh", "max"]
-    /// What stops a turn where one Esc doesn't: the first asks for another, or does nothing.
+    /// What stops a turn where one Esc doesn't: the first asks for another, or does nothing. Pressed in the agents
+    /// themselves, but for Amp (its manual says it), Goose and Aider (their source does).
     private static let escTwice = ["\u{1B}", "\u{1B}"], ctrlC = ["\u{03}"]
 
     /// The agents Kelp knows, as their own docs describe them: how each one starts, resumes, reports and installs. An
@@ -106,7 +107,7 @@ extension AgentManifest {
         .init(
             id: "amp", name: "Amp", command: "amp",
             install: "npm install -g @ampcode/cli", update: "npm install -g @ampcode/cli@latest",
-            npm: "@ampcode/cli", about: "Sourcegraph’s agent", site: "ampcode.com"),
+            npm: "@ampcode/cli", about: "Sourcegraph’s agent", site: "ampcode.com", stopKeys: escTwice),
         // A hand-off opens a session file (`--session` / `--resume <file>`), so a wake goes on in that file, not in the
         // folder's latest conversation.
         .init(
@@ -117,9 +118,9 @@ extension AgentManifest {
             pictures: .bare),
         .init(
             id: "fx", name: "fx", command: "fx", hooks: .herdr, modelFlag: "--model", resumeArgs: ["--continue"],
-            install: "curl -fsSL https://fx.sh/setup.sh | bash", update: "fx upgrade",
+            resumeIdFlag: "--resume", install: "curl -fsSL https://fx.sh/setup.sh | bash", update: "fx upgrade",
             newestAt: "https://releases.fx.sh/latest.txt",
-            about: "Vercel’s small native agent, any model", site: "fx.sh"),
+            about: "Vercel’s small native agent, any model", site: "fx.sh", stopKeys: escTwice, pictures: .named),
         // Other agents people run. Kelp offers whichever of these actually work on this Mac (AgentAvailability).
         // Grok's installer runs again as the update.
         .init(
@@ -157,12 +158,13 @@ extension AgentManifest {
         // looks for a new version itself, at most once an hour, when Muse starts.
         // Limit: a chat closed before its first message has nothing for `resume --last` to find, and Muse says so and
         // ends, or takes the folder's latest. It has no option to name a new conversation.
+        // It draws whole frames only in a terminal it knows by its name, and Kelp's is Ghostty's.
         .init(
-            id: "muse", name: "Muse", command: "muse", modelFlag: "--model",
+            id: "muse", name: "Muse", command: "muse", env: ["TERM_PROGRAM": "ghostty"], modelFlag: "--model",
             effortArgs: Dictionary(uniqueKeysWithValues: efforts.map { ($0, ["--reasoning-effort", $0]) }),
             resumeArgs: ["resume", "--last"], resumeIdFlag: "resume",
             install: "curl -fsSL https://dev.meta.ai/install.sh | bash",
-            about: "Meta’s coding agent", site: "dev.meta.ai"),
+            about: "Meta’s coding agent", site: "dev.meta.ai", givesBack: .taken, pictures: .named),
         .init(
             // Kilo stays off a running `kilo daemon`, because its server, and so Kelp's plugin, would run in the
             // daemon's environment.
@@ -191,9 +193,11 @@ extension AgentManifest {
         // Limit: Hermes' updates aren't offered. Its releases are numbered ahead of its main branch, so an agent that
         // `hermes update` brought up to date could still read as older than the newest one.
         .init(
-            id: "hermes", name: "Hermes", command: "hermes", modelFlag: "--model",
+            id: "hermes", name: "Hermes", command: "hermes", modelFlag: "--model", resumeArgs: ["--continue"],
+            resumeIdFlag: "--resume",
             install: "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash", update: "hermes update",
-            about: "Nous Research’s self-improving agent", color: "#408CD9", site: "hermes-agent.nousresearch.com"),
+            about: "Nous Research’s self-improving agent", color: "#408CD9", site: "hermes-agent.nousresearch.com",
+            stopKeys: ctrlC, pictures: .first),
         .init(
             id: "copilot", name: "GitHub Copilot", command: "copilot", modelFlag: "--model", resumeArgs: ["--continue"],
             resumeIdFlag: "--resume",
@@ -205,14 +209,14 @@ extension AgentManifest {
             id: "aider", name: "Aider", command: "aider", waitingPatterns: defaultWaiting + [#"\(Y\)es/\(N\)o"#],
             modelFlag: "--model",
             install: "curl -LsSf https://aider.chat/install.sh | sh",
-            about: "Pair programming in git, any model", site: "aider.chat"),
+            about: "Pair programming in git, any model", site: "aider.chat", stopKeys: ctrlC),
         // CONFIGURE=false keeps provider questions out of the installer's tab. Goose asks them on its first run.
         .init(
             id: "goose", name: "Goose", command: "goose", modelFlag: "--model",
             install:
                 "curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | CONFIGURE=false bash",
             update: "goose update", newestAt: "https://api.github.com/repos/aaif-goose/goose/releases/latest",
-            about: "Open source, extensible agent, any model"),
+            about: "Open source, extensible agent, any model", stopKeys: ctrlC),
         .init(
             id: "auggie", name: "Augment", command: "auggie", modelFlag: "--model",
             install: "npm install -g @augmentcode/auggie", update: "npm install -g @augmentcode/auggie@latest",

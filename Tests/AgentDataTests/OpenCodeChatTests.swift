@@ -58,7 +58,7 @@ func anOpenCodeChatHasItsSteps(parts: Bool) throws {
             (
                 "assistant",
                 [
-                    "model": ["id": "gpt-6", "variant": "high"],
+                    "model": ["id": "gpt-6", "variant": "high"], "agent": "plan",
                     "time": ["created": start, "completed": start + 25_000],
                     "content": [
                         ["type": "reasoning", "text": "Look first.", "time": ["completed": start + 2000]],
@@ -97,8 +97,8 @@ func anOpenCodeChatHasItsSteps(parts: Bool) throws {
     #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Read", "Read", "Grep"])
     #expect(run.steps?.map(\.failed) == [true, nil, nil, true, nil] && run.steps?[2].pictures == 1)
     #expect(run.files == [.init(path: "/p/a.swift", added: 1, removed: 1)])
-    #expect(chat.setup?.model == "gpt-6" && chat.setup?.effort == "high")
-    #expect(StepResult.read("a", picture: nil, in: url) == .init(text: "no rule"))
+    #expect(chat.setup == ChatSetup(model: "gpt-6", effort: "high", mode: .plan))
+    #expect(StepResult.read("a", picture: nil, in: url) == .init(text: "no rule", command: "make"))
     #expect(StepResult.read("b", picture: nil, in: url)?.lines == [" one", "-two", "+3 apples"])
     #expect(StepResult.read("c", picture: 0, in: url)?.picture == chatPNG)
     #expect(StepResult.read("d", picture: nil, in: url)?.text == "No such file")
@@ -125,13 +125,36 @@ func anOpenCodeChatHasItsSteps(parts: Bool) throws {
         ])
 }
 
-/// A turn that failed says why, and one the person stopped doesn't.
-@Test(arguments: [("provider.quota", ["Go", "No balance"]), ("aborted", ["Go"])])
+/// A turn that failed says why, and one the person stopped only that.
+@Test(arguments: [("provider.quota", ["Go", "Request failed: No balance"]), ("aborted", ["Go"])])
 func aFailedOpenCodeTurnSaysWhy(type: String, said: [String]) throws {
     let error = ["type": type, "message": "No balance"], blocks: [[String: Any]] = []
     let db = try openCode(
         [("user", ["text": "Go"]), ("assistant", ["error": error, "content": blocks])], parts: false)
-    #expect(try readChat(#require(OpenCodeChat.url("ses_1", in: db))).turns.map(\.text) == said)
+    let turns = try readChat(#require(OpenCodeChat.url("ses_1", in: db))).turns
+    #expect(turns.map(\.text) == said && (turns.last?.over == false) == (type == "aborted"))
+}
+
+/// A copy ends before a message by the message's id, in either form OpenCode keeps them.
+@Test(arguments: [false, true])
+func anOpenCodeChatForksBeforeItsNextMessage(old: Bool) throws {
+    let database =
+        old
+        ? try chatDatabase(
+            "kilo/kilo.db",
+            """
+            CREATE TABLE session (id TEXT, parent_id TEXT, directory TEXT, time_created INTEGER, time_updated INTEGER);
+            CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, data TEXT);
+            CREATE TABLE part (id TEXT, message_id TEXT, data TEXT);
+            INSERT INTO session VALUES ('ses_1', NULL, '/no such/p', 1, 5000);
+            INSERT INTO message VALUES ('m1', 'ses_1', 1, '{"role":"user"}'), ('m2', 'ses_1', 2, '{"role":"user"}');
+            INSERT INTO part VALUES ('p1', 'm1', '{"type":"text","text":"One"}'),
+              ('p2', 'm2', '{"type":"text","text":"Two"}');
+            """)
+        : try openCode(
+            [("user", ["text": "One"]), ("synthetic", ["text": "A fork"]), ("user", ["text": "Two"])], parts: false)
+    let points = ForkPoints.others(try #require(OpenCodeChat.url("ses_1", in: database)))
+    #expect(points.map { $0.id + " " + $0.prompt } == ["m2 One"])
 }
 
 @Test func anOpenCodeChatIsNamedByItsId() throws {
@@ -193,7 +216,7 @@ func anOlderOpenCodeChatHasItsSteps(both: Bool) throws {
         INSERT INTO message VALUES
           ('m1', 'ses_1', 1, '{"role":"user","model":{"modelID":"glm-5","variant":"high"},"time":{"created":1}}'),
           ('m2', 'ses_1', 2, '{"role":"assistant","modelID":"glm-5","time":{"created":2}}'),
-          ('m3', 'ses_1', 3, '{"role":"user","model":{"modelID":"glm-5","variant":"high"},"time":{"created":3}}'),
+          ('m3', 'ses_1', 3, '{"role":"user","model":{"modelID":"glm-5","variant":"high"},"agent":"code","time":{"created":3}}'),
           ('m4', 'ses_3', 4, '{"role":"user","time":{"created":4}}');
 
         """
@@ -213,7 +236,7 @@ func anOlderOpenCodeChatHasItsSteps(both: Bool) throws {
     #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Read"])
     #expect(run.steps?.map(\.failed) == [true, nil, true])
     #expect(run.files == [.init(path: "/p/a.swift", added: 1, removed: 1)])
-    #expect(chat.setup?.model == "glm-5" && chat.setup?.effort == "high")
+    #expect(chat.setup == ChatSetup(model: "glm-5", effort: "high", mode: .manual))
     #expect(StepResult.read("b", picture: nil, in: url)?.lines == ["-two", "+2"])
     #expect(StepResult.read("c", picture: nil, in: url)?.text == "No such file")
 }
@@ -244,8 +267,8 @@ func aKiloChatSaysHowFullItIs(model: String, window: Int?) throws {
     #expect(setup?.model == model && setup?.context == window.map { .init(used: 3132, window: $0) })
 }
 
-/// A turn an older one failed says why, and one the person stopped doesn't.
-@Test(arguments: [("APIError", ["Go", "No balance"]), ("MessageAbortedError", ["Go"])])
+/// A turn an older one failed says why, and one the person stopped only that.
+@Test(arguments: [("APIError", ["Go", "Request failed: No balance"]), ("MessageAbortedError", ["Go"])])
 func aFailedOlderOpenCodeTurnSaysWhy(name: String, said: [String]) throws {
     let db = try chatDatabase(
         "kilo/kilo.db",
@@ -256,5 +279,6 @@ func aFailedOlderOpenCodeTurnSaysWhy(name: String, said: [String]) throws {
         INSERT INTO message VALUES ('m1', 'ses_1', 1, '{"role":"user"}'),
           ('m2', 'ses_1', 2, '{"role":"assistant","error":{"name":"\(name)","data":{"message":"No balance"}}}');
         """)
-    #expect(try readChat(#require(OpenCodeChat.url("ses_1", in: db))).turns.map(\.text) == said)
+    let turns = try readChat(#require(OpenCodeChat.url("ses_1", in: db))).turns
+    #expect(turns.map(\.text) == said && (turns.last?.over == false) == (name == "MessageAbortedError"))
 }

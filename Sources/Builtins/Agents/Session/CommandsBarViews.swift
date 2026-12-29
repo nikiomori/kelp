@@ -12,6 +12,7 @@ final class Header: PointerControl {
     let row = CommandRow(), chevron = NSImageView()
     let stop = TextButton(String(localized: "Stop")), toTab = TextButton(String(localized: "Open in Tab"))
     var contextMenu: (() -> NSMenu?)?
+    private lazy var stack = NSStackView(views: [row, stop, toTab, chevron])
     private var run: Session?, always = false
     override func menu(for event: NSEvent) -> NSMenu? { contextMenu?() }
 
@@ -19,13 +20,10 @@ final class Header: PointerControl {
         super.init(frame: .zero)
         chevron.symbolConfiguration = .chrome(Metrics.iconTiny)
         chevron.contentTintColor = .secondaryLabelColor
-        for b in [stop, toTab] {
-            b.isHidden = true
-            b.alphaValue = 0
-        }
-        let stack = NSStackView(views: [row, stop, toTab, chevron])
+        for b in [stop, toTab] { b.alphaValue = 0 }
         stack.spacing = Metrics.gap
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: Metrics.inset)
+        stack.setClippingResistancePriority(.init(3), for: .horizontal)
         pin(stack)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
@@ -41,8 +39,9 @@ final class Header: PointerControl {
         super.showPointer(hovering: hovering, pressed: pressed)
         // While there is a run the buttons keep their room, so the time doesn't move when the pointer comes; only
         // their opacity follows it.
-        toTab.isHidden = run == nil
-        stop.isHidden = toTab.isHidden || run?.status == .exited
+        // In a very narrow pane Open in Tab goes before the line widens its pane. Its right-click menu has it too.
+        stack.setVisibilityPriority(run == nil ? .notVisible : .detachOnlyIfNecessary, for: toTab)
+        stop.isHidden = run == nil || run?.status == .exited
         let shown: CGFloat = hovering || always ? 1 : 0
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.duration(shown == 1 ? Motion.fast : Motion.fast * 2 / 3)
@@ -91,8 +90,9 @@ final class CommandRow: NSTableCellView {
         time.font = .uiDigits(TextSize.caption)
         time.textColor = .secondaryLabelColor
         for l in [lead, command] { l.lineBreakMode = .byTruncatingTail }
-        lead.setContentCompressionResistancePriority(.init(260), for: .horizontal)   // the command is cut first
-        command.setContentCompressionResistancePriority(.init(250), for: .horizontal)
+        // The command is cut first, and both before the line widens its pane.
+        lead.setContentCompressionResistancePriority(.init(2), for: .horizontal)
+        command.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         command.setContentHuggingPriority(.init(1), for: .horizontal)   // the time sits at the right
         server.symbolConfiguration = .chrome(Metrics.iconTiny)
         server.contentTintColor = .secondaryLabelColor   // a page served is no alarm: grey, as a run's tab draws it

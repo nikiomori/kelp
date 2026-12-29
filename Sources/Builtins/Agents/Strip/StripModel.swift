@@ -271,6 +271,28 @@ extension StripModel {
         guard what.contains(" "), !what.contains(": ") else { return (summary, nil) }
         return (String(localized: "Allow this command?"), what)
     }
+
+    /// What This Session allows, in the user's language: "npm test commands and every edit", as kelpd words it
+    /// (`Hooks.allowsForSession`). With a part of another form all of it stays as it came: a command has its own "and".
+    static func forSession(_ session: Session) -> String? {
+        guard let allowed = session.allowsForSession else { return nil }
+        let parts = allowed.components(separatedBy: " and ").flatMap {
+            $0.hasPrefix(folders) ? [$0] : $0.components(separatedBy: ", ")
+        }
+        let said = parts.compactMap(allowance)
+        return said.count == parts.count ? said.formatted(.list(type: .and)) : allowed
+    }
+
+    private static let folders = "files in "
+    private static func allowance(_ words: String) -> String? {
+        func rest(_ start: String) -> String? { words.hasPrefix(start) ? String(words.dropFirst(start.count)) : nil }
+        if words == "every edit" { return String(localized: "every edit") }
+        if let names = rest(folders) { return String(localized: "files in \(names)") }
+        if let tool = rest("every use of ") { return String(localized: "every use of \(tool)") }
+        if let site = rest("pages on ") { return String(localized: "pages on \(site)") }
+        guard words.hasSuffix(" commands") else { return nil }
+        return String(localized: "\(String(words.dropLast(9))) commands")
+    }
 }
 
 extension Session {

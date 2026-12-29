@@ -1,0 +1,119 @@
+import Foundation
+
+// A goal of the user's and the tasks made of it (`TaskTree`), behind `kelp tree`. The user begins a tree, says OK,
+// answers and ends it. Agents Overview's agent makes the tasks, and kelpd starts them.
+
+/// The trees that aren't over, and those over in the last two weeks, the newest first.
+public struct TreeList: RPCMethod {
+    public static let name = "tree.list"
+    public typealias Result = [TaskTree]
+    public var repoId: String?
+    public init(repoId: String? = nil) { self.repoId = repoId }
+}
+
+/// Every tree `tree.list` gives, sent whenever one of them changes.
+public struct TreesEvent: RPCEvent, Equatable {
+    public static let name = "event.trees"
+    public var trees: [TaskTree]
+    public init(trees: [TaskTree]) { self.trees = trees }
+}
+
+/// Begins a tree for what the user wants, and gives it to Agents Overview's agent to split into tasks. `after` is the
+/// tree that ended and lacks something, which these words are about.
+public struct TreeNew: RPCMethod {
+    public static let name = "tree.new"
+    public typealias Result = TaskTree
+    public var repoId: String, words: String, after: String?
+    public init(repoId: String, words: String, after: String? = nil) {
+        (self.repoId, self.words, self.after) = (repoId, words, after)
+    }
+}
+
+/// Gives a tree's agent the user's words about it: what to add or change. With no words it plans anew what hasn't
+/// started.
+public struct TreeSay: RPCMethod {
+    public static let name = "tree.say"
+    public typealias Result = TaskTree
+    public var id: String, words: String
+    public init(id: String, words: String) { (self.id, self.words) = (id, words) }
+}
+
+/// Gives a tree its short name (`TaskTree.title`).
+public struct TreeName: RPCMethod {
+    public static let name = "tree.name"
+    public typealias Result = TaskTree
+    public var id: String, title: String
+    public init(id: String, title: String) { (self.id, self.title) = (id, title) }
+}
+
+/// The user's OK for the tasks of a tree as they were at `revision` (`TaskTree.revision`): from now on they start by
+/// themselves. Refused when the tasks have changed since. In the same step it takes out the tasks in `without` and
+/// gives `answers`, by the questions' numbers, so nothing changes between the user's look and their OK.
+public struct TreeAllow: RPCMethod {
+    public static let name = "tree.allow"
+    public typealias Result = TaskTree
+    public var id: String, revision: Int, without: [String]?, answers: [Int: String]?
+    public init(id: String, revision: Int, without: [String]? = nil, answers: [Int: String]? = nil) {
+        (self.id, self.revision, self.without, self.answers) = (id, revision, without, answers)
+    }
+}
+
+/// Holds a tree (`paused`), lets it go on (`running`) or ends it (`stopped`). A task at work goes on in its chat.
+public struct TreeTurn: RPCMethod {
+    public static let name = "tree.turn"
+    public typealias Result = TaskTree
+    public var id: String, state: TaskTree.State
+    public init(id: String, state: TaskTree.State) { (self.id, self.state) = (id, state) }
+}
+
+/// The user's answer to a question of the tree (`TreeQuestion.id`).
+public struct TreeAnswer: RPCMethod {
+    public static let name = "tree.answer"
+    public typealias Result = TaskTree
+    public var id: String, question: Int, words: String
+    public init(id: String, question: Int, words: String) {
+        (self.id, self.question, self.words) = (id, question, words)
+    }
+}
+
+/// Adds a task, or rewrites the one of that id while it hasn't started: a field left out stays as it is. Either way it
+/// waits for the user's OK.
+public struct TreePut: RPCMethod {
+    public static let name = "tree.put"
+    public typealias Result = TaskTree
+    public var id: String, task: String
+    public var title: String?, words: String?, done: String?, needs: [String]?, agent: String?
+    public init(
+        id: String, task: String, title: String? = nil, words: String? = nil, done: String? = nil,
+        needs: [String]? = nil, agent: String? = nil
+    ) {
+        (self.id, self.task, self.title, self.words) = (id, task, title, words)
+        (self.done, self.needs, self.agent) = (done, needs, agent)
+    }
+}
+
+/// Takes a task out. What needed it no longer waits for it, and its chat stays.
+public struct TreeDrop: RPCMethod {
+    public static let name = "tree.drop"
+    public typealias Result = TaskTree
+    public var id: String, task: String
+    public init(id: String, task: String) { (self.id, self.task) = (id, task) }
+}
+
+/// Asks the user something only they know. The tasks it `holds` wait for the answer.
+public struct TreeAsk: RPCMethod {
+    public static let name = "tree.ask"
+    public typealias Result = TaskTree
+    public var id: String, text: String, choices: [String], holds: [String]
+    public init(id: String, text: String, choices: [String] = [], holds: [String] = []) {
+        (self.id, self.text, self.choices, self.holds) = (id, text, choices, holds)
+    }
+}
+
+/// Says in a line or two what the user has now (`TaskTree.told`).
+public struct TreeTell: RPCMethod {
+    public static let name = "tree.tell"
+    public typealias Result = TaskTree
+    public var id: String, words: String
+    public init(id: String, words: String) { (self.id, self.words) = (id, words) }
+}

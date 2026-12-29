@@ -11,7 +11,9 @@ extension SessionList: Handled {
     static let agents = AgentAccess.reads
     static var quick: Bool { true }
     func handle(_ sessions: Sessions) throws -> [Session] {
-        let all = try sessions.store.sessions().map { s -> Session in sessions.existing(s.id)?.snapshot ?? s }
+        // Before the store is read: one that ends meanwhile leaves the table, and what was read has it as it ran.
+        let ran = Dictionary(uniqueKeysWithValues: sessions.live.all.map { ($0.snapshot.id, $0) })
+        let all = try sessions.store.sessions().map { (sessions.existing($0.id) ?? ran[$0.id])?.snapshot ?? $0 }
         return all.filter { (worktreeId == nil || $0.worktreeId == worktreeId) && !sessions.live.holds.contains($0.id) }
     }
 }
@@ -125,9 +127,10 @@ extension SessionSend: SessionInput {
     var fence: Fence {
         Fence(
             actsOn: id,
-            notForAgents: pasted.map { _ in "Only the user's own words are sent as theirs: leave out `pasted`." },
+            notForAgents: pasted.map { _ in Self.onlyTheirs },
             typesInto: id)
     }
+    static let onlyTheirs = "Only the user's own words are sent as theirs: leave out `pasted`."
     func apply(to session: LiveSession) throws -> Done {
         if let pasted { session.wrote(text, pasted: pasted) }
         // Typed now, or once the program is ready for it: started, with no question open, no unread draft in its box
@@ -225,8 +228,10 @@ extension SessionChoose: Handled {
                 ls.snapshot.bot == nil
                 ? ls.choose(answer, to: question) != nil
                 : ls.answeredThroughHook(question) { _ in sessions.permissions.answerPermission(id, words) }
-            if picked, asked.asksWhole != nil { ls.note(asked, denied: answer.hasPrefix("No")) }
-            if picked { sessions.publish(ls) }
+            if picked {
+                ls.note(asked, picked: answer)
+                sessions.publish(ls)
+            }
             return picked
         }
         // Kelp's own question (a database change): its command waits on it, whatever the screen says meanwhile. An
@@ -384,8 +389,8 @@ extension Methods {
         SessionList.self, SessionAttach.self, SessionStream.self, SessionDetach.self, SessionWrite.self,
         SessionSend.self, SessionResize.self, SessionRedraw.self, SessionKill.self, SessionChoose.self,
         SessionApproval.self, SessionDecide.self,
-        SessionOffers.self, SessionTune.self, SessionGoBack.self, SessionPermissionWait.self, SessionGiven.self,
-        SessionAside.self, SessionAsideStop.self, SessionNext.self, SessionAnswer.self,
+        SessionOffers.self, SessionOwnCommands.self, SessionTune.self, SessionGoBack.self, SessionPermissionWait.self,
+        SessionGiven.self, SessionAside.self, SessionAsideStop.self, SessionNext.self, SessionAnswer.self,
         AgentSetSecret.self, AgentSave.self, SessionBusy.self, SessionCommands.self, SessionWhy.self, SessionTrail.self,
         SessionRead.self, SessionFind.self, SessionContext.self, SessionMarkRead.self, SessionMarkUnread.self,
         SessionContinueAt.self, SessionSettleLimit.self, SessionLastReply.self, SessionStop.self, SessionHold.self,

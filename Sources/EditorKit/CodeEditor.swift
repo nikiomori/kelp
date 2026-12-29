@@ -169,7 +169,7 @@ public final class CodeEditor: NSObject {
         refreshAppearance()
         load(text)
         textView.setSelectedRange(NSRange(location: 0, length: 0))
-        textView.lineBreak = text.prefix(64_000).contains("\r\n") ? "\r\n" : "\n"
+        textView.lineBreak = Typing.lineBreak(of: text as NSString)
         textView.colonOpensBlock = ["python", "yaml"].contains(language.tsName)
     }
 
@@ -239,6 +239,7 @@ public final class CodeEditor: NSObject {
         // Not `==`, because that compares character by character.
         guard now.length != contents.utf16.count || !now.isEqual(to: contents) else { return }
         textReplacedFromOutside()
+        textView.lineBreak = Typing.lineBreak(of: contents as NSString)
         let cursors = textView.cursors
         // Only what changed goes in, so an agent writing a file several times a second keeps the tree, folds and view.
         guard textView.isEditable else {   // read only, so `shouldChangeText` says no
@@ -365,7 +366,7 @@ extension CodeEditor: NSTextViewDelegate, NSTextStorageDelegate {
         for (range, replacement) in zip(ranges, texts).reversed() {
             highlighter?.willReplace(range, with: replacement, in: string, lines: &lineIndex)
             let removed = string.substring(with: range)
-            lineCount += replacement.utf16.lazy.filter { $0 == 10 }.count - removed.utf16.lazy.filter { $0 == 10 }.count
+            lineCount += LineIndex.breaks(in: replacement as NSString) - LineIndex.breaks(in: removed as NSString)
             marked = marked.compactMap { Self.moved($0, by: range, to: (replacement as NSString).length) }
             let lineStart = lineIndex.start(ofLine: lineIndex.line(at: range.location, in: string), in: string) ?? 0
             pieces.append((range.location, range.location - lineStart, removed, replacement))

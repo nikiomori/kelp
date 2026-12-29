@@ -29,7 +29,7 @@ extension PageReader {
         switch node {
         case is Strong: return span(node, range, .bold, words, ["**", "__"])
         case is Emphasis: return span(node, range, .italic, words, ["*", "_"])
-        case is Strikethrough: return span(node, range, .strike, words, ["~~", "~"])
+        case is Strikethrough: return span(node, range, .strike, words, ["~~"])
         case is InlineCode: return code(range, words)
         case let link as Link: return self.link(link, range, words)
         case let picture as Image where !draws: return self.picture(picture, range, words)
@@ -69,7 +69,7 @@ extension PageReader {
 
     /// `[words](address)`, `[words][label]`, `[label]` or `<address>`.
     private mutating func link(_ link: Link, _ range: NSRange, _ words: String) -> Bool {
-        let address = link.destination ?? ""
+        let address = AsWritten.shown(link.destination ?? "")
         if words.hasPrefix("<"), words.hasSuffix(">") {
             add(range, NSRange(location: range.location + 1, length: range.length - 2), .link(address))
             return true
@@ -86,7 +86,7 @@ extension PageReader {
     /// `![words](address)`, as it's written: a link with one more mark.
     private mutating func picture(_ picture: Image, _ range: NSRange, _ words: String) -> Bool {
         guard words.hasPrefix("!["), let length = Self.label(String(words.dropFirst())) else { return false }
-        add(range, NSRange(location: range.location + 2, length: length), .link(picture.source ?? ""))
+        add(range, NSRange(location: range.location + 2, length: length), .link(AsWritten.shown(picture.source ?? "")))
         return true
     }
 
@@ -173,8 +173,11 @@ struct ParagraphLines {
     func offset(_ line: Int, _ column: Int) -> Int {
         var line = min(max(first, line), first + starts.count - 1)
         var left = max(0, source.byte(first) + column - 1 - starts[0])
-        while line + 1 < first + starts.count, left >= source.byte(line + 1) - starts[line - first] {
-            left -= source.byte(line + 1) - starts[line - first]
+        while line + 1 < first + starts.count {
+            // cmark gets the lines without the \r of their \r\n (`readable`).
+            let length = source.byte(line + 1) - starts[line - first] - (source.next(line) - source.end(line) - 1)
+            guard left >= length else { break }
+            left -= length
             line += 1
         }
         return source.offset(byte: min(starts[line - first] + left, source.byte(line + 1)))

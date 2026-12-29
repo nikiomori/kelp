@@ -54,9 +54,10 @@ struct PageError: Equatable, Sendable {
     private static let most = 300, failed = "failed"
 
     static func site(_ url: URL) -> String { "\(url.host ?? ""):\(url.port ?? 0)" }
-    /// The file and the line of a stack's frame, `show@http://localhost:5173/src/TideCard.tsx?t=17:41:13`.
+    /// The file and the line of a stack's frame, `show@http://localhost:5173/src/TideCard.tsx?t=17:41:13`. `*+` gives
+    /// nothing back, so a long address with no line after it isn't read again from each of its letters.
     private static func place(_ frame: String) -> String? {
-        guard let found = frame.firstMatch(of: /https?:\/\/[^\/\s]+\/([^\s?:]*)[^\s:]*:(\d+)(?::\d+)?$/) else {
+        guard let found = frame.firstMatch(of: /https?:\/\/[^\/\s]+\/([^\s?:]*+)[^\s:]*+:(\d+)(?::\d+)?$/) else {
             return nil
         }
         return (found.1.isEmpty ? "/" : String(found.1)) + ":" + found.2

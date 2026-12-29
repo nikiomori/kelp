@@ -50,7 +50,7 @@ extension PageWriter {
     /// The lines a block is on, without the blank ones around it.
     func lines(_ block: ClosedRange<Int>) -> NSRange {
         var from = map.rows[block.lowerBound].range.location
-        while from < map.rows[block.lowerBound].text.location, lineEnd(from) == from { from += 1 }
+        while from < map.rows[block.lowerBound].text.location, lineEnd(from) == from { from = nextLine(from) }
         let last = map.rows[block.upperBound]
         let to = last.kind.isHeading ? NSMaxRange(tail(paragraph(block.upperBound))) : blockClose(block.upperBound)
         return NSRange(location: from, length: max(from, to) - from)
@@ -152,7 +152,7 @@ extension PageWriter {
         func gap(_ above: Int?, _ below: Int?, _ now: String) -> String {
             guard let above, let below else { return now }
             if rows[below].marker != nil, rows[above].depth > 0 { return isLoose ? "\n\n" : "\n" }
-            if now.filter({ $0 == "\n" }).count > 1 { return now }
+            if now.filter(\.endsLine).count > 1 { return now }
             return rows[above].kind.isHeading || rows[above].kind == .source && rows[below].kind == .source
                 ? now : "\n\n"
         }
@@ -186,17 +186,17 @@ extension PageWriter {
     }
 
     func shifted(_ lines: String, by: Int) -> String {
-        lines.split(separator: "\n", omittingEmptySubsequences: false).map { shifted(String($0), by).0 }
-            .joined(separator: "\n")
+        // Not split(), which takes "\r\n" as one Character: here its "\r" stays the line's last.
+        lines.components(separatedBy: "\n").map { shifted($0, by).0 }.joined(separator: "\n")
     }
 
     /// Where a selection in the block at `own` is once the block is at `to`, its lines `by` columns further in.
     private func moved(_ selection: NSRange, _ own: NSRange, to: Int, by: Int) -> NSRange {
-        let lines = string(own.location, NSMaxRange(own)).split(separator: "\n", omittingEmptySubsequences: false)
+        let lines = string(own.location, NSMaxRange(own)).components(separatedBy: "\n")
         func place(_ at: Int) -> Int {
             var at = min(max(at - own.location, 0), own.length), before = 0, shift = 0
             for line in lines where before <= at {
-                shift += by == 0 ? 0 : shifted(String(line), by).1
+                shift += by == 0 ? 0 : shifted(line, by).1
                 before += line.utf16.count + 1
             }
             at = max(0, at + shift)
@@ -271,7 +271,7 @@ extension PageMap.Row {
     public func isOneQuote(with above: PageMap.Row, in text: NSString) -> Bool {
         guard above.quote > 0, quote > 0 else { return false }
         let from = NSMaxRange(above.text), between = NSRange(location: from, length: max(0, self.text.location - from))
-        return text.substring(with: between).split(separator: "\n", omittingEmptySubsequences: false).dropFirst()
+        return text.substring(with: between).components(separatedBy: "\n").dropFirst()
             .allSatisfy { $0.contains(">") }
     }
 }

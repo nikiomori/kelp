@@ -96,12 +96,24 @@ extension ConversationTurns.Reader {
                     return (given?["answers"] as? [String]).map { (one.question, Self.plain($0)) }
                 }
             )
+        case "retained_context":
+            // Codex's own models ask from a script, so only what was answered tells of it. What was picked follows the
+            // question, with what it means.
+            guard let call = payload?["call_id"] as? String, asked[call] == nil else { return nil }
+            let answers = ChatLines.answers(payload?["questions"]) { $0["answer"] as? String }
+            return (
+                call,
+                answers.map { words, answer in
+                    let question = SessionQuestion(question: String(words.prefix { !$0.isNewline }), options: [])
+                    return (question, Self.plain(answer.split(separator: "\n", maxSplits: 1).map(String.init)))
+                }
+            )
         default: return nil
         }
     }
 
-    /// Codex writes words of one's own as a note, after "None of the above" when they stand alone.
-    private static func plain(_ answers: [String]) -> String {
+    /// Codex and Muse write words of one's own as a note, after "None of the above" when they stand alone.
+    static func plain(_ answers: [String]) -> String {
         answers.filter { answers.count == 1 || $0 != "None of the above" }
             .map { $0.trimmingPrefix("user_note: ") }.joined(separator: ", ")
     }
@@ -115,14 +127,25 @@ extension ConversationTurns.Reader {
 
     private static func questions(_ raw: Any?) -> [Asked] {
         (raw as? [[String: Any]] ?? []).compactMap { one in
-            guard let words = one["question"] as? String else { return nil }
-            let options = (one["options"] as? [[String: Any]] ?? []).compactMap { option in
-                (option["label"] as? String).map {
-                    SessionQuestion.Option(label: $0, about: option["description"] as? String ?? "")
-                }
-            }
-            return (one["id"] as? String, SessionQuestion(question: words, options: options))
+            ConversationTurns.question(one).map { (one["id"] as? String, $0) }
         }
+    }
+}
+
+extension ConversationTurns {
+    /// One question as a call of an agent's says it. Crush has its answers in `choices`, and a type for each question.
+    static func question(_ one: [String: Any]) -> SessionQuestion? {
+        guard let words = one["question"] as? String else { return nil }
+        let type = (one["type"] as? String)?.lowercased() ?? ""
+        var options = ((one["choices"] ?? one["options"]) as? [[String: Any]] ?? []).compactMap { option in
+            (option["label"] as? String).map {
+                SessionQuestion.Option(label: $0, about: option["description"] as? String ?? "")
+            }
+        }
+        if type.contains(/^(yes|bool|confirm)/) { options = [.init(label: "Yes"), .init(label: "No")] }
+        return SessionQuestion(
+            question: words, options: options,
+            several: one["multiSelect"] as? Bool == true || type.contains(/^(multi|checkbox)/))
     }
 }
 

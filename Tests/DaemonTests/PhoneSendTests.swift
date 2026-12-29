@@ -163,13 +163,13 @@ func aPhonesWordsGoInAtOnce(state: String, words: String) async throws {
     #expect(try await waiting.value == #"{"A?":"neither"}"#)
 }
 
-/// A single question's options come with what each means.
+/// A single question's options come with what each means, and the digit the agent's own menu has for it.
 @Test func aPhoneSeesWhatEachChoiceMeans() {
     var s = Session(cwd: "/", command: "claude", agent: "claude", status: .waiting, summary: "Which one?")
     s.choices = ["Pagefind", "Algolia"]
-    s.choiceNotes = ["In the browser", ""]
-    #expect(
-        PhoneAgent.from(s, name: "", project: "", workspace: "")["ask"]?["notes"] == .array(["In the browser", ""]))
+    (s.choiceNotes, s.choiceKeys) = (["In the browser", ""], ["2", "3"])
+    let ask = PhoneAgent.from(s, name: "", project: "", workspace: "")["ask"]
+    #expect(ask?["notes"] == .array(["In the browser", ""]) && ask?["keys"] == .array(["2", "3"]))
 }
 
 /// A photo that goes with your words is saved and named, and nothing is typed into the agent for it.

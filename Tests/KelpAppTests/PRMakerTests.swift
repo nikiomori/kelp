@@ -82,3 +82,12 @@ func aOneColourLogoIsInTheLinesGrey(agent: String, quiet: Bool, grey: Bool) thro
     #expect(made.contains("</picture> Cursor · ada"))
     #expect(!page(nil).contains("<picture>") && page(nil).contains("</span> ada"))
 }
+
+/// What was written on GitHub reads as it does there, where one `~` strikes words out too.
+@MainActor @Test func aPageStrikesOutWhatGitHubDoes() {
+    let view = GitHub.PRView(
+        pr: pull(nil), body: "~old~", baseRefName: "main", files: [],
+        comments: [.init(author: "ada", body: "~gone~", createdAt: "")])
+    let page = ForgePage.pr(view, checks: nil, block: nil)
+    #expect(page.contains("<del>old</del>") && page.contains("<del>gone</del>"))
+}

@@ -3,37 +3,77 @@ import Foundation
 import os
 
 extension Git {
-    /// Counts the lines added and removed in the working tree. `untracked` holds the new files that a status just
-    /// listed (`git status -uall`'s "?" entries), so they aren't listed again.
-    public static func lineStats(_ cwd: String, untracked: [String]? = nil, remotes: Remotes) throws -> LineStats {
-        // Before the first commit there's no HEAD, so the staged files are all there is.
-        let tracked = try (try? numstat("HEAD", cwd, remotes)) ?? numstat("--cached", cwd, remotes)
-        return try tracked.adding(newFiles(cwd, untracked: untracked, remotes: remotes))
+    /// Counts the lines added and removed in the working tree.
+    public static func lineStats(_ cwd: String, remotes: Remotes) throws -> LineStats {
+        try sum(sinceHead(cwd, remotes)).adding(newFiles(cwd, remotes: remotes))
     }
 
-    /// Counts the lines of the staged changes, and of the changes not staged yet with the new files (`untracked`, as
-    /// `lineStats` takes it), each as its section in Source Control lists them. A conflicted file is in neither.
+    /// Counts the lines of `changes`, a status just read: all of them, as `lineStats` does, and with `sections` each
+    /// section's, as `sectionStats` does, when some are staged and others aren't (else nil). Git runs only for what the
+    /// status leaves open, because this is asked each time an agent writes a file.
+    public static func lineStats(
+        _ cwd: String, of changes: [FileChange], sections: Bool, remotes: Remotes
+    ) throws -> (all: LineStats, staged: LineStats?, unstaged: LineStats?) {
+        let tracked = changes.filter { !$0.untracked }, groups = changes.grouped
+        // The new files are those the status listed, unless it listed only the first `FileChange.limit`.
+        let untracked = changes.count < FileChange.limit ? changes.filter(\.untracked).map(\.path) : nil
+        let files = tracked.isEmpty && untracked != nil ? [] : try sinceHead(cwd, remotes)
+        let new = untracked == [] ? LineStats() : try newFiles(cwd, untracked: untracked, remotes: remotes)
+        let all = sum(files).adding(new)
+        guard sections, !groups.staged.isEmpty, !(groups.changes + groups.merge).isEmpty else { return (all, nil, nil) }
+        // A file changed in one section only has the same lines there as against HEAD, so the diff just read tells both
+        // sections. Not so with a file staged and edited again or a conflicted one, nor when the diff lists other files
+        // than the status, which leaves out a renamed file's old path. Then each section takes a diff of its own.
+        guard tracked.allSatisfy({ $0.staged != $0.unstaged }), files.map(\.path) == tracked.map(\.path) else {
+            let each = gitLog.attempt("counting each section's lines in \(cwd)") {
+                try sectionStats(cwd, new: new, remotes: remotes)
+            }
+            return (all, each?.staged, each?.unstaged)
+        }
+        let placed = zip(tracked, files)
+        return (
+            all, sum(placed.filter { $0.0.staged }.map(\.1)), sum(placed.filter { $0.0.unstaged }.map(\.1)).adding(new)
+        )
+    }
+
+    /// Counts the lines of the staged changes, and of the changes not staged yet with the new files (`new`, when they
+    /// are counted already), each as its section in Source Control lists them. A conflicted file is in neither.
     public static func sectionStats(
-        _ cwd: String, untracked: [String]? = nil, remotes: Remotes
+        _ cwd: String, new: LineStats? = nil, remotes: Remotes
     ) throws -> (staged: LineStats, unstaged: LineStats) {
         let staged = try numstat("--cached", cwd, remotes), unstaged = try numstat(nil, cwd, remotes)
-        return (staged, try unstaged.adding(newFiles(cwd, untracked: untracked, remotes: remotes)))
+        return (sum(staged), sum(unstaged).adding(try new ?? newFiles(cwd, remotes: remotes)))
     }
 
-    /// What `git diff` counts against `base` (HEAD, or the index with nil), or in the index with "--cached".
-    private static func numstat(_ base: String?, _ cwd: String, _ remotes: Remotes) throws -> LineStats {
+    /// A file a diff lists, and its lines added and removed (nil for a binary file).
+    private typealias Counted = (path: String, lines: (added: Int, removed: Int)?)
+
+    /// Before the first commit there's no HEAD, so the staged files are all there is.
+    private static func sinceHead(_ cwd: String, _ remotes: Remotes) throws -> [Counted] {
+        try (try? numstat("HEAD", cwd, remotes)) ?? numstat("--cached", cwd, remotes)
+    }
+
+    /// What `git diff` lists against `base` (HEAD, or the index with nil), or in the index with "--cached".
+    private static func numstat(_ base: String?, _ cwd: String, _ remotes: Remotes) throws -> [Counted] {
         let out = try run(
             ["diff"] + (base.map { [$0] } ?? []) + ["--numstat", "--no-renames", "-z"], cwd: cwd, remotes: remotes)
-        var files: [String: (added: Int, removed: Int)?] = [:]
-        for line in out.nulFields() {
+        return out.nulFields().compactMap { line in
             let fields = line.split(separator: "\t", maxSplits: 2)
+            guard fields.count == 3 else { return nil }
             // A count of "-" means a binary file.
-            guard fields.count == 3, let added = Int(fields[0]), let removed = Int(fields[1]) else { continue }
+            guard let added = Int(fields[0]), let removed = Int(fields[1]) else { return (String(fields[2]), nil) }
+            return (String(fields[2]), (added, removed))
+        }
+    }
+
+    private static func sum(_ files: [Counted]) -> LineStats {
+        var counted: [String: (added: Int, removed: Int)?] = [:]
+        for case (let path, let lines?) in files {
             // Against the index a conflicted file comes twice, as unmerged and against this branch's side.
-            files[String(fields[2])] = files.keys.contains(String(fields[2])) ? .some(nil) : (added, removed)
+            counted[path] = counted.keys.contains(path) ? .some(nil) : lines
         }
         var stats = LineStats()
-        for case (let path, let lines?) in files {
+        for case (let path, let lines?) in counted {
             let kind = LineStats.kind(path)
             stats.added[kind, default: 0] += lines.added
             stats.removed[kind, default: 0] += lines.removed
@@ -41,8 +81,9 @@ extension Git {
         return stats
     }
 
-    /// Counts the lines of the files git doesn't track yet.
-    private static func newFiles(_ cwd: String, untracked: [String]?, remotes: Remotes) throws -> LineStats {
+    /// Counts the lines of the files git doesn't track yet. `untracked` holds those that a status just listed (`git
+    /// status -uall`'s "?" entries), so they aren't listed again.
+    private static func newFiles(_ cwd: String, untracked: [String]? = nil, remotes: Remotes) throws -> LineStats {
         var stats = LineStats()
         // The lines of new files that git doesn't track yet are all additions (small text files only). On a remote
         // project's host, they are counted there.

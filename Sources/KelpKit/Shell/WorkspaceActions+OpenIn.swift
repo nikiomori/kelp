@@ -2,6 +2,7 @@
 import AppKit
 import Core
 import DesignKit
+import UniformTypeIdentifiers
 
 extension WorkspaceActions {
     /// The editors Kelp offers, by bundle id. Terminals and git clients get a folder (`folderOnly`), because Terminal
@@ -68,11 +69,67 @@ extension WorkspaceActions {
             [URL(fileURLWithPath: target)], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
     }
 
-    /// Adds "Open in VS Code"… for whatever editors this Mac has, like "Open With" in Finder.
-    static func addOpenIn(
-        to menu: NSMenu, path: @escaping @MainActor () -> String?, prefix: String = String(localized: "Open in ")
+    /// The app this Mac opens the file at `path` with, as a double-click in Finder: Pages for a .docx. Nil when Kelp
+    /// is that app, for a folder, for a file on a host, and for one that would run rather than open (`runs`), unless a
+    /// code editor is its app, which shows a script and doesn't start it. `opens` finds the app (a test has its own).
+    package static func ownApp(
+        of path: String,
+        opens: @MainActor (URL) -> URL? = { NSWorkspace.shared.urlForApplication(toOpen: $0) }
+    ) -> (name: String, app: URL)? {
+        let url = URL(fileURLWithPath: path)   // it looks whether a folder is there
+        guard !url.hasDirectoryPath, onHost(path) == nil, let app = opens(url),
+            let bundle = Bundle(url: app)?.bundleIdentifier, bundle != Bundle.main.bundleIdentifier
+        else { return nil }
+        if let known = editor(bundle) { return known.folderOnly ? nil : (known.name, app) }   // Terminal would run it
+        guard !runs(url) else { return nil }
+        return (FileManager.default.displayName(atPath: app.path).replacing(/\.app$/, with: ""), app)
+    }
+
+    /// The endings of what starts, installs or leads to another place when it is opened, though its type doesn't say
+    /// so. A web archive's scripts run as if they came from the site it names.
+    private static let starting: Set<String> = [
+        "command", "tool", "terminal", "workflow", "action", "pkg", "mpkg", "jar", "jnlp", "bat", "cmd", "msi", "ps1",
+        "inetloc", "fileloc", "webloc", "url", "webarchive"
+    ]
+
+    /// Whether opening the file at `url` would start what is in it, as an agent or a repository may have put it there.
+    package static func runs(_ url: URL) -> Bool {
+        let ending = url.pathExtension.lowercased(), type = UTType(filenameExtension: ending)
+        let programs: [UTType] = [.executable, .application, .shellScript, .internetLocation]
+        if starting.contains(ending) || programs.contains(where: { type?.conforms(to: $0) == true }) { return true }
+        // The executable bit counts only where the ending says nothing: macOS opens a document by its ending, and a
+        // disk made for other systems too (exFAT) has the bit on every file.
+        return type?.isDynamic != false && FileManager.default.isExecutableFile(atPath: url.path)
+    }
+
+    /// Opens the file at `path` in `app`, one `ownApp(of:)` found.
+    package static func open(_ path: String, with app: URL) {
+        NSWorkspace.shared.open(
+            [URL(fileURLWithPath: path)], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    /// Adds a file's own app (`ownApp(of:)`), marked as the default.
+    package static func addOwnApp(
+        _ own: (name: String, app: URL), for path: String, to menu: NSMenu, prefix: String = ""
     ) {
-        for editor in editors(for: path()) {
+        let item = menu.add(prefix + own.name) { open(path, with: own.app) }
+        item.badge = NSMenuItemBadge(string: String(localized: "default"))
+        item.show(NSWorkspace.shared.icon(forFile: own.app.path).resized(16))
+    }
+
+    /// Adds "Open in VS Code"… for whatever editors this Mac has, like "Open With" in Finder: over them, a file has its
+    /// own app.
+    static func addOpenIn(
+        to menu: NSMenu, path: @escaping @MainActor () -> String?, prefix: String = String(localized: "Open in "),
+        opens: @MainActor (URL) -> URL? = { NSWorkspace.shared.urlForApplication(toOpen: $0) }
+    ) {
+        var others = editors(for: path())
+        if let file = path(), let own = ownApp(of: file, opens: opens) {
+            addOwnApp(own, for: file, to: menu, prefix: prefix)
+            others.removeAll { $0.bundle == Bundle(url: own.app)?.bundleIdentifier }
+            if !others.isEmpty { menu.addItem(.separator()) }
+        }
+        for editor in others {
             let item = menu.add(prefix + editor.name) {
                 guard let resolved = path() else {
                     NSSound.beep()
@@ -95,10 +152,11 @@ extension WorkspaceActions {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
             }
         }
-        let editors = NSMenu()
-        addOpenIn(to: editors, path: { path }, prefix: "")
-        if !editors.items.isEmpty {
-            menu.add(String(localized: "Open In"), submenu: editors)
+        // For a path here the list is never empty: every Mac has Terminal, which opens a folder.
+        if host == nil || !editors(for: path).isEmpty {
+            let apps = NSMenu(), filler = OpenInMenu(path)
+            apps.delegate = filler
+            menu.add(String(localized: "Open In"), submenu: apps).representedObject = filler   // held by the item
         }
         guard !copies.isEmpty else {
             menu.add(String(localized: "Copy Path")) { copyPath(path) }
@@ -113,5 +171,17 @@ extension WorkspaceActions {
     /// Copies where a file or a folder is: its path, or host:path for a remote project's, as scp and rsync name it.
     static func copyPath(_ path: String) {
         copyText(onHost(path).map { "\($0.host):\($0.path)" } ?? path)
+    }
+}
+
+/// Fills Open In as it opens: asking macOS for the apps and their icons takes longer than a right-click may.
+@MainActor
+private final class OpenInMenu: NSObject, NSMenuDelegate {
+    private let path: String
+    init(_ path: String) { self.path = path }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        WorkspaceActions.addOpenIn(to: menu, path: { [path] in path }, prefix: "")
     }
 }

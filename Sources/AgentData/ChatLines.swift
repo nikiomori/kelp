@@ -1,22 +1,27 @@
 import Core
 import Foundation
 
-/// The lines of a conversation as Kelp's readers know them. Grok's updates, Copilot's events, Droid's and Qwen Code's
-/// lines, and Antigravity's, OpenCode's, Kilo's, Crush's, Cursor's and OpenBot's rows are rewritten as pi's messages,
-/// so whatever reads a pi chat (the chat view, a step's output, the phone) reads theirs too.
+/// The lines of a conversation as Kelp's readers know them. Grok's updates, Copilot's events, Muse's and fx's records,
+/// Droid's and Qwen Code's lines, and Antigravity's, OpenCode's, Kilo's, Crush's, Cursor's, Hermes' and OpenBot's rows
+/// are rewritten as pi's messages, so whatever reads a pi chat (the chat view, a step's output, the phone) reads
+/// theirs.
 public enum ChatLines {
     /// Returns the end of the conversation in `url`, and whether that is all of it. A file is read by its last `count`
     /// bytes. nil when there is no such file. `slim` leaves out the pictures' bytes.
     public static func read(_ url: URL, count: Int, slim: Bool = false) -> (data: Data, whole: Bool)? {
         if url.lastPathComponent == CrushChat.file { return CrushChat.read(url, count: count, slim: slim) }
+        if url.lastPathComponent == HermesChat.file { return HermesChat.read(url, count: count, slim: slim) }
         if url.lastPathComponent == CursorChat.file { return CursorChat.read(url, count: count, slim: slim) }
         if url.lastPathComponent == OpenBot.file { return OpenBotChat.read(url, count: count) }
         if url.fragment != nil { return OpenCodeChat.read(url, count: count, slim: slim) }
         if url.pathExtension == "db" { return AntigravityChat.read(url, count: count) }
+        let isMuse = url.lastPathComponent == MuseChat.file, count = isMuse ? count * MuseChat.rest : count
         guard var tail = Data(tail: count, of: url) else { return nil }
         var whole = tail.count < count
         if !whole { tail = tail.firstIndex(of: 10).map { tail[($0 + 1)...] } ?? Data() }
         if whole, UsageFormat.codex.reads(url) { (tail, whole) = CodexCopy.read(url, own: tail, count: count) }
+        if isMuse { return (MuseChat.messages(tail, of: url, slim: slim), whole) }
+        if url.lastPathComponent == FxChat.file { return (FxChat.messages(tail, of: url, slim: slim), whole) }
         if slim { tail = ChatTail.withoutPictures(tail) }
         if url.lastPathComponent == CopilotChat.file { return (CopilotChat.messages(tail), whole) }
         if DroidChat.reads(url) {
@@ -24,18 +29,26 @@ public enum ChatLines {
             return (DroidChat.messages(tail, settings: settings), whole)
         }
         if UsageFormat.qwen.reads(url) { return (QwenChat.messages(tail), whole) }
-        guard UsageFormat.grok.reads(url) else { return (tail, whole) }
+        guard let mode = planMode(beside: url) else { return (tail, whole) }
         let summary = url.deletingLastPathComponent().appendingPathComponent("summary.json")
-        return (GrokChat.messages(tail, summary: FileManager.default.contents(atPath: summary.path)), whole)
+        let kept = [summary, mode].map { FileManager.default.contents(atPath: $0.path) }
+        return (GrokChat.messages(tail, summary: kept[0], mode: kept[1]), whole)
+    }
+
+    /// Where Grok keeps whether it plans, which its chat's file says later or not at all. nil for any other chat.
+    public static func planMode(beside url: URL) -> URL? {
+        UsageFormat.grok.reads(url) ? url.deletingLastPathComponent().appendingPathComponent("plan_mode.json") : nil
     }
 
     /// Whether the file's lines are read as they are, so it can be read on as it grows (`ChatReading`).
     static func plain(_ url: URL) -> Bool {
-        url.pathExtension == "jsonl" && url.fragment == nil && url.lastPathComponent != CopilotChat.file
+        url.pathExtension == "jsonl" && url.fragment == nil
+            && ![CopilotChat.file, MuseChat.file, FxChat.file].contains(url.lastPathComponent)
             && !DroidChat.reads(url) && !UsageFormat.qwen.reads(url) && !UsageFormat.grok.reads(url)
     }
 
     /// The same for Grok's updates that were read elsewhere (for a remote project, on its host).
+    /// Limit: what is kept beside them isn't read there: its model, its effort and whether it plans.
     public static func grok(_ data: Data) -> Data { GrokChat.messages(data) }
 
     /// The names of pi's tools for what these agents call theirs.
@@ -49,7 +62,7 @@ public enum ChatLines {
         "read_url_content": "web_extract", "invoke_subagent": "task", "update_steps": "todo",
         // Copilot and OpenCode
         "view": "read", "create": "write", "rg": "grep", "apply_patch": "edit", "shell": "bash",
-        "webfetch": "web_extract", "websearch": "web_search", "todowrite": "todo",
+        "webfetch": "web_extract", "websearch": "web_search", "todowrite": "todo", "subagent": "task",
         // Droid and Qwen Code
         "Execute": "bash", "Create": "write", "ApplyPatch": "edit", "LS": "ls", "FetchUrl": "web_extract",
         "Task": "task", "TodoWrite": "todo", "run_shell_command": "bash", "list_directory": "ls", "agent": "task",
@@ -57,6 +70,10 @@ public enum ChatLines {
         "multiedit": "edit", "fetch": "web_extract", "agentic_fetch": "web_extract", "todos": "todo",
         // Cursor
         "Shell": "bash", "StrReplace": "edit", "WebFetch": "web_extract",
+        // Muse and fx
+        "write_todos": "todo", "subagent_spawn": "task", "glob_files": "find", "grep_files": "grep",
+        // Hermes
+        "terminal": "bash", "patch": "edit", "todo_list": "todo",
         // What they ask, and their plans
         "ask_user_question": "ask", "ask_user": "ask", "question": "ask", "AskQuestion": "ask",
         "exit_plan_mode": PlanAsk.tool, "ExitSpecMode": PlanAsk.tool, "CreatePlan": PlanAsk.tool
@@ -67,7 +84,8 @@ public enum ChatLines {
         "Path": "path", "AbsolutePath": "path", "TargetFile": "path", "DirectoryPath": "path",
         "CommandLine": "command", "Cwd": "cwd", "Query": "pattern", "Pattern": "pattern", "Url": "url",
         "toolSummary": "title", "Role": "title", "filePath": "path", "patchText": "input",
-        "glob_pattern": "pattern", "search_term": "query", "working_directory": "cwd"
+        "glob_pattern": "pattern", "search_term": "query", "working_directory": "cwd", "workdir": "cwd",
+        "patch": "input"
     ]
 
     static func call(_ id: String, _ name: String, _ sent: [String: Any]) -> [String: Any] {
@@ -78,14 +96,14 @@ public enum ChatLines {
         ]
     }
 
-    /// `answers` is what the user said to what the call asked.
+    /// `answers` is what the user said to what the call asked, and `helper` the agent it started.
     static func result(
-        _ id: String, _ content: [[String: Any]], diff: [String], failed: Bool, answers: [Answer] = []
+        _ id: String, _ content: [[String: Any]], diff: [String], failed: Bool, answers: [Answer] = [],
+        helper: Helper? = nil
     ) -> [String: Any] {
-        let details: [String: Any] = [
-            "diff": diff.joined(separator: "\n"),
-            "answers": answers.map { ["question": $0.question, "answer": $0.answer] }
-        ]
+        var details = helper?.details ?? [:]
+        details["diff"] = diff.joined(separator: "\n")
+        details["answers"] = answers.map { ["question": $0.question, "answer": $0.answer] }
         return ["role": "toolResult", "toolCallId": id, "content": content, "isError": failed, "details": details]
     }
 
@@ -166,9 +184,22 @@ public enum ChatLines {
 
     static func text(_ words: String) -> [String: Any] { ["type": "text", "text": words] }
 
-    static func message(_ message: [String: Any], at: Date) -> [String: Any] {
-        let time = at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
-        return ["type": "message", "timestamp": time, "message": message]
+    /// `id` is what the agent itself calls a message of the user's, for a copy that ends before it (`ForkPoints`).
+    static func message(_ message: [String: Any], at: Date, id: String? = nil) -> [String: Any] {
+        var line: [String: Any] = ["type": "message", "timestamp": stamp(at), "message": message]
+        line["id"] = id
+        return line
+    }
+
+    /// The user stopped the agent there.
+    static func stopped(at: Date) -> [String: Any] {
+        message(["role": "assistant", "content": [[String: Any]](), "stopReason": "aborted"], at: at)
+    }
+    static func stamp(_ at: Date) -> String { at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
+
+    /// A request that failed, as pi's messages say it.
+    static func failed(_ why: Any?, at: Date) -> [String: Any] {
+        message(["role": "assistant", "content": [], "stopReason": "error", "errorMessage": why ?? ""], at: at)
     }
 
     /// Slashes stay as they are: a picture's base64 is full of them, and it is found by its bytes.
@@ -189,7 +220,7 @@ public enum ChatLines {
 /// Grok's `updates.jsonl`: each line is one update of its session, a whole prompt, thought or answer, a call, or what
 /// became of a call.
 enum GrokChat {
-    static func messages(_ data: Data, summary: Data? = nil) -> Data {
+    static func messages(_ data: Data, summary: Data? = nil, mode: Data? = nil) -> Data {
         var out: [[String: Any]] = [], calls: [String: Int] = [:], prompting = false, plan = GrokPlan()
         for line in JSONL.lines(data) {
             // Most lines are its hooks', and long: they are told by their bytes.
@@ -204,8 +235,17 @@ enum GrokChat {
             defer { prompting = kind == "user_message_chunk" }
             switch kind {
             case "user_message_chunk":
-                guard own?["syntheticPrompt"] as? Bool != true, own?["hideFromScrollback"] as? Bool != true, let block
+                if let words = GrokPlan.changes(update) {   // of a plan from before Grok was started again
+                    out.append(ChatLines.message(["role": "user", "content": [ChatLines.text(words)]], at: at))
+                    continue
+                }
+                guard own?["syntheticPrompt"] as? Bool != true, own?["hideFromScrollback"] as? Bool != true,
+                    var block
                 else { continue }
+                // One that came amid a turn stands among words for the model.
+                if let words = (block["_meta"] as? [String: Any])?["displayText"] as? String {
+                    block = ChatLines.text(words)
+                }
                 if let model = own?["modelId"] as? String, !prompting {
                     out.append(["type": "model_change", "modelId": model])
                 }
@@ -215,7 +255,8 @@ enum GrokChat {
                 {
                     out[out.count - 1]["message"] = ["role": "user", "content": content + [block]]
                 } else {
-                    out.append(ChatLines.message(["role": "user", "content": [block]], at: at))
+                    let index = (own?["promptIndex"] as? Int).map(String.init)
+                    out.append(ChatLines.message(["role": "user", "content": [block]], at: at, id: index))
                 }
             case "agent_thought_chunk":
                 out.append(say(["type": "thinking", "thinking": words], at))
@@ -244,13 +285,20 @@ enum GrokChat {
                 if let words = GrokPlan.changes(update) {
                     out.append(ChatLines.message(["role": "user", "content": [ChatLines.text(words)]], at: at))
                 }
+            case "turn_completed" where update["stop_reason"] as? String == "cancelled":
+                out.append(ChatLines.stopped(at: at))
+            case "turn_completed":
+                guard let error = update["error"] as? [String: Any] else { continue }
+                // Its own message is a word or two, and under the reason stands what Grok runs on.
+                let why = (error["data"] as? [String: Any])?["message"] ?? error["data"] ?? error["message"]
+                out.append(ChatLines.failed((why as? String)?.components(separatedBy: "\n\n").first, at: at))
             default: break
             }
         }
-        if let summary = summary.flatMap(JSONL.object) {
-            out += ChatLines.setup(
-                model: summary["current_model_id"] as? String, effort: summary["reasoning_effort"] as? String)
-        }
+        let runs = summary.flatMap(JSONL.object), state = mode.flatMap(JSONL.object)?["state"] as? String
+        out += ChatLines.setup(
+            model: runs?["current_model_id"] as? String, effort: runs?["reasoning_effort"] as? String,
+            mode: ["Pending", "Active"].contains(state) ? .plan : nil)   // pending: from the next prompt on
         return ChatLines.data(out)
     }
 

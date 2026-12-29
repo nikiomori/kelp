@@ -158,6 +158,13 @@ public enum CodexHistory {
         return stamp
     }()
 
+    /// Whether the conversation in `url` is one that Codex began itself, a subagent's or for its own checks, as its
+    /// first line says.
+    public static func isChild(_ url: URL) -> Bool {
+        let head = String(decoding: Data(head: 4096, of: url) ?? Data(), as: UTF8.self)
+        return ["subagent", "internal"].contains { head.contains(#""source":{"\#($0)""#) }
+    }
+
     /// The conversation with `id`, which ends its file's name.
     public static func rollout(id: String, root: URL) -> URL? {
         rollouts(root).filter { $0.deletingPathExtension().lastPathComponent.hasSuffix("-" + id.lowercased()) }
@@ -342,8 +349,11 @@ enum JSONL {
         }
     }
 
-    static func object(_ data: Data) -> [String: Any]? {
-        try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    static func object(_ data: Data) -> [String: Any]? { value(data) as? [String: Any] }
+
+    /// Any JSON value, a bare string or number too.
+    static func value(_ data: Data) -> Any? {
+        try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
     }
 
     /// A number field as an Int, 0 when it's missing.

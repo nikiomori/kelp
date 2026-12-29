@@ -99,12 +99,20 @@ private let kiloSetsUp =
     + "\u{1B}]99;i=opentui-notifications:p=?;\u{1B}\\\u{1B}_Gi=31337,s=1,v=1,a=q,t=d,f=24;AAAA\u{1B}\\\u{1B}[c"
     + "\u{1B}[H\u{1B}]66;w=1; \u{1B}\\\u{1B}[u\u{1B}[?1049h\u{1B}[>4;1m\u{1B}[?2004h\u{1B}[?1000h\u{1B}[14t"
 
-/// An agent Kelp knows is typed to once it drew something; any other program once it's quiet.
+/// OpenCode's field before it has read its models, and the model's name drawn over that.
+private let noModels = "Build · No provider selected Connect a provider", itsModel = "\u{1B}[1;9HBig Pickle\u{1B}[K"
+
+/// Qwen Code as it starts, and its field drawn over that.
+private let initializes = "Qwen Code\r\n  \u{1B}[38;2;146;146;155m⠧ 正在初始化...\u{1B}[39m", itsField = "\r\u{1B}[K> Ask"
+
+/// An agent Kelp knows is typed to once it drew something, and has models to send it to; any other program once it's
+/// quiet.
 @Test(
     arguments: [
         ("kilo", "", 10, false), ("kilo", kiloSetsUp, 10, false), ("kilo", kiloSetsUp + "Ask anything", 10, true),
         ("kilo", "Ask anything", 1, false), ("kilo", "", 89, false), ("kilo", "", 91, true), ("mine", "", 3, true),
-        ("shell", "", 3, true)
+        ("shell", "", 3, true), ("opencode", noModels, 10, false), ("opencode", noModels + itsModel, 10, true),
+        ("qwen", initializes, 10, false), ("qwen", initializes + itsField, 10, true)
     ] as [(String, String, TimeInterval, Bool)])
 func anAgentIsTypedToOnceItDrew(agent: String, printed: String, after: TimeInterval, ready: Bool) {
     var s = LiveSession.State(
@@ -112,17 +120,51 @@ func anAgentIsTypedToOnceItDrew(agent: String, printed: String, after: TimeInter
         manifest: AgentManifest(id: agent, name: agent, command: "/bin/cat"),
         logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
     s.ring = Data(printed.utf8)
-    let settled = s.settled(quiet: true, now: s.started + after)
+    let settled = s.settled(quiet: true, size: (80, 24), now: s.started + after)
     #expect(settled == ready && s.startedUp == ready)
 }
 
-/// One that prints on and on is typed to 25 s after it first drew, however long it took to.
-@Test func anAgentThatPrintsOnIsTypedToInTheEnd() {
+/// Hermes prints for seconds before its field is there, and loses what is typed until then.
+@Test func hermesIsTypedToOnceItHasItsField() {
     var s = LiveSession.State(
-        record: Session(cwd: "/", command: "cat", agent: "kilo"),
-        manifest: AgentManifest(id: "kilo", name: "Kilo", command: "/bin/cat"),
+        record: Session(cwd: "/", command: "cat", agent: "hermes"),
+        manifest: AgentManifest(id: "hermes", name: "Hermes", command: "/bin/cat"),
         logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
-    s.ring = Data("Loading".utf8)
-    let ready = [30, 54, 56].map { s.settled(quiet: false, now: s.started + $0) }
+    s.ring = Data("Welcome to Hermes Agent!".utf8)
+    let early = s.settled(quiet: true, now: s.started + 10)
+    s.shown.state = .init(state: "idle")
+    let ready = s.settled(quiet: true, now: s.started + 11)
+    #expect(!early && ready)
+}
+
+/// One that says it rests once its prompt takes words needn't be silent as long. OpenCode says it too early.
+@Test(
+    arguments: [
+        ("claude", "idle", true, 1, true), ("codex", "idle", true, 1, true), ("claude", "idle", true, 0.4, false),
+        ("claude", "idle", false, 1, false), ("claude", "working", true, 1, false), ("opencode", "idle", true, 1, false)
+    ] as [(String, String, Bool, TimeInterval, Bool)])
+func anAgentThatSaysItRestsIsTypedToSooner(
+    agent: String, says: String, takesPastes: Bool, after: TimeInterval, ready: Bool
+) {
+    var s = LiveSession.State(
+        record: Session(cwd: "/", command: "cat", agent: agent),
+        manifest: AgentManifest(id: agent, name: agent, command: "/bin/cat"),
+        logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+    s.ring = Data("Ask anything".utf8)
+    s.kept.pasteMode = takesPastes
+    let report = "\u{1B}]7501;state=\(says)\u{07}"
+    _ = s.readReports(report, Data(report.utf8))
+    #expect(s.settled(quiet: false, now: s.started + after) == ready)
+}
+
+/// One that prints on and on, or never has a model, is typed to 25 s after it first drew, however long it took to.
+@Test(arguments: [("kilo", "Loading", false), ("kilo", noModels, true), ("qwen", initializes, true)])
+func anAgentThatIsntReadyIsTypedToInTheEnd(agent: String, printed: String, quiet: Bool) {
+    var s = LiveSession.State(
+        record: Session(cwd: "/", command: "cat", agent: agent),
+        manifest: AgentManifest(id: agent, name: agent, command: "/bin/cat"),
+        logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+    s.ring = Data(printed.utf8)
+    let ready = [30, 54, 56].map { s.settled(quiet: quiet, size: (80, 24), now: s.started + $0) }
     #expect(ready == [false, false, true])
 }

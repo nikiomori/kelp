@@ -9,7 +9,7 @@ import SwiftUI
 struct ChatAnswer: Equatable {
     /// `began` is nil for one the agent gave once woken, with no prompt since the answer before it.
     var ended: Date, began: Date?
-    /// When the last answer to the prompt before ended.
+    /// When the turn before was over: with its last answer, or because the agent was stopped.
     var after: Date?
     /// It is the chat's last, so its actions always show.
     var last = false
@@ -27,7 +27,7 @@ struct ChatAnswer: Equatable {
     /// itself: then only its background work goes on.
     static func all(_ turns: [SessionConversation.Turn], working: Bool) -> [String: ChatAnswer] {
         var answers: [String: ChatAnswer] = [:], prompt: Date?, before: Date?, open: (String, ChatAnswer)?
-        var given: String?   // the last answer to this prompt so far
+        var given: String?, stopped: Date?   // the last answer to this prompt so far, and when the agent was stopped
         func close() {
             guard let (id, answer) = open else { return }
             if let given { answers[given]?.goesOn = true }
@@ -39,8 +39,8 @@ struct ChatAnswer: Equatable {
             case .user where turn.amid == true: break
             case .user:
                 close()
-                before = given.flatMap { answers[$0]?.ended } ?? before
-                (given, prompt) = (nil, turn.at)
+                before = given.flatMap { answers[$0]?.ended } ?? stopped ?? before
+                (given, stopped, prompt) = (nil, nil, turn.at)
             case .agent where turn.printed != nil: close()   // a command's, not the agent's
             case .agent:
                 if let ended = turn.ended { open = (turn.id, .init(ended: ended, began: prompt, after: before)) }
@@ -50,6 +50,7 @@ struct ChatAnswer: Equatable {
                 open = nil   // it went on after those words
                 if let given { answers[given]?.goesOn = true }
             }
+            if turn.over == false { stopped = turn.ended ?? turn.at }
         }
         if !working { close() }
         if let last = turns.last(where: { $0.note == nil })?.id { answers[last]?.last = true }
@@ -92,17 +93,11 @@ struct ChatActs: View {
             Button(action: translate.toggle) { Image(systemName: "translate") }
                 .buttonStyle(IconButtonStyle(String(localized: "Translate"), size: .row, isOn: translate.on))
         }
-        if goesBack, AgentActions(model.app).canFork(model.id) {
-            act("arrow.triangle.branch", String(localized: "Fork After This Answer")) {
-                Task { await model.fork(after: answer) }
-            }
-        }
-        if goesBack {
-            act("arrow.uturn.backward", String(localized: "Undo Turn…")) { Task { await model.undo(answer) } }
+        ForEach(model.ways(from: answer), id: \.title) { way in
+            act(way.symbol, way.title) { Task { await way.go() } }
         }
     }
 
-    private var goesBack: Bool { model.canGoBack && !answer.goesOn }
     private func act(_ symbol: String, _ name: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol) }.buttonStyle(IconButtonStyle(name, size: .row))
     }
@@ -112,6 +107,18 @@ extension ChatModel {
     /// Whether an answer can be forked and its turn undone. Agents Overview's chat changes no files, and a copy of it
     /// would be no Overview. A bot's chat is OpenBot's.
     var canGoBack: Bool { session?.role != .overview && !isBot }
+
+    typealias Way = (symbol: String, title: String, go: @MainActor () async -> Void)
+    /// Where the chat can go from `answer`: the buttons under it, and rows of its menu.
+    func ways(from answer: ChatAnswer) -> [Way] {
+        guard canGoBack, !answer.goesOn else { return [] }
+        let back: Way = ("arrow.uturn.backward", String(localized: "Undo Turn…"), { await self.undo(answer) })
+        guard AgentActions(app).canFork(id) else { return [back] }
+        return [
+            ("arrow.triangle.branch", String(localized: "Fork After This Answer"), { await self.fork(after: answer) }),
+            back
+        ]
+    }
 
     /// Goes on from `answer` in a new chat beside this one; from the last, with a plain copy.
     func fork(after answer: ChatAnswer) async {

@@ -1,3 +1,4 @@
+import Agents
 import Core
 import Foundation
 import Testing
@@ -21,6 +22,22 @@ func theUsersWordsGoInPieces(text: String, pasted: [String], body: [String]) {
 @Test func aLongLineIsCutWithNothingLost() {
     let line = String(repeating: "слово 🙂 ", count: 400), pieces = LiveSession.pieces(line)
     #expect(pieces.joined() == line && pieces.allSatisfy { $0.utf16.count < 800 })
+}
+
+/// A program takes pastes once it switched them on, in whatever reads that comes, until it switches them off. That
+/// oh-my-pi asks for the mode after it did ("$p") switches nothing.
+@Test(arguments: [
+    (["\u{1B}[?2004h\u{1B}[?2031$p\u{1B}[?2004$p"], true), (["\u{1B}[?2004h", "\u{1B}[?2004$p"], true),
+    (["\u{1B}[?20", "04h"], true), (["\u{1B}", "[?2004", "h"], true), (["\u{1B}[?2004$p"], false),
+    (["\u{1B}[?2004h", "ready", "\u{1B}[?2004l\u{1B}[?2004$p"], false)
+])
+func aProgramSaysWhetherItTakesPastes(reads: [String], takes: Bool) {
+    var state = LiveSession.State(
+        record: Session(cwd: "/", command: "cat", agent: "omp"),
+        manifest: AgentManifest(id: "omp", name: "oh-my-pi", command: "/bin/cat"),
+        logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+    for read in reads { state.notePasteMode(Data(read.utf8)) }
+    #expect(state.kept.pasteMode == takes)
 }
 
 /// A message is the user's once, however the space round it changed on the way. Any other text, and one that would
@@ -52,8 +69,29 @@ func theUsersWordsGoInPieces(text: String, pasted: [String], body: [String]) {
         })
 }
 
+/// So is the first message of a chat they began with it (the empty workspace's field), and no other text a chat begins
+/// with.
+@Test(arguments: [true, false])
+func theFirstMessageIsTheUsersToo(isOwn: Bool) async throws {
+    let w = try daemon(agents: [
+        AgentManifest(
+            id: Session.claudeAgent, name: "Claude Code", command: "/bin/sh",
+            args: ["-c", "printf '\\033[?2004h'; stty -echo; echo ready; cat -v"])
+    ])
+    defer { w.d.stop() }
+    var create = SessionCreate(cwd: w.root.path, agent: Session.claudeAgent, prompt: "mine\nstill mine")
+    create.pasted = isOwn ? [] : nil
+    let id = try await w.c.call(create).id
+    #expect(try await waitFor(20) { try await w.c.call(SessionRead(id: id)).contains("still mine^[[201~") })
+    #expect(try await w.c.call(SessionRead(id: id)).contains("^[[201~^[[200~still mine") == isOwn)
+}
+
 /// An agent sends to the chats it started, but not in the user's name.
 @Test func noAgentSaysItsWordsAreTheUsers() {
+    var create = SessionCreate(cwd: "/", agent: "claude", prompt: "a\nb")
+    #expect(create.fence.notForAgents == nil)
+    create.pasted = []
+    #expect(create.fence.notForAgents != nil)
     #expect(SessionSend(id: "s", text: "a\nb", pasted: []).fence.notForAgents != nil)
     #expect(SessionSend(id: "s", text: "a\nb").fence.notForAgents == nil && SessionNext.agents == .none)
 }

@@ -371,18 +371,41 @@ func kelpExtReloadSaysWhatFailedAndWhatWaits(ids: [String], code: Int32, says: S
     defer { w.d.stop() }
     let wt = try await firstWorkspace(w)
     let chat = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: Session.claudeAgent))
-    func hook(_ event: String, _ name: String) async throws -> String {
+    func hook(_ event: String, _ name: String, more: String = "") async throws -> String {
         try await kelp(
             w.root, ["hook", event], cwd: wt.path, env: ["KELP_SESSION": chat.id],
-            input: #"{"hook_event_name":"\#(name)","transcript_path":"/tmp/one.jsonl"}"#
+            input: #"{"hook_event_name":"\#(name)","transcript_path":"/tmp/one.jsonl"\#(more)}"#
         ).out
     }
     let page: JSONValue = .array(["https://tides.example/"])
     _ = try await w.c.call(StateSet(key: GivenPages.key(w.repo.id), value: page))
     #expect(try await hook("done", "Stop").isEmpty)
+    // What a subagent of Codex's is there for is its own prompt, and nothing the chat was given is for it.
+    let own = #","agent_id":"a","agent_type":"default","prompt":"Look at the tests\nclosely""#
+    #expect(try await hook("working", "UserPromptSubmit", more: own).isEmpty)
+    #expect(w.d.sessions.existing(chat.id)?.snapshot.subagentTasks == ["a": "Look at the tests"])
     let answer = try await hook("working", "UserPromptSubmit")
     let told = try JSONDecoder().decode(JSONValue.self, from: Data(answer.utf8))
     let words = told["hookSpecificOutput"]?["additionalContext"]?.string
     #expect(words == GivenPages.note([GivenPages.line("https://tides.example/", file: nil)]))
     #expect(try await hook("working", "UserPromptSubmit").isEmpty)
+}
+
+/// A yes to a plan goes back to Claude Code through its hook with the plan, or it asks again in its own menu.
+@Test func aYesToAPlanGoesBackWithThePlan() async throws {
+    let w = try await world(agents: [AgentManifest(id: Session.claudeAgent, name: "Claude", command: "cat")])
+    defer { w.d.stop() }
+    let wt = try await firstWorkspace(w)
+    let id = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: Session.claudeAgent)).id
+    let hook = Task {
+        try await kelp(
+            w.root, ["hook", "waiting"], cwd: wt.path, env: ["KELP_SESSION": id],
+            input: #"{"hook_event_name":"PermissionRequest","tool_name":"ExitPlanMode","tool_input":{"plan":"Three"}}"#
+        ).out
+    }
+    try #require(try await waitFor(10) { w.d.sessions.permissions.waits.withLock { $0[id] != nil } })
+    #expect(try await w.c.call(SessionChoose(id: id, answer: "allow", question: PlanAsk.question)))
+    let told = try JSONDecoder().decode(JSONValue.self, from: Data(try await hook.value.utf8))
+    let decision = told["hookSpecificOutput"]?["decision"]
+    #expect(decision?["behavior"]?.string == "allow" && decision?["updatedInput"]?["plan"]?.string == "Three")
 }

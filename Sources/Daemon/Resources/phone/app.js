@@ -2161,17 +2161,19 @@ function renderAgent() {
   if (followTurns) body.scrollTop = body.scrollHeight;
 }
 
-/** A question's answers as rows, numbered, each with what it means; typing still answers. An agent marks the one it
-    would pick in its label ("Redis (Recommended)"): the mark stands apart, and the label goes back whole. */
+/** A question's answers as rows, numbered as in the agent's own menu, each with what it means; typing still answers.
+    An agent marks the one it would pick in its label ("Redis (Recommended)"): the mark stands apart, and the label goes
+    back whole. */
 function renderChoices(a, off) {
   const box = $('a-choices'), choices = a?.ask.choices ?? [], note = a && notes.get(a.id);
-  const notesOf = a?.ask.notes ?? [], sig = JSON.stringify([a?.id, a?.ask.text, choices, notesOf, off, note]);
+  const notesOf = a?.ask.notes ?? [], keys = a?.ask.keys;
+  const sig = JSON.stringify([a?.id, a?.ask.text, choices, notesOf, keys, off, note]);
   box.hidden = !choices.length;
   if (box.sig === sig) return;
   box.sig = sig;
   box.replaceChildren(...choices.map((label, i) => {
     const words = label.replace(/\s*\(recommended\)$/i, ''), button = answerButton(a, label, '');
-    button.append(...[el('b', '', String(i + 1)), el('span', '', words), words !== label && el('i', '', S.recommended),
+    button.append(...[el('b', '', keys?.[i] ?? String(i + 1)), el('span', '', words), words !== label && el('i', '', S.recommended),
       notesOf[i] && el('small', '', notesOf[i])].filter(Boolean));
     return button;
   }), ...(note ? [el('p', 'note', note)] : []));

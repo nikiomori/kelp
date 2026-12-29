@@ -1,4 +1,6 @@
+import AppKit
 import Core
+import SwiftUI
 import TestSupport
 import Testing
 
@@ -96,9 +98,40 @@ extension OneAtATime {
         #expect(model.asks == nil && model.asksFirst)
         app.sessions[0].choices = ["Yes", "No"]   // read off its screen: the chat asks it
         #expect(model.asks == .choices(["Yes", "No"]) && !model.asksFirst && model.waitsToStart)
+        app.sessions[0].summary = PlanAsk.question   // from before it was started again: words change it at once
+        #expect(!model.waitsToStart)
         app.sessions[0].choices = nil
+        app.sessions[0].summary = "Trust project folder?"
+        #expect(model.asksFirst)
+        app.sessions[0].status = .idle   // it was answered: nothing blinks until the conversation is read again
+        #expect(!model.asksFirst)
+        model.show(.init(turns: [], more: false, known: false, asksFirst: true))   // one the row can't tell
+        #expect(model.asksFirst)
         app.sessions[0].status = .exited   // it was told No
         #expect(!model.asksFirst)
+    }
+
+    /// A message waits over the field at a question, and can't be sent before that is answered: its Send Now looks off.
+    /// Nor before a changed message that is on its way.
+    @Test func sendNowIsDimAtAQuestion() throws {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        func ink(_ status: AgentStatus) throws -> Double {
+            app.sessions = [Session(id: "a", cwd: "/p", command: "claude", agent: "claude", status: status)]
+            (app.sessions[0].next, app.sessions[0].choices) = (["Fix it"], status == .waiting ? ["Yes", "No"] : nil)
+            #expect((model.asks != nil) == (status == .waiting))
+            let host = NSHostingView(rootView: ChatNext(model: model, field: .init()).frame(width: 400))
+            host.frame.size = host.fittingSize
+            host.layoutSubtreeIfNeeded()
+            let map = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: map)
+            return (0..<map.pixelsWide).flatMap { x in
+                (0..<map.pixelsHigh).map { map.colorAt(x: x, y: $0).map { Double($0.alphaComponent) } ?? 0 }
+            }.reduce(0, +)
+        }
+        let working = try ink(.working)
+        #expect(try ink(.waiting) < working * 0.98)
+        model.editing = ChatEdit(turn: "u", place: .start, draft: ChatDraft(), rest: nil, sends: "Fix it twice")
+        #expect(try ink(.working) < working * 0.98)
     }
 
     /// What is sent to an agent with no account is held over the field, and shows there alone.

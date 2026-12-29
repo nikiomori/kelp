@@ -83,7 +83,7 @@ final class ChatHost: NSHostingView<ChatView> {
 }
 
 /// Showing a chat as Kelp draws it. It lies over the terminal, which stays attached and keeps its size, so the agent
-/// notices nothing, and the pane's own bars and cards (ended, plan limit, database change) stay as they are.
+/// notices nothing, and ends above the pane's own bars and cards (ended, plan limit, database change).
 extension PaneView {
     func focus() { if let chat { chat.focus() } else { ghostty?.focus() } }
 
@@ -97,7 +97,6 @@ extension PaneView {
             model.askedElsewhere = askCard?.isHidden == false
             model.isOther = isOther
             if !model.isBot { model.showTerminal = { [weak self] in self?.turnToTerminal() } }
-            model.reopened = { [weak self] in self?.attachAnew() }
             field.paste = { [weak self] in self?.pasteInChat($0) ?? false }
             field.attach = { [weak self] in Task { await self?.attachFiles() } }
             let view = ChatHost(
@@ -113,7 +112,7 @@ extension PaneView {
                 view.topAnchor.constraint(equalTo: lines.bottomAnchor),
                 view.leadingAnchor.constraint(equalTo: leadingAnchor),
                 view.trailingAnchor.constraint(equalTo: trailingAnchor),
-                view.bottomAnchor.constraint(equalTo: endedSlot.topAnchor)
+                view.bottomAnchor.constraint(equalTo: foot.topAnchor)
             ])
             chat = ChatSurface(
                 model: model, field: field, view: view,

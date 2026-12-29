@@ -66,13 +66,15 @@ func aQuestionWithNoHookIsReadFromTheReport(kind: String, line: String) {
 /// tells the rest.
 @Test func aReportedQuestionOutlastsHooksThatNeverCome() {
     var s = hooked()
-    s.expectHook()
+    s.expectHook(after: "Fix it")
     s.reports("state=blocked:kind=permission")
     s.hooksSilent(at: 1e9)
     #expect(s.sync()?.status ?? s.record.status == .waiting && s.asked)
     s.reports("state=working")
     s.hooksSilent(at: 1e9)
     #expect(s.sync()?.status == .working && !s.asked && s.record.summary == LiveSession.State.noHooks)
+    s.reports("state=idle")
+    #expect(s.kept.ownTurn == .cut)   // a stop is still told by it
 }
 
 /// A dialog a hook told of stays the hook's, whichever of the two comes first: it isn't asked twice, and it ends once.
@@ -116,6 +118,43 @@ func aReportBesideHooksEndsATurnNoHookEnds(
     if stopped { held.stopKeyAt = Date() }
     held.reports("state=\(state)")
     #expect(held.record.status == .working)
+}
+
+/// "idle" right after an answer is a "No" that ended the turn, unless the agent said how it ended or says it after every
+/// turn. It counts as it comes: the notice of the question it was asked may be heard after the answer, and then nobody
+/// looks out for a stop any more.
+@Test(arguments: [
+    ("claude", "idle", true, true), ("claude", "idle", false, false), ("claude", "done idle", true, false),
+    ("codex", "working idle", true, true), ("codex", "working done idle", true, false),
+    ("codex", "working error idle", true, false), ("opencode", "working idle", true, false)
+])
+func anAgentRestsAfterANo(agent: String, reports: String, answered: Bool, ends: Bool) {
+    var s = hooked()
+    s.record.agent = agent
+    s.hook(.working)
+    s.reports("state=working")
+    if answered { s.interruptArmed = (Date(), "") }
+    for state in reports.split(separator: " ") { s.reports("state=\(state)") }
+    #expect(s.record.status == (ends ? .idle : .working))
+    #expect(s.record.summary == (ends ? "Stopped by you" : ""))
+}
+
+/// Esc turns Claude Code's plan down and ends the turn, and only its report says so. The row waited on, with the
+/// answers of a menu that was gone, and what was sent then waited behind it. Without the key a report that comes late
+/// ends no question.
+@Test(arguments: [(true, true), (false, true), (true, false)])
+func aQuestionClosedWithEscIsOver(reportFirst: Bool, stopped: Bool) {
+    var s = hooked()
+    s.hook(.working)
+    if reportFirst { s.reports("state=blocked:kind=permission") }
+    s.hook(.waiting, message: PlanAsk.question, asker: "")
+    if !reportFirst { s.reports("state=blocked:kind=permission") }
+    s.record.choices = ["Yes, and use auto mode", "Yes, manually approve edits"]
+    if stopped { s.stopKeyAt = Date() }
+    s.reports("state=idle")
+    #expect(s.record.status == (stopped ? .idle : .waiting) && s.asked == !stopped)
+    #expect(s.record.summary == (stopped ? "Stopped by you" : PlanAsk.question))
+    #expect((s.record.choices == nil) == stopped)
 }
 
 /// Claude Code reports a command in the background as it does a subagent, and OpenCode the conversation itself: an agent

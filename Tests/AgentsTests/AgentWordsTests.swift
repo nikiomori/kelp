@@ -48,12 +48,14 @@ func openCodesTurnEndsAsItSays(event: String, hook: String) throws {
     #expect(js.evaluateScript("named.join()").toString() == "a,a")   // the chat it shows
 }
 
-/// Kelp's plugin in Kilo and OpenCode 1 names the chat each turn is in, and not a subagent's.
+/// Kelp's plugin in Kilo and OpenCode 1 names the chat each turn is in, and not a subagent's. Kilo without a network
+/// goes on by itself once there is one: it asks nothing meanwhile.
 @Test func kilosTurnNamesItsChat() throws {
     let js = try #require(JSContext())
     js.evaluateScript(
         """
         var said = [], process = { env: { KELP_SESSION: "s" } };
+        function setTimeout() {}
         function spawn(_, args) { return { on: (event, done) => event === "exit" && done(),
           stdin: { on() {}, end: (json) => said.push(args[1] + " " + JSON.parse(json).transcript_path) } }; }
         """)
@@ -65,12 +67,37 @@ func openCodesTurnEndsAsItSays(event: String, hook: String) throws {
         KelpStatus().then(async (plugin) => {
           const child = { type: "session.created", properties: { info: { id: "child", parentID: "a" } } };
           for (const event of [status("a", "busy"), child, status("child", "busy"), status("child", "idle"),
-            status("a", "idle"), { type: "session.idle", properties: { sessionID: "a" } }, status("b", "busy")])
+            status("a", "offline"), status("a", "idle"), { type: "session.idle", properties: { sessionID: "a" } },
+            status("b", "busy")])
             await plugin.event({ event });
         });
         """)
     #expect(js.exception == nil)
-    #expect(js.evaluateScript("said.join()").toString() == "working a,done a,working b")
+    #expect(
+        js.evaluateScript("said.filter((one) => !one.startsWith('subagent')).join()").toString()
+            == "working a,done a,working b")
+}
+
+/// A turn of Kilo's or OpenCode 1's that failed says why, once. One the person stopped is only over.
+@Test(arguments: [("APIError", "hook done StopFailure No balance"), ("MessageAbortedError", "hook done Stop")])
+func kilosFailedTurnSaysWhy(error: String, told: String) throws {
+    let js = try hookedJS(Hooks.pluginJS)
+    js.evaluateScript(
+        """
+        exported().then((plugin) => {
+          const send = (type, more) => plugin.event({ event: { type, properties: { sessionID: "a", ...more } } });
+          send("session.status", { status: { type: "busy" } });
+          send("session.error", { error: { name: "\(error)", data: { message: "No balance" } } });
+          send("session.status", { status: { type: "idle" } });
+          send("session.idle");
+        });
+        """)
+    let said = js.evaluateScript(
+        """
+        hooks.map(({ args, said }) => [args, said.hook_event_name, said.last_assistant_message].filter(Boolean).join(" "))
+        """)
+    #expect(js.exception == nil)
+    #expect(said?.toArray() as? [String] == ["hook working", told])
 }
 
 /// Stand-ins for what a plugin runs `kelp` with: `said` has what each run was told, which ends when `runs` is called.
@@ -170,7 +197,7 @@ func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
 
 /// One of Kelp's scripts (`exported`) with stand-ins for what it runs in: `hooks` are the `kelp hook`s it started,
 /// which end at once unless they are `held`, and `log` is what it did.
-func hookedJS(_ script: String) throws -> JSContext {
+func hookedJS(_ script: String, in around: String = "") throws -> JSContext {
     let js = try #require(JSContext())
     js.evaluateScript(
         """
@@ -185,6 +212,7 @@ func hookedJS(_ script: String) throws -> JSContext {
           return hook;
         }
         """)
+    js.evaluateScript(around)
     // In a block, as in a module: its names are its own.
     js.evaluateScript(
         "{"

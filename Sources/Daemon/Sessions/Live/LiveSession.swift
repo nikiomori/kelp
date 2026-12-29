@@ -33,7 +33,7 @@ final class LiveSession: Sendable {
         var turnStarted: (@Sendable (SessionTurns.Mark, String?) -> Void)?
         /// A turn kept by `turnStarted` stopped, leaving its folder as this snapshot.
         var turnStopped: (@Sendable (_ turn: String, _ tree: String) -> Void)?
-        var openCommands: @Sendable (LiveSession) -> [String] = { _ in [] }   // `OpenCall`
+        var chatFile: @Sendable (LiveSession) -> URL? = { _ in nil }   // for `OpenCall`
         /// A turn ended: the prompt that started it, and what was sent while it ran. Its pages keep a version.
         var turnEnded: (@Sendable (String, [String]) -> Void)?
         /// Takes the text sent to a bot's chat, where it goes to OpenBot and isn't typed (`Bots`).
@@ -54,6 +54,7 @@ final class LiveSession: Sendable {
     let searched = OSAllocatedUnfairLock<(stamp: [Int], text: OutputSearch.Lines)?>(initialState: nil)
     let logURL: URL
     let trail: StatusTrail
+    let said = SaidOnScreen(), failing = FailingOnScreen(), stateScreen = StateOnScreen()
     /// Everything written into the program, in order: text Kelp types (Enter included, see `type`) and the user's keys,
     /// so keys pressed while a send waits for its Enter land after that Enter instead of being sent with it.
     let sends = DispatchQueue(label: "kelp.session.send")
@@ -114,9 +115,6 @@ final class LiveSession: Sendable {
         pty.onOutput = { [weak self] d in self?.handleOutput(d) }
         pty.onExit = { [weak self] code in self?.handleExit(code) }
     }
-
-    /// Starts the PTY, so output and status start flowing.
-    func start() { pty.start() }
 
     /// Stops a session being deleted, so neither its exit nor anything else saves its record again.
     @discardableResult
@@ -214,7 +212,7 @@ final class LiveSession: Sendable {
             st.ring = Data(st.ring.suffix(Self.ringLimit))
         }
         (st.logSize, st.turnDrawn) = (st.logSize + chunk.count, st.turnDrawn + chunk.count)
-        st.noteSignIn(in: chunk.count)
+        st.noteDrawn(chunk.count)
         let said = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread, st.menuID)
         var heard = Heard(probe: st.readReports(text, chunk), topic: st.readTopic(text, chunk))
         let marked = readShell(text, chunk, &st), told = st.readNotifications(text, chunk)
@@ -271,7 +269,8 @@ final class LiveSession: Sendable {
             st.endCommands(at: Date(), withBackground: true)
             st.record.progress = nil
             st.record.exitCode = Int((code & 0x7f) == 0 ? (code >> 8) & 0xff : 128 + (code & 0x7f))
-            emit(st.sync())
+            let changed = st.sync()
+            if !st.onTrial || pty.phases.stopped { emit(changed) }
         }
         if let log { Log.session.attempt("closing a history log") { try log.close() } }
     }
@@ -304,7 +303,7 @@ final class LiveSession: Sendable {
     func tick() -> Bool {
         guard !state.withLock({ $0.atRest }) else { return false }
         steer()
-        readDialog()
+        readScreen()
         state.withLock { st in
             st.detector.tick()
             st.releaseStale()
@@ -313,7 +312,7 @@ final class LiveSession: Sendable {
             if let arm = st.interruptArmed {
                 if st.lastHookAt > arm.at {
                     st.interruptArmed = nil
-                } else if Self.printedStopped(arm.seen) {
+                } else if st.kept.ownTurn.map({ $0 == .cut }) ?? Self.printedStopped(arm.seen) {
                     st.stoppedByUser()
                 } else if Date().timeIntervalSince(arm.at) > 10 {
                     st.interruptArmed = nil
@@ -323,9 +322,12 @@ final class LiveSession: Sendable {
             if st.noteQuiet() || st.commandRanLong() || named { emit(st.record) }
             emit(st.sync())
             continueIfDue(&st)
+            if st.dialog.entered != nil { sends.async { [weak self] in self?.enterAgain() } }
             // Deliver the launch prompt once the TUI has drawn and gone quiet (or after a timeout).
-            let quiet = Date().timeIntervalSince(st.lastOutputAt ?? st.started) > 1.5   // a program that prints nothing (cat) is quiet too
-            let settled = st.settled(quiet: quiet)
+            // A program that prints nothing (cat) is quiet too.
+            let isSilent = Date().timeIntervalSince(st.lastOutputAt ?? st.started) > 1.5
+            let quiet = isSilent && (st.startedUp || !hasPick(st.record))
+            let settled = st.settled(quiet: quiet, size: pty.size)
             // Not once the session is let go, because a session being handed over takes what waits along with it
             // (`handedOver`).
             if let prompt = st.pendingPrompts.first, settled, !st.letGo, st.readyForText(submits: !prompt.draft) {
@@ -349,8 +351,9 @@ final class LiveSession: Sendable {
     /// Writes bytes into the program after anything Kelp is still typing (`sends`), so a key never lands between a
     /// send's text and its Enter.
     func write(_ data: Data, menuID: UUID? = nil) {
+        let answers = TerminalReplies.isReply(data)
         sends.async { [state, pty] in
-            guard let menuID else { return pty.write(data) }
+            guard let menuID else { return pty.write(data, answers: answers) }
             let check = { @Sendable (send: () -> Int) -> Int? in
                 state.withLockUnchecked { $0.menuID == menuID && $0.kelpQuestion == nil ? send() : nil }
             }

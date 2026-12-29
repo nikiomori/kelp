@@ -15,10 +15,17 @@ public struct ChatSetup: Codable, Sendable, Equatable {
     /// The agent's own word for it (low, medium, high…).
     public var effort: String?
     public var mode: Mode?
+    /// The name of a mode that is none of those: one the user made.
+    public var modeName: String?
     public var context: SessionContextWindow.Usage?
-    /// When the answer that says so was asked for, by a message or a tool's result. Never sent.
+    /// The agent takes another model, effort or mode while it runs, and has said which there are.
+    public var takes: Bool?
+    /// What was picked and goes with the next message.
+    public var next: ChatChoice?
+    /// When the answer that says so was asked for, by a message or a tool's result, or when pi's effort was set. Never
+    /// sent.
     public var asked: Date?
-    private enum CodingKeys: CodingKey { case model, effort, mode, context }
+    private enum CodingKeys: CodingKey { case model, effort, mode, modeName, context, takes, next }
     public init(
         model: String? = nil, effort: String? = nil, mode: Mode? = nil, context: SessionContextWindow.Usage? = nil
     ) {
@@ -29,13 +36,22 @@ public struct ChatSetup: Codable, Sendable, Equatable {
     }
 }
 
-/// The model and effort chosen for a chat in it, for that chat only, and when.
+/// What was chosen for a chat in it, for that chat only, and when. Claude Code runs with it already; an agent that is
+/// opened again with it (`AgentTuning`) does once it rests.
 public struct ChatChoice: Codable, Sendable, Equatable {
-    public var model: String?, effort: String?, at: Date
-    public init(model: String?, effort: String?, at: Date = Date()) {
+    public var model: String?, effort: String?, mode: ChatSetup.Mode?, at: Date
+    public init(model: String?, effort: String?, mode: ChatSetup.Mode? = nil, at: Date = Date()) {
         self.model = model
         self.effort = effort
+        self.mode = mode
         self.at = at
+    }
+
+    /// `change`, with what was chosen `before` it and is still to come.
+    public init(_ change: SessionTune, after before: ChatChoice?) {
+        self.init(
+            model: change.model ?? before?.model, effort: change.effort ?? before?.effort,
+            mode: change.mode ?? before?.mode)
     }
 }
 
@@ -48,6 +64,7 @@ extension ChatSetup {
         guard let choice, !answers(choice) else { return }
         model = choice.model ?? model
         effort = choice.effort ?? effort
+        mode = choice.mode ?? mode
     }
 }
 
@@ -67,17 +84,21 @@ public struct SessionOffers: InternalMethod {
         }
     }
     public struct Command: Codable, Sendable, Equatable {
-        /// Without its slash.
+        /// Without its slash. One an agent calls by another sign keeps that ("$tidy").
         public var name: String, about: String
-        /// Not one of the agent's own: the user's, the project's or a plugin's.
+        /// A skill, or for Claude Code any that isn't its own: the user's, the project's or a plugin's.
         public var skill: Bool
         /// What can follow it ("[name]"), and the other names it goes by.
         public var hint: String?, aliases: [String]?
+        /// The agent takes it anywhere in a message, not only at its start.
+        public var anywhere: Bool?
         public init(
-            name: String, about: String, skill: Bool = false, hint: String? = nil, aliases: [String]? = nil
+            name: String, about: String, skill: Bool = false, hint: String? = nil, aliases: [String]? = nil,
+            anywhere: Bool? = nil
         ) {
             self.hint = hint
             self.aliases = aliases
+            self.anywhere = anywhere
             self.name = name
             self.about = about
             self.skill = skill
@@ -96,13 +117,26 @@ public struct SessionOffers: InternalMethod {
     public init(id: String) { self.id = id }
 }
 
+/// Returns the commands and skills that the user and the project keep for the agent of a chat, the one it takes first
+/// of two with one name. They are read from the agent's folders, with no program started, so it's quick. Empty for
+/// Claude Code, which says them itself (`session.offers`), and for an agent on a host.
+public struct SessionOwnCommands: InternalMethod {
+    public static let name = "session.ownCommands"
+    public typealias Result = [SessionOffers.Command]
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
 /// Changes one of a chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, also
-/// while it works, and a resting chat of another agent by opening the same conversation again with it. It returns false
-/// when that screen didn't do as expected, or the agent didn't come up; the chat then goes on as it was.
+/// while it works, OpenCode's and Kilo's by Kelp's plugin in them (`ChatSetup.takes`), and another agent's by opening
+/// the same conversation again with it, once its turn is over. The call waits for that. It returns false when that
+/// screen or plugin didn't do as expected, or the agent didn't come up, and fails with what the agent said of it
+/// (`RPCError.notStarted`); the chat then goes on as it was. It fails with `.halfTyped` or `.stillRuns` for a chat that
+/// would lose that.
 public struct SessionTune: InternalMethod {
     public static let name = "session.tune"
     public typealias Result = Bool
-    public static var timeout: TimeInterval? { 60 }
+    public static var timeout: TimeInterval? { nil }   // a turn takes as long as it takes
     public var id: String, model: String?, effort: String?, mode: ChatSetup.Mode?
     public init(id: String, model: String? = nil, effort: String? = nil, mode: ChatSetup.Mode? = nil) {
         self.id = id
@@ -114,27 +148,34 @@ public struct SessionTune: InternalMethod {
 
 /// Takes a resting chat back to the end of an earlier turn, for a changed message to be sent next: the agent is opened
 /// again under the same id, in a copy of its conversation that ends there. The one it leaves is kept
-/// (`Session.earlier`). It returns false when the agent didn't come up; the chat then goes on as it was. Only for
-/// agents that fork, on this Mac.
+/// (`Session.earlier`). It returns false when the agent didn't come up, and fails with what the agent said of it
+/// (`RPCError.notStarted`); the chat then goes on as it was. Only for agents that fork, on this Mac.
 public struct SessionGoBack: InternalMethod {
     public static let name = "session.goBack"
     public typealias Result = Bool
     public static var timeout: TimeInterval? { 120 }   // the agent makes the copy, then starts
     /// The turn the chat ends with then (`SessionForkPoints.Point.id`). nil: nothing said yet.
     public var id: String, after: String?
-    /// How many answers leave the chat, and how many files were put back, for the line that names the earlier version.
+    /// How many answers leave the chat, and how many files are put back, for the line that names the earlier version.
     public var answers: Int, files: Int
-    public init(id: String, after: String?, answers: Int, files: Int) {
+    /// The turn whose files go back with the chat (`SessionTurnUndo.turn`), and which of its databases. They go back
+    /// last, so a chat that can't go back leaves them as they are. When they can't, the chat is back all the same.
+    public var undo: String?, databases: [String]?
+    public init(
+        id: String, after: String?, answers: Int, files: Int, undo: String? = nil, databases: [String]? = nil
+    ) {
         self.id = id
         self.after = after
         self.answers = answers
         self.files = files
+        self.undo = undo
+        self.databases = databases
     }
 }
 
-/// Asks about a chat beside its work: a copy of its conversation answers, without tools (Codex reads files only), and
-/// the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this
-/// Mac.
+/// Asks about a chat beside its work: a copy of its conversation answers, without tools (those besides Claude Code may
+/// read files), and the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents
+/// that fork, on this Mac.
 public struct SessionAside: InternalMethod {
     public static let name = "session.aside"
     public struct Answer: Codable, Sendable, Equatable {

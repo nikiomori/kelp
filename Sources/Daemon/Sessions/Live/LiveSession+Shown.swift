@@ -1,0 +1,71 @@
+import Agents
+import Foundation
+import os
+
+// The state of an agent that says nothing of it to the terminal and shows it there (`ProgramStatus.showing`). What its
+// screen shows counts as if the agent had reported it.
+
+/// That screen, kept from one look to the next: only what was printed since is drawn on it. So it also has what fell
+/// out of the history: Hermes draws the line over its field again only where it changes, and a tool can run for half
+/// an hour.
+final class StateOnScreen: Sendable {
+    private let kept = OSAllocatedUnfairLock<(screen: Screen.Terminal, read: Int)?>(uncheckedState: nil)
+
+    func text(of live: LiveSession) throws -> String? {
+        guard let size = live.pty.size else { return nil }   // it died
+        return try kept.withLockUnchecked { kept in
+            let read = kept?.read
+            let (new, printed, goesOn) = live.state.withLock { st in
+                // Fewer than were read: the log was cut.
+                let new = read.map { st.logSize - $0 }.flatMap { (0...st.ring.count).contains($0) ? $0 : nil }
+                return (new.map { Data(st.ring.suffix($0)) } ?? st.drawn, st.logSize, new != nil)
+            }
+            let screen = try (goesOn ? kept?.screen : nil) ?? .init(cols: size.cols, rows: size.rows)
+            screen.resize(cols: size.cols, rows: size.rows)
+            screen.write(new)
+            kept = (screen, printed)
+            return try screen.text()
+        }
+    }
+}
+
+/// The state an agent's screen showed last (`LiveSession.readState`), and what was printed by then.
+struct ShownState { var state: ProgramStatus.Report?, read = -1 }
+
+extension LiveSession.State {
+    var showsState: Bool { ProgramStatus.showing.contains(agent.id) }
+
+    /// Whether Hermes was told something in the last 10 s and isn't seen at work yet. Told more, it ends that turn as
+    /// it begins, and drops the first message unread.
+    var beginsTurn: Bool {
+        showsState && record.status != .working && !kept.unheard.isEmpty && Date().timeIntervalSince(lastSentAt) < 10
+    }
+
+    /// Whether anything was printed since the last look at the state its screen shows.
+    fileprivate mutating func stateDue() -> Bool {
+        guard showsState, logSize != shown.read else { return false }
+        shown.read = logSize
+        return true
+    }
+}
+
+extension LiveSession {
+    /// Looks at the screen for what the agent does and what it asks, on every tick.
+    func readScreen() {
+        readState()
+        readDialog()
+    }
+
+    func readState() {
+        guard state.withLock({ $0.stateDue() }) else { return }
+        let report = Log.session.attempt("reading an agent's state off its screen") {
+            ProgramStatus.shown(on: try stateScreen.text(of: self) ?? "")
+        }
+        state.withLock { st in
+            guard let report = report ?? nil, report != st.shown.state else { return }
+            st.shown.state = report
+            st.apply(report)
+            emit(st.sync())
+        }
+    }
+}

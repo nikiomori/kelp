@@ -13,8 +13,9 @@ extension SessionCreate: Handled {
     var fence: Fence {
         Fence(
             inWorkspace: worktreeId, writesInFolder: cwd,
-            notForAgents: tmux == nil
-                ? nil : "An agent's terminals aren't tmux sessions: tmux sessions are the user's to attach.")
+            notForAgents: tmux != nil
+                ? "An agent's terminals aren't tmux sessions: tmux sessions are the user's to attach."
+                : pasted.map { _ in SessionSend.onlyTheirs })
     }
     func handle(_ sessions: Sessions) throws -> Session {
         if let bot = Bot.id(ofAgent: agent) { return try sessions.bots.open(bot, for: self, sessions) }
@@ -35,6 +36,7 @@ extension SessionCreate: Handled {
         guard let dir else { throw RPCError.invalidParams("cwd or worktreeId required") }
         var launch = Sessions.Launch(self)
         launch.env = env.flatMap { $0.isEmpty ? nil : $0 }
+        launch.pasted = pasted
         // Asked from inside a session, the parent asked for is that one, whatever id was sent (`Callers.caller`). A
         // background client has no session, so it names one it started (`AgentRules`).
         let asker = Sessions.asker.flatMap { $0.hasPrefix(Caller.client) ? nil : $0 }
@@ -97,10 +99,9 @@ extension SessionRestart: Handled {
         // meanwhile can't wake a second copy. If the new session can't start, the old one still ends as Ended. The
         // record is read under the lock, as it is then (a rename just before is kept, in it and in the new session's
         // title).
-        var owed: [OwedInput] = []
         let old: Session = try sessions.wakeLocks.withLock(id) {
             if let ls = sessions.existing(id) {
-                owed = ls.takeOwed()   // from here on it may be gone from `live` at any moment
+                ls.keepOwed(in: sessions.store)   // from here on it may be gone from `live` at any moment
                 Sessions.waitGone(ls.pty.terminate())
                 ls.waitInOrder()   // its last changes are saved: a rename or a chat it was given just before
             } else {
@@ -110,7 +111,7 @@ extension SessionRestart: Handled {
             return session
         }
         do {
-            let session = try start(after: old, sessions, owed: owed)
+            let session = try start(after: old, sessions)
             if let again, let ls = sessions.existing(session.id) { ls.runAgain(again.lines, again.again) }
             return session
         } catch {
@@ -119,7 +120,7 @@ extension SessionRestart: Handled {
         }
     }
 
-    private func start(after old: Session, _ sessions: Sessions, owed: [OwedInput]) throws -> Session {
+    private func start(after old: Session, _ sessions: Sessions) throws -> Session {
         let manifest = try sessions.setup.manifest(old.agent, command: nil, fallbackArgv: old.argv)
         var launch = Sessions.Launch(self)
         // A conversation that goes on keeps its name; one started afresh gets a new one.
@@ -145,8 +146,10 @@ extension SessionRestart: Handled {
         launch.argv = Self.withoutSessionId(
             resume != false ? sessions.setup.resumeArgv(old, manifest) : manifest.afresh(old.argv),
             flag: manifest.sessionIdFlag)
+        try sessions.agentUsage.conversations.forgetHeard(old)
         let session = try sessions.spawn(cwd: old.cwd, manifest: manifest, worktreeId: old.worktreeId, launch)
-        try sessions.passChildren(of: old.id, to: session.id, owed: owed)
+        try sessions.passChildren(of: old.id, to: session.id)
+        if resume != false { try sessions.store.keep(sessions.store.stoppedWords(of: old.id), for: session.id) }
         sessions.discard(old, keepTmux: old.tmux == nil || resume != false)   // its exit, still to come, doesn't save it again
         return session
     }
@@ -177,7 +180,8 @@ extension SessionFork: Handled {
                 guard left || sessions.asides.answered(earlier, of: id) else {
                     throw RPCError.invalidParams("The chat has no such earlier version.")
                 }
-                launch.argv = Self.argv(old, manifest, conversation: earlier)
+                launch.argv =
+                    copy.isOwn ? Self.argv(old, manifest, conversation: earlier) : try copy.opening(earlier)
             } else {
                 launch.argv = try after.map { try copy.argv(after: $0, title: title, forking: whole) } ?? whole()
             }
@@ -215,7 +219,10 @@ extension SessionFork: Handled {
             {
                 return manifest.afresh(old.argv) + ["fork", id]
             }
-        default: break
+        default:
+            let copy = ForkCopy(
+                old: old, live: sessions.existing(old.id), manifest: manifest, setup: sessions.setup)
+            if let conversation = copy.conversation { return try copy.opening(conversation) }
         }
         throw RPCError.invalidParams("\(manifest.name) has no conversation to fork yet.")
     }

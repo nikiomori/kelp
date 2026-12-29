@@ -68,7 +68,9 @@ private let answers: [(agent: String, path: String, lines: String)] = [
     ),
     (
         "Codex", "c.jsonl",
-        codexAsks + #"{"type":"response_item","payload":{"type":"function_call_output","call_id":"c","output":"#
+        codexAsks + #"{"type":"retained_context","payload":{"type":"verified_answer","call_id":"c","questions":["#
+            + #"{"question":"Which limit?\nFive: Faster","answer":"Five"}]}}"# + "\n"
+            + #"{"type":"response_item","payload":{"type":"function_call_output","call_id":"c","output":"#
             + #""{\"answers\":{\"limit\":{\"answers\":[\"Five\"]},\"notes\":{\"answers\":[\"The cause\",\"The fix\"]}}}"}}"#
     ),
     (
@@ -113,6 +115,30 @@ func whatAnAgentAskedStaysWithTheAnswer(agent: String, path: String, lines: Stri
             asked("What goes in?", "The cause, The fix", "The cause\nThe fix")
         ])
     #expect(turns.allSatisfy { $0.role == .did && $0.steps == nil })
+}
+
+/// Codex's own models ask from a script. The file has no form then, only what was answered.
+@Test func whatCodexAskedFromAScriptStaysToo() throws {
+    func line(_ type: String, _ payload: String) -> String {
+        #"{"type":"\#(type)",\#(time),"payload":{\#(payload)}}"# + "\n"
+    }
+    func script(_ id: String, _ name: String) -> String {
+        line(
+            "response_item",
+            #""type":"custom_tool_call","call_id":"\#(id)","name":"exec","input":"await tools.\#(name)({cmd: \"ls\"})""#
+        )
+    }
+    let given =
+        #"{"question":"Which limit?\nFive: Faster","answer":"Five"},"#
+        + #"{"question":"What goes in?","answer":"None of the above\nuser_note: The fix\nand why"}"#
+    let turns = try turns(
+        "c.jsonl",
+        script("a", "message_user__request_user_input")
+            + line("retained_context", #""type":"verified_answer","call_id":"exec-1","questions":[\#(given)]"#)
+            + script("b", "exec_command"))
+    #expect(
+        turns.map(\.note) == [asked("Which limit?", "Five", nil), asked("What goes in?", "The fix\nand why", nil), nil])
+    #expect(turns.last?.text == "Ran 1 command")
 }
 
 private let unanswered: [(agent: String, path: String, lines: String)] = [
@@ -273,4 +299,33 @@ private let plan = #"1. Free the slot\n2. Test it"#, planSaid = "1. Free the slo
     let own = call("write", #"{"file_path":"/p/plan.md","content":"x"}"#, came: "")
     let all = try turns(grok, written + approved + own)
     #expect(all.first?.text == "1. Test it" && all.last?.files?.map(\.path) == ["/p/plan.md"])
+}
+
+/// Not all that Grok writes as the user's message is theirs. What they want changed in a plan is, also in one asked
+/// before Grok was started again, and one that came amid a turn stands without the words for the model around it.
+@Test(
+    arguments: [
+        (#""The user wants to revise the plan. The user said:\nTest it twice""#, true, "Test it twice"),
+        (#""The user approved the plan. Implement the plan in plan.md.""#, true, nil),
+        (
+            #""The user sent a message while you were working:\nTest it","_meta":{"displayText":"Test it"}"#, false,
+            "Test it"
+        )
+    ] as [(String, Bool, String?)])
+func whatGrokWritesForTheUserIsTheirs(text: String, synthetic: Bool, said: String?) throws {
+    let content = #""content":{"type":"text","text":\#(text)},"_meta":{"syntheticPrompt":\#(synthetic)}"#
+    #expect(try turns(grok, update("user_message_chunk", content)).map(\.text) == [said].compactMap(\.self))
+}
+
+/// Grok keeps beside its chat whether it plans: from the prompt after /plan on, until its plan is approved or quit.
+@Test(
+    arguments: [("Pending", .plan), ("Active", .plan), ("ExitPending", nil), ("Inactive", nil), (nil, nil)]
+        as [(String?, ChatSetup.Mode?)])
+func whetherGrokPlansIsRead(state: String?, mode: ChatSetup.Mode?) throws {
+    let url = try chatScratch(grok)
+    try Data(grokAsks.utf8).write(to: url)
+    if let state {
+        try Data(#"{"state":"\#(state)"}"#.utf8).write(to: #require(ChatLines.planMode(beside: url)))
+    }
+    #expect(try readChat(url).setup?.mode == mode)
 }

@@ -1,4 +1,5 @@
-// The pictures in a diff: which row shows what, and reading them as their rows come on screen.
+// The pictures in a diff, and the other files that aren't text: which row shows what, and reading their two versions as
+// the rows come on screen.
 import AppKit
 import Core
 import DesignKit
@@ -63,9 +64,11 @@ extension DiffViewController {
 
     // MARK: reading
 
-    private func readPictures(_ file: Int) {
+    /// Reads the versions of the file that its row doesn't have: a picture's to draw, another file's for its size.
+    func readPictures(_ file: Int) {
         let diff = diffs[file]
-        guard let sides = PictureSides(diff, live: live) else { return }
+        guard let sides = PictureSides(file: diff, live: live) else { return }
+        let isPicture = PictureSides(diff, live: live) != nil
         for (side, old) in [(sides.old, true), (sides.new, false)] {
             let slot = DiffPictures.Slot(path: diff.path, old: old), key: String, blob: String?
             switch side {
@@ -81,12 +84,9 @@ extension DiffViewController {
             guard known?.key != key || known?.shown.picture.map({ $0.image == nil }) == true else { continue }
             guard pictures.reading[slot] != key else { continue }
             pictures.reading[slot] = key
-            let turn = single?.turn, request = diffRequest()
-            let method = GitPicture(
-                id: worktreeId ?? "", file: diff.path, blob: blob, session: turn?.session ?? request.session,
-                turn: turn?.id ?? request.turn)
+            let method = version(of: diff.path, blob)
             Task {
-                let shown = await readPicture(method, old: old)
+                let shown = isPicture ? await readPicture(method, old: old) : await readSize(method)
                 // Another source or a newer version was asked for meanwhile, whose own read shows it.
                 guard pictures.reading[slot] == key else { return }
                 pictures.reading[slot] = nil
@@ -94,6 +94,14 @@ extension DiffViewController {
                 refreshPicture(diff.path)
             }
         }
+    }
+
+    /// Asks for one side of what is shown of the file at `path`.
+    func version(of path: String, _ blob: String?) -> GitPicture {
+        let turn = single?.turn, request = diffRequest()
+        return GitPicture(
+            id: worktreeId ?? "", file: path, blob: blob, session: turn?.session ?? request.session,
+            turn: turn?.id ?? request.turn)
     }
 
     private func readPicture(_ method: GitPicture, old: Bool) async -> PictureSide {
@@ -114,11 +122,22 @@ extension DiffViewController {
         return picture.map(PictureSide.picture) ?? .missing(String(localized: "This picture can’t be shown."))
     }
 
-    /// Puts what was just read into the picture's row, if the diff still has one.
+    /// The row that shows the two versions of the file at `path`, and which file that is.
+    private func versionsRow(_ path: String) -> (row: Int, file: Int)? {
+        guard let file = diffs.firstIndex(where: { $0.path == path }),
+            let row = rows.firstIndex(where: { $0 == .diff(.picture(file: file)) || $0 == .diff(.binary(path: path)) })
+        else { return nil }
+        return (row, file)
+    }
+
+    /// Puts what was just read into the file's row, if the diff still has one.
     private func refreshPicture(_ path: String) {
-        guard let row = rows.indices.first(where: { picturePath($0) == path }),
-            case .diff(.picture(let file)) = rows[row]
-        else { return }
+        guard let (row, file) = versionsRow(path) else { return }
+        if case .diff(.binary) = rows[row] {
+            let view = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? DiffFileRow
+            view?.sizes.stringValue = fileSizes(path)
+            return
+        }
         NSAnimationContext.still { table.noteHeightOfRows(withIndexesChanged: [row]) }
         pictureView(row)?.content = pictureContent(file)
     }
@@ -130,8 +149,8 @@ extension DiffViewController {
         track(owner: self) { [app] in
             app.latest(FileEvent.self, path)?.stamp
         } changed: { [weak self] _ in
-            guard let self, let row = rows.indices.first(where: { self.picturePath($0) == picture }),
-                pictureView(row) != nil, case .diff(.picture(let file)) = rows[row]
+            guard let self, let (row, file) = versionsRow(picture),
+                table.view(atColumn: 0, row: row, makeIfNecessary: false) != nil
             else { return }
             readPictures(file)
         }

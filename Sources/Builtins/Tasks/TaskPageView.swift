@@ -2,7 +2,6 @@ import AppKit
 import Core
 import DesignKit
 import KelpKit
-import QuickLookThumbnailing
 import SwiftUI
 import WorkbenchKit
 
@@ -333,19 +332,9 @@ private struct FileTile: View {
             Button(String(localized: "Move to Trash")) { Task { await app.call(FilesTrash(paths: [path])) } }
         }
         .help(path)
-        .task(id: path) { picture = await Self.thumbnail(path) }
-    }
-
-    private static func thumbnail(_ path: String) async -> NSImage? {
-        let scale = NSScreen.main?.backingScaleFactor ?? 2
-        let request = QLThumbnailGenerator.Request(
-            fileAt: URL(fileURLWithPath: path), size: CGSize(width: Metrics.tileFile, height: Metrics.tileFile),
-            scale: scale, representationTypes: .thumbnail)
         // A file Quick Look draws no picture of shows its icon.
-        return await withCheckedContinuation { done in
-            QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { picture, _ in
-                done.resume(returning: picture?.nsImage)
-            }
+        .task(id: path) {
+            picture = await FirstPage.picture(of: path, in: CGSize(width: Metrics.tileFile, height: Metrics.tileFile))
         }
     }
 }

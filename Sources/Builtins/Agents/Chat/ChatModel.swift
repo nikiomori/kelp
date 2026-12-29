@@ -1,3 +1,4 @@
+import Agents
 import AppKit
 import Core
 import KelpKit
@@ -13,23 +14,26 @@ final class ChatModel {
     @ObservationIgnored let app: AppModel
     private(set) var conversation: SessionConversation.Conversation?
     private(set) var loaded = false
+    /// Since when the agent was in the status it had as the conversation was read last.
+    @ObservationIgnored private(set) var readAt: Date?
     /// Why the conversation can't be read now, in the daemon's words.
     private(set) var failed: String?
     /// The most text read, which grows as the user scrolls up.
     private(set) var limit = 64 << 10
-    /// What was sent and isn't in the conversation yet, oldest first, and the user's last message there.
-    var sent: [String] { sending.filter { !cameBack($0) } }
+    /// What was sent and isn't in the conversation yet, oldest first, and the user's last message there (`sent`).
     var sending: [String] = []
     @ObservationIgnored private var heard: String?
     /// The draft the last message was written from.
     @ObservationIgnored var lastSent: (text: String, draft: ChatDraft)?
     /// What was sent is held again: OpenBot didn't take it (`stopped` says why), or the agent has no account yet.
-    private func cameBack(_ text: String) -> Bool { session?.next?.contains(text) == true }
+    func cameBack(_ text: String) -> Bool { session?.next?.contains(text) == true }
     /// The question whose answers take clicks: a new one's do only after a moment, so a click or ↩ meant for something
     /// else can't answer it.
     private(set) var armed: String?
+    /// The answer the arrows went to, or the one whose number was typed.
+    var moved: Int?
     /// The answer ↩ picks while the field is empty.
-    var chosen = 0
+    var chosen: Int? { moved ?? session?.choices.flatMap { AgentMenu.start($0, marked: session?.choiceAt) } }
     /// The answers to a dialog of several questions, as far as given.
     var sheet: ChatSheet?
     /// The change the agent asked to make last (`asking`), and how high the chat is, which bounds it.
@@ -51,18 +55,17 @@ final class ChatModel {
         }
     }
     @ObservationIgnored private var keeping: Task<Void, Never>?
-    /// The agent's model, effort or mode is being changed, on its screen or by opening the chat again.
-    var tuning: Bool { changing != nil }
+    /// The model, effort or mode being changed, on the agent's screen or by opening the chat again.
     var changing: Changing?
-    /// The change last asked for: the next one goes in after it.
+    /// The change last asked for. Claude Code takes the next one after it.
     @ObservationIgnored var lastChange: Task<Void, Never>?
-    /// The chat was opened again: what the pane attached to is gone.
-    @ObservationIgnored var reopened: () -> Void = {}
     /// The message sent before that is being changed.
     var editing: ChatEdit?
     /// The menu under the field that is to open: /model or /effort was typed, or its keys pressed.
     var menu: Choice?
     enum Choice: Int { case model, effort }
+    /// ⇧⇥ chose a mode: it shows until the next letter, also where the keys that send a message stand.
+    var showsMode = false
     /// What is asked beside the agent's work, on its card.
     var aside: ChatAside?
     /// Which of the user's messages the page is to go to: the one before (-1) or after (1). Set by its keys.
@@ -93,10 +96,11 @@ final class ChatModel {
     @ObservationIgnored var stepOver: String?
     var working: Bool { session?.status == .working }
 
-    /// What opens the artifact page the agent works on now. nil while it works on none.
-    var pageNow: String? { working ? session?.page?.target : nil }
-    /// What the rows of the pages it used do.
-    var pages: ListedPages? { app.extensions.all.pages }
+    /// Where the pages were drawn (`drawnPages`) when the user scrolled up from the chat's end. They stay there too
+    /// until the user is back: one that goes takes away its room, and the words under it would move as they are read.
+    var leftPages: [String: String] = [:]
+    /// Where each page's picture stood last: it stays there while the agent works on the page.
+    @ObservationIgnored var stoodPages: [String: String] = [:]
     /// Small copies of the pictures shown (`thumbnail`).
     @ObservationIgnored var thumbnails: [ChatPicture: (image: NSImage, alone: Bool)] = [:]
     /// The pictures in its answers, and when each file was last changed.
@@ -105,6 +109,8 @@ final class ChatModel {
     /// Something on the page was opened by hand, so it grows downwards from there: what was clicked stays under the
     /// pointer. Back at its end, the page follows new words again.
     var holds = false
+    /// The user works in a page the agent made (`ListedPages.Sight.live`).
+    var isInPage = false
 
     /// The turn to scroll to, asked for from outside the page.
     var seeks: String?
@@ -114,12 +120,11 @@ final class ChatModel {
     /// What of the work under a message is open, by the part's id (`ChatPart`).
     @ObservationIgnored var openedParts: [String: ChatOpened] = [:]
 
-    /// The answers that are over. Words an error cut short are none, so the work before them stays open, nor are those
-    /// before a question the agent goes on from.
-    var answers: [String: ChatAnswer] {
-        let waits = session?.questions != nil || kind.map { $0 != .reply && $0 != .look } == true
-        return ChatAnswer.all(turns, working: working || stopped != nil || waits)
-    }
+    /// The turn isn't over: the agent works, or asks something it goes on from.
+    var isOn: Bool { working || session?.questions != nil || kind.map { $0 != .reply && $0 != .look } == true }
+
+    /// The last turn that was over (`isOver`).
+    var lastOver: String?
 
     /// The messages shown in another language, by their turn (`ChatTranslation`).
     var translations: [String: ChatTranslation] = [:]
@@ -129,9 +134,10 @@ final class ChatModel {
     var known: [Locale.Language: ChatTranslation.Known] = [:]
     /// macOS couldn't translate, so all shows as it was written.
     var stuck = false
-    /// The texts the switch is done with, those on the page, the words outside them, and languages it can't read.
+    /// The texts the switch is done with, those on the page and to come, words outside them, languages it can't read.
     @ObservationIgnored var settled: [String: String] = [:]
     @ObservationIgnored var onPage: Set<String> = []
+    @ObservationIgnored var ahead: Set<String> = []
     @ObservationIgnored var inSight: [[ChatMarkdown.Block]] = []
     @ObservationIgnored var unread: Set<Locale.Language> = []
     /// Older texts that are translated and wait to be shown together, and when some last were.
@@ -162,6 +168,8 @@ final class ChatModel {
 
     /// The agent asks something the arrows and digits answer.
     var waitsForAnswer: Bool { if case .choices? = asks { true } else { sheet != nil } }
+    /// The agent asks something that words answer too, or only they do (an empty list of answers).
+    private var takesWords: Bool { if case .choices? = asks { true } else { asks == .look && session?.choices != nil } }
     /// The user's messages, oldest first.
     var prompts: [Turn] { turns.filter { $0.role == .user } }
     /// The messages with a mark at the edge: none in a short chat.
@@ -219,29 +227,35 @@ final class ChatModel {
 
     func show(_ read: SessionConversation.Conversation) {
         let before = turns.last, opens = conversation == nil && !loaded
-        conversation = read
+        conversation = read.after(conversation)
+        readAt = session?.statusAt
         if !opens { translateNew(after: before) }
         let asked = prompts
-        // Each message the file has more of is the first of those sent. Its pictures are drawn already.
         let new = asked.suffix(from: asked.lastIndex { $0.id == heard }.map { $0 + 1 } ?? 0)
         if !opens, !new.isEmpty { (past, stepOver) = (sayingAll, nil) }
-        for (turn, sent) in zip(new, sending) where turn.words == PromptBand.split(sent).words {
+        // Each message the file has more of is the one sent with its words, whose pictures are drawn already, or the
+        // first of those sent, which the agent has in other words. One it never heard stays.
+        for turn in new where !sending.isEmpty {
+            let same = sending.firstIndex { PromptBand.split($0).words == turn.words }
+            let sent = sending.remove(at: same ?? 0)
+            guard same != nil else { continue }
             for (recorded, file) in zip(ChatPicture.all(turn.steps), ChatPicture.split(sent).pictures) {
                 thumbnails[recorded] = thumbnails[file]
             }
         }
-        sending.removeFirst(min(sending.count, new.count))
+        if sending.isEmpty { sending = read.waiting ?? [] }   // sent before, and its agent stopped before it began
         heard = asked.last?.id
+        ends(opens: opens)
     }
 
     /// The most the daemon reads at once.
     static let longest = 4 << 20
     var canLoadEarlier: Bool { conversation?.more == true && limit < Self.longest }
 
-    /// Reads more of the conversation's start.
+    /// Reads more of the conversation's start: more than the text that is here.
     func loadEarlier() async {
         guard canLoadEarlier else { return }
-        limit *= 4
+        limit = min(Self.longest, 4 * max(limit, turns.reduce(0) { $0 + $1.text.utf8.count }))
         await load()
     }
 
@@ -262,8 +276,8 @@ final class ChatModel {
             return true
         }
         if !comments.isEmpty, !command { return await sendWithComments(text) }
-        // An answer of the user's own to a question with answers to pick, for the hook that waits for it.
-        if case .choices? = asks, !command, !waitsToStart, let asked = session?.oneQuestion,
+        // An answer of the user's own to a question that takes one, for the hook or the menu that waits for it.
+        if takesWords, !command, !waitsToStart, let asked = session?.oneQuestion,
             await app.call(SessionAnswer(id: id, answers: [asked: [text]])) == true
         {
             return true
@@ -287,37 +301,38 @@ final class ChatModel {
 
     /// Sends a held message at once, so the agent hears it in the middle of its turn.
     func sendNow(_ text: String) async {
-        guard await takeBack(text), await !deliver(text, command: false) else { return }
+        guard !sendsEdit, await takeBack(text), await !deliver(text, command: false) else { return }
         _ = await app.call(SessionNext(id: id, add: text))   // not taken: the banner says why, and it is held again
     }
 
     private func deliver(_ text: String, command: Bool, pasted: [String]? = nil) async -> Bool {
-        if !command { sending.append(text) }
+        let said = command ? message(of: text) : text
+        if let said { sending.append(said) }
         switch isBot ? nil : asks {   // kelpd takes what is said to a bot as its answer
         case .permission?:
             let no = SessionChoose(
                 id: id, answer: "deny", question: session?.summary, whole: session?.asksWhole)
-            if await app.call(no) != true {
-                await stop()
-            }
-        case .choices?, .look?: if !waitsToStart { await stop() }   // ⎋ there quits the agent
+            if await app.call(no) != true { await stop() }
+        case .choices?, .look?:   // before the start ⎋ quits the agent
+            // What it had for its next step goes in ahead of the words that stopped it.
+            if !waitsToStart, let back = await stop() { _ = await deliver(back.message(to: nil), command: false) }
         case .reply?, nil: break
         }
         let last = turns.last?.id   // before it is sent: what it prints can be here before the daemon's answer
         guard await app.call(SessionSend(id: id, text: text, enter: true, pasted: pasted)) != nil else {
-            if !command, let index = sending.lastIndex(of: text) { sending.remove(at: index) }
+            if let said, let index = sending.lastIndex(of: said) { sending.remove(at: index) }
             return false
         }
         if command { Task { await followCommand(text, after: last) } }
         return true
     }
 
-    /// Stops the turn, or closes what the agent asks, and returns the message the agent took back for it, as it was
-    /// written. Only OpenBot stops a bot.
+    /// Stops the turn, or closes what the agent asks, and returns what the agent took back for it, as it was written.
+    /// Only OpenBot stops a bot.
     @discardableResult
     func stop() async -> ChatDraft? {
         guard !isBot, let text = await app.call(SessionStop(id: id, takes: true)) ?? nil else { return nil }
-        if let index = sending.lastIndex(of: text) { sending.remove(at: index) }
+        sending.removeAll { "\n\(text)\n".contains("\n\($0)\n") }   // each message in it is on lines of its own
         await refresh()   // the conversation is without it now
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return lastSent.flatMap { $0.text == words ? $0.draft : nil } ?? ChatDraft(sent: words)
@@ -326,7 +341,7 @@ final class ChatModel {
     // MARK: Answering
 
     func arm(_ question: String?) async {
-        (armed, chosen) = (nil, 0)
+        (armed, moved) = (nil, nil)
         sheet = question != nil && asks == .look ? session?.questions.map(ChatSheet.init) : nil
         guard let question else { return }
         if await passed(StripCard.armAfter) { armed = question }
@@ -350,8 +365,8 @@ final class ChatModel {
         Notifications.answer(app, id, action, question: session.summary)
     }
 
-    func pick(_ index: Int) {
-        guard case .choices(let labels)? = asks, labels.indices.contains(index), isArmed else { return }
+    func pick(_ index: Int?) {
+        guard case .choices(let labels)? = asks, let index, labels.indices.contains(index), isArmed else { return }
         let question = session?.summary, whole = session?.asksWhole
         Task {
             // The question is gone, or its menu can't be read: the terminal has it.
@@ -369,16 +384,5 @@ final class ChatModel {
             // No hook waits for them any more: the terminal has the dialog.
             if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal() }
         }
-    }
-
-    /// Moves the answer ↩ picks, and says whether there was one to move.
-    func move(_ by: Int) -> Bool {
-        if sheet != nil {
-            sheet?.move(by)
-            return true
-        }
-        guard case .choices(let labels)? = asks else { return false }
-        chosen = (chosen + by + labels.count) % labels.count
-        return true
     }
 }

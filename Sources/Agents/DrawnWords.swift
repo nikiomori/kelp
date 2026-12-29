@@ -5,13 +5,15 @@ import Foundation
 /// once it is finished. Its steps, what it thinks, its notes and the messages that wait to be sent aren't among them.
 public struct DrawnWords: Sendable {
     /// The agents whose screens it reads.
-    public static let agents: Set<String> = [Session.codexAgent, "grok", "copilot"]
+    public static let agents: Set<String> = [Session.codexAgent, "grok", "copilot", "fx", "hermes", "muse"]
     /// The most messages kept: the conversation has those before them.
     private static let most = 8
 
     private let agent: String
     /// The message that was there before: it isn't one of these.
     private var old = ""
+    /// The colour of Muse's or Hermes' words, as the last message began, or of what fx marks as code.
+    private var ink: String?
     /// `columns`: the fewest the window had meanwhile, for rows that scrolled away stay broken where they were.
     /// `grown`: the rows that were seen growing. Codex draws one of code only once it is whole.
     private var messages: [(rows: [DrawnRow], text: String, columns: Int, grown: Set<Int>)] = []
@@ -33,6 +35,9 @@ public struct DrawnWords: Sendable {
             switch agent {
             case "grok": Self.grok(screen)
             case "copilot": Self.copilot(screen)
+            case "fx": Self.fx(screen, &ink)
+            case "hermes": Self.hermes(screen, &ink)
+            case "muse": Self.muse(screen, &ink)
             default: Self.codex(screen)
             }
         guard let part, !part.rows.isEmpty else { return }
@@ -48,7 +53,12 @@ public struct DrawnWords: Sendable {
             if seen == old { return }
             let goesOn =
                 seen.hasPrefix(known) || seen.count * 2 >= known.count && known.hasPrefix(seen.prefix(Self.key))
-            if messages.isEmpty || !goesOn { messages = messages.suffix(Self.most - 1) + [([], "", columns, [])] }
+            if messages.isEmpty || !goesOn {
+                // One from before is the last in sight while Muse draws its screen anew.
+                let before = [old] + messages.dropLast().map { Self.letters($0.rows) }
+                guard !before.contains(where: { $0.hasPrefix(seen) }) else { return }
+                messages = messages.suffix(Self.most - 1) + [([], "", columns, [])]
+            }
         }
         let last = messages[messages.count - 1]
         guard rows != last.rows else { return }   // only what stands around it moved
@@ -59,7 +69,14 @@ public struct DrawnWords: Sendable {
             grown.insert(end)
         }
         let columns = min(last.columns, columns)
-        let told = agent == Session.codexAgent ? Self.told(rows, columns: columns - 2, grown: grown) : rows
+        let told =
+            switch agent {
+            case Session.codexAgent: Self.told(rows, columns: columns - 2, grown: grown)
+            case "fx": Self.lined(rows, ink)
+            case "hermes": Self.unmarked(rows)
+            case "muse": Self.marked(rows, ink)
+            default: rows
+            }
         messages[messages.count - 1] = (rows, Self.markdown(told), columns, grown)
     }
 

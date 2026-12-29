@@ -81,5 +81,42 @@ extension Store {
                 t.column("checks", .text).notNull()
             }
         }
+        migrator.registerMigration("taskTree") { db in   // a goal of the user's and its tasks (`TaskTree`)
+            try db.create(table: "taskTree") { t in
+                t.primaryKey("id", .text)
+                t.column("repoId", .text).notNull().references("repo", onDelete: .cascade)
+                t.column("words", .text).notNull()
+                t.column("state", .text).notNull()
+                t.column("tasks", .text).notNull()
+                t.column("questions", .text).notNull()
+                t.column("revision", .integer).notNull()
+                t.column("made", .datetime).notNull()
+                t.column("told", .text)
+            }
+        }
+        migrator.registerMigration("owedInput.typed") { db in   // `OwedInput.typed`
+            try db.alter(table: "owedInput") { t in
+                t.add(column: "typed", .boolean).notNull().defaults(to: false)
+            }
+        }
+        migrator.registerMigration("session.stopped") { db in   // `StoppedWords`
+            try db.alter(table: "session") { t in t.add(column: "stopped", .text) }
+        }
+        migrator.registerMigration("taskTree.title") { db in   // what the window says of a tree
+            try db.alter(table: "taskTree") { t in
+                t.add(column: "title", .text)
+                t.add(column: "asked", .datetime)
+                t.add(column: "changed", .datetime)
+            }
+        }
+        migrator.registerMigration("session.turnAt") { db in   // `Session.turnAt`
+            try db.alter(table: "session") { t in t.add(column: "turnAt", .datetime) }
+        }
+        migrator.registerMigration("session.choiceKeys") { db in   // `Session.choiceKeys`
+            try db.alter(table: "session") { t in t.add(column: "choiceKeys", .text) }
+        }
+        migrator.registerMigration("session.choiceAt") { db in   // `Session.choiceAt`
+            try db.alter(table: "session") { t in t.add(column: "choiceAt", .integer) }
+        }
     }
 }

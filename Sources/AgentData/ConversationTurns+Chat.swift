@@ -32,7 +32,7 @@ extension ConversationTurns {
         return step
     }
 
-    /// The pages a run used, each once with what was last done on it. A failed call used none.
+    /// The pages a run used, each once: that it was changed, else what was last done on it. A failed call used none.
     fileprivate static func pages(
         _ calls: [WorkLog.Call], _ find: (SessionHook.PageTouch) -> SessionConversation.Page?
     ) -> [SessionConversation.Page]? {
@@ -44,7 +44,7 @@ extension ConversationTurns {
                 let page = find(touch)
             else { continue }
             if let index = pages.firstIndex(where: { $0.item.target == page.item.target }) {
-                pages[index].doing = page.doing
+                if pages[index].doing != .editing { pages[index].doing = page.doing }   // read after: still changed
             } else {
                 pages.append(page)
             }
@@ -130,7 +130,7 @@ struct ChatReader: Sendable {
                 (made.asking, made.askingDeeds) = (source.asking, source.askingDeeds)
             }
             made.amid = source.amid ? true : nil
-            made.over = source.over ? true : nil
+            made.over = source.over
             if source.pictures > 0 {
                 made.steps = source.at.map { [.init(tool: "", detail: "", id: $0, pictures: source.pictures)] }
             }

@@ -60,10 +60,30 @@ struct AskedChange: Equatable {
 
 extension ChatModel {
     /// Whether the agent asks something before it starts, so what is sent waits. One that quit there left nothing newer
-    /// to read, and asks no more.
-    var waitsToStart: Bool { conversation?.asksFirst == true && session?.status != .exited }
-    /// The same, with answers only its terminal has.
-    var asksFirst: Bool { waitsToStart && session?.choices == nil }
+    /// to read, and asks no more. A plan from before it was started again takes words at once.
+    var waitsToStart: Bool { conversation?.asksFirst == true && session?.status != .exited && !asksPlan }
+    private var asksPlan: Bool { session?.summary == PlanAsk.question }
+    /// The same, with answers only its terminal has. The row of one just answered has none either, a moment before the
+    /// conversation is read again.
+    var asksFirst: Bool {
+        waitsToStart && session?.choices == nil && (session?.status == .waiting || session?.statusAt == readAt)
+    }
+
+    /// What the empty field says: what words do while the agent asks something, and else that they are a message.
+    var fieldSays: String {
+        let message = String(localized: "Message \(app.catalog.name(session?.agent))")
+        return switch asks {
+        case .permission? where asksPlan, .choices? where asksPlan: String(localized: "Or say what to change")
+        case .choices? where waitsToStart: message   // it waits for the answer
+        case .choices? where session?.asksPermission == true || session?.asksWhole != nil, .permission?:
+            String(localized: "Or tell it what to do instead")
+        case .look? where isBot && sheet == nil: message
+        case .look? where sheet?.question.options.isEmpty == true || session?.choices == []:
+            String(localized: "Your answer")
+        case .choices?, .look?: String(localized: "Or type another answer")
+        case .reply?, nil: message
+        }
+    }
 
     /// The edit the agent waits to be allowed. nil for anything else it asks, and for an agent that writes a call down
     /// only once it is allowed.
@@ -72,6 +92,10 @@ extension ChatModel {
         else { return nil }
         return AskedChange.step(asked: session.summary, in: steps, path: fullPath)
     }
+
+    /// One part in so many of the chat's height, in whole points: `ViewThatFits` takes a card a fraction of a point
+    /// higher than it is drawn for one that doesn't fit.
+    func most(_ part: CGFloat) -> CGFloat { (height / part).rounded(.down) }
 
     /// The change on the card.
     var asking: AskedChange? { change.flatMap { $0.step == wanted?.id ? $0 : nil } }
@@ -95,6 +119,7 @@ extension ChatModel {
 /// The file an agent asks to edit, how much changes in it, and the lines.
 struct AskedLines: View {
     let model: ChatModel, change: AskedChange
+    var part: CGFloat = 2
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
@@ -111,7 +136,7 @@ struct AskedLines: View {
                         lines: change.whole ? change.lines : Array(change.lines.prefix(few)), inset: Metrics.gapWide)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(maxHeight: model.height / 2).fixedSize(horizontal: false, vertical: true)
+                .frame(maxHeight: model.most(part)).fixedSize(horizontal: false, vertical: true)
                 if !change.whole, change.lines.count > few {
                     Button(String(localized: "Show All (\(change.lines.count) lines)")) { model.change?.whole = true }
                         .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row))

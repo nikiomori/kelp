@@ -57,11 +57,12 @@ extension LiveSession {
         guard pointer != .passing else { return }
         let firstPrompt = state.withLock { st -> String? in
             // Keys that answer a question or menu on screen ("1", Return on an option) aren't a line being written.
+            let ofPlan = st.asksOfGroksPlan
             let answering =
-                st.trustQuestionOpen() || st.menuOpen()
+                ofPlan || st.trustQuestionOpen() || st.menuOpen()
                 || (st.waits && keys.count == 1 && (0x31...0x39).contains(keys[0]))
             st.typedYet = true
-            st.lastInputAt = Date()
+            (st.lastInputAt, st.dialog.way) = (Date(), nil)
             // Moving through "trust this folder?" doesn't answer it: a launch prompt typed then would land its Enter on
             // whichever option the cursor reached ("No, exit"), and its text would be lost.
             if !(st.trustQuestionOpen() && Self.movesInMenu(keys)) { st.dialogSettled = true }
@@ -84,6 +85,7 @@ extension LiveSession {
             if stops || Self.isStopKey(keys) && st.saysItself && st.record.status == .waiting {
                 st.interruptArmed = (Date(), "")
                 st.stopKeyAt = Date()
+                st.kept.unheard = []   // the user takes back what the turn is about
             }
             if stops, !st.tuning, st.agent.givesBack != nil { noteGivenBack() }
             if st.saysItself {
@@ -93,7 +95,9 @@ extension LiveSession {
                     st.interruptArmed = (Date(), "")
                     if st.answeredOne() { st.detector.override(.working, because: "an answer typed in the terminal") }
                 }
-            } else if st.waits, !st.asked,   // one a hook told has its end told too
+            } else if st.waits, !st.asked, !ofPlan,   // one a hook told has its end told too
+                !(st.isAway && st.detector.reported),
+                st.record.agent != "crush",   // so has Crush's, whose form stays open at Esc, or its screen ends it
                 Self.answersMenu(keys) || Self.isStopKey(keys) || Self.saysYesOrNo(keys)
             {
                 st.detector.answered()
@@ -104,7 +108,9 @@ extension LiveSession {
                 st.kept.typing = ""
                 return nil
             }
-            return st.noteTyping(keys)
+            // What answers (Crush's "a"), moves in the chat or goes into a dialog isn't in the field: its line stays as
+            // it is.
+            return st.isAway || st.dialog.before != nil ? nil : st.noteTyping(keys)
         }
         if let line = firstPrompt {
             let cb = callbacks.firstPrompt
@@ -125,9 +131,9 @@ extension LiveSession {
 }
 
 extension LiveSession.State {
-    /// `line` when it is the first of 8 characters or more, once. A command by itself says nothing of the work.
+    /// `line` when it is the first of 8 characters or more, once.
     mutating func firstPrompt(_ line: String) -> String? {
-        guard !sawFirstPrompt, line.count >= 8, !line.hasPrefix("/") || line.contains(" ") else { return nil }
+        guard !sawFirstPrompt, line.count >= 8, !Self.isCommand(line) else { return nil }
         sawFirstPrompt = true
         return line
     }

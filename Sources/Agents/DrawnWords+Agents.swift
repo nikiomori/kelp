@@ -9,9 +9,9 @@ extension DrawnWords {
     /// Codex's: two columns in, its first row with a faint dot before it. Its status has a bright one, and a step
     /// stands further in.
     static func codex(_ screen: [DrawnRow]) -> Part? {
-        // A menu's answers begin like its field does.
+        // While it asks, its field is away. The last row that begins like it is an answer then, or what was said last.
         guard let field = screen.lastIndex(where: { $0.text.hasPrefix("›") }),
-            !screen[field].text.contains(answer.regex)
+            !screen[field...].contains(where: { $0.text.contains(asks.regex) })
         else { return nil }
         var below: [DrawnRow] = []
         for row in screen[..<field].reversed() {
@@ -35,7 +35,7 @@ extension DrawnWords {
         }
         return Part(below, begins: false)
     }
-    private static let answer = HeldRegex(/^› \d+\./)
+    private static let asks = HeldRegex(/^(› \d+\.|\ +›|•)/)
     private static let waits = HeldRegex(/^• (Messages to be submitted|Queued follow-up)/)
     private static let note = HeldRegex(/^• (Context compacted|Model changed to|Auto-reviewer)/)
 
@@ -133,12 +133,14 @@ extension DrawnWords {
             let status = screen[..<field].lastIndex(where: { $0.text.contains(working.regex) })
         else { return nil }
         var below: [DrawnRow] = []
-        for row in screen[..<status].reversed() {
+        for (index, row) in screen[..<status].enumerated().reversed() {
             let at = row.text.prefix { $0 == " " }.count
             if row.text.contains(number.regex) {   // it waits to be sent
                 below = []
             } else if row.isBlank || at >= 5 && !"◆◈❯▲".contains(row.text.dropFirst(at).first ?? " ") {
                 below.append(row)
+                // One that broke off stands above it: Grok writes it anew.
+                if row.text.contains(clock.regex), screen[..<index].last?.isBlank != false { break }
             } else {
                 break
             }
@@ -202,7 +204,10 @@ extension DrawnWords {
             let row = row.text.hasSuffix("┃") ? row[0..<row.text.count - 1].trimmed : row   // the scroll bar
             if row.isBlank || row.text.hasPrefix("  ") || !"●○◎◉✗!⌄❯▀".contains(row.text.dropFirst().first ?? " ") {
                 guard row.isBlank || row.text.hasPrefix(" ") else { break }   // the greeting's frame
-                if row.isBlank || !row.looks.allSatisfy(\.isDim) { below.append(row) }   // "[Image: shot.png …]"
+                // "[Image: shot.png …]", and what Copilot says of an answer that broke off.
+                if row.isBlank || !row.looks.allSatisfy(\.isDim) && row.text != " Incomplete response" {
+                    below.append(row)
+                }
             } else if below.contains(where: { $0.text.hasPrefix("   └ [pending") }) {
                 below = []   // it waits to be sent
             } else {
@@ -240,9 +245,93 @@ extension DrawnWords {
     }
 }
 
+// MARK: Muse
+
+extension DrawnWords {
+    /// Muse's: two columns in, its first row with a bold mark of the text's own colour, which is `ink`. A step's mark
+    /// has another, and that of its status isn't bold.
+    static func muse(_ screen: [DrawnRow], _ ink: inout String?) -> Part? {
+        guard let field = screen.lastIndex(where: { $0.text.hasPrefix("❯") && $0.looks.first?.ground == nil }),
+            field > 0, let foot = screen.last(where: { !$0.isBlank })
+        else { return nil }
+        // The field's title and the row under it have the colours of what isn't said.
+        let title = screen[field - 1], aside = (title.looks + foot.looks).map(\.ink)
+        let grey = title.pieces.first { $0.text.contains(where: \.isLetter) }?.look.ink
+        var below: [DrawnRow] = [], rest: [DrawnRow.Piece] = [], under = ""
+        for var row in screen[..<(field - 1)].reversed() {
+            row.pieces += rest
+            rest = []
+            defer { under = row.text }
+            guard let mark = row.looks.first, !row.text.hasPrefix("  ") else {
+                // A note without a mark is as grey as a quote. Its plan has a line under its last words.
+                let isNote = !row.isBlank && row.looks.allSatisfy { $0.ink == grey } && !row.words.text.hasPrefix("│")
+                if isNote || row.text.contains(plan.regex) { below = [] } else { below.append(row.dropping(2)) }
+                continue
+            }
+            guard row.text.hasPrefix("◆") else {
+                if mark.ground != nil { return nil }   // what was asked
+                // The terminal broke a long line of code, or it is a box of Muse's own.
+                if row.text.first.map("┌│└".contains) == true { below = [] } else { rest = row.pieces }
+                continue
+            }
+            // A note is of one look with its mark, a command of the user's has a "!", and what waits to be sent stands
+            // in a box.
+            if mark.isBold, !aside.contains(mark.ink), row.looks.count > 1, !row.text.hasPrefix("◆ ! "),
+                !under.hasPrefix("└")
+            {
+                ink = mark.ink
+                return Part(below + [row.dropping(2)], begins: true)
+            }
+            below = []
+        }
+        return Part(below, begins: false)
+    }
+
+    /// The whole message by Muse's colours. Code is set in by two columns more than the words it stands under, and what
+    /// is marked isn't in the text's `ink`.
+    static func marked(_ rows: [DrawnRow], _ ink: String?) -> [DrawnRow] {
+        var out = rows, items: [Int] = []   // where the words of each list item still open stand
+        for (index, row) in rows.enumerated() where !row.isBlank {
+            let blanks = row.blanks, first = row.words.pieces[0], begins = index == 0 || rows[index - 1].isBlank
+            let quote = first.text.hasPrefix("│") ? first.look.ink : nil
+            items.removeAll { $0 > blanks }
+            if blanks <= items.last ?? 0, first.text.contains(point.regex) {
+                items.append(blanks + first.text.count)
+            } else if blanks > 0 {
+                // After a list it stands where the words of an item would, which have one more colour at most.
+                let block = begins ? rows[index...].prefix { !$0.isBlank } : []
+                let inks = Set(block.flatMap(\.looks).filter(\.isPlain).map(\.ink)).subtracting([ink])
+                if blanks == items.last, inks.count > 1 { items.removeLast() }
+                // Without a language its blanks have its colour, too.
+                if blanks >= (items.last ?? 0) + 2 || quote == nil && !row.pieces[0].text.allSatisfy({ $0 == " " }) {
+                    out[index] = row.dropping(2)
+                    out[index].kind = .code
+                    continue
+                }
+            }
+            for (at, piece) in row.pieces.enumerated() {
+                let look = piece.look
+                out[index].pieces[at].look.isCode = look.isPlain && look.ink != ink && look.ink != quote
+            }
+            let looks = row.looks, ends = index == rows.count - 1
+            guard blanks == 0, begins, ends || rows[index + 1].isBlank, !looks.contains(where: { $0.ink == ink }),
+                let look = looks.first(where: { !$0.isPlain && $0.link == nil })
+            else { continue }
+            // A paragraph may begin with bold words: the next ones tell.
+            if ends, look.isBold, !look.isItalic, !look.isUnderlined { continue }
+            out[index].kind = .heading(!look.isBold ? 4 : look.isItalic ? 3 : look.isUnderlined ? 1 : 2)
+            for at in row.pieces.indices {
+                (out[index].pieces[at].look.isBold, out[index].pieces[at].look.isItalic) = (false, false)
+            }
+        }
+        return out
+    }
+    private static let point = HeldRegex(/^(•|\d+\.) ?$/), plan = HeldRegex(/^\ \ ◆ Plan \d+\/\d+ ·/)
+}
+
 extension DrawnRow {
     /// How its words look, without the blanks between them.
-    fileprivate var looks: [Look] { pieces.filter { $0.text.contains { $0 != " " } }.map(\.look) }
+    var looks: [Look] { pieces.filter { $0.text.contains { $0 != " " } }.map(\.look) }
     /// Its words alone.
     fileprivate var plain: DrawnRow {
         var row = self
@@ -269,6 +358,7 @@ extension DrawnRow {
 }
 
 extension DrawnRow.Look {
+    fileprivate var isPlain: Bool { !isBold && !isItalic && !isUnderlined }
     /// Whether its colour is one, not a grey.
     fileprivate var isColoured: Bool {
         guard let parts = ink?.split(separator: ";").compactMap({ Int($0) }) else { return false }

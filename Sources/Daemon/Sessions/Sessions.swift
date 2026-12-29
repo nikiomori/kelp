@@ -19,6 +19,7 @@ final class Sessions: Sendable, WorkspaceSessions {
     let pausingIdle = OSAllocatedUnfairLock(initialState: (busy: false, lookedAt: Date.distantPast))
     let updates: AgentUpdates   // Claude Code restarted into the update it installed (AgentUpdates.swift)
     let keepAwake = KeepAwake()   // the Mac kept awake while agents work (`applyKeepAwake`)
+    let hasNetwork = OSAllocatedUnfairLock(initialState: true)   // now, for `waitForNetwork`
     let store: Store
     let settings: SettingsStore
     let root: URL
@@ -89,7 +90,7 @@ final class Sessions: Sendable, WorkspaceSessions {
         if let session = live[id] { return session }
         return try wakeLocks.withLock(id) {   // paused sessions wake on first use
             if let session = live[id] { return session }
-            return try wake(id, cols: cols, rows: rows)
+            return try wake(id, size: (cols, rows))
         }
     }
 
@@ -141,7 +142,7 @@ final class Sessions: Sendable, WorkspaceSessions {
 
     struct Launch {
         var model: String?, effort: String?
-        var prompt: String?, title: String?
+        var prompt: String?, title: String?, pasted: [String]?   // `SessionCreate`'s
         var titleIsAuto = false   // the title is the conversation's, not one set by hand: the agent's own replaces it
         var draft = false   // type the prompt, don't send it
         var profile: String?
@@ -244,6 +245,7 @@ final class Sessions: Sendable, WorkspaceSessions {
             throw error
         }
         if let prompt = launch.prompt {
+            if rec.agent == Session.claudeAgent, let pasted = launch.pasted { ls.wrote(prompt, pasted: pasted) }
             ls.queuePrompt(prompt, draft: launch.draft)
             if launch.title == nil {
                 DispatchQueue.global(qos: .utility).async { [weak self] in self?.autoTitle(session: sid, prompt: prompt)
@@ -290,13 +292,8 @@ final class Sessions: Sendable, WorkspaceSessions {
                 do { turns.dropRefs(try store.deleteSession(session), of: session.id) } catch {
                     Log.store.error("couldn't delete session \(session.id, privacy: .public): \(error)")
                 }
-                for name in ["\(session.id).log", "\(session.id).trail"] {
-                    let file = root.appendingPathComponent("history/\(name)")   // none when it never ran
-                    if FileManager.default.fileExists(atPath: file.path) {
-                        Log.store.attempt("removing \(session.id)'s history") {
-                            try FileManager.default.removeItem(at: file)
-                        }
-                    }
+                for ending in TuningFiles.endings {   // none when it never ran
+                    FileManager.default.removeIfAny(root.appendingPathComponent("history/\(session.id).\(ending)"))
                 }
             }
         }
@@ -317,8 +314,8 @@ final class Sessions: Sendable, WorkspaceSessions {
         keepAwake.release()   // the next kelpd takes its own
         let all = live.close()
         reports.settle(within: 5)   // a child's report on its way: typed into its parent below, or owed
-        // Input not yet written goes in first (a send's Enter trails its text by 0.3 s): the next kelpd can't send it.
-        DispatchQueue.concurrentPerform(iterations: all.count) { all[$0].drainInput(within: 2) }
+        // Input not yet written goes in first (a send's Enter trails its text): the next kelpd can't send it.
+        DispatchQueue.concurrentPerform(iterations: all.count) { all[$0].drainInput(within: 4) }
         return all.compactMap { ls in
             guard live.remove(ls.snapshot.id) != nil, let fd = ls.pty.handOver() else { return nil }
             ls.tellNow()
@@ -348,8 +345,9 @@ final class Sessions: Sendable, WorkspaceSessions {
             try live.add(ls)
             ls.giveBackOwed(from: store)
             ls.start()
-            SessionHook.waitAgain(ls)
+            SessionHook.waitAgain(ls, self)
             typedAgents.watch(ls)
+            ChatReopening(sessions: self).waitAgain(ls)
         } catch {
             Log.session.error("\(handed.id, privacy: .public) wasn't taken over: \(error)")
             pty.terminate()

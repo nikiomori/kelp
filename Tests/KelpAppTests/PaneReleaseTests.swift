@@ -121,6 +121,46 @@ func quoteInReplyQuotesEachLine(selection: String, typed: String) {
     #expect(pane.endedHeight.constant == 0)
 }
 
+/// An agent started again under its id gets a terminal of its own: at once on screen, and when it's shown again if it's
+/// hidden. A paused one woke for the terminal that is there. All in one main-actor turn, as above.
+@MainActor @Test func aTerminalFollowsItsAgentOpenedAgain() throws {
+    _ = testHome
+    let app = AppModel(builtins: Builtins.all)
+    var s = Session(id: "s4", cwd: "/", command: "codex", agent: "codex", status: .done, pid: 1)
+    app.upsert(s)
+    app.connected = true
+    let pane = PaneView(session: s, app: app)
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+    func hear(_ status: AgentStatus, _ pid: Int32) {
+        (s.status, s.pid) = (status, pid)
+        app.upsert(s)
+        pane.update(s)
+    }
+    window.contentView?.addSubview(pane)
+    let first = try #require(pane.ghostty)
+    hear(.working, 1)
+    hear(.done, 1)
+    #expect(pane.ghostty === first)
+    hear(.done, 2)
+    #expect(pane.ghostty != nil && pane.ghostty !== first && pane.attached)
+
+    pane.removeFromSuperview()
+    pane.offScreen?.cancel()
+    hear(.done, 3)
+    #expect(pane.ghostty == nil && pane.released && pane.endedHeight.constant == 0)
+    window.contentView?.addSubview(pane)
+    #expect(pane.ghostty != nil && pane.attached)
+
+    pane.removeFromSuperview()
+    pane.offScreen?.cancel()
+    hear(.paused, 3)
+    window.contentView?.addSubview(pane)
+    let woken = try #require(pane.ghostty)
+    hear(.idle, 4)
+    #expect(pane.ghostty === woken)
+}
+
 /// A terminal let go of while hidden, whose session ended meanwhile, shows its last screen when shown again: its log
 /// printed back above the ended bar, not an empty area.
 @MainActor @Test func anEndedPaneShownAgainShowsItsLastScreen() throws {

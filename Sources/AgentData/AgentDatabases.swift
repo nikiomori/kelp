@@ -88,18 +88,18 @@ public enum AgentDatabases {
     /// Reads OpenCode and Kilo from the JSON of each completed assistant message. The message's `tokens` count input
     /// without the cache and output without the reasoning, and the message carries its own cost. OpenCode 2 keeps
     /// messages in `session_message`, with the older ones copied over too. So when that table exists, the old table
-    /// isn't read, because it would count those messages twice.
+    /// isn't read, because it would count those messages twice. A fork's copied messages are older than the fork.
     static func openCode(_ db: URL, since: Date) -> [UsageEntry] {
         var out: [UsageEntry] = []
         let ms = Int64(since.timeIntervalSince1970 * 1000)
         let v2 = """
             SELECT m.data, s.directory, s.id, s.title FROM session_message m JOIN session_v2 s ON s.id = m.session_id
-            WHERE m.type = 'assistant' AND m.time_created >= ?
+            WHERE m.type = 'assistant' AND m.time_created >= ? AND m.time_created >= s.time_created
             """
         let v1 =
             """
             SELECT m.data, s.directory, s.id, s.title FROM message m JOIN session s ON s.id = m.session_id
-            WHERE m.time_created >= ?
+            WHERE m.time_created >= ? AND m.time_created >= s.time_created
             """
         let read = { (st: OpaquePointer) in
             guard let message = JSONL.object(Data(text(st, 0).utf8)),
@@ -179,7 +179,8 @@ public enum AgentDatabases {
 
     /// Runs `sql` and hands each row to `row`. Returns false when the statement doesn't prepare (no such table).
     /// Only to read: closing a connection that may write puts the whole WAL into the copy first, megabytes on the disk
-    /// for each look at a bot.
+    /// for each look at a bot. An agent that has ended took its WAL away, and SQLite opens none only to read without
+    /// it.
     @discardableResult
     static func query(_ db: URL, _ sql: String, _ arg: Int64? = nil, row: (OpaquePointer) -> Void) -> Bool {
         var handle: OpaquePointer?, st: OpaquePointer?
@@ -187,7 +188,9 @@ public enum AgentDatabases {
             sqlite3_finalize(st)
             sqlite3_close(handle)
         }
-        guard sqlite3_open_v2(db.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
+        let hasWAL = FileManager.default.fileExists(atPath: db.path + "-wal")
+        let flags = hasWAL ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE
+        guard sqlite3_open_v2(db.path, &handle, flags, nil) == SQLITE_OK,
             sqlite3_prepare_v2(handle, sql, -1, &st, nil) == SQLITE_OK, let st
         else { return false }
         if let arg { sqlite3_bind_int64(st, 1, arg) }

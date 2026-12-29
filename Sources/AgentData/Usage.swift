@@ -88,16 +88,35 @@ public enum ClaudeUsage {
 
     public static let blockLength: TimeInterval = 5 * 3600
 
+    /// When calls from before `from` fill this much of a log with no later one among them, all that is written before
+    /// them is taken for older too, and the reading ends. One older call doesn't end it: lines aren't quite in the
+    /// order of their times, and a call whose tool was given a "timestamp" seems to be from then (`UsageIndex.entry`
+    /// takes the line's first).
+    /// Limit: a call written before so many older ones isn't counted, whatever its time.
+    static let olderStretch = 4 << 20
+
     /// Returns the calls in one conversation's `transcript` between `from` and `to` (seconds since 1970), with their
-    /// tokens and cost. Each call counts once, because a call's lines repeat its usage. It reads the whole file, so
-    /// call it off the cooperative pool.
-    public static func spent(transcript: URL, from: Double, to: Double) -> (
+    /// tokens and cost. Each call counts once, because a call's lines repeat its usage. It reads the file from its end
+    /// back past `from`, so call it off the cooperative pool.
+    public static func spent(transcript: URL, from: Double, to: Double, piece: Int = 4 << 20) -> (
         calls: Int, tokens: TokenCounts, cost: Double
     ) {
-        guard let data = FileManager.default.contents(atPath: transcript.path) else { return (0, TokenCounts(), 0) }
+        var found: [UsageEntry] = [], read = 0, older: Int?
+        JSONL.linesFromEnd(transcript, piece: piece) { line in
+            read += line.count
+            guard let call = UsageIndex.entry(line) else { return true }   // no call, or one without a time
+            guard call.time < from else {
+                older = nil
+                if call.time <= to { found.append(call) }
+                return true
+            }
+            let first = older ?? read
+            older = first
+            return read - first < olderStretch
+        }
+        // Back in the order they were written, because the first of a call's lines is the one that counts.
         var seen = Set<String>(), calls = 0, tokens = TokenCounts(), cost = 0.0
-        for line in data.split(separator: 0x0A) {
-            guard let call = UsageIndex.entry(Data(line)), call.time >= from, call.time <= to else { continue }
+        for call in found.reversed() {
             if let id = call.id, !seen.insert(id).inserted { continue }
             calls += 1
             tokens += call.tokens
@@ -136,20 +155,15 @@ public enum CodexUsage {
     static func latest(in url: URL) -> CodexLimits? { rollouts.value(url.path) { read(url) } }
     private static let rollouts = StatMemo<CodexLimits?>(limit: 512)   // holds the up to 200 that `latest` reads
 
-    /// Reads the newest snapshot, which is near the end. It reads the last MB first, and the whole file only when the
-    /// last MB has none.
+    /// Reads the newest snapshot, which is near the end, so the rollout is read back only as far as that.
     private static func read(_ url: URL) -> CodexLimits? {
-        guard let tail = Data(tail: 1 << 20, of: url) else { return nil }
-        if let found = latest(inLines: tail) { return found }
-        guard tail.count == 1 << 20 else { return nil }   // the last MB was the whole file
-        return Data(contentsIfAny: url, options: .mappedIfSafe).flatMap(latest(inLines:))
-    }
-
-    private static func latest(inLines data: Data) -> CodexLimits? {
         let marker = Data("\"rate_limits\"".utf8)
-        return JSONL.lines(data).reversed().lazy.filter { $0.range(of: marker) != nil }.compactMap {
-            limits(JSONL.object($0))
-        }.first
+        var found: CodexLimits?
+        JSONL.linesFromEnd(url, piece: 1 << 20) { line in
+            if line.range(of: marker) != nil { found = limits(JSONL.object(line)) }
+            return found == nil
+        }
+        return found
     }
 
     static func limits(_ line: [String: Any]?) -> CodexLimits? {

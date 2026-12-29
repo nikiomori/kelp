@@ -51,6 +51,7 @@ extension FileTab {
 
     func edited(_ text: String) {
         csv?.changed()   // a CSV's table follows its text
+        svg?.changed()   // and an SVG's picture
         edits += 1
         backup.keep(text)
         if autosave { autosaving.after(0.6) { [weak self] in Task { await self?.autosaveNow() } } }
@@ -68,8 +69,9 @@ extension FileTab {
     }
 
     /// The file as the daemon last gave or pushed it: missing, or its text as last read or written here (nil when the
-    /// file isn't UTF-8). New versions keep it current (`diskChanged`), so the check before a save reads nothing. The
-    /// daemon then writes only over that version, so a change the tab hasn't heard of yet is still never written over.
+    /// file is no longer text). New versions keep it current (`diskChanged`), so the check before a save reads nothing.
+    /// The daemon then writes only over that version, so a change the tab hasn't heard of yet is still never written
+    /// over.
     var disk: FileSync.Disk { gone ? .missing : .present(known?.text) }
 
     /// Saves the file for ⌘S, Save All, the Save button on a sheet, and quitting. The text is tidied first (`tidy`) and
@@ -98,7 +100,9 @@ extension FileTab {
     /// Tidies the text before a save the user asks for: trailing spaces, the final newline, and Format on Save.
     /// Autosave skips this, because it would move the line being typed.
     func tidy() async {
-        guard !isField, let text, MergeConflict.unsettled(in: text) == 0 else { return }   // it isn't saved yet
+        guard !isField, editor?.isEditable == true, let text, MergeConflict.unsettled(in: text) == 0 else {
+            return   // it isn't saved yet, or at all
+        }
         rules?.cleanUpForSave()
         // A remote file isn't formatted, because its formatter would run on this Mac, not on the host (`format`).
         if app.settings[SettingKeys.formatOnSave, language: editor?.languageId], language?.format != nil, !remote {
@@ -158,12 +162,7 @@ extension FileTab {
         writing = true
         let res = await app.tryCall(FilesWrite(path: path, text: text, base: base))
         writing = false
-        defer {
-            if readAgain {
-                readAgain = false
-                diskChanged()
-            }
-        }   // read again for a version pushed meanwhile: the tab's own, or an agent's right after
+        defer { catchUp() }   // a version pushed meanwhile: the tab's own, or an agent's right after
         if let error = res.error {
             Banner.show(String(localized: "Couldn’t save \(title): \(error)"), style: .error)
             return false
@@ -224,7 +223,7 @@ extension FileTab {
 
     private func setEdited(_ now: Bool) {
         if now != isEdited { isEdited = now }
-        if !now { backup.drop() }
+        if !now, other == nil { backup.drop() }   // a file only read keeps what a crash left (`takeBackUnsaved`)
     }
 
     /// Follows the file's version on disk, here or on its host (where the daemon checks the file's digest at times).
@@ -263,23 +262,9 @@ extension FileTab {
         reading = true
         let filePath = path
         Task { [weak self, app] in
-            let read: Result<FilesRead.Result, Error>
-            do { read = .success(try await app.get(FilesRead(path: filePath))) } catch { read = .failure(error) }
-            guard let self else { return }
-            reading = false
-            switch read {
-            case .success(let file):
-                known = (file.stamp, file.text)
-                apply(.present(file.text))
-            case .failure(let error) where Unopenable(error) == .binary:
-                known = (now, nil)
-                apply(.present(nil))   // the user is asked, as for a file that is no longer text
-            case .failure: break   // the file is too big now (a log), a pipe, or gone; the tab keeps its text
-            }
-            if readAgain {
-                readAgain = false
-                diskChanged()
-            }
+            let read: Result<FilesDecode.Result, Error>
+            do { read = .success(try await Self.text(of: filePath, app: app)) } catch { read = .failure(error) }
+            self?.took(read, at: now)
         }
     }
 

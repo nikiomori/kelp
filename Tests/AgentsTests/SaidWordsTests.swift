@@ -2,6 +2,16 @@ import Testing
 
 @testable import Agents
 
+/// What the file has of a turn's words isn't left to show, whatever space is between them.
+@Test(
+    arguments: [
+        (["One.Two."], "One.\n\nTwo.", []), (["One.Two."], "One.", ["One.Two."]),   // two texts of one message
+        (["One.\nTwo.", "Three."], "One. Two.", ["Three."])
+    ] as [([String], String, [String])])
+func whatTheFileHasIsntLeftToShow(said: [String], written: String, left: [String]) {
+    #expect(SaidWords.left(of: said, in: written, drawn: false, over: false) == left)
+}
+
 /// A paragraph is whole once another begins, and together they are the text again.
 @Test(
     arguments: [

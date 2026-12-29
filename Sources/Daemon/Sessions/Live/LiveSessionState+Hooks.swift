@@ -11,6 +11,7 @@ extension LiveSession.State {
         // Its extension told the whole question (`Hooks.extensionJS`), and tells its end too: anything in the session
         // can say "working", and the agent says it between two dialogs.
         if ["blocked", "working"].contains(report.state), self.asked { return }
+        if restsBehindDialog(report.state) { return }
         if dialog.isSignIn, ["idle", "working", "done"].contains(report.state) { signedIn() }
         dialogOver()
         dialog.isSignIn = report.state == "blocked" && report.kind == "auth"
@@ -22,11 +23,11 @@ extension LiveSession.State {
             record.questions = nil
         }
         if report.state == "working", ![.working, .waiting].contains(detector.status) { kept.turnRights.began() }
+        let worked = detector.status == .working && record.tmux == nil
         detector.program(report.state, cutShort: Date().timeIntervalSince(stopKeyAt) < 10, by: report.app)
         lastHookAt = Date()
-        // Hooks on a host say nothing of a turn but its state, so a new one has to clear what the last one left.
-        let fresh =
-            report.state == "idle" || report.state == "clear" || (report.state == "working" && record.tmux != nil)
+        // A new turn has to clear what the last one left. Hooks on a host say nothing of a turn but its state.
+        let fresh = report.state == "idle" || report.state == "clear" || (report.state == "working" && !worked)
         // A host's dialog says what it asks, as a hook here would: Allow / Deny, or its answers, where it's shown. A
         // turn that failed there says why.
         let failed =
@@ -46,7 +47,7 @@ extension LiveSession.State {
         if let app = report.app { record.reportedBy = app } else if report.state == "clear" { record.reportedBy = nil }
         if report.state != "blocked" || asked != nil {
             (record.choices, record.choiceNotes) = (asked.flatMap(Hooks.choices), asked.flatMap(Hooks.choiceNotes))
-            record.asksWhole = nil
+            (record.asksWhole, record.choiceKeys, record.choiceAt) = (nil, nil, nil)
             record.allowsForSession = nil   // a host's menu is answered by its keys, which can't say "this session"
         }
         record.progress = report.progress
@@ -66,12 +67,14 @@ extension LiveSession.State {
     /// - a question without a hook: Codex's own, its MCP servers', a sign-in, a dialog at start (a record of its own,
     ///   `startup/hooks`). It is over when the same record says anything else, not at a key, because one question may
     ///   have more to ask;
-    /// - a turn the user just stopped, which each agent words differently on screen;
+    /// - a turn the user just stopped, with a key or a "No", which each agent words differently on screen;
     /// - a turn of Codex's that failed, which ends with no Stop. Claude Code and Qwen Code have StopFailure.
-    /// Limit: with hooks that never spoke (`hooksSilent`) the screen is read, not this.
+    /// Limit: with hooks that never spoke (`hooksSilent`) the screen is read, not this. So it is on a host, where tmux
+    /// passes on only what hooks write: a "No" to an edit there is over when the screen stood still (`releaseStale`).
     mutating func besideHooks(_ report: ProgramStatus.Report) {
-        guard detector.hooked else { return }
         let who = report.id ?? ""
+        if who.isEmpty { turnReported(report.state) }
+        guard detector.hooked else { return }
         if report.state == "blocked" {
             guard !asked, detector.status != .waiting, record.subagents?[who] == nil, !answersItself else { return }
             kept.reportAsked = .init(by: who, before: detector.status)
@@ -94,8 +97,13 @@ extension LiveSession.State {
                 detector.override(question.before, because: "the question it reported is over")
             }
         }
-        guard report.id == nil, detector.status == .working, !kept.holding else { return }
-        if report.state == "idle", Date().timeIntervalSince(stopKeyAt) < 10 {
+        // Esc at a question may end the turn too, with nothing but this to say so (Claude Code's plan).
+        let isStopped =
+            report.state == "idle"
+            && (Date().timeIntervalSince(stopKeyAt) < 10 || kept.ownTurn == .cut && interruptArmed != nil)
+        guard report.id == nil, detector.status == .working || isStopped && detector.status == .waiting, !kept.holding
+        else { return }
+        if isStopped {
             nothingAsked()
             interruptArmed = nil
             record.summary = "Stopped by you"
@@ -138,7 +146,8 @@ extension LiveSession.State {
         // turn, which isn't waiting for the command. The next Stop says again.
         if kept.holding, event == .working { record.awaiting = nil }
         if event == .working { record.answered = nil }
-        kept.holding = false
+        // What a subagent asks, or a question told again, is no word of the turn that is over.
+        if event != .waiting || detector.status != .waiting && !isAtWork(asker) { kept.holding = false }
         let compacting = Session.compactingSummary
         switch event {
         case .compacting:
@@ -169,6 +178,7 @@ extension LiveSession.State {
                 record.summary = message
                 (record.choices, record.choiceNotes, record.allowsForSession) = (choices, notes, allows)
                 (record.questions, record.asksWhole) = (questions, whole)
+                (record.choiceKeys, record.choiceAt) = (nil, nil)
             }
             detector.hook(event)
         case .working:
@@ -256,12 +266,20 @@ extension LiveSession.State {
         return true
     }
 
+    /// Whether `id` is a subagent on the row.
+    func isAtWork(_ id: String?) -> Bool { id.map { record.subagents?[$0] != nil } ?? false }
+
     static let noHooks = "No hooks from this agent: its status is read off the screen"
 
-    /// A line went in, and an agent with hooks answers that with a hook, if they run at all.
-    mutating func expectHook() {
-        if hooked, !kept.hooksSpoke, lineSentUp == nil { lineSentUp = ProcessInfo.processInfo.systemUptime }
+    /// `line` went in, and an agent with hooks answers that with a hook, if they run at all. A command it may answer
+    /// alone, as Codex does /plan.
+    mutating func expectHook(after line: String) {
+        guard hooked, !kept.hooksSpoke, lineSentUp == nil, !Self.isCommand(line) else { return }
+        lineSentUp = ProcessInfo.processInfo.systemUptime
     }
+
+    /// Whether `line` is a command by itself, which says nothing of the work.
+    static func isCommand(_ line: String) -> Bool { line.hasPrefix("/") && !line.contains(" ") }
 
     /// A hook came. Whatever the row said about them being off is over.
     mutating func spoke() {
@@ -294,6 +312,20 @@ extension LiveSession.State {
             kept.toldAsks.remove(at: told)
         }
         return kept.asking.isEmpty && !kept.questionOpen
+    }
+
+    /// Puts Kelp's question on the row, and takes the agent's own off it once that is over, however it was answered:
+    /// not every agent's hooks say so. What was said since stays. Returns whether the row's words changed.
+    mutating func wordQuestion() -> Bool {
+        let before = record.summary
+        if detector.status == .waiting {
+            if kelpQuestion == nil { askedWords = before }
+        } else if let asked = askedWords {
+            askedWords = nil
+            if record.status == .waiting, before == asked { record.summary = "" }
+        }
+        if let question = kelpQuestion { record.summary = question }
+        return record.summary != before
     }
 
     /// Whether a dialog that a hook reported (a permission dialog, AskUserQuestion) is still open, whatever the status

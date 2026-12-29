@@ -72,17 +72,17 @@ struct ChatPartView<Words: View>: View {
     let part: ChatPart, model: ChatModel, code: NSColor, place: ChatPlacing
     /// What opens the page the agent works on now, when it does so for this message.
     var page: String?
-    /// Draws a turn, by its place among all items.
-    @ViewBuilder let words: (ChatModel.Turn, Int) -> Words
+    /// Draws a turn.
+    @ViewBuilder let words: (ChatModel.Turn) -> Words
     private var opened: ChatOpened { model.opened(part.id) }
 
     var body: some View {
         let fold = part.fold, made = fold.map { ChatWorkMade($0, model) }
         HStack(alignment: .top, spacing: Metrics.chatWorkGap) {
             VStack(alignment: .leading, spacing: Metrics.chatGap) {
-                ForEach(part.order(inLine: !place.isWide).map { ($0, part.items[$0]) }, id: \.1.id) { index, item in
+                ForEach(part.order(inLine: !place.isWide).map { part.items[$0] }, id: \.inPart) { item in
                     switch item {
-                    case .turn(let turn): words(turn, part.start + index)
+                    case .turn(let turn): words(turn)
                     case .fold(let fold):
                         if let made { inside(fold, made) }
                     }
@@ -115,6 +115,9 @@ struct ChatPartView<Words: View>: View {
                 ChatAgents(helpers: fold.helpers, model: model, folded: true).padding(.horizontal, Metrics.chatGap)
             }
         }
+        ForEach(made.drawn, id: \.item.target) {
+            ChatPageCard(page: $0, model: model).padding(.horizontal, Metrics.chatGap)
+        }
         if place.isWide {
             ForEach(made.files.filter { opened.changes[$0.path] != nil }, id: \.path) { file in
                 VStack(alignment: .leading, spacing: Metrics.gapTight) {
@@ -139,12 +142,21 @@ struct ChatPartView<Words: View>: View {
 
 /// What a piece of work made: its files and pages, as those of one turn.
 struct ChatWorkMade: Equatable {
-    let turn: ChatModel.Turn, files: [SessionTurn.Turn.File], pages: [SessionConversation.Page]
-    @MainActor init(_ fold: ChatFold, _ model: ChatModel) { self.init(fold.made, model) }
-    @MainActor init(_ turn: ChatModel.Turn, _ model: ChatModel) {
+    let turn: ChatModel.Turn, files: [SessionTurn.Turn.File]
+    /// The pages that are a line, and those that are drawn (`ChatPageCard`).
+    let pages: [SessionConversation.Page], drawn: [SessionConversation.Page]
+    @MainActor init(_ fold: ChatFold, _ model: ChatModel) { self.init(fold.made, of: fold.work, model) }
+    @MainActor init(_ turn: ChatModel.Turn, _ model: ChatModel) { self.init(turn, of: [turn], model) }
+    @MainActor private init(_ turn: ChatModel.Turn, of work: [ChatModel.Turn], _ model: ChatModel) {
         self.turn = turn
         files = ChatPages.files(of: turn) { model.fullPath($0) }
-        pages = turn.pages ?? []
+        let all = turn.pages ?? [], here = Set(work.map(\.id))
+        let places = all.isEmpty ? [] : [model.drawnPages.compactMapValues(\.run), model.leftPages]
+        let isDrawn = { (page: SessionConversation.Page) in
+            places.contains { $0[page.item.target].map(here.contains) == true }
+        }
+        pages = all.filter { !isDrawn($0) }
+        drawn = all.filter(isDrawn)
     }
 }
 
@@ -159,7 +171,7 @@ private struct ChatWorkTitle: View {
             if open { model.unfolded.remove(fold.id) } else { model.unfolded.insert(fold.id) }
         } label: {
             HStack(spacing: Metrics.gap) {
-                Text(verbatim: fold.title).lineLimit(1)
+                Text(verbatim: fold.title)
                 if fold.failed > 0 { Text("\(fold.failed) failed").foregroundStyle(Color.textRed).fixedSize() }
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).rotationEffect(
                     .degrees(open ? 90 : 0))
@@ -283,8 +295,12 @@ struct ChatMade: View {
 
     var body: some View {
         let made = ChatWorkMade(turn, model)
-        if !made.files.isEmpty || !made.pages.isEmpty {
+        if !made.files.isEmpty || turn.pages?.isEmpty == false {
             VStack(alignment: .leading, spacing: 0) {
+                ForEach(made.drawn, id: \.item.target) {
+                    ChatPageCard(page: $0, model: model)
+                        .padding(.horizontal, Metrics.chatGap).padding(.bottom, Metrics.gapWide)
+                }
                 ForEach(made.pages, id: \.item.target) {
                     ChatPageRow(page: $0, now: $0.item.target == page, model: model).padding(
                         .horizontal, Metrics.chatGap)

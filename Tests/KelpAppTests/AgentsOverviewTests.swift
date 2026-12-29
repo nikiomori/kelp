@@ -147,15 +147,14 @@ private let dayChats = [
             app.land(ContextEvent(session: s.id, usage: .init(used: context * 2000, window: 200_000)))
         }
     }
-    model.loaded = true
     model.dayStart = ago(600)
     return (app, model)
 }
 
-/// Each chat has one place: it asks or failed, it finished today, or it is at work. Kelp's own chat asks here only while
-/// it isn't open beside the page, and a chat that only stood by finished nothing.
-/// With KELP_SHOT set it writes pictures of the three pages.
-@MainActor @Test func nowGivesEachChatOnePlace() throws {
+/// Each chat has one place: it asks or failed, it finished today, or it is at work. Kelp's own chat asks here too, and
+/// a chat that only stood by finished nothing.
+/// With KELP_SHOT set it writes pictures of the pages, in the dark with KELP_SHOT_DARK.
+@MainActor @Test func theStageGivesEachChatOnePlace() throws {
     let (app, model) = madeUpDay()
     app.sessions.append(
         Session(
@@ -165,97 +164,93 @@ private let dayChats = [
         id: "ov", worktreeId: nil, cwd: "/", command: "claude", agent: "claude", status: .waiting, title: "Overview")
     (overview.role, overview.statusAt) = (.overview, Date())
     app.sessions.append(overview)
-    func groups(beside: String? = nil) -> NowGroups {
-        NowGroups(model.cards, needing: Session.needingYou(app), beside: beside)
-    }
-    let now = groups()
+    func desk() -> OverviewDesk { OverviewDesk(model.cards, app: app, since: model.today) }
+    let now = desk()
     // The longest wait first.
     #expect(now.needs.map(\.id) == ["s4", "s0", "s1", "ov"])   // "s4" stands at its plan's limit
-    #expect(now.working.map(\.id) == ["s2", "s3"])
+    #expect(now.needs.map(NeedRow.verb) == ["Limit", "Answer", "Allow", "Answer"])
+    #expect(now.singles.map(\.id) == ["s2", "s3"] && now.atWork == 2)
     #expect(Set(now.finished.map(\.id)) == Set((5...10).map { "s\($0)" }))
-    #expect(Set(now.sessions.map(\.id)).count == now.sessions.count)
-    #expect(groups(beside: "ov").needs.map(\.id) == ["s4", "s0", "s1"])
+    let all = now.needs.map(\.id) + (now.singles + now.finished).map(\.id)
+    #expect(Set(all).count == all.count)
     // Not looked at yet comes before the latest.
     let last = try #require(now.finished.last?.id)
     app.sessions[try #require(app.sessions.firstIndex { $0.id == last })].unread = true
-    #expect(groups().finished.first?.id == last)
+    #expect(desk().finished.first?.id == last)
     // A failure needs the user too, with the questions.
     app.sessions[2].status = .error
-    #expect(groups().needs.map(\.id).contains("s2") && !groups().working.map(\.id).contains("s2"))
+    #expect(desk().needs.map(\.id).contains("s2") && !desk().singles.map(\.id).contains("s2"))
     app.sessions[2].status = .working
     // Told to go on at the reset, it is at work; handed on or put away, it is done with.
     app.sessions[4].continueAt = Date().addingTimeInterval(600)
-    #expect(groups().working.map(\.id).contains("s4") && !groups().needs.map(\.id).contains("s4"))
+    #expect(desk().singles.map(\.id).contains("s4") && !desk().needs.map(\.id).contains("s4"))
     app.sessions[4].continueAt = nil
     app.sessions[4].limitHit?.settled = true
-    #expect(groups().finished.map(\.id).contains("s4") && !groups().needs.map(\.id).contains("s4"))
+    #expect(desk().finished.map(\.id).contains("s4") && !desk().needs.map(\.id).contains("s4"))
     app.sessions[4].limitHit?.settled = nil
     // A pull request seen through: at work while Kelp follows it, the user's once it's green, done with after Not Now.
     app.sessions[8].status = .done
     app.sessions[8].follow = PRFollow(number: 211, title: "Badges", url: "u", base: "main", project: "web-app")
-    #expect(groups().working.map(\.id).contains("s8") && !app.sessions[8].wantsYou && !app.sessions[8].isNews)
+    #expect(desk().singles.map(\.id).contains("s8") && !app.sessions[8].wantsYou && !app.sessions[8].isNews)
     app.sessions[8].follow?.state = .ready
-    #expect(groups().needs.map(\.id).contains("s8") && !groups().working.map(\.id).contains("s8"))
+    #expect(desk().needs.map(\.id).contains("s8") && !desk().singles.map(\.id).contains("s8"))
     app.sessions[8].follow = nil
-    #expect(groups().finished.map(\.id).contains("s8"))
+    #expect(desk().finished.map(\.id).contains("s8"))
 
-    guard let dir = ProcessInfo.processInfo.environment["KELP_SHOT"] else { return }
-    for (name, page) in [("now", OverviewPlace.Page.now), ("today", .today), ("week", .week)] {
-        let view = NSHostingView(
-            rootView: OverviewView(app: app, model: model, place: OverviewPlace(page)).frame(width: 1500, height: 1250))
-        view.frame = NSRect(x: 0, y: 0, width: 1500, height: 1250)
-        let window = NSWindow(
-            contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.appearance = NSAppearance(
-            named: ProcessInfo.processInfo.environment["KELP_SHOT_DARK"] == nil ? .aqua : .darkAqua)
-        window.contentView = view
-        view.wantsLayer = true
-        window.appearance?.performAsCurrentDrawingAppearance {
-            view.layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
-        }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
-        view.layoutSubtreeIfNeeded()
-        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: rep)
-        // The tab stands on the editor's card, which the picture's empty ground would leave black.
-        let picture = NSImage(size: view.bounds.size)
-        picture.lockFocus()
-        window.appearance?.performAsCurrentDrawingAppearance {
-            NSColor.textBackgroundColor.setFill()
-            view.bounds.fill()
-        }
-        rep.draw(in: view.bounds)
-        picture.unlockFocus()
-        let png = picture.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }?.representation(
-            using: .png, properties: [:])
-        try png?.write(to: URL(fileURLWithPath: "\(dir)/overview-\(name).png"))
+    model.work = madeUpWork()
+    for page in [OverviewPlace.Page.desk, .today, .week] {
+        try picture("day-\(page)", OverviewView(app: app, model: model, place: OverviewPlace(page)))
     }
 }
 
-/// The page keeps inside the room it has, beside an open conversation too.
+/// The page keeps inside the room it has, beside an open conversation too: the lists, and the head and the foot of
+/// everything that can be on the stage.
 @MainActor @Test(arguments: [824, 565, 300] as [CGFloat])
 func thePageKeepsInsideTheTab(width: CGFloat) {
     let (app, model) = madeUpDay()
-    let groups = NowGroups(model.cards, needing: Session.needingYou(app))
-    let now = NSHostingController(rootView: OverviewNow(groups: groups, app: app, project: model.project(of:)))
     model.work = madeUpWork()
-    let costs = model.costs
-    let pages = [
-        NSHostingController(
-            rootView: AnyView(VStack { costs.map { OverviewToday(costs: $0, model: model) } })),
-        NSHostingController(rootView: AnyView(VStack { costs.map { OverviewWeek(costs: $0, app: app) } }))
-    ]
+    let (goals, theirs) = madeUpGoals()
+    changeGoal(goals, "night") { ($0.state, $0.changed) = (.done, Date()) }
+    app.sessions[5].status = .done
+    app.sessions[5].follow = PRFollow(number: 211, title: "Badges", url: "u", base: "main", project: "web-app")
+    app.sessions[5].follow?.state = .review
+    var pages = [lists(app, model), lists(goals, theirs)]
+    for (app, model) in [(app, model), (goals, theirs)] {
+        let needs = OverviewDesk(model.cards, app: app, since: model.today).needs
+        #expect(needs.count >= 3)
+        pages += needs.map { on(.desk, $0, app, model) }
+        pages += app.trees.map { on(.goal($0.id), nil, app, model) }
+        pages += [OverviewPlace.Page.today, .week].map { on($0, nil, app, model) }
+    }
     let room = NSSize(width: width, height: 5000)
-    #expect(now.sizeThatFits(in: room).width <= width)
     for (at, page) in pages.enumerated() {
         let found = page.sizeThatFits(in: room).width
         #expect(found <= width + 0.01, "page \(at): \(found)")
     }
 }
 
-/// More finished chats than fit fold behind a line that says how many, so what is at work stays in sight; one not
-/// looked at yet is never folded away.
-@MainActor @Test func finishedChatsFoldPastFive() {
+/// The stage in a narrow page, without the lists that scroll with it there.
+@MainActor private func on(
+    _ page: OverviewPlace.Page, _ need: OverviewNeed?, _ app: AppModel, _ model: OverviewModel
+) -> NSHostingController<AnyView> {
+    let stage = Stage(
+        app: app, model: model, place: OverviewPlace(page), answers: OverviewAnswers(),
+        desk: OverviewDesk(model.cards, app: app, since: model.today), costs: model.costs(with: model.cards),
+        wide: false)
+    return NSHostingController(rootView: AnyView(OverviewStage(stage: stage, need: need)))
+}
+
+/// The lists beside the stage, or under it.
+@MainActor private func lists(_ app: AppModel, _ model: OverviewModel) -> NSHostingController<AnyView> {
+    let stage = Stage(
+        app: app, model: model, place: OverviewPlace(), answers: OverviewAnswers(),
+        desk: OverviewDesk(model.cards, app: app, since: model.today), costs: nil, wide: false)
+    return NSHostingController(rootView: AnyView(OverviewLists(stage: stage, field: nil, shown: nil)))
+}
+
+/// More finished chats than two rows hold fold behind a line that says how many; one not looked at yet is never folded
+/// away.
+@MainActor @Test func finishedChatsFoldPastTwoRows() {
     let (app, model) = madeUpDay()
     let made = model.cards[0]
     func height(_ count: Int, unread: Int = 0) -> CGFloat {
@@ -266,28 +261,30 @@ func thePageKeepsInsideTheTab(width: CGFloat) {
             card.worked = true
             return card
         }
-        let view = OverviewNow(groups: NowGroups(cards, needing: []), app: app, project: { _ in nil })
-        return NSHostingView(rootView: view.frame(width: 600)).fittingSize.height
+        let chats = VStack(spacing: 0) { FinishedChats(cards: cards, app: app) }
+        return NSHostingView(rootView: chats.frame(width: 300)).fittingSize.height
     }
-    let row = height(5) - height(4)
-    #expect(row > 0 && height(6) > height(5) && height(6) - height(5) < row)
-    #expect(height(12) == height(6))
-    #expect(height(12, unread: 7) == height(6) + 2 * row)
+    let row = height(6) - height(3)
+    #expect(row > 0 && height(1) == height(3) && height(4) == height(6))
+    #expect(height(7) == height(6) + row)   // one more is shown rather than folded
+    let line = height(8) - height(6)
+    #expect(line > 0 && line < row && height(20) == height(8))
+    #expect(height(20, unread: 9) == height(8) + row)
 }
 
-/// Past midnight the day is read anew: the page waits for its history rather than showing yesterday's under today's
-/// labels. A read again of the same day keeps what is shown.
+/// Past midnight the day is read anew, and until then yesterday's history isn't shown under today's labels. A read again
+/// of the same day keeps what is shown.
 @MainActor @Test func anotherDayIsReadAnew() {
     let (_, model) = madeUpDay()
     let today = model.since
     model.begin(since: today)
-    #expect(model.loaded && !model.history.isEmpty)
+    #expect(!model.history.isEmpty)
     model.begin(since: today.addingTimeInterval(86400))
-    #expect(!model.loaded && model.history.isEmpty)
+    #expect(model.history.isEmpty)
 }
 
-/// A read cancelled by the next status change leaves the page as it was: no error, the turns and the loaded state
-/// kept. It used to show the cancellation as a failure and empty every chat's last turn.
+/// A read cancelled by the next status change leaves the page as it was: no error, the turns and the history kept. It
+/// used to show the cancellation as a failure and empty every chat's last turn.
 @MainActor @Test func aCancelledReadChangesNothing() async throws {
     let path = tmp().path + "/kelp-ov-\(getpid()).sock"
     let server = try Unix.listen(path)   // never accepted: nothing ever answers
@@ -299,18 +296,17 @@ func thePageKeepsInsideTheTab(width: CGFloat) {
     let client = try RPCClient(socket: path)
     defer { client.close() }
     app.daemon.use(client)
-    model.loaded = false
-    let turns = model.turns.mapValues(\.seconds)
+    let turns = model.turns.mapValues(\.seconds), days = model.history.count
     let read = Task { await model.load(since: model.since) }
     read.cancel()
     await read.value
-    #expect(model.failed == nil && !model.loaded)
+    #expect(model.failed == nil && model.history.count == days && days > 0)
     #expect(model.turns.mapValues(\.seconds) == turns && !turns.isEmpty)
 }
 
-/// The page shows once the history is in, though the turns are still read and that read is cut short by the next
-/// status change: with busy agents it used to stay on "Reading the history…".
-@MainActor @Test func thePageShowsOnceTheHistoryIsIn() async throws {
+/// The history counts once it is in, though the turns are still read and that read is cut short by the next status
+/// change: with busy agents the day used to stay empty.
+@MainActor @Test func theHistoryCountsBeforeTheTurnsAreIn() async throws {
     let path = tmp().path + "/kelp-ovh-\(getpid()).sock"
     let server = try Unix.listen(path)
     defer {
@@ -339,12 +335,12 @@ func thePageKeepsInsideTheTab(width: CGFloat) {
     let client = try RPCClient(socket: path)
     defer { client.close() }
     app.daemon.use(client)
-    model.loaded = false
+    #expect(!model.history.isEmpty)
     let read = Task { await model.load(since: model.since) }
     #expect(try await waitFor(30) { turnAsked.withLock { $0 } })   // a loaded machine is slow to connect
     read.cancel()
     await read.value
-    #expect(model.loaded && model.failed == nil)
+    #expect(model.history.isEmpty && model.failed == nil)   // this daemon has none
 }
 
 /// The page reads again when a chat's status changes, not when a terminal's or a plain command's does: those read
@@ -358,29 +354,15 @@ func onlyAChatsStatusReadsThePageAgain(agent: String, readsAgain: Bool) {
     #expect((model.stamp != before) == readsAgain)
 }
 
-/// The header counts the chats and their projects the way Artifacts counts its pages, and says nothing when there are
-/// none, because the page says that itself.
-@MainActor
-@Test(arguments: [
-    ([String](), ""),
-    (["docs", "docs"], "2 chats · 1 projects"),   // the catalog's plurals ("1 project") aren't loaded in tests
-    (["shop-api", "docs", "shop-api"], "3 chats · 2 projects")
-])
-func theOverviewsHeaderCountsChatsAndProjects(projects: [String], says: String) {
-    #expect(OverviewView.facts(projects) == says)
-}
-
-/// A period with no chats says so in the middle of the page, as Artifacts, Tasks and History do, not pinned under the
-/// header.
-@MainActor @Test(arguments: OverviewPlace.Page.allCases)
-func anEmptyPeriodIsCentredInThePage(page: OverviewPlace.Page) throws {
+/// With nothing to do the page says so in the middle of the stage, not pinned under its top.
+@MainActor @Test func anEmptyStageSaysSoInItsMiddle() throws {
     let app = AppModel(builtins: [])
     let model = OverviewModel(app: app)
-    model.loaded = true
-    model.work = .init(parts: [], committed: [:])
     let size = NSSize(width: 800, height: 600)
-    let view = NSHostingView(
-        rootView: OverviewView(app: app, model: model, place: OverviewPlace(page)).frame(width: 800, height: 600))
+    let stage = Stage(
+        app: app, model: model, place: OverviewPlace(), answers: OverviewAnswers(),
+        desk: OverviewDesk([], app: app, since: model.today), costs: nil, wide: true)
+    let view = NSHostingView(rootView: OverviewStage(stage: stage, need: nil).frame(width: 800, height: 600))
     view.frame = NSRect(origin: .zero, size: size)
     let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: true)   // never shown
     window.contentView = view
@@ -391,10 +373,9 @@ func anEmptyPeriodIsCentredInThePage(page: OverviewPlace.Page) throws {
         view.layoutSubtreeIfNeeded()
         let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: rep)
-        // The ink in the page's middle columns, under the header and its divider.
         scale = CGFloat(rep.pixelsHigh) / size.height
         let columns = Int(CGFloat(rep.pixelsWide) * 0.3)..<Int(CGFloat(rep.pixelsWide) * 0.7)
-        inked = (Int(80 * scale)..<rep.pixelsHigh).filter { y in
+        inked = (0..<rep.pixelsHigh).filter { y in
             columns.contains { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.3 }
         }
     }
@@ -404,9 +385,9 @@ func anEmptyPeriodIsCentredInThePage(page: OverviewPlace.Page) throws {
 }
 
 extension OneAtATime {
-    /// An answer on a row goes to its chat once, with the question it was for. A click as the rows change places answers
-    /// nothing, and a chat that didn't take the answer can be answered again.
-    @MainActor @Test func aRowsAnswerGoesOnceAndNotAsTheRowsMove() async throws {
+    /// An answer goes to its chat once, with the question it was for. A click as the stage changes answers nothing, and
+    /// a chat that didn't take the answer can be answered again.
+    @MainActor @Test func anAnswerGoesOnceAndNotAsTheStageChanges() async throws {
         let (app, model) = madeUpDay()
         let was = StripCard.choose
         defer { StripCard.choose = was }
@@ -416,22 +397,34 @@ extension OneAtATime {
             return takes
         }
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-        let answers = NowAnswers(), chat = try #require(model.app.session("s1"))
+        let answers = OverviewAnswers(), chat = try #require(model.app.session("s1"))
+        func give(_ chat: Session, _ answer: String, now: Date) -> Bool {
+            answers.act(.chat(chat), app: app, now: now) {
+                await StripCard.choose(app, SessionChoose(id: chat.id, answer: answer, question: chat.summary))
+            }
+        }
         answers.moved = t0
-        answers.give(chat, "allow", app: app, now: t0.addingTimeInterval(StripCard.arming / 2))
-        #expect(!answers.sent(chat))
+        #expect(!give(chat, "allow", now: t0.addingTimeInterval(StripCard.arming / 2)))
+        #expect(!answers.sent(.chat(chat)))
         let later = t0.addingTimeInterval(StripCard.arming * 2)
-        answers.give(chat, "allow", app: app, now: later)
-        answers.give(chat, "allow", app: app, now: later)
-        #expect(answers.sent(chat))
+        #expect(give(chat, "allow", now: later) && !give(chat, "allow", now: later))
+        #expect(answers.sent(.chat(chat)))
         #expect(try await waitFor(3) { given.count == 1 })
+        #expect(answers.stands(later) && !answers.stands(t0))
         #expect(given.first?.id == "s1" && given.first?.answer == "allow" && given.first?.question == chat.summary)
         // The same words asked again are another question.
         var again = chat
         again.statusAt = Date()
-        #expect(!answers.sent(again))
+        #expect(!answers.sent(.chat(again)))
         takes = false
-        answers.give(again, "deny", app: app, now: later)
-        #expect(try await waitFor(3) { given.count == 2 && !answers.sent(again) })
+        #expect(give(again, "deny", now: later))
+        #expect(try await waitFor(3) { given.count == 2 && !answers.sent(.chat(again)) })
+        // Once the question is gone its answer is forgotten: what comes back in the same words can be answered.
+        answers.keep([.chat(chat)])
+        #expect(answers.sent(.chat(chat)))
+        answers.keep([.chat(again)])
+        #expect(!answers.sent(.chat(chat)))
+        // What was confirmed on a sheet counts, though another question came on the stage under it.
+        #expect(answers.act(.chat(again), app: app, confirmed: true, now: t0) { true })
     }
 }

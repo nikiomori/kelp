@@ -255,6 +255,8 @@ extension PhoneBridge {
 
     /// Sends what was typed. While the agent works it is held until the turn ends, as Kelp's own chat does, but not a
     /// slash command, nor for an agent whose turns Kelp can't read: it may never hear that the turn ended.
+    /// Limit: the page doesn't say what was pasted, so neither does this (`SessionSend.pasted`), and Claude Code tells
+    /// its model of four lines or more that the user may not have written them. So it does of a chat's first message.
     private func say(_ text: String, to session: Session) async throws {
         let command = ClaudeCommands.parse(text) != nil && !text.contains("\n")   // a photo's path is none
         // An answer of the user's own to a question with answers to pick, as in Kelp's chat.

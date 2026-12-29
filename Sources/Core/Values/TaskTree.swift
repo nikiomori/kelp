@@ -1,0 +1,176 @@
+import Foundation
+
+/// What the user wants, in their words, and the tasks Agents Overview's agent split it into (`tree.*`). kelpd keeps it,
+/// not that agent's chat, so another agent can take over in the middle. Which task may start is decided here, with no
+/// model.
+public struct TaskTree: Codable, Sendable, Equatable, Identifiable {
+    /// The most tasks at work at once in one tree, and the most tasks it holds.
+    public static let atOnce = 3, most = 8
+
+    public enum State: String, Codable, Sendable, CaseIterable {
+        /// Its tasks are being made, or wait for the user's first OK. Nothing runs.
+        case draft
+        /// Its tasks start by themselves.
+        case running
+        /// The user holds it: a task at work goes on, and no other starts.
+        case paused
+        /// Every task is merged or taken out.
+        case done
+        /// The user ended it before that.
+        case stopped
+        public var isOver: Bool { self == .done || self == .stopped }
+    }
+
+    public var id = UUID().uuidString
+    public var repoId: String, words: String
+    /// A short name for it, which its agent gives it.
+    public var title: String?
+    public var state = State.draft
+    public var tasks: [TreeTask] = [], questions: [TreeQuestion] = []
+    /// Counts the changes to what the user reads before an OK, so an OK covers only what was on screen (`allow`).
+    public var revision = 0 { didSet { changed = Date() } }
+    public var made = Date()
+    /// When its agent was last asked to plan it, and when that last changed or the tree ended.
+    public var asked: Date?, changed: Date?
+    /// What the agent told the user last: what they have now.
+    public var told: String?
+
+    public init(repoId: String, words: String) { (self.repoId, self.words) = (repoId, words) }
+
+    public subscript(_ id: String) -> TreeTask? { tasks.first { $0.id == id } }
+
+    /// What it goes by: the user's words until it has a name.
+    public var name: String { title ?? words }
+
+    /// Whether its agent, in Agents Overview's `chat`, is still at its tasks: it was asked and hasn't changed them yet,
+    /// or it changed them in this very turn. The user is shown a plan once it is whole.
+    public func isPlanned(in chat: Session?, now: Date = Date()) -> Bool {
+        guard !state.isOver else { return false }
+        if let chat, chat.status.isAtWork {
+            return isBehind || changed ?? .distantPast >= chat.turnAt ?? chat.statusAt ?? chat.createdAt
+        }
+        // An agent takes a while to begin, and news waits until it has rested for a moment (`takesReport`).
+        return isBehind && now < max((asked ?? made) + 30, (chat?.statusAt ?? .distantPast) + 5)
+    }
+    /// Whether its agent was asked and hasn't changed it since. One it leaves as it is gets `changed` too, once it is
+    /// through (`Trees`), or it would count as planned whenever the agent works on something else.
+    public var isBehind: Bool { changed ?? .distantPast <= asked ?? made }
+
+    /// What a tree waits for from the user.
+    public enum Ask: Equatable, Sendable {
+        /// The OK for its first plan, or a word more, when its agent made none or took every task out.
+        case plan
+        /// The OK for so many tasks, new or changed since the last one.
+        case changed(Int)
+        /// Something only the user knows.
+        case answer
+        /// So many tasks are stuck, and its agent left them so.
+        case stuck(Int)
+    }
+    public func asks(in chat: Session?, now: Date = Date()) -> Ask? {
+        guard !state.isOver, !isPlanned(in: chat, now: now) else { return nil }
+        if state == .draft || tasks.allSatisfy({ $0.state == .dropped }) { return .plan }
+        let new = tasks.count { !$0.allowed && $0.state == .planned }, stuck = tasks.count { $0.state == .stuck }
+        return new > 0 ? .changed(new) : !openQuestions.isEmpty ? .answer : stuck > 0 ? .stuck(stuck) : nil
+    }
+
+    /// The questions with no answer that a task still waits for, and those about the whole.
+    public var openQuestions: [TreeQuestion] {
+        questions.filter { question in
+            question.answer == nil
+                && (question.holds.isEmpty || question.holds.contains { self[$0]?.state.isOver == false })
+        }
+    }
+
+    /// What `task` still waits for. A task taken out holds nobody back.
+    public func lacks(_ task: TreeTask) -> [TreeTask] { task.needs.compactMap { self[$0] }.filter { !$0.state.isOver } }
+
+    /// The open question that holds `task` back.
+    public func question(holding task: TreeTask) -> TreeQuestion? {
+        questions.first { $0.answer == nil && $0.holds.contains(task.id) }
+    }
+
+    /// The tasks to start now, as many as there are places free.
+    public var startable: [TreeTask] {
+        guard state == .running else { return [] }
+        let free = Self.atOnce - tasks.count { $0.state == .working }
+        let can = tasks.filter {
+            $0.state == .planned && $0.allowed && lacks($0).isEmpty && question(holding: $0) == nil
+        }
+        return Array(can.prefix(max(0, free)))
+    }
+
+    /// Whether the user's OK is still missing for a task.
+    public var asksOK: Bool { !state.isOver && tasks.contains { !$0.allowed && $0.state == .planned } }
+}
+
+/// One task of a tree: what one agent does in one go, on a branch of its own.
+public struct TreeTask: Codable, Sendable, Equatable, Identifiable {
+    public enum State: String, Codable, Sendable, CaseIterable {
+        case planned, working
+        /// Its pull request waits for the user to merge it.
+        case ready
+        case merged
+        /// Its agent can't go on, or ended with no pull request.
+        case stuck
+        /// Taken out of the tree.
+        case dropped
+        public var isOver: Bool { self == .merged || self == .dropped }
+    }
+    /// A short word for it ("dial"), one of a kind in its tree.
+    public var id: String
+    /// `words` is all its agent is told, and `done` what a person can see once it's done.
+    public var title: String, words: String, done: String
+    /// The tasks it builds on, which have to be merged first.
+    public var needs: [String]
+    /// The agent to give it to, or nil for the project's usual one.
+    public var agent: String?
+    public var state = State.planned
+    /// Whether the user's OK covers it, as it is now.
+    public var allowed = false
+    public var worktreeId: String?, chat: String?, number: Int?
+    /// Why it is stuck.
+    public var note: String?
+
+    public init(id: String, title: String, words: String, done: String, needs: [String] = [], agent: String? = nil) {
+        (self.id, self.title, self.words, self.done) = (id, title, words, done)
+        (self.needs, self.agent) = (needs, agent)
+    }
+}
+
+/// Something only the user knows. The tasks it `holds` wait for the answer, and the rest goes on.
+public struct TreeQuestion: Codable, Sendable, Equatable, Identifiable {
+    public var id: Int
+    public var text: String, choices: [String], holds: [String]
+    public var answer: String?
+    public init(id: Int, text: String, choices: [String], holds: [String]) {
+        (self.id, self.text, self.choices, self.holds) = (id, text, choices, holds)
+    }
+}
+
+extension TaskTree {
+    /// The tree in lines, as `kelp tree show` prints it: everything another agent needs to take over.
+    public var asText: String {
+        var lines = ["\(id.prefix(8))  \(state.rawValue)  \(words)"]
+        if let title { lines.append("name: \(title)") }
+        for task in tasks where task.state != .dropped {
+            var line = "- \(task.id)  \(task.state.rawValue)  \(task.title)"
+            let lacks = lacks(task).map(\.id)
+            if task.state == .planned, !lacks.isEmpty { line += "  (after \(lacks.joined(separator: ", ")))" }
+            if task.state == .planned, !task.allowed { line += "  (waits for the user's OK)" }
+            if let number = task.number { line += "  #\(number)" }
+            if let chat = task.chat { line += "  chat \(chat.prefix(8))" }
+            lines += [line, "    words: \(task.words)", "    done: \(task.done)"]
+            if let note = task.note { lines.append("    why: \(note)") }
+        }
+        if tasks.isEmpty { lines.append("no tasks yet") }
+        for question in questions {
+            let holds = question.holds.isEmpty ? "" : " (holds \(question.holds.joined(separator: ", ")))"
+            let choices = question.choices.isEmpty ? "" : " [\(question.choices.joined(separator: " / "))]"
+            lines.append("? \(question.id)  \(question.text)\(choices)\(holds): \(question.answer ?? "no answer yet")")
+        }
+        if let told { lines.append("told: \(told)") }
+        if asksOK { lines.append("The user starts it with: kelp tree ok \(id.prefix(8)) \(revision)") }
+        return lines.joined(separator: "\n")
+    }
+}

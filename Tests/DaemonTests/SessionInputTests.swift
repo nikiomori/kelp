@@ -89,23 +89,23 @@ import os
     #expect(try await lines().suffix(2) == ["hello", "x"])
 }
 
-/// Claude Code gets a send's Enter as soon as it shows the text. A command's or a file's list opens a moment later, a
-/// program that shows nothing may not have read the text, and Codex would take so quick an Enter for a part of a paste:
-/// they get theirs 0.3 s on.
-@Test(arguments: [
-    ("claude", "fix it", true, true), ("claude", "/context", true, false), ("claude", "read @a.swift", true, false),
-    ("claude", "fix it", false, false), ("codex", "fix it", true, false)
-])
-func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shows: Bool, soon: Bool) async throws {
-    // Says how many hundredths of a second after a line's first key its Enter came.
-    let script = tmp().appendingPathComponent("gap.pl")
+/// On a busy Mac an agent may draw something else (its logo blinks) long before it reads what was sent, and then the text
+/// in two goes. An Enter read together with the text would be one more line of it, for Codex also one right after it, so
+/// it comes once all of the text has stood in the agent's field for a moment.
+@Test(arguments: [(Session.claudeAgent, "0"), ("codex", "0.1")])
+func enterWaitsForABusyAgentToShowTheText(agent: String, tooSoon: String) async throws {
+    let script = tmp().appendingPathComponent("busy.pl")
     try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
     try #"""
-    use Time::HiRes 'time'; $| = 1; system('stty raw -echo'); print "ready\r\n"; my ($n, $at) = (0, 0);
+    use Time::HiRes qw(sleep time); use IO::Select; $| = 1; system('stty raw -echo'); print "\e[?2004hready\r\n> ";
+    my ($in, $field, $shown) = (IO::Select->new(\*STDIN), '', 0);
     while (sysread(STDIN, my $keys, 1000)) {
-        $at ||= time;
-        if ($keys =~ /\r/) { $n++; printf "gap%d=%03d;\r\n", $n, 100 * (time - $at); $at = 0 }
-        elsif (\#(shows ? 1 : 0)) { print "." }
+        my $isPart = time - $shown < \#(tooSoon);
+        print "\e7\e[1;1H*\e8"; sleep 0.6;
+        while ($in->can_read(0)) { sysread(STDIN, $keys, 1000, length $keys) or last }
+        if ($keys eq "\r" && !$isPart) { print "\r\nheard $field;\r\n> "; $field = ''; next }
+        $field .= $keys; my ($first, $rest) = $keys =~ /(...)(.*)/s ? ($1, $2) : ($keys, '');
+        print $first; sleep 0.2; print $rest =~ s/\r/\r\n  /gr; $shown = time;
     }
     """#.write(to: script, atomically: true, encoding: .utf8)
     let w = try daemon(agents: [
@@ -114,8 +114,39 @@ func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shows: Bool
     defer { w.d.stop() }
     let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent))
     #expect(try await waitFor(30) { w.d.sessions.existing(s.id)?.startedUp == true })
+    _ = try await w.c.call(SessionSend(id: s.id, text: "fix it"))
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("heard fix it;") })
+}
+
+/// How many hundredths of a second after a send's text its Enter comes. Claude Code gets it as soon as it shows the text.
+/// A command's or a file's list opens a moment later, a text may be drawn in a way of the agent's own, and Codex would
+/// take so quick an Enter for a part of a paste: they get theirs 0.3 s on, and so does a picture sent alone, with nothing
+/// typed after it. One that shows nothing hasn't read the text.
+@Test(arguments: [
+    ("claude", "fix it", "$keys", 0..<25), ("claude", "/context", "$keys", 28..<150),
+    ("claude", "read @a.swift", "$keys", 28..<150), ("claude", "fix it", "it fix", 28..<150),
+    ("claude", "fix it", "", 290..<500), ("codex", "fix it", "$keys", 28..<150), ("codex", "fix it", "..", 28..<150),
+    ("claude", "/tmp/kelp-shot/a.png", "$keys", 28..<150), ("codex", "/tmp/kelp-shot/a.png", "$keys", 28..<150)
+])
+func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shown: String, within: Range<Int>) async throws {
+    let script = tmp().appendingPathComponent("gap.pl")
+    try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try #"""
+    use Time::HiRes 'time'; $| = 1; system('stty raw -echo'); print "\e[?2004hready\r\n> "; my ($n, $at) = (0, 0);
+    while (sysread(STDIN, my $keys, 1000)) {
+        $at ||= time;
+        if ($keys =~ /\r/) { $n++; printf "\r\ngap%d=%03d;\r\n> ", $n, 100 * (time - $at); $at = 0 }
+        else { print "\#(shown)" }
+    }
+    """#.write(to: script, atomically: true, encoding: .utf8)
+    let w = try daemon(agents: [
+        AgentManifest(id: agent, name: agent, command: "/usr/bin/perl", args: [script.path], pictures: .bare)
+    ])
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent))
+    #expect(try await waitFor(30) { w.d.sessions.existing(s.id)?.startedUp == true })
     var gaps: [Int] = []
-    for sent in 1...5 where gaps.isEmpty || soon && gaps.min() ?? 0 >= 25 {   // a busy Mac can be late once
+    for sent in 1...5 where !gaps.contains(where: within.contains) {   // a busy Mac can be late once
         _ = try await w.c.call(SessionSend(id: s.id, text: text))
         var gap: Int?
         _ = try await waitFor(10) {
@@ -125,7 +156,60 @@ func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shows: Bool
         }
         gaps.append(try #require(gap))
     }
-    #expect(soon ? gaps.min() ?? 99 < 25 : gaps[0] >= 28, "\(gaps)")
+    #expect(gaps.contains(where: within.contains), "\(gaps)")
+}
+
+/// Keys that mean something else when they come at once keep their time apart when the first of them waits, as its
+/// terminal just got a new size (`PTY.toNotice`): a text and its Enter, a picture and the words after it, and the two
+/// Esc that stop some agents. The agent here draws 0.02 s after a resize, and at once when it reads something.
+@Test(
+    arguments: [
+        ("fix it", "fix it", #"\r"#, 40), ("PICTURE Look", #"a\.png"#, "Look", 140), (nil, #"\e"#, #"\e"#, 140)
+    ] as [(String?, String, String, Int)])
+func aResizeDoesntBringKeysTogether(sent: String?, first: String, then: String, apart: Int) async throws {
+    // Says how many ms after `first` it read `then`.
+    let run = #"""
+        use Time::HiRes 'time'; use IO::Select; $| = 1; system('stty raw -echo'); print "\e[?2004hready\r\n";
+        my ($in, $got, $n, $draw, @at) = (IO::Select->new(\*STDIN), '', 0, 0); $SIG{WINCH} = sub { $draw = time + 0.02 };
+        while (1) {
+            if ($draw && time > $draw) { print "."; $draw = 0 }
+            $in->can_read(0.005) or next;
+            sysread(STDIN, my $keys, 1000) or last; $got .= $keys; push @at, (time) x length $keys; print ".";
+            $got =~ /FIRST.*?THEN/s or next;
+            printf "gap%d=%d;\r\n", ++$n, 1000 * ($at[$+[0] - 1] - $at[$-[0]]); ($got, @at) = ('');
+        }
+        """#.replacingOccurrences(of: "FIRST", with: first).replacingOccurrences(of: "THEN", with: then)
+    let w = try daemon(agents: [
+        AgentManifest(
+            id: "claude", name: "claude", command: "/usr/bin/perl", args: ["-e", run], stopKeys: ["\u{1B}", "\u{1B}"],
+            pictures: .named)
+    ])
+    defer { w.d.stop() }
+    let picture = w.root.appendingPathComponent("a.png")
+    try Data().write(to: picture)
+    let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "claude")).id
+    let live = try #require(w.d.sessions.existing(id))
+    #expect(try await waitFor(30) { live.startedUp && live.takesPastes })
+    var gaps: [Int] = []
+    for turn in 1...5 where gaps.max() ?? 0 < apart {   // on a busy Mac the agent can read both late, at once
+        _ = try await w.c.call(SessionReport(id: id, state: sent == nil ? "working" : "idle"))
+        live.state.withLock { $0.stopKeyAt = .distantPast }
+        _ = try await w.c.call(SessionResize(id: id, cols: 90 + turn, rows: 30))
+        if let sent {
+            let text = sent.replacingOccurrences(of: "PICTURE", with: ShellQuote.escapedPath(picture.path))
+            _ = try await w.c.call(SessionSend(id: id, text: text))
+        } else {
+            _ = try await w.c.call(SessionStop(id: id))
+        }
+        var gap: Int?
+        _ = try await waitFor(10) {
+            let said = try await w.c.call(SessionRead(id: id)).components(separatedBy: "gap\(turn)=")
+            gap = said.dropFirst().first.flatMap { Int($0.prefix { $0 != ";" }) }
+            return gap != nil
+        }
+        gaps.append(try #require(gap))
+    }
+    #expect(gaps.max() ?? 0 >= apart, "\(gaps)")
 }
 
 /// A dialog that opens between a send's text and its Return doesn't take that Return as its answer: the first option is
@@ -156,15 +240,25 @@ func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shows: Bool
     #expect(!(try await screen()).contains("ANSWERED"))
 }
 
-/// A numbered line the send itself put beside the input box's cursor looks like a menu, and it still gets its Return.
-@Test func aSendThatLooksLikeAMenuIsStillSent() async throws {
-    let w = try daemon()
+/// Numbered lines the send itself put beside the input box's cursor look like a menu, and they still get their Return,
+/// also from an agent that puts each line in its place without a line break (Codex).
+@Test(arguments: ["1. fix the tests", "1. fix the tests\n2. run them"])
+func aSendThatLooksLikeAMenuIsStillSent(text: String) async throws {
+    let script = #"""
+        $| = 1; system('stty raw -echo'); print "\e[?2004hready\e[4;1H\xE2\x80\xBA ";
+        while (sysread(STDIN, my $in, 1000)) {
+            if ($in eq "\r") { print "\e[8;1Hsent"; next }
+            $in =~ s/\e\[20[01]~//g; my $row = 4; print "\e[${\ $row++};3H$_" for split /\n/, $in;
+        }
+        """#
+    let agent = AgentManifest(id: "list", name: "list", command: "/usr/bin/perl", args: ["-e", script])
+    let w = try daemon(agents: [agent])
     defer { w.d.stop() }
-    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "printf '\\342\\235\\257 '; exec cat"))
-    func screen() async throws -> String { try await w.c.call(SessionRead(id: s.id)) }
-    #expect(try await waitFor(30) { w.d.sessions.existing(s.id)?.startedUp == true })
-    _ = try await w.c.call(SessionSend(id: s.id, text: "1. fix the tests"))
-    #expect(try await waitFor(5) { try await screen().components(separatedBy: "1. fix the tests").count == 3 })   // the echo, then cat's
+    let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "list")).id
+    let live = try #require(w.d.sessions.existing(id))
+    #expect(try await waitFor(30) { live.startedUp && live.takesPastes })
+    _ = try await w.c.call(SessionSend(id: id, text: text))
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: id)).contains("sent") })
 }
 
 /// A CI read that failed (no network just after a wake) is tried again: it used to end the polling until a push. Till
@@ -313,44 +407,13 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
         try old.write { db in
             try Repo(id: "r", name: "p", path: "/p").insert(db)
             try Worktree(id: "w", repoId: "r", branch: "b", path: "/p", note: "[201~We need to do").insert(db)
-            try db.alter(table: "session") { t in   // the record now has them
-                t.add(column: "typed", .text)
-                t.add(column: "plan", .text)
-                t.add(column: "allowsForSession", .text)
-                t.add(column: "lineSent", .boolean)
-                t.add(column: "answered", .boolean)
-                t.add(column: "choiceNotes", .text)
-                t.add(column: "given", .text)
-                t.add(column: "was", .text)
-                t.add(column: "next", .text)
-                t.add(column: "questions", .text)
-                t.add(column: "nextHeld", .integer)
-                t.add(column: "follow", .text)
-                t.add(column: "earlier", .text)
-                t.add(column: "asksWhole", .text)
-                t.add(column: "asksNote", .text)
-                t.add(column: "chosen", .text)
-            }
+            // Written by hand, because the record has columns this old table doesn't.
             for (id, title) in [("a", "[201~We need to do something…"), ("b", "Fix the login bug")] {
-                try Session(id: id, cwd: "/", command: "x", title: title).insert(db)
-            }
-            try db.alter(table: "session") { t in
-                t.drop(column: "typed")
-                t.drop(column: "plan")
-                t.drop(column: "allowsForSession")
-                t.drop(column: "lineSent")
-                t.drop(column: "answered")
-                t.drop(column: "choiceNotes")
-                t.drop(column: "given")
-                t.drop(column: "was")
-                t.drop(column: "next")
-                t.drop(column: "questions")
-                t.drop(column: "nextHeld")
-                t.drop(column: "follow")
-                t.drop(column: "earlier")
-                t.drop(column: "asksWhole")
-                t.drop(column: "asksNote")
-                t.drop(column: "chosen")
+                try db.execute(
+                    sql: """
+                        INSERT INTO session (id, cwd, command, status, unread, pid, createdAt, title)
+                        VALUES (?, '/', 'x', 'idle', 0, 0, ?, ?)
+                        """, arguments: [id, Date(), title])
             }
         }
     }
@@ -374,21 +437,17 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
         try d.store.save(s)
         try Data("out".utf8).write(to: history.appendingPathComponent("\(s.id).log"))
     }
-    let trail = history.appendingPathComponent("\(old.id).trail")
-    let orphan = history.appendingPathComponent("orphan.log"),
-        orphanTrail = history.appendingPathComponent("orphan.trail")
-    let fresh = history.appendingPathComponent("fresh.log")
-    for f in [trail, orphan, orphanTrail, fresh] { try Data().write(to: f) }
-    for f in [orphan, orphanTrail] {
+    let endings = ["log", "trail", "offers", "choice"], fresh = history.appendingPathComponent("fresh.log")
+    let gone = endings.map { history.appendingPathComponent("\(old.id).\($0)") }
+    let orphans = endings.map { history.appendingPathComponent("orphan.\($0)") }
+    for f in gone + orphans + [fresh] { try Data().write(to: f) }
+    for f in orphans {
         try fm.setAttributes([.modificationDate: Date() - 2 * 86400], ofItemAtPath: f.path)
     }
     d.sessions.pruneEnded()
     #expect(try d.store.sessions().map(\.id).sorted() == [recent.id, paused.id].sorted())
-    #expect(!fm.fileExists(atPath: history.appendingPathComponent("\(old.id).log").path))
+    #expect(!(gone + orphans).contains { fm.fileExists(atPath: $0.path) })
     #expect(fm.fileExists(atPath: history.appendingPathComponent("\(recent.id).log").path))
-    #expect(
-        !fm.fileExists(atPath: orphan.path) && !fm.fileExists(atPath: orphanTrail.path)
-            && !fm.fileExists(atPath: trail.path))
     #expect(fm.fileExists(atPath: fresh.path))   // a session being created writes its log before its record
 }
 

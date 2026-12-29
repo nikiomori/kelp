@@ -149,7 +149,7 @@ extension StripCard {
         case .choices(let labels):
             // A command too long for the card is allowed where all of it shows.
             let about = (session.asksWhole.map { [code($0)] } ?? []) + (session.asksNote.map { [note($0)] } ?? [])
-            return [heading(session.summary, red: false)] + about + [answers(labels)]
+            return [heading(session.summary, red: false)] + about + [answers(labels, session.keys(of: labels))]
         case .reply, .look:
             if session.status == .working { return [heading(session.displayTitle, red: false)] }
             let plain =
@@ -200,11 +200,11 @@ extension StripCard {
         return box
     }
 
-    /// Makes one button per answer, with the answer's number as its key. The buttons sit side by side when there are at
+    /// Makes one button per answer, with the answer's digit as its key. The buttons sit side by side when there are at
     /// most three short answers, and one under another otherwise.
-    private func answers(_ labels: [String]) -> NSView {
-        let buttons = labels.enumerated().map { i, label in
-            CardButton(label, key: i < 9 ? "\(i + 1)" : "") { [weak self] in self?.pick(label) }
+    private func answers(_ labels: [String], _ keys: [String?]) -> NSView {
+        let buttons = zip(labels, keys).map { label, key in
+            CardButton(label, key: key.flatMap { $0.count == 1 ? $0 : nil } ?? "") { [weak self] in self?.pick(label) }
         }
         let stack = NSStackView(views: buttons)
         let wide = labels.count > 3 || labels.joined().count > 30

@@ -68,8 +68,8 @@ extension PageWriter {
             let runs = PageRuns(text, map, whole), all = runs.runs.map(\.words).joined() as NSString
             var from = runs.offset(of: max(selection.location, whole.location))
             var to = runs.offset(of: min(NSMaxRange(selection), NSMaxRange(whole)))
-            while from < to, [9, 10, 32].contains(all.character(at: from)) { from += 1 }
-            while to > from, [9, 10, 32].contains(all.character(at: to - 1)) { to -= 1 }
+            while from < to, [9, 10, 13, 32].contains(all.character(at: from)) { from += 1 }
+            while to > from, [9, 10, 13, 32].contains(all.character(at: to - 1)) { to -= 1 }
             if to > from {
                 parts.append(Part(words: whole, runs: runs, range: NSRange(location: from, length: to - from)))
             }
