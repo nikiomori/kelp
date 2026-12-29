@@ -100,15 +100,15 @@ func aReachedLimitKeepsToItsPane(first: CGFloat) async throws {
     }
 }
 
-/// The find card narrows its field before it takes room from the pane beside it.
-@MainActor @Test(arguments: [(320, true), (600, false)] as [(CGFloat, Bool)])
+/// The find card narrows its field, and then goes past the edge, before it takes room from the pane beside it.
+@MainActor @Test(arguments: [(260, true), (320, true), (600, false)] as [(CGFloat, Bool)])
 func theFindCardKeepsToItsPane(width: CGFloat, narrowed: Bool) {
     let pane = NSView(), text = NSView(), card = FindCard()
     pane.pin(text)
     card.float(in: pane, top: text)
     let window = halves(pane, width)
     window.layoutIfNeeded()
-    #expect(pane.frame.width == width && card.frame.minX >= 0 && card.frame.maxX < width)
+    #expect(pane.frame.width == width && (card.frame.minX >= 0) == (width > 260) && card.frame.maxX < width)
     #expect((card.field.frame.width < FindCard.fieldWidth) == narrowed)
 }
 
@@ -151,9 +151,11 @@ func theEndedBarIsReadOnceItShows(status: AgentStatus, shows: Bool) {
     var session = Session(id: "cut", worktreeId: "w", cwd: "/", command: "zsh", agent: "shell", status: .exited)
     session.shellCommand = ShellCommand(line: line, started: Date(), cut: Date())
     app.upsert(session)
-    let pane = PaneView(session: session, app: app), window = halves(pane, 320)
+    let pane = PaneView(session: session, app: app), window = halves(pane, 200)
     pane.update(session)
     window.layoutIfNeeded()
+    #expect(pane.frame.width == 200)   // too narrow even for the buttons
+    drag(window, to: 320)
     #expect(pane.endedLabel.stringValue.hasPrefix(line) && pane.frame.width == 320)
     let close = try #require(pane.allSubviews(of: NSButton.self).first { $0.title == "Close" })
     #expect(close.convert(close.bounds, to: pane).maxX <= 320 && pane.endedLabel.allowsExpansionToolTips)

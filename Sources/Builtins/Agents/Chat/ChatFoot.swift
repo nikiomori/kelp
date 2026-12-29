@@ -74,7 +74,7 @@ struct ChatFoot: View {
                     AskCard(model: model, session: session, kind: asks, part: part)
                         .fixedSize(horizontal: false, vertical: true)   // or a long answer is pressed to one line
                 }
-                ScrollView { AskCard(model: model, session: session, kind: asks) }
+                ScrollView { AskCard(model: model, session: session, kind: asks, part: 6) }
             }
         }
         if !model.comments.isEmpty || !model.draft.files.isEmpty {

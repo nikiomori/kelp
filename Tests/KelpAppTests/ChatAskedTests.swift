@@ -140,16 +140,26 @@ extension OneAtATime {
         return window
     }
 
-    /// In one of four panes too the lines give way, so the buttons stand in sight over the field.
-    @Test func aLowPaneShowsTheButtonsUnderAChange() async throws {
-        let window = window(asking(200), 420, 350), view = try #require(window.contentView)
+    /// In one of four panes too the lines give way, so the buttons stand in sight over the field, whatever fraction of
+    /// a point a part of its height is.
+    @Test(arguments: [300, 340, 341, 345, 400] as [CGFloat])
+    func aLowPaneShowsTheButtonsUnderAChange(height: CGFloat) async throws {
+        let model = asking(0), long = String(repeating: " word", count: 14)   // two lines each
+        model.app.sessions[0].allowsForSession = "every edit"
+        let turns = model.turns, setup = ChatSetup(model: "claude-opus-5-6", effort: "xhigh", mode: .acceptEdits)
+        model.show(.init(turns: turns, more: false, known: true, setup: setup))
+        model.change = AskedChange(
+            step: "e", path: "a.swift", lines: AskedChange.lines((0..<200).map { "+\($0)" + long }))
+        let window = window(model, 420, height), view = try #require(window.contentView)
         #expect(
             try await waitFor(5) {
                 view.layoutSubtreeIfNeeded()
                 guard let field = view.allSubviews(of: NSTextView.self).first(where: \.isEditable) else { return false }
                 let top = window.convertToScreen(field.convert(field.bounds, to: nil)).maxY
-                let buttons = spoken(in: view).filter { ["Deny", "Allow"].contains($0.spokenWords) }
-                return buttons.count == 2 && buttons.allSatisfy { $0.spokenFrame.minY > top }
+                let buttons = spoken(in: view).filter {
+                    ["Deny", "This Session", "Allow"].contains($0.spokenWords)
+                }
+                return buttons.count == 3 && buttons.allSatisfy { $0.spokenFrame.minY > top }
             })
     }
 
