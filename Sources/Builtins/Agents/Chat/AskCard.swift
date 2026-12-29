@@ -126,14 +126,8 @@ struct AskCard: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// The buttons on a line of their own. In a narrow pane they stand one under another, so no word is cut.
-    private var answers: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Metrics.gapWide) { buttons }
-            VStack(alignment: .trailing, spacing: Metrics.gap) { buttons }
-        }
-        .frame(maxWidth: .infinity, alignment: .trailing)
-    }
+    /// The buttons on a line of their own.
+    private var answers: some View { ButtonsRow { buttons }.frame(maxWidth: .infinity, alignment: .trailing) }
 
     @ViewBuilder private var buttons: some View {
         Button(StripModel.deny(session.summary)) { model.answer("deny") }.fixedSize()
@@ -199,8 +193,7 @@ struct AskTitle: View {
 }
 
 /// One answer: the digit that picks it, its words, and what it means. An answer the agent marks "(Recommended)"
-/// says so at the row's end. With `ticked`, a box shows whether it is one
-/// of several picked.
+/// says so at the row's end. With `ticked`, a box shows whether it is one of several picked.
 struct AnswerRow: View {
     let key: String?, label: String, note: String, chosen: Bool
     var ticked: Bool?
@@ -228,12 +221,15 @@ struct AnswerRow: View {
                 }
                 .frame(minWidth: Metrics.iconMenu, alignment: .leading)
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                    HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-                        Text(verbatim: words)
-                        Spacer(minLength: 0)
-                        if recommended {
+                    let words = Text(verbatim: words)
+                    if recommended {
+                        WordsRow(gap: Metrics.lineGap, under: .leading) {
+                            words
+                        } end: {
                             Text("Recommended").font(.ui(TextSize.row)).foregroundStyle(.secondary).fixedSize()
                         }
+                    } else {
+                        words
                     }
                     if !note.isEmpty {
                         Text(verbatim: note).font(.ui(TextSize.body)).foregroundStyle(.secondary)

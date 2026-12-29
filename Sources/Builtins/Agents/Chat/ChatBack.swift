@@ -140,15 +140,16 @@ struct ChatEditBox: View {
                     model: model)
             }
             ChatEditField(model: model, handle: field, picker: picker)
-            HStack(spacing: Metrics.gapWide) {
-                files
-                Spacer(minLength: 0)
-                Button(String(localized: "Cancel")) { model.editing = nil }
-                Button(String(localized: "New Chat")) { Task { await model.sendEdited(apart: true) } }
-                    .help(String(localized: "Sends it to a new chat. This one stays as it is."))
-                Button(String(localized: "Send Here")) { Task { await model.sendEdited() } }
-                    .buttonStyle(.borderedProminent)
-                    .help(model.working ? String(localized: "Stops the agent, then sends it") : "")
+            Group {
+                if edit.goes || edit.files != nil {
+                    WordsRow {
+                        files
+                    } end: {
+                        buttons
+                    }
+                } else {
+                    buttons.frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
             .disabled(edit.goes)
         }
@@ -160,6 +161,17 @@ struct ChatEditBox: View {
                 .alignmentGuide(.top) { $0[.bottom] + Metrics.gap }
         }
         .onAppear { field.focus() }
+    }
+
+    private var buttons: some View {
+        ButtonsRow {
+            Button(String(localized: "Cancel")) { model.editing = nil }
+            Button(String(localized: "New Chat")) { Task { await model.sendEdited(apart: true) } }
+                .help(String(localized: "Sends it to a new chat. This one stays as it is."))
+            Button(String(localized: "Send Here")) { Task { await model.sendEdited() } }
+                .buttonStyle(.borderedProminent)
+                .help(model.working ? String(localized: "Stops the agent, then sends it") : "")
+        }
     }
 
     @ViewBuilder private var files: some View {
