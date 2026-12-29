@@ -220,3 +220,34 @@ func aFailedTestIsRunOnceMoreByItself(run: RunAgain) throws {
     let flaky = names.filter { printed.contains("::warning title=Flaky test::\($0) failed, then passed by itself\n") }
     #expect(flaky == (run.passes ? names : []), "\(printed)")
 }
+
+/// KELP_BUILD with a test module's name alone (Package.swift) keeps what its tests need, also what they don't import, and
+/// leaves out what they don't: a build of CoreTests doesn't compile the app.
+@Test(
+    arguments: [
+        ("CoreTests", ["Core", "TestSupport"], ["Daemon", "KelpKit", "KelpAppTests"]),
+        ("DaemonTests", ["Daemon", "kelp", "kelpd", "KelpResume"], ["KelpKit", "KelpAppTests"]),
+        ("MarkdownTests", ["Markdown", "EditorKit"], ["Daemon", "KelpKit"])
+    ] as [(String, Set<String>, Set<String>)])
+func aTestModulesNameIsEnoughToBuildIt(module: String, needs: Set<String>, leavesOut: Set<String>) throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("manifest-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let process = Process(), out = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/swift")   // CI's `swift` sets a KELP_BUILD of its own
+    // A build folder of its own: the one this test was built in may be locked by the `swift test` that runs it.
+    process.arguments = [
+        "package", "--package-path", root.path, "--scratch-path", folder.path, "--manifest-cache", "none",
+        "dump-package"
+    ]
+    process.environment = ProcessInfo.processInfo.environment.merging(["KELP_BUILD": module]) { $1 }
+    process.standardOutput = out
+    try process.run()
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    struct Manifest: Decodable {
+        struct Target: Decodable { var name: String }
+        var targets: [Target]
+    }
+    let names = Set(try JSONDecoder().decode(Manifest.self, from: data).targets.map(\.name))
+    #expect(needs.subtracting(names) == [] && names.isDisjoint(with: leavesOut), "\(names.sorted())")
+}
