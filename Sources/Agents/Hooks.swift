@@ -223,8 +223,8 @@ public enum Hooks {
         \(reporter(skip: "!process.env.KELP_SESSION || state === last && chat === lastChat"))
         \(asking)
         \(questions)
-        // A turn that failed is over in its error's words, and the idle after it says no more. One the person stopped is
-        // only over.
+        // A turn that failed is over in its error's words, and the idle after it says no more. One the person stopped
+        // is only over.
         const failed = (error) => {
           if (!process.env.KELP_SESSION || !error || error.name === "MessageAbortedError") return report("done");
           [last, lastChat] = ["done", chat];
