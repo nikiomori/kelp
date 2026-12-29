@@ -100,7 +100,8 @@ extension ChatModel {
             let screens = ClaudeCommands.screens.filter { name in !all.contains { $0.name == name } }
             return (all + screens.map { .init(name: $0, about: "") }).map(row)
         }
-        app.part { ChatOffers() }.own[place] = await app.quiet(SessionOwnCommands(id: id))
+        // What was read before stays when the next letter ends this reading.
+        if let own = await app.quiet(SessionOwnCommands(id: id)) { app.part { ChatOffers() }.own[place] = own }
         return takes.filter { !anywhere || $0.anywhere == true }.map(row)
     }
 
@@ -118,7 +119,8 @@ extension ChatModel {
     /// Limit: told by the time gone by, longer for Claude Code, whose own screens are known.
     func followCommand(_ text: String, after last: String?, wait: Duration? = nil) async {
         let agent = session?.agent ?? "", claude = isClaude, command = ClaudeCommands.parse(text)
-        let own = claude ? nil : AgentCommands.known(to: agent).first { $0.name == command?.name }
+        // Not its own of a name that the user's runs under.
+        let own = claude ? nil : AgentCommands.known(to: agent).first { $0.name == command?.name && takes.contains($0) }
         if let command, command.rest.isEmpty,
             claude ? ClaudeCommands.opensScreen(command.name) : own?.hint?.hasPrefix("<") == true
         {

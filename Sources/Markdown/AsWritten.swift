@@ -8,10 +8,12 @@ import Foundation
 public enum AsWritten {
     private static let tilde = "\u{7F}", space = "\u{1F}"
 
-    /// Hides each `~` that is no mark: `~~` strikes out, `~~~` opens code, and `\~` is no mark to cmark either.
+    /// Hides each `~` that is no mark: `~~` strikes out, `~~~` opens code, and neither `\~` is a mark to cmark nor one
+    /// in `<me~you@a.b>`, which it takes for an address only as it is.
     static func hidingTildes(_ md: String) -> String {
         guard md.utf8.contains(UInt8(ascii: "~")) else { return md }
-        return md.replacingOccurrences(of: #"(?<![~\\])~(?!~)"#, with: tilde, options: .regularExpression)
+        return md.replacingOccurrences(
+            of: #"(?<![~\\])~(?!~|[^\s<>]*@[^\s<>]*>)"#, with: tilde, options: .regularExpression)
     }
 
     /// Hides the spaces in the addresses that are paths.

@@ -41,6 +41,7 @@ private func r(_ md: String) -> String { MarkdownHTML.render(md) }
         "[~a](~/b~c.md) <https://d.e/~f/>",
         ##"<p><a href="~/b~c.md">~a</a> <a href="https://d.e/~f/">https://d.e/~f/</a></p>"##
     ),
+    ("~a <b~c@d.e>", #"<p>~a <a href="mailto:b~c@d.e">b~c@d.e</a></p>"#),
     (#"\~a\~ $b~c$"#, "<p>~a~ <span class='kelp-math'>b~c</span></p>"),
     ("~~~\n~a ~~b~~\n~~~", "<pre><code>~a ~~b~~\n</code></pre>")
 ])

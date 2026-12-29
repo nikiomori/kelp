@@ -32,14 +32,14 @@ func theWordAtTheCaretOpensAList(text: String, caret: Int, kind: ChatPick.Kind, 
 func otherWordsOpenNone(text: String, caret: Int) { #expect(ChatPick.at(caret, in: text) == nil) }
 
 @Test(arguments: [
-    ("co", ["/compact", "/context", "/ponytail:compare"]), ("com", ["/compact", "/ponytail:compare"]),
-    ("TEXT", ["/context"]), ("zz", []),
-    ("", ["/ponytail:compare", "/compact", "/context", "/notify", "/team/tidy", "$tidy"]),
+    ("co", ["/compact-all", "/compact", "/context", "/ponytail:compare"]),
+    ("compact", ["/compact", "/compact-all"]), ("TEXT", ["/context"]), ("zz", []),
+    ("", ["/ponytail:compare", "/compact-all", "/compact", "/context", "/notify", "/team/tidy", "$tidy"]),
     // "/team/" is a folder's commands and "/Users/me" none. "$" is a part of Codex's names, which "/" finds too.
-    ("team/", ["/team/tidy"]), ("Users/me", []), ("ti", ["/team/tidy", "$tidy", "/notify"]), ("$ti", ["$tidy"])
+    ("team/", ["/team/tidy"]), ("Users/me", []), ("ti", ["$tidy", "/team/tidy", "/notify"]), ("$ti", ["$tidy"])
 ])
-func commandsThatStartWithTheWordComeFirst(query: String, found: [String]) {
-    let all = ["/ponytail:compare", "/compact", "/context", "/notify", "/team/tidy", "$tidy"].map {
+func theNearestCommandComesFirst(query: String, found: [String]) {
+    let all = ["/ponytail:compare", "/compact-all", "/compact", "/context", "/notify", "/team/tidy", "$tidy"].map {
         ChatPick.Row(title: $0, note: "", insert: $0 + " ")
     }
     #expect(ChatPick.commands(all, query).map(\.title) == found)
@@ -360,7 +360,7 @@ extension OneAtATime {
             try Paths.ensure(file.deletingLastPathComponent())
             try data.write(to: file)
         }
-        for id in ["codex", "copilot", "grok"] {
+        for id in ["codex", "copilot", "grok", "opencode"] {
             let agent = AgentManifest(id: id, name: id, command: "/bin/sleep", args: ["60"], env: ["HOME": home])
             try add("agents/\(id).json", JSONEncoder().encode(agent))
         }
@@ -393,9 +393,53 @@ extension OneAtATime {
             text.string = ""
             text.insertText(typed, replacementRange: NSRange(location: 0, length: 0))
             #expect(try await waitFor(5) { handle.list?.rows.map(\.title) == ["$tidy"] })
-            text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            text.doCommand(by: #selector(NSResponder.insertTab(_:)))
             #expect(text.string == "Now $tidy " && codex.sent.isEmpty)
         }
+
+        // A draft kept since before the app began: its command stands in a folder, which nothing has read yet.
+        try add("repo/.opencode/command/team/review.md", Data("Review".utf8))
+        let kept = ChatDraft(text: "/team/review it", files: ["/c.txt"])
+        #expect(try await model("opencode").written(kept) == "/team/review it /c.txt")
+    }
+
+    /// ↩ takes the row that is lit. Without one the words go as they are typed: a command of the agent's own that Kelp
+    /// doesn't list, a path, a price. ⇥ takes the first row all the same.
+    @Test(
+        arguments: [
+            ("copilot", "/deploy", nil, "/deploy", "/deploy "),
+            ("copilot", "/dep", nil, "/deploy-all", "/deploy-all "),
+            ("copilot", "/tasks", nil, "/tasks", "/kelp-tasks "), ("copilot", "/", "/", nil, "/compact "),
+            ("copilot", "/mcp", nil, "/mcp", "/mcp-builder "),
+            ("copilot", "/mcp-", nil, "/mcp-builder", "/mcp-builder "),
+            ("copilot", "Put it in /docs", nil, "Put it in /docs", "Put it in /docs-writer "),
+            ("codex", "/kelp", nil, "$kelp-tasks", "$kelp-tasks "), ("codex", "/tasks", nil, "/tasks", "$kelp-tasks "),
+            ("codex", "It costs 5 $", nil, "It costs 5 $", "It costs 5 $docs-writer "),
+            ("codex", "Ask $docs", "Ask $docs-writer ", nil, "Ask $docs-writer ")
+        ] as [(String, String, String?, String?, String)])
+    func returnTakesOnlyTheRowThatIsLit(
+        agent: String, typed: String, field: String?, sent: String?, tab: String
+    ) async throws {
+        for (key, field, sent) in [
+            (#selector(NSResponder.insertNewline(_:)), field, sent), (#selector(NSResponder.insertTab(_:)), tab, nil)
+        ] {
+            let (model, handle, text) = try fieldWithCommands(agent)
+            text.insertText(typed, replacementRange: NSRange(location: 0, length: 0))
+            #expect(try await waitFor(5) { handle.list?.isOpen == true })
+            text.doCommand(by: key)
+            if let field { #expect(text.string == field && model.lastSent == nil) }
+            if let sent { #expect(try await waitFor(5) { model.lastSent?.text == sent }) }
+        }
+    }
+
+    /// The list is read again for each letter, and ↩ may come before that is done: it takes no row of the word before.
+    @Test func aQuickReturnTakesNoOlderRow() async throws {
+        let (model, handle, text) = try fieldWithCommands("copilot")
+        text.insertText("/", replacementRange: NSRange(location: 0, length: 0))
+        #expect(try await waitFor(5) { handle.list?.rows.first?.title == "/compact" })
+        text.insertText("deploy", replacementRange: NSRange(location: 1, length: 0))
+        text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(try await waitFor(5) { model.lastSent?.text == "/deploy" })
     }
 
     /// A command in a folder looks like a path, and is one the agent has: what can follow it stands after it in grey,
@@ -410,7 +454,8 @@ extension OneAtATime {
         #expect(command == "/team/review it /c.txt" && path == "/c.txt /Users/me is full")
     }
 
-    /// Keys in the field while a list is open are the list's: ↓ and ↩ take its third row, which waits for words.
+    /// Keys in the field while a list is open are the list's. After a "/" alone nothing in it is lit: ↓ goes to its
+    /// first row, and ↩ takes the third, which waits for words.
     @Test func aRowOfTheListGoesInTheField() async throws {
         let app = BareApp().app, model = ChatModel(id: "a", app: app), handle = ChatField.Handle()
         app.sessions = [session("a", "codex")]
@@ -418,7 +463,7 @@ extension OneAtATime {
         let text = try #require(window.firstResponder as? NSTextView)
         text.insertText("/", replacementRange: NSRange(location: 0, length: 0))
         #expect(try await waitFor(5) { handle.list?.isOpen == true })
-        for _ in 0..<2 { text.doCommand(by: #selector(NSResponder.moveDown(_:))) }
+        for _ in 0..<3 { text.doCommand(by: #selector(NSResponder.moveDown(_:))) }
         text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         #expect(text.string == "/plan " && model.draft.text == "/plan " && handle.list?.isOpen == false)
         #expect(model.hint(after: text.string) == "[prompt]")
@@ -514,11 +559,16 @@ extension OneAtATime {
     @Test(arguments: [
         ("codex", "plan", false, false), ("codex", "status", false, true), ("qwen", "compress", false, false),
         ("qwen", "init", false, true), ("grok", "plan", false, false), ("codex", "review", true, true),
-        ("codex", "review the last commit", false, false)
+        ("codex", "review the last commit", false, false), ("opencode", "goal", false, true),
+        ("opencode", "users goal", false, false), ("kilo", "users goal", false, false),
+        ("codex", "users goal", false, true)
     ])
     func aCommandOfferedInTheChatStaysThere(agent: String, name: String, works: Bool, shows: Bool) async {
         let (app, model, _, _) = claudeField()
         app.sessions[0].agent = agent
+        // The user has a "goal" too, which runs in place of some agents' own.
+        let isUsers = name == "users goal", name = isUsers ? "goal" : name
+        if isUsers { app.part { ChatOffers() }.own[model.place] = [.init(name: name, about: "Mine")] }
         if works { app.sessions[0].status = .working }
         var shown = false
         model.showTerminal = { shown = true }
@@ -534,6 +584,21 @@ extension OneAtATime {
         model.draft.text = "Look at the"
         await model.followCommand("/context", after: model.turns.last?.id, wait: .seconds(0.05))
         #expect(!shown)
+    }
+
+    /// The field of a chat with `agent`, for which the user keeps two commands and three skills.
+    private func fieldWithCommands(_ agent: String) throws -> (ChatModel, ChatField.Handle, NSTextView) {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app), handle = ChatField.Handle()
+        app.sessions = [session("a", agent)]
+        let sign = agent == "codex" ? "$" : ""
+        app.part { ChatOffers() }.own[model.place] =
+            ["deploy-all", "deploy"].map { .init(name: $0, about: "") }
+            + ["docs-writer", "kelp-tasks", "mcp-builder"].map {
+                .init(name: sign + $0, about: "", skill: true, anywhere: true)
+            }
+        let window = field(model, handle)
+        shownWindows.append(window)
+        return (model, handle, try #require(window.firstResponder as? NSTextView))
     }
 
     private func claudeField() -> (AppModel, ChatModel, ChatField.Handle, NSTextView) {

@@ -171,8 +171,8 @@ private struct SendButtonStyle: ButtonStyle {
 
 /// The message field. With nothing typed, ↑ ↓ and a digit go to the answers of what the agent asks, and ↩ picks the
 /// one marked; with no question, ↑ brings back what was sent before. ⎋ stops the agent and ⇧⇥ goes to its next mode, as
-/// in its terminal; Page Up and Page Down go through the conversation. While a list is open over it, the arrows, ↩, ⇥
-/// and ⎋ are the list's.
+/// in its terminal; Page Up and Page Down go through the conversation. While a list is open over it, the arrows, ⇥ and
+/// ⎋ are the list's, and so is ↩ when a row is lit.
 struct ChatField: NSViewRepresentable {
     let model: ChatModel, handle: Handle, picker: ChatPicker, placeholder: String
 
@@ -291,6 +291,8 @@ struct ChatField: NSViewRepresentable {
             guard !draft.isEmpty || !model.comments.isEmpty else {
                 return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion()
             }
+            // A "/" alone opens the agent's own list, whose first command would take the ↩.
+            if draft.text.trimmingCharacters(in: .whitespacesAndNewlines) == "/" { return }
             let asksHere = draft.files.isEmpty
             if asksHere, model.catches(draft.text) { return }
             let now = handle.now, words = model.misspelt != nil, here = asksHere && model.answersHere(draft.text)
@@ -355,8 +357,11 @@ struct ChatField: NSViewRepresentable {
         case #selector(NSResponder.moveDown(_:)): picker.move(1)
         case #selector(NSResponder.cancelOperation(_:)): picker.close()
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
-            guard picker.rows.indices.contains(picker.chosen) else { return false }
-            handle.take(picker.rows[picker.chosen], run: command == #selector(NSResponder.insertNewline(_:)))
+            let sends = command == #selector(NSResponder.insertNewline(_:))
+            guard let place = picker.chosen ?? (sends ? nil : 0), picker.rows.indices.contains(place) else {
+                return false
+            }
+            handle.take(picker.rows[place], run: sends)
         case #selector(NSResponder.insertBacktab(_:)): break
         default: return false
         }

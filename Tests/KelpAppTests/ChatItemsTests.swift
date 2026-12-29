@@ -109,6 +109,13 @@ func whatTheListAfterHashShows(query: String, shown: [String]) {
     #expect(ChatPick.items(issues, pulls, viewer: nil, query).compactMap(\.extra?.word) == shown)
 }
 
+/// ↩ takes a number's own row alone, wherever it stands: "#2" may be one that isn't open. Words take the first row.
+@Test(arguments: [("21", 1), ("212", 0), ("2", nil), ("upl", 0), ("", 0)] as [(String, Int?)])
+func aNumberLightsItsOwnRow(query: String, lit: Int?) {
+    let rows = ChatPick.items([issue(212, "Uploads stop")], [pull(21, "Quieter uploads")], viewer: nil, query)
+    #expect(ChatPick(kind: .item, query: query, range: NSRange()).lit(in: rows) == lit)
+}
+
 @Test func eachItemSaysHowItStands() {
     let rows = ChatPick.items(issues, pulls, viewer: "me", "")
     #expect(

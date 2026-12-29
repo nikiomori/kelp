@@ -36,11 +36,14 @@ public enum ClaudeCommands {
         screens.contains(name) || otherScreens.contains(name) || choices.contains(name)
     }
 
+    /// Whether it is one of its terminal's, by the names known here.
+    public static func isOwn(_ name: String) -> Bool { opensScreen(name) || others.contains(name) }
+
     /// The command `name` was most likely meant to be. nil when it is one, `offered` or known here, and when none is
     /// near.
     public static func meant(by name: String, offered: [String]) -> String? {
         let all = offered + screens + choices
-        guard !all.contains(name), !otherScreens.contains(name), !others.contains(name) else { return nil }
+        guard !all.contains(name), !isOwn(name) else { return nil }
         return Typo.nearest(name, in: all)
     }
 }

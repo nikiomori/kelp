@@ -103,8 +103,11 @@ public enum OwnCommands {
     private static func files(in folder: URL, joint: String?) -> [SessionOffers.Command] {
         let all = FileManager.default
         let names = joint == nil ? all.names(in: folder.path) : all.subpaths(atPath: folder.path) ?? []
-        return names.sorted().compactMap { path in
-            let name = (path as NSString).deletingPathExtension, toml = path.hasSuffix(".toml")
+        // By the name without its ending: "deploy" stands before "deploy-all".
+        return names.map { (path: $0, name: ($0 as NSString).deletingPathExtension) }.sorted {
+            ($0.name, $0.path) < ($1.name, $1.path)
+        }.compactMap { path, name in
+            let toml = path.hasSuffix(".toml")
             guard toml || path.hasSuffix(".md"),
                 let text = String(contentsIfAny: folder.appendingPathComponent(path))
             else { return nil }

@@ -79,8 +79,14 @@ private func made(_ files: [(path: String, text: String)]) throws -> (cwd: Strin
         ),
         (
             "opencode", false,
-            [".opencode/command/team/ship.md", "~/.config/opencode/commands/ship.md", ".agents/skills/tidy"],
-            ["team/ship .opencode/command/team/ship.md", "ship ~/.config/opencode/commands/ship.md"]
+            [
+                ".opencode/command/team/ship.md", ".opencode/command/ship-all.md", ".opencode/command/ship.md",
+                "~/.config/opencode/commands/bake.md", ".agents/skills/tidy"
+            ],
+            [
+                "ship .opencode/command/ship.md", "ship-all .opencode/command/ship-all.md",
+                "team/ship .opencode/command/team/ship.md", "bake ~/.config/opencode/commands/bake.md"
+            ]
         ),
         (
             "pi", false, ["~/.pi/agent/prompts/ship.md", ".pi/prompts/ship.md", "~/.agents/skills/tidy"],

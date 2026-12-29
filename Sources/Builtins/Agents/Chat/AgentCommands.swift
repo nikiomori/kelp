@@ -25,6 +25,18 @@ enum AgentCommands {
         "qwen": ["compress", "init", "plan [task]", "goal <objective>", "remember <text>", "commit"]
     ]
 
+    /// What agents call those of theirs that aren't here, one agent or another. Typed whole, such a name is never taken
+    /// for a longer one that begins with it ("/review" for a skill "review-pr").
+    private static let unlisted = Set(
+        """
+        agent agents apps artifact changelog clear config context cost dashboard debug diff droids exit export \
+        extensions fork help hooks hotkeys keymap login logout mcp mcps memories memory missions model models name new \
+        permissions plugin plugins quit redo rename resume review rewind rule schedule session session-info sessions \
+        settings share skill skills stats status summary tasks theme themes timeline todo tools tree undo usage \
+        variants workspaces
+        """.split(separator: " "))
+    static func isUnlisted(_ name: String) -> Bool { unlisted.contains(name[...]) || ClaudeCommands.isOwn(name) }
+
     static func known(to agent: String?) -> [SessionOffers.Command] {
         guard let agent else { return [] }
         return (known[agent] ?? []).map { line in

@@ -82,6 +82,25 @@ extension OneAtATime {
         }
     }
 
+    /// ⌘Z ends where the field was filled anew, as when its words are sent: the steps before are of a text that's gone.
+    @Test func undoEndsWhereTheWordsWereSent() throws {
+        let (prompt, text) = try field("")
+        let undo = try #require(text.undoManager)
+        undo.groupsByEvent = false   // no event ends a step here
+        func type(_ words: String) {
+            undo.beginUndoGrouping()
+            text.insertText(words, replacementRange: NSRange(location: 0, length: 0))
+            undo.endUndoGrouping()
+        }
+        type("Send this")
+        #expect(undo.canUndo)
+        prompt.value = ""
+        try #require(!undo.canUndo)   // such a step would end the process: its range is past the end
+        type("abc")
+        undo.undo()
+        #expect(text.string.isEmpty && !undo.canUndo)
+    }
+
     /// In the middle of an item its rest goes to the new one; before its mark there is no list to go on with.
     @Test(arguments: [(3, "- o\n- ne\n- two"), (2, "- \n- one\n- two"), (0, "\n- one\n- two")])
     func aNewLineInsideAnItemSplitsIt(caret: Int, then: String) throws {

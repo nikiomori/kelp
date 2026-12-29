@@ -69,6 +69,8 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         get { text.string }
         set {
             text.string = newValue
+            // The steps before it are of a text that is gone: AppKit would fail at the first of them.
+            text.textStorage.map { text.undoManager?.removeAllActions(withTarget: $0) }
             changed()
         }
     }

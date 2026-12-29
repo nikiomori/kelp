@@ -45,19 +45,43 @@ struct ChatPick: Equatable {
     }
     static let most = 50
 
-    /// The commands whose name starts with what's typed, then those with it at the start of a word, then anywhere.
+    /// How near a command's name is to what's typed. A skill's counts with its sign ("$tidy", "/skill:tidy") and
+    /// without it.
+    private enum Nearness: Int { case same, begins, beginsAWord, within }
+    private static func nearness(_ row: Row, _ query: String) -> Nearness? {
+        let name = row.title.trimmingPrefix("/").lowercased(), query = query.lowercased()
+        let names = [name, String(name.trimmingPrefix(/skill:|\$/))]
+        if names.contains(query) { return .same }
+        if names.contains(where: { $0.hasPrefix(query) }) { return .begins }
+        if name.split(whereSeparator: { "/$:-_".contains($0) }).contains(where: { $0.hasPrefix(query) }) {
+            return .beginsAWord
+        }
+        return name.contains(query) ? .within : nil
+    }
+
+    /// The commands that match what's typed, the nearest first.
     static func commands(_ all: [Row], _ query: String) -> [Row] {
         guard !query.isEmpty else { return Array(all.prefix(most)) }
-        let ranked = all.enumerated().compactMap { place, row -> (rank: Int, place: Int, row: Row)? in
-            let name = row.title.trimmingPrefix("/").lowercased(), query = query.lowercased()
-            if name.hasPrefix(query) { return (0, place, row) }
-            let words = name.split { "/$:-_".contains($0) }
-            if words.contains(where: { $0.hasPrefix(query) }) {
-                return (1, place, row)
-            }
-            return name.contains(query) ? (2, place, row) : nil
+        let ranked = all.enumerated().compactMap { place, row in
+            nearness(row, query).map { (rank: $0.rawValue, place: place, row: row) }
         }
         return ranked.sorted { ($0.rank, $0.place) < ($1.rank, $1.place) }.prefix(most).map(\.row)
+    }
+
+    /// The row that is lit before ↑ ↓, which is the one ↩ takes. A command's only once a letter is typed, and when its
+    /// name begins with what is: one the agent has and Kelp doesn't list goes as it is typed. In the middle of a message
+    /// "/" lights none, as it may begin a path ("Put it in /docs"). A number after "#" lights its own row alone.
+    func lit(in rows: [Row]) -> Int? {
+        guard let first = rows.first else { return nil }
+        switch kind {
+        case .file: return 0
+        case .item: return Int(query).map { number in rows.firstIndex { $0.extra?.number == number } } ?? 0
+        case .skill where !query.hasPrefix("$"): return nil
+        case .command, .skill:
+            let name = query.trimmingPrefix("$").lowercased()
+            guard !name.isEmpty, let nearness = Self.nearness(first, query) else { return nil }
+            return nearness == .same || nearness == .begins && !AgentCommands.isUnlisted(name) ? 0 : nil
+        }
     }
 
     /// The folders that `paths` are in, each with a "/" at its end.
@@ -106,13 +130,15 @@ struct ChatPick: Equatable {
     }
 }
 
-/// What the list over the field shows, and the row ↩ takes.
+/// What the list over the field shows, and the row that is lit in it.
 @MainActor
 @Observable
 final class ChatPicker {
     private(set) var rows: [ChatPick.Row] = []
     private(set) var pick: ChatPick?
-    var chosen = 0
+    /// The row that ↩ takes, not the one under the pointer, which may rest there. nil: ↩ sends the message as it is
+    /// typed, and only ⇥ takes the first.
+    private(set) var chosen: Int?
     @ObservationIgnored private let model: ChatModel
     /// The word whose list ⎋ closed: it stays closed until another word is typed.
     @ObservationIgnored private var closed: Int?
@@ -136,13 +162,17 @@ final class ChatPicker {
         guard let next, closed == nil, !model.waitsForAnswer else { return hide() }
         guard next != pick else { return }
         // Read again for each "@": the agent makes files as it goes.
-        if pick?.kind != next.kind { (files, symbols) = (nil, []) }
+        if pick?.kind != next.kind { (files, symbols, rows) = (nil, [], []) }
         pick = next
+        if next.kind == .command || next.kind == .skill {   // ↩ may come before they are read again
+            rows = ChatPick.commands(rows, next.query)
+            chosen = next.lit(in: rows)
+        }
         search?.cancel()
         search = Task {
             let found = await rows(for: next)
             guard !Task.isCancelled else { return }
-            (rows, chosen) = (found, 0)
+            (rows, chosen) = (found, next.lit(in: found))
             guard next.kind == .file else { return }
             // They come after the rest, because a language server may take its time.
             let symbols = await model.symbolsToMention(next.query)
@@ -150,7 +180,7 @@ final class ChatPicker {
             self.symbols = symbols
             let all = await rows(for: next)
             guard !Task.isCancelled else { return }
-            let taken = rows.indices.contains(chosen) ? rows[chosen].id : nil
+            let taken = chosen.flatMap { rows.indices.contains($0) ? rows[$0].id : nil }
             (rows, chosen) = (all, all.firstIndex { $0.id == taken } ?? 0)
         }
     }
@@ -181,7 +211,7 @@ final class ChatPicker {
     }
 
     /// Moves the chosen row, round at the ends.
-    func move(_ by: Int) { chosen = (chosen + by + rows.count) % max(1, rows.count) }
+    func move(_ by: Int) { chosen = ((chosen ?? (by > 0 ? -1 : 0)) + by + rows.count) % max(1, rows.count) }
     /// A row was put in the field.
     func took(_ row: ChatPick.Row) {
         close()
@@ -203,6 +233,7 @@ final class ChatPicker {
 struct ChatPickList: View {
     let picker: ChatPicker
     let take: (ChatPick.Row) -> Void
+    @State private var hovered: Int?
     private static let shown: CGFloat = 8, shownInSections: CGFloat = 13
 
     var body: some View {
@@ -217,9 +248,10 @@ struct ChatPickList: View {
                             Text(verbatim: title).sectionTitle().padding(.horizontal, Metrics.gapWide)
                                 .frame(maxWidth: .infinity, minHeight: Metrics.rowSection, alignment: .leading)
                         }
-                        line(row, chosen: place == picker.chosen)
+                        line(row)
+                            .rowPlate(hovered: place == hovered, selected: place == picker.chosen)
                             .contentShape(Rectangle())
-                            .onHover { if $0 { picker.chosen = place } }
+                            .onHover { hovered = $0 ? place : hovered == place ? nil : hovered }
                             .onTapGesture { take(row) }
                             .accessibilityAddTraits(.isButton)
                     }
@@ -227,7 +259,7 @@ struct ChatPickList: View {
                 .padding(Metrics.gapTight)
             }
             .onChange(of: picker.chosen) { _, place in
-                if picker.rows.indices.contains(place) { scroll.scrollTo(picker.rows[place].id) }
+                if let place, picker.rows.indices.contains(place) { scroll.scrollTo(picker.rows[place].id) }
             }
         }
         .frame(height: height)
@@ -257,7 +289,7 @@ struct ChatPickList: View {
         }
     }
 
-    private func line(_ row: ChatPick.Row, chosen: Bool) -> some View {
+    private func line(_ row: ChatPick.Row) -> some View {
         HStack(spacing: Metrics.gapWide) {
             if let face = picker.face(row) {
                 Image(nsImage: face)
@@ -275,6 +307,5 @@ struct ChatPickList: View {
         }
         .font(.ui(TextSize.row))
         .padding(.horizontal, Metrics.gapWide).frame(height: Metrics.rowSection)
-        .rowPlate(hovered: false, selected: chosen)
     }
 }

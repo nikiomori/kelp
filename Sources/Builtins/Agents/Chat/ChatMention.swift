@@ -201,6 +201,8 @@ extension ChatModel {
     /// read; the banner says why.
     func written(_ draft: ChatDraft) async -> String? {
         let typed = draft
+        // Which commands stand in a folder ("/team/review") has to be known, and the message may be older than the app.
+        if draft.text.hasPrefix("/"), !isClaude, app.part({ ChatOffers() }).own[place] == nil { _ = await commands() }
         var texts: [(word: String, text: String)] = [], draft = draft
         if isBot {
             for path in draft.files {
