@@ -262,7 +262,7 @@ extension Builtins {
                     menu: { FileTab.menu(app, $0, uri: $1, workspace: $2, openBeside: $3) }),
                 TabProvider(
                     schemes: ["untitled"], make: { UntitledTab(uri: $0, app: app) },
-                    placeholder: { (UntitledTab.title($0), .symbol("doc"), nil) }),
+                    placeholder: { (UntitledTab.title($0), UntitledTab.icon($0, app), nil) }),
                 TabProvider(
                     schemes: ["prompt"], make: { PromptTab(uri: $0, app: app) },
                     placeholder: { _ in (String(localized: "Prompt"), .symbol("text.bubble"), nil) }),

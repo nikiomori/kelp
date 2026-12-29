@@ -180,6 +180,8 @@ package final class Workbench {
     /// Puts what is dropped for a chat in its message without sending it (the Agents built-in's pane). False when it
     /// couldn't.
     @ObservationIgnored package var takeDrop: ((_ chat: String, NSPasteboard) -> Bool)?
+    /// Opens all that was said in a chat as a document beside it (the Agents built-in's).
+    @ObservationIgnored package var openDocument: ((_ chat: String) -> Void)?
     /// The window before the user, or nil with another app in front: tests say.
     @ObservationIgnored var windowInFront: @MainActor () -> NSWindow? = { NSApp.isActive ? NSApp.mainWindow : nil }
     /// The chat whose question that card shows: no macOS notification repeats it meanwhile.

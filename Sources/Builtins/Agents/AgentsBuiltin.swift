@@ -25,15 +25,13 @@ extension Builtins {
         // A chat that asks is answered where the user is. The card is made the first time it's needed.
         app.workbench.answerHere = { session, place in app.part { AnswerHere(app) }.open(session, at: place) }
         app.workbench.takeDrop = { chat, dropped in
-            let session = app.session(chat), workspace = session?.worktreeId ?? ""
-            let tab = app.workbench.loadedTabs(workspace)?.first { $0.uri == TabURI.session(chat) }
             // A paused agent's pane, made for this, would wake it.
-            let makes = session?.status != .paused
-            let pane = tab.flatMap { app.workbench.content($0, in: workspace, makes: makes) as? SessionTab }?.pane
+            let pane = SessionTab.of(chat, in: app, makes: app.session(chat)?.status != .paused)?.pane
             // A terminal with no agent on its line (paused, its host gone) would lose it.
             guard let pane, pane.chat != nil || pane.attached else { return false }
             return pane.take(dropped)
         }
+        app.workbench.openDocument = { chat in Task { await ChatDocument.open(chat, in: app) } }
         return Contributions(
             panels: [
                 PanelSpec(id: "addons", title: "Skills & MCP", icon: "powerplug", extensionId: "kelp.agents") {
