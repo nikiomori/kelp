@@ -17,7 +17,7 @@ struct PiLines {
 
     /// How a turn ended: with an answer, with a request that failed, or because the person stopped it.
     mutating func done() { say([], ["stopReason": "stop"]) }
-    mutating func failed(_ why: Any?) { say([], ["stopReason": "error", "errorMessage": why ?? ""]) }
+    mutating func failed(_ why: Any?) { all.append(ChatLines.failed(why, at: at)) }
     mutating func stopped() { say([], ["stopReason": "aborted"]) }
 
     mutating func ask(_ words: String, _ pictures: [[String: Any]] = []) {

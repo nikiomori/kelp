@@ -133,12 +133,14 @@ extension DrawnWords {
             let status = screen[..<field].lastIndex(where: { $0.text.contains(working.regex) })
         else { return nil }
         var below: [DrawnRow] = []
-        for row in screen[..<status].reversed() {
+        for (index, row) in screen[..<status].enumerated().reversed() {
             let at = row.text.prefix { $0 == " " }.count
             if row.text.contains(number.regex) {   // it waits to be sent
                 below = []
             } else if row.isBlank || at >= 5 && !"◆◈❯▲".contains(row.text.dropFirst(at).first ?? " ") {
                 below.append(row)
+                // One that broke off stands above it: Grok writes it anew.
+                if row.text.contains(clock.regex), screen[..<index].last?.isBlank != false { break }
             } else {
                 break
             }
@@ -202,7 +204,10 @@ extension DrawnWords {
             let row = row.text.hasSuffix("┃") ? row[0..<row.text.count - 1].trimmed : row   // the scroll bar
             if row.isBlank || row.text.hasPrefix("  ") || !"●○◎◉✗!⌄❯▀".contains(row.text.dropFirst().first ?? " ") {
                 guard row.isBlank || row.text.hasPrefix(" ") else { break }   // the greeting's frame
-                if row.isBlank || !row.looks.allSatisfy(\.isDim) { below.append(row) }   // "[Image: shot.png …]"
+                // "[Image: shot.png …]", and what Copilot says of an answer that broke off.
+                if row.isBlank || !row.looks.allSatisfy(\.isDim) && row.text != " Incomplete response" {
+                    below.append(row)
+                }
             } else if below.contains(where: { $0.text.hasPrefix("   └ [pending") }) {
                 below = []   // it waits to be sent
             } else {

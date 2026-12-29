@@ -188,10 +188,11 @@ extension OneAtATime {
         #expect(chat.model.onPage.count < 150)
     }
 
-    /// A swipe glides as far with more coming over the page on its way as in a chat that is all there.
+    /// A swipe glides as far with more coming over the page on its way as in a chat that is all there. It ends on the
+    /// last page that is drawn before: a slow Mac may draw more too late for one that goes on from there.
     @Test func whatComesOverThePageLeavesASwipeAlone() async throws {
         let chat = try await longChat(150), start = chat.now, way = try await chat.swipe()
-        #expect(chat.now.drawn > start.drawn && chat.model.onPage.count < 150)
+        #expect(way < start.top && chat.now.drawn > start.drawn && chat.model.onPage.count < 150)
         chat.model.seeks = "q0"
         #expect(try await waitFor(5) { chat.model.onPage.count == 150 })
         try await chat.rest()
@@ -455,7 +456,7 @@ private struct RowsView: View {
         for (step, phase) in ([.began, .changed, .changed, .changed, .changed, .ended] as [NSEvent.Phase]).enumerated()
         {
             let time = began + UInt64(step) * 16_000_000
-            scroll.scrollWheel(with: try KelpAppTests.wheel(phase, 0, up: phase == .ended ? 0 : 150, time: time))
+            scroll.scrollWheel(with: try KelpAppTests.wheel(phase, 0, up: phase == .ended ? 0 : 112, time: time))
         }
         #expect(try await waitFor(5) { now.toEnd != before })
         try await rest()

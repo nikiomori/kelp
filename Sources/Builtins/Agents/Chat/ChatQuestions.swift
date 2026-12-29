@@ -74,7 +74,7 @@ struct QuestionsCard: View {
             VStack(spacing: 0) {
                 ForEach(Array(sheet.question.options.enumerated()), id: \.offset) { index, option in
                     AnswerRow(
-                        number: index + 1, label: option.label, note: option.about, chosen: sheet.isTicked(index),
+                        key: "\(index + 1)", label: option.label, note: option.about, chosen: sheet.isTicked(index),
                         ticked: sheet.question.several ? sheet.isTicked(index) : nil
                     ) { model.sheet?.tick(index) }
                 }

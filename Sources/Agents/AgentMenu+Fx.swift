@@ -81,6 +81,7 @@ extension AgentMenu {
                 menu.isCut = true   // "↓ 2 more": some are out of sight
             }
         }
+        menu.isForm = true
         // The last takes words of one's own, which then stand there.
         let own = menu.options.removeLast()
         if keys.contains("options") {

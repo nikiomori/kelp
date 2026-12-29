@@ -143,12 +143,12 @@ func fxsPermissionIsRead(
     #expect(menu.labels == answers && menu.options.map(\.key) == ["1", "2", "3"])
     #expect(menu.option(for: "allow")?.key == "1" && menu.option(for: "deny")?.key == "3")
     #expect(menu.command == command?.0 && menu.isCut == (command?.isCut == true))
-    #expect(menu.isNoCommand == (command == nil))
+    #expect(menu.isNoCommand == (command == nil) && !menu.isForm)
 }
 
 @Test func fxsQuestionIsRead() throws {
     let menu = try #require(AgentMenu.read(FxDialogs.question))
-    #expect(menu.question == "Which order?" && menu.isNoCommand)
+    #expect(menu.question == "Which order?" && menu.isNoCommand && menu.isForm)
     #expect(menu.words == ["A slot can be given back at once, or after the file."])
     #expect(menu.labels == ["As it was", "By size, the small ones first of all"])
     #expect(

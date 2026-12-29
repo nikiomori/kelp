@@ -105,3 +105,91 @@ extension AgentMenu {
         }
     }
 }
+
+// Its own questions, a form in place of its field. It has a page for each, and one more to send them all.
+
+extension AgentMenu {
+    /// What Crush reports of every question, which its form says better.
+    public static let crushsQuestion = "Questions need your input"
+
+    /// The page of the form that is on `screen`. `asked` is what Crush's file says it asks, and what it says under each
+    /// question: in the form only a colour tells where an answer ends and what it means begins.
+    public static func crushsForm(
+        on screen: String, asked: () -> [(question: SessionQuestion, about: String)]
+    ) -> AgentMenu? {
+        let rows = screen.split(separator: "\n", omittingEmptySubsequences: false)
+        guard let top = rows.lastIndex(where: { $0.contains(/^\ *\?\ \ \S/) }),
+            let hint = rows.last(where: { $0.contains(/\S/) })
+        else { return nil }
+        let asked = asked(), page = [rows[top].drop { $0 != "?" }.dropFirst()] + rows[(top + 1)...]
+        // One may begin as another does.
+        let one = asked.filter { show($0.question.question, page) }
+            .max { $0.question.question.count < $1.question.question.count }
+        var menu = AgentMenu(options: [])
+        (menu.isForm, menu.isAway) = (true, hint.contains("tab answer"))
+        if let one {
+            menu.question = Hooks.asked(one.question.question)
+            menu.words = [one.question.question, one.about].filter { !$0.isEmpty && $0 != menu.question }
+            menu.options = one.question.options.map { Option(label: $0.label, note: $0.about) }
+        }
+        if let (at, yes, no) = buttons(page) {
+            guard !asked.isEmpty, one != nil || yes == "Yup!" else { return nil }
+            if one == nil {   // the last page, which sends what was answered
+                let parts = page[..<at].map(own).split(whereSeparator: \.isEmpty).map(joined)
+                (menu.question, menu.words) = (parts.first, parts.dropFirst().map { $0.replacing(" • ", with: "\n• ") })
+            }
+            // The keys it names for them, y and n, give the answer of the marked one (1.2.1): a click on the button
+            // gives its own. Only a colour tells which is marked: as a page opens, No, and on the last one the yes.
+            menu.options = [yes, no].map { label in
+                let place = "\(page[at].distance(from: page[at].startIndex, to: label.startIndex) + 1);\(top + at + 1)"
+                let key = "\u{1B}[<0;\(place)M\u{1B}[<0;\(place)m"
+                return Option(label: String(label), key: key, marked: (label == no) == (yes == "Yes"))
+            }
+            return menu
+        }
+        guard let one else { return nil }
+        if one.question.several { menu.options = [] }   // several to tick, which its terminal does
+        // The cursor is a bar beside all of an answer, or beside the row for words of one's own under them. The one at
+        // the other side, in a low window, scrolls.
+        let marked = page.filter { $0.contains(/^\ {0,3}┃/) }.map { $0.drop { $0 == " " }.dropFirst() }
+        guard !one.question.several, !marked.isEmpty else { return menu }
+        let at = menu.options.indices.filter { show(menu.options[$0].label, marked) }
+            .max { menu.options[$0].label.count < menu.options[$1].label.count }
+        if let at { menu.options[at].marked = true }
+        let isOwn = at == nil && (menu.options.isEmpty || own(marked[0]).hasPrefix(">"))
+        // ↑ goes round from the first answer to that row.
+        (menu.ownWords, menu.ownLimit) = (isOwn ? "\r" : "\u{1B}[A", menu.options.isEmpty ? 1000 : 500)
+        menu.isTyping = isOwn && hint.contains("esc back")
+        return menu
+    }
+
+    /// The row with the two buttons of `page`, and their words.
+    private static func buttons(_ page: [Substring]) -> (at: Int, yes: Substring, no: Substring)? {
+        for (at, row) in page.enumerated() {
+            guard let found = row.wholeMatch(of: /\ +(Yes|Yup!)\ +(No|Not\ yet)(?:\ \ .*)?/) else { continue }
+            return (at, found.1, found.2)
+        }
+        return nil
+    }
+
+    /// What a row has of the form. A wide window has a sidebar beside it, and a low one a scroll bar.
+    private static func own(_ row: Substring) -> Substring {
+        let words = row.drop { $0 == " " }
+        guard row.count - words.count < 20 else { return "" }
+        return words[..<(words.firstRange(of: "  ")?.lowerBound ?? words.endIndex)]
+    }
+
+    /// Whether `rows` begin with `text`, wrapped.
+    private static func show(_ text: String, _ rows: [Substring]) -> Bool {
+        var rest = text.filter { !$0.isWhitespace }[...]
+        for row in rows {
+            let left = rest.count
+            for letter in own(row) where letter != " " {
+                guard letter == rest.first else { break }   // the scroll bar
+                rest.removeFirst()
+            }
+            if rest.isEmpty || rest.count == left { break }
+        }
+        return rest.isEmpty
+    }
+}

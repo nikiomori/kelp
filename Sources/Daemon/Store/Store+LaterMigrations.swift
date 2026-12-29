@@ -102,5 +102,11 @@ extension Store {
         migrator.registerMigration("session.stopped") { db in   // `StoppedWords`
             try db.alter(table: "session") { t in t.add(column: "stopped", .text) }
         }
+        migrator.registerMigration("session.choiceKeys") { db in   // `Session.choiceKeys`
+            try db.alter(table: "session") { t in t.add(column: "choiceKeys", .text) }
+        }
+        migrator.registerMigration("session.choiceAt") { db in   // `Session.choiceAt`
+            try db.alter(table: "session") { t in t.add(column: "choiceAt", .integer) }
+        }
     }
 }

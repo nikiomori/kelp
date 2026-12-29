@@ -468,7 +468,7 @@ private let underMessages: [(String, [String])] = [
     ("codex", ["\(faint("• "))Queued follow-up inputs", "  ↳ Also keep a log"]),
     ("codex", [faint("  Worked for 14s • 10:00 AM")]),
     ("grok", ["    #1 Also keep a log"]),
-    ("copilot", [" ❯ Also keep a log", "   └ [pending]"]),
+    ("copilot", [" ❯ Also keep a log", "   └ [pending]"]), ("copilot", [" " + style("33", "Incomplete response")]),
     ("muse", [style(museInk, "◆") + style(museGrey, " Thinking (3s · esc to interrupt)"), "  The order comes first."]),
     ("muse", [style("1m\u{1B}[38;2;121;126;134", "◆ Queued input · ↑ to edit"), "  Also keep a log"]),
     ("muse", ["  " + style(museGrey, "Could not change the name."), "  " + style(museGrey, "Try /name again.")]),
@@ -494,6 +494,14 @@ func whatFxHasUnderItsLastMessageIsLeftOut(below: [String]) {
     let before = [style(fxGrey, "  4s (↑3 ↓10)"), "", "\(style(fxCode, "┃")) \(bold("Look at it"))", ""]
     words.read((before + ["  The queue is short.", ""] + below).joined(separator: "\r\n"), columns: 60)
     #expect(words.texts == ["The queue is short."])
+}
+
+/// An answer that broke off is written anew under what came of it, each with its time.
+@Test func whatGrokBeginsAnewIsReadOnce() {
+    var words = DrawnWords("grok")
+    let tries = message("grok", ["The queue is"]) + [""] + message("grok", ["The queue is short.", "", "It ends."])
+    words.read(screen("grok", tries), columns: 60)
+    #expect(words.texts == ["The queue is short.\n\nIt ends."])
 }
 
 /// Codex's plan is one of its messages, under a heading of the program's own.

@@ -1,14 +1,18 @@
+import AgentData
 import Agents
 import Core
 import Foundation
 import GRDB
 
 /// The message an agent was writing when its turn was cut short. Codex and Copilot write one to their file only once
-/// it is finished, so the chat was without it from the next prompt on, while the terminal still had it.
-/// Limit: what an agent that died was writing is kept only if its chat was on screen.
+/// it is finished, and most that die in one never do, so the chat was without it from the next prompt on, while the
+/// terminal still had it. And why, of a turn that failed: Qwen Code never writes it, and Kilo Code takes it out again.
+/// Limit: of an agent whose words are read off its screen, what it was writing as it died is kept only if its chat was
+/// on screen.
 struct StoppedWords: Codable {
     /// When the turn began, and when it was cut short.
     let began: Date, at: Date, text: String
+    var failed: String?
 }
 
 extension Store {
@@ -31,10 +35,13 @@ extension LiveSession {
     /// Asked as a turn is cut short, before it counts as over.
     func keepStopped(in store: Store) {
         let session = snapshot
-        guard let began = turnStarted, DrawnWords.agents.contains(session.agent ?? "") else { return }
+        guard let began = turnStarted else { return }
         Log.session.attempt("keeping what a stopped agent wrote") {
-            guard let text = try said.last(of: self) else { return }
-            let words = StoppedWords(began: began, at: Date(), text: text)
+            let isDrawn = DrawnWords.agents.contains(session.agent ?? "")
+            let text = try (isDrawn ? said.last(of: self) : saying.last) ?? ""
+            let failed = session.status == .error && session.limitHit == nil ? session.summary : ""
+            guard !text.isEmpty || !failed.isEmpty else { return }
+            let words = StoppedWords(began: began, at: Date(), text: text, failed: failed.isEmpty ? nil : failed)
             try store.keep(store.stoppedWords(of: session.id) + [words], for: session.id)
             state.withLock { $0.stoppedWords += 1 }
         }
@@ -42,19 +49,31 @@ extension LiveSession {
 }
 
 extension SessionConversation.Conversation {
-    /// Puts each under the prompt it answers, unless the agent's file has it: Grok's does. The prompt may be gone, in a
+    /// Puts each under the prompt it answers, unless the agent's file has it: many do. The prompt may be gone, in a
     /// chat that went back to an earlier turn or on in another conversation.
     mutating func add(_ stopped: [StoppedWords]) {
         for one in stopped {
             guard let prompt = turns.lastIndex(where: { $0.role == .user && ($0.at ?? .distantFuture) <= one.at }),
                 let asked = turns[prompt].at, asked > one.began - 5   // Kelp hears of it within the second
             else { continue }
-            let answer = turns[(prompt + 1)...].prefix { $0.role != .user }
-            if let last = answer.last(where: { $0.role == .agent }), Self.isDrawn(last.text, as: one.text) { continue }
-            var turn = SessionConversation.Turn(
-                id: "stopped-\(one.at.timeIntervalSince1970)", role: .agent, text: one.text, at: one.at)
-            (turn.ended, turn.over) = (one.at, false)
-            turns.insert(turn, at: answer.endIndex)
+            let answer = turns[(prompt + 1)...].prefix { $0.role != .user }, said = answer.filter { $0.role == .agent }
+            var kept: [SessionConversation.Turn] = []
+            func keep(_ role: SessionConversation.Role, _ text: String) {
+                let id = "stopped-\(role)-\(one.at.timeIntervalSince1970)"
+                kept.append(.init(id: id, role: role, text: text, at: one.at))
+            }
+            if !one.text.isEmpty, !said.contains(where: { Self.isDrawn($0.text, as: one.text) }) {
+                keep(.agent, one.text)
+                (kept[0].ended, kept[0].over) = (one.at, false)
+            }
+            if let failed = one.failed, let note = ConversationTurns.failed(failed),
+                !said.contains(where: { $0.text.hasSuffix(failed) }),
+                !answer.contains(where: { $0.note?.kind == .requestFailed })
+            {
+                keep(.did, note.words)
+                kept[kept.count - 1].note = note
+            }
+            turns.insert(contentsOf: kept, at: answer.endIndex)
         }
     }
 
