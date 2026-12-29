@@ -151,7 +151,7 @@ private struct DetailPage<Content: View>: View {
 /// A line of a login's page: its name, what it says, and what can be done with it.
 private struct DetailLine<Value: View, Actions: View>: View {
     private let name: LocalizedStringKey, value: Value, actions: Actions
-    private static var width: CGFloat { 88 }
+    private static var width: CGFloat { 92 }   // the longest name, "Учётная запись", on one line
 
     init(
         _ name: LocalizedStringKey, @ViewBuilder _ value: () -> Value,
@@ -164,7 +164,7 @@ private struct DetailLine<Value: View, Actions: View>: View {
         VStack(spacing: 0) {
             Divider()
             HStack(spacing: Metrics.gapWide) {
-                Text(name).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                Text(name).foregroundStyle(.secondary).lineLimit(1)
                     .frame(width: TextSize.of(Self.width), alignment: .leading)
                 value
                 Spacer(minLength: 0)
