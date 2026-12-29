@@ -650,7 +650,7 @@ extension OneAtATime {
     }
 
     /// With nothing typed, a number marks the answer that the agent's own menu has it for, and ↩ takes it. With more
-    /// behind it, it is the first of a message and answers nothing.
+    /// behind it, it is the first of a message and answers nothing, so no answer is lit.
     @Test(arguments: [("1", nil), ("2", 0), ("4", 2), ("5", nil)] as [(String, Int?)])
     func aNumberAloneIsItsAnswers(typed: String, answer: Int?) async throws {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)
@@ -667,7 +667,7 @@ extension OneAtATime {
         await model.arm(asks.summary)
 
         text.insertText(typed, replacementRange: NSRange(location: 0, length: 0))
-        #expect(text.string == typed && model.chosen == answer ?? 1)
+        #expect(text.string == typed && model.chosen == answer ?? 1 && model.returnAnswers == (answer != nil))
         if answer != nil {
             press(#selector(NSResponder.insertNewline(_:)))
             #expect(try await waitFor(5) { answers == 1 })
@@ -675,6 +675,7 @@ extension OneAtATime {
             text.insertText(typed, replacementRange: NSRange(location: 0, length: 0))
         }
         text.insertText(" tries are enough", replacementRange: NSRange(location: 1, length: 0))
+        #expect(!model.returnAnswers)   // none is lit
         press(#selector(NSResponder.insertNewline(_:)))
         #expect(try await waitFor(5) { model.lastSent?.text == typed + " tries are enough" })
     }

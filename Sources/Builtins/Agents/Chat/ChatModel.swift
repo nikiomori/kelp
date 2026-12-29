@@ -386,15 +386,4 @@ final class ChatModel {
             if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal() }
         }
     }
-
-    /// Moves the answer ↩ picks, and says whether there was one to move.
-    func move(_ by: Int) -> Bool {
-        if sheet != nil {
-            sheet?.move(by)
-            return true
-        }
-        guard case .choices(let labels)? = asks else { return false }
-        moved = ((chosen ?? (by > 0 ? -1 : 0)) + by + labels.count) % labels.count
-        return true
-    }
 }

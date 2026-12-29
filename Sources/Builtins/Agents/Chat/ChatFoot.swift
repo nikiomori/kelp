@@ -288,9 +288,9 @@ struct ChatField: NSViewRepresentable {
             picker.typed(text, caret: prompt.caret)
         }
         prompt.onReturn = { [weak prompt, model, handle] _ in
-            let draft = model.draft, isNumber = draft.files.isEmpty && model.isNumber(draft.text)
-            guard !draft.isEmpty && !isNumber || !model.comments.isEmpty else {
-                if isNumber, model.isArmed { prompt?.value = "" }
+            let draft = model.draft
+            guard !model.returnAnswers else {
+                if !draft.isEmpty, model.isArmed { prompt?.value = "" }
                 return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion()
             }
             // A "/" alone opens the agent's own list, whose first command would take the ↩.
