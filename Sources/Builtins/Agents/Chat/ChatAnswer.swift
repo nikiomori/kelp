@@ -17,6 +17,10 @@ struct ChatAnswer: Equatable {
     var goesOn = false
     /// How long it took is said over it (`ChatFold.title`).
     var untimed = false
+    /// The agent was stopped amid it, and no copy of the chat can end there.
+    var cut = false
+    /// Whether another chat can go on from it: from the last, with a copy of all.
+    var forks: Bool { last || !cut }
     func timed(_ on: Bool) -> ChatAnswer {
         var answer = self
         answer.untimed = !on
@@ -43,7 +47,9 @@ struct ChatAnswer: Equatable {
                 (given, prompt) = (nil, turn.at)
             case .agent where turn.printed != nil: close()   // a command's, not the agent's
             case .agent:
-                if let ended = turn.ended { open = (turn.id, .init(ended: ended, began: prompt, after: before)) }
+                if let ended = turn.ended {
+                    open = (turn.id, .init(ended: ended, began: prompt, after: before, cut: turn.over == false))
+                }
                 if turn.over == true { close() }
             case .did where turn.note != nil: break   // it may come after the last words
             case .did:
@@ -92,7 +98,7 @@ struct ChatActs: View {
             Button(action: translate.toggle) { Image(systemName: "translate") }
                 .buttonStyle(IconButtonStyle(String(localized: "Translate"), size: .row, isOn: translate.on))
         }
-        if goesBack, AgentActions(model.app).canFork(model.id) {
+        if goesBack, answer.forks, AgentActions(model.app).canFork(model.id) {
             act("arrow.triangle.branch", String(localized: "Fork After This Answer")) {
                 Task { await model.fork(after: answer) }
             }

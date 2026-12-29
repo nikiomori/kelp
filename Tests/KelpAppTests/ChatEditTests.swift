@@ -11,8 +11,8 @@ import Testing
 
 private typealias Turn = SessionConversation.Turn
 
-/// "u" a message, "#" one with a picture that isn't on record and "i" with one that is, "a" an answer that ended, "d" a
-/// run of tools, "/" a command and "p" what it printed.
+/// "u" a message, "#" one with a picture that isn't on record and "i" with one that is, "a" an answer that ended, "s"
+/// one the agent was stopped in, "d" a run of tools, "/" a command and "p" what it printed.
 private func turns(_ kinds: String) -> [Turn] {
     kinds.enumerated().map { index, kind in
         let at = Date(timeIntervalSince1970: Double(index) * 10), id = "\(kind)\(index)"
@@ -32,6 +32,7 @@ private func turns(_ kinds: String) -> [Turn] {
         default:
             var said = Turn(id: id, role: .agent, text: "Said \(index)", at: at)
             said.ended = at
+            if kind == "s" { said.over = false }
             return said
         }
     }
@@ -44,6 +45,7 @@ private func turns(_ kinds: String) -> [Turn] {
     ("ua", true, [:]),   // the start isn't read yet
     ("uaudu", false, ["u0": "start", "u2": "a1"]),   // typed while it worked
     ("uudau", false, ["u0": "start", "u4": "a3"]),
+    ("usuau", false, ["u0": "start", "u4": "a3"]),   // no copy ends in what it was stopped in
     ("ua/pu", false, ["u0": "start", "u4": "a1"]),   // a command in between is nothing it was asked
     ("ua#au", false, ["u0": "start", "u4": "a3"]),   // the picture can't be sent again
     ("uaiau", false, ["u0": "start", "i2": "a1", "u4": "a3"]),
@@ -56,6 +58,12 @@ func theMessagesThatCanBeAskedAnotherWay(kinds: String, more: Bool, places: [Str
         return answers.first { $0.value == answer }?.key ?? "?"
     }
     #expect(found == places)
+}
+
+/// Fork stands under each answer but one the agent was stopped in, unless that is the last: then all of it is copied.
+@Test(arguments: [("uaua", ["a1", "a3"]), ("usua", ["a3"]), ("uaus", ["a1", "s3"])])
+func theAnswersAChatForksAfter(kinds: String, forks: [String]) {
+    #expect(ChatAnswer.all(turns(kinds), working: false).filter(\.value.forks).keys.sorted() == forks)
 }
 
 /// Edit lies over a message and takes no room, so nothing moves when it can be edited: one just sent is as high.

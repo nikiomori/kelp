@@ -45,6 +45,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "stopKeyAt",
         "steering", "answersDue", "updatedTo", "turnTree", "turnFolder", "turnResult", "turnStart", "turnDrawn", "inTurn",
         "turnMark", "turnEndTree",
+        "stoppedWords",   // tells who watches the chat that there are more of them; the store has them
         "lastSent", "lastSentAt", "turnPrompt", "turnSent",
         "retries",   // its `continueAt` is the record's: an update only starts the count of retries again
         "menuID", "permissionHookAt", "approval", "kelpQuestions",   // its commands' waits end with the daemon they waited on

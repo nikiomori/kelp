@@ -69,11 +69,11 @@ private struct Codex {
     agent.w.c.notify(WatchStart(.conversation, agent.id))
     try await agent.turn("working")
     try codex.write("Fix the queue", by: "user")
-    try await codex.draw(["I read the queue", "and its"])
+    try await codex.draw(["I read the queue and its"])
     #expect(try await waitFor(10) { version.withLock { $0 }?.hasPrefix(codex.file.lastPathComponent) == true })
     let before = version.withLock { $0 }
     try await codex.stop()
-    #expect(try await codex.shown() == ["Fix the queue", "I read the queue\nand its"])
+    #expect(try await codex.shown() == ["Fix the queue", "I read the queue and its"])
     #expect(try await waitFor(10) { version.withLock { $0 } != before })   // who watches it reads it again
 
     try await agent.turn("working")
@@ -81,10 +81,10 @@ private struct Codex {
     try await codex.draw(["Now the tests."])
     try codex.write("Now the tests.", by: "assistant")
     try await agent.turn("done")
-    #expect(try await codex.shown() == ["Fix the queue", "I read the queue\nand its", "Go on", "Now the tests."])
+    #expect(try await codex.shown() == ["Fix the queue", "I read the queue and its", "Go on", "Now the tests."])
 
     let again = try await agent.w.c.call(SessionRestart(id: agent.id))
-    #expect(try agent.w.d.store.stoppedWords(of: again.id).map(\.text) == ["I read the queue\nand its"])
+    #expect(try agent.w.d.store.stoppedWords(of: again.id).map(\.text) == ["I read the queue and its"])
 }
 
 /// One that dies has what was seen of the message it was in. A turn nobody saw has no words of the turn before.
@@ -127,4 +127,5 @@ func stoppedWordsGoUnderTheirPrompt(_ file: [(SessionConversation.Role, Double, 
         turns: file.map { .init(id: $2, role: $0, text: $2, at: at($1)) }, more: false, known: true)
     chat.add([.init(began: at(100), at: at(110), text: "Now the *queue*")])
     #expect(chat.turns.map(\.text) == shown)
+    #expect(chat.turns.allSatisfy { ($0.over == false) == ($0.text == "Now the *queue*") })
 }

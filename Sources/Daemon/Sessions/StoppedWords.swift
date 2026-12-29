@@ -53,7 +53,7 @@ extension SessionConversation.Conversation {
             if let last = answer.last(where: { $0.role == .agent }), Self.isDrawn(last.text, as: one.text) { continue }
             var turn = SessionConversation.Turn(
                 id: "stopped-\(one.at.timeIntervalSince1970)", role: .agent, text: one.text, at: one.at)
-            turn.ended = one.at
+            (turn.ended, turn.over) = (one.at, false)
             turns.insert(turn, at: answer.endIndex)
         }
     }

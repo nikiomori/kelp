@@ -91,7 +91,8 @@ public struct SessionConversation: InternalMethod {
         public var deeds: [ChatDeed]?, askingDeeds: [ChatDeed]?
         /// The user sent it while the agent worked, and the turn goes on after it.
         public var amid: Bool?
-        /// The agent ended its turn with these words. Work it left in the background may go on, and wake it.
+        /// The agent ended its turn with these words. Work it left in the background may go on, and wake it. False when
+        /// it was stopped amid them and its own file doesn't have them: no copy of the conversation can end there.
         public var over: Bool?
         /// The `did` turn is what the agent's program said about the work, with no steps.
         public var note: ChatNotice?
