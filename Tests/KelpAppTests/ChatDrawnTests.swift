@@ -565,9 +565,10 @@ private struct RowsView: View {
     func place(of words: String) -> CGFloat? {
         view.layoutSubtreeIfNeeded()
         let page = window.convertToScreen(scroll.convert(scroll.bounds, to: nil))
+        let said = [words, "You: \(words)"]   // by the agent, or by the user
         return spoken(in: view).first {
             // A message's mark at the side, a button, says the same.
-            $0.spokenWords == words && $0.value(forKey: "accessibilityRole") as? String != "AXButton"
+            said.contains($0.spokenWords ?? "") && $0.value(forKey: "accessibilityRole") as? String != "AXButton"
         }.map { page.maxY - $0.spokenFrame.maxY }
     }
 
