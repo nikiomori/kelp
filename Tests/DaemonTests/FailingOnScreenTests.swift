@@ -42,6 +42,7 @@ private func line(_ wait: Int, _ times: Int) -> [String] {
     #expect(try look(at: 16) == nil)
     try await agent.draw(line(2, 7))
     #expect(try look(at: 18) == fails(7, again: 20))
+    #expect(try look(at: 18.2, "The") == nil)   // not left under an answer until the next look
     try await agent.draw(["The queue"])
     #expect(try look(at: 20, "The queue") == nil)
     try await agent.draw(line(9, 8))

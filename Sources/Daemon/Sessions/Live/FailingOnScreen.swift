@@ -27,6 +27,7 @@ final class FailingOnScreen: Sendable {
                 return nil
             }
             if turn != kept.turn { kept = Kept(turn: turn) }
+            if said != kept.said { kept.failing = nil }   // its first words end it, at once
             guard now.timeIntervalSince(kept.looked) >= Self.pause else { return kept.failing }
             let (new, printed, agent) = live.state.withLock { [read = kept.read] st in
                 (Data(st.ring.suffix(max(0, st.turnDrawn - read))), st.turnDrawn, st.record.agent)
@@ -41,7 +42,7 @@ final class FailingOnScreen: Sendable {
                     failing.again = known
                 }
                 (kept.failing, kept.seen, kept.said) = (failing, now, said)
-            } else if said != kept.said || now.timeIntervalSince(kept.seen) > Self.onItsWay {
+            } else if now.timeIntervalSince(kept.seen) > Self.onItsWay {
                 kept.failing = nil
             } else {
                 kept.failing?.again = nil
