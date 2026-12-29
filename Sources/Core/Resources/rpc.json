@@ -19003,6 +19003,13 @@
           }
         },
         {
+          "name" : "agent_task",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
           "name" : "agent_type",
           "required" : false,
           "schema" : {
@@ -19909,7 +19916,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of its subagents: only Claude Code and oh-my-pi do.",
+      "description" : "Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of its subagents: only Claude Code, oh-my-pi, OpenCode and Kilo do.",
       "name" : "session.subagentSteps",
       "paramStructure" : "by-name",
       "params" : [

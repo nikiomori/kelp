@@ -2,10 +2,10 @@ import Core
 import Foundation
 import os
 
-/// Reads what Claude Code and oh-my-pi keep of a subagent beside its parent's conversation. Claude Code's is
+/// Reads what an agent keeps of a subagent beside its parent's conversation. Claude Code's is
 /// `<conversation>/subagents/agent-<id>.jsonl`, and a `.meta.json` with the subagent's kind and task; oh-my-pi's is
-/// `<conversation>/<id>.jsonl`. Thinking and what tools printed are left out, because the steps and the final report
-/// say enough.
+/// `<conversation>/<id>.jsonl`; OpenCode's and Kilo's is a chat of its own in the same database (`OpenCodeChat`).
+/// Thinking and what tools printed are left out, because the steps and the final report say enough.
 public enum SubagentTranscript {
     /// Returns the subagent's transcript, found from the parent's transcript or from a sibling subagent's transcript,
     /// because a hook sent from inside a subagent names that subagent. The id comes from a tab's URI, so nothing in it
@@ -46,8 +46,8 @@ public enum SubagentTranscript {
     }
 
     /// Returns the last tool the subagent called, read from the end of its transcript.
-    public static func lastStep(tail: Data) -> SubagentStep? {
-        for line in JSONL.lines(tail).reversed() {
+    public static func lastStep(_ url: URL) -> SubagentStep? {
+        for line in JSONL.lines(ChatLines.read(url, count: 262_144, slim: true)?.data ?? Data()).reversed() {
             if let step = assistant(line)?.steps.last { return step }
         }
         return nil
@@ -64,7 +64,8 @@ public enum SubagentTranscript {
     /// Reads the whole transcript. The file is memory-mapped, not read, because a long transcript runs to tens of
     /// megabytes, and most of its lines are skipped without being parsed.
     public static func journal(_ url: URL) throws -> SessionSubagentJournal.Journal {
-        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        let own = url.fragment == nil ? nil : OpenCodeChat.whole(url)
+        let data = try own ?? Data(contentsOf: url, options: .mappedIfSafe)
         let meta = meta(of: url)
         var journal = SessionSubagentJournal.Journal(
             kind: meta?["agentType"] as? String ?? "", task: meta?["description"] as? String)

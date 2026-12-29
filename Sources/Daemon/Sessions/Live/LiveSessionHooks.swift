@@ -185,11 +185,15 @@ extension LiveSession {
         }
     }
 
-    /// Records that a subagent started (`kind` says what it is) or ended (nil). Returns whether the record changed.
-    func subagent(_ id: String?, kind: String?) -> Bool {
+    /// Records that a subagent started (`kind` says what it is, `task` what it is there for) or ended (nil). Returns
+    /// whether the record changed.
+    func subagent(_ id: String?, kind: String?, task: String?) -> Bool {
         state.withLock { st in
             st.heard()
             guard let id, st.record.subagents?[id] != kind else { return false }
+            if kind != nil, let task {
+                st.record.subagentTasks = (st.record.subagentTasks ?? [:]).merging([id: task]) { $1 }
+            }
             var running = st.record.subagents ?? [:]
             running[id] = kind
             st.record.subagents = running.isEmpty ? nil : running

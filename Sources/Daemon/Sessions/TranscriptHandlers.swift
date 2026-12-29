@@ -44,26 +44,22 @@ extension SessionSubagentSteps: Handled {
     static let agents = AgentAccess.reads
     func handle(_ sessions: Sessions) throws -> Result {
         guard let ls = sessions.existing(id) else { return [:] }
-        var last: Result = [:]
-        guard let parent = sessions.agentUsage.conversations.transcript(of: ls) else {
-            for (id, file) in sessions.agentUsage.conversations.piHelpers(of: ls) {
-                last[id] = sessions.agentUsage.subagentTails.value(file.path, { Self.last(file) })
-            }
-            return last
+        let session = ls.snapshot, usage = sessions.agentUsage
+        var files = usage.conversations.piHelpers(of: ls)
+        for run in session.runningSubagents {
+            files[run.id] = usage.conversations.helper(run.id, of: session, live: ls)
         }
-        for run in ls.snapshot.runningSubagents {
-            guard let file = SubagentTranscript.file(parent: parent, id: run.id),
-                let step = sessions.agentUsage.subagentTails.value(file.path, { Self.last(file) })
-            else { continue }
-            last[run.id] = step
+        return files.compactMapValues { file in
+            // A database's file changes with every chat in it.
+            file.fragment == nil ? usage.subagentTails.value(file.path) { Self.last(file) } : Self.last(file)
         }
-        return last
     }
 
     private static func last(_ file: URL) -> Last? {
-        guard let tail = Data(tail: 262_144, of: file), let step = SubagentTranscript.lastStep(tail: tail),
-            let written = Artifacts.fileStat(file.path)?.mtime
-        else { return nil }
+        guard let step = SubagentTranscript.lastStep(file) else { return nil }
+        guard file.fragment == nil, let written = Artifacts.fileStat(file.path)?.mtime else {
+            return Last(step: step, touched: step.at)
+        }
         let touched = Date(timeIntervalSince1970: TimeInterval(written.tv_sec) + TimeInterval(written.tv_nsec) / 1e9)
         return Last(step: step, touched: touched, task: SubagentTranscript.task(file))
     }

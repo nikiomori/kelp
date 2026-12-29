@@ -130,8 +130,9 @@ extension Conversations {
         if let parent = live.flatMap(transcript(of:)) ?? transcript(of: session) {
             return SubagentTranscript.file(parent: parent, id: id)
         }
-        guard session.agent == "omp" else { return nil }
-        return chatFile(of: session, live: live).flatMap { SubagentTranscript.piFile(parent: $0, id: id) }
+        guard let parent = chatFile(of: session, live: live) else { return nil }
+        return session.agent == "omp"
+            ? SubagentTranscript.piFile(parent: parent, id: id) : OpenCodeChat.helper(id, of: parent)
     }
 
     /// oh-my-pi's agents that may be at work: it doesn't say which are, so those whose files changed lately.

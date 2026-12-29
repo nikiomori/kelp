@@ -48,7 +48,8 @@ extension SessionHook: Handled {
         noteEdit(ls, sessions)
         if event == .subagent {   // a subagent starting or stopping says nothing of the turn; its Stop does
             ls.trail.add(trailLine)
-            let changed = ls.subagent(agentId, kind: hookName == "SubagentStart" ? agentType ?? "" : nil)
+            let changed = ls.subagent(
+                agentId, kind: hookName == "SubagentStart" ? agentType ?? "" : nil, task: agentTask)
             let own = hookName == "SubagentStop" && agentType == "" && ls.sideThreadEnded()
             if changed || own { sessions.publish(ls) }
             return Done()

@@ -65,23 +65,29 @@ extension WorkLog {
         }
     }
 
-    // MARK: oh-my-pi
+    // MARK: oh-my-pi, and the agents whose lines become pi's (`ChatLines`)
 
     static func piHelpers(_ args: [String: Any], of call: Call) -> [Helper] {
         let tasks = args["tasks"] as? [[String: Any]] ?? [args]
         return tasks.enumerated().map { index, task in
-            Helper(
-                id: "\(call.id) \(index)", task: firstLine(task["task"] as? String) ?? task["name"] as? String ?? "",
-                kind: task["agent"] as? String ?? args["agent"] as? String, started: call.at)
+            func word(_ keys: String..., in args: [String: Any]) -> String? {
+                keys.lazy.compactMap { firstLine(args[$0] as? String) }.first
+            }
+            let kind = ["agent", "subagent_type", "agent_type"]
+            return Helper(
+                id: "\(call.id) \(index)", task: word("task", "title", "prompt", "name", in: task) ?? "",
+                kind: kind.lazy.compactMap { (task[$0] ?? args[$0]) as? String }.first, started: call.at)
         }
     }
 
-    /// The agents a `task` started, or those a `wait` waited for.
+    /// The agents a call started, or those a `wait` waited for.
     mutating func piHelpers(_ message: [String: Any], of id: String, at: Date) {
         let details = message["details"] as? [String: Any]
-        if message["toolName"] as? String == "task" {
+        if call(id)?.helpers.isEmpty == false {
             let failed = message["isError"] as? Bool == true
-            piProgress(details, of: id, at: at, over: failed || details?["async"] == nil, failed: failed)
+            piProgress(
+                details, of: id, at: at, over: failed || details?["async"] == nil, failed: failed,
+                report: JSONL.texts(message["content"]).first)
         }
         for job in details?["jobs"] as? [[String: Any]] ?? [] where message["toolName"] as? String == "wait" {
             guard let id = job["id"] as? String, let status = job["status"] as? String, status != "running" else {
@@ -112,17 +118,22 @@ extension WorkLog {
             }, uniquingKeysWith: { first, _ in first })
         for job in jobs {
             guard let id = job["agentId"] as? String ?? job["jobId"] as? String else { continue }
-            ended(id, at: at, failed: job["status"] as? String != "completed", report: reports[id] ?? nil)
+            ended(
+                id, at: at, failed: job["status"] as? String != "completed",
+                report: (reports[id] ?? nil) ?? job["resultText"] as? String)
         }
     }
 
-    /// Takes the agents' ids, in the order they were asked for, and how they went once they are `over`.
+    /// Takes the agents' ids, in the order they were asked for, and how they went once they are `over`. A result that
+    /// names none has the words of the one its call waited for, `report`.
     private mutating func piProgress(
-        _ details: [String: Any]?, of call: String, at: Date, over: Bool, failed: Bool = false
+        _ details: [String: Any]?, of call: String, at: Date, over: Bool, failed: Bool = false, report: String? = nil
     ) {
         let all = details?["progress"] as? [[String: Any]] ?? []
         for (index, one) in all.enumerated() {
             guard let id = one["id"] as? String else { continue }
+            // Asked for more while it works, it goes on for the new call.
+            if let before = starters[id], before != call { ended(id, at: at, failed: false, report: nil) }
             starters[id] = call
             change(call) { call in
                 guard call.helpers.indices.contains(index) else { return }
@@ -130,13 +141,16 @@ extension WorkLog {
                 call.helpers[index].kind = one["agent"] as? String ?? call.helpers[index].kind
             }
             let status = one["status"] as? String
-            if over, status != "running" { ended(id, at: at, failed: failed || status != "completed", report: nil) }
+            if over, status != "running" {
+                ended(id, at: at, failed: failed || status != "completed", report: one["report"] as? String)
+            }
         }
-        if failed, all.isEmpty {
+        if over, all.isEmpty {
             change(call) {
                 for index in $0.helpers.indices {
                     $0.helpers[index].ended = at
-                    $0.helpers[index].failed = true
+                    $0.helpers[index].failed = failed ? true : nil
+                    $0.helpers[index].report = Self.firstLine(report)
                 }
             }
         }

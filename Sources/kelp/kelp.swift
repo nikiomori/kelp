@@ -205,6 +205,7 @@ func printDecision(on payload: JSONValue?, of hook: SessionHook) async throws {
                     hook.hookName = payload["hook_event_name"]?.string
                     hook.agentId = payload["agent_id"]?.string
                     hook.agentType = payload["agent_type"]?.string
+                    hook.agentTask = payload["agent_task"]?.string
                     hook.transcript = payload["transcript_path"]?.string
                     hook.cwd = payload["cwd"]?.string   // Where the agent works now, maybe its own worktree.
                     hook.trigger = payload["trigger"]?.string   // PreCompact: manual (/compact) or auto
