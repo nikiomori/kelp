@@ -299,17 +299,20 @@ extension LiveSession {
 
     /// The time between a send's text and its Enter: 0.3 s for the program to read the text and for a dialog opening
     /// just then to show. On a busy Mac it reads later, and Claude Code and Codex make an Enter that they read together
-    /// with the text one more line of it. What they draw meanwhile (a logo that blinks) says nothing, so with `row`, all
-    /// that stood before the cursor in their field, Enter waits until the text stands there, 3 s at the most. One that
-    /// takes a text as soon as it shows it gets Enter then (`isQuick`).
+    /// with the text one more line of it, Codex also one within 0.1 s of it. What they draw meanwhile (a logo that
+    /// blinks) says nothing, so with `row`, all that stood before the cursor in their field, Enter waits until the text
+    /// has stood there for a moment, 3 s at the most. One that takes a text as soon as it shows it gets Enter then
+    /// (`isQuick`).
     private func waitForText(_ text: String, in row: String?, isQuick: Bool) {
-        var last: String?
+        var last = row, since = ContinuousClock.now
         look { isTime in
-            guard let row, isTime || isQuick else { return isTime }
+            guard let row else { return isTime }
             let now = beforeCursor()
-            defer { last = now }
-            // A text may be drawn another way than it was typed: then something else than before stands there, and stays.
-            return Self.ends(text, with: Self.field(now)) || isTime && now != row && now == last
+            if now != last { (last, since) = (now, .now) }
+            let isText = Self.ends(text, with: Self.field(now))
+            if isQuick, isText { return true }
+            // Something else than before is a part of the text, with more to come, or the text drawn in the agent's way.
+            return isTime && now != row && since.duration(to: .now) >= .seconds(isText ? 0.15 : 0.3)
         }
     }
 
