@@ -106,13 +106,14 @@ private func heardWords() throws -> JSContext {
         function setTimeout(then) { waits.push(then); }
         function spawn(_, args) { return { on: (event, done) => event === "exit" && runs.push(done),
           stdin: { on() {}, end: (json) => { const m = JSON.parse(json);
-            said.push([args[1], m.hook_event_name, m.message_id, m.index, m.delta].join(" ")); } } }; }
+            said.push([args[1], m.hook_event_name, m.transcript_path ?? m.message_id, m.index, m.delta].join(" "));
+          } } }; }
         """)
     return js
 }
 
 /// The extension of pi and oh-my-pi passes on the words of the chat's own answers, message by message, and tells when a
-/// turn begins, so that what was said before it goes.
+/// turn begins, so that what was said before it goes, and in which file: /new goes on in another.
 @Test func piPassesOnTheWordsOfAnAnswer() async throws {
     let js = try heardWords()
     js.evaluateScript(
@@ -121,7 +122,8 @@ private func heardWords() throws -> JSContext {
         """
         const heard = {};
         extension({ on: (event, then) => { heard[event] = then; } });
-        const main = { agent: { kind: "main" } }, sub = { agent: { kind: "sub" } };
+        const of = (kind) => ({ agent: { kind }, sessionManager: { getSessionFile: () => "/" + kind + ".jsonl" } });
+        const main = of("main"), sub = of("sub");
         const piece = (type, delta, ctx, contentIndex = 0) =>
           heard.message_update({ assistantMessageEvent: { type, delta, contentIndex } }, ctx);
         heard.agent_start({}, main);
@@ -136,8 +138,8 @@ private func heardWords() throws -> JSContext {
     let said = js.evaluateScript("said").toArray() as? [String]
     #expect(
         said == [
-            "saying UserPromptSubmit   ", "saying MessageDisplay 1 1 0 One ", "saying MessageDisplay 1 1 1 two",
-            "saying MessageDisplay 2 0 0 Next"
+            "saying UserPromptSubmit /main.jsonl  ", "saying MessageDisplay 1 1 0 One ",
+            "saying MessageDisplay 1 1 1 two", "saying MessageDisplay 2 0 0 Next"
         ])
 }
 

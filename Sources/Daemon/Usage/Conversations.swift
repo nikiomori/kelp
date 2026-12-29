@@ -109,7 +109,8 @@ final class Conversations: Sendable {
         -> (turns: [ConversationTurns.Turn], reply: String?)
     {
         guard Session.readsTurns(of: session.agent) else { return ([], live.flatMap(lastReply(of:))) }
-        if session.agent == "omp" || session.agent == "pi" {
+        // Its extension tells the file as a turn begins. Until then, and on a host, it is looked for.
+        if ["omp", "pi"].contains(session.agent), live?.transcriptPath == nil || host(of: session) != nil {
             let remote = host(of: session)
             guard let script = Self.piTailScript(session, localPID: remote == nil ? live?.snapshot.pid : nil)
             else { return ([], nil) }
@@ -139,10 +140,10 @@ final class Conversations: Sendable {
     }
 
     private static func said(_ turns: [ConversationTurns.Turn]) -> String? { turns.last { $0.role == .agent }?.text }
-    /// Whether the agent's lines are read as pi's (`ChatLines`).
+    /// Whether the agent's lines are pi's, or are read as those (`ChatLines`).
     private static func rewritten(_ session: Session) -> Bool {
-        ["grok", "antigravity", "copilot", "opencode", "kilo", "droid", "qwen", "crush", "cursor"].contains(
-            session.agent) || session.bot != nil
+        ["pi", "omp", "grok", "antigravity", "copilot", "opencode", "kilo", "droid", "qwen", "crush", "cursor"]
+            .contains(session.agent) || session.bot != nil
     }
 
     /// How much of a conversation's end is read from a host: enough for its last turns, quick over ssh.

@@ -45,7 +45,7 @@ extension SessionSubagentSteps: Handled {
     func handle(_ sessions: Sessions) throws -> Result {
         guard let ls = sessions.existing(id) else { return [:] }
         var last: Result = [:]
-        guard let parent = sessions.agentUsage.conversations.transcript(of: ls) else {
+        guard ls.snapshot.agent != "omp", let parent = sessions.agentUsage.conversations.transcript(of: ls) else {
             for (id, file) in sessions.agentUsage.conversations.piHelpers(of: ls) {
                 last[id] = sessions.agentUsage.subagentTails.value(file.path, { Self.last(file) })
             }

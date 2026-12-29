@@ -127,8 +127,9 @@ final class ChatFile: Sendable {
 
     func file(of session: Session, _ live: LiveSession) -> URL? {
         let told = live.transcriptPath
-        if session.agent != Session.claudeAgent, let known = found.withLock({ $0 }), known.told == told,
-            known.file != nil || known.status == session.status,
+        // Grok notes which it has open.
+        if ![Session.claudeAgent, "grok"].contains(session.agent), let known = found.withLock({ $0 }),
+            known.told == told, known.file != nil || known.status == session.status,
             known.at.timeIntervalSinceNow > (known.file == nil ? -2 : -10)
         {
             return known.file
@@ -143,11 +144,11 @@ extension Conversations {
     /// The transcript of an agent that `session`'s started.
     func helper(_ id: String, of session: Session?, live: LiveSession?) -> URL? {
         guard let session else { return nil }
-        if let parent = live.flatMap(transcript(of:)) ?? transcript(of: session) {
-            return SubagentTranscript.file(parent: parent, id: id)
+        if session.agent == "omp" {
+            return chatFile(of: session, live: live).flatMap { SubagentTranscript.piFile(parent: $0, id: id) }
         }
-        guard session.agent == "omp" else { return nil }
-        return chatFile(of: session, live: live).flatMap { SubagentTranscript.piFile(parent: $0, id: id) }
+        let parent = live.flatMap(transcript(of:)) ?? transcript(of: session)
+        return parent.flatMap { SubagentTranscript.file(parent: $0, id: id) }
     }
 
     /// oh-my-pi's agents that may be at work: it doesn't say which are, so those whose files changed lately.

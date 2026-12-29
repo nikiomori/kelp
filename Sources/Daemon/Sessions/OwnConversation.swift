@@ -18,17 +18,23 @@ extension SessionSetup {
         return keep(ls) { $0.following($1, conversation: conversation) }
     }
 
-    /// Notes the conversation of an agent that isn't told one as it starts (`sessionIdFlag`), when a turn of it ended.
-    /// Returns whether that is another one. `others` are the chats that run.
+    /// Notes the conversation an agent is in, other than Claude Code, when a turn of it ended: which one it began, or
+    /// goes on with since /new. Returns whether that is another one. `others` are the chats that run.
     func noteConversation(of ls: LiveSession, among others: [LiveSession]) -> Bool {
         let session = ls.snapshot, conversations = agentUsage.conversations
-        guard Conversations.found.contains(session.agent ?? ""), session.tmux == nil,
-            conversations.host(of: session) == nil,
+        guard session.tmux == nil, conversations.host(of: session) == nil,
             // Crush's is the last one written to, which another's at work in the folder may be.
             session.agent != "crush" || !others.contains { $0 !== ls && $0.isAtWork(beside: session) },
             let conversation = conversations.conversation(of: session, live: ls)
         else { return false }
-        return keep(ls) { $0.opening(conversation, $1) }
+        if Conversations.found.contains(session.agent ?? "") { return keep(ls) { $0.opening(conversation, $1) } }
+        // pi and Grok are told one as they start (`sessionIdFlag`). pi names its file after that.
+        let name = URL(fileURLWithPath: conversation).deletingPathExtension().lastPathComponent
+        let id = name.suffix(36).lowercased()
+        guard UUID(uuidString: id) != nil, !session.argv.contains(where: { $0.lowercased().contains(id) }) else {
+            return false
+        }
+        return keep(ls) { $0.following($1, conversation: id) }
     }
 
     /// Keeps what `argv` makes of the session's. Returns whether that changed it.
