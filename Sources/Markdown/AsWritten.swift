@@ -22,21 +22,24 @@ public enum AsWritten {
     /// A line with its paths that have spaces in `<…>`, where every program reads them. Code stays as it is.
     /// Limit: code between two backquotes on each side is taken for words.
     public static func bracketed(_ line: String) -> String {
-        line.components(separatedBy: "`").enumerated().map { index, part in
+        guard line.contains("](") else { return line }
+        return line.components(separatedBy: "`").enumerated().map { index, part in
             index.isMultiple(of: 2) ? paths(in: part) { "<\($0)>" } : part
         }.joined(separator: "`")
     }
 
-    /// Changes each address with a space, of a link or a picture, that is a file's path: it starts at a folder, or ends
-    /// in an extension and maybe a line. It may have parentheses in it, and a title after it.
+    /// An address that is a file's path: it starts at a folder, or ends in an extension and maybe a line. It may have
+    /// parentheses in it, and a title after it. Kept, as making it takes a millisecond; nothing changes it.
+    nonisolated(unsafe) private static let path =
+        #/
+        (?: (?: file:// | ~?/ | \.{1,2}/ ) (?: [^()<>"\n] | \([^()<>"\n]*\) )*?
+          | (?: [^(),<>"\n] | \([^()<>"\n]*\) )+? \.[A-Za-z]\w* (?: [:\#][-:L\d]+ )? )
+        (?= \) | \ +"[^"\n]*"\) )
+        /#
+
+    /// Changes each path with a space that is the address of a link or a picture.
     private static func paths(in md: String, _ change: (Substring) -> String) -> String {
         guard md.contains("](") else { return md }
-        let path =
-            #/
-            (?: (?: file:// | ~?/ | \.{1,2}/ ) (?: [^()<>"\n] | \([^()<>"\n]*\) )*?
-              | (?: [^(),<>"\n] | \([^()<>"\n]*\) )+? \.[A-Za-z]\w* (?: [:\#][-:L\d]+ )? )
-            (?= \) | \ +"[^"\n]*"\) )
-            /#
         let parts = md.components(separatedBy: "](")
         return parts.enumerated().map { index, part in
             guard index > 0, let found = part.prefixMatch(of: path), found.output.contains(" ") else { return part }
