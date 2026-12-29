@@ -463,6 +463,19 @@ func whatIsntAMessageIsLeftOut(agent: String, rows: [String]) {
     #expect(words.texts.isEmpty)
 }
 
+/// While Codex asks something, its field is away. What was said to it last isn't the field, and the answer above that
+/// isn't a new one.
+@Test(arguments: [
+    ["  Question 1/1 (1 unanswered)", "  Which limit?", "  › 1. Three", "    2. Five"],
+    ["\(faint("• "))One question first.", "", "  Loading"]
+])
+func anOldAnswerIsntReadAgainWhileCodexAsks(below: [String]) {
+    var words = DrawnWords("codex")
+    let rows = message("codex", ["The queue is short."]) + ["", "› Ask me one thing", ""] + below
+    words.read(rows.joined(separator: "\r\n"), columns: 60)
+    #expect(words.texts.isEmpty)
+}
+
 private let underMessages: [(String, [String])] = [
     ("codex", ["\(bold("• "))Working (3s • esc to interrupt)"]),
     ("codex", ["\(faint("• "))Queued follow-up inputs", "  ↳ Also keep a log"]),

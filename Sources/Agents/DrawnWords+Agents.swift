@@ -9,9 +9,9 @@ extension DrawnWords {
     /// Codex's: two columns in, its first row with a faint dot before it. Its status has a bright one, and a step
     /// stands further in.
     static func codex(_ screen: [DrawnRow]) -> Part? {
-        // A menu's answers begin like its field does.
+        // While it asks, its field is away. The last row that begins like it is an answer then, or what was said last.
         guard let field = screen.lastIndex(where: { $0.text.hasPrefix("›") }),
-            !screen[field].text.contains(answer.regex)
+            !screen[field...].contains(where: { $0.text.contains(asks.regex) })
         else { return nil }
         var below: [DrawnRow] = []
         for row in screen[..<field].reversed() {
@@ -35,7 +35,7 @@ extension DrawnWords {
         }
         return Part(below, begins: false)
     }
-    private static let answer = HeldRegex(/^› \d+\./)
+    private static let asks = HeldRegex(/^(› \d+\.|\ +›|•)/)
     private static let waits = HeldRegex(/^• (Messages to be submitted|Queued follow-up)/)
     private static let note = HeldRegex(/^• (Context compacted|Model changed to|Auto-reviewer)/)
 
