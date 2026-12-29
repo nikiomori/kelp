@@ -279,7 +279,9 @@ func aChatNotNotedYetWakes(title: String, isOthers: Bool, wentOn: Bool) async th
     ("muse", "muse --model a resume --last", "muse --model a", "resume", true),
     ("muse", "muse resume OLD", "muse", "resume", false),
     ("fx", "fx --ask --continue", "fx --ask", "--resume", true), ("fx", "fx -c", "fx", "--resume", true),
-    ("fx", "fx --resume OLD --model a", "fx --model a", "--resume", false)
+    ("fx", "fx --resume OLD --model a", "fx --model a", "--resume", false),
+    ("hermes", "hermes --continue", "hermes", "--resume", true),
+    ("hermes", "hermes -c Uploads --yolo", "hermes --yolo", "--resume", true)
 ])
 func anAgentOpensTheConversationItIsGiven(
     agent: String, argv: String, fresh: String, flag: String, goesOn: Bool
@@ -293,4 +295,11 @@ func anAgentOpensTheConversationItIsGiven(
     #expect(manifest.opening("--yolo", words) == nil && Conversations.found.contains(agent))
     let session = Session(cwd: "/p", command: agent, agent: agent, argv: opened)
     #expect(Conversations.named(session) == "ID")
+}
+
+/// Hermes goes on with the model that a conversation has now, and refuses to start with one it didn't begin with.
+@Test func hermesOpensAConversationWithItsOwnModel() throws {
+    let hermes = try #require(AgentManifest.presets.first { $0.id == "hermes" })
+    let opened = hermes.opening("ID", hermes.argv(model: "a") + ["--yolo"])
+    #expect(opened == ["hermes", "--yolo", "--resume", "ID"])
 }

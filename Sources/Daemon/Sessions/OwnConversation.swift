@@ -67,6 +67,8 @@ extension AgentManifest {
     /// Returns `argv` opening `conversation`. nil for an agent with no option that names one.
     func opening(_ conversation: String, _ argv: [String]) -> [String]? {
         guard let flag = resumeIdFlag, !conversation.hasPrefix("-") else { return nil }
+        // Hermes goes on with the model a conversation has, and refuses to start with any but its first.
+        let argv = id == "hermes" ? AgentTuning.without(AgentTuning.modelFlags, argv) : argv
         return AgentTuning(agent: id)?.argv(argv, conversation: conversation, .init())
             ?? afresh(argv) + [flag, conversation]
     }
@@ -81,7 +83,7 @@ extension AgentManifest {
     private var short: String? {
         [
             "opencode": "-c", "kilo": "-c", "omp": "-c", "pi": "-c", "qwen": "-c", "antigravity": "-c", "crush": "-C",
-            "fx": "-c"
+            "fx": "-c", "hermes": "-c"
         ][id]
     }
 
@@ -89,7 +91,8 @@ extension AgentManifest {
     func afresh(_ argv: [String]) -> [String] {
         if transcript == .codex { return Array(argv.prefix { $0 != "resume" && $0 != "fork" }) }
         var fresh = argv.filter { $0 != "--fork-session" }
-        for flag in [sessionIdFlag, resumeIdFlag].compactMap({ $0 }) {
+        // Hermes' may name the conversation, too.
+        for flag in [sessionIdFlag, resumeIdFlag].compactMap({ $0 }) + (id == "hermes" ? ["--continue", "-c"] : []) {
             guard let index = fresh.firstIndex(of: flag) else { continue }
             let named = index + 1 < fresh.count && !fresh[index + 1].hasPrefix("-")
             fresh.removeSubrange(index...(named ? index + 1 : index))

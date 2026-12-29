@@ -170,8 +170,8 @@ extension LiveSession.State {
         // A report's words for it stay, since the row and its banner say them already. Some say nothing, and fx's have
         // the answers in them: "Q1 of 2: Which order? [1] Old [2] New".
         let empty = [
-            "", ProgramStatus.ask("question"), AgentMenu.crushsReport, AgentMenu.crushsQuestion,
-            AgentMenu.groksPlanReport, AgentMenu.claudesReport
+            "", ProgramStatus.ask("question"), ProgramStatus.ask("permission"), AgentMenu.crushsReport,
+            AgentMenu.crushsQuestion, AgentMenu.groksPlanReport, AgentMenu.claudesReport
         ]
         if empty.contains(record.summary) || record.summary.contains(" [1] ") { dialog.report = record.summary }
         if dialog.before != nil || menusWords != nil || dialog.report != nil {

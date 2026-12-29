@@ -45,14 +45,16 @@ extension LiveSession.State {
     /// Whether the program has started and rests, so it can be typed to: it's silent for a moment (`quiet`), 2 s or
     /// more after its start, or it has printed on for 25 s. An agent Kelp knows has a screen, and has started once
     /// something is drawn there: Kilo is silent for seconds as it loads, sets the terminal up, is silent again, and
-    /// loses what was typed before it drew. Any other program may print nothing until it's typed to (cat). `size` is
-    /// its terminal's.
+    /// loses what was typed before it drew. Hermes prints first, and takes nothing until its field is there. Any other
+    /// program may print nothing until it's typed to (cat). `size` is its terminal's.
     mutating func settled(quiet: Bool, size: (cols: UInt16, rows: UInt16)? = nil, now: Date = Date()) -> Bool {
         let age = now.timeIntervalSince(started)
         if drewAt == nil {
             if !AgentManifest.presets.contains(where: { $0.id == agent.id }) {
                 drewAt = started
-            } else if age > Self.drawingWait || !screen(LiveSession.menuReach).allSatisfy(\.isWhitespace) {
+            } else if age > Self.drawingWait
+                || (showsState ? shown.state != nil : !screen(LiveSession.menuReach).allSatisfy(\.isWhitespace))
+            {
                 drewAt = now
             }
         }

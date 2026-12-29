@@ -83,7 +83,7 @@ extension AgentMenu {
 
     /// The same, with all that stands over its answers.
     static func found(on screen: String) -> (menu: AgentMenu, above: String)? {
-        if let menu = crush(screen) ?? fx(screen) ?? plan(screen) { return (menu, "") }
+        if let menu = hermes(screen) ?? crush(screen) ?? fx(screen) ?? plan(screen) { return (menu, "") }
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false).map { Row(String($0)) }
         guard let found = rows.indices.reversed().lazy.compactMap({ group(at: $0, rows) }).first else { return nil }
         var menu = AgentMenu(options: found.options)

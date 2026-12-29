@@ -193,10 +193,11 @@ extension AgentManifest {
         // Limit: Hermes' updates aren't offered. Its releases are numbered ahead of its main branch, so an agent that
         // `hermes update` brought up to date could still read as older than the newest one.
         .init(
-            id: "hermes", name: "Hermes", command: "hermes", modelFlag: "--model",
+            id: "hermes", name: "Hermes", command: "hermes", modelFlag: "--model", resumeArgs: ["--continue"],
+            resumeIdFlag: "--resume",
             install: "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash", update: "hermes update",
             about: "Nous Research’s self-improving agent", color: "#408CD9", site: "hermes-agent.nousresearch.com",
-            stopKeys: ctrlC),
+            stopKeys: ctrlC, pictures: .first),
         .init(
             id: "copilot", name: "GitHub Copilot", command: "copilot", modelFlag: "--model", resumeArgs: ["--continue"],
             resumeIdFlag: "--resume",

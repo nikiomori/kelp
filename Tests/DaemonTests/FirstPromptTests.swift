@@ -120,6 +120,19 @@ func anAgentIsTypedToOnceItDrew(agent: String, printed: String, after: TimeInter
     #expect(settled == ready && s.startedUp == ready)
 }
 
+/// Hermes prints for seconds before its field is there, and loses what is typed until then.
+@Test func hermesIsTypedToOnceItHasItsField() {
+    var s = LiveSession.State(
+        record: Session(cwd: "/", command: "cat", agent: "hermes"),
+        manifest: AgentManifest(id: "hermes", name: "Hermes", command: "/bin/cat"),
+        logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+    s.ring = Data("Welcome to Hermes Agent!".utf8)
+    let early = s.settled(quiet: true, now: s.started + 10)
+    s.shown.state = .init(state: "idle")
+    let ready = s.settled(quiet: true, now: s.started + 11)
+    #expect(!early && ready)
+}
+
 /// One that prints on and on, or never has a model, is typed to 25 s after it first drew, however long it took to.
 @Test(arguments: [("Loading", false), (noModels, true)])
 func anAgentThatIsntReadyIsTypedToInTheEnd(printed: String, quiet: Bool) {

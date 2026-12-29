@@ -57,11 +57,12 @@ private struct Looks {
 }
 
 /// A picture a message begins with goes in a paste of its own, and the words once the agent has it. An agent that isn't
-/// known to take one gets the path as words. A path is no command, so a space goes before one, and one goes after a name
-/// (`AgentManifest.spaced`).
+/// known to take one, or takes no second one, gets the path as words. A path is no command, so a space goes before one,
+/// and one goes after a name (`AgentManifest.spaced`).
 @Test(
     arguments: [
         ("named", "Pasting…", ["in time a.png", #"in time b\ c.png"#, "sent [ Look at both]"]),
+        ("first", "Pasting…", ["in time a.png", #"sent [ b\ c.png Look at both]"#]),
         ("bare", "Loading…", ["in time a.png", #"in time b\ c.png"#, #"sent [ a.png b\ c.png Look at both]"#]),
         (nil, "", [#"sent [ a.png b\ c.png Look at both]"#])
     ] as [(String?, String, [String])])
@@ -74,7 +75,8 @@ func anAgentGetsAPictureAsATerminalGivesIt(takes: String?, says: String, shown: 
     let alone = String(chat.message.prefix { $0 != " " })
     for (text, line) in [
         ("/etc/hosts is long", "sent [ hosts is long]"), ("/compact now", "sent [/compact now]"),
-        ("Look at @README.md", "sent [Look at @README.md ]"), (alone, takes == "named" ? "sent []" : "sent [ a.png ]")
+        ("Look at @README.md", "sent [Look at @README.md ]"),
+        (alone, takes == "named" || takes == "first" ? "sent []" : "sent [ a.png ]")
     ] {
         try await chat.send(text)
         #expect(try await waitFor(10) { try await chat.lines().last == line })

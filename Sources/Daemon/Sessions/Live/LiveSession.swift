@@ -306,6 +306,7 @@ final class LiveSession: Sendable {
     func tick() -> Bool {
         guard !state.withLock({ $0.atRest }) else { return false }
         steer()
+        readState()
         readDialog()
         state.withLock { st in
             st.detector.tick()

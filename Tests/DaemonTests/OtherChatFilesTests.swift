@@ -7,8 +7,8 @@ import Testing
 
 @testable import Daemon
 
-// Which file the chat of a Grok, an Antigravity, a Copilot, a Crush, an OpenCode, a Cursor, a Muse or an fx is read
-// from.
+// Which file the chat of a Grok, an Antigravity, a Copilot, a Crush, an OpenCode, a Cursor, a Muse, an fx or a Hermes is
+// read from.
 
 @Test func aGrokReadsItsOwnUpdatesHereAndOnAHost() throws {
     let root = tmp(), id = UUID().uuidString.lowercased()
@@ -300,4 +300,49 @@ func anAgentReadsTheLogItIsInNow(agent: String, day: String, file: String, helpe
     #expect(read(first(), open: []) == nil)   // nothing asked yet
     #expect(read(first()) == "mine" && read(first(["mine"])) == "next" && read(.latest()) == "next")
     #expect(read() == nil && read(nil, [flag, "old"]) == "old")
+}
+
+/// A Hermes notes the chat that it is in for its terminal, in its home or that of a profile, whose log it holds open.
+/// Once it ended, the one it was opened again in, or else the first of its folder since it started.
+@Test func aHermesReadsTheChatItNoted() async throws {
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let home = tmp(), work = home.appendingPathComponent("profiles/work"),
+        log = work.appendingPathComponent("logs/agent.log")
+    func add(_ chats: [(id: String, cwd: String, age: Double)], source: String, to home: URL) throws {
+        let now = Date().timeIntervalSince1970, database = home.appendingPathComponent("state.db")
+        try Paths.ensure(home)
+        var handle: OpaquePointer?
+        defer { sqlite3_close(handle) }
+        try #require(sqlite3_open(database.path, &handle) == SQLITE_OK)
+        let rows = chats.map { "('\($0.id)', '\(source)', '\($0.cwd)', \(now - $0.age), \(now - $0.age))" }
+        let sql = """
+            CREATE TABLE IF NOT EXISTS sessions (id TEXT, source TEXT, cwd TEXT, started_at REAL, last_activity_at REAL);
+            INSERT INTO sessions VALUES \(rows.joined(separator: ","))
+            """
+        try #require(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
+    }
+    try add(begun, source: "local", to: home)
+    try add([("helper", "/no such/p", 1)], source: "subagent", to: home)
+    try add([("there", "/no such/q", 30)], source: "cli", to: work)
+    try Paths.ensure(log.deletingLastPathComponent())
+    try Data().write(to: log)
+    let pid = try #require(try await c.call(SessionCreate(cwd: root.path, command: "exec tail -f '\(log.path)'")).pid)
+    func read(_ pick: Conversations.Pick? = nil, _ argv: [String] = [], runs: Bool = false) -> String? {
+        let session = Session(cwd: "/no such/p", command: "hermes", agent: "hermes", pid: pid, argv: ["hermes"] + argv)
+        return Conversations.hermesChat(of: session, runs: runs, pick, root: home)?.fragment
+    }
+    #expect(read(first()) == "mine" && read(first(["mine"])) == "next" && read(.latest()) == "next")
+    #expect(read() == nil && read(nil, ["--resume", "old"]) == "old" && read(nil, ["--resume", "there"]) == "there")
+    #expect(read(nil, ["--resume", "gone"]) == nil)
+
+    #expect(try await waitFor(20) { Conversations.openFiles(pid: pid) { $0.hasSuffix("/agent.log") }.count == 1 })
+    let terminal = String(cString: devname(dev_t(try #require(Subprocess.terminal(pid))), S_IFCHR))
+    let note = work.appendingPathComponent("terminal-sessions/tty-dev-" + terminal)
+    try Paths.ensure(note.deletingLastPathComponent())
+    try Data(#"{"session_id": "there", "cwd": "/no such/q", "ts": 1798000000.5}"#.utf8).write(to: note)
+    #expect(read(first(), runs: true) == "there" && read(nil, ["--resume", "old"], runs: true) == "there")
+    // One from before it started is another's, as its terminal's name was.
+    try begin(note, 3600)
+    #expect(read(runs: true) == nil && read(nil, ["--resume", "there"], runs: true) == "there")
 }

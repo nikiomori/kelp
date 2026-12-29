@@ -17,7 +17,8 @@ public enum AgentHome {
         // CURSOR_CONFIG_DIR moves its settings and chats, but not the account, which is in the keychain.
         "cursor": (nil, ".cursor", ""),
         // XDG_DATA_HOME moves every program's data, not only its.
-        "muse": (nil, ".local/share/muse", ""), "fx": ("FX_HOME", ".fx", "")
+        "muse": (nil, ".local/share/muse", ""), "fx": ("FX_HOME", ".fx", ""),
+        "hermes": ("HERMES_HOME", ".hermes", "")
     ]
 
     /// Returns the folder of `agent` under `env` (the session's environment or this process's). nil for an agent whose

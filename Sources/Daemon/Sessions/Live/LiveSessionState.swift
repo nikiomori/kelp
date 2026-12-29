@@ -129,6 +129,8 @@ extension LiveSession {
         /// Kelp has one of the agent's own screens open to change what the chat runs with (`tune`), or looks at the
         /// agent's field after a stop (`stop`), so nothing else is typed.
         var tuning = false, dialog = Dialog()
+        /// The state its screen showed last (`readState`), and what was printed by then.
+        var shown: (state: ProgramStatus.Report?, read: Int) = (nil, -1)
         /// A menu answer in progress: it moves one step at a time, re-reading the screen, and presses Enter only on the
         /// wanted option. `screen` is what must still be on screen for each key (the dialog being answered); it is nil
         /// for a menu the user answers from a notification.
@@ -250,6 +252,7 @@ extension LiveSession {
         /// interrupt watched, a continue, hooks awaited, a quiet working row), and nothing the record hasn't been told.
         var atRest: Bool {
             startedUp && pendingPrompts.isEmpty && reports.isEmpty && steering == nil && !dialogAwaited
+                && (!showsState || logSize == shown.read)
                 && interruptArmed == nil && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil
                 && kelpQuestions.isEmpty && commandDue == nil && (record.next == nil || !turnEnded)
                 && kept.asking.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting

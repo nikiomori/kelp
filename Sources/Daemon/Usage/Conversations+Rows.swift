@@ -103,6 +103,7 @@ extension Conversations {
             Self.cursorFile(of: session, open: live.map { _ in Self.openCursorChats(pid: session.pid) }, pick)
         case "muse": Self.museFile(of: session, open: live.map { _ in Self.openMuseChats(pid: session.pid) }, pick)
         case "fx": Self.fxFile(of: session, open: live.map { _ in Self.openFxChats(pid: session.pid) }, pick)
+        case "hermes": Self.hermesChat(of: session, runs: live != nil, pick)
         default:
             if let bot = session.bot {
                 botChat(bot, of: session)
@@ -117,7 +118,7 @@ extension Conversations {
     /// The agents that aren't told which conversation is theirs as they start, and whose own Kelp can tell.
     static let found: Set = [
         Session.codexAgent, "omp", "antigravity", "copilot", "cursor", "qwen", "droid", "opencode", "kilo", "crush",
-        "muse", "fx"
+        "muse", "fx", "hermes"
     ]
 
     /// The conversation `session`'s argv names: the one it was in when its last turn ended
@@ -138,7 +139,8 @@ extension Conversations {
         case "grok": return chatFile(of: session, live: live) == nil ? nil : Self.grokID(session)
         case Session.codexAgent: file = Self.openRollout(pid: session.pid)
         case "qwen", "droid", "opencode", "kilo": file = live.transcriptPath.map { URL(fileURLWithPath: $0) }
-        case "pi", "omp", "antigravity", "copilot", "cursor", "muse", "fx": file = chatFile(of: session, live: live)
+        case "pi", "omp", "antigravity", "copilot", "cursor", "muse", "fx", "hermes":
+            file = chatFile(of: session, live: live)
         case "crush":
             let database = CrushChat.database(cwd: session.cwd, root: CrushChat.root)
             file = CrushChat.newest(since: session.createdAt, in: database)
