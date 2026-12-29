@@ -106,8 +106,8 @@ extension LiveSession {
         /// Whether the program has drawn and gone quiet once (or 25 s passed). Text typed before then could land in a
         /// program still starting.
         var startedUp = false
-        /// When the program drew its first screen (`settled`).
-        var drewAt: Date?
+        /// When the program drew its first screen, and whether it said that it rests at its prompt (`settled`).
+        var drewAt: Date?, saidItRests = false
         /// Text waiting until the program is ready (drawn, quiet, no question open), first in first out: the launch
         /// prompt, then whatever was sent while it waited.
         var pendingPrompts: [(text: String, draft: Bool, paste: Bool)] = []

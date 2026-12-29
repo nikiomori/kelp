@@ -163,6 +163,21 @@ public struct ConversationEvent: RPCEvent, Equatable {
     public var earlier: [String]?
     /// These words were read off the agent's screen: its conversation may write them a little differently.
     public var drawn: Bool?
+    /// The agent's request to the model fails, and it sends it again by itself.
+    public var failing: Failing?
+    public struct Failing: Codable, Sendable, Equatable {
+        /// In the agent's words.
+        public var why: String
+        /// How many times it failed by now, when the agent counts.
+        public var times: Int?
+        /// When it is sent again. nil while it is on its way, and for an agent that doesn't say.
+        public var again: Date?
+        public init(why: String, times: Int? = nil, again: Date? = nil) {
+            self.why = why
+            self.times = times
+            self.again = again
+        }
+    }
     /// The command the agent itself runs now, not one of its subagents'.
     public var running: Running?
     public struct Running: Codable, Sendable, Equatable {
