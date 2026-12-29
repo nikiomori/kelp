@@ -137,7 +137,7 @@ extension LiveSession {
         var sawFirstPrompt = false
 
         // Turns: written by turnWork, read by requests.
-        var turnTree: String?, turnFolder: String?, turnResult: Turn?, turnStart: Date?, inTurn = false
+        var turnTree: String?, turnFolder: String?, turnResult: Turn?, turnStart: Date?, turnDrawn = 0, inTurn = false
         /// The turn kept in the store (`SessionTurns.Mark.id`), and how it left the folder once it stopped.
         var turnMark: String?, turnEndTree: String?
         /// What the user sent to start this turn: a message queued during it doesn't name it.
@@ -196,7 +196,7 @@ extension LiveSession {
             if starting {
                 inTurn = true
                 turnSent = []
-                turnStart = Date()
+                (turnStart, turnDrawn) = (Date(), 0)
                 turnFolder = record.currentDir
                 turnEndTree = nil
             }

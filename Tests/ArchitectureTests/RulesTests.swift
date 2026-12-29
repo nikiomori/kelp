@@ -363,3 +363,12 @@ import Testing
     }.map(\.path)
     #expect(still == [], "make it with Popover.make, or set popover.animates before it shows")
 }
+
+/// An agent's screen is read five times a second while it writes, row by row. A pattern written where it is used is
+/// parsed again each time (`HeldRegex`): a look at a long answer took 40 ms that way, and takes 5 with them held.
+@Test func whatReadsAScreenHoldsItsPatterns() throws {
+    let loose = try matches(#"(?:of: |(?<!HeldRegex)\()/[^/*]"#, in: ["Sources/Agents"]).filter {
+        $0.hasPrefix("Sources/Agents/Drawn")
+    }
+    #expect(loose == [], "in a HeldRegex: \(loose)")
+}
