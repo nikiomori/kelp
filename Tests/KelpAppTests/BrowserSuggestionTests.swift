@@ -172,6 +172,7 @@ extension OneAtATime {
             if field.stringValue == "tidal" { rig.place.suggestions?.ask("tidal.") }
             return Data(#"["tide",["tide times","tidal power"]]"#.utf8)
         }
+        #expect(rig.window.makeFirstResponder(field))   // or the page, once it fails, puts its address there
         field.stringValue = "tide"
         rig.place.suggest(under: tab)
         let list = try #require(rig.place.suggestions), search = AddressSuggestions.Row.search("tide")

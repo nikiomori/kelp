@@ -145,7 +145,7 @@ extension BrowserTab {
             return
         }
         failed = ns.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? failed
-        if let next = meant(ns) { return load(next) }
+        if let next = meant(ns) { return load(next, byItself: true) }
         if let failed, Self.isLocal(failed) { serving.key = app.workbench.workspaceId }
         loadError =
             ns.localizedDescription
@@ -222,8 +222,9 @@ extension BrowserTab {
 }
 
 extension BrowserTab {
-    /// Loads an address as typed: a URL, a host, a local server, or words to search for.
-    func load(_ raw: String) {
+    /// Loads an address as typed: a URL, a host, a local server, or words to search for. One that Kelp tries by itself
+    /// leaves the bar to the user who types in it.
+    func load(_ raw: String, byItself: Bool = false) {
         guard !awaitsHostNetwork, signInCover == nil else { return }
         if let previewFile, raw == start { return loadPreview(previewFile) }
         let typed = raw.trimmingCharacters(in: .whitespaces)
@@ -244,7 +245,7 @@ extension BrowserTab {
         asked.typed = agent || agentAnswers || typed.contains("://") ? nil : typed
         if raw == start, web.url == nil { hideUndrawn() }   // opened by a link: the start page never was there
         web.load(URLRequest(url: url))
-        address.stringValue = url.absoluteString
+        if !byItself || address.currentEditor() == nil { address.stringValue = url.absoluteString }
     }
 
     nonisolated static func search(_ words: String, with engine: SearchEngine = .duckduckgo) -> String {
