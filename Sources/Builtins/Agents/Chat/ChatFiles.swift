@@ -9,12 +9,13 @@ import WorkbenchKit
 /// The files that go with the message, as small tiles over its words: a picture as itself, another file by its name.
 struct ChatFiles: View {
     @Binding var files: [String]
+    let model: ChatModel
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Metrics.gapWide) {
                 ForEach(files, id: \.self) { path in
-                    ChatFileTile(path: path) { files.removeAll { $0 == path } }
+                    ChatFileTile(path: path, model: model) { files.removeAll { $0 == path } }
                 }
             }
         }
@@ -22,36 +23,82 @@ struct ChatFiles: View {
     }
 }
 
-private struct ChatFileTile: View {
-    let path: String, remove: () -> Void
-    @State private var picture: NSImage?
+/// One file of a message: a picture as itself, another by its name beside its first page, or beside an icon when macOS
+/// draws none. A click opens it in Quick Look.
+struct ChatFileTile: View {
+    let path: String, model: ChatModel
+    /// Takes the file off a message being written; nil in one that was sent.
+    var remove: (() -> Void)?
+    @State private var image: NSImage?
+    /// Where a host's file was copied to on this Mac, once it was opened.
+    @State private var copy: String?
     private var name: String { (path as NSString).lastPathComponent }
+    /// The side of the square a page is in. The icon has the same, so the tile stays as it is when the page comes.
+    private static let page = Metrics.rowMenu - 2 * Metrics.gapTight
 
     var body: some View {
         HStack(spacing: Metrics.gap) {
-            if let picture {
-                Image(nsImage: picture).resizable().scaledToFill()
-                    .frame(width: Metrics.rowMenu * 1.4, height: Metrics.rowMenu).clipped()
-            } else {
-                Image(systemName: "doc").foregroundStyle(.secondary)
-                Text(verbatim: name).lineLimit(1).truncationMode(.middle).frame(maxWidth: Metrics.settingField)
+            face
+                .contentShape(Rectangle())
+                .onTapGesture(perform: open)
+                .accessibilityElement(children: .ignore).accessibilityLabel(name)
+                .accessibilityAddTraits(.isButton).accessibilityAction(.default, open)
+            if let remove {
+                Button(action: remove) { Image(systemName: "xmark") }
+                    .buttonStyle(IconButtonStyle(String(localized: "Remove \(name)")))
+                    .padding(.trailing, Metrics.gapTight)
             }
-            Button(action: remove) { Image(systemName: "xmark") }
-                .buttonStyle(IconButtonStyle(String(localized: "Remove \(name)")))
         }
         .font(.ui(TextSize.row))
-        .padding(.leading, picture == nil ? Metrics.gapWide : 0).padding(.trailing, Metrics.gapTight)
         .frame(height: Metrics.rowMenu)
         .background(Color(nsColor: .fillRest))
         .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
         .help(name)
-        .task(id: path) { picture = await Self.thumbnail(path) }
+        .task(id: [path, copy]) {
+            // A host's file has no picture until it was copied here: another file may be at its path on this Mac.
+            guard let file = copy ?? (model.host == nil ? path : nil) else { return }
+            let drawn = await Self.thumbnail(file)
+            if !Task.isCancelled { image = drawn }
+        }
     }
 
-    /// A small copy of a picture, made off the main thread. nil for any other file.
-    private nonisolated static func thumbnail(_ path: String) async -> NSImage? {
-        let type = UTType(filenameExtension: (path as NSString).pathExtension)
-        guard type?.conforms(to: .image) == true else { return nil }
+    @ViewBuilder private var face: some View {
+        if let image, Self.isPicture(path) {
+            Image(nsImage: image).resizable().scaledToFill()
+                .frame(width: Metrics.rowMenu * 1.4, height: Metrics.rowMenu).clipped()
+        } else {
+            HStack(spacing: Metrics.gap) {
+                Group {
+                    if let image {
+                        Image(nsImage: image).resizable().scaledToFit()
+                            .border(Color(nsColor: .separatorColor), width: Metrics.hairline)
+                    } else {
+                        Image(systemName: "doc").foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: Self.page, height: Self.page)
+                Text(verbatim: name).lineLimit(1).truncationMode(.middle).frame(maxWidth: Metrics.settingField)
+            }
+            .padding(.leading, Metrics.gapTight).padding(.trailing, remove == nil ? Metrics.gapWide : 0)
+            .frame(height: Metrics.rowMenu)
+        }
+    }
+
+    private func open() {
+        Task { copy = await model.look(at: path) ?? copy }
+    }
+
+    private nonisolated static func isPicture(_ path: String) -> Bool {
+        UTType(filenameExtension: (path as NSString).pathExtension)?.conforms(to: .image) == true
+    }
+
+    /// A small copy of a picture, made off the main thread, or a document's first page. nil for any other file: a page
+    /// of text that small says no more than the icon.
+    private static func thumbnail(_ path: String) async -> NSImage? {
+        guard isPicture(path) else {
+            guard FilePreviews.kind(path) != nil else { return nil }
+            return await FirstPage.picture(of: path, in: CGSize(width: page, height: page))
+        }
         let small = await Task.detached { () -> CGImage? in
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 160,
@@ -68,6 +115,26 @@ private struct ChatFileTile: View {
 // MARK: Opening
 
 extension ChatModel {
+    /// The host the agent works on, whose files a message names by their paths there; nil on this Mac.
+    var host: String? { session.flatMap { TerminalPaths.host($0.cwd) }?.host }
+
+    /// Shows a message's file in Quick Look, a host's once it is copied here. Returns that copy's path.
+    func look(at path: String) async -> String? {
+        guard let host else {
+            // A stat of a file on a slow volume mustn't stall the window.
+            guard await Task.detached(operation: { FileManager.default.modified(path) != nil }).value else {
+                NSSound.beep()
+                return nil
+            }
+            PathQuickLook.show(URL(fileURLWithPath: path))
+            return nil
+        }
+        let fetch = FilesFetch(path: path, worktreeId: session?.worktreeId)
+        guard let copy = await HostCopy.fetch(fetch, from: host, in: app) else { return nil }
+        PathQuickLook.show(URL(fileURLWithPath: copy))
+        return copy
+    }
+
     /// Opens a link of the agent's as its terminal does.
     func open(_ url: URL) {
         guard let session else { return }

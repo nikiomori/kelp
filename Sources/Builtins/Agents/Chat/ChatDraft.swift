@@ -50,6 +50,24 @@ struct ChatDraft: Equatable {
         return agent == Session.claudeAgent ? "@" + quoted : quoted
     }
 
+    /// The documents a message sent begins with, as `mention` names them, and its words without them. Only what has a
+    /// first page to show, by its ending: any other path stays in the words, as what is said may be about it. The disk
+    /// isn't asked, as this runs while a message is drawn, and a file on a slow volume would hold the window.
+    static func documents(in words: String) -> (files: [String], words: String) {
+        var files: [String] = [], kept = "", rest = words[...]
+        while let next = rest.prefixMatch(of: mentioned.regex) {
+            let path = String(next.1 ?? next.2 ?? "")
+            if FilePreviews.kind(path) != nil {
+                files.append(path)
+            } else {
+                kept += rest[next.range]
+            }
+            rest = rest[next.range.upperBound...]
+        }
+        return (files, kept + rest)
+    }
+    private static let mentioned = HeldRegex(/@?(?:"(\/[^"\n]+)"|(\/\S+))(?:\s+|$)/)
+
     @MainActor static func kept(_ id: String, in app: AppModel) -> ChatDraft {
         guard let kept = app.uiState[key]?[id] else { return ChatDraft() }
         let files = kept["files"]?.array?.compactMap(\.string) ?? []

@@ -14188,7 +14188,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Finds one side of a changed picture in a diff of workspace `id`: git's blob, or with no `blob`, the file as it is now. The picture is in a file on this Mac, whose path the result has. A Git LFS pointer stands for the picture it names.",
+      "description" : "Finds one side of a changed picture, or of another file that isn't text, in a diff of workspace `id`: git's blob, or with no `blob`, the file as it is now. It is in a file on this Mac, whose path the result has. A Git LFS pointer stands for the file it names.",
       "name" : "git.picture",
       "paramStructure" : "by-name",
       "params" : [

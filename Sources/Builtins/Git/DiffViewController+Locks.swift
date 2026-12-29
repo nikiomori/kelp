@@ -136,7 +136,7 @@ extension DiffViewController {
         return lockLine(views)
     }
     private static let nameColumn: CGFloat = 170
-    private static let lockInset = Metrics.gapWide + Metrics.gap
+    static let lockInset = Metrics.gapWide + Metrics.gap
 
     private func lockLine(_ views: [NSView]) -> NSView {
         let line = NSStackView(views: views)

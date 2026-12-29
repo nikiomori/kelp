@@ -42607,70 +42607,172 @@
         }
       }
     },
-    "Binary file %@ not shown": {
+    "%@, was %@": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Двоичный файл %@ не показан"
+            "value": "%1$@, было %2$@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Binärdatei %@ wird nicht angezeigt"
+            "value": "%1$@, war %2$@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Archivo binario %@ no mostrado"
+            "value": "%1$@, antes %2$@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "バイナリファイル%@は表示されません"
+            "value": "%1$@（以前は%2$@）"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未显示二进制文件 %@"
+            "value": "%1$@，原为 %2$@"
           }
         }
       }
     },
-    "Binary file — open it with another app.": {
+    "Kelp Can’t Show This File": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Двоичный файл — откройте его в другом приложении."
+            "value": "Kelp не может показать этот файл"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Binärdatei – mit einer anderen App öffnen."
+            "value": "Kelp kann diese Datei nicht anzeigen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Archivo binario: ábrelo con otra app."
+            "value": "Kelp no puede mostrar este archivo"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "バイナリファイル — ほかのアプリで開いてください。"
+            "value": "Kelpではこのファイルを表示できません"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "二进制文件——用其他 App 打开。"
+            "value": "Kelp 无法显示此文件"
+          }
+        }
+      }
+    },
+    "It isn’t text, and macOS has no preview for it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это не текст, и у macOS нет для него просмотра."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie ist kein Text, und macOS hat keine Vorschau dafür."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No es texto y macOS no tiene una vista previa para él."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テキストではなく、macOSにもプレビューがありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它不是文本，macOS 也没有它的预览。"
+          }
+        }
+      }
+    },
+    "Open in Another App…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в другом приложении…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In anderer App öffnen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir en otra app…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほかのアプリで開く…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用其他 App 打开…"
+          }
+        }
+      }
+    },
+    "Other…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другое…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otra…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その他…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他…"
           }
         }
       }
@@ -65957,6 +66059,108 @@
         }
       }
     },
+    "Open Old": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть старый"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alte öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir el anterior"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "古い方を開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开旧版"
+          }
+        }
+      }
+    },
+    "Open New": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть новый"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir el nuevo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい方を開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开新版"
+          }
+        }
+      }
+    },
+    "Git doesn’t have this version here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У git здесь нет этой версии."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git hat diese Version hier nicht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git no tiene esta versión aquí."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここのGitにはこのバージョンがありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里的 Git 没有这个版本。"
+          }
+        }
+      }
+    },
     "Open File": {
       "localizations": {
         "ru": {
@@ -71333,6 +71537,40 @@
       }
     },
     "Reveal in Finder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать в Finder"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Finder zeigen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar en el Finder"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finderに表示"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在访达中显示"
+          }
+        }
+      }
+    },
+    "Show in Finder": {
       "localizations": {
         "ru": {
           "stringUnit": {
@@ -179513,6 +179751,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 以只读方式打开：它是 %2$@ 上文件的副本。"
+          }
+        }
+      }
+    },
+    "%@ opens read only: it’s a version from git, not the file.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ открыт только для чтения: это версия из git, а не сам файл."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wird schreibgeschützt geöffnet: Es ist eine Version aus Git, nicht die Datei."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ se abre solo para leer: es una versión de git, no el archivo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ は読み取り専用で開きます：ファイルではなくGitのバージョンです。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 以只读方式打开：它是 git 中的版本，不是文件本身。"
           }
         }
       }
