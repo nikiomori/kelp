@@ -77,6 +77,7 @@ final class OverviewCard: NSCollectionViewItem {
         let note = ArtifactActions.note(item, app)
         let when = shortAgo(Date(timeIntervalSince1970: page.time))
         line.stringValue = note?.text ?? "\(model.projectName(page.repo)) · \(when)"
+        line.font = .ui(TextSize.caption)
         line.textColor = note?.waits == true ? .textOrange : .secondaryLabelColor
         showFaces(PageAgents.on(item.target, app), app)
         tags.setViews([TagCapsule.line(item.tags ?? [], styles: model.styles)], in: .leading)

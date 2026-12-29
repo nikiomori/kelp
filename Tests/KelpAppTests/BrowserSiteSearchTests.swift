@@ -51,23 +51,18 @@ extension OneAtATime {
     /// not to the search engine.
     @Test(.timeLimit(minutes: 2)) func tabSearchesASite() async throws {
         _ = testHome
-        let real = SearchSuggestions.fetch,
-            kept = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        let real = SearchSuggestions.fetch, kept = BrowserHistory.pages
         var asked: [String] = []
         SearchSuggestions.fetch = { request in
             asked.append(request.url?.absoluteString ?? "")
             return Data("[]".utf8)
         }
-        UserDefaults.standard.setVolatileDomain(
-            [
-                BrowserHistory.key: [
-                    "https://shop.example/find?q=shoes", "https://shop.example/boots", "https://b.example/"
-                ],
-                BrowserHistory.titlesKey: ["https://shop.example/boots": "Rain boots"]
-            ], forName: UserDefaults.argumentDomain)
+        BrowserHistory.pages = .init(
+            urls: ["https://shop.example/find?q=shoes", "https://shop.example/boots", "https://b.example/"],
+            titles: ["https://shop.example/boots": "Rain boots"])
         defer {
             SearchSuggestions.fetch = real
-            UserDefaults.standard.setVolatileDomain(kept, forName: UserDefaults.argumentDomain)
+            BrowserHistory.pages = kept
         }
         let app = AppModel(builtins: Builtins.all)
         app.extensions.reload()

@@ -15,6 +15,7 @@ final class SiteIcons {
     private var came = 0
     /// By site. nil: there is no file of it.
     @ObservationIgnored private var icons: [String: NSImage?] = [:]
+    @ObservationIgnored private var letters: [String: NSImage] = [:]
     @ObservationIgnored private var asked: Set<String> = []
     @ObservationIgnored private let folder: URL
     /// Loads an icon's bytes. A test gives its own.
@@ -41,7 +42,14 @@ final class SiteIcons {
     /// the browser's glyph for what is no site.
     func shown(_ address: String) -> NSImage {
         guard let site = Self.site(address) else { return .symbol("safari") }
-        return icon(address) ?? IconTile.site(site, size: Metrics.iconSlot)
+        return icon(address) ?? letter(site)
+    }
+    /// The same image each time: a tab's row is compared with what it showed.
+    private func letter(_ site: String) -> NSImage {
+        if let known = letters[site] { return known }
+        let made = IconTile.site(site, size: Metrics.iconSlot)
+        letters[site] = made
+        return made
     }
 
     /// Takes the icon the page names, once for each site while Kelp runs.
@@ -81,6 +89,7 @@ final class SiteIcons {
             }
         }
         icons = icons.filter { sites.contains($0.key) }
+        letters = letters.filter { sites.contains($0.key) }
         asked.formIntersection(sites)
     }
 

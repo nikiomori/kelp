@@ -25,7 +25,8 @@ struct UsageGroupTable: NSViewRepresentable {
     @Binding var order: UsageReportView.AgentOrder
     /// The columns, in the order the cells come in.
     var columns: [Column] = [.name, .share, .tokens, .cost]
-    /// Titles that change while the table is shown (the pointed moment's), by column.
+    /// Titles that change while the table is shown (the pointed moment's), by column. A column's cells are filled again
+    /// with its title, whatever the stamp.
     var titles: [Column: String] = [:]
     /// Columns kept out of sight for now (the pointed moment's, while the pointer is off the chart).
     var hidden: Set<Column> = []
@@ -121,18 +122,26 @@ struct UsageGroupTable: NSViewRepresentable {
 
         func show(_ table: UsageGroupTable) {
             self.table = table
-            for column in list.tableColumns {
+            var retitled = IndexSet()
+            for (index, column) in list.tableColumns.enumerated() {
                 guard let kind = Column(rawValue: column.identifier.rawValue) else { continue }
-                if let title = table.titles[kind], column.title != title { column.title = title }
+                if let title = table.titles[kind], column.title != title {
+                    column.title = title
+                    retitled.insert(index)
+                }
                 let hide = table.hidden.contains(kind)
                 if column.isHidden != hide { column.isHidden = hide }
             }
-            if stamp != table.stamp {
-                stamp = table.stamp
+            // The text size is the cells' too, and the page draws again with the settings.
+            let stamp = "\(TextSize.scale) \(TextSize.design.rawValue) \(table.stamp)"
+            if self.stamp != stamp {
+                self.stamp = stamp
                 ids = table.ids
                 filling = true
                 list.reloadData()   // its rows draw their own stripes (`QuietRow`)
                 filling = false
+            } else if !retitled.isEmpty {
+                list.reloadData(forRowIndexes: IndexSet(ids.indices), columnIndexes: retitled)
             }
             // The page's choice and the table's are one: a filter cleared elsewhere leaves no row chosen.
             let row = table.selected?.wrappedValue.flatMap { ids.firstIndex(of: $0) } ?? -1
