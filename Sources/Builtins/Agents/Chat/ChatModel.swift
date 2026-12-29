@@ -1,3 +1,4 @@
+import Agents
 import AppKit
 import Core
 import KelpKit
@@ -28,8 +29,10 @@ final class ChatModel {
     /// The question whose answers take clicks: a new one's do only after a moment, so a click or ↩ meant for something
     /// else can't answer it.
     private(set) var armed: String?
+    /// The answer the arrows went to.
+    private var moved: Int?
     /// The answer ↩ picks while the field is empty.
-    var chosen = 0
+    var chosen: Int? { moved ?? session?.choices.flatMap(AgentMenu.start) }
     /// The answers to a dialog of several questions, as far as given.
     var sheet: ChatSheet?
     /// The change the agent asked to make last (`asking`), and how high the chat is, which bounds it.
@@ -329,7 +332,7 @@ final class ChatModel {
     // MARK: Answering
 
     func arm(_ question: String?) async {
-        (armed, chosen) = (nil, 0)
+        (armed, moved) = (nil, nil)
         sheet = question != nil && asks == .look ? session?.questions.map(ChatSheet.init) : nil
         guard let question else { return }
         if await passed(StripCard.armAfter) { armed = question }
@@ -353,8 +356,8 @@ final class ChatModel {
         Notifications.answer(app, id, action, question: session.summary)
     }
 
-    func pick(_ index: Int) {
-        guard case .choices(let labels)? = asks, labels.indices.contains(index), isArmed else { return }
+    func pick(_ index: Int?) {
+        guard case .choices(let labels)? = asks, let index, labels.indices.contains(index), isArmed else { return }
         let question = session?.summary, whole = session?.asksWhole
         Task {
             // The question is gone, or its menu can't be read: the terminal has it.
@@ -381,7 +384,7 @@ final class ChatModel {
             return true
         }
         guard case .choices(let labels)? = asks else { return false }
-        chosen = (chosen + by + labels.count) % labels.count
+        moved = ((chosen ?? (by > 0 ? -1 : 0)) + by + labels.count) % labels.count
         return true
     }
 }

@@ -45,6 +45,14 @@ public struct AgentMenu: Equatable, Sendable {
         default: options.first { $0.label == answer }
         }
     }
+    /// Which of `labels` ↩ takes: the first, unless that is a yes for more than this time, as Grok's "Always allow: git
+    /// tag" is. Then the yes to this time, and none without one.
+    public static func start(_ labels: [String]) -> Int? {
+        let lasting = /(?i)^(always|(yes|allow|approve|trust)\b.*\b(always|again|sessions?|future))\b/
+        guard labels.first?.contains(lasting) == true else { return 0 }
+        let once = AgentMenu(options: labels.map { .init(label: $0) }).option(for: "allow")
+        return once.flatMap { labels.firstIndex(of: $0.label) }
+    }
 }
 
 extension AgentMenu {
