@@ -70,8 +70,7 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         set {
             text.string = newValue
             pasted = newValue.isEmpty ? [] : nil
-            // The steps before it are of a text that is gone: AppKit would fail at the first of them.
-            text.textStorage.map { text.undoManager?.removeAllActions(withTarget: $0) }
+            steps.removeAllActions()   // of words that are gone: AppKit would fail at the first of them
             changed()
         }
     }
