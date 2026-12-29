@@ -378,9 +378,9 @@ extension OneAtATime {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tls-" + UUID().uuidString)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: folder) }
-            func openssl(_ words: String) throws -> Process {
+            func openssl(_ words: String, by tool: String = "openssl") throws -> Process {
                 let process = Process()
-                process.executableURL = URL(fileURLWithPath: "/usr/bin/openssl")
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/" + tool)
                 process.arguments = words.split(separator: " ").map(String.init)
                 process.currentDirectoryURL = folder
                 (process.standardOutput, process.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice)
@@ -393,7 +393,7 @@ extension OneAtATime {
             let (free, address) = try await serving { _ in "" }   // a port nobody has
             free.cancel()
             let port = try #require(URL(string: address)?.port)
-            let server = try openssl("s_server -accept \(port) -cert c.pem -key k.pem -www")
+            var server = try openssl("s_server -accept \(port) -cert c.pem -key k.pem -www")
             defer { server.terminate() }
             let rig = try AskRig()
             defer { rig.window.orderOut(nil) }
@@ -432,7 +432,16 @@ extension OneAtATime {
             #expect(try await waitFor { try await rig.read("document.body.innerText").contains("s_server") })
             #expect(rig.tab.failed == nil && rig.tab.page.url?.port == port)
 
-            // Its files come too.
+            // Its files come too. The server answers one connection at a time, and the page may hold one: another server.
+            server.terminate()
+            server.waitUntilExit()
+            server = try openssl("s_server -accept \(port) -cert c.pem -key k.pem -www")
+            #expect(
+                try await waitFor {
+                    let listens = try openssl("-z localhost \(port)", by: "nc")
+                    listens.waitUntilExit()
+                    return listens.terminationStatus == 0
+                })
             rig.app.settings.set(SettingKeys.downloads, folder.appendingPathComponent("down").path)
             rig.tab.asked.usersLoad = true
             let file = try #require(URL(string: "https://localhost:\(port)/tide"))
