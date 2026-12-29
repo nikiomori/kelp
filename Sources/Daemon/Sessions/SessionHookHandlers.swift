@@ -82,7 +82,7 @@ extension SessionHook: Handled {
                 permission: hookName == "PermissionRequest" ? notification : nil)
             return Done()
         }
-        let tasks = backgroundTasks ?? sessions.subagentsAtWork(of: ls)
+        let tasks = backgroundTasks ?? SubagentWatch.atWork(ls, sessions)
         // The turn is over, and so is every command of it, so a question Kelp asked for one of them goes unanswered. A
         // command in the background goes on, and may be what asks (`kelp browser ask`); its question ends with it.
         if tasks.isEmpty { sessions.permissions.endKelpQuestions(id) }
@@ -111,7 +111,7 @@ extension SessionHook: Handled {
             }
             Self.watchGoal(ls, path: path, after: after, stoppedAt: stoppedAt)
         case .command: Self.watchCommand(ls, stoppedAt: stoppedAt)
-        case .working where backgroundTasks == nil: sessions.watchSubagents(of: ls)
+        case .working where backgroundTasks == nil: SubagentWatch.start(ls, sessions)
         case .done, .working: break
         }
         return Done()
@@ -154,7 +154,7 @@ extension SessionHook: Handled {
         } else if held.awaiting != nil {
             watchCommand(ls, stoppedAt: at)
         } else if held.agent != Session.claudeAgent {
-            sessions.watchSubagents(of: ls)
+            SubagentWatch.start(ls, sessions)
         }
     }
 

@@ -6,7 +6,7 @@ import Testing
 
 @testable import Daemon
 
-// A turn whose subagents go on isn't over, for the agents whose Stop doesn't say so (`Sessions.watchSubagents`).
+// A turn whose subagents go on isn't over, for the agents whose Stop doesn't say so (`SubagentWatch`).
 
 private struct Chat {
     let w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession
