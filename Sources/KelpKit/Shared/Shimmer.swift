@@ -118,17 +118,21 @@ extension NSTextField {
     }
 
     /// The ink a working name is drawn in: as light as the text can be on a dark ground and as dark on a light one,
-    /// with `color`'s own alpha, so the light has all the room there is.
+    /// with `color`'s own alpha, so the light has all the room there is. It is chosen anew in each look it is drawn in:
+    /// a row or a tab learns of a new look before the name inside it does. The same ink has the same name, so it is
+    /// equal to one asked for before.
     func lit(_ color: NSColor) -> NSColor {
-        var rgba: [CGFloat] = [1, 1, 1, 1]
-        effectiveAppearance.performAsCurrentDrawingAppearance {   // a system colour takes this view's look
-            let srgb = NSColorSpace.sRGB.cgColorSpace.flatMap {
-                color.cgColor.converted(to: $0, intent: .defaultIntent, options: nil)
+        NSColor(name: "lit \(color)") { @Sendable look in
+            var rgba: [CGFloat] = [1, 1, 1, 1]
+            look.performAsCurrentDrawingAppearance {   // a system colour takes this look
+                let srgb = NSColorSpace.sRGB.cgColorSpace.flatMap {
+                    color.cgColor.converted(to: $0, intent: .defaultIntent, options: nil)
+                }
+                if let parts = srgb?.components, parts.count == 4 { rgba = parts }
             }
-            if let parts = srgb?.components, parts.count == 4 { rgba = parts }
+            let luminance = 0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2]
+            return (luminance > 0.5 ? NSColor.white : NSColor.black).withAlphaComponent(rgba[3])
         }
-        let luminance = 0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2]
-        return (luminance > 0.5 ? NSColor.white : NSColor.black).withAlphaComponent(rgba[3])
     }
 
     private static let shimmerName = "shimmer"
@@ -180,11 +184,9 @@ package final class LitLabel: NSTextField {
         didSet { paint() }
     }
     private func paint() { textColor = working ? lit(.labelColor) : ink }
-    /// The light's ink is white on a dark ground and black on a light one: taken again in the window's look, since
-    /// a label is often made before it has one.
+    /// The light fits the ground, which a label often has only after it is made.
     override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        paint()
         refitShimmer()
     }
     override package func layout() {

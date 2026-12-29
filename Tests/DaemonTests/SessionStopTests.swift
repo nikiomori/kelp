@@ -11,10 +11,12 @@ import Testing
 
 private struct Chat {
     let w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession, agent: FieldAgent
+    /// `keys` are those Kelp presses, and `ends` those the agent takes.
     init(
-        _ gives: AgentManifest.GivesBack?, as name: String = "asker", keys: [String] = ["\u{1B}"], mark: String = ">"
+        _ gives: AgentManifest.GivesBack?, as name: String = "asker", keys: [String] = ["\u{1B}"],
+        ends: [String]? = nil, mark: String = ">"
     ) async throws {
-        agent = FieldAgent(stops: keys.count, givesBack: gives != nil, mark: mark)
+        agent = FieldAgent(stops: ends ?? keys, givesBack: gives != nil, mark: mark)
         let manifest = AgentManifest(
             id: name, name: "Asker", command: "/bin/bash", args: agent.args, env: agent.env, stopKeys: keys,
             givesBack: gives)
@@ -86,10 +88,12 @@ func theNextMessageGoesAloneAfterAStop(_ gives: AgentManifest.GivesBack?, mark: 
     #expect(try await waitFor { agent.lines == ["fix the queue", "only its name"] })
 }
 
-/// The keys are the agent's own, one after another: ⌃C, or Esc twice, which read together are another key.
-@Test(arguments: [["\u{1B}"], ["\u{1B}", "\u{1B}"], ["\u{3}"]])
-func aTurnStopsByTheAgentsOwnKeys(_ keys: [String]) async throws {
-    let chat = try await Chat(nil, keys: keys)
+/// The keys are the agent's own, one after another: ⌃C, or Esc twice, which read together are another key. fx works on
+/// after one Esc, and Hermes after any.
+@Test(arguments: [("claude", ["\u{1B}"]), ("fx", ["\u{1B}", "\u{1B}"]), ("hermes", ["\u{3}"])])
+func aTurnStopsByTheAgentsOwnKeys(agent: String, keys: [String]) async throws {
+    let preset = try #require(AgentManifest.presets.first { $0.id == agent })
+    let chat = try await Chat(nil, keys: preset.stopKeys, ends: keys)
     defer { chat.w.d.stop() }
     #expect(try await chat.stop() == nil)   // at rest ⌃C would be on its way to quit it
     try await chat.say("fix the queue")

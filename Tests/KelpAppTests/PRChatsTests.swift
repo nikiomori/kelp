@@ -125,15 +125,15 @@ func aPullRequestsMenuGoesToItsChat(chatting: Bool) {
     #expect(menu.items.contains { $0.title == String(localized: "Go to Chat") } == chatting)
 }
 
-/// A working name's light ink is taken in the look of the window it ends up in: made in a dark one and shown in a
-/// light one, it was white on white.
+/// A working name's ink is of the look it is shown in: made in a dark window and shown in a light one, it was white on
+/// white.
 @MainActor @Test func aWorkingNameIsLitInTheLookItIsShownIn() {
     let label = LitLabel(labelWithString: "Fix the failed check")
     label.appearance = NSAppearance(named: .darkAqua)
     label.working = true
     label.appearance = NSAppearance(named: .aqua)
     #expect(label.textColor == label.lit(.labelColor))
-    #expect(label.textColor?.usingColorSpace(.sRGB)?.brightnessComponent == 0)
+    #expect(drawnInk(label)?.brightnessComponent == 0)
 }
 
 /// On the tab's bar the chat's name keeps its room; the route on the left gives way first.

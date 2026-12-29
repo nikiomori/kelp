@@ -11,6 +11,13 @@ import Testing
 // The light on a working chat's name: always somewhere on the words, as wide on a short name as on a long one, brighter
 // than the ink, and standing still on the left of the name under Reduce Motion.
 
+/// A name's colour as it is drawn now, in the name's own look.
+@MainActor func drawnInk(_ field: NSTextField) -> NSColor? {
+    var ink: NSColor?
+    field.effectiveAppearance.performAsCurrentDrawingAppearance { ink = field.textColor?.usingColorSpace(.sRGB) }
+    return ink
+}
+
 /// A field holding `name`, `width` points wide, with the light laid over it.
 @MainActor private func lit(_ name: String, width: CGFloat = 300, appearance: NSAppearance.Name = .darkAqua)
     -> (NSTextField, CAGradientLayer)?
@@ -107,7 +114,8 @@ extension OneAtATime {
         for ink in [NSColor.labelColor, .secondaryLabelColor] {
             var alpha: CGFloat = 0
             field.effectiveAppearance.performAsCurrentDrawingAppearance { alpha = ink.cgColor.alpha }
-            let shown = field.lit(ink).usingColorSpace(.sRGB), want = row.1.usingColorSpace(.sRGB)
+            field.textColor = field.lit(ink)
+            let shown = drawnInk(field), want = row.1.usingColorSpace(.sRGB)
             #expect(shown?.redComponent == want?.redComponent && shown?.alphaComponent == alpha)
         }
     }
@@ -269,6 +277,26 @@ extension OneAtATime {
             #expect(words.textColor == full && words.layer?.mask != nil)
         } else {
             #expect(words.textColor == .labelColor)
+        }
+    }
+
+    /// A working tab's name and its light follow the theme at once: white on the dark one, the name stayed white on the
+    /// light one, and was gone until its agent's next news.
+    @Test func aWorkingTabFollowsTheTheme() {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 300, height: 40), styleMask: [], backing: .buffered, defer: true)
+        window.appearance = NSAppearance(named: .darkAqua)
+        let tab = TabButton()
+        window.contentView?.addSubview(tab)
+        tab.set(
+            TabStrip.Item(id: "a", title: "One", toolTip: nil, badge: TabBadge(status: .working)), selected: true,
+            groupFocused: true)
+        for dark in [true, false, true] {
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            #expect(drawnInk(tab.title)?.redComponent == (dark ? 1 : 0))
+            #expect((tab.title.layer?.mask?.backgroundColor != nil) == dark)   // on a light ground nothing dims it
         }
     }
 
