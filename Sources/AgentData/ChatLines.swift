@@ -2,13 +2,15 @@ import Core
 import Foundation
 
 /// The lines of a conversation as Kelp's readers know them. Grok's updates, Copilot's events, Muse's and fx's records,
-/// Droid's and Qwen Code's lines, and Antigravity's, OpenCode's, Kilo's, Crush's, Cursor's and OpenBot's rows are
-/// rewritten as pi's messages, so whatever reads a pi chat (the chat view, a step's output, the phone) reads theirs.
+/// Droid's and Qwen Code's lines, and Antigravity's, OpenCode's, Kilo's, Crush's, Cursor's, Hermes' and OpenBot's rows
+/// are rewritten as pi's messages, so whatever reads a pi chat (the chat view, a step's output, the phone) reads
+/// theirs.
 public enum ChatLines {
     /// Returns the end of the conversation in `url`, and whether that is all of it. A file is read by its last `count`
     /// bytes. nil when there is no such file. `slim` leaves out the pictures' bytes.
     public static func read(_ url: URL, count: Int, slim: Bool = false) -> (data: Data, whole: Bool)? {
         if url.lastPathComponent == CrushChat.file { return CrushChat.read(url, count: count, slim: slim) }
+        if url.lastPathComponent == HermesChat.file { return HermesChat.read(url, count: count, slim: slim) }
         if url.lastPathComponent == CursorChat.file { return CursorChat.read(url, count: count, slim: slim) }
         if url.lastPathComponent == OpenBot.file { return OpenBotChat.read(url, count: count) }
         if url.fragment != nil { return OpenCodeChat.read(url, count: count, slim: slim) }
@@ -70,6 +72,8 @@ public enum ChatLines {
         "Shell": "bash", "StrReplace": "edit", "WebFetch": "web_extract",
         // Muse and fx
         "write_todos": "todo", "subagent_spawn": "task", "glob_files": "find", "grep_files": "grep",
+        // Hermes
+        "terminal": "bash", "patch": "edit", "todo_list": "todo",
         // What they ask, and their plans
         "ask_user_question": "ask", "ask_user": "ask", "question": "ask", "AskQuestion": "ask",
         "exit_plan_mode": PlanAsk.tool, "ExitSpecMode": PlanAsk.tool, "CreatePlan": PlanAsk.tool
@@ -80,7 +84,8 @@ public enum ChatLines {
         "Path": "path", "AbsolutePath": "path", "TargetFile": "path", "DirectoryPath": "path",
         "CommandLine": "command", "Cwd": "cwd", "Query": "pattern", "Pattern": "pattern", "Url": "url",
         "toolSummary": "title", "Role": "title", "filePath": "path", "patchText": "input",
-        "glob_pattern": "pattern", "search_term": "query", "working_directory": "cwd"
+        "glob_pattern": "pattern", "search_term": "query", "working_directory": "cwd", "workdir": "cwd",
+        "patch": "input"
     ]
 
     static func call(_ id: String, _ name: String, _ sent: [String: Any]) -> [String: Any] {

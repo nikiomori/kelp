@@ -23,6 +23,7 @@ public enum SubagentTranscript {
     public static func helperFile(parent: URL, id: String) -> URL? {
         if parent.lastPathComponent == MuseChat.file { return MuseChat.helper(id, of: parent) }
         if parent.lastPathComponent == FxChat.file { return FxChat.helper(id, of: parent) }
+        if parent.lastPathComponent == HermesChat.file { return HermesChat.url(id, in: parent) }
         guard id.first?.isLetter == true,
             id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) })
         else { return nil }
@@ -31,6 +32,7 @@ public enum SubagentTranscript {
 
     /// Their subagents of `parent` whose files changed since `date`, by id.
     public static func helperFiles(parent: URL, since date: Date) -> [String: URL] {
+        if parent.lastPathComponent == HermesChat.file { return HermesChat.helpers(parent) }
         let own = parent.deletingLastPathComponent(), isFx = parent.lastPathComponent == FxChat.file
         let folder =
             switch parent.lastPathComponent {

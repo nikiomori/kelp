@@ -132,12 +132,7 @@ private struct MuseLog {
             for result in event["results"] as? [[String: Any]] ?? [] {
                 came(of: result["tool_call_id"], result["text"] as? String ?? "")
             }
-        case .plan:
-            let steps = (event["items"] as? [[String: Any]] ?? []).map { step in
-                let status = step["status"] as? String
-                return ["content": step["text"], "status": status == "cancelled" ? "abandoned" : status]
-            }
-            out.add(["role": "toolResult", "toolName": "todo", "details": ["phases": [["tasks": steps]]]])
+        case .plan: out.plan(event["items"], words: "text")
         case .given: given(event["delivery_snapshot"] as? [String: Any] ?? [:])
         case .compacted:   // how much it left is Muse's guess
             let words = (event["replacement"] as? [String: Any])?["text"] as? String ?? ""
