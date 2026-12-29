@@ -37,7 +37,8 @@ private struct Edited {
         ("a‸", "\n===", true), ("<div>\n‸x\n</div>", "y", true), ("a‸", "\n    b", true), ("‸", "x", true),
         ("a\n\n‸b", "```\n", false), ("a\n\n‸b", "<!-- ", false), ("[c‸", "]: d", false),
         ("[c‸\nT\n===", "]: d", false), ("- [c‸", "]: d", false), ("> [c‸", "]: d", false),
-        ("a\n\n‸[c]", "[c]: d\n\n", false)
+        ("a\n\n‸[c]", "[c]: d\n\n", false), ("[c]‸\n\na\n\nb\n\nc\n\n> [!NOTE]\n> x\n>\n> [c]: d", "x", false),
+        ("[c]‸\n\na\n\nb\n\nc\n\n^[e]: x\n[c]: d\nf", "x", false), ("a\n\n\u{FEFF}# T\n\nb‸", "x", true)
     ])
 func anEditReadsTheBlocksAroundIt(marked: String, typed: String, isPart: Bool) {
     let block = "Some *words* of a [page][c].\n\n- an item\n- [ ] another\n\n"
@@ -75,7 +76,7 @@ func anyEditGivesTheMapOfTheWholeText(file: String, seed: UInt64) throws {
         "`", "```\n", "~~~\n", "*", "**", "\n", "\n\n", "\\\n", "  \n", "> ", "- ", "\n- ", "\n- [ ] ", "1. ", "\n2) ",
         "# ",
         "é", "👩‍👩‍👧", "[a](b)", "<!-- x -->", "<!--", "|", "\n|---|---|\n", "a | b", "    ", "\r\n", "\r", "$x$", "$$\n",
-        "![p](q)", "[c]: d\n", "]:", "---\n", "\n===\n", "<div>\n", "> [!NOTE]\n", "a", " "
+        "![p](q)", "[c]: d\n", "]:", "---\n", "\n===\n", "<div>\n", "> [!NOTE]\n", "> [c]: d\n", "a", " "
     ]
     var random = Seeded(state: seed)
     for written in [false, true] {

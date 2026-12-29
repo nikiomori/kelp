@@ -2,6 +2,7 @@
 import AppKit
 import Core
 import DesignKit
+import UniformTypeIdentifiers
 
 extension WorkspaceActions {
     /// The editors Kelp offers, by bundle id. Terminals and git clients get a folder (`folderOnly`), because Terminal
@@ -66,6 +67,35 @@ extension WorkspaceActions {
         }
         NSWorkspace.shared.open(
             [URL(fileURLWithPath: target)], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    /// The app this Mac opens the file at `path` with, as a double-click in Finder: Pages for a .docx. Nil when Kelp
+    /// is that app, for a file on a host, and for one that would run rather than open (a script, an app, a .jar, a link
+    /// to another place), as an agent or a repository may have put it there.
+    package static func ownApp(of path: String) -> (name: String, app: URL)? {
+        let url = URL(fileURLWithPath: path)
+        guard onHost(path) == nil, !runs(url), let app = NSWorkspace.shared.urlForApplication(toOpen: url),
+            let bundle = Bundle(url: app)?.bundleIdentifier, bundle != Bundle.main.bundleIdentifier,
+            editor(bundle)?.folderOnly != true   // Terminal would run it
+        else { return nil }
+        return (FileManager.default.displayName(atPath: app.path).replacing(/\.app$/, with: ""), app)
+    }
+
+    /// Whether opening the file at `url` would start what is in it.
+    package static func runs(_ url: URL) -> Bool {
+        let type = UTType(filenameExtension: url.pathExtension)
+        let starting = ["com.sun.java-archive", "com.apple.installer-package-archive", "com.apple.internet-location"]
+        return FileManager.default.isExecutableFile(atPath: url.path)
+            || [.executable, .application, .shellScript, .internetLocation].contains { type?.conforms(to: $0) == true }
+            || starting.contains { type?.identifier == $0 }
+            || ["command", "tool", "terminal", "inetloc", "fileloc", "webloc", "workflow", "action"]
+                .contains(url.pathExtension.lowercased())
+    }
+
+    /// Opens the file at `path` in `app`, one `ownApp(of:)` found.
+    package static func open(_ path: String, with app: URL) {
+        NSWorkspace.shared.open(
+            [URL(fileURLWithPath: path)], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
     }
 
     /// Adds "Open in VS Code"… for whatever editors this Mac has, like "Open With" in Finder.

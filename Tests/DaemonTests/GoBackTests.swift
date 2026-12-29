@@ -117,11 +117,8 @@ private struct Fixture {
     defer { f.d.stop() }
     try f.put(why)
     let back = SessionGoBack(id: f.chat.id, after: "a0", answers: 1, files: 0)
-    if why == "broken" {
-        await #expect(throws: RPCError.self) { try await f.c.call(back) }
-    } else {
-        #expect(try await !f.c.call(back))
-    }
+    let refused = await #expect(throws: RPCError.self) { try await f.c.call(back) }
+    #expect(refused?.isNotStarted == (why == "quits"))
     #expect(try await f.rests())
     #expect(try await f.shown() == ["Add a retry", "Move the timer"])
     #expect(try await f.row()?.earlier == nil)

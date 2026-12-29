@@ -93,6 +93,7 @@ package struct AgentActions {
             addMove(to: menu, sid)
             menu.add(String(localized: "Copy Link")) { copyLink(sid) }
             ChatSharing.of(app).addItem(to: menu, sid)
+            addDocument(to: menu, sid)
             menu.add(String(localized: "Copy Context")) { copyContext(sid) }
             if let lastTurn { menu.add(String(localized: "Changes in Its Last Turn"), lastTurn) }
             if lastTurn != nil, AgentFollow.can(app, sid) {
@@ -225,6 +226,13 @@ package struct AgentActions {
 
     /// Marks a chat unread by hand, so its row asks for a look again.
     func markUnread(_ sid: String) { Task { await app.call(SessionMarkUnread(id: sid)) } }
+
+    /// Adds Open as Markdown, which opens all that was said in the chat as a document beside it. As with Share…, an
+    /// agent whose conversation Kelp can't read has none.
+    func addDocument(to menu: NSMenu, _ sid: String) {
+        guard Session.readsTurns(of: app.session(sid)?.agent), let open = app.workbench.openDocument else { return }
+        menu.add(String(localized: "Open as Markdown")) { open(sid) }
+    }
 
     func copyContext(_ sid: String) {
         Task {

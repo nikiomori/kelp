@@ -55,9 +55,15 @@ extension ChatModel {
         if on { translateAll() }
     }
 
+    /// What isn't drawn yet and comes as the user scrolls up: translated ahead, it comes so.
+    func awaits(_ items: ArraySlice<ChatItem>) {
+        ahead = Set(items.compactMap { $0.turn?.id })
+        translateAll()
+    }
+
     /// Words the agent is saying, as far as they are translated.
     func told(_ text: String, open: Bool) -> [ChatMarkdown.Block] {
-        let blocks = ChatMarkdown.blocks(text)
+        let blocks = ChatMarkdown.blocks(text, open: open)
         guard translates, !stuck, let pair = readingPair(blocks) else { return blocks }
         return ChatTranslation.told(blocks, known[pair.to] ?? [:], open: open)
     }
@@ -128,12 +134,12 @@ extension ChatModel {
         }
         let saying = saying
         for (index, text) in saying.enumerated() {
-            let blocks = ChatMarkdown.blocks(text)
+            let open = index == saying.count - 1, blocks = ChatMarkdown.blocks(text, open: open)
             guard let pair = readingPair(blocks) else { continue }
-            let some = left(blocks, pair, open: index == saying.count - 1)
+            let some = left(blocks, pair, open: open)
             if !some.isEmpty { return (some, pair) }
         }
-        for turn in turns.reversed() where onPage.contains(turn.id) && waits(turn) {
+        for turn in turns.reversed() where (onPage.contains(turn.id) || ahead.contains(turn.id)) && waits(turn) {
             let blocks = Self.blocks(turn), isNew = translation(of: turn) != nil
             guard let pair = readingPair(blocks) else {
                 if isNew { translations[turn.id] = nil }

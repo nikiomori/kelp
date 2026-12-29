@@ -49,10 +49,9 @@ final class PaneView: NSView {
     private var attachedTo: Int
     /// When the terminal attached. A session that lost its host after that ended this attach, though it streams on.
     private(set) var attachedAt = Date()
-    /// The status seen last. When a session goes from running to paused, the daemon ends `kelp attach` for all of its
-    /// terminals, this one included.
-    /// Limit: a pause and a wake handled in one run-loop turn look like no change; a per-session pause count would see it.
-    private var lastStatus: AgentStatus?
+    /// The status and the program seen last. When a session goes from running to paused, or its program is started
+    /// again under its id, the daemon ends `kelp attach` for all of its terminals, this one included.
+    private var lastStatus: AgentStatus?, lastPid: Int32?
     /// True when the pane is the console in the commands bar under an agent's terminal. That bar says itself how the
     /// command ended, so the pane shows no ended bar and offers no splits.
     let embedded: Bool
@@ -227,7 +226,12 @@ final class PaneView: NSView {
         // when the host drops, and libghostty hears nothing: the record says when, and a drop after this terminal
         // attached ended what it shows. It attaches again as after a pause: when shown, on Reconnect or by itself.
         if let session, session.connectionLost, session.statusAt ?? .distantPast > attachedAt { attached = false }
-        lastStatus = session?.status
+        // Started again under its id, with a choice of the chat's or from an earlier turn: this terminal follows it, a
+        // hidden one once it's shown. One that was paused, or whose host was gone, came back for this terminal.
+        let anew = session != nil && session?.pid != lastPid && ![nil, .paused, .exited].contains(lastStatus)
+        (lastStatus, lastPid) = (session?.status, session?.pid)
+        if anew, window == nil { return letGo() }
+        if anew { attached = false }
         let cutShort = session?.interrupted == true   // it waits for Continue: the stream from a daemon gone is over
         if cutShort, model.connections != attachedTo { attached = false }
         // A session whose connection to its host dropped (after a sleep or a network change) attaches again when it
@@ -235,7 +239,7 @@ final class PaneView: NSView {
         // same session.
         if let session, !cutShort, session.status != .exited || session.connectionLost && shown, model.connected,
             window != nil,
-            model.connections != attachedTo || shown && !attached
+            model.connections != attachedTo || (shown || anew) && !attached
         {
             reattach(session)
         }
@@ -289,13 +293,6 @@ final class PaneView: NSView {
         restartButton.isHidden = again != nil || healing   // it reconnects by itself
         restartButton.title =
             paused ? Self.pausedButton(session) : lost ? String(localized: "Reconnect") : String(localized: "Restart")
-    }
-
-    /// Its session's program was started again under the same id, which hung this terminal up. A hidden pane attaches
-    /// when it is shown.
-    func attachAnew() {
-        attached = false
-        settle(shown: window != nil)
     }
 
     func reattach(_ session: Session) {

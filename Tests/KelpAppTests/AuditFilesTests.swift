@@ -28,12 +28,15 @@ import UniformTypeIdentifiers
 }
 
 /// The status bar names a file's kind as the system does, unless the system takes the file for something other than
-/// text: then it names the language the editor reads it as. Nil is the system's own name.
-@MainActor @Test(arguments: [
-    ("a.ts", "TypeScript"), ("a.mts", "TypeScript"), ("a.cts", "TypeScript"), ("go.mod", "go.mod"),
-    ("a.cs", "C#"), ("a.ml", "OCaml"), ("a.rs", "Rust"), ("a.swift", nil), ("a.py", nil), ("Info.plist", nil),
-    ("a.zzz", "ZZZ")
-] as [(String, String?)])
+/// text: then it names the language the editor reads it as. Nil is the system's own name. Each begins with a capital
+/// letter, as the bar's other words do.
+@MainActor
+@Test(
+    arguments: [
+        ("a.ts", "TypeScript"), ("a.mts", "TypeScript"), ("a.cts", "TypeScript"), ("go.mod", "go.mod"),
+        ("a.cs", "C#"), ("a.ml", "OCaml"), ("a.rs", "Rust"), ("a.swift", nil), ("a.py", nil),
+        ("Info.plist", "Property list"), ("a.zip", "ZIP archive"), ("a.tzst", "Zstandard archive"), ("a.zzz", "ZZZ")
+    ] as [(String, String?)])
 func theStatusBarNamesTheFilesKind(file: String, shown: String?) {
     let url = URL(fileURLWithPath: "/tmp/" + file)
     let language = CodeEditor(text: "", url: url).languageId

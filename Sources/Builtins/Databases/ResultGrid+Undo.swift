@@ -10,6 +10,7 @@ extension ResultGrid {
         let own = undo.groupingLevel == 0
         if own { undo.beginUndoGrouping() }
         undo.registerUndo(withTarget: self) { grid in
+            grid.discardTyping()   // a cell open again has the edit in it, and would make it anew
             grid.edits = old   // which registers the redo
             grid.changed()
         }

@@ -97,7 +97,6 @@ extension PaneView {
             model.askedElsewhere = askCard?.isHidden == false
             model.isOther = isOther
             if !model.isBot { model.showTerminal = { [weak self] in self?.turnToTerminal() } }
-            model.reopened = { [weak self] in self?.attachAnew() }
             field.paste = { [weak self] in self?.pasteInChat($0) ?? false }
             field.attach = { [weak self] in Task { await self?.attachFiles() } }
             let view = ChatHost(

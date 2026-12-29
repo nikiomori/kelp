@@ -40,6 +40,7 @@ func groksPlanIsAskedWithItsAnswers(keys: String, rest: String) throws {
     let screen = groksPlan(keys, rest), waiting = "◆ Waiting for plan approval"
     let menu = try #require(AgentMenu.read(screen))
     #expect(AgentMenu.read(screen.replacing(waiting, with: "")) == menu)   // in a chat that is gone on with
+    #expect(AgentMenu.read(screen.replacing(" · auto-review", with: "")) == menu)   // one that asks before each step
     #expect(menu.question == PlanAsk.question && menu.labels == ["Approve", "Quit plan"])
     #expect(menu.options.map(\.key) == ["a", "q"] && menu.ownWords == "\t" && !menu.isTyping && !menu.isAway)
     #expect(menu.option(for: "allow")?.label == "Approve" && menu.option(for: "deny")?.label == "Quit plan")

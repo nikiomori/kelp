@@ -125,7 +125,7 @@ private func document(pages: Int) throws -> Data {
         window.orderOut(nil)
     }
     #expect(window.makeFirstResponder(pdf.documentView))
-    pdf.showAgain(next)
+    pdf.showAgain(next, bytes: second)
     #expect(pdf.layer?.sublayers?.contains { $0.name == NSView.leaving } == true)
     #expect(window.firstResponder === pdf && pdf.document === next)
 }
@@ -152,7 +152,7 @@ extension AppOfItsOwn {
         #expect(key.editor?.text == "-----BEGIN PRIVATE KEY-----\n" && key.following == nil)
         let picture = try await opened("a.tga", try pictureFile(.png), in: rig)
         #expect(picture.editor == nil)
-        #expect(try await waitFor { picture.following?.shown is ImagePreview })
+        #expect(try await waitFor { picture.following?.shown is PicturePreview })
     }
 
     /// A file focused while it is still read has the keys once it shows, so ⌘C and the arrows work at once.

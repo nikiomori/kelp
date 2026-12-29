@@ -153,7 +153,9 @@ extension QuickOpen {
     /// Returns a Markdown file's headings, which no language server lists. A `#` inside a code block isn't a heading.
     nonisolated static func headings(_ text: String) -> [CodeSymbol] {
         var out: [CodeSymbol] = [], fenced = false
-        for (i, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+        // Not `isNewline`, which is more than what the editor counts lines by.
+        let lines = text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
+        for (i, line) in lines.enumerated() {
             if line.hasPrefix("```") { fenced.toggle() }
             guard !fenced, line.hasPrefix("#") else { continue }
             let level = line.prefix { $0 == "#" }.count, rest = line.dropFirst(level)

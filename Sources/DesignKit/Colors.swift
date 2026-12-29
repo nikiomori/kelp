@@ -141,6 +141,8 @@ extension NSColor {
     public static let diffRemoved = tint(NSColor(hex: 0xFF6961), 0.13)
     public static let diffAddedWord = tint(NSColor(hex: 0x46BE64), 0.3)
     public static let diffRemovedWord = tint(NSColor(hex: 0xFF6961), 0.3)
+    /// What ⌘F found in a table's cells; the match stepped to has the system's `findHighlightColor` whole.
+    public static let foundMatch = tint(.findHighlightColor, 0.3)
     /// A merge conflict's sides in the editor, as VS Code shows them: the current side as `diffAdded`, the incoming one
     /// blue.
     public static let conflictIncoming = tint(.systemBlue, 0.14)

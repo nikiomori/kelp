@@ -128,6 +128,59 @@ func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shows: Bool
     #expect(soon ? gaps.min() ?? 99 < 25 : gaps[0] >= 28, "\(gaps)")
 }
 
+/// Keys that mean something else when they come at once keep their time apart when the first of them waits, as its
+/// terminal just got a new size (`PTY.toNotice`): a text and its Enter, a picture and the words after it, and the two
+/// Esc that stop some agents. The agent here draws 0.02 s after a resize, and at once when it reads something.
+@Test(
+    arguments: [
+        ("fix it", "fix it", #"\r"#, 40), ("PICTURE Look", #"a\.png"#, "Look", 140), (nil, #"\e"#, #"\e"#, 140)
+    ] as [(String?, String, String, Int)])
+func aResizeDoesntBringKeysTogether(sent: String?, first: String, then: String, apart: Int) async throws {
+    // Says how many ms after `first` it read `then`.
+    let run = #"""
+        use Time::HiRes 'time'; use IO::Select; $| = 1; system('stty raw -echo'); print "\e[?2004hready\r\n";
+        my ($in, $got, $n, $draw, @at) = (IO::Select->new(\*STDIN), '', 0, 0); $SIG{WINCH} = sub { $draw = time + 0.02 };
+        while (1) {
+            if ($draw && time > $draw) { print "."; $draw = 0 }
+            $in->can_read(0.005) or next;
+            sysread(STDIN, my $keys, 1000) or last; $got .= $keys; push @at, (time) x length $keys; print ".";
+            $got =~ /FIRST.*?THEN/s or next;
+            printf "gap%d=%d;\r\n", ++$n, 1000 * ($at[$+[0] - 1] - $at[$-[0]]); ($got, @at) = ('');
+        }
+        """#.replacingOccurrences(of: "FIRST", with: first).replacingOccurrences(of: "THEN", with: then)
+    let w = try daemon(agents: [
+        AgentManifest(
+            id: "claude", name: "claude", command: "/usr/bin/perl", args: ["-e", run], stopKeys: ["\u{1B}", "\u{1B}"],
+            pictures: .named)
+    ])
+    defer { w.d.stop() }
+    let picture = w.root.appendingPathComponent("a.png")
+    try Data().write(to: picture)
+    let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "claude")).id
+    let live = try #require(w.d.sessions.existing(id))
+    #expect(try await waitFor(30) { live.startedUp && live.takesPastes })
+    var gaps: [Int] = []
+    for turn in 1...5 where gaps.max() ?? 0 < apart {   // on a busy Mac the agent can read both late, at once
+        _ = try await w.c.call(SessionReport(id: id, state: sent == nil ? "working" : "idle"))
+        live.state.withLock { $0.stopKeyAt = .distantPast }
+        _ = try await w.c.call(SessionResize(id: id, cols: 90 + turn, rows: 30))
+        if let sent {
+            let text = sent.replacingOccurrences(of: "PICTURE", with: ShellQuote.escapedPath(picture.path))
+            _ = try await w.c.call(SessionSend(id: id, text: text))
+        } else {
+            _ = try await w.c.call(SessionStop(id: id))
+        }
+        var gap: Int?
+        _ = try await waitFor(10) {
+            let said = try await w.c.call(SessionRead(id: id)).components(separatedBy: "gap\(turn)=")
+            gap = said.dropFirst().first.flatMap { Int($0.prefix { $0 != ";" }) }
+            return gap != nil
+        }
+        gaps.append(try #require(gap))
+    }
+    #expect(gaps.max() ?? 0 >= apart, "\(gaps)")
+}
+
 /// A dialog that opens between a send's text and its Return doesn't take that Return as its answer: the first option is
 /// usually "Yes". The text stays a draft for the user to read.
 @Test func aDialogOpeningDuringASendKeepsItsReturn() async throws {

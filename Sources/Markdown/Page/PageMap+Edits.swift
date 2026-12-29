@@ -97,6 +97,8 @@ extension PageMap {
                 at = NSMaxRange(line) + 1
                 continue
             }
+            // A byte order mark is skipped where the reading starts, and nowhere else.
+            if text.character(at: at) == 0xFEFF { return nil }
             // `1.` alone is words, but counts the items after it. A table can end a paragraph on the lines over it.
             if row.marker == nil, (48...57).contains(text.character(at: first)) { return nil }
             if case .object = row.kind, index > 0, at == top { return nil }

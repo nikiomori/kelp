@@ -192,6 +192,7 @@ package final class StatusMark: NSView {
         setAccessibilityRole(.image)
         setAccessibilityLabel(
             compacting && shown == .working ? String(localized: "Compacting its conversation") : toolTip)
+        let comesIn = bar.isHidden
         track.isHidden = filling == nil
         bar.isHidden = filling == nil
         if let filling {
@@ -202,7 +203,9 @@ package final class StatusMark: NSView {
                 track.strokeColor = NSColor.secondaryLabelColor.cgColor
                 bar.strokeColor = NSColor.secondaryLabelColor.cgColor
             }
-            bar.animate("strokeEnd", to: min(1, max(0, filling)), duration: Motion.base)
+            // It fills on from what it showed. One that comes in has its share at once: the last was another chat's.
+            if comesIn { bar.removeAllAnimations() }
+            bar.animate("strokeEnd", to: min(1, max(0, filling)), duration: comesIn ? 0 : Motion.base)
             return
         }
         // Motion means state: spinning = working, pulsing = compacting, filled = waiting for you. With Reduce Motion

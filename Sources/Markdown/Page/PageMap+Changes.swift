@@ -54,7 +54,8 @@ extension PageMap.Row {
         let words = text.copied(self.text)
         let indent = lead.isEmpty ? words.prefix { $0 == " " || $0 == ">" }.count : lead.count
         guard indent > 0 else { return words }
-        return words.split(separator: "\n", omittingEmptySubsequences: false).enumerated().map { index, line in
+        return words.split(omittingEmptySubsequences: false, whereSeparator: \.endsLine).enumerated().map {
+            index, line in
             var line = index == 0 && !lead.isEmpty ? line : line.dropFirst(0), left = indent
             guard index > 0 || lead.isEmpty else { return String(line) }
             while left > 0, let next = line.first, next == " " || next == ">" && quote > 0 {
@@ -68,6 +69,12 @@ extension PageMap.Row {
 
 extension PageMap.Span {
     func moved(_ by: Int) -> Self { .init(range: range.moved(by), inner: inner.moved(by), style: style) }
+}
+
+extension Character {
+    /// Whether it ends a line of Markdown: "\n", or Windows' "\r\n", which is one character here. `isNewline` is more:
+    /// a form feed or U+2028, which stand inside a line.
+    var endsLine: Bool { self == "\n" || self == "\r\n" }
 }
 
 extension NSString {

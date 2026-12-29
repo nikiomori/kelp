@@ -289,11 +289,11 @@ extension Daemon {
         let all: [any Answered.Type] =
             [DaemonInfo.self] + Methods.addonMethods + Methods.commentMethods + Methods.commitPlanMethods
             + Methods.daemonMethods + Methods.taskMethods + Methods.profileMethods + Methods.hostPasteMethods
-            + Methods.hostFolderMethods + Methods.databaseApplyMethods + Methods.clientMethods
-            + Methods.databaseMethods + Methods.databaseHealthMethods + Methods.databaseImportMethods
+            + Methods.hostFolderMethods + Methods.archiveMethods + Methods.databaseApplyMethods + Methods.clientMethods
+            + Methods.treeMethods + Methods.databaseMethods + Methods.databaseHealthMethods + Methods.cloneMethods
             + Methods.databaseLibraryMethods + Methods.extensionMethods + Methods.fileMethods + Methods.gitMethods
             + Methods.hostStatsMethods + Methods.integrationMethods + Methods.lspMethods + Methods.launchMethods
-            + Methods.cloneMethods + Methods.phoneMethods + Methods.portMethods + Methods.processMethods
+            + Methods.databaseImportMethods + Methods.phoneMethods + Methods.portMethods + Methods.processMethods
             + Methods.recapMethods + Methods.suggestMethods + Methods.workMethods + Methods.historyMethods
             + Methods.overviewMethods + Methods.followMethods + Methods.remoteMethods + Methods.routineMethods
             + Methods.runMethods + Methods.scriptMethods + Methods.usageMethods + Methods.nativeHostMethods

@@ -79,6 +79,94 @@ final class Box: @unchecked Sendable {
     p.kill()
 }
 
+/// What can happen in a program's terminal before the program asks it something.
+enum BeforeAsking { case resize, sameSize, report, readsIt }
+
+/// An answer to a program waits a moment while the program may not have noticed a resize: Grok takes one of two things
+/// that wait for it and leaves the other until the next key, so the answers to its questions became the start of the
+/// user's first message. The size the terminal has already (`kelp attach` sends it more than once) is no resize, and
+/// once the program has read something written since, it has noticed. What's typed waits only right after the resize:
+/// Esc twice, pressed later into an agent that prints all along, would come at once.
+@Test(
+    arguments: [
+        ([], true, false), ([.sameSize], true, false), ([.resize], true, true),
+        // The terminal says it has the focus, later than `toNotice` after the resize, and the program hasn't read that.
+        ([.resize, .report], true, true), ([.resize, .report, .readsIt], true, false),
+        ([.resize], false, true), ([.resize, .report], false, false)
+    ] as [([BeforeAsking], Bool, Bool)])
+func whatsWrittenWaitsUntilAResizeCanBeNoticed(before: [BeforeAsking], answers: Bool, waits: Bool) async throws {
+    let box = Box()
+    let p = try PTY(
+        argv: ["/bin/sh", "-c", "stty raw -echo; echo ready; exec sleep 30"], cwd: "/tmp", env: [:], cols: 80, rows: 30)
+    let written = DispatchSemaphore(value: 0)
+    p.onOutput = { [weak p] in
+        box.add(String(decoding: $0, as: UTF8.self))
+        // At once, as kelpd answers.
+        guard $0.last == UInt8(ascii: "?") else { return }
+        p?.write(Data("x".utf8), answers: answers, completion: { _ in written.signal() })
+    }
+    p.start()
+    defer { p.kill() }
+    #expect(try await waitFor(10) { box.text.contains("ready") })
+    // The program's side of the terminal, used here: how fast a program gets its turn isn't in the measure.
+    var name = [CChar](repeating: 0, count: 128)
+    try #require(ptsname_r(p.primaryFD, &name, name.count) == 0)
+    let program = open(name, O_RDWR | O_NOCTTY)
+    defer { close(program) }
+    func waitForWritten() throws { try #require(written.wait(timeout: .now() + 10) == .success) }
+    var times: [Duration] = []
+    for turn in UInt16(1)...8 {
+        for step in before {
+            switch step {
+            case .resize: p.resize(cols: 80 + turn, rows: 30)
+            case .sameSize: p.resize(cols: 80, rows: 30)
+            case .report:
+                p.write(Data("f".utf8))
+                var fds = pollfd(fd: program, events: Int16(POLLIN), revents: 0)
+                try #require(poll(&fds, 1, 10_000) == 1)
+            case .readsIt:
+                var byte: UInt8 = 0
+                try #require(read(program, &byte, 1) == 1)
+            }
+        }
+        let asked = ContinuousClock.now
+        try #require(write(program, "?", 1) == 1)
+        try waitForWritten()   // reading nothing meanwhile: what it has read, it has noticed
+        times.append(asked.duration(to: .now))
+        tcflush(program, TCIFLUSH)   // the rest is read
+    }
+    // Every answer waits, or the busy Mac this is about loses one. What needn't wait can be held up by a busy Mac, and
+    // what's typed waits from the resize on, which can be long ago then: once in eight is enough.
+    let time = try #require(waits && !answers ? times.max() : times.min())
+    // Grok looks at its input 2 to 9 ms after it asked, and lost nothing that came 20 ms after.
+    #expect((time >= .milliseconds(20)) == waits, "\(times)")
+}
+
+/// An agent that prints all along has no quiet moment. An answer to it waits a tenth of a second, no longer.
+@Test func anAnswerWaitsForAQuietMomentButNotForLong() async throws {
+    let agent = #"""
+        use IO::Select; $| = 1; system('stty raw -echo'); print "ready"; my $in = IO::Select->new(\*STDIN);
+        while (1) { print "."; $in->can_read(0.01) or next; sysread(STDIN, my $keys, 1000) or last }
+        """#
+    let box = Box()
+    let p = try PTY(argv: ["/usr/bin/perl", "-e", agent], cwd: "/tmp", env: [:], cols: 80, rows: 30)
+    p.onOutput = { box.add(String(decoding: $0, as: UTF8.self)) }
+    p.start()
+    defer { p.kill() }
+    #expect(try await waitFor(10) { box.text.contains("ready") })
+    var times: [Duration] = []
+    for turn in UInt16(1)...5 {   // a busy Mac can hold up any of them
+        p.resize(cols: 80 + turn, rows: 30)
+        let began = ContinuousClock.now
+        await withCheckedContinuation { done in
+            p.write(Data("x".utf8), answers: true, completion: { _ in done.resume() })
+        }
+        times.append(began.duration(to: .now))
+    }
+    let (least, most) = (try #require(times.min()), try #require(times.max()))
+    #expect(most >= .milliseconds(75) && least < .milliseconds(400), "\(times)")   // `toNotice` alone is 50
+}
+
 /// A paused agent woken by a terminal the app hasn't laid out yet wakes at that terminal's first size; the real one,
 /// sent while it woke, went nowhere (aResizeNeverWakesAPausedAgent). It still reaches the agent once it runs, or the
 /// agent draws for a smaller screen than the one it's shown on, and its redraws leave the rest of the old screen behind.

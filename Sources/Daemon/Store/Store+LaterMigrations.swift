@@ -81,5 +81,18 @@ extension Store {
                 t.column("checks", .text).notNull()
             }
         }
+        migrator.registerMigration("taskTree") { db in   // a goal of the user's and its tasks (`TaskTree`)
+            try db.create(table: "taskTree") { t in
+                t.primaryKey("id", .text)
+                t.column("repoId", .text).notNull().references("repo", onDelete: .cascade)
+                t.column("words", .text).notNull()
+                t.column("state", .text).notNull()
+                t.column("tasks", .text).notNull()
+                t.column("questions", .text).notNull()
+                t.column("revision", .integer).notNull()
+                t.column("made", .datetime).notNull()
+                t.column("told", .text)
+            }
+        }
     }
 }

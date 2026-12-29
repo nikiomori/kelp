@@ -41,11 +41,12 @@ struct PageReader {
     private mutating func read(_ block: Markup, _ place: Place) {
         guard let lines = lines(of: block) else { return }
         let start = offset(block)
-        if start < source.length, source.unit(start) == 91 { tie(lines) }   // [
+        if start < source.length, [91, 94].contains(source.unit(start)) { tie(lines) }   // [ or ^[
         switch block {
         case let quote as BlockQuote:
-            if quote.childCount == 0 { tie(lines) }
-            guard !draws || !alert(lines.lowerBound) else { return add(object: .page, lines, place) }
+            let isAlert = draws && alert(lines.lowerBound)
+            if quote.childCount == 0 || isAlert { tie(lines) }
+            guard !isAlert else { return add(object: .page, lines, place) }
             let inside = Place(depth: place.depth, quote: place.quote + 1)
             // `>` alone is a character being typed, until something follows it.
             guard quote.childCount > 0 || source.text(lines.lowerBound).contains("> ") else {
@@ -124,7 +125,9 @@ struct PageReader {
         let words = source.string(whole)
         // Footnotes, and links' definitions among them, are lines of their own: the Markdown reader takes them for
         // words.
-        if words.first == "[", words.split(separator: "\n").allSatisfy({ $0.prefixMatch(of: definition) != nil }) {
+        if words.first == "[",
+            words.split(whereSeparator: \.endsLine).allSatisfy({ $0.prefixMatch(of: definition) != nil })
+        {
             for line in lines { add(.source, line...line, from: source.start(line, past: place.quote), place) }
             return
         }
@@ -178,8 +181,10 @@ struct PageReader {
             markup is Image || markup is InlineHTML || markup.children.contains(where: has)
         }
         if parts().contains(where: has) { return true }
+        guard words.contains("$") else { return false }
         var math = MarkdownMath()
-        return words.contains("$") && math.takeOut(words) != words
+        _ = math.takeOut(words.replacing("\r\n", with: "\n"))   // it goes line by line, as in `MarkdownHTML.render`
+        return !math.formulas.isEmpty
     }
 
     /// Where a line's hard break starts (`\` or two spaces at its end); nil for a line without one.
@@ -265,6 +270,7 @@ struct PageReader {
         while last > first, !isFenced, source.isBlank(last), !source.isAfterBreak(last) { last -= 1 }
         // These end for cmark on the line it reads next, which is another block's: a heading underlined, and code in a
         // list or a quote that isn't closed.
+        // Limit: `---` four spaces in, which are words, is taken for the underline when that is right under it.
         if block is Heading, last > first + 1, source.isUnderline(last - 1) { last -= 1 }
         if isFenced, !source.isFence(last), let code = block as? CodeBlock {
             last = min(last, first + code.code.utf8.count { $0 == 10 })

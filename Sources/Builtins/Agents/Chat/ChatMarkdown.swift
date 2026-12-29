@@ -52,7 +52,9 @@ enum ChatMarkdown {
     /// The marks of a list's item that is a task.
     static let done = "[x]", open = "[ ]"
 
-    static func blocks(_ text: String) -> [Block] {
+    /// `open`: it is still written, so more of it may come.
+    static func blocks(_ text: String, open: Bool = false) -> [Block] {
+        let text = open ? closed(text) : text
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
         let parsed: AttributedString
@@ -230,5 +232,67 @@ extension ChatMarkdown.Block {
 
     private static func rest(of text: AttributedString, after sign: String) -> AttributedString? {
         text.range(of: sign, options: [.anchored, .caseInsensitive]).map { AttributedString(text[$0.upperBound...]) }
+    }
+}
+
+extension ChatMarkdown {
+    /// Text that is still written, without the marks at its end that aren't whole yet: bold words and code look so from
+    /// their first letter on, a link is its words, and an item or a table comes with its first words.
+    private static func closed(_ text: String) -> String {
+        let fences = text.utf8.split(separator: UInt8(ascii: "\n")).count {
+            let start = $0.drop { $0 == UInt8(ascii: " ") }.prefix(3)
+            return start.elementsEqual("```".utf8) || start.elementsEqual("~~~".utf8)
+        }
+        guard fences.isMultiple(of: 2) else { return text }   // it is code
+        let start = text.range(of: "\n\n", options: .backwards)?.upperBound ?? text.startIndex
+        var last = String(text[start...])
+        // A table is one only with the line under its head.
+        if let head = last.hasPrefix("|") ? last.startIndex : last.range(of: "\n|")?.lowerBound,
+            last[head...].dropFirst().count(where: { $0 == "\n" }) < 2
+        {
+            last.removeSubrange(head...)
+        }
+        if let at = last[(last.lastIndex(of: "\n") ?? last.startIndex)...].lastIndex(of: "["),
+            unclosed(Array(last[..<at].utf8)).first != "`",
+            let link = last[at...].wholeMatch(of: /\[([^\]]*)(\](\([^)]*)?)?/)
+        {
+            let words = String(link.1)
+            last.removeSubrange(at...)
+            if last.hasSuffix("!") { last.removeLast() } else { last += words }
+        }
+        for mark in unclosed(Array(last.utf8)) {
+            while last.last?.isWhitespace == true { last.removeLast() }
+            if last.hasSuffix(mark) { last.removeLast(mark.count) } else { last += mark }
+        }
+        // Nothing yet but what a line begins with. Under words, the dash of a list would make a heading of them.
+        let line = last.lastIndex(of: "\n") ?? last.startIndex
+        if last.utf8.distance(from: line, to: last.endIndex) < 16,
+            last[line...].wholeMatch(of: /\s*([-+*=|`~]+|#+|\d+[.)]?)? *\[?[ xX]?\]? */) != nil
+        {
+            last.removeSubrange(line...)
+        }
+        return text[..<start] + last
+    }
+
+    /// The marks that `text` opens and doesn't close, the inner ones first.
+    private static func unclosed(_ text: [UInt8]) -> [String] {
+        var isCode = false, one = false, two = false, at = 0
+        func isBlank(_ at: Int) -> Bool { at < 0 || at < text.count && " \n".utf8.contains(text[at]) }
+        while at < text.count {
+            switch text[at] {
+            case UInt8(ascii: "\\"): at += 1
+            case UInt8(ascii: "`"): isCode.toggle()
+            case UInt8(ascii: "*") where !isCode:
+                if at + 1 < text.count, text[at + 1] == text[at] {
+                    two.toggle()
+                    at += 1
+                } else if !isBlank(at - 1) || !isBlank(at + 1) {   // else a list's, or one between two words
+                    one.toggle()
+                }
+            default: break
+            }
+            at += 1
+        }
+        return [(isCode, "`"), (one, "*"), (two, "**")].filter(\.0).map(\.1)
     }
 }

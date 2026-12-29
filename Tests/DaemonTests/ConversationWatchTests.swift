@@ -51,6 +51,47 @@ private final class Heard: Sendable {
     #expect(try await w.c.call(SessionConversation(id: s.id))?.turns.map(\.text) == ["Hi", "Hello."])
 }
 
+/// What a new chat runs with is on its agent's screen. Some draw it late, and Grok's file has a name before it's there.
+@Test func aNewChatIsReadAgainAsItsAgentSaysWhatItRunsWith() async throws {
+    let drawn = tmp().appendingPathComponent(UUID().uuidString).path
+    let script = """
+        echo Loading; while [ ! -e '\(drawn)' ]; do sleep 0.05; done
+        echo '| qwen4-coder-plus (/model to change) |'; exec sleep 30
+        """
+    let w = try await world(agents: [.init(id: "qwen", name: "Qwen", command: "/bin/sh", args: ["-c", script])])
+    defer { w.d.stop() }
+    let id = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "qwen")).id
+    _ = try await w.c.call(SessionHook(id: id, event: "done", transcript: "/chats/none.jsonl"))
+    let heard = Heard()
+    heard.listen(w.c)
+    w.c.notify(WatchStart(.conversation, id))
+    #expect(try await waitFor(10) { heard.version?.contains("started") == true })
+    let first = heard.version
+    #expect(FileManager.default.createFile(atPath: drawn, contents: nil))
+    #expect(try await waitFor(10) { heard.version != first })
+    #expect(try await w.c.call(SessionConversation(id: id))?.setup?.model == "qwen4-coder-plus")
+}
+
+/// A chat with words is read again once its agent is up: its screen says then what its file may not, as Grok's mode.
+@Test func aChatIsReadAgainOnceItsAgentIsUp() async throws {
+    let drawn = tmp().appendingPathComponent(UUID().uuidString).path
+    let script = "while [ ! -e '\(drawn)' ]; do sleep 0.05; done; echo ready; exec sleep 30"
+    let w = try await world(agents: [.init(id: "qwen", name: "Qwen", command: "/bin/sh", args: ["-c", script])])
+    defer { w.d.stop() }
+    let id = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "qwen")).id
+    let file = tmp().appendingPathComponent(UUID().uuidString + ".jsonl")
+    let line = #"{"type":"user","timestamp":"2026-12-24T15:42:16.711Z","message":{"parts":[{"text":"Fix it"}]}}"#
+    try Data(line.utf8).write(to: file)
+    _ = try await w.c.call(SessionHook(id: id, event: "done", transcript: file.path))
+    let heard = Heard()
+    heard.listen(w.c)
+    w.c.notify(WatchStart(.conversation, id))
+    #expect(try await waitFor(10) { heard.version?.isEmpty == false })
+    let first = heard.version
+    #expect(FileManager.default.createFile(atPath: drawn, contents: nil))
+    #expect(try await waitFor(10) { heard.version != first })
+}
+
 /// The words of a message are pushed as the agent shows them, before its file has them: in order however their hooks
 /// arrive, with the messages before it, and none after the next prompt.
 @Test func aChatHearsWhatItsAgentIsSaying() async throws {
@@ -126,7 +167,7 @@ func onlyTheMainAgentsWordsAreTheChats(payload: String, heard: Bool) throws {
     let heard = Heard()
     heard.listen(w.c)
     w.c.notify(WatchStart(.conversation, s.id))
-    #expect(try await waitFor(10) { heard.version == "asks" })
+    #expect(try await waitFor(10) { heard.version?.contains("asks") == true })
     #expect(try await w.c.call(SessionConversation(id: s.id))?.asksFirst == true)
 }
 

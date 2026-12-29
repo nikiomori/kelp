@@ -156,7 +156,8 @@ final class ConflictBar {
     private func show(_ index: Int) {
         guard let editor else { return }
         let start = conflicts[index].whole.location
-        let line = editor.string.substring(to: start).reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
+        // Counted in UTF-16: the two characters of a Windows line's end are one `Character`, which isn't "\n".
+        let line = editor.string.substring(to: start).utf16.reduce(1) { $1 == 10 ? $0 + 1 : $0 }
         editor.goTo(line: line)
         caretMoved()
         editor.focus()

@@ -37,7 +37,12 @@ extension LiveSession {
             return (st.agent.stopKeys.prefix(st.waits ? 1 : .max), looks)
         }
         for (index, key) in keys.enumerated() {
-            if index > 0 { sends.async { Thread.sleep(forTimeInterval: 0.15) } }   // two at once are read as one key
+            if index > 0 {   // two at once are read as one key
+                sends.async { [pty] in
+                    pty.waitForWrites()
+                    Thread.sleep(forTimeInterval: 0.15)
+                }
+            }
             userInput(Data(key.utf8))
         }
         return looks

@@ -2,6 +2,7 @@ import AppKit
 import Core
 import DesignKit
 import KelpKit
+import SwiftUI
 @preconcurrency import UserNotifications   // its content isn't marked Sendable
 import WorkbenchKit
 
@@ -42,20 +43,25 @@ extension ArtifactActions {
         if let url = URL(string: item.target), url.scheme == "https" { PreviewLinks.openOutside(url) }
     }
 
-    /// What a row of a page does outside Artifacts' own lists (a chat's): a page on this Mac opens beside, and the menu
-    /// is the panel's.
+    /// What a page does outside Artifacts' own lists (in a chat): one on this Mac opens beside, the menu is the
+    /// panel's, and the page itself is `PageInChat`.
     static func listed(_ app: AppModel) -> ListedPages {
         func show(_ item: ArtifactItem, _ workspace: String?) {
             guard item.url == nil, let workspace else { return open(app, item) }
             _ = app.workbench.openBeside(TabURI.file(item.target), in: workspace)
         }
-        return ListedPages(open: show) { item, workspace in
-            let menu = NSMenu()
-            addItems(
-                to: menu, app, item, open: { show($0, workspace) },
-                quickLook: { if let file = item.preview { looked = QuickLookList { URL(fileURLWithPath: file) } } })
-            return menu
-        }
+        return ListedPages(
+            open: show,
+            menu: { item, workspace in
+                let menu = NSMenu()
+                addItems(
+                    to: menu, app, item, open: { show($0, workspace) },
+                    quickLook: { if let file = item.preview { looked = QuickLookList { URL(fileURLWithPath: file) } } })
+                return menu
+            },
+            view: { item, workspace, sight in
+                AnyView(PageInChat(item: item, app: app, open: { show(item, workspace) }, sight: sight))
+            })
     }
     /// Quick Look asks its list for the file while the panel is up.
     private static var looked: QuickLookList? { didSet { looked?.toggle() } }

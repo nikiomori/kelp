@@ -179,6 +179,11 @@ enum MotionPage {
           if (frame.contentDocument?.readyState === 'complete') bind();
           window.kelpMotion = {
             duration,
+            // The middle of the scene that is on halfway: halfway itself is often a cut, where nothing has come in yet.
+            middle() {
+              const half = duration() / 2, on = scenes().find(s => half >= s.start && half < s.start + s.duration);
+              return on ? on.start + on.duration / 2 : half;
+            },
             time: () => t,
             seek(at) { playing = false; seek(at); tell(true); },
             pause() { if (playing) { playing = false; tell(true); } },

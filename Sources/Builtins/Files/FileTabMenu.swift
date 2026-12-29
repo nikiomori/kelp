@@ -47,10 +47,28 @@ extension FileTab {
             menu.add(String(localized: "Toggle Comment")) { [weak self] in self?.editor?.toggleComment() })
     }
 
+    /// Adds the file's items to the context menu on its tab.
+    static func menu(
+        _ app: AppModel, _ menu: NSMenu, uri: String, workspace: String,
+        openBeside: @escaping @MainActor (String) -> Void
+    ) {
+        let path = TabURI.filePath(uri).path
+        menu.add(String(localized: "Send to Agent")) { FileActions(app).sendToAgent(path) }
+        // A page on a remote host isn't on this Mac, so the browser can't load it.
+        if ["html", "htm"].contains((path as NSString).pathExtension.lowercased()), RemoteHost.containing(path) == nil {
+            menu.add(String(localized: "Open Preview to the Side")) { openBeside("preview:" + path) }
+        }
+        menu.addItem(.separator())
+        WorkspaceActions.addLocate(
+            to: menu, path: path,
+            copies: [(String(localized: "Web Link"), { @MainActor in copyWebLink(app, path) })])
+    }
+
     /// Types "path:12-30" (the selected lines, else the file alone) into the agent's prompt without pressing Return.
-    /// The agent reads the file itself.
+    /// The agent reads the file itself. It is given the words selected in a PDF, whose lines have no numbers.
     @discardableResult func sendSelectionToAgent() -> Bool {
-        FileActions(app).sendToAgent(path, lines: selectedText?.isEmpty == false ? selectedLines : nil)
+        let lines = selectedText?.isEmpty == false ? selectedLines : nil
+        FileActions(app).sendToAgent(path, lines: lines, note: quoteInPDF)
         return true
     }
 

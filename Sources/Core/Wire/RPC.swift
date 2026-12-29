@@ -49,6 +49,17 @@ public struct RPCError: Codable, Error, Sendable, Equatable {
         .init(code: -32602, message: message, data: .string("halfTyped"))
     }
     public var isHalfTyped: Bool { data == .string("halfTyped") }
+    /// The error for a chat that can't be opened again, because something its agent started still runs and would end.
+    public static func stillRuns(_ message: String) -> RPCError {
+        .init(code: -32602, message: message, data: .string("stillRuns"))
+    }
+    public var isStillRuns: Bool { data == .string("stillRuns") }
+    /// The error for a chat whose agent, opened again, ended at once. `why` is in its own words, and the chat is back
+    /// as it was.
+    public static func notStarted(_ why: String) -> RPCError {
+        .init(code: -32602, message: why, data: .string("notStarted"))
+    }
+    public var isNotStarted: Bool { data == .string("notStarted") }
     public static let methodNotFound = RPCError(code: -32601, message: "method not found")
     /// The error from a kelpd that is being replaced. The next kelpd will answer.
     public static let updating = internalError("Kelp's background service is updating; try again in a moment.")

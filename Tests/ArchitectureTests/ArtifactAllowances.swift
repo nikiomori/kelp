@@ -5,6 +5,7 @@ let artifactPagesTouchFiles: [String: (Int, String)] = [
     "Builtins/Files/Artifacts/DeckExport.swift": (1, "a deck made as a design, as a PDF where the user picked"),
     "Builtins/Files/Artifacts/DocExport.swift": (2, "a document as Markdown or Word where the user picked"),
     "Builtins/Files/Artifacts/PageCheck.swift": (1, "whether a file a doc links to is there"),
+    "Builtins/Files/Artifacts/PageInChat.swift": (2, "the pictures a page in a chat had before, in Kelp's home"),
     "Builtins/Files/Artifacts/PageExport.swift": (
         9,
         "a page exported where the user picked (a save panel, or kelp artifact export's path) and its folder of "

@@ -8,7 +8,7 @@ extension EditorTextView {
     /// Makes an edit. False without one: then the key does what it does in any text.
     @discardableResult
     func make(_ edit: PageWriter.Edit?) -> Bool {
-        guard let edit, isEditable else { return false }
+        guard let edit = edit?.ended(lineBreak), isEditable else { return false }
         let old = (string as NSString).substring(with: edit.range) as NSString, new = edit.text as NSString
         let (gone, fresh) = CodeEditor.changed(old, new)
         if gone.length > 0 || fresh.length > 0 {
