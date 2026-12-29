@@ -230,7 +230,9 @@ final class BrowserPlace: WindowPlace {
         all.spaces[here].tabs = next
         if inFront, !inPrivate || named != nil || small(of: opener) != nil { all.current = all.spaces[here].id }
         if inFront { comeForward(from: opener) }
-        if !inFront, live[id] == nil, let page = all.spaces[here].tabs[id] { _ = made(page) }   // it loads behind
+        if !inFront, live[id] == nil, let page = all.spaces[here].tabs[id] {   // it loads behind, hidden from the start
+            PageSleep.of(app).moved(made(page), shown: false)
+        }
         return live[id]
     }
 

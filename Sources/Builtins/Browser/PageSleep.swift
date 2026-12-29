@@ -44,7 +44,7 @@ final class PageSleep {
         }
     }
 
-    /// A page came on screen, or left it.
+    /// A page came on screen, or left it, or was opened behind the others.
     func moved(_ page: BrowserTab, shown: Bool, now: Date = Date()) {
         hidden.removeAll { $0.page == nil || $0.page === page }
         if !shown { hidden.append(Hidden(page: page, since: now)) }
