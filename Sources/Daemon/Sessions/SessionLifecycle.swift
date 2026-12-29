@@ -359,7 +359,9 @@ extension Sessions {
             self?.keepArtifactVersions(session: sid, worktree: rec.worktreeId, prompt: prompt, sent: sent)
             if let self, let ls = existing(sid), setup.noteConversation(of: ls, among: live.all) { publish(ls) }
         }
-        callbacks.openCommands = { [weak self] ls in self.map { ls.openCommands($0.agentUsage) } ?? [] }
+        callbacks.chatFile = { [weak self] ls in
+            self?.agentUsage.conversations.chatFile(of: ls.snapshot, live: ls)
+        }
         if let bot = rec.bot {
             callbacks.say = { [weak self] text in if let self { bots.say(text, in: sid, to: bot, self) } }
         }

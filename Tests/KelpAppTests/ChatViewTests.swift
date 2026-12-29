@@ -224,7 +224,8 @@ extension OneAtATime {
         #expect(model.move(1) && model.chosen == 0)
     }
 
-    /// ↩ in the empty field allows this one time where the agent's first answer allows it for good, as Grok's does.
+    /// ↩ in the empty field allows this one time where the agent's first answer allows it for good, as Grok's does. It
+    /// says no where the agent's own Return would, as in Crush's form.
     @Test func returnAllowsThisTimeOnly() async {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)
         app.sessions = [chat("a", .waiting, asks: "Tag the commit")]
@@ -242,6 +243,10 @@ extension OneAtATime {
         #expect(model.move(1) && model.chosen == 0)
         await model.arm("Which layout?")
         #expect(model.move(-1) && model.chosen == 1)
+        (app.sessions[0].choices, app.sessions[0].choiceAt) = (["Yes", "No"], 1)
+        await model.arm("Delete the old files?")
+        #expect(model.chosen == 1)
+        #expect(model.move(1) && model.chosen == 0)
     }
 
     /// Words the agent didn't take aren't shown as sent, and the field gets them back.

@@ -20,10 +20,11 @@ extension LiveSession {
     }
 
     /// Gives the program the pictures `text` begins with, and returns what is left to type, with the spaces that takes
-    /// (`AgentManifest.spaced`). `isHeld` when a dialog came up meanwhile, for which the words would be keys. Call it
-    /// on `sends`.
-    func give(_ text: String) -> (left: String, isHeld: Bool) {
+    /// (`AgentManifest.spaced`). `isHeld` when a dialog came up meanwhile, for which the words would be keys: before
+    /// all of it when it `isSaid` to the agent. Call it on `sends`.
+    func give(_ text: String, isSaid: Bool) -> (left: String, isHeld: Bool) {
         guard let agent = state.withLock({ $0.record.isAgent ? $0.agent : nil }) else { return (text, false) }
+        if isSaid, state.withLock(\.isBehind) { return (text, true) }
         let sent = agent.pictures.map { _ in SentPictures(text) }
         var given = 0, isHeld = false
         for file in sent?.files ?? [] where !isHeld {
@@ -33,7 +34,7 @@ extension LiveSession {
             pty.write(Data(Self.pasted(ShellQuote.escapedPath(file)).utf8))
             pty.waitForWrites()
             waitForPicture(printedSince: from)
-            isHeld = state.withLock { !$0.takesEnter(after: "") }
+            isHeld = state.withLock(\.isBehind)
         }
         let words =
             agent.pictures.flatMap { takes in sent.map { Self.words(of: $0, for: takes, given: given) } } ?? text
@@ -60,14 +61,5 @@ extension LiveSession {
             try Screen.text(of: drawn, cols: size.cols, rows: size.rows)
         }
         return screen?.contains(/Pasting…|Loading…/) == true
-    }
-}
-
-extension LiveSession.State {
-    /// Keeps `words`, whose pictures are in the box already, until the dialog that came up meanwhile is over.
-    mutating func hold(_ words: String, notOwn: [String]?, paste: Bool) {
-        (kept.boxEmpty, lineSentUp) = (false, nil)
-        if let notOwn { kept.ownWords.append(.init(text: words, pasted: notOwn)) }
-        pendingPrompts.insert((words, false, paste), at: 0)
     }
 }

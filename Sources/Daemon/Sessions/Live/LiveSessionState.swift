@@ -89,6 +89,7 @@ extension LiveSession {
         /// screen and the hooks say, until they're over.
         var kelpQuestions: [(text: String, id: UUID)] = []
         var kelpQuestion: String? { kelpQuestions.first?.text }
+        var askedWords: String?   // the agent's own question, as the row says it (`wordQuestion`)
         /// Rotates when a terminal permission is reported, including a repeat of the same question.
         var menuID = UUID() { didSet { permissionHookAt = nil } }
         var permissionHookAt: TimeInterval?
@@ -250,7 +251,7 @@ extension LiveSession {
         var atRest: Bool {
             startedUp && pendingPrompts.isEmpty && reports.isEmpty && steering == nil && !dialogAwaited
                 && interruptArmed == nil && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil
-                && kelpQuestions.isEmpty && commandDue == nil && (record.next == nil || !turnEnded)
+                && kelpQuestions.isEmpty && commandDue == nil && (record.next == nil || !turnEnded) && !answerCame
                 && kept.asking.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
                 && (detector.status == record.status || record.status == .exited)
         }
@@ -260,11 +261,7 @@ extension LiveSession {
         mutating func sync() -> Session? {
             record.subagentsAsk(kept.asking.keys)
             let status = kelpQuestion == nil || detector.status == .exited ? detector.status : .waiting
-            var said = false
-            if let question = kelpQuestion, record.summary != question {
-                record.summary = question
-                said = true
-            }
+            var said = wordQuestion()
             // A status read off the screen is a guess and is marked as one (`Session.guessed`); hooks and the program's
             // own reports aren't. So is one from `releaseStale` ("no sign of life"), because a still screen is all it
             // had, whatever the agent reported before. It follows the source even when the status stays: a hook that

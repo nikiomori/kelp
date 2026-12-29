@@ -36,6 +36,9 @@ public struct SessionCreate: RPCMethod, LaunchOptions, StartsSized {
     public var model: String?, effort: String?, prompt: String?, title: String?, profile: String?, draft: Bool?,
         openURLs: Bool?, cols: Int?, rows: Int?, role: SessionRole?, env: [String: String]?, args: [String]?
     public var kelpProfile: String?, cwdOf: String?
+    /// Said of a `prompt` the user wrote, as `SessionSend.pasted` of a message: its parts that aren't their own words.
+    /// Agents may not say it.
+    public var pasted: [String]?
     public init(
         cwd: String? = nil, worktreeId: String? = nil, agent: String? = nil, command: String? = nil,
         tmux: String? = nil, model: String? = nil, prompt: String? = nil, title: String? = nil,

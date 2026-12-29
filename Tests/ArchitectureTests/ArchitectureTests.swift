@@ -173,7 +173,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: a tab's own zoom, which most tabs don't have (`TabContent.zoomContent`).
     // +9: what waits for the user in every project (`OverviewNeed`), which Agents Overview shows and its row in the
     // sidebar counts, the goals behind it, and the chat that works on a goal's task.
-    #expect(declared == 772, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: when a paste is more than words (`StartPrompt.isMuch`), one rule for the start page and a chat's field.
+    #expect(declared == 773, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
