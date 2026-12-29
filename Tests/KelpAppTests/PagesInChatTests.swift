@@ -359,20 +359,18 @@ extension ChatModel {
         }
     }
     let view = NSHostingView(rootView: pages(1, rests: false)), window = window(view)
-    func isDrawn(_ page: ArtifactItem) async throws -> Bool {
-        try await waitFor(60) {
-            view.layoutSubtreeIfNeeded()
-            return FileManager.default.fileExists(atPath: shots.file(page, width: 300, dark: false).path)
-        }
+    func isDrawn(_ page: ArtifactItem) -> Bool {
+        view.layoutSubtreeIfNeeded()
+        return shots.shown.object(forKey: "\(page.target) light" as NSString) != nil
     }
     window.appearance = NSAppearance(named: .aqua)
-    #expect(try await isDrawn(others[0]))
+    #expect(try await waitFor(60) { isDrawn(others[0]) })
     view.rootView = pages(2, rests: false)
-    #expect(try await isDrawn(others[1]))
+    #expect(try await waitFor(60) { isDrawn(others[1]) })
     // One is drawn after the other, and it would have been asked for before the last.
-    #expect(!FileManager.default.fileExists(atPath: shots.file(works, width: 300, dark: false).path))
+    #expect(!isDrawn(works))
     view.rootView = pages(2, rests: true)
-    #expect(try await isDrawn(works))
+    #expect(try await waitFor(60) { isDrawn(works) })
 }
 
 /// A click on a page's picture puts the page itself in its place until it is left, and is then let go of. A review
