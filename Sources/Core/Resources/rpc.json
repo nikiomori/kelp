@@ -3329,6 +3329,30 @@
         ],
         "type" : "object"
       },
+      "FilesDecode.Result" : {
+        "properties" : {
+          "encoding" : {
+            "$ref" : "#/components/schemas/TextEncoding"
+          },
+          "isWhole" : {
+            "description" : "Whether the text in the same encoding again gives the same bytes, so writing it as UTF-8 loses nothing.",
+            "type" : "boolean"
+          },
+          "stamp" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "encoding",
+          "isWhole",
+          "stamp",
+          "text"
+        ],
+        "type" : "object"
+      },
       "FilesEvent" : {
         "description" : "A watched workspace's files as `files.list` gives them, and what git ignores (`files.ignored`), pushed when they changed. `error` is set when the files couldn't be listed.",
         "properties" : {
@@ -8663,6 +8687,22 @@
         ],
         "type" : "object"
       },
+      "TextEncoding" : {
+        "description" : "The encodings a text file is read in (`files.decode`), by their registered names. Kelp writes UTF-8 alone.",
+        "enum" : [
+          "utf-8",
+          "utf-16le",
+          "utf-16be",
+          "utf-32le",
+          "utf-32be",
+          "windows-1251",
+          "koi8-r",
+          "windows-1252",
+          "shift_jis",
+          "gb18030"
+        ],
+        "type" : "string"
+      },
       "Tidied" : {
         "description" : "A Tidy Up's result: how many tokens of the files every chat read before it and reads now, and how many of the files differ from Kelp's copies.",
         "properties" : {
@@ -12960,6 +13000,27 @@
           "type" : "string"
         }
       }
+    },
+    {
+      "description" : "Returns the text of a file that `files.read` refuses because it isn't UTF-8, with the encoding it was read in and the file's stamp. It fails as `files.read` does, with `binary` for a file that isn't text in any `TextEncoding`.",
+      "name" : "files.decode",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/FilesDecode.Result"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Copies a remote project's file to this Mac for a viewer that reads files (an image, a PDF, what Quick Look shows), and returns the copy's path. For a file on this Mac, it returns the file's own path. It refuses files the way `files.read` does (a pipe, past the size limit), whether they are text or not. With `worktreeId`, a remote project's workspace, `path` is a full path on its host, outside the project's folder there too (a test's screenshot in /tmp), or a path from the home there (\"~/notes.md\").",

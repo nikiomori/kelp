@@ -32,6 +32,27 @@ public struct FilesRead: RPCMethod {
     public init(path: String) { self.path = path }
 }
 
+/// Returns the text of a file that `files.read` refuses because it isn't UTF-8, with the encoding it was read in and
+/// the file's stamp. It fails as `files.read` does, with `binary` for a file that isn't text in any `TextEncoding`.
+public struct FilesDecode: InternalMethod {
+    public static let name = "files.decode"
+    public struct Result: Codable, Sendable, Equatable {
+        public var text: String, stamp: FileStamp, encoding: TextEncoding
+        /// Whether the text in the same encoding again gives the same bytes, so writing it as UTF-8 loses nothing.
+        public var isWhole: Bool
+        public init(text: String, stamp: FileStamp, encoding: TextEncoding, isWhole: Bool) {
+            self.text = text
+            self.stamp = stamp
+            self.encoding = encoding
+            self.isWhole = isWhole
+        }
+        /// Whether the file is UTF-8, and so one to edit.
+        public var isUTF8: Bool { encoding == .utf8 && isWhole }
+    }
+    public var path: String
+    public init(path: String) { self.path = path }
+}
+
 /// Writes `text` (UTF-8, atomically, and through a symlink to the file it points at) when the file is still at `base`,
 /// the stamp it was read or last written with. With no `base`, it writes over whatever is there (Save Here, Keep Mine,
 /// a new file). It answers {stamp} when written, {conflict} when not written because the file changed since (an agent's

@@ -26,7 +26,8 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
     private var marked = "", strong: RowsMatch?
     /// Whether anything was ever marked, so a cell used again may still hold a mark.
     private var hasMarked = false
-    private let editable: Bool
+    /// Whether a cell can be typed over. The cells on show follow it once the rows are shown again.
+    var editable: Bool
 
     /// `fits`: the columns share the grid's width (a sheet), rather than keeping their own and scrolling (a tab).
     init(autosave: String?, fits: Bool = false, editable: Bool = true) {
@@ -205,6 +206,7 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         field.font = numeric.contains(column) ? .uiDigits(TextSize.row) : .ui(TextSize.row)
         field.alignment = numeric.contains(column) ? .right : .left
         field.tag = column
+        field.isEditable = editable
         if !marked.isEmpty { mark(field, shown: shown, column: column) }
     }
 
@@ -256,7 +258,6 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         let field = NSTextField()
         field.isBordered = false
         field.drawsBackground = false
-        field.isEditable = editable
         field.lineBreakMode = .byTruncatingTail
         field.delegate = self
         // The cell holds the field in its middle: a field that fills the row draws its text at the row's top.

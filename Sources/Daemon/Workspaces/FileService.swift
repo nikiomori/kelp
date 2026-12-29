@@ -12,13 +12,19 @@ struct FileService: Sendable {
     let remotes: Remotes
 
     func read(_ path: String) throws -> FilesRead.Result {
-        let path = try absolute(path)
-        if let located = remotes.containing(path) { return try readRemote(located.remote, located.remotePath) }
-        guard let (stamp, data) = try contents(path) else {
-            throw RPCError.invalidParams("It isn't on this Mac any more (moved or deleted).")
-        }
+        let (stamp, data) = try bytes(path)
         guard let text = String(data: data, encoding: .utf8) else { throw Unopenable.binary.error }
         return .init(text: text, stamp: stamp)
+    }
+
+    /// Returns the stamp and the bytes of a file a tab would open, here or on its host.
+    func bytes(_ path: String) throws -> (stamp: FileStamp, data: Data) {
+        let path = try absolute(path)
+        if let located = remotes.containing(path) {
+            let body = try remoteBytes(located.remote, located.remotePath)
+            return (Self.digest(body), body)
+        }
+        return try contents(path)
     }
 
     /// Copies a remote project's file into the temporary folder on this Mac, which the system empties, and returns the
@@ -205,12 +211,14 @@ struct FileService: Sendable {
         "\(st.st_size)-\(st.st_mtimespec.tv_sec).\(st.st_mtimespec.tv_nsec)-\(st.st_ino)"
     }
 
-    /// Returns the file's stamp and bytes, or nil when the file is gone. It refuses what a tab would refuse (a pipe, or
-    /// a file past the limit). The stamp is taken before the read, so a write in between makes the next check read the
-    /// file again rather than miss the write.
-    private func contents(_ path: String) throws -> (stamp: FileStamp, data: Data)? {
+    /// Returns the file's stamp and bytes. It refuses what a tab would refuse (a file that is gone, a pipe, or a file
+    /// past the limit). The stamp is taken before the read, so a write in between makes the next check read the file
+    /// again rather than miss the write.
+    private func contents(_ path: String) throws -> (stamp: FileStamp, data: Data) {
         var st = stat()
-        guard stat(path, &st) == 0 else { return nil }
+        guard stat(path, &st) == 0 else {
+            throw RPCError.invalidParams("It isn't on this Mac any more (moved or deleted).")
+        }
         if st.st_mode & S_IFMT != S_IFREG { throw Unopenable.special.error }   // a pipe or /dev/zero would block or never end
         guard st.st_size <= Unopenable.openLimit else { throw Unopenable.tooBig(Int(st.st_size)).error }
         let handle = try FileHandle(forReadingFrom: URL(fileURLWithPath: path))
@@ -249,12 +257,6 @@ struct FileService: Sendable {
     private func message(_ error: Error) -> String { (error as? RPCError)?.message ?? error.localizedDescription }
 
     // MARK: on a host
-
-    private func readRemote(_ remote: RemoteHost, _ path: String) throws -> FilesRead.Result {
-        let body = try remoteBytes(remote, path)
-        guard let text = String(data: body, encoding: .utf8) else { throw Unopenable.binary.error }
-        return .init(text: text, stamp: Self.digest(body))
-    }
 
     /// Reads a file on a host in one round trip. The host first says what the file is (gone, not a regular file, or
     /// its size), then sends its bytes only when a tab would open it, or with `tail` just the last ones.
@@ -366,9 +368,7 @@ extension FilesMove: Handled {
 }
 extension FilesTrash: Handled { func handle(_ files: FileService) throws -> Result { files.trash(paths) } }
 extension FilesCopy: Handled { func handle(_ files: FileService) throws -> Result { files.copy(paths, into: into) } }
-extension FilesStat: Handled {
-    func handle(_ files: FileService) throws -> Result { try files.info(path) }
-}
+extension FilesStat: Handled { func handle(_ files: FileService) throws -> Result { try files.info(path) } }
 extension FilesFetch: Handled {
     static let agents = AgentAccess.reads
     func handle(_ processes: SessionProcesses) throws -> String {
@@ -393,6 +393,6 @@ extension FilesCreate: Handled {
 extension Methods {
     static let fileMethods: [any Answered.Type] = [
         FilesRead.self, FilesWrite.self, FilesMove.self, FilesTrash.self, FilesCopy.self, FilesFetch.self,
-        RepoIcon.self, FilesCreate.self, FilesStat.self
+        RepoIcon.self, FilesCreate.self, FilesStat.self, FilesDecode.self
     ]
 }

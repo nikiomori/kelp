@@ -92,9 +92,12 @@ extension FileTab {
     }
 
     /// Says that a tab opened read only, and why. (A file shown in a page has that page and its status bar to say it.)
-    func sayReadOnly(_ host: String?) {
+    func sayReadOnly() {
+        guard !SVGPicture.shows(path) else { return }   // a picture is to look at
         Banner.show(
-            host.map { String(localized: "\(title) opens read only: it’s a copy of the file on \($0).") }
+            RemoteHost.copied(path).map {
+                String(localized: "\(title) opens read only: it’s a copy of the file on \($0).")
+            }
                 ?? String(localized: "\(title) opens read only: it’s too large, or its lines too long, to edit here."))
     }
 
