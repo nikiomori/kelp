@@ -210,13 +210,19 @@ extension LiveSession.State {
         return topic
     }
 
-    /// Bracketed paste switched on or off (the sequence can be split across two reads).
+    /// Bracketed paste switched on or off (the sequence can be split across reads). oh-my-pi also asks whether it is on
+    /// ("?2004$p"), which switches nothing.
     mutating func notePasteMode(_ data: Data) {
-        let scan = pasteCarry + data
-        if let on = scan.range(of: Data("\u{1B}[?2004".utf8), options: .backwards), on.upperBound < scan.endIndex {
-            kept.pasteMode = scan[on.upperBound] == UInt8(ascii: "h")
+        var scan = pasteCarry + data
+        pasteCarry = Data(scan.suffix(7))
+        while let mode = scan.range(of: Data("\u{1B}[?2004".utf8), options: .backwards) {
+            let set = scan[mode.upperBound...].first
+            if set == UInt8(ascii: "h") || set == UInt8(ascii: "l") {
+                kept.pasteMode = set == UInt8(ascii: "h")
+                return
+            }
+            scan = scan[..<mode.lowerBound]
         }
-        pasteCarry = Data(data.suffix(7))
     }
 
     /// The keys that answer a question the manifest knows (a menu is steered instead, see `steer`).

@@ -24,6 +24,22 @@ func theUsersWordsGoInPieces(text: String, pasted: [String], body: [String]) {
     #expect(pieces.joined() == line && pieces.allSatisfy { $0.utf16.count < 800 })
 }
 
+/// A program takes pastes once it switched them on, in whatever reads that comes, until it switches them off. That
+/// oh-my-pi asks for the mode after it did ("$p") switches nothing.
+@Test(arguments: [
+    (["\u{1B}[?2004h\u{1B}[?2031$p\u{1B}[?2004$p"], true), (["\u{1B}[?2004h", "\u{1B}[?2004$p"], true),
+    (["\u{1B}[?20", "04h"], true), (["\u{1B}", "[?2004", "h"], true), (["\u{1B}[?2004$p"], false),
+    (["\u{1B}[?2004h", "ready", "\u{1B}[?2004l\u{1B}[?2004$p"], false)
+])
+func aProgramSaysWhetherItTakesPastes(reads: [String], takes: Bool) {
+    var state = LiveSession.State(
+        record: Session(cwd: "/", command: "cat", agent: "omp"),
+        manifest: AgentManifest(id: "omp", name: "oh-my-pi", command: "/bin/cat"),
+        logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+    for read in reads { state.notePasteMode(Data(read.utf8)) }
+    #expect(state.kept.pasteMode == takes)
+}
+
 /// A message is the user's once, however the space round it changed on the way. Any other text, and one that would
 /// start a command or a mode, goes in one paste.
 @Test func onlyWhatTheChatToldOfIsTheUsers() async throws {
