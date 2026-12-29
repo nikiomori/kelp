@@ -9,7 +9,7 @@ extension LiveSession {
         let message: String
         /// Whether a tool call came after it, so that nothing broke it off.
         var isWhole = false
-        /// The answer in its place, because it did break off (`end`).
+        /// What stands in its place since the turn's end (`end`).
         var reply: String?
         private var pieces: [Int: (text: String, at: Date)] = [:]
         /// A piece still missing this long after a later one came isn't coming: its hook was stopped.
@@ -70,15 +70,19 @@ extension LiveSession {
 }
 
 extension [LiveSession.Saying] {
-    /// The turn ended with `reply`. When the message shown last has other words, it broke off with the connection, and
-    /// `reply` takes its place: Claude Code gets the answer in one piece then, which no hook tells, and Qwen Code
-    /// writes the next try on to the one before. A try that began as the answer does goes, because the file has those
-    /// words once.
+    /// The turn ended with `reply`, which takes the place of the message shown last. That one may have broken off with
+    /// the connection: Claude Code gets the answer in one piece then, and no hook tells of it. What the message has
+    /// before `reply` stays by itself: Claude Code shows the texts of one message as one, and Qwen Code writes the next
+    /// try on to the one before. A try that began as the answer does goes, because the file has those words once.
     mutating func end(with reply: String) {
         guard let last, !last.isWhole else { return }
-        if !reply.hasSuffix(last.words) { self[count - 1].reply = reply }
-        let words = self[count - 1].words
-        removeAll { $0.words != words && words.hasPrefix($0.words) }
+        self[count - 1].reply = reply
+        if last.words.hasSuffix(reply) {
+            var before = last
+            before.reply = String(last.words.dropLast(reply.count))
+            insert(before, at: count - 1)
+        }
+        removeAll { $0.words != reply && reply.hasPrefix($0.words) }
     }
 }
 

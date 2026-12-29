@@ -308,10 +308,10 @@ func aCommandsLastLinesReadAsInATerminal(printed: String, lines: [String]) {
         (["The cause"], ["It is freed too early."]),   // said anew in one piece
         (["The cause", "It is", "It is"], ["The cause", "It is freed too early."]),   // two tries began the same
         (["It is", "It is freed too early.\n"], ["It is freed too early."]),
-        (["The causeIt is freed too early."], ["It is freed too early."]),   // Qwen Code's next try, on the same message
+        // Two texts of one message of Claude Code's, and a try of Qwen Code's with the next one on it.
+        (["The cause.It is freed too early."], ["The cause.", "It is freed too early."]),
         (["I look.", "It is freed too early.\n"], ["I look.", "It is freed too early."]),   // the usual end
         (["I look.", "It is freed"], ["I look.", "It is freed too early."]),   // a piece is on its way
-        (["Early on.", "too early."], ["Early on.", "too early."]),   // the second part of one message
         ([], [])
     ] as [([String], [String])])
 func aTurnsLastWordsAreWhatItEndedWith(said: [String], shown: [String]) {

@@ -36,7 +36,8 @@ private let talk = [
         (["One.", "Two.", "Three."], [], ["One.", "Two.", "Three."]), (["One.", "Two."], ["One."], ["Two."]),
         (["One.", "Two."], ["One.", "Two."], []), (["Lost", "One.", "Two."], ["One."], ["Two."]),
         (["Let me look.", "Then this.", "Let me"], ["Let me look."], ["Then this.", "Let me"]),
-        (["Done.", "Done."], ["Done."], ["Done."]), (["One.", "Two."], ["One.\n\nTwo."], [])
+        (["Done.", "Done."], ["Done."], ["Done."]), (["One.", "Two."], ["One.\n\nTwo."], []),
+        (["One.Two."], ["One.\n\nTwo."], []), (["One.Two."], ["One."], ["One.Two."])   // two texts of one message
     ] as [([String], [String], [String])])
 @MainActor func whatIsBeingSaidShowsUntilTheFileHasIt(saying: [String], file: [String], shown: [String]) {
     let app = BareApp().app, model = ChatModel(id: "a", app: app)
