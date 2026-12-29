@@ -78,7 +78,8 @@ extension ChatModel {
         case .choices? where session?.asksPermission == true || session?.asksWhole != nil, .permission?:
             String(localized: "Or tell it what to do instead")
         case .look? where isBot && sheet == nil: message
-        case .look? where sheet?.question.options.isEmpty == true: String(localized: "Your answer")
+        case .look? where sheet?.question.options.isEmpty == true || session?.choices == []:
+            String(localized: "Your answer")
         case .choices?, .look?: String(localized: "Or type another answer")
         case .reply?, nil: message
         }

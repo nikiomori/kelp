@@ -200,6 +200,7 @@ private let trust = """
     let chat = try await a.w.c.call(SessionConversation(id: a.id))
     #expect(chat?.asksFirst == true)   // what is sent waits for the answer
     #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Yes, I trust this folder", question: row.summary)))
+    #expect(a.w.d.sessions.existing(a.id)?.state.withLock { $0.kept.permissions.isEmpty } == true)   // no step asked
     #expect(try await waitFor(10) { a.pressed == "RET;" })
     #expect(try await waitFor(10) { try await a.row()?.status == .idle })
 }
@@ -423,6 +424,31 @@ private let login = "Please login with your Factory account to continue."
     #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: ["Which file goes first?": ["both"]])))
     #expect(try await waitFor(10) { a.pressed == "z;b;o;t;h;RET;" })
 }
+
+/// An agent may be too slow to open the row for them. Then the question is asked again, and the words are a message,
+/// which goes in once it is answered.
+@Test func ownWordsThatFindNoRowAreKept() async throws {
+    let question = """
+          ┃  Which file goes first?
+          ┃
+          ┃  1 (○) The failed one
+          ┃  2 (○) The next one
+          ┃  z (○) Type your answer here
+          ┃
+        """
+    let a = try await Asked(
+        asker("asker", question, reports: blocked("Which file goes first?", kind: "question"), ends: "1"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
+    a.prompted()
+    #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: ["Which file goes first?": ["both"]])))
+    #expect(try await a.row()?.choices == nil)
+    try #require(try await waitFor(10) { try await a.row()?.choices?.count == 2 })
+    #expect(a.pressed == "z;")
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "The failed one")))
+    #expect(try await waitFor(15) { a.pressed == "z;1;b;o;t;h;RET;" })
+}
+
 /// Grok's plan over its field, whose frame says what its keys do.
 private func groksPlan(_ hint: String, field: String = "plan approval") -> String {
     """

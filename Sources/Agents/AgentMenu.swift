@@ -22,6 +22,10 @@ public struct AgentMenu: Equatable, Sendable {
     public var isAway = false
     /// The key of its row for words of one's own (Grok), and whether that row takes them now.
     public var ownWords: String?, isTyping = false
+    /// How many characters that row takes: of a longer text it drops the rest without a word.
+    public var ownLimit = Int.max
+    /// It is a question of the agent's own (Crush), where a "No" is an answer and refuses nothing.
+    public var isForm = false
     /// It is a sign-in (`StartupQuestion.signIn`), which only the terminal does: no `options`.
     public var isSignIn = false
 
@@ -55,11 +59,12 @@ public struct AgentMenu: Equatable, Sendable {
     public static func isNo(_ label: String) -> Bool {
         label.contains(/^(No|Never|Do not|Deny|Reject|Quit|Exit|Cancel)\b/)
     }
-    /// Which of `labels` ↩ takes: the first, unless that is a yes for more than this time, as Grok's "Always allow: git
-    /// tag" is. Then the yes to this time, and none without one.
-    public static func start(_ labels: [String]) -> Int? {
+    /// Which of `labels` ↩ takes: the first, or the one the agent's own menu marks as it opens (`marked`). Never a yes
+    /// for more than this time, as Grok's "Always allow: git tag" is: then the yes to this time, and none without one.
+    public static func start(_ labels: [String], marked: Int? = nil) -> Int? {
         let lasting = /(?i)^(always|(yes|allow|approve|trust)\b.*\b(always|again|sessions?|future))\b/
-        guard labels.first?.contains(lasting) == true else { return 0 }
+        let first = marked.flatMap { labels.indices.contains($0) ? $0 : nil } ?? 0
+        guard labels.indices.contains(first), labels[first].contains(lasting) else { return first }
         let once = AgentMenu(options: labels.map { .init(label: $0) }).option(for: "allow")
         return once.flatMap { labels.firstIndex(of: $0.label) }
     }

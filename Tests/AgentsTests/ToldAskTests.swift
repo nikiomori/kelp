@@ -514,23 +514,26 @@ func onceIsWhatAllowStandsFor(_ labels: [String], allow: String?, deny: String?)
 ])
 func aNoIsToldByItsWords(_ label: String, isNo: Bool) { #expect(AgentMenu.isNo(label) == isNo) }
 
-/// ↩ takes the first answer, but never a yes for more than this time, which two of Grok's dialogs have first.
+/// ↩ takes the first answer, or the one that the agent's own form marks as it opens, but never a yes for more than this
+/// time, which two of Grok's dialogs have first.
 @Test(
     arguments: [
         (
             [
                 "Always allow: git tag", "Yes, proceed", "No, reject", "Never allow: git tag",
                 "Yes, and don't ask again for anything (always-approve mode)"
-            ], "Yes, proceed"
+            ], nil, "Yes, proceed"
         ),
-        (["Yes, allow edits in proj/ and memory for this session", "Yes", "No, reject"], "Yes"),
-        (["Yes, and allow these permissions for this session", "No, continue without permissions"], nil),
-        (["Yes", "Yes, and don't ask again for `git tag` in this repo (/p)", codexNo], "Yes"),
-        (["Allow", "Allow git for Session", "Deny"], "Allow"),
-        (["Ask again after a minute", "Run the tests", "Yes"], "Ask again after a minute")   // a question of its own
-    ] as [([String], String?)])
-func returnIsNeverALastingYes(_ labels: [String], taken: String?) {
-    #expect(AgentMenu.start(labels).map { labels[$0] } == taken)
+        (["Yes, allow edits in proj/ and memory for this session", "Yes", "No, reject"], nil, "Yes"),
+        (["Yes, and allow these permissions for this session", "No, continue without permissions"], nil, nil),
+        (["Yes", "Yes, and don't ask again for `git tag` in this repo (/p)", codexNo], nil, "Yes"),
+        (["Allow", "Allow git for Session", "Deny"], nil, "Allow"),
+        (["Ask again after a minute", "Run the tests", "Yes"], nil, "Ask again after a minute"),   // a question of its own
+        (["Yes", "No"], 1, "No"), (["Yes", "No"], 0, "Yes"), (["Yes", "No"], 2, "Yes"),
+        (["Yes", "Always allow: git tag"], 1, "Yes")
+    ] as [([String], Int?, String?)])
+func returnIsNeverALastingYes(_ labels: [String], marked: Int?, taken: String?) {
+    #expect(AgentMenu.start(labels, marked: marked).map { labels[$0] } == taken)
 }
 
 /// Qwen Code's settings: its permission hook returns at once, because its menu comes only then, its own tools' ends are

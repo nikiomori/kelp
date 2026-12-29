@@ -90,6 +90,19 @@ extension Asked {
         })
 }
 
+/// What was allowed or denied stands in the chat, also with an answer that is the agent's own.
+@Test(arguments: [("Yes, proceed", false), ("No, and tell Codex what to do differently", true)])
+func itsOwnAnswerToAPermissionIsNoted(answer: String, denied: Bool) async throws {
+    let a = try await Asked(asker(menu(one.0, one.1), "gone"))
+    defer { a.w.d.stop() }
+    try await a.working()
+    try await a.hears("PermissionRequest", "waiting", command(one.0, one.1))
+    try #require(try await waitFor(15) { try await a.row()?.choices?.contains(answer) == true })
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: answer, question: "Allow touch notes.txt?")))
+    let noted = try #require(a.w.d.sessions.existing(a.id)).state.withLock(\.kept.permissions)
+    #expect(noted.map(\.what) == ["Allow touch notes.txt?"] && noted.map(\.denied) == [denied])
+}
+
 /// Of two commands asked about at once, the row has the one on the screen, whichever hook came last, and an answer for
 /// the other isn't taken. A "No" ends the turn, so nothing more is asked.
 @Test func twoAtOnceAreAnsweredEachInItsMenu() async throws {

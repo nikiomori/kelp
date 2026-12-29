@@ -33,7 +33,7 @@ final class LiveSession: Sendable {
         var turnStarted: (@Sendable (SessionTurns.Mark, String?) -> Void)?
         /// A turn kept by `turnStarted` stopped, leaving its folder as this snapshot.
         var turnStopped: (@Sendable (_ turn: String, _ tree: String) -> Void)?
-        var openCommands: @Sendable (LiveSession) -> [String] = { _ in [] }   // `OpenCall`
+        var chatFile: @Sendable (LiveSession) -> URL? = { _ in nil }   // for `OpenCall`
         /// A turn ended: the prompt that started it, and what was sent while it ran. Its pages keep a version.
         var turnEnded: (@Sendable (String, [String]) -> Void)?
         /// Takes the text sent to a bot's chat, where it goes to OpenBot and isn't typed (`Bots`).

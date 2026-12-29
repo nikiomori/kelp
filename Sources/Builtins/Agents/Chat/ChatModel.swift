@@ -34,7 +34,7 @@ final class ChatModel {
     /// The answer the arrows went to.
     private var moved: Int?
     /// The answer ↩ picks while the field is empty.
-    var chosen: Int? { moved ?? session?.choices.flatMap(AgentMenu.start) }
+    var chosen: Int? { moved ?? session?.choices.flatMap { AgentMenu.start($0, marked: session?.choiceAt) } }
     /// The answers to a dialog of several questions, as far as given.
     var sheet: ChatSheet?
     /// The change the agent asked to make last (`asking`), and how high the chat is, which bounds it.
@@ -168,6 +168,8 @@ final class ChatModel {
 
     /// The agent asks something the arrows and digits answer.
     var waitsForAnswer: Bool { if case .choices? = asks { true } else { sheet != nil } }
+    /// The agent asks something that words answer too, or only they do (an empty list of answers).
+    private var takesWords: Bool { if case .choices? = asks { true } else { asks == .look && session?.choices != nil } }
     /// The user's messages, oldest first.
     var prompts: [Turn] { turns.filter { $0.role == .user } }
     /// The messages with a mark at the edge: none in a short chat.
@@ -273,8 +275,8 @@ final class ChatModel {
             return true
         }
         if !comments.isEmpty, !command { return await sendWithComments(text) }
-        // An answer of the user's own to a question with answers to pick, for the hook that waits for it.
-        if case .choices? = asks, !command, !waitsToStart, let asked = session?.oneQuestion,
+        // An answer of the user's own to a question that takes one, for the hook or the menu that waits for it.
+        if takesWords, !command, !waitsToStart, let asked = session?.oneQuestion,
             await app.call(SessionAnswer(id: id, answers: [asked: [text]])) == true
         {
             return true

@@ -225,8 +225,10 @@ extension SessionChoose: Handled {
                 ls.snapshot.bot == nil
                 ? ls.choose(answer, to: question) != nil
                 : ls.answeredThroughHook(question) { _ in sessions.permissions.answerPermission(id, words) }
-            if picked, asked.asksWhole != nil { ls.note(asked, denied: AgentMenu.isNo(answer)) }
-            if picked { sessions.publish(ls) }
+            if picked {
+                ls.note(asked, picked: answer)
+                sessions.publish(ls)
+            }
             return picked
         }
         // Kelp's own question (a database change): its command waits on it, whatever the screen says meanwhile. An

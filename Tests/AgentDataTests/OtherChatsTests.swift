@@ -603,6 +603,75 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
     #expect(ChatLines.read(chat, count: 10)?.whole == false)
 }
 
+/// What Crush asks is in its file before it is on the screen, and nothing is asked once an answer is there.
+@Test func whatCrushAsksIsReadUntilItIsAnswered() throws {
+    let sent = #"""
+        {"questions":[
+          {"type":"single_choice","question":"Which limit?","description":"The server takes three.",
+           "choices":[{"id":"a","label":"Three","description":"What the server allows"},{"id":"b","label":"Five"}]},
+          {"type":"Yes_No","question":"Delete the old files?"},
+          {"type":"multi_choice","question":"Which parts?","choices":[{"label":"The cause"},{"label":"The fix"}]},
+          {"type":"free_text","question":"What is it called?"}]}
+        """#
+    typealias Message = (role: String, parts: [(type: String, data: [String: Any])])
+    let asks: [Message] = [("user", [("text", ["text": "Go"])]), ("assistant", [called("q", "question", sent)])]
+    let answer: Message = ("tool", [gave("q", "question", "Q1: Which limit?\nUser provided: Seven")])
+    func open(_ messages: [Message]) throws -> [(question: SessionQuestion, about: String)] {
+        OpenCall.questions(in: try #require(CrushChat.newest(since: .distantPast, in: try crush(messages))))
+    }
+    let read = try open(asks)
+    #expect(
+        read.map(\.question) == [
+            .init(
+                question: "Which limit?",
+                options: [.init(label: "Three", about: "What the server allows"), .init(label: "Five")]),
+            .init(question: "Delete the old files?", options: [.init(label: "Yes"), .init(label: "No")]),
+            .init(
+                question: "Which parts?", options: [.init(label: "The cause"), .init(label: "The fix")], several: true),
+            .init(question: "What is it called?", options: [])
+        ])
+    #expect(read.map(\.about) == ["The server takes three.", "", "", ""])
+    #expect(try open(asks + [answer]).isEmpty)
+}
+
+/// What was answered in Crush's form is under its questions, as its last page has it. Those of a form given up were
+/// still said.
+@Test func whatCrushWasToldIsUnderItsQuestions() throws {
+    let questions = #"""
+        [{"id":"1","type":"single_choice","question":"Which limit?",
+          "choices":[{"id":"a","label":"Three","description":"As the server allows"},{"id":"b","label":"Five"}]},
+         {"id":"2","type":"single_choice","question":"How often?",
+          "choices":[{"id":"a","label":"Once"},{"id":"b","label":"For ever"}]},
+         {"id":"3","type":"multi_choice","question":"What goes in?",
+          "choices":[{"id":"a","label":"The cause"},{"id":"b","label":"The fix"},{"id":"c","label":"The tests"}]},
+         {"id":"4","type":"yes_no","question":"Delete the old files?"},
+         {"id":"5","type":"free_text","question":"What is it called?"}]
+        """#
+    let told = #"""
+        [{"question_id":"1","selected_ids":["b"]},{"question_id":"2","fill_in_text":"Seven times"},
+         {"question_id":"3","selected_ids":["a","c"]},{"question_id":"4","yes":false},
+         {"question_id":"5","fill_in_text":"Slots"}]
+        """#
+    func turns(_ metadata: String) throws -> [SessionConversation.Turn] {
+        let db = try crush([
+            ("assistant", [called("q", "question", #"{"questions":\#(questions)}"#)]),
+            ("tool", [gave("q", "question", "Q1: Which limit?", metadata)])
+        ])
+        return try crushTurns(try #require(CrushChat.newest(since: .distantPast, in: db))).turns
+    }
+    let answered = try turns(#"{"questions":\#(questions),"answers":\#(told)}"#)
+    #expect(
+        answered.map(\.note) == [
+            asked("Which limit?", "Five", "Three: As the server allows\nFive"),
+            asked("How often?", "Seven times", "Once\nFor ever"),
+            asked("What goes in?", "The cause, The tests", "The cause\nThe fix\nThe tests"),
+            asked("Delete the old files?", "No", "Yes\nNo"), asked("What is it called?", "Slots")
+        ])
+    #expect(answered.allSatisfy { $0.steps == nil })
+    let all = "Which limit?\n\nHow often?\n\nWhat goes in?\n\nDelete the old files?\n\nWhat is it called?"
+    #expect(try turns(#"{"outcome":"cancelled"}"#).map(\.text) == [all])
+}
+
 /// A picture sent with a message to Crush stands with it, and its bytes don't count as the chat's words.
 @Test func aPictureInACrushPromptIsRead() throws {
     let bytes = Data(repeating: 7, count: 3000)

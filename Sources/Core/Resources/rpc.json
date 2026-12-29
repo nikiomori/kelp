@@ -6627,6 +6627,9 @@
             "description" : "Whether Claude Code got Kelp's browser skill, and why (\"on · Vite in package.json\"). nil for agents without skills.",
             "type" : "string"
           },
+          "choiceAt" : {
+            "type" : "integer"
+          },
           "choiceKeys" : {
             "description" : "The digit the agent's own menu has beside each of them (\"\" for none). nil where they are 1, 2, 3.",
             "items" : {
