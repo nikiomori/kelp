@@ -372,6 +372,10 @@ extension OneAtATime {
         let copilot = try await model("copilot"), ship = ChatPick.Row(title: "/ship", note: "Ship $1", insert: "/ship ")
         try add("repo/.claude/commands/ship.md", Data("Ship $1".utf8))
         #expect(await copilot.commands().last == ship && copilot.hint(after: "/ship ") == "[arguments]")
+        let read = Task { await copilot.commands() }
+        read.cancel()   // as the next letter does
+        _ = await read.value
+        #expect(copilot.hint(after: "/ship ") == "[arguments]")
         try add("repo/.agents/skills/tidy/SKILL.md", Data("---\ndescription: Tidies\n---\n".utf8))
         let tidy = ChatPick.Row(title: "/tidy", note: "Skill · Tidies", insert: "/tidy ", runs: true)
         #expect(await copilot.commands().suffix(2) == [ship, tidy])
@@ -435,9 +439,9 @@ extension OneAtATime {
     /// The list is read again for each letter, and ↩ may come before that is done: it takes no row of the word before.
     @Test func aQuickReturnTakesNoOlderRow() async throws {
         let (model, handle, text) = try fieldWithCommands("copilot")
-        text.insertText("/", replacementRange: NSRange(location: 0, length: 0))
-        #expect(try await waitFor(5) { handle.list?.rows.first?.title == "/compact" })
-        text.insertText("deploy", replacementRange: NSRange(location: 1, length: 0))
+        text.insertText("/dep", replacementRange: NSRange(location: 0, length: 0))
+        #expect(try await waitFor(5) { handle.list?.rows.first?.title == "/deploy-all" })
+        text.insertText("loy", replacementRange: NSRange(location: 4, length: 0))
         text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         #expect(try await waitFor(5) { model.lastSent?.text == "/deploy" })
     }
