@@ -1,10 +1,12 @@
 import AppKit
 import Core
+import DesignKit
 import SwiftUI
 import TestSupport
 import Testing
 
 @testable import BuiltinAgents
+@testable import BuiltinFiles
 @testable import KelpApp
 @testable import KelpKit
 
@@ -103,10 +105,13 @@ func whatIsOverTheDrawnPartComesNext(count: Int, ahead: Range<Int>) {
 }
 
 extension OneAtATime {
-    /// `count` questions, each answered, after some work for it when the agent `works`.
-    private func talk(_ count: Int, _ words: String = "Line", works: Bool = false) -> SessionConversation.Conversation {
+    /// `count` questions, each answered, after some work for it when the agent `works`, which made its page of `pages`.
+    private func talk(
+        _ count: Int, _ words: String = "Line", works: Bool = false, pages: [Int: ArtifactItem] = [:]
+    ) -> SessionConversation.Conversation {
         let turns = (0..<count).flatMap { number -> [Turn] in
-            let work = Turn(id: "w\(number)", role: .did, text: "Read 1 file")
+            let made = pages[number].map { [SessionConversation.Page(item: $0, doing: .editing)] }
+            let work = Turn(id: "w\(number)", role: .did, text: "Read 1 file", pages: made)
             var answer = Turn(id: "\(number)", role: .agent, text: "\(words) \(number)")
             if works { answer.ended = Date() }
             return [Turn(id: "q\(number)", role: .user, text: "Do \(number)")] + (works ? [work] : []) + [answer]
@@ -116,11 +121,16 @@ extension OneAtATime {
 
     /// A chat of `count` questions in a window nobody sees, drawn.
     private func longChat(
-        _ count: Int, _ words: String = "Line", works: Bool = false, height: CGFloat = 400
+        _ count: Int, _ words: String = "Line", works: Bool = false, pages: [Int: ArtifactItem] = [:],
+        height: CGFloat = 400
     ) async throws -> LongChat {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)
         app.sessions = [Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude")]
-        model.show(talk(count, words, works: works))
+        if !pages.isEmpty {
+            app.extensions.reload()   // Files draws them
+            _ = app.part { ChatPageShots(folder: tmp(), wait: 60) }
+        }
+        model.show(talk(count, words, works: works, pages: pages))
         let window = NSWindow(
             contentRect: .init(x: 0, y: 0, width: 500, height: height), styleMask: .titled, backing: .buffered,
             defer: false)
@@ -286,6 +296,61 @@ extension OneAtATime {
         #expect(abs(chat.now.toEnd - start.toEnd) < 1 && !model.onPage.contains("100"))
     }
 
+    /// A page called "Page", 50 points tall. Until its picture is there it has the room of a tall one.
+    private func page() throws -> ArtifactItem {
+        let file = tmp().appendingPathComponent("page.html")
+        try "<body style='margin:0;height:50px'>Words".write(to: file, atomically: true, encoding: .utf8)
+        return ArtifactItem(slug: "p", type: "page", title: "Page", created: 0, target: file.path)
+    }
+
+    /// The picture of a page over what is read comes in while more of the chat is drawn over both. Neither moves it.
+    @Test func aPictureThatComesInAsMoreIsDrawnMovesNothing() async throws {
+        let chat = try await longChat(80, works: true, pages: [62: try page()]), read = "Do 63"
+        #expect(chat.page?.height == Metrics.chatPage)
+        try await chat.wheel(Int32(60 - (try #require(chat.place(of: read)))))
+        #expect(try await waitFor(5) { abs((chat.place(of: read) ?? 0) - 60) < 1 })
+        var places: [CGFloat] = []
+        #expect(
+            try await waitFor(60) {
+                places.append(chat.place(of: read) ?? 0)
+                return chat.now.top >= 6 * chat.scroll.contentView.bounds.height && chat.page?.height == 50
+            })
+        #expect(places.allSatisfy { abs($0 - places[0]) < 1 }, "\(places)")
+    }
+
+    /// What the user works in stays while they are at the chat's end, however far above it is: a page, or a message
+    /// they change. Once they have left it, it goes with what else is there. The page is a picture on the way back.
+    @Test(arguments: [true, false]) func whatTheUserWorksInIsNotLetGoOf(isPage: Bool) async throws {
+        let pages = [5: try page()], chat = try await longChat(100, works: true, pages: pages), start = chat.now
+        let model = chat.model
+        model.seeks = "q5"
+        #expect(try await waitFor(60) { chat.page?.height == 50 })
+        try await chat.rest()
+        #expect(chat.inUse == nil)
+        if isPage {
+            try #require(chat.page).element.spokenPress()
+        } else {
+            model.editing = ChatEdit(turn: "q5", place: .start, draft: ChatDraft(text: "Do it"), rest: nil)
+        }
+        #expect(try await waitFor(5) { chat.inUse != nil })
+        let inUse = try #require(chat.inUse)
+        #expect(inUse is PageWeb == isPage)
+        try await chat.wheel(-30_000)
+        #expect(try await waitFor(5) { abs(chat.now.toEnd - start.toEnd) < 1 })
+        model.show(talk(101, works: true, pages: pages))
+        #expect(try await waitFor(5) { model.onPage.contains("100") })
+        try await chat.rest()
+        #expect(chat.inUse === inUse && model.onPage.contains("50"))
+
+        if isPage { try press(53, "\u{1B}", on: inUse) } else { model.editing = nil }
+        #expect(try await waitFor(5) { chat.inUse == nil })
+        model.show(talk(102, works: true, pages: pages))
+        #expect(try await waitFor(5) { !model.onPage.contains("50") })
+        try FileManager.default.removeItem(atPath: try #require(pages[5]).target)   // it isn't drawn a second time
+        model.seeks = "q5"
+        #expect(try await waitFor(5) { chat.page?.height == 50 })
+    }
+
     /// Nor does what is said below while the user reads further up, and what no longer fits at the start, be it drawn
     /// or not.
     @Test(arguments: [150, 25]) func whatIsSaidBelowThePageMovesNothing(count: Int) async throws {
@@ -340,6 +405,17 @@ private struct RowsView: View {
             // A message's mark at the side, a button, says the same.
             $0.spokenWords == words && $0.value(forKey: "accessibilityRole") as? String != "AXButton"
         }.map { page.maxY - $0.spokenFrame.maxY }
+    }
+
+    /// The picture of its page, or the room for it, and how tall that is.
+    var page: (element: NSObject, height: CGFloat)? {
+        view.layoutSubtreeIfNeeded()
+        return spoken(in: view).first { $0.spokenWords == "Page" }.map { ($0, $0.spokenFrame.height.rounded()) }
+    }
+    /// What in the chat has the keys.
+    var inUse: NSView? {
+        view.layoutSubtreeIfNeeded()
+        return (window.firstResponder as? NSView).flatMap { $0.isDescendant(of: scroll) ? $0 : nil }
     }
 
     /// Waits until nothing moves any more.

@@ -127,8 +127,7 @@ final class ChatModel {
     var known: [Locale.Language: ChatTranslation.Known] = [:]
     /// macOS couldn't translate, so all shows as it was written.
     var stuck = false
-    /// The texts the switch is done with, those on the page and those to come there, the words outside them, and
-    /// languages it can't read.
+    /// The texts the switch is done with, those on the page and to come, words outside them, languages it can't read.
     @ObservationIgnored var settled: [String: String] = [:]
     @ObservationIgnored var onPage: Set<String> = []
     @ObservationIgnored var ahead: Set<String> = []

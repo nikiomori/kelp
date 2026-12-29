@@ -178,23 +178,7 @@ struct ChatView: View {
                             let now = Place(
                                 away: frame.maxY - pane.size.height > Metrics.pageInset, height: frame.height,
                                 pane: pane.size.height)
-                            Color.clear.onChange(of: now, initial: true) { before, now in
-                                // Not scrolled by hand: more was said, or a question took room. The end stays in sight,
-                                // asked for once it is laid out: until then the view says it is there already.
-                                if !away, !model.holds, now.height != before.height || now.pane != before.pane {
-                                    if now.pane != before.pane {
-                                        Task { scroll.scrollTo(Self.end, anchor: .bottom) }
-                                    }
-                                    return
-                                }
-                                if !now.away {
-                                    model.leftPages = [:]
-                                } else if !away {
-                                    model.leftPages = model.drawnPages
-                                }
-                                away = now.away
-                                if !away { model.holds = false }
-                            }
+                            Color.clear.onChange(of: now, initial: true) { stands($1, before: $0, scroll) }
                         }
                     }
                     .background { ChatScroll(handle: page, away: away) { showEarlier() } }
@@ -215,7 +199,9 @@ struct ChatView: View {
                             .padding(.vertical, Metrics.pageInset).padding(.trailing, Self.edge)
                     }
                 }
-                .onChange(of: items.count, initial: true) { drawn.keep(items, atEnd: !away && !model.holds) }
+                .onChange(of: items.count, initial: true) {
+                    drawn.keep(items, atEnd: !away && !model.holds && !page.hasKeys)
+                }
                 .onChange(of: start, initial: true) { model.awaits(drawn.ahead(in: items)) }
                 .onChange(of: model.goes) { _, step in
                     guard let step else { return }
@@ -239,6 +225,18 @@ struct ChatView: View {
                 .onChange(of: goal) { if let goal = $1 { move(to: goal, scroll) } }
             }
         }
+    }
+
+    private func stands(_ now: Place, before: Place, _ scroll: ScrollViewProxy) {
+        // Not scrolled by hand: more was said, or a question took room. The end stays in sight, asked for once it is
+        // laid out: until then the view says it is there already.
+        if !away, !model.holds, now.height != before.height || now.pane != before.pane {
+            if now.pane != before.pane { Task { scroll.scrollTo(Self.end, anchor: .bottom) } }
+            return
+        }
+        if !now.away { model.leftPages = [:] } else if !away { model.leftPages = model.drawnPages }
+        away = now.away
+        if !away { model.holds = false }
     }
 
     /// The marks stand clear of a scroll bar that always shows.

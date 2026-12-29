@@ -92,6 +92,13 @@ struct ChatScroll: NSViewRepresentable {
             view?.moved()
         }
 
+        /// Whether something in the chat has the keys: a page the user works in (`PageInChat`), words they selected,
+        /// a message they change. Let go of, it would lose what they did there.
+        var hasKeys: Bool {
+            guard let drawn = view?.enclosingScrollView?.documentView else { return false }
+            return (drawn.window?.firstResponder as? NSView)?.isDescendant(of: drawn) == true
+        }
+
         /// Lets `change` draw more over the page, and leaves in its place what the page shows. `scrollTo` in the same
         /// update lost it: near where drawing starts again and again, a swipe that glided on drew all of the chat.
         /// In a tab that isn't shown nothing is laid out, so nothing comes.
