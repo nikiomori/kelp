@@ -107,6 +107,50 @@ private final class Target: NSObject {
     #expect(try await waitFor { app.settings.askedShortcut == nil })
 }
 
+extension OneAtATime {
+    /// Rows kept from one letter to the next are made anew for another Text size, which their cells were made for.
+    @Test func quickOpensRowsFollowTextSize() throws {
+        defer { TextSize.apply(nil) }
+        let palette = palette()
+        func font() throws -> NSFont? {
+            palette.setRows(
+                [.init(kind: "File", icon: "", title: "a", detail: "in b", action: {})], grouped: false)
+            let cell = palette.table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? QuickOpenCell
+            return try #require(cell).detail.font
+        }
+        #expect(try font() == .ui(TextSize.row))
+        TextSize.apply("larger")
+        #expect(try font() == .ui(TextSize.row))
+    }
+
+    /// A row filled again for another chat has that chat's mark at once: it doesn't fade in over the last one's, which
+    /// leaves nothing behind.
+    @Test func aRowHasItsChatsMarkAtOnce() {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let cell = QuickOpenCell()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 40), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.contentView = cell
+        defer { withExtendedLifetime(window) {} }
+        let chats: [(AgentStatus, unread: Bool, limited: Bool)] = [
+            (.working, false, false), (.done, true, true), (.waiting, false, false), (.waiting, false, false),
+            (.error, true, true), (.done, true, false)
+        ]
+        for (status, unread, limited) in chats {
+            var chat = Session(cwd: "/", command: "claude", agent: "claude", status: status)
+            chat.unread = unread
+            chat.limitHit = limited ? .init(kind: "5-hour", resets: nil) : nil
+            cell.show(lead: nil, session: chat)
+            window.layoutIfNeeded()   // a mark with no size leaves no picture
+            #expect(cell.mark.status == status && !cell.mark.isHidden)
+            #expect(cell.mark.layer?.animation(forKey: kCATransition) == nil, "\(status)")
+            #expect(cell.mark.superview?.ghosts.isEmpty == true, "\(status)")
+        }
+    }
+}
+
 /// Each letter fills the rows on screen again: made anew, they took longer than two frames. They look as they would in a
 /// panel that never held others: its height, and a heading where an item was, not lit under the pointer as that was.
 @MainActor @Test func aLetterKeepsTheRowsOnScreen() throws {

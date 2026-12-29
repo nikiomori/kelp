@@ -54,6 +54,71 @@ import Testing
     #expect(grid.edits == before)
 }
 
+/// What is typed in a cell stays with its row when a row is added or deleted before the cell is left.
+@MainActor @Test func whatIsTypedStaysWithItsRow() throws {
+    let (grid, window) = editableGrid([["a"]])
+    defer { withExtendedLifetime(window) {} }
+    func type(_ text: String, row: Int) throws {
+        grid.table.editColumn(1, row: row, with: nil, select: true)
+        let editor = try #require(window.firstResponder as? NSTextView)
+        editor.insertText(text, replacementRange: editor.selectedRange())
+    }
+    try type("z", row: 0)
+    grid.addRow()
+    #expect(grid.edits.value(row: 0, column: 0) == .some("z"))
+    grid.addRow()
+    try type("gone", row: 1)
+    grid.table.selectRowIndexes([1], byExtendingSelection: false)
+    grid.deleteSelected()
+    #expect(grid.edits.added == [[nil]], "it went with its row, not to the next one")
+}
+
+/// ⌘Z takes back an edit whose cell is open again: the open cell put it there anew.
+@MainActor @Test func anEditIsUndoneWhileItsCellIsOpen() throws {
+    let (grid, window) = editableGrid([["a"]])
+    defer { withExtendedLifetime(window) {} }
+    let undo = try #require(grid.table.undoManager)
+    undo.groupsByEvent = false
+    grid.set(row: 0, column: 0, to: "z")
+    grid.changed(rows: [0])
+    grid.table.editColumn(1, row: 0, with: nil, select: true)
+    #expect((window.firstResponder as? NSTextView)?.string == "z")
+    undo.undo()
+    #expect(grid.edits.isEmpty && undo.canRedo)
+    #expect(window.firstResponder === grid.table, "the arrows go to the rows")
+}
+
+/// The rows an agent changed are marked a moment after they are shown. A cell typed in by then goes on, and the row
+/// chosen stays.
+@MainActor @Test func anAgentsMarksLeaveTheTypingAlone() throws {
+    let (grid, window) = editableGrid([["a"], ["b"]])
+    defer { withExtendedLifetime(window) {} }
+    grid.table.selectRowIndexes([1], byExtendingSelection: false)
+    grid.table.editColumn(1, row: 1, with: nil, select: true)
+    let editor = try #require(window.firstResponder as? NSTextView)
+    editor.insertText("z", replacementRange: editor.selectedRange())
+    grid.mark([1])
+    #expect(window.firstResponder === editor && editor.string == "z" && grid.typing)
+    #expect(grid.table.selectedRow == 1)
+    let rows = (0..<2).map { grid.table.rowView(atRow: $0, makeIfNecessary: true) as? GridRowView }
+    #expect(rows.map { $0?.marked } == [false, true])
+    let number = grid.table.view(atColumn: 0, row: 1, makeIfNecessary: true)
+    #expect(number?.accessibilityLabel() == "Row 2, changed by an agent")
+}
+
+/// A table read again takes no edits meanwhile, in the rows it shows: they were made anew before and after.
+@MainActor @Test func aTableBeingReadKeepsItsRows() {
+    let (tab, window) = editableTab([["a"], ["b"]])
+    defer { withExtendedLifetime(window) {} }
+    let table = tab.grid.table, row = table.rowView(atRow: 0, makeIfNecessary: true)
+    for takes in [false, true] {
+        tab.takesEdits(takes)
+        let field = table.view(atColumn: 1, row: 0, makeIfNecessary: true) as? NSTextField
+        #expect(field?.isEditable == takes)
+        #expect(table.rowView(atRow: 0, makeIfNecessary: true) === row)
+    }
+}
+
 /// A table tab showing `orders` (one column, `note`) with its rows in a window of their own, on screen for a sheet.
 @MainActor func editableTab(_ rows: [[String?]]) -> (DatabaseTab, NSWindow) {
     let tab = DatabaseTab(uri: "db:w1/shop?table=orders", app: AppModel(builtins: []))

@@ -70,10 +70,27 @@ private final class TaskFactCell: NSView {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 }
 
+extension StatusMark {
+    /// Shows `chat`'s mark, or none. A cell that stays in sight and takes another task has it at once (`fades` false):
+    /// that task's mark doesn't fade in over the last one's.
+    func show(_ chat: Session?, fades: Bool) {
+        if !fades {   // the last task's goes first, hidden, as one in sight leaves a picture that fades
+            (isHidden, status) = (true, nil)
+            if let chat { follow(chat) }
+        }
+        status = chat?.status
+        if let chat { follow(chat) }
+        if !fades { layer?.removeAnimation(forKey: kCATransition) }
+    }
+}
+
 /// The agent at work on the task and its chat's mark, nothing while none is.
 @MainActor
 private final class TaskAgentCell: NSView {
     private let face = NSImageView(), mark = StatusMark(.row), stack = NSStackView()
+    /// The task it shows (`TaskRow.id`).
+    private var id = ""
+
     init() {
         super.init(frame: .zero)
         stack.setViews([face, mark], in: .leading)
@@ -87,10 +104,10 @@ private final class TaskAgentCell: NSView {
         // The chat that matters most: one that asks, then fails, then works; the newest otherwise.
         let chat = chats.max { TaskWork.of([$0]) < TaskWork.of([$1]) } ?? chats.last
         stack.isHidden = chat == nil
-        mark.status = chat?.status
+        mark.show(chat, fades: id == row.id)
+        id = row.id
         guard let chat else { return }
         face.image = app.catalog.icon(chat.agent, size: Metrics.iconSmall)
-        mark.follow(chat)
         stack.setAccessibilityLabel(app.catalog.name(chat.agent))
     }
 }
