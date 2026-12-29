@@ -229,7 +229,9 @@ extension PhoneBridge {
     func conversationFields(of session: Session, seen: String? = nil) async -> [String: JSONValue] {
         let conversations = conversations, running = live[session.id]
         let read = await offloaded { conversations.phoneConversation(of: session, live: running, steps: true) }
-        guard let detail = read else { return ["lastReply": .null] }
+        guard var detail = read else { return ["lastReply": .null] }
+        // How the chat's switch stands goes beside the fingerprint: it can change while the words don't.
+        let language = translate(&detail.turns, of: session).map { ["translate": $0] } ?? [:]
         let reply = detail.reply.map { JSONValue.string(String($0.suffix(200_000))) }
         var fields: [String: JSONValue] = ["lastReply": reply ?? .null]
         if !detail.turns.isEmpty {
@@ -242,9 +244,9 @@ extension PhoneBridge {
                 ? fields : ["lastReply": .null, "unreadable": .bool(true)]
         }
         let print = String(UInt(bitPattern: fields.hashValue), radix: 36)
-        if print == seen { return ["conversation": .string(print), "same": .bool(true)] }
+        if print == seen { return ["conversation": .string(print), "same": .bool(true)].merging(language) { $1 } }
         fields["conversation"] = .string(print)
-        return fields
+        return fields.merging(language) { $1 }
     }
 
     /// The turns as the page reads them, each run of tools with its steps: the tool, and what it was given on one line,
@@ -274,6 +276,15 @@ extension ConversationTurns.Turn {
     var shown: JSONValue {
         var fields: [String: JSONValue] = ["role": .string(role.rawValue), "text": .string(text)]
         if let at { fields["at"] = .string(at) }
+        // The page says a run of steps in its own language, by what it counts.
+        fields["deeds"] = deeds.map { deeds in
+            .array(
+                deeds.map { deed in
+                    var one: [String: JSONValue] = ["kind": .string(deed.kind.rawValue), "count": .int(deed.count)]
+                    one["names"] = deed.names.map { .array($0.map(JSONValue.string)) }
+                    return .object(one)
+                })
+        }
         return .object(fields)
     }
 }

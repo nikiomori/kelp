@@ -20,6 +20,13 @@ final class SessionTab: SwitchingTab {
     var uri: String { TabURI.session(sessionId) }
     var view: NSView { pane }
 
+    /// The tab of the session `id`, if it has one. Its pane is made only when `makes`.
+    static func of(_ id: String, in app: AppModel, makes: Bool = false) -> SessionTab? {
+        let workspace = app.session(id)?.worktreeId ?? ""
+        let tab = app.workbench.loadedTabs(workspace)?.first { $0.uri == TabURI.session(id) }
+        return tab.flatMap { app.workbench.content($0, in: workspace, makes: makes) as? SessionTab }
+    }
+
     init?(uri: String, app: AppModel) {
         let sid = TabURI.body(uri)
         guard let session = app.session(sid) else { return nil }

@@ -29,8 +29,11 @@ export function agentFrom(raw) {
 }
 
 /** `GET agents/<id>` may carry `turns`, the conversation's last ones in order: {role: "user", text, at?} what you
-    asked, {role: "did", text} what the agent did, in a line, {role: "agent", text} what it said. The page then shows
-    those; without them, `lastReply` alone; with neither, `unreadable: true` says Kelp can't read this agent's. */
+    asked, {role: "did", text, deeds?} what the agent did, in a line and counted ([{kind, count, names?}]), {role:
+    "agent", text} what it said. The page then shows those; without them, `lastReply` alone; with neither,
+    `unreadable: true` says Kelp can't read this agent's. `translate` is there when the Mac reads in a language beside
+    English (`to`): {to, on, left?, off?}. With `on` the agent's words come in it, as far as the Mac has translated them
+    (`left`: not all yet), unless Kelp is `closed` there, the Mac lacks the `language` or it `failed` (`off`). */
 
 /** lastReply as DOM nodes. Plain text reads fine through the Markdown parser; swap it here if a format flag arrives. */
 export const replyNodes = text => markdown(text ?? '');
@@ -199,6 +202,8 @@ export const merge = (agent, { number, head }, method) => api('POST', `agents/${
 // A chat's menu and its terminal. Only where `GET agents` says `manages: true`, as with the push about a finish.
 export const rename = (agent, title) => api('POST', `agents/${id(agent)}/rename`, { title });
 export const unread = agent => api('POST', `agents/${id(agent)}/unread`);
+/** Shows what it says in the reader's language, on the Mac too, or as it was written. */
+export const translate = (agent, on) => api('POST', `agents/${id(agent)}/translate`, { on });
 export const close = agent => api('POST', `agents/${id(agent)}/close`);
 /** What its terminal shows: {text, seen}, or {same: true} while it is still what `seen` named. */
 export const screen = (agent, seen) => api('GET', `agents/${id(agent)}/screen`, seen ? { seen } : undefined);

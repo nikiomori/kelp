@@ -25,11 +25,8 @@ extension Builtins {
         // A chat that asks is answered where the user is. The card is made the first time it's needed.
         app.workbench.answerHere = { session, place in app.part { AnswerHere(app) }.open(session, at: place) }
         app.workbench.takeDrop = { chat, dropped in
-            let session = app.session(chat), workspace = session?.worktreeId ?? ""
-            let tab = app.workbench.loadedTabs(workspace)?.first { $0.uri == TabURI.session(chat) }
             // A paused agent's pane, made for this, would wake it.
-            let makes = session?.status != .paused
-            let pane = tab.flatMap { app.workbench.content($0, in: workspace, makes: makes) as? SessionTab }?.pane
+            let pane = SessionTab.of(chat, in: app, makes: app.session(chat)?.status != .paused)?.pane
             // A terminal with no agent on its line (paused, its host gone) would lose it.
             guard let pane, pane.chat != nil || pane.attached else { return false }
             return pane.take(dropped)
@@ -126,11 +123,16 @@ extension Builtins {
             dockMenu: [{ AgentStrip.of(app).dockItems($0) }],
             dockUsage: { LimitWatch.dockFace(app) },
             skills: [terminalsSkill, agentsSkill],
-            // A phone that just paired: the Mac names it, with Remove.
+            // A phone that just paired (the Mac names it, with Remove), and one that reads a chat in another language.
             events: [
                 {
                     guard let paired = $0 as? PhonePairedEvent else { return false }
                     PhoneSettings.paired(paired, app: app)
+                    return true
+                },
+                {
+                    guard let asked = $0 as? PhoneTranslateEvent else { return false }
+                    PhoneTranslating.asked(asked, app: app)
                     return true
                 }
             ],

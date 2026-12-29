@@ -28,7 +28,8 @@ extension PhoneUnshare: AsyncHandled {
 
 extension Methods {
     static let phoneMethods: [any Answered.Type] = [
-        PhoneStatus.self, PhoneCheck.self, PhonePair.self, PhoneUnpair.self, PhoneShare.self, PhoneUnshare.self
+        PhoneStatus.self, PhoneCheck.self, PhonePair.self, PhoneUnpair.self, PhoneShare.self, PhoneUnshare.self,
+        PhoneTranslated.self
     ]
 }
 
