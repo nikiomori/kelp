@@ -26,6 +26,8 @@ extension LiveSession {
         var questionOpen = false
         /// The question an agent with hooks reported and none of its hooks told of (`besideHooks`).
         var reportAsked: ReportAsked?
+        /// How its turn stands by its own reports, of an agent whose reports tell a stop (`turnReported`).
+        var ownTurn: OwnTurn?
         /// The status that a question only the screen shows put aside (`Dialog.before`), for the kelpd that takes over.
         var putAside: AgentStatus?
         /// What the hooks told of the open questions whose menus come after them: which of these the menu on the screen
@@ -78,6 +80,7 @@ extension LiveSession {
             asking = try container.decodeIfPresent([String: Int].self, forKey: .asking) ?? kept.asking
             questionOpen = try container.decodeIfPresent(Bool.self, forKey: .questionOpen) ?? kept.questionOpen
             reportAsked = try container.decodeIfPresent(ReportAsked.self, forKey: .reportAsked)
+            ownTurn = try container.decodeIfPresent(OwnTurn.self, forKey: .ownTurn)
             putAside = try container.decodeIfPresent(AgentStatus.self, forKey: .putAside)
             toldAsks = try container.decodeIfPresent([ToldAsk].self, forKey: .toldAsks) ?? kept.toldAsks
             turnEnd = try container.decodeIfPresent(TurnEnd.self, forKey: .turnEnd) ?? kept.turnEnd
@@ -97,6 +100,9 @@ extension LiveSession {
             unheard = try container.decodeIfPresent([OwedInput].self, forKey: .unheard) ?? kept.unheard
         }
     }
+
+    /// A turn that ended was cut short, by a stop or a "No", or it is over by itself.
+    enum OwnTurn: String, Codable, Sendable { case runs, cut, over }
 
     /// `by` is the record that asks ("" for the agent itself), and `before` is the status its answer goes back to.
     struct ReportAsked: Codable, Sendable {
