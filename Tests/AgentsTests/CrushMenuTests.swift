@@ -83,6 +83,29 @@ private enum Crush {
         │ ←/→ choose • enter confirm • esc deny        │
         ╰──────────────────────────────────────────────╯
         """
+    /// Over a terminal that its agent types in, whose frame is the last one on the screen.
+    static let terminal = """
+           I type the name.     ╭────────────────────────────────────────────────────╮
+                                │ Permission Required ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │
+           ● Terminal Write ID a│                                                    │
+                                │ Tool terminal                                      │
+           Requesting permission│ Path .                                             │
+                                │ Desc Type into the running terminal                │
+         ╭──────────────────────│ Mode typing into a running interactive terminal    │
+         │ $ make release       │                                                    │
+         │ Your name:           │   Type into the interactive terminal running       │
+         │                      │   "make release": "Ann [keys: enter]"              │
+         │                      │                                                    │
+         │                      │         Allow      Allow for Session      Deny     │
+         │                      │                                                    │
+         │                      │ ←/→ choose • enter confirm • esc deny              │
+         │                      ╰────────────────────────────────────────────────────╯
+         │                                                                    │
+         ╰────────────────────────────────────────────────────────────────────╯
+           > Working...
+         :::
+         :::
+        """
     static let server = """
         ╭──────────────────────────────────────────────────────────╮
         │ Permission Required ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │
@@ -141,6 +164,10 @@ private enum Crush {
         (
             Crush.server, "Allow Tracker → Create Issue?", "Allow for Session", [#"{ "title": "Slots stay taken" }"#],
             nil
+        ),
+        (
+            Crush.terminal, "Allow terminal?", "Allow for Session",
+            ["Type into the interactive terminal running", #""make release": "Ann [keys: enter]""#], nil
         )
     ] as [(String, String, String, [String], String?)])
 func crushsPermissionIsRead(

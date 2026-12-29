@@ -15,7 +15,7 @@ extension AgentMenu {
 
     /// Its permission, a box over the chat: what would run, on which file or page, and its answers.
     private static func permission(_ rows: [Substring]) -> AgentMenu? {
-        guard let box = box(rows), box.first?.hasPrefix(" Permission Required") == true,
+        guard let box = box(rows),
             let top = box.firstIndex(where: { $0.hasPrefix(" Tool ") }),
             let hint = box.lastIndex(where: { $0.hasPrefix(" ←/→") }), top < hint,
             // Below each other in a narrow window, where a long name takes two rows.
@@ -89,13 +89,13 @@ extension AgentMenu {
         rows.flatMap { $0.split(separator: " ") }.joined(separator: " ")
     }
 
-    /// The rows of the last box on the screen without its frame, and without what the chat has beside it.
+    /// The rows of its box without the frame, and without what the chat has beside it, or a terminal under it.
     private static func box(_ rows: [Substring]) -> [String]? {
-        guard let end = rows.lastIndex(where: { $0.contains(/╰─{20,}╯/) }),
-            let edge = rows[end].firstMatch(of: /╰(─{20,})╯/)?.output,
-            let start = rows[..<end].lastIndex(where: { $0.contains("╭\(edge.1)╮") })
+        guard let top = rows.indices.dropFirst().last(where: { rows[$0].contains("│ Permission Required ") }),
+            let edge = rows[top - 1].firstMatch(of: /╭(─{20,})╮/)?.output,
+            let end = rows[top...].firstIndex(where: { $0.contains("╰\(edge.1)╯") })
         else { return nil }
-        return rows[(start + 1)..<end].map { row in
+        return rows[top..<end].map { row in
             let cells = Array(row), bars = cells.indices.filter { cells[$0] == "│" }
             // The text and the chat have bars too: its sides are the two furthest apart that fit its width.
             let sides = bars.flatMap { left in
