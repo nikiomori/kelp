@@ -102,7 +102,7 @@ extension ChatModel {
         // What its hook said is kept after its turn, while the agent waits for a command of its own.
         let over = turns.last { $0.over == true }?.ended ?? .distantPast
         let now = session?.page.flatMap { $0.at > over ? $0 : nil }
-        return ChatPages.places(turns, isOn: isOn, now: now, stood: stoodPages)
+        return ChatPages.places(turns, isOn: isOn || !isOver, now: now, stood: stoodPages)
     }
 
     /// The pages stay where they are drawn now until the user is back at the chat's end (`leftPages`).

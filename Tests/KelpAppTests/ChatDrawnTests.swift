@@ -146,6 +146,39 @@ extension OneAtATime {
         return LongChat(model: model, window: window, view: view, scroll: scroll)
     }
 
+    /// The page moves once as a message is sent, by the message and the room for what the agent does, and then only as
+    /// words come: not as the agent begins, nor as its answer is over, whether its status says so first or its file.
+    @Test(arguments: [(false, nil), (true, nil), (false, "larger")])
+    func nothingMovesAsATurnBeginsAndEnds(fileFirst: Bool, size: String?) async throws {
+        TextSize.apply(size)
+        defer { TextSize.apply(nil) }
+        let chat = try await longChat(20, works: true), model = chat.model, before = talk(20, works: true).turns
+        func place(_ step: () -> Void) async throws -> CGFloat {
+            step()
+            try await chat.rest()
+            return try #require(chat.place(of: "Do 19"))
+        }
+        let asked = Turn(id: "ask", role: .user, text: "Go on")
+        var answer = Turn(id: "last", role: .agent, text: "It is done.")
+        (answer.ended, answer.over) = (Date(), true)
+        func reads(_ more: [Turn]) { model.show(.init(turns: before + more, more: false, known: true)) }
+        func isNow(_ status: AgentStatus) { model.app.sessions[0].status = status }
+
+        let rested = try await place {}, sent = try await place { model.sending = ["Go on"] }
+        #expect(rested - sent > 60)
+        let begun = [try await place { isNow(.working) }, try await place { reads([asked]) }]
+        #expect(begun.allSatisfy { abs($0 - sent) < 0.5 }, "sent at \(sent), then \(begun)")
+        let said = try await place {
+            model.app.land(ConversationEvent(session: "a", version: "1", saying: answer.text))
+        }
+        #expect(sent - said > 20)
+        var ended: [CGFloat] = []
+        if fileFirst { ended.append(try await place { reads([asked, answer]) }) }
+        ended += [try await place { isNow(.done) }, try await place { reads([asked, answer]) }]
+        #expect(ended.allSatisfy { abs($0 - said) < 0.5 }, "said at \(said), then \(ended)")
+        #expect(model.answers["last"] != nil && !model.showsWork)
+    }
+
     /// A long chat opens with its end alone. A message far above is drawn once it is gone to, or a word of it is found,
     /// and is there at once. One that is drawn is slid to. Each stays there as more of the chat comes over it.
     @Test(arguments: [(20, true), (20, false), (120, false)])

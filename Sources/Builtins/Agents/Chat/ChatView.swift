@@ -318,8 +318,10 @@ private struct ChatEnd: View {
             SayingText(text: $1, model: model, open: $0 == saying.count - 1)
                 .padding(.horizontal, Metrics.chatGap)
         }
-        if model.asks == nil, model.working {
+        if model.showsWork {
             ChatLive(model: model).padding(.horizontal, Metrics.chatGap)
+        } else if model.startsSoon {
+            Color.clear.frame(height: ChatLive.height)
         }
     }
 }
@@ -329,15 +331,15 @@ private struct ChatEnd: View {
 private struct ReadsAsItGrows: ViewModifier {
     let model: ChatModel
     @Binding var slow: Bool
-    private struct Change: Equatable { var version: String?, connections: Int }
+    private struct Change: Equatable { var version: String?, connections: Int, isThrough: Bool }
 
     func body(content: Content) -> some View {
         content.task(
             id: Change(
                 version: model.app.latest(ConversationEvent.self, model.id)?.version,
-                connections: model.app.connections)
+                connections: model.app.connections, isThrough: model.isThrough)
         ) {
-            if model.loaded { return await model.refresh() }
+            if model.loaded { return await model.follow() }
             await whileSlow({ slow = true }, during: { await model.refresh() })
             slow = false
         }

@@ -331,6 +331,7 @@ extension ChatModel {
     let place = { model.drawnPages["/p/doc.md"]?.run }
     #expect(try await asks(1, rests: true))
     #expect(try await waitFor { model.stoodPages == ["/p/doc.md": "1a"] })
+    model.works(on: nil, .working)
     model.show(.init(turns: turns, more: false, known: true))
     let works: [(page: String?, status: AgentStatus)] = [
         (nil, .working), ("/p/doc.md", .working), ("/p/doc.md", .waiting)
@@ -342,6 +343,8 @@ extension ChatModel {
         #expect(place() == "1a")
     }
     model.works(on: nil)
+    #expect(place() == "1a")   // until the turn's end is read
+    model.show(.init(turns: turns + [answers("3b", lines: 1)], more: false, known: true))
     #expect(place() == "3a")
     view.rootView = card(9)
     #expect(try await asks(9, rests: true))
