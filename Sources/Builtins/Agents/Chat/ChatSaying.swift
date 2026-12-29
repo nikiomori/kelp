@@ -10,7 +10,7 @@ extension ChatModel {
         let asked = turns.indices.last {
             turns[$0].role == .user && turns[$0].amid != true && turns[($0 + 1)...].first?.printed == nil
         }
-        let turn = turns[(asked.map { $0 + 1 } ?? 0)...].filter { $0.role == .agent }
+        let turn = turns[(asked.map { $0 + 1 } ?? 0)...].filter { $0.role == .agent && $0.printed == nil }
         let written = turn.map(\.text).joined(separator: "\n\n")
         let known = drawn ? Self.drawn(said, in: written, over: !working) : Self.known(said, in: written)
         return Array(said.dropFirst(known))
