@@ -35,6 +35,12 @@ struct ShownState { var state: ProgramStatus.Report?, read = -1 }
 extension LiveSession.State {
     var showsState: Bool { ProgramStatus.showing.contains(agent.id) }
 
+    /// Whether Hermes was told something in the last 10 s and isn't seen at work yet. Told more, it ends that turn as
+    /// it begins, and drops the first message unread.
+    var beginsTurn: Bool {
+        showsState && record.status != .working && !kept.unheard.isEmpty && Date().timeIntervalSince(lastSentAt) < 10
+    }
+
     /// Whether anything was printed since the last look at the state its screen shows.
     fileprivate mutating func stateDue() -> Bool {
         guard showsState, logSize != shown.read else { return false }

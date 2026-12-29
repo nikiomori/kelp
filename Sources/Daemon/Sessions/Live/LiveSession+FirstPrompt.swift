@@ -48,7 +48,8 @@ extension LiveSession.State {
     /// something is drawn there: Kilo is silent for seconds as it loads, sets the terminal up, is silent again, and
     /// loses what was typed before it drew. Hermes prints first, and takes nothing until its field is there. Any other
     /// program may print nothing until it's typed to (cat). One of `restsAtPrompt` that said it rests is typed to after
-    /// a shorter silence: a question may be drawn just then. `size` is its terminal's.
+    /// a shorter silence: a question may be drawn just then. Hermes has to rest each time: what it is told at work ends
+    /// its turn. `size` is its terminal's.
     mutating func settled(quiet: Bool, size: (cols: UInt16, rows: UInt16)? = nil, now: Date = Date()) -> Bool {
         let age = now.timeIntervalSince(started)
         if drewAt == nil {
@@ -65,7 +66,7 @@ extension LiveSession.State {
             rests || quiet && age > 2 && (startedUp || !lacksModels(size)) || now.timeIntervalSince(drewAt) > 25
         else { return false }
         startedUp = true
-        return true
+        return !beginsTurn && !(showsState && record.status == .working)
     }
     /// Whether its screen says it has no models. OpenCode and Kilo draw that until they have read which there are, for
     /// seconds on a busy Mac, and answer a message with their list of providers, which takes what is typed next. Qwen

@@ -62,6 +62,34 @@ private let box = [
     #expect(try await waitFor(10) { live.snapshot.status == .done })
 }
 
+/// Told more while it works, Hermes ends the turn, and drops a message unread whose turn only begins. So the second of
+/// two waits for the end of the first one's turn, whether both came before it was up or one right after the other.
+@Test(arguments: [true, false]) func aSecondMessageWaitsForHermes(atStart: Bool) async throws {
+    let agent = try await DrawingAgent("hermes"), live = agent.live
+    defer { agent.w.d.stop() }
+    let waiting = { @Sendable in live.state.withLock { $0.pendingPrompts.map(\.text) } }
+    let told = { @Sendable in live.state.withLock { $0.kept.unheard.map(\.text) } }
+    if atStart { for text in ["one", "two"] { try live.submit(text, enter: true) } }
+    try await agent.print(hermes(name, "❯"))
+    try #require(try await waitFor(15) { live.state.withLock(\.startedUp) })
+    if !atStart { for text in ["one", "two"] { try live.submit(text, enter: true) } }
+    #expect(try await waitFor(10) { told() == ["one"] })
+    try await Task.sleep(for: .seconds(1.2))   // two looks, and its turn isn't seen yet
+    #expect(waiting() == ["two"])
+    try await agent.print(hermes(name, "☤ ❯"))
+    #expect(try await waitFor(10) { live.snapshot.status == .working })
+    try await Task.sleep(for: .seconds(1.2))
+    #expect(waiting() == ["two"])
+    try await agent.print(hermes(name + ["Done."], "❯"))
+    #expect(try await waitFor(10) { told() == ["two"] } && waiting().isEmpty)
+
+    // A turn nobody saw doesn't hold the next one back for good.
+    try live.submit("three", enter: true)
+    #expect(waiting() == ["three"])
+    live.state.withLock { $0.lastSentAt = .distantPast }
+    #expect(try await waitFor(10) { told() == ["two", "three"] })
+}
+
 extension LiveSession {
     /// Whether its state is another one after a look at a screen half drawn.
     fileprivate func tickedToRest() -> Bool {
