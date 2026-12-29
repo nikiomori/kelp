@@ -116,8 +116,13 @@ extension BrowserTab {
                 throw taken
             }
             do { try await page.signUp(as: login.username, typed: typed) } catch {
-                try await place.passwords.remove(login)
-                throw error
+                guard page.mayHaveAccount else {
+                    try await place.passwords.remove(login)
+                    throw error
+                }
+                throw RPCError.internalError(
+                    "\((error as? RPCError)?.message ?? error.localizedDescription) The site may have made the account "
+                        + "all the same, so Kelp keeps its password: kelp browser login \(login.username) tries it.")
             }
         } then: {
             try await place.passwords.used(login, by: place.chat)
