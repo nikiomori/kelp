@@ -15,7 +15,7 @@ import os
 // switch in its strip.
 
 /// The blocks an answer is laid out in, one line each: a kind, and its plain text.
-private func laidOut(_ markdown: String) -> [String] {
+private func laidOut(_ markdown: String, open: Bool = false) -> [String] {
     func lines(_ block: ChatMarkdown.Block) -> String {
         func plain(_ text: AttributedString) -> String { String(text.characters) }
         return switch block {
@@ -29,7 +29,7 @@ private func laidOut(_ markdown: String) -> [String] {
         case .table(let rows): rows.map { $0.map(plain).joined(separator: "|") }.joined(separator: "/")
         }
     }
-    return ChatMarkdown.blocks(markdown).map(lines)
+    return ChatMarkdown.blocks(markdown, open: open).map(lines)
 }
 
 @Test(arguments: [
@@ -62,6 +62,47 @@ private func laidOut(_ markdown: String) -> [String] {
     ("", [])
 ])
 func anAnswerIsLaidOutInBlocks(markdown: String, blocks: [String]) { #expect(laidOut(markdown) == blocks) }
+
+/// Answers that are still written, as they are laid out.
+private let written: [(markdown: String, blocks: [String])] = [
+    ("It **frees", ["p It frees"]), ("It **", ["p It"]), ("It **frees*", ["p It frees"]), ("Run `", ["p Run"]),
+    ("**Now `make", ["p Now make"]), ("See [the no", ["p See the no"]), ("[`a.py`](b", ["p a.py"]),
+    ("a ![A chart](a.p", ["p a"]), ("Two things\n-", ["p Two things"]), ("Two things\n- [x", ["p Two things"]),
+    ("Files:\n| a | b |\n|--", ["p Files:"]), ("Files:\n| a | b |\n|--|--|\n", ["p Files:", "a|b"]),
+    ("2 * 3 is", ["p 2 * 3 is"]), ("`a[0", ["p a[0"]), ("a\n1234567890123456", ["p a 1234567890123456"]),
+    ("```\na **b\n-", ["``` a **b\n-"])
+]
+
+/// What a mark is for may not be there yet, and what looks like one may be none.
+@Test(arguments: written) func anAnswerStillWrittenIsLaidOut(markdown: String, blocks: [String]) {
+    #expect(laidOut(markdown, open: true) == blocks)
+}
+
+/// Letter by letter an answer never shows a mark, nor for a moment a heading that isn't one.
+@Test func anAnswerShowsNoMarksAsItIsWritten() {
+    let answer = """
+        ## The queue
+
+        It **frees the slot** first, as `Queue.swift` says in [the *short* notes](https://a.b/c).
+        - one
+        - [ ] two is `open`
+          1. **three**
+
+        Results:
+        | Name | Took |
+        |------|------|
+        | `one` | [12](d.md) |
+
+        > ![A chart](a.png)
+        """
+    for end in answer.indices {
+        let blocks = ChatMarkdown.blocks(String(answer[..<end]), open: true)
+        let marks = blocks.flatMap(\.texts).map { String($0.characters) }.filter { $0.contains(/[*`\[\]|#]|a\.b|\.md/) }
+        #expect(marks.isEmpty)
+        for case .text(let text, .some) in blocks { #expect("The queue".hasPrefix(String(text.characters))) }
+    }
+    #expect(laidOut(answer, open: true) == laidOut(answer))
+}
 
 @Test(arguments: [
     ("![a](https://b.c/d.png)", "https://b.c/d.png"), ("[![a](https://b.c/d.png)](https://e.f)", "https://e.f")

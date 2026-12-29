@@ -176,7 +176,7 @@ extension Builtins {
                 cmd("files.rename", "Rename") { FilesPanel.shown(app) { $0.rename() } },
                 cmd("files.moveToTrash", "Move to Trash") { FilesPanel.shown(app) { $0.trashSelected() } },
                 cmd("editor.goToLine", "Go to Line…", "cmd+l") {
-                    if fileTab(app) != nil { app.workbench.openQuickly(text: ":") }
+                    if let tab = fileTab(app), !tab.askPage() { app.workbench.openQuickly(text: ":") }
                 },
                 cmd("editor.jumpToDefinition", "Jump to Definition", "ctrl+cmd+j") { fileTab(app)?.jumpToDefinition() },
                 cmd("editor.jumpToDefinitionBeside", "Jump to Definition Beside") {
@@ -262,7 +262,7 @@ extension Builtins {
                     menu: { FileTab.menu(app, $0, uri: $1, workspace: $2, openBeside: $3) }),
                 TabProvider(
                     schemes: ["untitled"], make: { UntitledTab(uri: $0, app: app) },
-                    placeholder: { (UntitledTab.title($0), .symbol("doc"), nil) }),
+                    placeholder: { (UntitledTab.title($0), UntitledTab.icon($0, app), nil) }),
                 TabProvider(
                     schemes: ["prompt"], make: { PromptTab(uri: $0, app: app) },
                     placeholder: { _ in (String(localized: "Prompt"), .symbol("text.bubble"), nil) }),

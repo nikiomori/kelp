@@ -62,7 +62,7 @@ struct ChatFoot: View {
     /// Whether something stands over the words.
     private var isTold: Bool {
         model.asks != nil || !model.comments.isEmpty || !model.draft.files.isEmpty || model.misspelt != nil
-            || model.changing != nil && model.tuned != nil
+            || model.reopening != nil
     }
     @ViewBuilder private var told: some View {
         if let asks = model.asks, let session = model.session {
@@ -85,8 +85,8 @@ struct ChatFoot: View {
             Text("No command `/\(wrong.name)`. Did you mean `/\(wrong.meant)`? ↩ again sends it as text.")
                 .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
         }
-        if let changing = model.changing, model.tuned != nil {
-            Text("Reopening this chat with \(changing.name)…")
+        if let reopening = model.reopening {
+            Text(verbatim: reopening)
                 .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
         }
     }

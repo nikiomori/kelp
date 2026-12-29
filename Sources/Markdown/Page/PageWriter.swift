@@ -15,6 +15,20 @@ public struct PageWriter {
             selection = NSRange(location: caret, length: 0)
             self.typing = typing
         }
+
+        /// The edit with its new lines ended as the file's are: the writer ends them with "\n".
+        public func ended(_ lineBreak: String) -> Edit {
+            func ended(_ words: String) -> String { words.replacing("\n", with: lineBreak) }   // not a "\r\n"'s own
+            func place(_ at: Int) -> Int {
+                let before = (text as NSString).substring(to: min(max(at - range.location, 0), text.utf16.count))
+                return at + ended(before).utf16.count - before.utf16.count
+            }
+            var edit = self
+            let start = place(selection.location)
+            edit.selection = NSRange(location: start, length: place(NSMaxRange(selection)) - start)
+            edit.text = ended(text)
+            return edit
+        }
     }
 
     let text: NSString, map: PageMap
@@ -54,6 +68,8 @@ public struct PageWriter {
         text.getLineStart(nil, end: nil, contentsEnd: &end, for: NSRange(location: location, length: 0))
         return end
     }
+    /// Where the line after `location`'s starts, past a "\r\n" too.
+    func nextLine(_ location: Int) -> Int { NSMaxRange(text.lineRange(for: NSRange(location: location, length: 0))) }
 
     /// What a row's line has before its words: its list's and quotes' marks, not a heading's.
     func lead(_ index: Int) -> String {
@@ -80,7 +96,7 @@ public struct PageWriter {
 
     /// Whether the line after `location`'s (or the one before it) is there and has something on it.
     func isFollowed(_ location: Int) -> Bool {
-        let next = NSMaxRange(text.lineRange(for: NSRange(location: location, length: 0)))
+        let next = nextLine(location)
         return next < text.length && !isBlank(next)
     }
     func isPreceded(_ location: Int) -> Bool {
@@ -100,7 +116,7 @@ public struct PageWriter {
         var last = lineEnd(end)
         let isUnderlined = !string(lineStart(row.text.location), row.text.location).contains("#")
         if isUnderlined, last < text.length {
-            last = lineEnd(NSMaxRange(text.lineRange(for: NSRange(location: last, length: 0))))
+            last = lineEnd(nextLine(last))
         }
         return NSRange(location: end, length: last - end)
     }
@@ -191,7 +207,7 @@ public struct PageWriter {
         case (" ", _) where before.allSatisfy { $0 == "#" } && before.count <= 6:
             // A heading is one line: the paragraph's others come up to it.
             let rows = paragraph(index), whole = self.words(rows)
-            guard string(whole.location, NSMaxRange(whole)).contains("\n") else { return nil }
+            guard string(whole.location, NSMaxRange(whole)).contains(where: \.endsLine) else { return nil }
             var runs = runs(rows)
             runs.join()
             runs.insert(" ", at: caret - start, [])
@@ -210,6 +226,8 @@ public struct PageWriter {
 extension PageRuns {
     /// Every line break a space.
     mutating func join() {
-        for index in runs.indices { runs[index].words = runs[index].words.replacing(/[ \t]*\\?\n[ \t>]*/, with: " ") }
+        for index in runs.indices {
+            runs[index].words = runs[index].words.replacing(/[ \t]*\\?(?:\r\n|\n)[ \t>]*/, with: " ")
+        }
     }
 }

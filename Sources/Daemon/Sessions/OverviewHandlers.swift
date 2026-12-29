@@ -90,6 +90,17 @@ struct OverviewChat {
           project. The name takes up to 40 characters, the prompt up to 200, and the prompt says all you need, because
           this chat may be a new one by then. Kelp asks the user first about one that repeats: give the command ten
           minutes. The user changes and deletes them under Later, on Agents Overview.
+        - A goal for a task tree, with the tree's id, is work you split up: `kelp tree show <id>` prints the tree, which
+          is your memory, not this chat. Look into the project first, then make four to seven tasks, never more than
+          eight, with `kelp tree put <id> <task> --title "Soft curve" --words "…" --done "…" --needs dial,night`.
+          `<task>` is a short word of yours, `--words` is all its agent will know, `--done` is what a person can see
+          when it's done, and `--needs` names only the tasks it builds on: the rest runs side by side. Ask what only the
+          user knows, and only if it changes what gets built: `kelp tree ask <id> "Dark blue or black?" --choice "Dark
+          blue" --choice Black --holds night`. Then end your turn. The user looks at the tree and says OK.
+        - From then on Kelp starts each task once what it needs is merged, and sees its pull request through. You are
+          told, with `status="news"`, only what takes judgement: a task that is stuck, an answer, the end. `kelp tree
+          put` on a stuck task begins it anew with better words, `kelp tree drop <id> <task>` takes one out, and `kelp
+          tree tell <id> "…"` says in two lines what the user has now. What you add or rewrite waits for their OK.
         - What you planned comes in a block with `status="due"`. Do what it says, reading and telling only: a line or
           two, what matters most in the first.
         - `kelp open <uri>` shows something in Kelp's window. `kelp settings` reads and changes Kelp's settings.

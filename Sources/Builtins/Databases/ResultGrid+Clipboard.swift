@@ -31,6 +31,7 @@ extension ResultGrid {
         guard !lines.isEmpty, let start = table.cellLookedAt ?? table.selectedRowIndexes.first.map({ ($0, 0) }) else {
             return NSSound.beep()
         }
+        commitTyping()
         for (offset, line) in lines.enumerated() {
             let values = line.components(separatedBy: "\t").map { $0 == "NULL" ? nil : $0 }
             let row = start.row + offset

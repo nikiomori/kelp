@@ -73,6 +73,7 @@ extension PageWriter {
                 continue
             }
             let from = text.rangeOfComposedCharacterSequence(at: at - 1).location
+            if from > 0, text.substring(with: NSRange(location: from - 1, length: 2)) == "\r\n" { return from - 1 }
             let escape = NSRange(location: from - 1, length: 1)
             return from > row.text.location && map.hidden.contains(escape) && text.character(at: from - 1) == 92
                 ? from - 1 : from
@@ -89,7 +90,7 @@ extension PageWriter {
         }
         guard last, isEmpty else { return stay(row.text.location) }
         let start = lineStart(max(0, lineStart(row.text.location) - 1)),
-            end = lineEnd(min(NSMaxRange(row.text) + 1, text.length))
+            end = lineEnd(nextLine(NSMaxRange(row.text)))
         return Edit(NSRange(location: start, length: end - start), "", caret: start)
     }
 
@@ -215,7 +216,7 @@ extension PageWriter {
         var row = index
         while case .code(false, _) = map.rows[row].kind, row > 0 { row -= 1 }
         var at = map.rows[row].range.location
-        while at < map.rows[row].text.location, lineEnd(at) == at { at += 1 }
+        while at < map.rows[row].text.location, lineEnd(at) == at { at = nextLine(at) }
         return at
     }
     private func blockEnd(_ index: Int) -> Int {
@@ -226,8 +227,8 @@ extension PageWriter {
     func blockClose(_ index: Int) -> Int {
         let row = map.rows[index], end = NSMaxRange(row.text)
         guard case .code = row.kind, end < NSMaxRange(row.range) else { return lineEnd(end) }
-        let close = lineEnd(min(end + 1, text.length))
-        return string(end, close).contains(/\n[\s>]*(?:`{3}|~{3}|---)/) ? close : lineEnd(end)
+        let close = lineEnd(nextLine(end))
+        return string(end, close).contains(/(?:\r\n|\n)[\s>]*(?:`{3}|~{3}|---)/) ? close : lineEnd(end)
     }
 }
 

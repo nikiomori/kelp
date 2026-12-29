@@ -173,8 +173,11 @@ struct ParagraphLines {
     func offset(_ line: Int, _ column: Int) -> Int {
         var line = min(max(first, line), first + starts.count - 1)
         var left = max(0, source.byte(first) + column - 1 - starts[0])
-        while line + 1 < first + starts.count, left >= source.byte(line + 1) - starts[line - first] {
-            left -= source.byte(line + 1) - starts[line - first]
+        while line + 1 < first + starts.count {
+            // cmark gets the lines without the \r of their \r\n (`readable`).
+            let length = source.byte(line + 1) - starts[line - first] - (source.next(line) - source.end(line) - 1)
+            guard left >= length else { break }
+            left -= length
             line += 1
         }
         return source.offset(byte: min(starts[line - first] + left, source.byte(line + 1)))

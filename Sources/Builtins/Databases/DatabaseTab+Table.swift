@@ -101,7 +101,7 @@ extension DatabaseTab {
         let now = on && mode.table != nil && current?.kind != "view"
         guard grid.editable != now else { return }
         grid.editable = now
-        grid.table.reloadData()   // the cells on screen take it
+        grid.refill()   // the cells on screen take it
         arrange()   // and Add Row
     }
 
@@ -237,13 +237,12 @@ extension DatabaseTab {
         let mine = primary.compactMap { grid.columns.firstIndex(of: $0) }
         guard theirs.count == primary.count, mine.count == primary.count else { return }
         let keys = Set(result.rows.map { row in theirs.map { row.indices.contains($0) ? row[$0] ?? "" : "" } })
-        grid.marked = Set(
+        grid.mark(
             grid.rows.indices.filter { rowIndex in
                 keys.contains(
                     mine.map { grid.rows[rowIndex].indices.contains($0) ? grid.rows[rowIndex][$0] ?? "" : "" })
             })
         guard !grid.marked.isEmpty else { return }
-        grid.changed()
         let who = last.session.flatMap(app.session).map { app.catalog.name($0.agent) } ?? String(localized: "an agent")
         status.stringValue += " · " + String(localized: "\(grid.marked.count) changed by \(who) \(shortAgo(last.at))")
     }

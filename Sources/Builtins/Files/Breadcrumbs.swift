@@ -7,7 +7,7 @@ import WorkbenchKit
 
 /// The breadcrumb bar over the editor, shown when `editor.breadcrumbs` is on. It lists the file's folders, each a menu
 /// of what sits beside it, and the scopes around the cursor, each a way back to that scope's line. Scopes come from the
-/// code, so they need no language server.
+/// code, so they need no language server. A file that isn't text has no `editor`, and only its folders are listed.
 @MainActor
 final class Breadcrumbs: NSView {
     private let app: AppModel, path: String, root: String
@@ -16,7 +16,7 @@ final class Breadcrumbs: NSView {
     private var height: NSLayoutConstraint?
     private var scopes: [(line: Int, text: String)] = []
 
-    init(app: AppModel, path: String, root: String, editor: CodeEditor) {
+    init(app: AppModel, path: String, root: String, editor: CodeEditor? = nil) {
         self.app = app
         self.path = path
         self.root = root
@@ -39,12 +39,12 @@ final class Breadcrumbs: NSView {
             line.bottomAnchor.constraint(equalTo: bottomAnchor), line.leadingAnchor.constraint(equalTo: leadingAnchor),
             line.trailingAnchor.constraint(equalTo: trailingAnchor)
         ])
-        let before = editor.onSelection
-        editor.onSelection = { [weak self] in
+        let before = editor?.onSelection
+        editor?.onSelection = { [weak self] in
             before?()
             self?.cursorMoved()
         }
-        let language = editor.languageId
+        let language = editor?.languageId
         track(owner: self) { [settings = app.settings, workbench = app.workbench] in
             settings[SettingKeys.breadcrumbs, language: language] && !workbench.inFocusMode
         } changed: { [weak self] on in

@@ -36,7 +36,7 @@ extension PageWriter {
     }
 
     /// The space between two words, also when it's the end of a line.
-    private static var gap: Regex<Substring> { /[ \t]*(?:\r?\n[ \t>]*)?/ }
+    private static var gap: Regex<Substring> { /[ \t]*(?:(?:\r\n|\n)[ \t>]*)?/ }
 
     /// ⇧Return: a line break inside the paragraph. One with a comment stays the one line the comment is about.
     public func lineBreak(at caret: Int) -> Edit? {
@@ -70,9 +70,9 @@ extension PageWriter {
         let row = map.rows[index]
         let lead = string(lineStart(row.text.location), row.text.location)
         if row.text.length == 0, case .code(first: false, last: true) = row.kind {
-            let end = NSMaxRange(row.text), close = lineEnd(min(end + 1, text.length))
+            let end = NSMaxRange(row.text), close = lineEnd(nextLine(end))
             let fence = string(end, close)
-            if fence.contains(/\n[\s>]*(?:`{3}|~{3}|---)/) {
+            if fence.contains(/(?:\r\n|\n)[\s>]*(?:`{3}|~{3}|---)/) {
                 let from = NSMaxRange(map.rows[index - 1].text), out = fence + "\n\n"
                 return Edit(
                     NSRange(location: from, length: close - from), out + (isFollowed(close) ? "\n" : ""),
@@ -101,7 +101,7 @@ extension PageWriter {
         let above = !isHeading && isPreceded(start) ? Self.blank(kept) + "\n" : ""
         var inside = string(whole.location, NSMaxRange(whole))
         // The paragraph's own lines come out of the quote with it.
-        if row.marker == nil, !isHeading { inside = inside.replacing(/\n[ >]+/, with: "\n") }
+        if row.marker == nil, !isHeading { inside = inside.replacing(/(?:\r\n|\n)[ >]+/, with: "\n") }
         // A comment stays with the words it's about.
         if !isHeading, whole.length > 0 { inside += text.substring(with: tail) }
         let below = isFollowed(NSMaxRange(tail)) ? "\n" + Self.blank(kept) : ""

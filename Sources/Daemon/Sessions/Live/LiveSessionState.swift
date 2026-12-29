@@ -34,9 +34,10 @@ extension LiveSession {
         var letGo = false   // out of `live`, its program stopping: no new attach (`letGo()`)
         var inputs = 0, inputsInFlight = 0   // client input taken (`input`)
         var ended = false
+        var onTrial = false   // opened anew with a change, till it's up: its end by itself is no news (`ChatReopening`)
 
         // What the output says.
-        var oscCarry = "", titleCarry = "", marksCarry = "", resumeCarry = "", lastTopic: String?
+        var oscCarry = "", titleCarry = "", marksCarry = "", resumeCarry = "", lastTopic: String?, runsWith: ChatSetup?
         /// A terminal's own tag on its shell's marks (`ShellMarks.tagVariable`) and its token for programs' ways back
         /// (`ProgramResume`); nil for any other session.
         var marksTag: String?, resumeToken: String?
@@ -137,7 +138,7 @@ extension LiveSession {
         var sawFirstPrompt = false
 
         // Turns: written by turnWork, read by requests.
-        var turnTree: String?, turnFolder: String?, turnResult: Turn?, turnStart: Date?, inTurn = false
+        var turnTree: String?, turnFolder: String?, turnResult: Turn?, turnStart: Date?, turnDrawn = 0, inTurn = false
         /// The turn kept in the store (`SessionTurns.Mark.id`), and how it left the folder once it stopped.
         var turnMark: String?, turnEndTree: String?
         /// What the user sent to start this turn: a message queued during it doesn't name it.
@@ -158,6 +159,7 @@ extension LiveSession {
             self.record = record
             self.trail = trail
             detector = StatusDetector(manifest: manifest)
+            if record.status == .done { detector.override(.done, because: "it was before its agent started again") }
             hooked = manifest.hooks != nil
             agent = manifest
             selfNames = [manifest.id, manifest.name, (record.cwd as NSString).lastPathComponent]
@@ -167,8 +169,7 @@ extension LiveSession {
                 }.map { ($0, answer) }
             }
             self.logSize = logSize
-            wantsTopic = callbacks.topic != nil && record.isAgent
-            wantsURL = callbacks.localURL != nil
+            (wantsTopic, wantsURL) = (callbacks.topic != nil && record.isAgent, callbacks.localURL != nil)
             limitScreen = manifest.limitScreen
             // A command still running in a terminal taken over from the kelpd an update replaced.
             commandDue = record.shellCommand.flatMap {
@@ -196,7 +197,7 @@ extension LiveSession {
             if starting {
                 inTurn = true
                 turnSent = []
-                turnStart = Date()
+                (turnStart, turnDrawn) = (Date(), 0)
                 turnFolder = record.currentDir
                 turnEndTree = nil
             }

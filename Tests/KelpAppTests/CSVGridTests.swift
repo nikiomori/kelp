@@ -11,7 +11,7 @@ import WorkbenchKit
 @testable import KelpKit
 
 /// A CSV's table over its text, in a window that's never shown.
-@MainActor private struct Table {
+@MainActor struct Table {
     let editor: CodeEditor, csv: CSVGrid
     /// Kept, as a view only holds its window weakly.
     private static var windows: [NSWindow] = []

@@ -1,0 +1,461 @@
+import AppKit
+import Core
+import DesignKit
+import SwiftUI
+import TestSupport
+import Testing
+
+@testable import BuiltinAgents
+@testable import BuiltinFiles
+@testable import KelpApp
+@testable import KelpKit
+
+// How much of a long chat is drawn.
+
+private typealias Turn = SessionConversation.Turn
+private func say(_ place: Int) -> Turn { .init(id: "\(place)", role: .agent, text: "Line \(place)") }
+/// `count` items, of which those at `asked` are the user's messages.
+private func items(_ count: Int, asked: [Int] = []) -> [ChatItem] {
+    (0..<count).map { .turn(asked.contains($0) ? .init(id: "\($0)", role: .user, text: "Do \($0)") : say($0)) }
+}
+
+/// The last items, from the start of a message that isn't far above them.
+@Test(
+    arguments: [
+        (0, [], 0), (10, [], 0), (60, [], 0), (200, [], 140), (200, [0, 100, 190], 100), (200, [80], 140),
+        (200, [140], 140)
+    ] as [(Int, [Int], Int)])
+func aLongChatIsDrawnFromNearItsEnd(count: Int, asked: [Int], start: Int) {
+    #expect(ChatDrawn().start(in: items(count, asked: asked)) == start)
+}
+
+@Test func whereAChatIsDrawnFromStaysAsMoreIsSaid() {
+    var drawn = ChatDrawn()
+    let all = items(500)
+    drawn.keep(Array(all.prefix(200)), atEnd: true)
+    #expect(drawn.start(in: all) == 140)
+    drawn.keep(Array(all.prefix(300)), atEnd: true)
+    #expect(drawn.start(in: all) == 140)
+    drawn.keep(all, atEnd: false)   // the user reads further up
+    #expect(drawn.start(in: all) == 140)
+    drawn.keep(all, atEnd: true)
+    #expect(drawn.start(in: all) == 440)
+    drawn.grow(all)
+    #expect(drawn.start(in: all) == 420)
+    // What the page goes to is drawn with a page over it, unless it is drawn already.
+    for (turn, wasDrawn, start) in [("450", true, 420), ("100", false, 40), ("490", true, 40)] {
+        let was = drawn.reach(turn, in: all)
+        #expect(was == wasDrawn && drawn.start(in: all) == start)
+    }
+    for start in [20, 0, 0] {
+        drawn.grow(all)
+        #expect(drawn.start(in: all) == start)
+    }
+    let whole = drawn.reach("0", in: all)
+    #expect(whole)
+}
+
+/// What comes next as the user goes up, not all that is left.
+@Test(arguments: [(40, 0..<0), (100, 0..<40), (500, 200..<440)] as [(Int, Range<Int>)])
+func whatIsOverTheDrawnPartComesNext(count: Int, ahead: Range<Int>) {
+    #expect(ChatDrawn().ahead(in: items(count)).map(\.id) == ahead.map(String.init))
+}
+
+/// Work that is over folds, and with it where the chat was drawn from. More read of its start moves nothing either.
+@Test func whereAChatIsDrawnFromOutlastsAFoldAndMoreRead() {
+    let ask = Turn(id: "q", role: .user, text: "Do it"), did = Turn(id: "d", role: .did, text: "")
+    let work = [ask, did] + (0..<200).map(say), answer = Turn(id: "a", role: .agent, text: "Done.")
+    var drawn = ChatDrawn()
+    let open = ChatItem.all(work, [:])
+    drawn.keep(open, atEnd: true)
+    #expect(open[drawn.start(in: open)].id == "140")
+    let over = ChatItem.all(work + [answer], ["a": ChatAnswer(ended: Date(), began: nil)])
+    #expect(over.map(\.id) == ["q", "work a", "a"] && drawn.start(in: over) == 0)
+    #expect(drawn.start(in: ChatItem.all((300..<400).map(say) + work, [:])) == open.count - 60 + 100)
+    // It was drawn from the middle of what is one line now: what was said before is drawn then.
+    let folded = ChatItem.all((300..<400).map(say) + work + [answer], ["a": ChatAnswer(ended: Date(), began: nil)])
+    #expect(folded.count == 103 && drawn.start(in: folded) == 43)
+}
+
+/// Read again, a chat keeps its oldest turns, which no longer fit, unless there is a gap after them. Thousands aren't
+/// kept.
+@Test(
+    arguments: [
+        (0..<5, false, 3..<8, 0..<8, false), (0..<5, true, 3..<8, 0..<8, true), (0..<5, false, 6..<8, 6..<8, true),
+        (0..<5, false, 0..<8, 0..<8, true), (3..<5, false, 0..<8, 0..<8, true),
+        (0..<1500, false, 1400..<1600, 400..<1600, true)
+    ] as [(Range<Int>, Bool, Range<Int>, Range<Int>, Bool)])
+@MainActor func aChatKeepsWhatNoLongerFits(
+    was: Range<Int>, had: Bool, read: Range<Int>, shown: Range<Int>, more: Bool
+) {
+    let model = ChatModel(id: "a", app: BareApp().app)
+    model.show(.init(turns: was.map(say), more: had, known: true))
+    model.show(.init(turns: read.map(say), more: true, known: true))
+    #expect(model.turns.map(\.id) == shown.map(String.init) && model.conversation?.more == more)
+}
+
+/// More of the start is asked for with room for all that is here, or none of it would come.
+@Test @MainActor func moreOfTheStartIsMoreThanIsHere() async throws {
+    let model = ChatModel(id: "a", app: BareApp().app), text = String(repeating: "a", count: 90_000)
+    let turns = (0..<4).map { Turn(id: "\($0)", role: .agent, text: text) }
+    model.show(.init(turns: turns, more: true, known: true))
+    let reading = Task { await model.loadEarlier() }
+    #expect(try await waitFor { model.limit > 4 * text.count })
+    reading.cancel()
+}
+
+extension OneAtATime {
+    /// `count` questions, each answered, after some work for it when the agent `works`, which made its page of `pages`.
+    private func talk(
+        _ count: Int, _ words: String = "Line", works: Bool = false, pages: [Int: ArtifactItem] = [:]
+    ) -> SessionConversation.Conversation {
+        let turns = (0..<count).flatMap { number -> [Turn] in
+            let made = pages[number].map { [SessionConversation.Page(item: $0, doing: .editing)] }
+            let work = Turn(id: "w\(number)", role: .did, text: "Read 1 file", pages: made)
+            var answer = Turn(id: "\(number)", role: .agent, text: "\(words) \(number)")
+            if works { answer.ended = Date() }
+            return [Turn(id: "q\(number)", role: .user, text: "Do \(number)")] + (works ? [work] : []) + [answer]
+        }
+        return .init(turns: turns, more: false, known: true)
+    }
+
+    /// A chat of `count` questions in a window nobody sees, drawn.
+    private func longChat(
+        _ count: Int, _ words: String = "Line", works: Bool = false, pages: [Int: ArtifactItem] = [:],
+        height: CGFloat = 400
+    ) async throws -> LongChat {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude")]
+        if !pages.isEmpty {
+            app.extensions.reload()   // Files draws them
+            _ = app.part { ChatPageShots(folder: tmp(), wait: 60) }
+        }
+        model.show(talk(count, words, works: works, pages: pages))
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 500, height: height), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        let view = NSHostingView(
+            rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: ChatField.Handle()))
+        view.sizingOptions = []
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        let scroll = try #require(
+            view.allSubviews(of: NSScrollView.self).max { $0.frame.height < $1.frame.height })
+        #expect(try await waitFor(5) { model.onPage.contains("\(count - 1)") })
+        return LongChat(model: model, window: window, view: view, scroll: scroll)
+    }
+
+    /// A long chat opens with its end alone. A message far above is drawn once it is gone to, or a word of it is found,
+    /// and is there at once. One that is drawn is slid to. Each stays there as more of the chat comes over it.
+    @Test(arguments: [(20, true), (20, false), (120, false)])
+    func thePageGoesToAMessage(_ message: Int, finds: Bool) async throws {
+        let chat = try await longChat(150), model = chat.model, isFar = message == 20
+        #expect(model.onPage.count < 40 && model.onPage.contains("120") && !model.onPage.contains("100"))
+        if finds { await model.search("Line \(message)") } else { model.seeks = "q\(message)" }
+        // A message has some room over it.
+        let top = finds ? 0..<300 : 0..<CGFloat(100), words = finds ? "Line \(message)" : "Do \(message)"
+        if isFar {
+            #expect(try await waitFor(5) { chat.place(of: words) != nil })
+            #expect(top.contains(chat.place(of: words) ?? -1))
+        }
+        #expect(try await waitFor(5) { model.onPage.contains("\(message - 1)") })
+        try await chat.rest()
+        #expect(top.contains(chat.place(of: words) ?? -1))
+        guard !finds else { return }
+        // Scrolled away from, it is gone to again.
+        try await chat.wheel(-300)
+        #expect(try await waitFor(5) { !top.contains(chat.place(of: words) ?? 0) })
+        model.seeks = "q\(message)"
+        #expect(try await waitFor(5) { top.contains(chat.place(of: words) ?? -1) })
+    }
+
+    /// Scrolled up, more of it comes over the page: at once when the page doesn't rest. What it shows moves by the wheel
+    /// alone.
+    @Test func whatComesOverThePageMovesNothing() async throws {
+        let chat = try await longChat(150), start = chat.now
+        for turn in 0..<15 {
+            let before = chat.now
+            try await chat.wheel(390)
+            guard turn >= 10 else { continue }   // further than was drawn at first
+            try await chat.rest()
+            #expect(abs(chat.now.toEnd - before.toEnd - 390) < 1, "turn \(turn): \(before), then \(chat.now)")
+        }
+        #expect(chat.now.drawn > start.drawn + 3000 && abs(chat.now.toEnd - start.toEnd - 15 * 390) < 1)
+        #expect(chat.model.onPage.count < 150)
+    }
+
+    /// A swipe glides as far with more coming over the page on its way as in a chat that is all there.
+    @Test func whatComesOverThePageLeavesASwipeAlone() async throws {
+        let chat = try await longChat(150), start = chat.now, way = try await chat.swipe()
+        #expect(chat.now.drawn > start.drawn && chat.model.onPage.count < 150)
+        chat.model.seeks = "q0"
+        #expect(try await waitFor(5) { chat.model.onPage.count == 150 })
+        try await chat.rest()
+        try await chat.wheel(-30_000)
+        try await chat.rest()
+        let whole = try await chat.swipe()
+        #expect(abs(chat.now.toEnd - start.toEnd - whole) < 1 && abs(way - whole) < 5, "\(way), and \(whole)")
+    }
+
+    /// More comes while the page rests, some pages before it is needed. None does at the chat's end, where the page
+    /// moves with each thing said.
+    @Test func moreIsDrawnWhileThePageRests() async throws {
+        let chat = try await longChat(150, height: 900), answers = chat.model.onPage.count, said = ContinuousClock.now
+        chat.model.show(talk(151))
+        #expect(try await waitFor(5) { said.duration(to: .now) > .seconds(1) })
+        #expect(chat.model.onPage.count == answers + 1 && chat.model.onPage.contains("150"))
+        let start = chat.now
+        try await chat.wheel(400)
+        #expect(try await waitFor(8) { chat.now.top >= 6 * chat.scroll.contentView.bounds.height })
+        #expect(abs(chat.now.toEnd - start.toEnd - 400) < 1)
+    }
+
+    /// What came under the page in the same moment isn't taken for something drawn over it. On its way to a message,
+    /// nothing comes over the page until it has rested there, and nothing does in a tab that isn't shown. A closed one
+    /// doesn't live on in what waits for the page to rest.
+    @Test func thePageStaysAsMoreIsDrawnOverIt() async throws {
+        let rows = Rows(), handle = ChatScroll.Handle()
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 300, height: 200), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        let view = NSHostingView(rootView: RowsView(rows: rows, handle: handle))
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        let page = try #require(view.allSubviews(of: NSScrollView.self).first).contentView
+        page.scroll(to: NSPoint(x: 0, y: 300))
+        rows.below = 700
+        handle.stays { rows.above = 900 }
+        #expect(page.bounds.minY == 700 && page.documentRect.height == 1600)
+        var arrived = 0
+        handle.goes { arrived += 1 }
+        handle.stays { rows.above = 1300 }
+        #expect(rows.above == 900 && arrived == 0)
+        #expect(try await waitFor(5) { arrived > 0 })
+        handle.stays { rows.above = 1300 }
+        #expect(page.bounds.minY == 1100 && arrived == 1)
+        var chat: Rows? = Rows()
+        weak let kept = chat
+        handle.goes { [chat] in _ = chat }
+        chat = nil
+        #expect(kept != nil)
+        window.contentView = nil   // another tab is shown, or this one is closed
+        #expect(kept == nil)
+        handle.stays { rows.above = 1700 }
+        #expect(rows.above == 1300)
+    }
+
+    /// In a chat that shows translated, what is still to come is translated before it comes. Else each text would
+    /// change as it is read, and move those under it.
+    @Test func whatComesOverThePageIsTranslated() async throws {
+        let chat = try await longChat(150, "The queue was stuck because of a lost connection, in step"),
+            model = chat.model
+        model.reads = .init(identifier: "ru")
+        model.translator = { lines, _ in lines.map { AttributedString(String($0.characters).uppercased()) } }
+        model.translate(all: true)
+        let far = try #require(model.turns.first { $0.id == "60" })
+        #expect(try await waitFor(8) { model.translation(of: far) != nil })
+        #expect(
+            !model.onPage.contains("60")
+                && model.translation(of: far)?.blocks?.first?.words.hasPrefix("THE QUEUE") == true)
+    }
+
+    /// What the agent says, and a message that goes past the page's top, leave the rest of the chat as it is drawn. A
+    /// part of it that is drawn asks for what is opened there.
+    @Test func wordsAndMessagesThatPassDrawNoPartAgain() async throws {
+        let chat = try await longChat(15, works: true), model = chat.model, start = chat.now
+        model.app.land(ConversationEvent(session: "a", version: "1"))
+        #expect(model.openedParts.count == 15)
+        try await chat.wheel(600)
+        try await chat.rest()
+        model.openedParts = [:]
+        try await chat.wheel(-300)
+        try await chat.rest()
+        #expect(abs(chat.now.toEnd - start.toEnd - 300) < 1 && model.openedParts.isEmpty)
+        model.app.land(ConversationEvent(session: "a", version: "1", saying: "Looking at the queue"))
+        #expect(try await waitFor(5) { chat.now.drawn > start.drawn })
+        #expect(model.openedParts.isEmpty)
+        model.show(talk(16, works: true))
+        #expect(try await waitFor(5) { !model.openedParts.isEmpty })
+    }
+
+    /// Back at the end after a look at the start, the chat lets go of what is far above with the next thing said. The
+    /// end stays in sight.
+    @Test func whatIsFarAboveGoesAtTheEnd() async throws {
+        let chat = try await longChat(150), model = chat.model, start = chat.now
+        model.seeks = "q5"
+        #expect(try await waitFor(5) { model.onPage.contains("5") })
+        try await chat.rest()
+        try await chat.wheel(-30_000)
+        #expect(try await waitFor(5) { abs(chat.now.toEnd - start.toEnd) < 1 })
+        #expect(chat.now.drawn > start.drawn * 3)
+        model.show(talk(151))
+        #expect(try await waitFor(5) { model.onPage.contains("150") && chat.now.drawn < start.drawn * 1.5 })
+        try await chat.rest()
+        #expect(abs(chat.now.toEnd - start.toEnd) < 1 && !model.onPage.contains("100"))
+    }
+
+    /// A page called "Page", 50 points tall. Until its picture is there it has the room of a tall one.
+    private func page() throws -> ArtifactItem {
+        let file = tmp().appendingPathComponent("page.html")
+        try "<body style='margin:0;height:50px'>Words".write(to: file, atomically: true, encoding: .utf8)
+        return ArtifactItem(slug: "p", type: "page", title: "Page", created: 0, target: file.path)
+    }
+
+    /// The picture of a page over what is read comes in while more of the chat is drawn over both. Neither moves it.
+    @Test func aPictureThatComesInAsMoreIsDrawnMovesNothing() async throws {
+        let chat = try await longChat(80, works: true, pages: [62: try page()]), read = "Do 63"
+        #expect(chat.page?.height == Metrics.chatPage)
+        try await chat.wheel(Int32(60 - (try #require(chat.place(of: read)))))
+        #expect(try await waitFor(5) { abs((chat.place(of: read) ?? 0) - 60) < 1 })
+        var places: [CGFloat] = []
+        #expect(
+            try await waitFor(60) {
+                places.append(chat.place(of: read) ?? 0)
+                return chat.now.top >= 6 * chat.scroll.contentView.bounds.height && chat.page?.height == 50
+            })
+        #expect(places.allSatisfy { abs($0 - places[0]) < 1 }, "\(places)")
+    }
+
+    /// What the user works in stays while they are at the chat's end, however far above it is: a page, or a message
+    /// they change. Once they have left it, it goes with what else is there. The page is a picture on the way back.
+    @Test(arguments: [true, false]) func whatTheUserWorksInIsNotLetGoOf(isPage: Bool) async throws {
+        let pages = [5: try page()], chat = try await longChat(100, works: true, pages: pages), start = chat.now
+        let model = chat.model
+        model.seeks = "q5"
+        #expect(try await waitFor(60) { chat.page?.height == 50 })
+        try await chat.rest()
+        #expect(chat.inUse == nil)
+        if isPage {
+            try #require(chat.page).element.spokenPress()
+        } else {
+            model.editing = ChatEdit(turn: "q5", place: .start, draft: ChatDraft(text: "Do it"), rest: nil)
+        }
+        #expect(try await waitFor(5) { chat.inUse != nil })
+        let inUse = try #require(chat.inUse)
+        #expect(inUse is PageWeb == isPage)
+        try await chat.wheel(-30_000)
+        #expect(try await waitFor(5) { abs(chat.now.toEnd - start.toEnd) < 1 })
+        model.show(talk(101, works: true, pages: pages))
+        #expect(try await waitFor(5) { model.onPage.contains("100") })
+        try await chat.rest()
+        #expect(chat.inUse === inUse && model.onPage.contains("50"))
+
+        if isPage { try press(53, "\u{1B}", on: inUse) } else { model.editing = nil }
+        #expect(try await waitFor(5) { chat.inUse == nil })
+        model.show(talk(102, works: true, pages: pages))
+        #expect(try await waitFor(5) { !model.onPage.contains("50") })
+        try FileManager.default.removeItem(atPath: try #require(pages[5]).target)   // it isn't drawn a second time
+        model.seeks = "q5"
+        #expect(try await waitFor(5) { chat.page?.height == 50 })
+    }
+
+    /// Nor does what is said below while the user reads further up, and what no longer fits at the start, be it drawn
+    /// or not.
+    @Test(arguments: [150, 25]) func whatIsSaidBelowThePageMovesNothing(count: Int) async throws {
+        let chat = try await longChat(count), start = chat.now, read = "Do \(count - 10)"
+        try await chat.wheel(500)
+        #expect(try await waitFor(5) { abs(chat.now.toEnd - start.toEnd - 500) < 1 })
+        let place = try #require(chat.place(of: read))
+        chat.model.show(.init(turns: Array(talk(count + 10).turns.dropFirst(20)), more: true, known: true))
+        #expect(
+            try await waitFor(5) {
+                chat.model.onPage.contains("\(count + 9)") && chat.now.drawn > start.drawn + 400
+            })
+        #expect(abs((chat.place(of: read) ?? 0) - place) < 1)
+    }
+}
+
+@MainActor @Observable private final class Rows {
+    var above: CGFloat = 500
+    var below: CGFloat = 500
+}
+
+private struct RowsView: View {
+    let rows: Rows, handle: ChatScroll.Handle
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                Color.clear.frame(width: 100, height: rows.above)
+                Color.clear.frame(width: 100, height: rows.below)
+            }
+            .background { ChatScroll(handle: handle, away: true) {} }
+        }
+    }
+}
+
+/// A chat drawn in a window of its own.
+@MainActor private struct LongChat {
+    let model: ChatModel, window: NSWindow, view: NSView, scroll: NSScrollView
+
+    /// How much is drawn, and how far below its start the page begins and over its end.
+    var now: (drawn: CGFloat, top: CGFloat, toEnd: CGFloat) {
+        view.layoutSubtreeIfNeeded()
+        let drawn = scroll.documentView?.frame.height ?? 0, top = scroll.documentVisibleRect.minY
+        return (drawn, top, drawn - top)
+    }
+
+    /// How far below the page's top the message or answer that says `words` is. nil when it isn't drawn.
+    func place(of words: String) -> CGFloat? {
+        view.layoutSubtreeIfNeeded()
+        let page = window.convertToScreen(scroll.convert(scroll.bounds, to: nil))
+        return spoken(in: view).first {
+            // A message's mark at the side, a button, says the same.
+            $0.spokenWords == words && $0.value(forKey: "accessibilityRole") as? String != "AXButton"
+        }.map { page.maxY - $0.spokenFrame.maxY }
+    }
+
+    /// The picture of its page, or the room for it, and how tall that is.
+    var page: (element: NSObject, height: CGFloat)? {
+        view.layoutSubtreeIfNeeded()
+        return spoken(in: view).first { $0.spokenWords == "Page" }.map { ($0, $0.spokenFrame.height.rounded()) }
+    }
+    /// What in the chat has the keys.
+    var inUse: NSView? {
+        view.layoutSubtreeIfNeeded()
+        return (window.firstResponder as? NSView).flatMap { $0.isDescendant(of: scroll) ? $0 : nil }
+    }
+
+    /// Waits until nothing moves any more.
+    func rest() async throws {
+        var last = now, still = 0
+        #expect(
+            try await waitFor(10) {
+                still = now == last ? still + 1 : 0
+                last = now
+                return still > 9
+            })
+    }
+
+    /// Turns the wheel up. A turn the page doesn't follow (seen on CI) is made again, as a hand would.
+    func wheel(_ points: Int32) async throws {
+        let event = try #require(
+            CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: points, wheel2: 0, wheel3: 0))
+        let turn = try #require(NSEvent(cgEvent: event)), before = now.toEnd
+        var turned = Date.distantPast
+        _ = try await waitFor(5) {
+            if now.toEnd != before { return true }
+            if Date().timeIntervalSince(turned) > 1 {
+                turned = Date()
+                scroll.scrollWheel(with: turn)
+            }
+            return false
+        }
+    }
+
+    /// Swipes up, lifts the fingers and waits until the page has glided out. How far it came, which goes by the times
+    /// of the moves alone, however long they take here.
+    func swipe() async throws -> CGFloat {
+        let before = now.toEnd, began = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+        for (step, phase) in ([.began, .changed, .changed, .changed, .changed, .ended] as [NSEvent.Phase]).enumerated()
+        {
+            let time = began + UInt64(step) * 16_000_000
+            scroll.scrollWheel(with: try KelpAppTests.wheel(phase, 0, up: phase == .ended ? 0 : 150, time: time))
+        }
+        #expect(try await waitFor(5) { now.toEnd != before })
+        try await rest()
+        return now.toEnd - before
+    }
+}

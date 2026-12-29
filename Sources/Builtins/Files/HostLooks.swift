@@ -3,8 +3,8 @@ import Foundation
 import KelpKit
 import Quartz
 
-/// The copies on this Mac of a host's files that Quick Look shows in the Files panel. A project on a host has no files
-/// here, so the panel waits while the one looked at is copied.
+/// The copies on this Mac that Quick Look shows of files that aren't here: a host's in the Files panel, and those in an
+/// archive on its tab. The panel waits while the one looked at is copied.
 @MainActor
 final class HostLooks {
     private let fetch: @MainActor (String) async -> String?
@@ -15,17 +15,23 @@ final class HostLooks {
     private var wanted: String?
     private(set) var copying: Task<Void, Never>?
 
-    init(fetch: @escaping @MainActor (String) async -> String?, came: @escaping @MainActor () -> Void) {
+    init(
+        fetch: @escaping @MainActor (String) async -> String?,
+        came: @escaping @MainActor () -> Void = HostLooks.refreshPanel
+    ) {
         (self.fetch, self.came) = (fetch, came)
     }
 
     convenience init(app: AppModel) {
         self.init { path in
             await HostCopy.fetch(FilesFetch(path: path), from: RemoteHost.containing(path)?.remote.host, in: app)
-        } came: {
-            guard QLPreviewPanel.sharedPreviewPanelExists() else { return }
-            QLPreviewPanel.shared().refreshCurrentPreviewItem()
         }
+    }
+
+    /// Has the panel ask again for the file it waits for.
+    static func refreshPanel() {
+        guard QLPreviewPanel.sharedPreviewPanelExists() else { return }
+        QLPreviewPanel.shared().refreshCurrentPreviewItem()
     }
 
     /// The copy of the file at `path`, a path in a remote project's folder here. nil while it is on its way.

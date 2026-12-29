@@ -63,9 +63,14 @@ extension PageWriter {
         {
             below += 1
         }
-        // Not between the halves of an emoji.
+        // Not between the halves of an emoji, nor of a line's end ("\r\n").
         if above > 0, UTF16.isLeadSurrogate(old.character(at: above - 1)) { above -= 1 }
         if below > 0, UTF16.isTrailSurrogate(old.character(at: old.length - below)) { below -= 1 }
+        if below > 0, below < old.length - above, old.character(at: old.length - below) == 10,
+            old.character(at: old.length - below - 1) == 13
+        {
+            below -= 1
+        }
         return (
             NSRange(location: above, length: old.length - above - below),
             new.substring(with: NSRange(location: above, length: new.length - above - below))
@@ -93,7 +98,7 @@ extension PageWriter {
         } else if row.marker != nil || row.quote > 0 || row.kind.isHeading {
             let isQuote = row.marker == nil && !row.kind.isHeading
             plain = Turned(edit: self.plain(rows.lowerBound), words: words) {
-                isQuote ? $0.replacing(/\n[ >]+/, with: "\n") : $0
+                isQuote ? $0.replacing(/(?:\r\n|\n)[ >]+/, with: "\n") : $0
             }
         }
         if let plain {
@@ -140,7 +145,7 @@ extension PageWriter {
         let by = width(indent + mark) - width(lead), start = at + lead.utf16.count
         let words = NSRange(location: start, length: NSMaxRange(lines(block(index))) - start)
         func moved(_ words: String) -> String {
-            guard by != 0, let first = words.firstIndex(of: "\n") else { return words }
+            guard by != 0, let first = words.firstIndex(where: \.endsLine) else { return words }
             return words[..<first] + "\n" + shifted(String(words[words.index(after: first)...]), by: by)
         }
         let made = indent + mark + moved(string(start, NSMaxRange(words)))
@@ -167,8 +172,9 @@ extension PageWriter {
         let isHeading = if case .heading = shape { true } else { false }
         let lines = { (words: String) in
             isHeading
-                ? words.replacing(/[ \t]*\\?\n[ \t]*/, with: " ")
-                : words.replacing("\n" + lead, with: "\n").replacing("\n", with: "\n" + lead + next)
+                ? words.replacing(/[ \t]*\\?(?:\r\n|\n)[ \t]*/, with: " ")
+                : words.replacing(/(?:\r\n|\n)/, with: "\n").replacing("\n" + lead, with: "\n")
+                    .replacing("\n", with: "\n" + lead + next)
         }
         let edit = Edit(
             words, above + mark + lines(inside) + close + below, caret: words.location + (above + mark).utf16.count)
@@ -183,7 +189,7 @@ extension PageWriter {
         let first = map.rows[block.lowerBound].text, indent = Self.indent(lead(block.lowerBound))
         let words = NSUnionRange(first, map.rows[block.upperBound].text)
         func joined(_ code: String) -> String {
-            let lines = code.split(separator: "\n", omittingEmptySubsequences: false)
+            let lines = code.split(omittingEmptySubsequences: false, whereSeparator: \.endsLine)
                 .map { $0.hasPrefix(indent) ? $0.dropFirst(indent.count) : $0 }
                 .filter { !$0.allSatisfy(\.isWhitespace) }.joined(separator: "\\\n" + kept)
             return String(lines.drop(while: \.isWhitespace))   // four spaces would make it code again

@@ -440,9 +440,13 @@ extension OneAtATime {
         func headings() -> [String] {
             palette.rows.compactMap { if case .heading(let text) = $0 { text } else { nil } }
         }
+        palette.field.stringValue = command.title   // a search has no heading here, so its choice is the first row
+        palette.filter()
+        #expect(try await waitFor { palette.table.selectedRow == 0 })
         palette.field.stringValue = "zzqqxxjj"
         palette.filter()
         #expect(try await waitFor { palette.rows.count == 1 && headings() == ["No matches"] })
+        #expect(palette.table.selectedRow == -1, "the line isn't a choice")
         palette.field.stringValue = command.title
         palette.filter()
         #expect(try await waitFor { palette.rows.contains(where: \.isItem) && !headings().contains("No matches") })

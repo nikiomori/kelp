@@ -14,6 +14,7 @@ struct SayingText: View {
             turn: "saying", blocks: model.told(text, open: open), code: Color(nsColor: model.app.themes.codeInk),
             needle: model.found.needle, model: model, fades: true
         )
+        .onAppear { model.stepOver = model.session?.stepWords }
         .onChange(of: text, initial: true) { model.translateAll() }
     }
 }
@@ -65,7 +66,7 @@ struct ChatLive: View {
                         if ran >= Self.slow, let lines = running?.lines, !lines.isEmpty { ChatPrinting(lines: lines) }
                     }
                 }
-            } else if let since = helpers.map(\.started).min(), model.session?.stepWords == nil {
+            } else if let since = helpers.map(\.started).min(), model.doing == nil {
                 TimelineView(.periodic(from: since, by: 1)) { line(since: $0.date.timeIntervalSince(since)) }
             } else {
                 line(since: nil)
@@ -92,11 +93,18 @@ struct ChatLive: View {
     }
 
     var words: String {
-        if let step = model.session?.stepWords ?? model.stepNow.map({ ChatSteps.words($0.tool, $0.detail) }) {
-            return step
-        }
+        if let step = model.doing { return step }
         guard helpers.isEmpty else { return String(localized: "\(helpers.count) agents at work") }
         return model.session?.statusWords ?? ""   // as its row says it
+    }
+}
+
+extension ChatModel {
+    /// The step the agent is at, in words. Once it writes the last one is over, though nothing says so before the next.
+    var doing: String? {
+        let step = session?.stepWords
+        guard running != nil || saying.isEmpty && (step == nil || step != stepOver) else { return nil }
+        return step ?? stepNow.map { ChatSteps.words($0.tool, $0.detail) }
     }
 }
 

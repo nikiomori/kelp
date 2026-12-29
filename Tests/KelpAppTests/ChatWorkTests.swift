@@ -57,6 +57,22 @@ func aMessageGoesWithItsWork(turns: [SessionConversation.Turn], parts: [String])
     #expect(all.map(\.start) == all.indices.map { all.prefix($0).reduce(0) { $0 + $1.items.count } })
 }
 
+/// The line of work that goes on tells of all of it, so it stays where the start of the work isn't drawn. That of work
+/// that is over goes with its answer.
+@Test(
+    arguments: [
+        ([ask("q"), ask("r"), did("d"), say("v"), say("w"), say("x")], false, 4, "r", ["work d, w, x"]),
+        ([ask("q"), ask("r"), did("d"), say("v"), say("w"), say("x")], false, 1, "r", ["r, work d, v, w, x"]),
+        ([ask("q"), did("d"), say("a", over: true), say("b", over: true), ask("r")], true, 3, "q", ["b", "r"])
+    ] as [([SessionConversation.Turn], Bool, Int, String, [String])])
+func thePartsOfWhatIsDrawn(
+    turns: [SessionConversation.Turn], over: Bool, start: Int, first: String, parts: [String]
+) {
+    let items = ChatItem.all(turns, over ? ChatAnswer.all(turns, working: true) : [:])
+    let all = ChatPart.all(items, from: start)
+    #expect(all.map { $0.items.map(\.id).joined(separator: ", ") } == parts && all[0].id == first)
+}
+
 /// While the agent works its tools are out of sight, and between its words once their line is opened. Agents it started
 /// and pictures it looked at stay in sight.
 @Test func whatGoesOnShowsWordsAndHidesTools() {
@@ -166,7 +182,7 @@ extension OneAtATime {
         func tall(_ pane: CGFloat, _ files: Int) -> CGFloat {
             let place = ChatPlacing(pane)
             return height(
-                ChatPartView(part: part(files), model: model, code: app.themes.codeInk, place: place) { turn, _ in
+                ChatPartView(part: part(files), model: model, code: app.themes.codeInk, place: place) { turn in
                     Text(verbatim: turn.text).frame(height: 40)
                 }, place.column + (place.isWide ? Metrics.chatWorkGap + Metrics.chatWork : 0))
         }
@@ -187,7 +203,7 @@ extension OneAtATime {
         let part = ChatPart.all(ChatItem.all(turns, ChatAnswer.all(turns, working: false)))[0]
         func tall(_ pane: CGFloat) -> CGFloat {
             height(
-                ChatPartView(part: part, model: model, code: .labelColor, place: ChatPlacing(pane)) { turn, _ in
+                ChatPartView(part: part, model: model, code: .labelColor, place: ChatPlacing(pane)) { turn in
                     Text(verbatim: turn.text).frame(height: 40)
                 }, 964)
         }

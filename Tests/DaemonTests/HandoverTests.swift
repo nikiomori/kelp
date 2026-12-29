@@ -26,6 +26,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
     let letGo: Set = [
         "attached", "lastOutputAt", "lastInputAt", "redrawUntil", "redrawBack", "final", "letGo", "inputs",
         "inputsInFlight", "ended",
+        "onTrial",   // one that ends as it starts with a change, right after an update, has ended: rare
         "oscCarry", "titleCarry", "marksCarry", "resumeCarry",
         "againTyped",   // Run Again's line typed just before an update shows as typed, its way back unkept: rare
         "resumeTimes",   // a report replayed within the minute over an update may replace a later one: rare, harmless
@@ -43,7 +44,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "interruptArmed",
         "goalAsked",
         "stopKeyAt",
-        "steering", "answersDue", "updatedTo", "turnTree", "turnFolder", "turnResult", "turnStart", "inTurn",
+        "steering", "answersDue", "updatedTo", "turnTree", "turnFolder", "turnResult", "turnStart", "turnDrawn", "inTurn",
         "turnMark", "turnEndTree",
         "lastSent", "lastSentAt", "turnPrompt", "turnSent",
         "retries",   // its `continueAt` is the record's: an update only starts the count of retries again
@@ -51,7 +52,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "told",   // the project's pages are told once more
         "saying",   // shown again from the conversation's file once the message is over
         "tuning",   // a change of the model under way ends with the daemon that presses its keys
-        "dialog"   // read off the screen again
+        "dialog", "runsWith"   // read off the screen again
     ]
     #expect(
         Set(Mirror(reflecting: s).children.compactMap(\.label)) == carried.union(fromLaunch).union(settled).union(letGo)
