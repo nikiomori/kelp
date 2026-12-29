@@ -46,7 +46,10 @@ final class CSVGrid: NSObject, NSMenuDelegate {
         grid.onEdit = { [weak self] in self?.typed($0, row: $1, column: $2, was: $3) }
         grid.onLeave = { [weak self] in self?.catchUp() }
         grid.onRows = { [weak self] in self?.rowsChanged() }
-        grid.table.onDelete = { [weak self] in self?.deleteRows(self?.grid.table.selectedRowIndexes ?? []) }
+        grid.table.onDelete = { [weak self] in
+            guard let self else { return }
+            deleteRows(grid.indexes(shown: grid.table.selectedRowIndexes))
+        }
         grid.table.onCopy = { [weak self] in self?.copyRows() }
         grid.table.menu = NSMenu()
         grid.table.menu?.delegate = self
@@ -109,8 +112,11 @@ final class CSVGrid: NSObject, NSMenuDelegate {
         reading = Task { [weak self] in
             let file = await Task.detached { CSVText(text, tabs: tabs) }.value
             guard !Task.isCancelled else { return }
-            self?.wait.show(nil)
             self?.take(file)
+            // Blank until it's sorted, by a head clicked meanwhile maybe.
+            while self?.grid.order.isEmpty == true, let sorting = self?.grid.sorting { await sorting.task.value }
+            guard !Task.isCancelled else { return }
+            self?.wait.show(nil)
         }
     }
 
@@ -135,10 +141,8 @@ final class CSVGrid: NSObject, NSMenuDelegate {
         if let edit = file.set(value, row: at, column: column, in: editor.text) { write([edit]) }
     }
 
-    /// A cell was left: what changed elsewhere meanwhile is taken in, once the keys are where they go next.
-    private func catchUp() {
-        if behind { Task { [weak self] in if self?.behind == true { self?.changed() } } }
-    }
+    /// The cell typed in was left: what changed elsewhere meanwhile is taken in.
+    private func catchUp() { if behind { changed() } }
 
     private func write(_ edits: [CSVText.Edit]) {
         writing = true
@@ -153,12 +157,12 @@ final class CSVGrid: NSObject, NSMenuDelegate {
         write([edit])
     }
 
-    private func deleteRows(_ shown: IndexSet) {
-        guard editor.isEditable, !shown.isEmpty else { return }
-        let gone = IndexSet(shown.compactMap { grid.order.indices.contains($0) ? grid.order[$0] : nil })
+    /// Deletes the file's rows at `gone`.
+    private func deleteRows(_ gone: IndexSet) {
+        guard editor.isEditable, !gone.isEmpty else { return }
         grid.commit()
         guard !behind else { return NSSound.beep() }
-        grid.delete(shown: shown)
+        grid.delete(gone)
         write(file.delete(gone, in: editor.text))
     }
 
@@ -230,9 +234,13 @@ final class CSVGrid: NSObject, NSMenuDelegate {
         menu.add(String(localized: "Add Row")) { [weak self] in self?.addRow() }
         let clicked = grid.table.clickedRow
         guard clicked >= 0 else { return }
-        let rows = grid.table.selectedRowIndexes.contains(clicked) ? grid.table.selectedRowIndexes : [clicked]
+        let chosen = grid.table.selectedRowIndexes
+        let rows = grid.indexes(shown: chosen.contains(clicked) ? chosen : [clicked]), was = grid.rows(at: rows)
         menu.add(rows.count > 1 ? String(localized: "Delete Rows") : String(localized: "Delete Row"), key: "\u{8}") {
-            [weak self] in self?.deleteRows(rows)
+            [weak self] in
+            // What changed the file while the menu was open may have put others there: those aren't touched.
+            guard let self, grid.rows(at: rows) == was else { return NSSound.beep() }
+            deleteRows(rows)
         }.keyEquivalentModifierMask = []   // ⌫, as the table takes it
     }
 

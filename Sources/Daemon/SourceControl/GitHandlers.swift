@@ -305,9 +305,12 @@ extension GitFetchQuietly: Handled {
     func handle(_ scm: SourceControl) throws -> QuietFetch {
         let path = try scm.folder(worktreeId)
         guard scm.remotes.connected(path) else { return QuietFetch(ran: false) }
-        // In a folder of repositories, each is fetched; the first trouble is the one said.
+        // In a folder of repositories, each is fetched; the first trouble is the one said, and `refs` is all of theirs.
         let all = try scm.each(path) { try Git.fetchQuietly($0, remotes: scm.remotes) }.map(\.value)
-        return all.first { $0.trouble != nil } ?? all[0]
+        var said = all.first { $0.trouble != nil } ?? all[0]
+        let refs = all.compactMap(\.refs)
+        said.refs = refs.count == all.count ? refs.joined(separator: " ") : nil
+        return said
     }
 }
 extension GitStash: Handled {

@@ -17,7 +17,7 @@ final class Watches: Sendable {
         var last: Data?   // the event as last sent (sorted keys); the next is sent only when it differs
         var reading = false, again = false
         var timer: Int?   // the scheduled read's number; a newer one (or none) makes it a no-op
-        var files: FileStreams.Hold?
+        var files: [FileStreams.Hold] = []
         var fastUntil = Date.distantPast
         var tag: String?   // for the context topic: the session's status at the last read
         var quiet = 0   // reads in a row that found nothing new
@@ -148,17 +148,36 @@ final class Watches: Sendable {
         if go { read(key) }
     }
 
+    /// Begins the watch of `key` again when it hears another folder than `folder`, the one its reads take now: a chat
+    /// went on to its next worktree.
+    func follow(_ key: Key, in folder: String) {
+        let moved = entries.withLock { $0[key]?.topic?.folder.map { $0.0 != folder } } ?? false
+        if moved { begin(key) }
+    }
+
     private func begin(_ key: Key) {
         let topic = reading.withLock { $0.topic }?(key)
         entries.withLock { byKey in byKey[key]?.topic = topic }
         if let (root, matters) = topic?.folder {
             // File events are debounced, because a save is several events and a checkout hundreds. They arrive on a
             // queue of their own (`FileStreams`).
-            let hold = streams.hold(root) { [weak self] changes in
+            let heard: @Sendable ([FileWatcher.Change]) -> Void = { [weak self] changes in
                 guard let self, matters(changes) else { return }
                 soon(key)
             }
-            entries.withLock { byKey in byKey[key]?.files = hold }
+            // A commit in a linked worktree changes nothing in that folder, so these two topics also follow the one
+            // where git keeps its state; in a branch's folder of repositories, each worktree's.
+            let checkouts =
+                [.git, .files].contains(key.topic) ? [root] + Git.nestedRepos(root).map { root + "/" + $0 } : []
+            let elsewhere = checkouts.compactMap(Git.gitElsewhere).map { git in
+                streams.hold(git.folder) { heard(git.about($0)) }
+            }
+            let holds = [streams.hold(root, heard)] + elsewhere
+            let before = entries.withLock { byKey in
+                defer { byKey[key]?.files = holds }
+                return byKey[key]?.files
+            }
+            _ = before   // released off the lock, as in `stopAll`
         }
         read(key)
     }
@@ -303,8 +322,10 @@ final class FirstRead: Sendable {
     }
 }
 
-/// A git watch's last `branchWork`, and the branches it was read for.
+/// What a git watch read last and an agent writing files doesn't change: the branches, and the last `branchWork` with
+/// the branches it was read for.
 final class BranchMemo: Sendable {
+    let branches = LastBranches()
     struct Seen: Equatable, Sendable {
         var branches: BranchInfo, base: String?, branch: String
     }

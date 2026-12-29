@@ -76,6 +76,18 @@ private func severalRepos(_ c: RPCClient) async throws -> Worktree {
     }
 }
 
+/// A background fetch of the folder tells of a branch that moved in any of its repositories, not only in the first.
+@Test func aQuietFetchOfAFolderOfRepositoriesTellsOfEachOnesBranches() async throws {
+    let w = try daemon()
+    defer { w.d.stop() }
+    let wt = try await severalRepos(w.c)
+    let before = try await w.c.call(GitFetchQuietly(worktreeId: wt.id)).refs
+    #expect(before != nil)
+    #expect(try await w.c.call(GitFetchQuietly(worktreeId: wt.id)).refs == before)
+    try Git.run(["commit", "-qam", "fe's"], cwd: wt.path + "/fe", remotes: .none)
+    #expect(try await w.c.call(GitFetchQuietly(worktreeId: wt.id)).refs != before)
+}
+
 /// Own Branch of a folder of repositories (B1): the branch in each of them, as worktrees side by side in one folder,
 /// with what isn't a repository linked; removing the group takes each worktree and its branch. Before, the folder had
 /// "no branches".

@@ -16,13 +16,13 @@ extension Table {
     }
 
     /// Chooses `title` in the menu of a column's name.
-    fileprivate func choose(_ title: String, column: Int) throws {
+    func choose(_ title: String, column: Int) throws {
         let menu = NSMenu()
         csv.columnMenu(menu, column)
         try Self.choose(title, in: menu)
     }
 
-    fileprivate static func choose(_ title: String, in menu: NSMenu) throws {
+    static func choose(_ title: String, in menu: NSMenu) throws {
         let item = try #require(menu.items.first { $0.title == title }), action = try #require(item.action)
         #expect(NSApp.sendAction(action, to: item.target, from: item))
     }
@@ -65,6 +65,25 @@ extension OneAtATime {
             #expect(shown.editor.text == text && shown.titles == ["a", "b", "c"], "one step from \(after)")
             #expect(shown.widths.suffix(2) == [110, 120])
         }
+    }
+
+    /// A long file's column, one change to a row, goes into the text as one: each of thousands took the editor longer
+    /// than the text between them. What was chosen in the text stays chosen.
+    @Test func aLongFilesColumnChangesAtOnce() throws {
+        let lines = (0..<600).map { "\($0),é\($0 * 7)" }, text = "\u{FEFF}a,b\r\n" + lines.joined(separator: "\r\n")
+        let shown = Table(text), rows = shown.csv.grid.rows, editor = shown.editor
+        editor.select(editor.string.range(of: "500,é3500\r\n501"))
+        shown.csv.insertColumn("n", after: 0, named: "a")
+        #expect(editor.lastEdit?.count == 1)
+        #expect(editor.string.substring(with: editor.selectedRange) == "500,,é3500\r\n501")
+        #expect(
+            shown.editor.text == "\u{FEFF}a,n,b\r\n"
+                + lines.map { $0.replacing(",", with: ",,") }.joined(separator: "\r\n"))
+        try #require(shown.table.undoManager).undo()
+        #expect(shown.editor.text == text && shown.csv.grid.rows == rows)
+        shown.table.selectRowIndexes(IndexSet(0..<600).filteredIndexSet { $0 != 5 }, byExtendingSelection: false)
+        shown.table.onDelete()
+        #expect(shown.editor.text == "\u{FEFF}a,b\r\n5,é35" && shown.csv.grid.rows == [["a", "b"], ["5", "é35"]])
     }
 
     /// The rows stay in order by the column they were sorted by, wherever that is now, until it is deleted.
