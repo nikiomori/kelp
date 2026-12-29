@@ -49,10 +49,10 @@ extension LiveSession {
         return (agent.spaced(words, afterPicture: given > 0), given, isHeld)
     }
 
-    /// Waits until the program has the picture just pasted: words typed before that go to the model without it. Its mark
-    /// comes where `before` was then, but Claude Code ("Pasting…") and oh-my-pi ("Loading…") first say that they read
-    /// it, for 0.6 s on a screenshot. One without a mark gets two seconds: what else is printed says nothing, as by an
-    /// agent at work or by the face that blinks on Copilot's first page.
+    /// Waits until the program has the picture just pasted: words typed before that go to the model without it. Its
+    /// mark comes where `before` was then, but Claude Code ("Pasting…") and oh-my-pi ("Loading…") first say that they
+    /// read it, for 0.6 s on a screenshot. One without a mark gets two seconds: what else is printed says nothing, as
+    /// by an agent at work or by the face that blinks on Copilot's first page.
     private func waitForPicture(after before: ArraySlice<String>, printedSince from: Int) {
         let start = ContinuousClock.now
         var rows = before

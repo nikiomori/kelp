@@ -57,8 +57,8 @@ private struct Looks {
 }
 
 /// A picture a message begins with goes in a paste of its own, and the words once the agent has it. An agent that isn't
-/// known to take one gets the path as words. A path is no command, so a space goes before one, and one goes after a name
-/// (`AgentManifest.spaced`).
+/// known to take one gets the path as words. A path is no command, so a space goes before one, and one goes after a
+/// name (`AgentManifest.spaced`).
 @Test(
     arguments: [
         ("named", "Pasting…", ["in time a.png", #"in time b\ c.png"#, "sent [ Look at both]"]),
@@ -149,8 +149,8 @@ func writePicture(to url: URL, _ type: UTType, _ size: [Int] = [6, 4], isClear: 
     #expect(CGImageDestinationFinalize(file))
 }
 
-/// What an agent prints by itself doesn't say that it has the picture: at work, or a face that blinks over its field. Its
-/// mark does, and one that shows none has two seconds to take the picture.
+/// What an agent prints by itself doesn't say that it has the picture: at work, or a face that blinks over its field.
+/// Its mark does, and one that shows none has two seconds to take the picture.
 @Test(arguments: [("$name ", 0.6), ("", 1.5)])
 func anAgentThatPrintsGetsAPictureBeforeTheWords(mark: String, seconds: Double) async throws {
     let face = #"\e7\e[1;1H*\e8"#

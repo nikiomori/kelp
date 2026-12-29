@@ -89,10 +89,10 @@ import os
     #expect(try await lines().suffix(2) == ["hello", "x"])
 }
 
-/// On a busy Mac an agent may draw something else (its logo blinks) long before it reads what was sent, and then the text
-/// in two goes. An Enter read together with the text would be one more line of it, for Codex also one right after it, so
-/// it comes once all of the text has stood in the agent's field for a moment. So it does after pictures whose names go on
-/// in the field's second row, which has no mark of the field's.
+/// On a busy Mac an agent may draw something else (its logo blinks) long before it reads what was sent, and then the
+/// text in two goes. An Enter read together with the text would be one more line of it, for Codex also one right after
+/// it, so it comes once all of the text has stood in the agent's field for a moment. So it does after pictures whose
+/// names go on in the field's second row, which has no mark of the field's.
 @Test(arguments: [(Session.claudeAgent, "0", ""), ("codex", "0.1", ""), ("codex", "0.1", "/tmp/kelp-shot/a.png ")])
 func enterWaitsForABusyAgentToShowTheText(agent: String, tooSoon: String, picture: String) async throws {
     let script = tmp().appendingPathComponent("busy.pl")
