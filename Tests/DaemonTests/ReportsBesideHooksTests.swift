@@ -118,6 +118,18 @@ func aReportBesideHooksEndsATurnNoHookEnds(
     #expect(held.record.status == .working)
 }
 
+/// "idle" from Claude Code right after an answer is a "No" that ended its turn. It counts as it comes: the notice of the
+/// question it was asked may be heard after the answer, and then nobody looks out for a stop any more.
+@Test(arguments: [true, false]) func claudeCodeRestsAfterANo(answered: Bool) {
+    var s = hooked()
+    s.hook(.working)
+    _ = s.sync()
+    if answered { s.interruptArmed = (Date(), "") }
+    s.reports("state=idle:app=claude-code")
+    #expect(s.record.status == (answered ? .idle : .working))
+    #expect(s.record.summary == (answered ? "Stopped by you" : ""))
+}
+
 /// Esc turns Claude Code's plan down and ends the turn, and only its report says so. The row waited on, with the
 /// answers of a menu that was gone, and what was sent then waited behind it. Without the key a report that comes late
 /// ends no question.
