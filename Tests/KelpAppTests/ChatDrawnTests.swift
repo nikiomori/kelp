@@ -170,18 +170,21 @@ extension OneAtATime {
         #expect(try await waitFor(5) { top.contains(chat.place(of: words) ?? -1) })
     }
 
-    /// Scrolled up, more of it comes over the page: at once when the page doesn't rest. What it shows moves by the wheel
-    /// alone.
+    /// Scrolled up, more of it comes over the page, be it at rest or not. What it shows moves by the wheel alone.
     @Test func whatComesOverThePageMovesNothing() async throws {
         let chat = try await longChat(150), start = chat.now
         for turn in 0..<15 {
+            // Where less than a turn is drawn over the page, the turn would end at the top: more is a moment away.
+            #expect(try await waitFor(5) { chat.now.top >= 390 })
             let before = chat.now
             try await chat.wheel(390)
             guard turn >= 10 else { continue }   // further than was drawn at first
             try await chat.rest()
             #expect(abs(chat.now.toEnd - before.toEnd - 390) < 1, "turn \(turn): \(before), then \(chat.now)")
         }
-        #expect(chat.now.drawn > start.drawn + 3000 && abs(chat.now.toEnd - start.toEnd - 15 * 390) < 1)
+        #expect(
+            chat.now.drawn > start.drawn + 3000 && abs(chat.now.toEnd - start.toEnd - 15 * 390) < 1,
+            "\(start), then \(chat.now)")
         #expect(chat.model.onPage.count < 150)
     }
 
