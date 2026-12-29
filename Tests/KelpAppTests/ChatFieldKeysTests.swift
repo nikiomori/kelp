@@ -166,8 +166,8 @@ extension OneAtATime {
         handle.focus()
         let text = try #require(window.firstResponder as? NSTextView)
         /// What the page shows, and how much there is under it.
-        func page() throws -> (seen: NSRect, below: CGFloat) {
-            view.layoutSubtreeIfNeeded()
+        func page(laidOut: Bool = true) throws -> (seen: NSRect, below: CGFloat) {
+            if laidOut { view.layoutSubtreeIfNeeded() }
             let page = try #require(view.allSubviews(of: NSScrollView.self).max { $0.frame.height < $1.frame.height })
             let seen = page.documentVisibleRect
             return (seen, (page.documentView?.frame.height ?? 0) - seen.maxY)
@@ -207,6 +207,11 @@ extension OneAtATime {
             press(end)
             #expect(try await waitFor(5) { abs(try page().below) < 2 })
         }
+        press(#selector(NSResponder.scrollPageUp(_:)))
+        press(#selector(NSResponder.scrollToEndOfDocument(_:)))
+        #expect(abs(try page(laidOut: false).below) < 2)   // at once, without a new layout
+        model.holds = true   // a step was opened in sight of the end
+        press(#selector(NSResponder.scrollToEndOfDocument(_:)))
         try await hears(66, stays: false)
         // Page Up goes up in the very moment more is said, too.
         let end = try page().seen.minY
