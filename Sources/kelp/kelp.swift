@@ -142,7 +142,8 @@ func printDecision(on payload: JSONValue?, of hook: SessionHook) async throws {
         let answer = try await connect().call(SessionPermissionWait(id: hook.id, at: hook.at))
     else { return }
     let decision = try SessionPermissionWait.decision(
-        answer, offers: payload?["permission_suggestions"]?.array, input: payload?["tool_input"])
+        answer, offers: payload?["permission_suggestions"]?.array, tool: payload?["tool_name"]?.string,
+        input: payload?["tool_input"])
     print(#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"# + decision + "}}")
 }
 
