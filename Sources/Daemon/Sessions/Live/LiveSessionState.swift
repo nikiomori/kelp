@@ -279,6 +279,8 @@ extension LiveSession {
             if status != .working {
                 record.answered = nil
                 compactionOver()
+            } else if kept.holding, record.goal == nil {   // a subagent's question is answered
+                record.answered = true
             }
             // A plan with every step done goes with its turn; one left unfinished stays for the next.
             if status != .working, status != .waiting, record.plan?.finished == true { record.plan = nil }

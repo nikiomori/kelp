@@ -62,6 +62,45 @@ extension Hooks {
 
         """
 
+    /// The plugins' `report(state)`: it runs `kelp hook state` for each new state, one run after another, unless
+    /// `skip`, and names the chat shown (`chat`). `say(message, words)` brings the words an answer goes on with, for
+    /// the chat view: those that come while a run is on its way go together in the next one. The last message's go
+    /// with the turn's end as well: they may ask the user something.
+    static func reporter(skip: String) -> String {
+        """
+        let last, chat, lastChat, queue = Promise.resolve();
+        const report = (state) => {
+          if (\(skip)) return;
+          last = state;
+          lastChat = chat;
+          const end = state === "done" && { hook_event_name: "Stop", last_assistant_message: spoken };
+          run(state, { transcript_path: chat, ...end });
+          if (end) spoken = "";
+        };
+        const run = (state, said) => queue = queue.then(() => new Promise((done) => {
+          const c = spawn("kelp", ["hook", state], { stdio: ["pipe", "ignore", "ignore"] });
+          c.on("exit", done); c.on("error", done);
+          c.stdin.on("error", () => {});   // it ended before it read
+          c.stdin.end(JSON.stringify(said));
+        }));
+        let message, index = 0, words = "", spoken = "", sending = false;
+        const say = (id, more) => {
+          if (!process.env.KELP_SESSION) return;
+          if (id !== message) [message, index, words, spoken] = [id, 0, "", ""];
+          words += more;
+          spoken += more;
+          if (!sending) send();
+        };
+        const send = () => {
+          sending = words !== "";
+          if (!sending) return;
+          const said = { hook_event_name: "MessageDisplay", message_id: message, index: index++, delta: words };
+          words = "";
+          run("saying", said).then(() => setTimeout(send, 150));
+        };
+        """
+    }
+
     /// `ask(id, what, answer)` tells Kelp what the agent asks, and `over(id)` that it asks no more. The terminal shows
     /// one dialog at a time, and Kelp hears of that one, before it opens where the agent waits for `ask`: `kelp hook`
     /// prints a line then and waits for the answer given in Kelp.
@@ -72,12 +111,14 @@ extension Hooks {
           asked.set(id, { what, answer });
           if (asked.size === 1) return tell(id);
         };
-        const over = (id) => {
+        const over = async (id) => {
           const one = asked.get(id);
           if (!asked.delete(id)) return;
           one.hook?.kill();
-          if (asked.size) return tell(asked.keys().next().value);
-          run("command", { hook_event_name: "PostToolBatch" });   // one that never opened has no other end
+          if (asked.size) await tell(asked.keys().next().value);
+          const { agent_id } = one.what;
+          if ([...asked.values()].some(({ what }) => what.agent_id === agent_id)) return;
+          run("command", { hook_event_name: "PostToolBatch", agent_id });   // one that never opened has no other end
         };
         const tell = (id) => new Promise((told) => {
           setTimeout(told, 1000);   // the terminal doesn't wait for a Kelp that is busy
@@ -138,7 +179,9 @@ extension Hooks {
           const fit = labels.filter((one) => `${said}, `.startsWith(`${one}, `)).sort((a, b) => b.length - a.length);
           return !said ? [] : !fit.length ? [said] : [fit[0], ...answers(said.slice(fit[0].length + 2), labels)];
         };
-        const through = (id, what, reply) => ask(id, what, async (decision) => {
+        const through = (id, what, reply) => ask(id, {
+          ...what, agent_id: helpers.has(what.session_id) ? what.session_id : undefined,
+        }, async (decision) => {
           try {
             const got = await reply(decision);
             if (got?.error) throw got.error;
@@ -152,4 +195,21 @@ extension Hooks {
           for (const [id, { what }] of [...asked]) if (what.session_id === session) over(id);
         };
         """
+
+    /// The agents that OpenCode's and Kilo Code's own starts, on the chat's row while they work. kelpd holds the turn
+    /// for them: OpenCode 2 ends its own at once and goes on when one of them is done, as Kilo does with one in the
+    /// background.
+    static let helpers = """
+        const helpers = new Set();
+        const started = (id, agent_type, agent_task) => {
+          if (helpers.has(id)) return;
+          helpers.add(id);
+          run("subagent", { hook_event_name: "SubagentStart", agent_id: id, agent_type, agent_task });
+        };
+        const stopped = (id) => {
+          if (helpers.delete(id)) run("subagent", { hook_event_name: "SubagentStop", agent_id: id });
+        };
+        """
+    /// The key at which OpenCode 2's plugin ends the agents its own started: F20, which keyboards don't have.
+    public static let stopsHelpers = "\u{1B}[34~"
 }

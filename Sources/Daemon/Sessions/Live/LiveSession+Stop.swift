@@ -16,6 +16,8 @@ extension SessionStop: AsyncHandled {
         {
             return nil
         }
+        let only = session.state.withLock { $0.onlyHelpersWork && $0.record.subagents != nil ? $0.agent.name : nil }
+        if let only { throw RPCError.refused("Only \(only) can stop the agents it started: ask it to.") }
         return try await session.stop(takes: takes)
     }
 }
@@ -27,7 +29,7 @@ extension LiveSession {
     private func pressStop() -> Bool {
         let (keys, looks) = state.withLock { st -> ([String], Bool) in
             // Before its first prompt an agent asks whether to start at all, and the key would quit it.
-            guard st.waits ? st.typedYet : st.record.status == .working,
+            guard st.waits ? st.typedYet : st.record.status == .working && !st.onlyHelpersWork,
                 // Pressed once more as it stops, ⌃C would be on its way to quit it. Marked here, for a double click.
                 Date().timeIntervalSince(st.stopKeyAt) >= 2
             else { return ([], false) }
@@ -35,12 +37,14 @@ extension LiveSession {
             let looks =
                 !st.tuning && st.record.status == .working && st.agent.givesBack != nil && st.kept.typing.isEmpty
             if looks { st.tuning = true }
-            guard st.waits else { return (st.agent.stopKeys, looks) }
+            // OpenCode's own keys end its turn, and leave the agents it started at work.
+            let helpers = st.agent.id == "opencode" && st.record.subagents != nil ? [Hooks.stopsHelpers] : []
+            guard st.waits else { return (st.agent.stopKeys + helpers, looks) }
             let times = st.agent.id == "omp" && !st.record.asksPermission ? 2 : 1
             return (st.agent.stopKeys.prefix(1).flatMap { Array(repeating: $0, count: times) }, looks)
         }
         for key in keys {
-            userInput(Data(key.utf8))
+            if key == Hooks.stopsHelpers { write(Data(key.utf8)) } else { userInput(Data(key.utf8)) }
             sends.async { [pty] in   // what comes sooner is read as one key with it: Esc and "/" as ⌥/
                 pty.waitForWrites()
                 Thread.sleep(forTimeInterval: 0.15)
@@ -143,5 +147,14 @@ extension LiveSession {
     }
     private static func words(_ text: some StringProtocol) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+}
+
+extension LiveSession.State {
+    /// Whether the turn is over and only its subagents go on, which no key of the agent's ends. Esc would take Codex
+    /// back into what was said, and Kilo's keys do nothing.
+    /// Limit: a Stop amid a turn of Codex's leaves them at work too, and the row says so.
+    fileprivate var onlyHelpersWork: Bool {
+        kept.holding && !waits && ![Session.claudeAgent, "opencode"].contains(agent.id)
     }
 }

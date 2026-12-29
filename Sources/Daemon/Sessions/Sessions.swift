@@ -349,7 +349,7 @@ final class Sessions: Sendable, WorkspaceSessions {
             try live.add(ls)
             ls.giveBackOwed(from: store)
             ls.start()
-            SessionHook.waitAgain(ls)
+            SessionHook.waitAgain(ls, self)
             typedAgents.watch(ls)
             ChatReopening(sessions: self).waitAgain(ls)
         } catch {
