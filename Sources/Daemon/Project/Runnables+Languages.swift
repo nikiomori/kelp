@@ -67,10 +67,11 @@ extension Runnables {
         return out
     }
 
+    // `\b`: a name starts where a word does, so a long word (a key, encoded data) isn't read again from each letter.
     // swiftlint:disable:next force_try
-    static let fastAPI = try! NSRegularExpression(pattern: #"(\w+)\s*=\s*FastAPI\("#)
+    static let fastAPI = try! NSRegularExpression(pattern: #"\b(\w+)\s*=\s*FastAPI\("#)
     // swiftlint:disable:next force_try
-    static let flask = try! NSRegularExpression(pattern: #"(\w+)\s*=\s*Flask\("#)
+    static let flask = try! NSRegularExpression(pattern: #"\b(\w+)\s*=\s*Flask\("#)
 
     /// Returns the commands for cargo, go (each cmd/* program), swift, gradle / maven (Spring Boot's bootRun), mix
     /// (Phoenix), artisan and bin/dev.
