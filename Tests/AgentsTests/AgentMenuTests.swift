@@ -504,16 +504,20 @@ func eachAnswerKeepsItsDigit(_ screen: String, keys: [String?]) throws {
             && asked.words.isEmpty)
     #expect(
         asked.options.map(\.note) == [
-            "It keeps its place, and the files after it wait until it is through", "The failed one goes to the end",
-            "Optionally, add details in notes (tab)."
+            "It keeps its place, and the files after it wait until it is through", "The failed one goes to the end", ""
         ])
-    #expect(asked.ownWords == "4" && !asked.isTyping && asked.isForm)
-    let there = Dialogs.museQuestion.replacing("⟩ 1.", with: "  1.").replacing("  4. Tell", with: "⟩ 4. Tell")
+    #expect(asked.ownWords == "3" && !asked.isTyping && asked.isForm && asked.ownLimit == 500)
+    let there = Dialogs.museQuestion.replacing("⟩ 1.", with: "  1.").replacing("  3. None", with: "⟩ 3. None")
     let onRow = try #require(AgentMenu.read(there))
-    #expect(onRow.ownWords == "\r" && !onRow.isTyping && onRow.isSame(as: asked))
-    let field = there.replacing("instead of answering.", with: "instead of answering.\n    Clarify: ▌")
+    #expect(onRow.ownWords == "\t" && !onRow.isTyping && onRow.isSame(as: asked))
+    let note = "      Note (optional): The queue keeps its order, and a failed file goes back to\n      where it was▌\n"
+    let field = there.replacing("    4. Tell", with: note + "    4. Tell")
     let typing = try #require(AgentMenu.read(field))
-    #expect(typing.isTyping && typing.isSame(as: asked) && !typing.options.contains(where: \.marked))
+    #expect(typing.isTyping && typing.isSame(as: asked))
+    // One opened beside another answer would take the number for a word.
+    let aside = Dialogs.museQuestion.replacing("    2. The", with: note + "    2. The")
+    let other = try #require(AgentMenu.read(aside))
+    #expect(other.ownWords == nil && !other.isTyping && other.isSame(as: asked))
     let sends = try #require(AgentMenu.read(Dialogs.museSends))
     #expect(sends.question == "Review answers before submit" && sends.words == ["Order: The failed one", "Name: Queue"])
     #expect(sends.isForm && !cut.isForm)

@@ -158,12 +158,13 @@ extension AgentManifest {
         // looks for a new version itself, at most once an hour, when Muse starts.
         // Limit: a chat closed before its first message has nothing for `resume --last` to find, and Muse says so and
         // ends, or takes the folder's latest. It has no option to name a new conversation.
+        // It draws whole frames only in a terminal it knows by its name, and Kelp's is Ghostty's.
         .init(
-            id: "muse", name: "Muse", command: "muse", modelFlag: "--model",
+            id: "muse", name: "Muse", command: "muse", env: ["TERM_PROGRAM": "ghostty"], modelFlag: "--model",
             effortArgs: Dictionary(uniqueKeysWithValues: efforts.map { ($0, ["--reasoning-effort", $0]) }),
             resumeArgs: ["resume", "--last"], resumeIdFlag: "resume",
             install: "curl -fsSL https://dev.meta.ai/install.sh | bash",
-            about: "Meta’s coding agent", site: "dev.meta.ai", givesBack: .taken, pictures: .bare),
+            about: "Meta’s coding agent", site: "dev.meta.ai", givesBack: .taken, pictures: .named),
         .init(
             // Kilo stays off a running `kilo daemon`, because its server, and so Kelp's plugin, would run in the
             // daemon's environment.

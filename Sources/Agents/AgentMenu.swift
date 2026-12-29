@@ -104,12 +104,17 @@ extension AgentMenu {
             // Copilot's has no key: the cursor goes down to it, a row at a time.
             (menu.ownWords, menu.isTyping) = ("\u{1B}[B", own.marked)
             menu.options.removeLast()
-        } else if let own = menu.options.last, own.label == "Tell Muse what to do instead" {
-            // Its number moves the cursor to it, and Return opens it.
-            menu.ownWords = own.marked ? "\r" : "\(menu.options.count)"
-            menu.isTyping = rows[(found.first + menu.options.count)...].contains { $0.words.hasPrefix("Clarify: ") }
-            menu.isForm = true
+        } else if let last = menu.options.last, last.label == "Tell Muse what to do instead" {
+            // That one ends all its questions. Words for this one are a note on the answer over it, which its number
+            // moves the cursor to and Tab opens.
             menu.options.removeLast()
+            menu.isForm = true
+            if let own = menu.options.indices.last, menu.options[own].label == "None of the above" {
+                let isOpen = rows[found.first...].contains { $0.isNote }, isThere = menu.options[own].marked
+                menu.options[own].note = ""
+                menu.ownWords = isThere ? "\t" : isOpen ? nil : "\(own + 1)"
+                (menu.isTyping, menu.ownLimit) = (isThere && isOpen, 500)
+            }
         } else if menu.labels.suffix(2).elementsEqual(museSends) {
             // The page after Muse's questions: the answers given stand over these, each a row that opens it again.
             (menu.question, menu.words) = ("Review answers before submit", Array(menu.labels.dropLast(2)))
@@ -162,6 +167,8 @@ extension AgentMenu {
             }
         }
         var indent: Int { text.prefix { $0 == " " }.count }
+        /// Muse's row for words beside an answer.
+        var isNote: Bool { words.hasPrefix("Note (optional): ") }
         /// Says what the keys do.
         var isHint: Bool {
             words.contains(/^(←|↑|↓|\W*[Uu]se arrow|[Ee]nter\b|[Ee]sc\b|Tab\b)|↑\/↓|(?i:enter to select)/)
@@ -224,7 +231,8 @@ extension AgentMenu {
                 (at, first) = (other.at, row)   // words alone: the answers the cursor isn't on
                 options.insert(other.option, at: 0)
             } else if kind == .numbers, let at, rows[row].indent >= at {
-                rest = rows[row].words + (rest.isEmpty ? "" : " " + rest)   // a long answer's next line
+                // A long answer's next line.
+                rest = rows[row].isNote ? "" : rows[row].words + (rest.isEmpty ? "" : " " + rest)
                 restAt = rows[row].indent
             } else {
                 break

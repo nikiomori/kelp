@@ -225,7 +225,16 @@ private var order: [String: Any] {
             ),
             "Old, New, Both", []
         ),
-        (try json(["status": "aborted", "answers": []]), nil, []),
+        // Words beside "None of the above" are the answer.
+        (
+            try json(["status": "answered", "answers": [["id": "o", "free_text": "None of the above", "note": "None"]]]
+            ),
+            "None", []
+        ),
+        (
+            try json(["status": "answered", "answers": [["id": "o", "free_text": "None of the above"]]]),
+            "None of the above", []
+        ), (try json(["status": "aborted", "answers": []]), nil, []),
         (
             try json(["status": "clarified", "clarification": ["format": "text", "content": "Say more"]]), nil,
             ["Say more"]

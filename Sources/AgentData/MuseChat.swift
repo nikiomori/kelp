@@ -263,7 +263,7 @@ private struct MuseLog {
             guard let one = given.first(where: { $0["id"] as? String == question["id"] as? String }) else { return nil }
             let picked = one["selected_labels"] as? [String] ?? [one["selected_label"] as? String].compactMap { $0 }
             let own = ["free_text", "note"].compactMap { one[$0] as? String }.filter { !$0.isEmpty }
-            return (picked + own).joined(separator: ", ")
+            return ConversationTurns.Reader.plain(picked + own)
         }
     }
 }
