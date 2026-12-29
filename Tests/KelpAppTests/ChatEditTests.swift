@@ -333,7 +333,37 @@ extension OneAtATime {
     }
     let turns = turns("uaua")   // sent at 0 and 20
     let found = ChatEdit.versions([left("a", 12), left("b", 15), left("c", 99)], turns)
-    #expect(found.mapValues { $0.map(\.conversation) } == ["u2": ["a", "b"]])
+    #expect(found.mapValues { $0.map(\.conversation) } == ["u2": ["a", "b"], "": ["c"]])
+}
+
+extension OneAtATime {
+    /// The version's line comes with the changed message, and is where it stays once the agent has that: nothing moves.
+    @Test func theVersionLeftIsNamedWithTheMessageOnItsWay() async throws {
+        let app = BareApp().app, model = ChatModel(id: "s", app: app), turns = turns("uau")   // the last sent at 20
+        app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude", status: .done)]
+        app.sessions[0].earlier = [
+            .init(conversation: "a", at: Date(timeIntervalSince1970: 15), answers: 2, files: 0)
+        ]
+        model.editing = ChatEdit(
+            turn: "gone", place: .start, draft: ChatDraft(text: "Ask 2"), rest: nil, sends: "Ask 2")
+        model.show(.init(turns: Array(turns.prefix(2)), more: false, known: true))
+        let view = NSHostingView(
+            rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: ChatField.Handle()))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 600), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        func place() -> NSRect? {
+            spoken(in: view).first { $0.spokenWords == "Earlier version: 2 answers" }?.spokenFrame
+        }
+        #expect(try await waitFor(10) { place() != nil })
+        let before = place()
+        model.editing = nil
+        model.show(.init(turns: turns, more: false, known: true))
+        #expect(try await waitFor(10) { model.onPage.contains("u2") })
+        #expect(place() == before)
+    }
 }
 
 @Test(arguments: [
