@@ -142,11 +142,10 @@ extension LiveSession {
                 || st.seen.looked < turned.addingTimeInterval(2) && st.seen.size != st.logSize
         }
         if isDue { _ = see(files.agent, offers.said) }
-        let seen = state.withLock(\.seen), isSeen = seen.at > max(said, seen.picked?.at ?? .distantPast)
-        var setup = read ?? ChatSetup()
-        if !isSeen, let picked = seen.picked, picked.at > said { setup.follow(picked) }
+        let seen = state.withLock(\.seen), took = seen.picked.flatMap { $0.at > max(said, seen.at) ? $0 : nil }
         return files.agent.setup(
-            setup, now: isSeen ? seen.runs : nil, pick: files.pick, offers.listed, asleep: !startedUp)
+            read, now: seen.at > said ? seen.runs : nil, took: took, pick: files.pick, offers.listed,
+            asleep: !startedUp)
     }
 
     /// Looks at the screen now. nil when it can't be told from it.

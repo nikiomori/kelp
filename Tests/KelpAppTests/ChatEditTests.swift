@@ -172,7 +172,7 @@ extension OneAtATime {
         window.isReleasedWhenClosed = false
         let view = NSHostingView(
             rootView: VStack {
-                ChatEditBox(model: model, edit: edit)
+                ChatEditBox(model: model, edit: edit, main: ChatField.Handle())
                 ChatFoot(model: model, field: ChatField.Handle())
             })
         window.contentView = view
@@ -192,8 +192,8 @@ extension OneAtATime {
         #expect(model.editing == edit)
     }
 
-    /// As a changed message is sent, the field under the chat has the keys. What is typed there while that one is on its
-    /// way isn't sent, as it would come before it: the words stay in the field, whichever key or button. A changed
+    /// As a changed message is sent, the field under the chat has the keys. What is typed there while that one is on
+    /// its way isn't sent, as it would come before it: the words stay in the field, whichever key or button. A changed
     /// message that couldn't be sent shows there too.
     @Test func whatIsTypedMeanwhileStaysInTheField() async throws {
         let app = BareApp().app, model = ChatModel(id: "s", app: app), handle = ChatField.Handle()
@@ -342,6 +342,25 @@ extension OneAtATime {
 }
 
 extension OneAtATime {
+    /// The box a message is changed in has the keys. Once it is sent they aren't its own any more, though its pane is
+    /// drawn anew as the new chat opens beside it.
+    @Test(arguments: [nil, "Ask twice"]) func theBoxHasTheKeysUntilItIsSent(sends: String?) async throws {
+        let model = ChatModel(id: "s", app: BareApp().app)
+        let edit = ChatEdit(turn: "u", place: .start, draft: ChatDraft(text: "Ask twice"), rest: nil, sends: sends)
+        model.editing = edit
+        var isThere = false
+        let box = ChatEditBox(model: model, edit: edit, main: ChatField.Handle())
+        let view = NSHostingView(rootView: box.onAppear { isThere = true })
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        #expect(try await waitFor { isThere && (sends != nil || window.firstResponder is NSTextView) })
+        #expect(window.firstResponder is NSTextView == (sends == nil))
+    }
+
     /// The version's line comes with the changed message, and is where it stays once the agent has that: nothing moves.
     @Test func theVersionLeftIsNamedWithTheMessageOnItsWay() async throws {
         let app = BareApp().app, model = ChatModel(id: "s", app: app), turns = turns("uaua")   // sent at 0 and 20
