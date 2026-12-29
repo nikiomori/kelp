@@ -883,6 +883,9 @@ async function answering(agent, send) {
 async function send(text, fromField) {
   const id = open?.id, pictures = fromField ? photos.get(id) ?? [] : [];
   if (!id || !(text.trim() || pictures.length) || sending) return;
+  // Words that answer it, or wait for its turn to end, come elsewhere than at the chat's end.
+  // Limit: a few go in while it works (a slash command, once it has answered and only its work runs on).
+  const goesIn = !['waiting', 'working'].includes(agents.get(id)?.status);
   sending = { id, clearDraft: fromField };
   $('send-error').textContent = '';
   renderAgent();
@@ -893,6 +896,7 @@ async function send(text, fromField) {
     const message = !names ? text : text.startsWith('/') ? `${text} ${names}` : `${names} ${text}`.trim();
     if (message.trim()) await kelp.reply(id, message);
     sentAt = performance.now();
+    if (goesIn) toEnd(id);
     for (const picture of pictures) URL.revokeObjectURL(picture.address);
     photos.delete(id);
     if (sending.clearDraft) {
@@ -904,6 +908,11 @@ async function send(text, fromField) {
   }
   sending = null;
   renderAgent();
+}
+
+/** The page goes to the chat's end, where what you sent comes. */
+function toEnd(id) {
+  if (open?.id === id && open.turns) $('a-body').scrollTop = $('a-body').scrollHeight;
 }
 
 /** A picture as a JPEG of at most 2048 pixels a side: a few calls to send, and still sharp enough to read. */
@@ -950,7 +959,7 @@ async function moveHeld(id, words, now) {
   renderAgent();
   try {
     const { ok } = await kelp.next(id, words, now);
-    if (ok && !now) putBack(id, words);
+    if (ok) (now ? toEnd : putBack)(id, words);
   } catch (e) {
     if (open?.id === id && e.status !== 401) $('send-error').textContent = e.message || S.failed(mac);
   }

@@ -17,9 +17,9 @@ the field is its plan. A question or a permission is asked in the field itself. 
 agent works and you have typed nothing.
 
 An agent's words show while it writes them, as on the Mac. At the end of the chat the page follows them; scrolled up, it
-stays where you read. The page asks for them only while you look at the chat, three times a second at most, and gets
-only what is new; put the phone away and it stops asking. The words of Antigravity, Cursor, Droid and an OpenBot bot
-come once they are in the agent's file, and a shared chat's page shows finished messages alone.
+stays where you read until you send something. The page asks for them only while you look at the chat, three times a
+second at most, and gets only what is new; put the phone away and it stops asking. The words of Antigravity, Cursor,
+Droid and an OpenBot bot come once they are in the agent's file, and a shared chat's page shows finished messages alone.
 
 ## How a phone gets to your Mac
 
@@ -167,8 +167,9 @@ tailnet can open it. The Mac has to be awake.
   `http://127.0.0.1:8000/Tests/Phone/conversation.html` to check live updates, scrolling, a question's answers and Copy
   with a sample chat, and `Tests/Phone/list.html` for This Session, Allow All, plans, Chats and the limits.
   `Tests/Phone/overview.html` checks the line to Agents Overview, its conversation and what finished while
-  you were away. `Tests/Phone/sending.html` checks a dialog of several questions and the replies that wait for the turn's
-  end. `Tests/Phone/menu.html` checks a chat's menu, its terminal and keys, and what the phone is told of.
+  you were away. `Tests/Phone/sending.html` checks a dialog of several questions, the replies that wait for the turn's
+  end, and where the page goes with what you send. `Tests/Phone/menu.html` checks a chat's menu, its terminal and keys,
+  and what the phone is told of.
   `Tests/Phone/needs.html` checks the chats that need you, New Chat and the limits' line. `Tests/Phone/shared.html` checks the page of a shared chat,
   `Tests/Phone/panel.html` an extension's panels, `Tests/Phone/chat.html` a run's steps, the plan's line and Stop,
   `Tests/Phone/live.html` an agent's words while it writes them.
