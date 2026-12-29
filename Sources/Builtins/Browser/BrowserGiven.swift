@@ -6,12 +6,13 @@ import WebKit
 
 extension BrowserTab {
     /// The site the given page went on to without being given, or nil while it is on a given one. The agent hears only
-    /// this name.
+    /// this name. On its way elsewhere it is away already, and until it is back too: the last page is there still.
     var strayed: String? {
-        guard let grant = giving.grant, let now = failed ?? committed, now.scheme != "about", !grant.covers(now) else {
-            return nil
+        guard let grant = giving.grant else { return nil }
+        let places = failed.map { [$0] } ?? [committed, web.url].compactMap(\.self)
+        return places.first { $0.scheme != "about" && !grant.covers($0) }.map {
+            AgentSites.site(of: $0.absoluteString) ?? $0.scheme ?? ""
         }
-        return AgentSites.site(of: now.absoluteString) ?? now.scheme ?? ""
     }
 
     /// Go Back on the strip: the last page of this tab that is on a given site.

@@ -297,6 +297,28 @@ extension OneAtATime {
         }
     }
 
+    /// Another site's page that goes back to a given address which never answers is there still, and stays closed.
+    @Test(.timeLimit(minutes: 1)) func aPageOnItsWayBackIsStillAway() async throws {
+        let rig = GiveRig()
+        defer { rig.done() }
+        let (shop, given) = try await serving(slow: "GET /never") {
+            $0.contains("GET /never") ? "" : http("<title>Shop</title>")
+        }
+        let (bank, other) = try await serving { _ in http("<title>s3cret</title>") }
+        defer { for server in [shop, bank] { server.cancel() } }
+        let made = try #require(rig.app.workbench.openBeside(given + "/", in: "w"))
+        let tab = try #require(rig.app.workbench.content(made, in: "w") as? BrowserTab)
+        #expect(try await waitFor { tab.page.title == "Shop" && !tab.web.isLoading })
+        tab.hand(to: "c1")
+        #expect(tab.strayed == nil)
+        tab.web.load(URLRequest(url: try #require(URL(string: other + "/"))))
+        #expect(try await waitFor { tab.web.title == "s3cret" && !tab.web.isLoading })
+        let away = try #require(tab.strayed)
+        _ = try await tab.web.evaluateJavaScript("location = '\(given)/never'; 0")
+        #expect(try await waitFor { tab.web.url?.path == "/never" })
+        #expect(tab.strayed == away)
+    }
+
     /// The agent's own scripts don't run while a password is typed on the page, in a frame of it either; its other
     /// commands do, and a snapshot shows the password as dots.
     @Test(.timeLimit(minutes: 1)) func scriptsDontRunBesideATypedPassword() async throws {
