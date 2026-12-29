@@ -78,7 +78,8 @@ extension OneAtATime {
 @MainActor
 @Test func theFieldTellsWhatWasPastedIntoIt() throws {
     let field = StartPrompt(placeholder: "", accessibilityLabel: "")
-    let text = try #require(field.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSTextView }.first)
+    let views = field.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSTextView }
+    let text = try #require(views.first)
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }
     for words in ["a few words, ", "1\n2\n3\n4\n"] {
