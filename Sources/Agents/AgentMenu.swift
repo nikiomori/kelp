@@ -78,12 +78,16 @@ extension AgentMenu {
         /^Yes, (proceed|I trust|allow once|just this once|provide|restore previous mode|grant .* for this turn)\b/
     }
 
-    /// Reads the last menu of `screen`, a line a row. nil without one whose answers can all be told.
-    public static func read(_ screen: String) -> AgentMenu? { found(on: screen)?.menu }
+    /// Reads the last menu of `screen`, a line a row. nil without one whose answers can all be told. fx's and Hermes'
+    /// are looked for on the screen of that `agent` alone: they are rules and signs, which may stand in any words.
+    public static func read(_ screen: String, of agent: String? = nil) -> AgentMenu? {
+        found(on: screen, of: agent)?.menu
+    }
 
     /// The same, with all that stands over its answers.
-    static func found(on screen: String) -> (menu: AgentMenu, above: String)? {
-        if let menu = hermes(screen) ?? crush(screen) ?? fx(screen) ?? plan(screen) { return (menu, "") }
+    static func found(on screen: String, of agent: String? = nil) -> (menu: AgentMenu, above: String)? {
+        let own = agent == "hermes" ? hermes(screen) : agent == "fx" ? fx(screen) : nil
+        if let menu = own ?? crush(screen) ?? plan(screen) { return (menu, "") }
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false).map { Row(String($0)) }
         guard let found = rows.indices.reversed().lazy.compactMap({ group(at: $0, rows) }).first else { return nil }
         var menu = AgentMenu(options: found.options)

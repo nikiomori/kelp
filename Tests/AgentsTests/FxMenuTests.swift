@@ -138,7 +138,7 @@ private let fetched = "rm -f notes.txt &&\ncurl -O https://example.com/notes.txt
 func fxsPermissionIsRead(
     _ screen: String, question: String, answers: [String], words: [String], command: (String, isCut: Bool)?
 ) throws {
-    let menu = try #require(AgentMenu.read(screen))
+    let menu = try #require(AgentMenu.read(screen, of: "fx"))
     #expect(menu.question == question && menu.words == words)
     #expect(menu.labels == answers && menu.options.map(\.key) == ["1", "2", "3"])
     #expect(menu.option(for: "allow")?.key == "1" && menu.option(for: "deny")?.key == "3")
@@ -147,7 +147,7 @@ func fxsPermissionIsRead(
 }
 
 @Test func fxsQuestionIsRead() throws {
-    let menu = try #require(AgentMenu.read(FxDialogs.question))
+    let menu = try #require(AgentMenu.read(FxDialogs.question, of: "fx"))
     #expect(menu.question == "Which order?" && menu.isNoCommand && menu.isForm)
     #expect(menu.words == ["A slot can be given back at once, or after the file."])
     #expect(menu.labels == ["As it was", "By size, the small ones first of all"])
@@ -155,7 +155,7 @@ func fxsPermissionIsRead(
         menu.options.map(\.note) == ["The order they came in, which most people know", "The first are through soon"])
     #expect(menu.options.map(\.key) == ["1", "2"] && menu.ownWords == "3" && !menu.isTyping)
 
-    let narrow = try #require(AgentMenu.read(FxDialogs.narrow))
+    let narrow = try #require(AgentMenu.read(FxDialogs.narrow, of: "fx"))
     #expect(narrow.labels == ["As it was", "By size"] && narrow.options.map(\.note) == menu.options.map(\.note))
     #expect(narrow.ownWords == "3" && narrow.isTyping)
 }
@@ -175,7 +175,7 @@ func fxsPermissionIsRead(
     ] as [(Int, String, String?, Bool)])
 func whetherFxTakesWordsIsRead(_ width: Int, keys: String, own: String?, isTyping: Bool) throws {
     let rule = String(repeating: "─", count: width), answers = "  Which order?\n\n    1) Old\n    2) New\n    3)"
-    let menu = try #require(AgentMenu.read("\(rule)\n\(answers)\n\(rule)\n\(keys)"))
+    let menu = try #require(AgentMenu.read("\(rule)\n\(answers)\n\(rule)\n\(keys)", of: "fx"))
     #expect(menu.labels == ["Old", "New"] && menu.ownWords == own && menu.isTyping == isTyping)
 }
 
@@ -186,11 +186,11 @@ func whetherFxTakesWordsIsRead(_ width: Int, keys: String, own: String?, isTypin
     FxDialogs.long.replacing("  $ # runs in your shell (/bin/zsh)\n", with: "")
 ])
 func whatFxCutsIsLeftToItsTerminal(_ screen: String) throws {
-    let menu = try #require(AgentMenu.read(screen))
+    let menu = try #require(AgentMenu.read(screen, of: "fx"))
     #expect(menu.isCut && menu.command == nil && menu.isNoCommand)
 }
 
 @Test func anAnswerGivenToFxIsNoQuestion() {
     let given = "  1) Which order?\n     New\n  2) Which name?\n     Line\n\n  Noted.\n\n┃\n\nask · stand-in"
-    #expect(AgentMenu.read(given) == nil)
+    #expect(AgentMenu.read(given, of: "fx") == nil)
 }

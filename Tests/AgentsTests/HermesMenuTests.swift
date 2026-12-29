@@ -124,20 +124,20 @@ private enum HermesBoxes {
 }
 
 @Test func whetherHermesMayRunACommandIsRead() throws {
-    let menu = try #require(AgentMenu.read(HermesBoxes.command))
+    let menu = try #require(AgentMenu.read(HermesBoxes.command, of: "hermes"))
     #expect(menu.question == "Dangerous Command" && menu.words == ["recursive delete"])
     #expect(menu.command == "rm -rf notes.txt && ls" && !menu.isCut && !menu.isForm)
     #expect(menu.labels == ["Allow once", "Allow for this session", "Add to permanent allowlist", "Deny"])
     #expect(menu.option(for: "allow")?.key == "1" && menu.option(for: "deny")?.key == "4")
 
     // What shows the rest of a command isn't an answer.
-    let long = try #require(AgentMenu.read(HermesBoxes.long))
+    let long = try #require(AgentMenu.read(HermesBoxes.long, of: "hermes"))
     #expect(long.command == "rm -rf notes.txt && ls && echo the\n queue keeps its order now and" && long.isCut)
     #expect(long.labels == ["Allow once", "Deny"] && long.words == ["recursive delete"])
 }
 
 @Test func aCommandOfHermesItselfIsConfirmed() throws {
-    let menu = try #require(AgentMenu.read(HermesBoxes.undo))
+    let menu = try #require(AgentMenu.read(HermesBoxes.undo, of: "hermes"))
     #expect(menu.question == "/undo — destroys conversation state" && menu.command == nil)
     #expect(menu.words == ["This removes the last user/assistant exchange from history."])
     #expect(menu.labels == ["Approve Once", "Always Approve", "Cancel"] && menu.options.map(\.key) == ["1", "2", "3"])
@@ -146,7 +146,7 @@ private enum HermesBoxes {
 }
 
 @Test func whatHermesAsksIsRead() throws {
-    let menu = try #require(AgentMenu.read(HermesBoxes.question))
+    let menu = try #require(AgentMenu.read(HermesBoxes.question, of: "hermes"))
     #expect(menu.question == "A slot can be given back at once or after the file. Which file goes first?")
     #expect(menu.words.isEmpty && menu.isForm && menu.isNoCommand)
     #expect(
@@ -155,10 +155,10 @@ private enum HermesBoxes {
     #expect(menu.options.map(\.key) == ["1", "2"] && menu.options.map(\.marked) == [false, true])
     #expect(menu.ownWords == "3" && !menu.isTyping)
 
-    let own = try #require(AgentMenu.read(HermesBoxes.own))
+    let own = try #require(AgentMenu.read(HermesBoxes.own, of: "hermes"))
     #expect(own.isTyping && own.labels == menu.labels && own.question == menu.question)
 
-    let open = try #require(AgentMenu.read(HermesBoxes.open))
+    let open = try #require(AgentMenu.read(HermesBoxes.open, of: "hermes"))
     #expect(open.question == "What is the setting called?" && open.words.isEmpty && open.options.isEmpty)
     #expect(open.isTyping && open.ownWords != nil && open.isForm)
 }
@@ -166,8 +166,16 @@ private enum HermesBoxes {
 /// Several to tick, and a box whose top is out of sight, are the terminal's.
 @Test(arguments: [(HermesBoxes.several, "Which tests run?"), (HermesBoxes.cut, nil)])
 func whatHermesAsksWithoutAnswersHere(screen: String, question: String?) throws {
-    let menu = try #require(AgentMenu.read(screen))
+    let menu = try #require(AgentMenu.read(screen, of: "hermes"))
     #expect(menu.options.isEmpty && menu.ownWords == nil && menu.question == question)
+}
+
+/// Another agent may say what looks like Hermes' field, or fx's dialog, over a question of its own.
+@Test func aRuleInAnotherAgentsWordsIsNoDialog() throws {
+    let rule = String(repeating: "─", count: 60), said = "\(rule)\n⚠ The queue is full.\n"
+    let asked = said + "\n  Which one?\n❯ 1. The first\n  2. The second"
+    #expect(AgentMenu.read(said, of: "claude") == nil && AgentMenu.read(said, of: "hermes")?.options.isEmpty == true)
+    #expect(AgentMenu.read(asked, of: "claude")?.labels == ["The first", "The second"])
 }
 
 /// The sign before its field says what it does, whatever is typed there. In a small window it stands alone.
