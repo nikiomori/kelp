@@ -113,12 +113,12 @@ extension LiveSession {
     }
 
     /// The words before the cursor on its row, which stands in the agent's field.
-    private func field() -> String {
+    func field() -> String {
         guard let size = pty.size else { return "" }
         let row = Log.session.attempt("reading an agent's field") {
             try Screen.beforeCursor(of: state.withLock { $0.drawn }, cols: size.cols, rows: size.rows)
         }
-        return Self.words((row ?? "").drop { $0.isWhitespace || "❯›>*╰─│┃".contains($0) })
+        return Self.words((row ?? "").drop { $0.isWhitespace || "❯›>*!╰─│┃".contains($0) })
     }
 
     /// Whether `row` of the field is the last of `text`, or stands for something pasted in it. The pictures a message

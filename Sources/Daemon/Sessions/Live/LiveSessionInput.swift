@@ -76,6 +76,9 @@ extension LiveSession.State {
         record.agent == Session.claudeAgent && !text.hasPrefix("/") && !text.contains("@")
     }
 
+    /// Whether an Enter that comes before the agent took the text in would be one more line of it.
+    var needsTextShown: Bool { [Session.claudeAgent, "codex"].contains(record.agent) }
+
     /// Notes that a send's Enter wasn't pressed: its text is a draft for the user now, and no line went in for a hook
     /// to answer.
     mutating func enterHeld() {
@@ -259,7 +262,8 @@ extension LiveSession {
         // Text not to be sent (a draft, such as an issue's text) goes to a program that takes no pastes as one line,
         // because each newline would submit a line of it, and nothing should go before the user presses Return.
         if !enter, !takesPastes { text = text.replacingOccurrences(of: "\n", with: " ") }
-        let quick = locked.showsTextAtOnce(text)
+        // A menu's row for words isn't the agent's field.
+        let shown = takesPastes && !answers && locked.needsTextShown, quick = shown && locked.showsTextAtOnce(text)
         let typed = text
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,
         // Enter, Enter.
@@ -269,10 +273,9 @@ extension LiveSession {
             let (left, isHeld) = takesPastes ? give(typed) : (typed, false)
             if isHeld, enter { return state.withLock { $0.hold(left, notOwn: notOwn, paste: paste) } }
             let keys = takesPastes ? Self.keys(left, notOwn: notOwn, paste: paste) : left
-            let from = state.withLock { $0.logSize }
             pty.write(Data(keys.utf8))
             guard enter else { return }
-            waitToEnter(printedSince: from, quick: quick)
+            waitToEnter(after: left, quick: quick, shown: shown)
             let safe = state.withLock { state in
                 if state.takesEnter(after: typed, answers: answers) { return true }
                 state.enterHeld()
@@ -283,14 +286,15 @@ extension LiveSession {
     }
 
     /// The time between a send's text and its Enter: 0.3 s for the program to read the text and for a dialog opening
-    /// just then to show. One that shows the text at once gets Enter as soon as it printed something, 0.05 s on at the
-    /// earliest.
-    private func waitToEnter(printedSince from: Int, quick: Bool) {
+    /// just then to show, or none (`quick`). With `shown` it waits until the agent's field shows the text, 3 s at the
+    /// most: on a busy Mac that takes longer, and what the agent draws meanwhile (its logo blinks) says nothing.
+    private func waitToEnter(after text: String, quick: Bool, shown: Bool) {
         let start = ContinuousClock.now
         repeat {
             Thread.sleep(forTimeInterval: 0.05)
-        } while start.duration(to: .now) < .seconds(0.3)
-            && !(quick && state.withLock { $0.logSize > from })
+            let isTime = quick || start.duration(to: .now) >= .seconds(0.3)
+            if isTime, !shown || Self.ends(text, with: field()) { return }
+        } while start.duration(to: .now) < .seconds(3)
     }
 
     /// Text from elsewhere (an issue, a recipe, a review comment) as plain text: no escape sequences and no control keys but
