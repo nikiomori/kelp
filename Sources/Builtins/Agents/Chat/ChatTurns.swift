@@ -243,8 +243,8 @@ private struct RunOfTools: View {
 /// The agent's words, block by block.
 struct AnswerText: View {
     let turn: String, blocks: [ChatMarkdown.Block], code: Color, needle: String, model: ChatModel
-    /// Each block fades in as it comes.
-    var fades = false
+    /// Each block fades in as it comes, over this colour, which the words stand on.
+    var fadesOver: NSColor?
     /// The files the words name, looked up after they are shown.
     @State private var files: [String: URL] = [:]
 
@@ -252,7 +252,7 @@ struct AnswerText: View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 ChatBlock(block: block, files: files, code: code, needle: needle, model: model)
-                    .modifier(FadesIn(on: fades)).id(ChatSpot(turn: turn, block: index))
+                    .modifier(FadesIn(over: fadesOver)).id(ChatSpot(turn: turn, block: index))
             }
         }
         .textSelection(.enabled)
