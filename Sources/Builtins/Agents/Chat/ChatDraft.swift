@@ -32,11 +32,12 @@ struct ChatDraft: Equatable {
         pasted = message.pasted + pasted
     }
 
-    /// The message as the agent gets it: the files first, each as it takes one, and after a slash command. Pictures are
-    /// the first of them, named as a terminal names a file dropped on it: kelpd gives them to the agent as pictures.
-    func message(to agent: String?) -> String {
+    /// The message as the agent gets it: the files first, each as it takes one, and after a slash command (`known` has
+    /// those in a folder). Pictures are the first of them, named as a terminal names a file dropped on it: kelpd gives
+    /// them to the agent as pictures.
+    func message(to agent: String?, known: [String] = []) -> String {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let isCommand = ClaudeCommands.parse(text) != nil
+        let isCommand = ClaudeCommands.parse(text, known: known) != nil
         let pictures = isCommand ? [] : files.filter(SentPictures.isOne)
         let files =
             pictures.map(ShellQuote.escapedPath)

@@ -11,6 +11,7 @@ extension LiveSession.State {
         // Its extension told the whole question (`Hooks.extensionJS`), and tells its end too: anything in the session
         // can say "working", and the agent says it between two dialogs.
         if ["blocked", "working"].contains(report.state), self.asked { return }
+        if restsBehindDialog(report.state) { return }
         if dialog.isSignIn, ["idle", "working", "done"].contains(report.state) { signedIn() }
         dialogOver()
         dialog.isSignIn = report.state == "blocked" && report.kind == "auth"

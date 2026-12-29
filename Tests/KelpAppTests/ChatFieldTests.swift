@@ -16,6 +16,7 @@ import os
 @Test(
     arguments: [
         ("/", 1, ChatPick.Kind.command, "", 0), ("/comp", 5, .command, "comp", 0), ("/comp", 3, .command, "co", 0),
+        ("/team/re", 8, .command, "team/re", 0), ("Now /ti", 7, .skill, "ti", 4), ("Use $ti", 7, .skill, "$ti", 4),
         ("see @Sou", 8, .file, "Sou", 4), ("a\n@b/c", 6, .file, "b/c", 2), ("@", 1, .file, "", 0),
         ("Fix #21", 7, .item, "21", 4), ("#", 1, .item, "", 0)
     ] as [(String, Int, ChatPick.Kind, String, Int)])
@@ -25,41 +26,40 @@ func theWordAtTheCaretOpensAList(text: String, caret: Int, kind: ChatPick.Kind, 
 }
 
 @Test(arguments: [
-    ("", 0), ("a /comp", 7), ("/Users/me", 9), ("me@home", 7), ("/comp now", 9), ("@a ", 3), ("@a", 9), ("C#", 2),
+    ("", 0), ("In /Users/me", 12), ("me@home", 7), ("/comp now", 9), ("@a ", 3), ("@a", 9), ("C#", 2), ("5$", 2),
     ("# Title", 7)
 ])
 func otherWordsOpenNone(text: String, caret: Int) { #expect(ChatPick.at(caret, in: text) == nil) }
 
 @Test(arguments: [
-    ("co", ["/compact", "/context", "/ponytail:compare"]), ("com", ["/compact", "/ponytail:compare"]),
-    ("TEXT", ["/context"]), ("zz", []), ("", ["/ponytail:compare", "/compact", "/context"])
+    ("co", ["/compact-all", "/compact", "/context", "/ponytail:compare"]),
+    ("compact", ["/compact", "/compact-all"]), ("TEXT", ["/context"]), ("zz", []),
+    ("", ["/ponytail:compare", "/compact-all", "/compact", "/context", "/notify", "/team/tidy", "$tidy"]),
+    // "/team/" is a folder's commands and "/Users/me" none. "$" is a part of Codex's names, which "/" finds too.
+    ("team/", ["/team/tidy"]), ("Users/me", []), ("ti", ["$tidy", "/team/tidy", "/notify"]), ("$ti", ["$tidy"])
 ])
-func commandsThatStartWithTheWordComeFirst(query: String, found: [String]) {
-    let all = ["ponytail:compare", "compact", "context"].map {
-        ChatPick.Row(title: "/" + $0, note: "", insert: "/\($0) ")
+func theNearestCommandComesFirst(query: String, found: [String]) {
+    let all = ["/ponytail:compare", "/compact-all", "/compact", "/context", "/notify", "/team/tidy", "$tidy"].map {
+        ChatPick.Row(title: $0, note: "", insert: $0 + " ")
     }
     #expect(ChatPick.commands(all, query).map(\.title) == found)
 }
 
-/// An agent that doesn't list its commands offers its own that work in the chat, and its skills as it calls them: not
-/// another agent's, and none that is off.
+/// An agent that doesn't say its commands offers those of its own that work in the chat, and after them the user's. Of
+/// two with one name, the one that runs is there: OpenCode, Kilo and Qwen Code let the user's take the place of theirs.
 @Test(
     arguments: [
-        ("codex", ["/compact", "/init", "/plan", "$tidy"]), ("copilot", ["/compact", "/init", "/tidy"]),
-        ("grok", ["/compact", "/plan", "/tidy"]), ("opencode", ["/compact", "/init"]),
-        ("pi", ["/compact", "/skill:tidy"]), ("qwen", ["/compress", "/init"]), ("kilo", ["/compact"]),
-        ("droid", ["/compact"]), ("cursor", ["/summarize", "/tidy"])
-    ] as [(String, [String])])
-@MainActor func eachAgentOffersItsOwnCommands(agent: String, offered: [String]) {
-    let readers = ["codex", "copilot", "cursor", "grok", "opencode", "pi"]
-    let addons = [
-        Addon(kind: .skill, name: "tidy", source: .yours, about: "Tidies", agents: readers),
-        Addon(kind: .skill, name: "resting", source: .yours, agents: readers, off: true),
-        Addon(kind: .skill, name: "another's", source: .yours, agents: ["claude"]),
-        Addon(kind: .server, name: "docs", source: .yours, agents: readers)
-    ]
-    let rows = ChatModel.commands(of: agent, addons)
-    #expect(rows.map(\.title) == offered && rows.allSatisfy { $0.insert == $0.title + " " && !$0.note.isEmpty })
+        ("antigravity", "compact", false), ("codex", "review", false), ("copilot", "plan", false),
+        ("crush", "init", false), ("cursor", "commit", false), ("droid", "compress", false), ("grok", "goal", false),
+        ("kilo", "review", true), ("omp", "commit", false), ("opencode", "init", true), ("pi", "compact", false),
+        ("qwen", "commit", true)
+    ])
+func anAgentsCommandsAreListedOnce(agent: String, both: String, isUsers: Bool) {
+    let users = [SessionOffers.Command(name: both, about: "Mine"), .init(name: "ship", about: "Mine")]
+    let all = AgentCommands.all(of: agent, with: users), own = AgentCommands.known(to: agent)
+    #expect(all.count == own.count + 1 && Set(all.map(\.name)).count == all.count)
+    #expect(all.last?.name == "ship" && all.first { $0.name == both }.map { $0.about == "Mine" } == isUsers)
+    #expect(!own.contains { $0.about.isEmpty })
 }
 
 @Test func theBestFileComesFirst() {
@@ -363,17 +363,139 @@ extension OneAtATime {
         #expect(can == [true, true, false, false, false])
     }
 
-    /// Keys in the field while a list is open are the list's: ↓ and ↩ take its second row, and nothing is sent.
+    /// What the project has for its agents stands after an agent's own, as it is now, and works in the chat. A skill is
+    /// listed in the middle of a message too, for the agents that take one there: Codex by its "$", which "/" finds.
+    @Test func whatTheProjectHasIsListed() async throws {
+        let rig = try await AppRig(files: [:]), home = tmp().path
+        defer { rig.done() }
+        func add(_ path: String, _ data: Data) throws {
+            let file = rig.root.appendingPathComponent(path)
+            try Paths.ensure(file.deletingLastPathComponent())
+            try data.write(to: file)
+        }
+        for id in ["codex", "copilot", "grok", "opencode"] {
+            let agent = AgentManifest(id: id, name: id, command: "/bin/sleep", args: ["60"], env: ["HOME": home])
+            try add("agents/\(id).json", JSONEncoder().encode(agent))
+        }
+        func model(_ agent: String) async throws -> ChatModel {
+            let chat = try await rig.client.call(SessionCreate(cwd: rig.repo, agent: agent))
+            rig.app.sessions.append(chat)
+            return ChatModel(id: chat.id, app: rig.app)
+        }
+        let copilot = try await model("copilot"), ship = ChatPick.Row(title: "/ship", note: "Ship $1", insert: "/ship ")
+        try add("repo/.claude/commands/ship.md", Data("Ship $1".utf8))
+        #expect(await copilot.commands().last == ship && copilot.hint(after: "/ship ") == "[arguments]")
+        let read = Task { await copilot.commands() }
+        read.cancel()   // as the next letter does
+        _ = await read.value
+        #expect(copilot.hint(after: "/ship ") == "[arguments]")
+        try add("repo/.agents/skills/tidy/SKILL.md", Data("---\ndescription: Tidies\n---\n".utf8))
+        let tidy = ChatPick.Row(title: "/tidy", note: "Skill · Tidies", insert: "/tidy ", runs: true)
+        #expect(await copilot.commands().suffix(2) == [ship, tidy])
+
+        var shown = false
+        copilot.showTerminal = { shown = true }
+        await copilot.followCommand("/ship", after: nil, wait: .seconds(0.05))
+        #expect(!shown)
+        await copilot.followCommand("/shop", after: nil, wait: .seconds(0.05))
+        #expect(shown)
+
+        let codex = try await model("codex"), grok = try await model("grok")
+        #expect(await copilot.commands(anywhere: true) == [tidy])
+        #expect(await grok.commands(anywhere: true).isEmpty)
+        for typed in ["Now $ti", "Now /i"] {   // and not /init
+            let handle = ChatField.Handle(), window = field(codex, handle)
+            shownWindows.append(window)
+            let text = try #require(window.firstResponder as? NSTextView)
+            text.string = ""
+            text.insertText(typed, replacementRange: NSRange(location: 0, length: 0))
+            #expect(try await waitFor(5) { handle.list?.rows.map(\.title) == ["$tidy"] })
+            text.doCommand(by: #selector(NSResponder.insertTab(_:)))
+            #expect(text.string == "Now $tidy " && codex.sent.isEmpty)
+        }
+
+        // A draft kept since before the app began: its command stands in a folder, which nothing has read yet.
+        try add("repo/.opencode/command/team/review.md", Data("Review".utf8))
+        let kept = ChatDraft(text: "/team/review it", files: ["/c.txt"])
+        #expect(try await model("opencode").written(kept) == "/team/review it /c.txt")
+    }
+
+    /// ↩ takes the row that is lit. Without one the words go as they are typed: a command of the agent's own that Kelp
+    /// doesn't list, a path, a price. ⇥ takes the first row all the same.
+    @Test(
+        arguments: [
+            ("copilot", "/deploy", nil, "/deploy", "/deploy "),
+            ("copilot", "/dep", nil, "/deploy-all", "/deploy-all "),
+            ("copilot", "/tasks", nil, "/tasks", "/kelp-tasks "), ("copilot", "/", "/", nil, "/compact "),
+            ("copilot", "/mcp", nil, "/mcp", "/mcp-builder "),
+            ("copilot", "/mcp-", nil, "/mcp-builder", "/mcp-builder "),
+            ("copilot", "Put it in /docs", nil, "Put it in /docs", "Put it in /docs-writer "),
+            ("codex", "/kelp", nil, "$kelp-tasks", "$kelp-tasks "), ("codex", "/tasks", nil, "/tasks", "$kelp-tasks "),
+            ("codex", "It costs 5 $", nil, "It costs 5 $", "It costs 5 $docs-writer "),
+            ("codex", "Ask $docs", "Ask $docs-writer ", nil, "Ask $docs-writer ")
+        ] as [(String, String, String?, String?, String)])
+    func returnTakesOnlyTheRowThatIsLit(
+        agent: String, typed: String, field: String?, sent: String?, tab: String
+    ) async throws {
+        for (key, field, sent) in [
+            (#selector(NSResponder.insertNewline(_:)), field, sent), (#selector(NSResponder.insertTab(_:)), tab, nil)
+        ] {
+            let (model, handle, text) = try fieldWithCommands(agent)
+            text.insertText(typed, replacementRange: NSRange(location: 0, length: 0))
+            #expect(try await waitFor(5) { handle.list?.isOpen == true })
+            text.doCommand(by: key)
+            if let field { #expect(text.string == field && model.lastSent == nil) }
+            if let sent { #expect(try await waitFor(5) { model.lastSent?.text == sent }) }
+        }
+    }
+
+    /// The list is read again for each letter, and ↩ may come before that is done: it takes no row of the word before.
+    @Test func aQuickReturnTakesNoOlderRow() async throws {
+        let (model, handle, text) = try fieldWithCommands("copilot")
+        text.insertText("/dep", replacementRange: NSRange(location: 0, length: 0))
+        #expect(try await waitFor(5) { handle.list?.rows.first?.title == "/deploy-all" })
+        text.insertText("loy", replacementRange: NSRange(location: 4, length: 0))
+        text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(try await waitFor(5) { model.lastSent?.text == "/deploy" })
+    }
+
+    /// A command that ↑ brings back opens no list, which would take the next ↑.
+    @Test func goingBackPassesACommand() throws {
+        let (model, handle, text) = try fieldWithCommands("copilot")
+        let sent = ["First", "/deploy", "Last"]
+        model.show(
+            .init(turns: sent.map { .init(id: $0, role: .user, text: $0, at: .now) }, more: false, known: true))
+        for words in sent.reversed() {
+            text.doCommand(by: #selector(NSResponder.moveUp(_:)))
+            #expect(text.string == words && handle.list?.pick == nil)
+        }
+    }
+
+    /// A command in a folder looks like a path, and is one the agent has: what can follow it stands after it in grey,
+    /// and files go behind it, as it runs only at the start.
+    @Test func aCommandInAFolderIsNoPath() async {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [session("a", "opencode")]
+        app.part { ChatOffers() }.own[model.place] = [.init(name: "team/review", about: "", hint: "[branch]")]
+        #expect(model.hint(after: "/team/review ") == "[branch]" && model.hint(after: "/team/ship ").isEmpty)
+        let command = await model.written(ChatDraft(text: "/team/review it", files: ["/c.txt"]))
+        let path = await model.written(ChatDraft(text: "/Users/me is full", files: ["/c.txt"]))
+        #expect(command == "/team/review it /c.txt" && path == "/c.txt /Users/me is full")
+    }
+
+    /// Keys in the field while a list is open are the list's. After a "/" alone nothing in it is lit: ↓ goes to its
+    /// first row, and ↩ takes the third, which waits for words.
     @Test func aRowOfTheListGoesInTheField() async throws {
         let app = BareApp().app, model = ChatModel(id: "a", app: app), handle = ChatField.Handle()
         app.sessions = [session("a", "codex")]
         let window = field(model, handle)
         let text = try #require(window.firstResponder as? NSTextView)
         text.insertText("/", replacementRange: NSRange(location: 0, length: 0))
-        #expect(try await waitFor(5) { handle.list?.rows.count == 3 })
-        text.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        #expect(try await waitFor(5) { handle.list?.isOpen == true })
+        for _ in 0..<3 { text.doCommand(by: #selector(NSResponder.moveDown(_:))) }
         text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        #expect(text.string == "/init " && model.draft.text == "/init " && handle.list?.isOpen == false)
+        #expect(text.string == "/plan " && model.draft.text == "/plan " && handle.list?.isOpen == false)
+        #expect(model.hint(after: text.string) == "[prompt]")
         // ⎋ closes the list and leaves the words, until another word is typed.
         text.string = ""
         text.insertText("/", replacementRange: NSRange(location: 0, length: 0))
@@ -407,6 +529,7 @@ extension OneAtATime {
         #expect(await model.commands().map(\.note).prefix(4) == ["About", "About", "About", "Opens in Terminal"])
         app.sessions[0].status = .working   // its menu is there while it works too
         #expect(await model.commands().first { $0.title == "/model" }?.note == "About")
+        #expect(await model.commands(anywhere: true).isEmpty)
     }
 
     /// A command that doesn't exist stays in the field with the one it was near, till it's changed or ↩ comes again.
@@ -460,14 +583,22 @@ extension OneAtATime {
     }
 
     /// One the chat offers leaves no line there, as setting Codex's plan mode, and has no screen either. Qwen Code's
-    /// /init asks before it replaces a QWEN.md.
+    /// /init asks before it replaces a QWEN.md. One that needs words opens a menu without them, which shows at once,
+    /// whatever else the agent does.
     @Test(arguments: [
-        ("codex", "plan", false), ("codex", "status", true), ("qwen", "compress", false), ("qwen", "init", true),
-        ("grok", "plan", false)
+        ("codex", "plan", false, false), ("codex", "status", false, true), ("qwen", "compress", false, false),
+        ("qwen", "init", false, true), ("grok", "plan", false, false), ("codex", "review", true, true),
+        ("codex", "review the last commit", false, false), ("opencode", "goal", false, true),
+        ("opencode", "users goal", false, false), ("kilo", "users goal", false, false),
+        ("codex", "users goal", false, true)
     ])
-    func aCommandOfferedInTheChatStaysThere(agent: String, name: String, shows: Bool) async {
+    func aCommandOfferedInTheChatStaysThere(agent: String, name: String, works: Bool, shows: Bool) async {
         let (app, model, _, _) = claudeField()
         app.sessions[0].agent = agent
+        // The user has a "goal" too, which runs in place of some agents' own.
+        let isUsers = name == "users goal", name = isUsers ? "goal" : name
+        if isUsers { app.part { ChatOffers() }.own[model.place] = [.init(name: name, about: "Mine")] }
+        if works { app.sessions[0].status = .working }
         var shown = false
         model.showTerminal = { shown = true }
         await model.followCommand("/" + name, after: model.turns.last?.id, wait: .seconds(0.05))
@@ -482,6 +613,21 @@ extension OneAtATime {
         model.draft.text = "Look at the"
         await model.followCommand("/context", after: model.turns.last?.id, wait: .seconds(0.05))
         #expect(!shown)
+    }
+
+    /// The field of a chat with `agent`, for which the user keeps two commands and three skills.
+    private func fieldWithCommands(_ agent: String) throws -> (ChatModel, ChatField.Handle, NSTextView) {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app), handle = ChatField.Handle()
+        app.sessions = [session("a", agent)]
+        let sign = agent == "codex" ? "$" : ""
+        app.part { ChatOffers() }.own[model.place] =
+            ["deploy-all", "deploy"].map { .init(name: $0, about: "") }
+            + ["docs-writer", "kelp-tasks", "mcp-builder"].map {
+                .init(name: sign + $0, about: "", skill: true, anywhere: true)
+            }
+        let window = field(model, handle)
+        shownWindows.append(window)
+        return (model, handle, try #require(window.firstResponder as? NSTextView))
     }
 
     private func claudeField() -> (AppModel, ChatModel, ChatField.Handle, NSTextView) {
@@ -521,7 +667,7 @@ extension OneAtATime {
     }
 
     /// With nothing typed, a number marks the answer that the agent's own menu has it for, and ↩ takes it. With more
-    /// behind it, it is the first of a message and answers nothing.
+    /// behind it, it is the first of a message and answers nothing, so no answer is lit.
     @Test(arguments: [("1", nil), ("2", 0), ("4", 2), ("5", nil)] as [(String, Int?)])
     func aNumberAloneIsItsAnswers(typed: String, answer: Int?) async throws {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)
@@ -538,7 +684,7 @@ extension OneAtATime {
         await model.arm(asks.summary)
 
         text.insertText(typed, replacementRange: NSRange(location: 0, length: 0))
-        #expect(text.string == typed && model.chosen == answer ?? 1)
+        #expect(text.string == typed && model.chosen == answer ?? 1 && model.returnAnswers == (answer != nil))
         if answer != nil {
             press(#selector(NSResponder.insertNewline(_:)))
             #expect(try await waitFor(5) { answers == 1 })
@@ -546,6 +692,7 @@ extension OneAtATime {
             text.insertText(typed, replacementRange: NSRange(location: 0, length: 0))
         }
         text.insertText(" tries are enough", replacementRange: NSRange(location: 1, length: 0))
+        #expect(!model.returnAnswers)   // none is lit
         press(#selector(NSResponder.insertNewline(_:)))
         #expect(try await waitFor(5) { model.lastSent?.text == typed + " tries are enough" })
     }

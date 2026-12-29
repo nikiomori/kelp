@@ -70,6 +70,7 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         set {
             text.string = newValue
             pasted = newValue.isEmpty ? [] : nil
+            steps.removeAllActions()   // of words that are gone: AppKit would fail at the first of them
             changed()
         }
     }
@@ -132,6 +133,10 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         window?.makeFirstResponder(text)
         text.setSelectedRange(NSRange(location: (text.string as NSString).length, length: 0))
     }
+
+    /// Its own steps for ⌘Z, which go with it: the window would keep them, and one of a field that's gone ends the app.
+    private let steps = UndoManager()
+    package func undoManager(for view: NSTextView) -> UndoManager? { steps }
 
     package func textDidChange(_ notification: Notification) { changed() }
 

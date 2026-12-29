@@ -13,14 +13,15 @@ struct AgentAddons {
     var root: URL { setup.root }
     var agentUsage: AgentUsage { setup.agentUsage }
     func existing(_ id: String) -> LiveSession? { live[id] }
+    /// Whether the agents of the project at `path` and their files are on this Mac. A remote project's are on its host.
+    func areHere(_ path: String) -> Bool { remotes.of(path) == nil }
 }
 
 extension AddonsList: Handled {
     static let agents = AgentAccess.reads
     func handle(_ addons: AgentAddons) throws -> Addons {
         let worktree = try addons.store.worktree(named: worktreeId)
-        // A remote project's agents and their files are on its host: nothing to read here.
-        guard addons.remotes.of(worktree.path) == nil else { return Addons(items: [], chat: false) }
+        guard addons.areHere(worktree.path) else { return Addons(items: [], chat: false) }
         let chat = try session.flatMap { id in try addons.existing(id)?.snapshot ?? addons.store.session(id) }
         let loaded = chat.flatMap(addons.agentUsage.conversations.transcript(of:))
             .flatMap(ClaudeLoaded.read(transcript:))
@@ -65,6 +66,17 @@ extension AddonsList: Handled {
         return Tidied(
             tokensBefore: TidyRuns.tokens(info, base: run.path + "/before"), tokensNow: TidyRuns.tokens(info, base: ""),
             changed: changed)
+    }
+}
+
+extension SessionOwnCommands: Handled {
+    func handle(_ addons: AgentAddons) throws -> [SessionOffers.Command] {
+        // A paused chat is asked for as it's opened, before it runs.
+        guard let chat = try addons.existing(id)?.snapshot ?? addons.store.session(id), addons.areHere(chat.cwd),
+            let manifest = addons.setup.agent(chat.agent)
+        else { return [] }
+        let env = addons.setup.askingEnv(manifest, profile: chat.kelpProfile, account: chat.profile)
+        return OwnCommands.of(manifest.id, cwd: chat.cwd, env: env)
     }
 }
 

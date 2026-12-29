@@ -171,8 +171,8 @@ private struct SendButtonStyle: ButtonStyle {
 
 /// The message field. With nothing typed, ↑ ↓ and a number mark an answer to what the agent asks, and ↩ picks the one
 /// marked; with no question, ↑ brings back what was sent before. ⎋ stops the agent and ⇧⇥ goes to its next mode, as in
-/// its terminal; Page Up and Page Down go through the conversation. While a list is open over it, the arrows, ↩, ⇥
-/// and ⎋ are the list's.
+/// its terminal; Page Up and Page Down go through the conversation. While a list is open over it, the arrows, ⇥ and ⎋
+/// are the list's, and so is ↩ when a row is lit.
 struct ChatField: NSViewRepresentable {
     let model: ChatModel, handle: Handle, picker: ChatPicker, placeholder: String
 
@@ -246,7 +246,7 @@ struct ChatField: NSViewRepresentable {
         private var files: [String] = []
 
         /// Shows the message `by` further back in the field, once its pictures are read. False when there is none.
-        func step(_ by: Int, in prompt: StartPrompt, _ model: ChatModel) -> Bool {
+        func step(_ by: Int, in prompt: StartPrompt, _ model: ChatModel, _ list: ChatPicker) -> Bool {
             let asked = model.prompts, field = prompt.value
             let sent = asked.map { ChatPicture.sent($0.text, ChatPicture.all($0.steps)).words }
             guard let words = history.step(by, field: field, sent: sent) else { return false }
@@ -255,6 +255,7 @@ struct ChatField: NSViewRepresentable {
                 model.draft.files = model.draft.files.filter { !self.files.contains($0) } + files
                 self.files = files
                 prompt.value = words
+                list.close()   // a command's would take the next ↑
                 prompt.focus()
             }
             let turn = history.back > 0 ? asked[asked.count - history.back] : nil
@@ -287,11 +288,13 @@ struct ChatField: NSViewRepresentable {
             picker.typed(text, caret: prompt.caret)
         }
         prompt.onReturn = { [weak prompt, model, handle] _ in
-            let draft = model.draft, isNumber = draft.files.isEmpty && model.isNumber(draft.text)
-            guard !draft.isEmpty && !isNumber || !model.comments.isEmpty else {
-                if isNumber, model.isArmed { prompt?.value = "" }
+            let draft = model.draft
+            guard !model.returnAnswers else {
+                if !draft.isEmpty, model.isArmed { prompt?.value = "" }
                 return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion()
             }
+            // A "/" alone opens the agent's own list, whose first command would take the ↩.
+            if draft.text.trimmingCharacters(in: .whitespacesAndNewlines) == "/" { return }
             let asksHere = draft.files.isEmpty
             if asksHere, model.catches(draft.text) { return }
             let now = handle.now, words = model.misspelt != nil, here = asksHere && model.answersHere(draft.text)
@@ -329,7 +332,7 @@ struct ChatField: NSViewRepresentable {
                 return true
             case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)):
                 let by = command == #selector(NSResponder.moveUp(_:)) ? -1 : 1
-                return prompt.value.isEmpty && model.move(by) || coordinator.step(-by, in: prompt, model)
+                return prompt.value.isEmpty && model.move(by) || coordinator.step(-by, in: prompt, model, picker)
             case #selector(NSResponder.insertBacktab(_:)) where model.turnsModes:
                 Task { if await !model.nextMode() { NSSound.beep() } }
                 return true
@@ -346,8 +349,11 @@ struct ChatField: NSViewRepresentable {
         case #selector(NSResponder.moveDown(_:)): picker.move(1)
         case #selector(NSResponder.cancelOperation(_:)): picker.close()
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)):
-            guard picker.rows.indices.contains(picker.chosen) else { return false }
-            handle.take(picker.rows[picker.chosen], run: command == #selector(NSResponder.insertNewline(_:)))
+            let sends = command == #selector(NSResponder.insertNewline(_:))
+            guard let place = picker.chosen ?? (sends ? nil : 0), picker.rows.indices.contains(place) else {
+                return false
+            }
+            handle.take(picker.rows[place], run: sends)
         case #selector(NSResponder.insertBacktab(_:)): break
         default: return false
         }

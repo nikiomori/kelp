@@ -56,3 +56,24 @@ private func step(_ detail: String, waits: Bool) -> SessionConversation.Step {
     ("mcp__docs__search", "retry", "docs: search retry"), ("wait", "", "wait")
 ])
 func aStepInWords(tool: String, detail: String, words: String) { #expect(ChatSteps.words(tool, detail) == words) }
+
+/// While the agent sends a failed request again, the live line says why, how often and when.
+@Test(
+    arguments: [
+        (3, 24, "Request failed 3 times: 429", "Trying again in \(ChatAnswer.took(24))"),
+        (3, 0, "Request failed 3 times: 429", "Trying again"), (nil, nil, "Request failed: 429", "Trying again")
+    ] as [(Int?, TimeInterval?, String, String)])
+func aFailingRequestInWords(times: Int?, wait: TimeInterval?, why: String, next: String) {
+    let failing = ConversationEvent.Failing(why: "429", times: times, again: wait.map { start + $0 })
+    #expect(ChatNoteLine.words(failing.note) == why && failing.next(at: start) == next)
+}
+
+@Test @MainActor func onlyAnAgentAtWorkTriesAgain() {
+    let model = chat([]), failing = ConversationEvent.Failing(why: "429", times: 3)
+    var event = ConversationEvent(session: "a", version: "1")
+    event.failing = failing
+    model.app.land(event)
+    #expect(model.failing == failing)
+    model.app.sessions[0].status = .idle
+    #expect(model.failing == nil)
+}

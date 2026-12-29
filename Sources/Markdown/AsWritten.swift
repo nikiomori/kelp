@@ -8,10 +8,13 @@ import Foundation
 public enum AsWritten {
     private static let tilde = "\u{7F}", space = "\u{1F}"
 
-    /// Hides each `~` that is no mark: `~~` strikes out, `~~~` opens code, and `\~` is no mark to cmark either.
+    /// Hides each `~` that is no mark: `~~` strikes out, `~~~` opens code, and neither `\~` is a mark to cmark nor one
+    /// in `<me~you@a.b>`, which it takes for an address only as it is. Nothing is looked for further than an address is
+    /// long, or a long word would be read again from each `~` in it.
     static func hidingTildes(_ md: String) -> String {
         guard md.utf8.contains(UInt8(ascii: "~")) else { return md }
-        return md.replacingOccurrences(of: #"(?<![~\\])~(?!~)"#, with: tilde, options: .regularExpression)
+        return md.replacingOccurrences(
+            of: #"(?<![~\\])~(?!~|[^\s<>@]{0,64}@[^\s<>@]{0,255}>)"#, with: tilde, options: .regularExpression)
     }
 
     /// Hides the spaces in the addresses that are paths.
@@ -29,14 +32,14 @@ public enum AsWritten {
     }
 
     // An address that is a file's path: it starts at a folder, or ends in an extension and maybe a line. It may have
-    // parentheses in it, and a title after it.
+    // parentheses in it, and a title or spaces after it. It ends in no space, so many of them are read only once.
     // swiftlint:disable:next force_try
     private static let path = try! NSRegularExpression(
         pattern: #"""
             (?<= \]\( )
             (?: (?: file:// | ~?/ | \.{1,2}/ ) (?: [^()<>"\n] | \([^()<>"\n]*\) )*?
               | (?: [^(),<>"\n] | \([^()<>"\n]*\) )+? \.[A-Za-z]\w* (?: [:\x23][-:L\d]+ )? )
-            (?= \) | \ +"[^"\n]*"\) )
+            (?<!\ ) (?= \ *\) | \ +"[^"\n]*"\) )
             """#, options: .allowCommentsAndWhitespace)
 
     /// Changes each path with a space that is the address of a link or a picture.

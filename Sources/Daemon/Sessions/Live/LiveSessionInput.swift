@@ -18,8 +18,16 @@ extension LiveSession.State {
 
     /// Whether a numbered menu with its cursor is on screen ("❯ 1. Use this and all future MCP servers"). The input
     /// box's own "❯" is followed by text, not "1.", and once a menu is answered the newer cursor belongs to the input
-    /// box.
-    func menuOpen() -> Bool { StartupQuestion.menuOpen(menuScreen()) }
+    /// box. A message that begins with a number has that mark too, and on a full screen is drawn again without the box,
+    /// so the drawn screen has the last word.
+    func menuOpen() -> Bool { StartupQuestion.menuOpen(menuScreen()) && !inputBoxIsLast }
+
+    private var inputBoxIsLast: Bool {
+        guard let size, !isDrawing else { return false }
+        return Log.session.attempt("looking for the input box") {
+            StartupQuestion.inputBoxIsLast(on: try Screen.text(of: drawn, cols: size.cols, rows: size.rows))
+        } ?? false
+    }
 
     /// Whether a hook, or an agent in tmux on a host, says it's asking something, whether or not a menu can be read,
     /// because typed text's Enter would answer it. So does one that reports itself (Pi's "Trust project folder?"). A
@@ -86,6 +94,12 @@ extension LiveSession.State {
 }
 
 extension LiveSession {
+    /// Starts the PTY, so output and status start flowing.
+    func start() {
+        state.withLock { $0.size = pty.size }
+        pty.start()
+    }
+
     /// A terminal's size (`session.resize`). While a redraw has the program a row shorter, it's the size the redraw
     /// gives back, once the program read the shrink: `kelp attach` sends its size as it attaches, just as `repaint`
     /// shrinks (first the frame it was made with, then its laid-out one), and applying that there undid the shrink
@@ -103,6 +117,7 @@ extension LiveSession {
     /// Under the state's lock, so a redraw's restore and a terminal's size can't cross.
     private func apply(cols: UInt16, rows: UInt16, _ st: inout State) {
         st.redrawUntil = Date().addingTimeInterval(1)
+        st.size = (cols, rows)
         pty.resize(cols: cols, rows: rows)
     }
 
@@ -168,6 +183,14 @@ extension LiveSession {
             if !enter, callbacks.say != nil { throw RPCError.invalidParams("A bot has no prompt to put a draft in.") }
             // Woken with a message still to go in, it goes on with that one.
             if text == Session.goOnText, state.pendingPrompts.contains(where: { !$0.draft }) { return }
+            // A dialog of the user's over an agent at work is no question of its turn: words wait for that to end, as
+            // they do without the dialog.
+            if enter, state.dialog.before == .working, let menu = state.dialog.menu, menu.wayOut != nil,
+                !menu.isProgram, ClaudeCommands.parse(text) == nil
+            {
+                state.record.next = (state.record.next ?? []) + [text]
+                return emit(state.record)
+            }
             if enter, state.sentLine() { emit(state.record) }   // `kelp wait --for prompt` waits from here
             if callbacks.say != nil
                 || state.startedUp && state.pendingPrompts.isEmpty && state.readyForText(submits: enter)
@@ -221,7 +244,8 @@ extension LiveSession {
     /// `from` says whose words they are (`TurnRights`), and `answers` that they go into the row a menu has for them.
     /// What an agent is told never answers a question of its own: a paste goes by one that opens meanwhile, no Enter
     /// follows, and it is typed again once that is answered (`keepBack`).
-    /// Limit: a question that opens after the Enter, before the agent has read that, takes it.
+    /// Limit: a question that opens after the Enter, before the agent has read that, takes it for an answer. The text
+    /// gets another (`enterAgain`).
     func type(
         _ text: String, enter: Bool, paste: Bool, from: TypedFrom = .user, answers: Bool = false,
         _ locked: inout State
@@ -254,12 +278,15 @@ extension LiveSession {
         if !enter, !takesPastes { text = text.replacingOccurrences(of: "\n", with: " ") }
         let isSaid = takesPastes && !answers && locked.record.isAgent
         let isShown = enter && isSaid && [Session.claudeAgent, Session.codexAgent, "grok"].contains(locked.record.agent)
-        let isQuick = locked.showsTextAtOnce(text), typed = text, inputs = locked.inputs
+        let isQuick = locked.showsTextAtOnce(text), typed = text
         let sent = TypedText(said: said, from: from, notOwn: notOwn)
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,
         // Enter, Enter.
+        locked.inputsInFlight += 1
         sends.async { [weak self] in
             guard let self else { return }
+            defer { state.withLock { $0.inputsInFlight -= 1 } }
+            if isSaid { enterAgain() }   // or what was sent before would go in with this
             if isSaid, !takeOutLeftover(), enter {
                 return state.withLock { $0.hold(typed, of: sent, isNext: false) }
             }
@@ -285,8 +312,9 @@ extension LiveSession {
                 let isPasted = isSaid && (left.isEmpty || keys != left)
                 return keepBack(left, of: sent, isPasted: isPasted, inField: inField == true)
             }
-            if isShown, said.isMessage { enterAgain(after: left, inputs) }
+            if isSaid, said.isMessage { state.withLock { $0.dialog.entered = (left, Date()) } }
             pty.write(Data("\r".utf8))
+            waitForDialog(after: typed)
         }
     }
 

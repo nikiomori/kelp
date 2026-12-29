@@ -1,3 +1,4 @@
+import Agents
 import AppKit
 import Core
 import DesignKit
@@ -9,7 +10,7 @@ import Testing
 @testable import KelpKit
 
 // The keys of a chat's field beyond its words: a list goes on, ⇧⇥ goes to the next mode, Page Up and Page Down go
-// through the conversation, and "@" finds folders too.
+// through the conversation, "@" finds folders too, and what a stopped agent kept is in the field again.
 
 /// What is offered after "@" in a small project, a folder with its "/".
 private let paths = [
@@ -80,6 +81,25 @@ extension OneAtATime {
             text.keyDown(with: try returnKey(key))
             #expect(text.string == then && prompt.caret == then.utf16.count)
         }
+    }
+
+    /// ⌘Z ends where the field was filled anew, as when its words are sent: the steps before are of a text that's gone.
+    @Test func undoEndsWhereTheWordsWereSent() throws {
+        let (prompt, text) = try field("")
+        let undo = try #require(text.undoManager)
+        undo.groupsByEvent = false   // no event ends a step here
+        func type(_ words: String) {
+            undo.beginUndoGrouping()
+            text.insertText(words, replacementRange: NSRange(location: 0, length: 0))
+            undo.endUndoGrouping()
+        }
+        type("Send this")
+        #expect(undo.canUndo)
+        prompt.value = ""
+        try #require(!undo.canUndo)   // such a step would end the process: its range is past the end
+        type("abc")
+        undo.undo()
+        #expect(text.string.isEmpty && !undo.canUndo)
     }
 
     /// In the middle of an item its rest goes to the new one; before its mark there is no list to go on with.
@@ -221,6 +241,37 @@ extension OneAtATime {
         #expect(try await waitFor(5) { try page().below > step + 20 })
         #expect(abs(end - (try page().seen.minY) - step) < 2)
         #expect(text.string == typed && window.firstResponder === text)
+    }
+
+    /// What Crush kept for its next step is in the field again once it is stopped, and no longer shown as sent. Words
+    /// that stop it, as it waits for the user of a program, take that along ahead of them.
+    @Test(arguments: [true, false]) func whatCrushKeptForLaterIsNotLost(isStopped: Bool) async throws {
+        let rig = try await AppRig(files: [:]),
+            agent = FieldAgent(stops: ["\u{1B}", "\u{1B}"], givesBack: false, queue: .dropped)
+        defer { rig.done() }
+        let folder = rig.root.appendingPathComponent("agents")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(
+            AgentManifest(
+                id: "crush", name: "Crush", command: "/bin/bash", args: agent.args, env: agent.env,
+                stopKeys: ["\u{1B}", "\u{1B}"])
+        ).write(to: folder.appendingPathComponent("crush.json"))
+        rig.app.sessions = [try await rig.client.call(SessionCreate(cwd: rig.repo, agent: "crush"))]
+        let model = ChatModel(id: rig.app.sessions[0].id, app: rig.app)
+        #expect(await model.send("Fix the queue"))
+        #expect(try await waitFor(20) { model.working })
+        let kept = ["Its name", "And its links"]
+        for text in kept { #expect(await model.send(text, now: true)) }
+        #expect(try await waitFor { agent.lines == ["Fix the queue"] + kept })
+        #expect(model.sent == agent.lines)
+        if isStopped {
+            #expect(await model.stop() == ChatDraft(text: kept.joined(separator: "\n")))
+            #expect(model.sent == ["Fix the queue"])
+        } else {
+            (rig.app.sessions[0].status, rig.app.sessions[0].summary) = (.waiting, "make")
+            #expect(await model.send("Go on"))
+            #expect(try await waitFor { agent.lines == ["Fix the queue"] + kept + kept + ["Go on"] })
+        }
     }
 
     // MARK: -

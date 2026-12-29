@@ -114,7 +114,7 @@ func aPictureOnTheWebIsALink(markdown: String, link: String) {
 
 /// A link keeps its address, and only `~~` strikes words out.
 @Test(arguments: [
-    ("[a](/b/my c.swift:12)", "/b/my%20c.swift:12"), ("[a](My App/c.md)", "My%20App/c.md"),
+    ("[a](/b/my c.swift:12)", "/b/my%20c.swift:12"), ("[a](My App/c.md)", "My%20App/c.md"), ("[a](/a b )", "/a%20b"),
     ("~~[a](~/b~c.md)~~ 5~10", "~/b~c.md"), ("20~[a](https://b.c/~d/)~", "https://b.c/~d/")
 ])
 func aLinkKeepsItsAddress(markdown: String, link: String) {
@@ -273,6 +273,18 @@ extension OneAtATime {
         #expect(await !model.send("Hi"))
         #expect(model.sent.isEmpty)
         #expect(await !model.send("  \n"))
+    }
+
+    /// A message that waits stays the same row as the one before it goes in, or another comes, so a press on it is
+    /// neither lost nor taken for another's.
+    @Test(arguments: [
+        (["one", "two"], ["two"]), (["go on", "go on"], ["go on"]), (["one", "two"], ["one", "two", "three"])
+    ])
+    func aWaitingMessageKeepsItsRow(before: [String], after: [String]) {
+        let was = ChatNext.rows(before), now = ChatNext.rows(after)
+        #expect(was.map(\.text) == before && now.map(\.text) == after)
+        #expect(Set((was.count > now.count ? was : now).map(\.id)).count == max(before.count, after.count))
+        #expect(was.count { one in now.contains { $0 == one } } == min(before.count, after.count))
     }
 
     /// A chat on screen follows a new theme: whoever drew with the terminals' colour hears that it changed.
