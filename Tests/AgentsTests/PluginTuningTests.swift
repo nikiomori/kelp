@@ -121,10 +121,10 @@ func aCopyGoesOnWithWhatTheChatRanWith(picked: ChatChoice?, now: PluginTuning.Ru
     #expect(PluginTuning.kilo.setup(ChatSetup(effort: "default"), pick: nil, listed).effort == nil)
     // Kilo's terminal has drawn the model that a message took, and not the effort yet.
     let pick = PluginTuning.Pick(
-        ChatChoice(model: "standin/beta", effort: "high"), in: "a", over: Runs(model: "standin/alpha", agent: "Code"))
-    runs = Runs(model: "standin/beta", agent: "Code")
+        ChatChoice(model: "standin/alpha", effort: "high"), in: "a", over: Runs(model: "standin/gamma", agent: "Code"))
+    runs = Runs(model: "standin/alpha", agent: "Code")
     shown = PluginTuning.kilo.setup(read, now: runs, pick: pick, listed)
-    #expect(shown.model == "Beta" && shown.effort == "high" && shown.next == nil)
+    #expect(shown.model == "Alpha (Stand-in)" && shown.effort == "high" && shown.next == nil)
 }
 
 // MARK: The plugins
