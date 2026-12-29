@@ -18469,6 +18469,17 @@
           }
         },
         {
+          "description" : "Said of a `prompt` the user wrote, as `SessionSend.pasted` of a message: its parts that aren't their own words. Agents may not say it.",
+          "name" : "pasted",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
           "name" : "profile",
           "required" : false,
           "schema" : {
