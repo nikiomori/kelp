@@ -62,13 +62,13 @@ extension BrowserTab {
     /// A tab whose first address turned out to be a download, or was stopped, has no page: it shows the start page, and
     /// one that was empty is empty again.
     func uncoverIfNothingCame() {
+        if asked.gaveFile { closeIfEmpty() }   // the file came before this word
         let cover = meter.cover
         guard web.url == nil, !web.isLoading, !cover.plate.isHidden || emptyLine != nil else { return }
         if !cover.plate.isHidden { showDrawn() }
         cover.line?.leaves = false
         if start == PlaceTabs.blank { page = (URL(string: start), nil) }
         showStart(true)
-        if asked.gaveFile { closeIfEmpty() }
     }
 
     /// Closes a tab that a link opened only to give a file: now, or once WebKit says that no page came. A small file
