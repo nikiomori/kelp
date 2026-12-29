@@ -182,9 +182,8 @@ extension OneAtATime {
             try await chat.rest()
             #expect(abs(chat.now.toEnd - before.toEnd - 390) < 1, "turn \(turn): \(before), then \(chat.now)")
         }
-        #expect(
-            chat.now.drawn > start.drawn + 3000 && abs(chat.now.toEnd - start.toEnd - 15 * 390) < 1,
-            "\(start), then \(chat.now)")
+        #expect(chat.now.drawn > start.drawn + 3000, "\(start), then \(chat.now)")
+        #expect(abs(chat.now.toEnd - start.toEnd - 15 * 390) < 1, "\(start), then \(chat.now)")
         #expect(chat.model.onPage.count < 150)
     }
 
