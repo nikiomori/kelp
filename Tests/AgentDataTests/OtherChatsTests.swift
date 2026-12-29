@@ -237,7 +237,7 @@ private func copilot(_ events: [(type: String, data: [String: Any])]) throws -> 
             let time = day + String(format: "%02d.000Z", index)
             // Its own lines begin with their type.
             data += Data("{\"type\":\"\(type)\",\"data\":".utf8) + (try JSONSerialization.data(withJSONObject: sent))
-            data += Data(",\"timestamp\":\"\(time)\"}\n".utf8)
+            data += Data(",\"id\":\"\(type)\(index)\",\"timestamp\":\"\(time)\"}\n".utf8)
         }
     }
     try data.write(to: url)
@@ -311,6 +311,91 @@ private func counted(_ what: String, _ sent: Int) -> [String: Any] {
     #expect(StepResult.read("c", picture: 0, in: url)?.picture == chatPNG)
     #expect(StepResult.read("c", picture: nil, in: url)?.lines == nil)   // it only looked
     #expect(StepResult.read("d", picture: nil, in: url)?.text == "No such folder")
+}
+
+/// A copy ends before a message by what its agent calls that one: an event of Copilot's, the number Grok gives a
+/// prompt, or Qwen Code's own id of it, but not of one in the turns it went back from, nor of one it took no snapshot
+/// for, which it can't go back to.
+@Test func eachAgentsChatForksByItsOwnNameOfAMessage() throws {
+    let copilot = try copilot([
+        ("user.message", ["content": "One"]), ("assistant.message", ["model": "m", "content": "Done"]),
+        ("user.message", ["content": "Read the skill", "source": "skill-x"]), ("user.message", ["content": "Two"])
+    ])
+    #expect(ForkPoints.others(copilot).map(\.id) == ["user.message3"])
+    func asked(_ text: String, _ index: Int) -> [String: Any] {
+        ["sessionUpdate": "user_message_chunk", "content": words(text), "_meta": ["promptIndex": index]]
+    }
+    let said: [String: Any] = ["sessionUpdate": "agent_message_chunk", "content": words("Done")]
+    #expect(ForkPoints.others(try grok([asked("One", 0), said, asked("Two", 1)])).map(\.id) == ["1"])
+    func line(_ id: String, _ parent: String?, _ words: String?, prompt: Int? = nil) -> [String: Any] {
+        var line: [String: Any] = [
+            "uuid": id, "type": words == "Done" ? "assistant" : "user", "timestamp": day + "01.000Z"
+        ]
+        line["parentUuid"] = parent
+        line["promptId"] = prompt.map { "id########\($0)" }
+        if let words {
+            line["message"] = ["parts": [["text": words]]]
+        } else {
+            (line["type"], line["subtype"]) = ("system", "rewind")
+        }
+        return line
+    }
+    let qwen = try chatScratch("projects/-p/chats/id.jsonl")
+    let snapshots: [String: Any] = [
+        "uuid": "s", "type": "system", "subtype": "file_history_snapshot", "timestamp": day + "01.000Z",
+        "systemPayload": ["snapshots": (0..<3).map { ["promptId": "id########\($0)"] }]
+    ]
+    try ChatLines.data([
+        line("a", nil, "One", prompt: 0), line("b", "a", "Done"), line("c", "b", "Wrong way", prompt: 1),
+        line("d", "c", "Done"), line("e", "b", nil), line("f", "e", "Two", prompt: 1),
+        line("g", "f", "Three", prompt: 2), snapshots, line("h", "g", "Asked without its terminal", prompt: 3)
+    ]).write(to: qwen)
+    #expect(ForkPoints.others(qwen).map { $0.id + " " + $0.prompt } == ["id########2 Two", "id########1 One"])
+}
+
+/// Where the agent was stopped, at work and at once. Qwen Code doesn't write that down.
+@Test(arguments: ["Copilot", "Grok", "Qwen Code"]) func whereAnotherAgentWasStoppedIsNoted(agent: String) throws {
+    let url: URL
+    switch agent {
+    case "Copilot":
+        let stop = (type: "abort", data: ["reason": "user_initiated"] as [String: Any])
+        url = try copilot([
+            ("user.message", ["content": "One"]),
+            (
+                "assistant.message",
+                ["model": "m", "content": "I look.", "toolRequests": [calls("a", "bash", ["command": "make"])]]
+            ), stop, ("user.message", ["content": "Two"]), stop, ("user.message", ["content": "Three"]),
+            ("assistant.message", ["model": "m", "content": "Done."])
+        ])
+    case "Grok":
+        func said(_ kind: String, _ text: String) -> [String: Any] { ["sessionUpdate": kind, "content": words(text)] }
+        func over(_ why: String) -> [String: Any] { ["sessionUpdate": "turn_completed", "stop_reason": why] }
+        url = try grok([
+            said("user_message_chunk", "One"), said("agent_message_chunk", "I look."),
+            began("a", "run_terminal_command", ["command": "make"]), ended("a", [], status: "failed"),
+            over("cancelled"), said("user_message_chunk", "Two"), over("cancelled"),
+            said("user_message_chunk", "Three"), said("agent_message_chunk", "Done."), over("end_turn")
+        ])
+    default:
+        let call: [String: Any] = ["id": "a", "name": "run_shell_command", "args": ["command": "make"]]
+        let came: [String: Any] = ["id": "a", "response": ["error": "[Operation Cancelled]"]]
+        let lines: [(type: String, parts: [[String: Any]])] = [
+            ("user", [["text": "One"]]), ("assistant", [["text": "I look."], ["functionCall": call]]),
+            ("tool_result", [["functionResponse": came]]), ("user", [["text": "Two"]]), ("user", [["text": "Three"]]),
+            ("assistant", [["text": "Done."]])
+        ]
+        url = try chatScratch("projects/-p/chats/id.jsonl")
+        try ChatLines.data(
+            lines.enumerated().map { index, line in
+                [
+                    "type": line.type, "promptId": "id########\(index)", "timestamp": day + "0\(index).000Z",
+                    "message": ["parts": line.parts]
+                ]
+            }
+        ).write(to: url)
+    }
+    let turns = try readChat(url).turns.map { ($0.role == .did ? "…" : $0.text) + ($0.over == false ? " ×" : "") }
+    #expect(turns == ["One", "I look.", "… ×", "Two ×", "Three", "Done."])
 }
 
 /// A picture sent with a message is the message's. A file of another kind is only named in it.

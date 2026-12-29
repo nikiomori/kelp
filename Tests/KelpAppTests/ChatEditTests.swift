@@ -1,3 +1,4 @@
+import AgentData
 import Agents
 import AppKit
 import Core
@@ -7,12 +8,14 @@ import TestSupport
 import Testing
 
 @testable import BuiltinAgents
+@testable import Daemon
 @testable import KelpKit
 
 private typealias Turn = SessionConversation.Turn
 
-/// "u" a message, "#" one with a picture that isn't on record and "i" with one that is, "a" an answer that ended, "s"
-/// one the agent was stopped in, "d" a run of tools, "/" a command and "p" what it printed.
+/// "u" a message, "#" one with a picture that isn't on record and "i" with one that is, "a" an answer that ended, "d" a
+/// run of tools, "/" a command and "p" what it printed. The agent was stopped in the answer "s", in the tools "x" and
+/// before anything came of the message "n".
 private func turns(_ kinds: String) -> [Turn] {
     kinds.enumerated().map { index, kind in
         let at = Date(timeIntervalSince1970: Double(index) * 10), id = "\(kind)\(index)"
@@ -24,6 +27,10 @@ private func turns(_ kinds: String) -> [Turn] {
             seen.steps = [.init(tool: "", detail: "", id: id, pictures: 1)]
             return seen
         case "/": return Turn(id: id, role: .user, text: "/context", at: at)
+        case "n", "x":
+            var stopped = Turn(id: id, role: kind == "n" ? .user : .did, text: "Ask \(index)", at: at)
+            stopped.over = false
+            return stopped
         case "d": return Turn(id: id, role: .did, text: "Read a file", at: at)
         case "p":
             var printed = Turn(id: id, role: .agent, text: "12%", at: at)
@@ -38,32 +45,31 @@ private func turns(_ kinds: String) -> [Turn] {
     }
 }
 
-/// Which messages show Edit, and where the new chat starts for each.
-@Test(arguments: [
-    ("ua", false, ["u0": "start"]),
-    ("uauda", false, ["u0": "start", "u2": "a1"]),
-    ("ua", true, [:]),   // the start isn't read yet
-    ("uaudu", false, ["u0": "start", "u2": "a1"]),   // typed while it worked
-    ("uudau", false, ["u0": "start", "u4": "a3"]),
-    ("usuau", false, ["u0": "start", "u4": "a3"]),   // no copy ends in what it was stopped in
-    ("ua/pu", false, ["u0": "start", "u4": "a1"]),   // a command in between is nothing it was asked
-    ("ua#au", false, ["u0": "start", "u4": "a3"]),   // the picture can't be sent again
-    ("uaiau", false, ["u0": "start", "i2": "a1", "u4": "a3"]),
-    ("/pua", false, ["u2": "start"])
-])
+/// Which messages show Edit, and what was asked in the turn each comes after, where the copy ends.
+@Test(
+    arguments: [
+        ("ua", false, ["u0": "start"]),
+        ("uauda", false, ["u0": "start", "u2": "u0"]),
+        ("ua", true, [:]),   // the start isn't read yet
+        ("uaudu", false, ["u0": "start", "u2": "u0"]),   // typed while it worked
+        ("uudau", false, ["u0": "start", "u4": "u0 u1"]),
+        ("usuau", false, ["u0": "start", "u2": "u0", "u4": "u2"]),   // stopped while it answered
+        ("uauxuau", false, ["u0": "start", "u2": "u0", "u4": "u2", "u6": "u4"]),   // stopped at work
+        ("uauxau", false, ["u0": "start", "u2": "u0", "u5": "u2"]),   // stopped at work, then woken
+        ("uauuxu", false, ["u0": "start", "u2": "u0", "u5": "u2 u3"]),
+        ("uannu", false, ["u0": "start", "n2": "u0", "n3": "n2", "u4": "n3"]),   // stopped at once, twice
+        ("ua/pu", false, ["u0": "start", "u4": "u0"]),   // a command in between is nothing it was asked
+        ("ua#au", false, ["u0": "start", "u4": "#2"]),   // the picture can't be sent again
+        ("uaiau", false, ["u0": "start", "i2": "u0", "u4": "i2"]),
+        ("/pua", false, ["u2": "start"])
+    ] as [(String, Bool, [String: String])])
 func theMessagesThatCanBeAskedAnotherWay(kinds: String, more: Bool, places: [String: String]) {
     let turns = turns(kinds), answers = ChatAnswer.all(turns, working: false)
     let found = ChatEdit.places(turns, answers, more: more).mapValues { place in
-        guard case .after(let answer) = place else { return "start" }
-        return answers.first { $0.value == answer }?.key ?? "?"
+        guard case .after(let turn) = place else { return "start" }
+        return turns.filter { $0.role == .user && $0.at.map(turn.holds) == true }.map(\.id).joined(separator: " ")
     }
     #expect(found == places)
-}
-
-/// Fork stands under each answer but one the agent was stopped in, unless that is the last: then all of it is copied.
-@Test(arguments: [("uaua", ["a1", "a3"]), ("usua", ["a3"]), ("uaus", ["a1", "s3"])])
-func theAnswersAChatForksAfter(kinds: String, forks: [String]) {
-    #expect(ChatAnswer.all(turns(kinds), working: false).filter(\.value.forks).keys.sorted() == forks)
 }
 
 /// Edit lies over a message and takes no room, so nothing moves when it can be edited: one just sent is as high.
@@ -146,6 +152,151 @@ extension OneAtATime {
         await model.edit(both, at: .start)
         #expect(model.editing?.draft == ChatDraft(text: "Look", files: [own]))
     }
+
+    /// ⎋ in the message's own field, or in the one under the chat, leaves it as it was. Once it is on its way neither
+    /// does, nor does Edit of another message: it would go on with nothing on the page to show it.
+    @Test func aMessageOnItsWayKeepsItsPlace() async throws {
+        let app = BareApp().app, model = ChatModel(id: "s", app: app)
+        app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude")]
+        let edit = ChatEdit(
+            turn: "u2", place: .start, draft: ChatDraft(text: "Ask twice"), rest: nil, sends: "Ask twice")
+        model.editing = edit
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        let view = NSHostingView(
+            rootView: VStack {
+                ChatEditBox(model: model, edit: edit)
+                ChatFoot(model: model, field: ChatField.Handle())
+            })
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        let fields = view.allSubviews(of: NSTextView.self)
+        #expect(fields.count == 2)
+        for field in fields {
+            model.editing = edit
+            field.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+            #expect(model.editing == edit)
+            model.editing?.sends = nil   // its agent didn't start
+            field.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+            #expect(model.editing == nil)
+        }
+        model.editing = edit
+        await model.edit(Turn(id: "u0", role: .user, text: "Ask"), at: .start)
+        #expect(model.editing == edit)
+    }
+
+    /// While a changed message is on its way, what is typed under the chat isn't sent, as it would come before that
+    /// one: the words stay in the field, whichever key or button. A changed message that couldn't be sent shows there
+    /// too.
+    @Test func whatIsTypedMeanwhileStaysInTheField() async throws {
+        let app = BareApp().app, model = ChatModel(id: "s", app: app), handle = ChatField.Handle()
+        app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude")]
+        model.editing = ChatEdit(
+            turn: "u", place: .start, draft: ChatDraft(text: "Ask twice"), rest: nil, sends: "Ask twice")
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        let view = NSHostingView(rootView: ChatFoot(model: model, field: handle))
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        handle.focus()
+        let text = try #require(window.firstResponder as? NSTextView)
+        text.insertText("And keep the order", replacementRange: NSRange(location: 0, length: 0))
+        let send = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+                isARepeat: false, keyCode: 36))
+        func pressReturn() { text.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
+        func arrowIsOn() -> Bool? {
+            spoken(in: view).first { $0.spokenWords == "Send" }?.value(forKey: "accessibilityEnabled") as? Bool
+        }
+        let keys: [@MainActor () -> Void] = [pressReturn, { _ = text.performKeyEquivalent(with: send) }]
+        for press in keys {
+            press()
+            #expect(text.string == "And keep the order" && model.draft.text == text.string)
+        }
+        model.draft.putBack(ChatDraft(text: "Ask twice"))
+        #expect(try await waitFor { text.string == "Ask twice\nAnd keep the order" })
+        #expect(arrowIsOn() == false)
+        model.editing = nil
+        #expect(try await waitFor { arrowIsOn() == true })
+        pressReturn()
+        #expect(text.string.isEmpty)
+    }
+
+    /// The message's files go back with the chat, and then it goes in. When the chat is back and they can't be, as the
+    /// agent that came made a commit, the message isn't sent over them: its words are in the field under the chat.
+    @Test(arguments: [true, false]) func anEditedMessageGoesInWithItsFilesBack(can: Bool) async throws {
+        let rig = try await AppRig(files: ["queue.txt": "one\n"]), agent = FieldAgent(givesBack: false),
+            projects = tmp()
+        defer { rig.done() }
+        let folder = rig.root.appendingPathComponent("agents"), commits = rig.root.path + "/commits"
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let start = "[ -f '\(commits)' ] && git commit -q --allow-empty -m more; "
+        try JSONEncoder().encode(
+            AgentManifest(
+                id: "claude", name: "Claude Code", command: "/bin/bash", args: ["-c", start + agent.args[1]],
+                env: agent.env, sessionIdFlag: "--session-id", transcript: .claude)
+        ).write(to: folder.appendingPathComponent("claude.json"))
+        rig.daemon.agentUsage.conversations.homes.withLock { $0 = (projects, tmp()) }
+        let chat = try await rig.client.call(SessionCreate(cwd: rig.repo, agent: "claude"))
+        rig.app.sessions = [chat]
+        let model = ChatModel(id: chat.id, app: rig.app)
+        #expect(await model.send("Fix the queue"))
+        #expect(try await waitFor(20) { agent.lines == ["Fix the queue"] && model.working })
+        #expect(try await waitFor(20) { try await rig.client.call(SessionTurns(id: chat.id)).count == 1 })
+        try rig.write("queue.txt", "two\n")
+        let home = ClaudeHistory.folder(cwd: rig.repo, root: projects)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let at = Date().formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        let id = chat.argv.last { UUID(uuidString: $0) != nil } ?? ""
+        try #"{"type":"user","uuid":"u","timestamp":"\#(at)","message":{"content":"Fix the queue"}}"#.write(
+            to: home.appendingPathComponent(id + ".jsonl"), atomically: true, encoding: .utf8)
+        await model.stop()
+        #expect(try await waitFor { !model.working })
+        await model.refresh()
+        await model.edit(try #require(model.turns.first), at: .start)
+        #expect(model.editing?.files?.count == 1)
+        if !can { FileManager.default.createFile(atPath: commits, contents: nil) }
+        model.editing?.draft.text = "Fix it twice"
+        await model.sendEdited()
+        #expect(model.editing == nil && model.draft.text == (can ? "" : "Fix it twice"))
+        let text = try String(contentsOfFile: rig.repo + "/queue.txt", encoding: .utf8)
+        #expect(text == (can ? "one\n" : "two\n"))
+        #expect(try await waitFor(20) { agent.lines.count == (can ? 2 : 1) })
+        #expect(agent.lines.last == (can ? "Fix it twice" : "Fix the queue"))
+    }
+
+    /// A message that can't be changed any more, as no copy can end before it: the agent isn't stopped for nothing.
+    @Test func anAgentWorksOnWhenAMessageCantBeChanged() async throws {
+        let rig = try await AppRig(files: [:]), agent = FieldAgent()
+        defer { rig.done() }
+        let folder = rig.root.appendingPathComponent("agents")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(
+            AgentManifest(id: "asker", name: "Asker", command: "/bin/bash", args: agent.args, env: agent.env)
+        ).write(to: folder.appendingPathComponent("asker.json"))
+        rig.app.sessions = [try await rig.client.call(SessionCreate(cwd: rig.repo, agent: "asker"))]
+        let model = ChatModel(id: rig.app.sessions[0].id, app: rig.app)
+        #expect(await model.send("Fix the queue"))
+        #expect(try await waitFor(20) { agent.lines == ["Fix the queue"] && model.working })
+        let answer = ChatAnswer(ended: .distantPast, began: nil, after: nil)
+        model.editing = ChatEdit(turn: "u", place: .after(answer), draft: ChatDraft(text: "Fix it twice"), rest: nil)
+        await model.sendEdited()
+        #expect(agent.keys.isEmpty && model.working && model.editing?.sends == nil && model.editing != nil)
+        // Nor is what waits sent before a changed message that is on its way.
+        _ = try await rig.client.call(SessionNext(id: model.id, add: "And its name"))
+        model.editing?.sends = "Fix it twice"
+        await model.sendNow("And its name")
+        #expect(try await rig.client.call(SessionList()).first?.next == ["And its name"])
+        model.editing?.sends = nil
+        await model.sendNow("And its name")
+        #expect(try await waitFor(20) { agent.lines == ["Fix the queue", "And its name"] })
+    }
 }
 
 /// The files go back to where the message's own turn began, also when a turn the chat went back from began near it.
@@ -159,6 +310,20 @@ extension OneAtATime {
     #expect(ChatEdit.mark(marks, at: Date(timeIntervalSince1970: 99))?.id == "left")
     #expect(ChatEdit.mark(marks, at: Date(timeIntervalSince1970: 201))?.id == "new")
     #expect(ChatEdit.mark(marks, at: Date(timeIntervalSince1970: 900)) == nil)
+}
+
+/// A changed message never leaves the page while it is sent: its box is where it stood, until the chat is back before
+/// it, and then the message is at the chat's end.
+@MainActor @Test func aChangedMessageStaysOnThePageWhileItIsSent() {
+    let model = ChatModel(id: "s", app: AppModel(builtins: [])), turns = turns("uaua")
+    model.show(.init(turns: turns, more: false, known: true))
+    let draft = ChatDraft(text: "Ask twice")
+    model.editing = ChatEdit(turn: "u2", place: .start, draft: draft, rest: nil, sends: "Ask twice")
+    #expect(model.sent.isEmpty)
+    model.show(.init(turns: Array(turns.prefix(2)), more: false, known: true))
+    #expect(model.sent == ["Ask twice"])
+    model.editing?.sends = nil   // its agent didn't start
+    #expect(model.sent.isEmpty)
 }
 
 /// A version the chat left stands under the message sent after it, which took its place, however often it was changed.

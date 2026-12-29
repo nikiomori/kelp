@@ -6,7 +6,8 @@ import os
 
 /// The questions asked beside the chats' work (`session.aside`). A copy of the chat's conversation answers each one and
 /// ends: it may change nothing, and the chat goes on without hearing of it.
-/// Limit: the copies stay in the agent's own folder (Kelp doesn't write in ~/.claude or ~/.codex), unlisted there.
+/// Limit: the copies stay in the agent's own folder (Kelp writes in none). Claude Code and Codex don't list them, the
+/// others do.
 final class Asides: Sendable {
     private struct State {
         /// The programs that answer now, by the question, and the questions stopped before theirs began.
@@ -43,23 +44,8 @@ final class Asides: Sendable {
         if let more = aside.conversation, !answered(more, of: aside.id) {
             throw RPCError.invalidParams("That answer can't be asked about any more. Ask again.")
         }
-        guard let conversation = aside.conversation ?? copy.conversation else {
+        guard let latest = aside.conversation ?? copy.conversation else {
             throw RPCError.invalidParams("\(manifest.name)'s chat has no conversation here to ask about yet.")
-        }
-        let codex = manifest.transcript == .codex, program = try LoginPath.resolve(manifest.command)
-        let words = OSAllocatedUnfairLock(initialState: AsideWords())
-        let clients = clients
-        let run = { (older: Bool) in
-            try Subprocess.run(
-                Self.arguments(
-                    program, codex: codex, conversation, Self.prompt(aside), more: aside.conversation != nil,
-                    older: older),
-                cwd: old.cwd, env: copy.env, stdin: Data(), timeLimit: Self.timeLimit,
-                started: { [self] pid in started(aside.ask, pid) },
-                heard: { data in
-                    let said = words.withLock { $0.hear(data) ? $0.text : nil }
-                    if let said { clients.notify(AsideEvent(ask: aside.ask, text: said), to: [conn]) }
-                })
         }
         defer {
             state.withLock {
@@ -67,10 +53,30 @@ final class Asides: Sendable {
                 $0.stopped.remove(aside.ask)
             }
         }
-        let out = codex ? try run(false) : try SessionRecap.ask(run)
+        let codex = manifest.transcript == .codex, more = aside.conversation != nil, prompt = Self.prompt(aside)
+        let program = try LoginPath.resolve(manifest.command)
+        // Claude Code and Codex make the copy as they answer in it, the others before.
+        let conversation = copy.isOwn || more ? latest : try copy.copier.make(of: latest)
+        let other = copy.isOwn ? nil : try copy.copier.asking(program, conversation, prompt, old.argv)
+        let words = OSAllocatedUnfairLock(initialState: AsideWords())
+        let clients = clients
+        let run = { (older: Bool) in
+            try Subprocess.run(
+                other
+                    ?? Self.arguments(program, codex: codex, conversation, prompt, more: more, older: older),
+                cwd: old.cwd, env: copy.env, stdin: Data(), timeLimit: Self.timeLimit,
+                started: { [self] pid in started(aside.ask, pid) },
+                heard: { data in
+                    let said = words.withLock { $0.hear(data) ? $0.text : nil }
+                    if let said { clients.notify(AsideEvent(ask: aside.ask, text: said), to: [conn]) }
+                })
+        }
+        let out = codex || other != nil ? try run(false) : try SessionRecap.ask(run)
         let said = words.withLock(\.self)
-        guard out.status == 0, said.failure == nil, !said.text.isEmpty, let made = said.conversation else {
-            let why = said.failure ?? String(decoding: out.stderr, as: UTF8.self)
+        guard out.status == 0, said.failure == nil, !said.text.isEmpty,
+            let made = copy.isOwn ? said.conversation : conversation
+        else {
+            let why = ProviderError.words(said.failure ?? String(decoding: out.stderr, as: UTF8.self))
             let short = String(why.trimmingCharacters(in: .whitespacesAndNewlines).suffix(300))
             throw RPCError.internalError(
                 out.timedOut
@@ -116,7 +122,8 @@ final class Asides: Sendable {
     }
 }
 
-/// What Claude Code (`--output-format stream-json`) or Codex (`exec --json`) prints as it answers, line by line.
+/// What an agent prints as it answers, line by line: Claude Code (`--output-format stream-json`), Codex
+/// (`exec --json`), and the others as `AgentCopy.asking` starts them.
 struct AsideWords {
     /// All it said so far, each message a paragraph of its own.
     private(set) var text = ""
@@ -148,18 +155,46 @@ struct AsideWords {
             default: break
             }
         case "result" where entry["is_error"]?.bool == true:
-            failure = entry["result"]?.string ?? entry["errors"]?.array?.first?.string ?? ""
+            let error = entry["error"]?["message"] ?? entry["errors"]?.array?.first   // Qwen Code's, Claude Code's
+            failure = entry["result"]?.string ?? error?.string ?? ""
         case "thread.started": conversation = entry["thread_id"]?.string
         case "item.completed" where entry["item"]?["type"]?.string == "agent_message":
             paragraph()
             text += entry["item"]?["text"]?.string ?? ""
         case "turn.failed": failure = entry["error"]?["message"]?.string ?? ""
+        default: other(entry)
+        }
+    }
+
+    private mutating func other(_ entry: JSONValue) {
+        let data = entry["data"]
+        switch entry["type"]?.string {
+        case "message_update":   // Pi's and oh-my-pi's
+            let event = entry["assistantMessageEvent"]
+            switch event?["type"]?.string {
+            case "text_start": paragraph()
+            case "text_delta": text += event?["delta"]?.string ?? ""
+            default: break
+            }
+        case "message_end" where entry["message"]?["role"]?.string == "assistant":   // it may try again
+            let message = entry["message"]
+            failure = message?["stopReason"]?.string == "error" ? message?["errorMessage"]?.string ?? "" : nil
+        case "text":   // OpenCode's and Kilo's, each whole, or a piece of Grok's
+            if entry["part"] != nil { paragraph() }
+            text += entry["part"]?["text"]?.string ?? data?.string ?? ""
+        case "assistant.message_start", "tool_call": paragraph()   // Copilot's, and Grok's between two messages
+        case "assistant.message_delta": text += data?["deltaContent"]?.string ?? ""
+        case "session.error": failure = data?["message"]?.string ?? ""
+        case "error":
+            let error = entry["error"]
+            failure =
+                entry["message"]?.string ?? error?["data"]?["message"]?.string ?? error?["message"]?.string ?? ""
         default: break
         }
     }
 
     private mutating func paragraph() {
-        if !text.isEmpty { text += "\n\n" }
+        if !text.isEmpty, !text.hasSuffix("\n\n") { text += "\n\n" }
     }
 }
 

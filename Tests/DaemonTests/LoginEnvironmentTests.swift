@@ -23,4 +23,7 @@ import Testing
     let rec = try #require(try w.d.store.session(chat.id))
     let shell = try w.d.sessions.setup.manifest(Session.shellAgent, command: nil)
     #expect(w.d.sessions.setup.launchEnv(shell, rec)["KELP_TEST_FROM_PROFILE"] == nil)
+    // What asks the agent's own program, for its models or a copy of a chat, gets what the chat does.
+    let asking = w.d.sessions.setup.askingEnv(agent, profile: nil, account: nil)
+    #expect(asking["KELP_TEST_FROM_PROFILE"] == "yes" && asking["KELP_TEST_OWN"] == "agent")
 }

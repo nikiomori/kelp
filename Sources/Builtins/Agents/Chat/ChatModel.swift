@@ -20,14 +20,13 @@ final class ChatModel {
     private(set) var failed: String?
     /// The most text read, which grows as the user scrolls up.
     private(set) var limit = 64 << 10
-    /// What was sent and isn't in the conversation yet, oldest first, and the user's last message there.
-    var sent: [String] { sending.filter { !cameBack($0) } }
+    /// What was sent and isn't in the conversation yet, oldest first, and the user's last message there (`sent`).
     var sending: [String] = []
     @ObservationIgnored private var heard: String?
     /// The draft the last message was written from.
     @ObservationIgnored var lastSent: (text: String, draft: ChatDraft)?
     /// What was sent is held again: OpenBot didn't take it (`stopped` says why), or the agent has no account yet.
-    private func cameBack(_ text: String) -> Bool { session?.next?.contains(text) == true }
+    func cameBack(_ text: String) -> Bool { session?.next?.contains(text) == true }
     /// The question whose answers take clicks: a new one's do only after a moment, so a click or ↩ meant for something
     /// else can't answer it.
     private(set) var armed: String?
@@ -124,9 +123,8 @@ final class ChatModel {
     /// The turn isn't over: the agent works, or asks something it goes on from.
     var isOn: Bool { working || session?.questions != nil || kind.map { $0 != .reply && $0 != .look } == true }
 
-    /// The answers that are over. Words an error cut short are none, so the work before them stays open, nor are those
-    /// before a question the agent goes on from.
-    var answers: [String: ChatAnswer] { ChatAnswer.all(turns, working: isOn || stopped != nil) }
+    /// The last turn that was over (`isOver`).
+    var lastOver: String?
 
     /// The messages shown in another language, by their turn (`ChatTranslation`).
     var translations: [String: ChatTranslation] = [:]
@@ -247,6 +245,7 @@ final class ChatModel {
         }
         if sending.isEmpty { sending = read.waiting ?? [] }   // sent before, and its agent stopped before it began
         heard = asked.last?.id
+        ends(opens: opens)
     }
 
     /// The most the daemon reads at once.
@@ -302,7 +301,7 @@ final class ChatModel {
 
     /// Sends a held message at once, so the agent hears it in the middle of its turn.
     func sendNow(_ text: String) async {
-        guard await takeBack(text), await !deliver(text, command: false) else { return }
+        guard !sendsEdit, await takeBack(text), await !deliver(text, command: false) else { return }
         _ = await app.call(SessionNext(id: id, add: text))   // not taken: the banner says why, and it is held again
     }
 

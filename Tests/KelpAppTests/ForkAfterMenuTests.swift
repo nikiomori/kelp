@@ -7,14 +7,19 @@ import os
 
 @testable import KelpKit
 
-/// The chat's menu offers Fork After only once the chat turns out to have an earlier turn, each named by its prompt.
+/// The chat's menu offers Fork After only once the chat turns out to have an earlier turn, each named by its prompt,
+/// and no more than the last 20.
 @MainActor
 @Test(arguments: [
     (
         #"[{"id":"a2","prompt":"Back off"},{"id":"a1","prompt":"Add a retry","at":788000000}]"#,
         ["“Back off”", "“Add a retry”"]
     ),
-    ("[]", [])
+    ("[]", []),
+    (
+        "[" + (1...25).map { #"{"id":"a\#($0)","prompt":"Ask \#($0)"}"# }.joined(separator: ",") + "]",
+        (1...20).map { "“Ask \($0)”" }
+    )
 ])
 func forkAfterListsTheChatsEarlierTurns(answer: String, titles: [String]) async throws {
     _ = testHome
@@ -52,4 +57,28 @@ func forkAfterListsTheChatsEarlierTurns(answer: String, titles: [String]) async 
     #expect(try await waitFor(30) { answered.withLock { $0 } && (titles.isEmpty || !item.isHidden) })
     #expect(item.isHidden == titles.isEmpty)
     #expect(item.submenu?.items.map { $0.title.prefix { $0 != "\t" } }.map(String.init) == titles)
+}
+
+/// The other agents' copies are made on this Mac, where a server's conversations aren't.
+@MainActor @Test func onAServerOnlyClaudeCodeForks() throws {
+    _ = testHome
+    let folder = URL(fileURLWithPath: Paths.root.path).appendingPathComponent("remote/box/fork-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try JSONEncoder().encode(RemoteHost(host: "box", path: "/srv/app"))
+        .write(to: folder.appendingPathComponent(RemoteHost.marker))
+    let app = AppModel(builtins: [])
+    app.worktrees = [
+        Worktree(id: "far", repoId: "r", branch: "main", path: folder.path),
+        Worktree(id: "near", repoId: "n", branch: "main", path: "/tmp")
+    ]
+    for (agent, near, far) in [
+        ("claude", true, true), ("codex", true, false), ("pi", true, false), ("grok", true, false),
+        ("crush", false, false), ("droid", false, false)
+    ] {
+        for (place, forks) in [("near", near), ("far", far)] {
+            app.sessions = [Session(id: "s", worktreeId: place, cwd: "/tmp", command: agent, agent: agent)]
+            #expect(AgentActions(app).canFork("s") == forks, "\(agent), \(place)")
+        }
+    }
 }
