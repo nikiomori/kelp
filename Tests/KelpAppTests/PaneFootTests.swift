@@ -151,10 +151,10 @@ func theEndedBarIsReadOnceItShows(status: AgentStatus, shows: Bool) {
     var session = Session(id: "cut", worktreeId: "w", cwd: "/", command: "zsh", agent: "shell", status: .exited)
     session.shellCommand = ShellCommand(line: line, started: Date(), cut: Date())
     app.upsert(session)
-    let pane = PaneView(session: session, app: app), window = halves(pane, 200)
+    let pane = PaneView(session: session, app: app), window = halves(pane, 150)
     pane.update(session)
     window.layoutIfNeeded()
-    #expect(pane.frame.width == 200)   // too narrow even for the buttons
+    #expect(pane.frame.width == 150)   // too narrow even for the buttons
     drag(window, to: 320)
     #expect(pane.endedLabel.stringValue.hasPrefix(line) && pane.frame.width == 320)
     let close = try #require(pane.allSubviews(of: NSButton.self).first { $0.title == "Close" })
