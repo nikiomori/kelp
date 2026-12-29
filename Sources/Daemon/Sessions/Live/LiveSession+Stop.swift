@@ -39,14 +39,12 @@ extension LiveSession {
             let times = st.agent.id == "omp" && !st.record.asksPermission ? 2 : 1
             return (st.agent.stopKeys.prefix(1).flatMap { Array(repeating: $0, count: times) }, looks)
         }
-        for (index, key) in keys.enumerated() {
-            if index > 0 {   // two at once are read as one key
-                sends.async { [pty] in
-                    pty.waitForWrites()
-                    Thread.sleep(forTimeInterval: 0.15)
-                }
-            }
+        for key in keys {
             userInput(Data(key.utf8))
+            sends.async { [pty] in   // what comes sooner is read as one key with it: Esc and "/" as ⌥/
+                pty.waitForWrites()
+                Thread.sleep(forTimeInterval: 0.15)
+            }
         }
         return looks
     }

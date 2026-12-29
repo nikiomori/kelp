@@ -103,6 +103,38 @@ func aTurnStopsByTheAgentsOwnKeys(_ keys: [String]) async throws {
     #expect(keys.count == 1 || Date().timeIntervalSince(from) >= 0.15)
 }
 
+/// What is typed right after a stop isn't read as one key with it. Crush takes what follows an Esc within 50 ms so, as
+/// this one does: it loses the Esc and the "/".
+@Test func aCommandAfterAStopIsWhole() async throws {
+    let script = #"""
+        use IO::Select; $| = 1; system('stty raw -echo'); my ($in, $line) = (IO::Select->new(\*STDIN), '');
+        sub says { print "\e]7501;state=$_[0]\a" }
+        print 'ready'; says 'idle';
+        while (sysread(STDIN, my $key, 1)) {
+            if ($key eq "\e") { if ($in->can_read(0.05)) { sysread(STDIN, $key, 1) } else { says 'idle' } }
+            elsif ($key eq "\r") { print "\r\nheard $line;"; says($line =~ /compact/ ? 'idle' : 'working'); $line = '' }
+            else { $line .= $key }
+        }
+        """#
+    let w = try daemon(agents: [
+        AgentManifest(id: "crush", name: "Crush", command: "/usr/bin/perl", args: ["-e", script])
+    ])
+    defer { w.d.stop() }
+    let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "crush")).id
+    let live = try #require(w.d.sessions.existing(id))
+    #expect(try await waitFor(30) { live.startedUp })
+    func isWhole() async throws -> Bool {
+        _ = try await w.c.call(SessionSend(id: id, text: "fix the queue", enter: true))
+        try await waitFor { live.snapshot.status == .working }
+        _ = try await w.c.call(SessionStop(id: id))
+        _ = try await w.c.call(SessionSend(id: id, text: "/compact", enter: true))
+        return try await waitFor(3) { try await w.c.call(SessionRead(id: id)).contains("heard /compact;") }
+    }
+    var wholes = 0
+    for _ in 0..<4 where wholes == 0 { wholes += try await isWhole() ? 1 : 0 }   // a busy Mac may have both read late
+    #expect(wholes == 1)
+}
+
 /// The first key closes what the agent asks, or two of it a question of oh-my-pi's. Before the first prompt it would
 /// quit an agent that asks whether to start.
 @Test(arguments: [("asker", ["\u{1B}", "\u{1B}"], 1), ("omp", ["\u{1B}"], 2)])
