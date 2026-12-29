@@ -54,8 +54,10 @@ extension ChatModel {
     var reopening: String? {
         guard let due, session?.status != .paused else { return nil }
         let name = name(due), opened = changing.map { $0.pid != session?.pid } ?? false
-        if conversation?.setup?.next != nil {
-            return working || asks != nil ? String(localized: "Your next message goes with \(name).") : nil
+        if let next = conversation?.setup?.next {
+            // What was picked before this turn went with the message it began with, and only the file still has it.
+            guard working || asks != nil, next.at > session?.turnAt ?? .distantPast else { return nil }
+            return String(localized: "Your next message goes with \(name).")
         }
         guard tuned != nil else { return nil }
         return !opened && (working || asks != nil)
