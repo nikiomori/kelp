@@ -224,6 +224,26 @@ extension OneAtATime {
         #expect(model.move(1) && model.chosen == 0)
     }
 
+    /// ↩ in the empty field allows this one time where the agent's first answer allows it for good, as Grok's does.
+    @Test func returnAllowsThisTimeOnly() async {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [chat("a", .waiting, asks: "Tag the commit")]
+        await model.arm("Tag the commit")
+        app.sessions[0].choices = [   // may come after the question
+            "Always allow: git tag", "Yes, proceed", "No, reject", "Never allow: git tag",
+            "Yes, and don't ask again for anything (always-approve mode)"
+        ]
+        #expect(model.chosen == 1)
+        #expect(model.move(-1) && model.chosen == 0)   // by the user's own hand
+        await model.arm("Push it")
+        #expect(model.chosen == 1)
+        app.sessions[0].choices = ["Yes, and allow these permissions for this session", "No"]
+        #expect(model.chosen == nil)
+        #expect(model.move(1) && model.chosen == 0)
+        await model.arm("Which layout?")
+        #expect(model.move(-1) && model.chosen == 1)
+    }
+
     /// Words the agent didn't take aren't shown as sent, and the field gets them back.
     @Test func wordsNotTakenComeBack() async {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)   // no daemon to take them

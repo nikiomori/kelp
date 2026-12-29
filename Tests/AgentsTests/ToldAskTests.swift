@@ -505,6 +505,25 @@ func onceIsWhatAllowStandsFor(_ labels: [String], allow: String?, deny: String?)
     #expect(menu.option(for: "allow")?.label == allow && menu.option(for: "deny")?.label == deny)
 }
 
+/// ↩ takes the first answer, but never a yes for more than this time, which two of Grok's dialogs have first.
+@Test(
+    arguments: [
+        (
+            [
+                "Always allow: git tag", "Yes, proceed", "No, reject", "Never allow: git tag",
+                "Yes, and don't ask again for anything (always-approve mode)"
+            ], "Yes, proceed"
+        ),
+        (["Yes, allow edits in proj/ and memory for this session", "Yes", "No, reject"], "Yes"),
+        (["Yes, and allow these permissions for this session", "No, continue without permissions"], nil),
+        (["Yes", "Yes, and don't ask again for `git tag` in this repo (/p)", codexNo], "Yes"),
+        (["Allow", "Allow git for Session", "Deny"], "Allow"),
+        (["Ask again after a minute", "Run the tests", "Yes"], "Ask again after a minute")   // a question of its own
+    ] as [([String], String?)])
+func returnIsNeverALastingYes(_ labels: [String], taken: String?) {
+    #expect(AgentMenu.start(labels).map { labels[$0] } == taken)
+}
+
 /// Qwen Code's settings: its permission hook returns at once, because its menu comes only then, its own tools' ends are
 /// heard, and it isn't given the hooks it would warn of. Claude Code's stay as they are.
 @Test func qwensHooksOnlyTell() throws {
