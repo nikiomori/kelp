@@ -73,6 +73,8 @@ func aQuestionWithNoHookIsReadFromTheReport(kind: String, line: String) {
     s.reports("state=working")
     s.hooksSilent(at: 1e9)
     #expect(s.sync()?.status == .working && !s.asked && s.record.summary == LiveSession.State.noHooks)
+    s.reports("state=idle")
+    #expect(s.kept.ownTurn == .cut)   // a stop is still told by it
 }
 
 /// A dialog a hook told of stays the hook's, whichever of the two comes first: it isn't asked twice, and it ends once.
@@ -118,16 +120,23 @@ func aReportBesideHooksEndsATurnNoHookEnds(
     #expect(held.record.status == .working)
 }
 
-/// "idle" from Claude Code right after an answer is a "No" that ended its turn. It counts as it comes: the notice of the
-/// question it was asked may be heard after the answer, and then nobody looks out for a stop any more.
-@Test(arguments: [true, false]) func claudeCodeRestsAfterANo(answered: Bool) {
+/// "idle" right after an answer is a "No" that ended the turn, unless the agent said how it ended or says it after every
+/// turn. It counts as it comes: the notice of the question it was asked may be heard after the answer, and then nobody
+/// looks out for a stop any more.
+@Test(arguments: [
+    ("claude", "idle", true, true), ("claude", "idle", false, false), ("claude", "done idle", true, false),
+    ("codex", "working idle", true, true), ("codex", "working done idle", true, false),
+    ("codex", "working error idle", true, false), ("opencode", "working idle", true, false)
+])
+func anAgentRestsAfterANo(agent: String, reports: String, answered: Bool, ends: Bool) {
     var s = hooked()
+    s.record.agent = agent
     s.hook(.working)
-    _ = s.sync()
+    s.reports("state=working")
     if answered { s.interruptArmed = (Date(), "") }
-    s.reports("state=idle:app=claude-code")
-    #expect(s.record.status == (answered ? .idle : .working))
-    #expect(s.record.summary == (answered ? "Stopped by you" : ""))
+    for state in reports.split(separator: " ") { s.reports("state=\(state)") }
+    #expect(s.record.status == (ends ? .idle : .working))
+    #expect(s.record.summary == (ends ? "Stopped by you" : ""))
 }
 
 /// Esc turns Claude Code's plan down and ends the turn, and only its report says so. The row waited on, with the

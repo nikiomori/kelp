@@ -156,7 +156,8 @@ struct ChatEditBox: View {
             ZStack { if picker.isOpen { ChatPickList(picker: picker) { field.take($0) } } }
                 .alignmentGuide(.top) { $0[.bottom] + Metrics.gap }
         }
-        .onAppear { field.focus() }
+        // It appears once more as another pane opens beside its own: the new chat it was sent to, which has the keys.
+        .onAppear { if edit.sends == nil { field.focus() } }
     }
 
     private var buttons: some View {

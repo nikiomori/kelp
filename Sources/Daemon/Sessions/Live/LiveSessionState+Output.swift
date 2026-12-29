@@ -38,6 +38,20 @@ extension LiveSession.State {
         (record.summary, record.progress, record.limitHit, record.codexThread, menuID, record.subagents)
     }
 
+    /// Notes what Claude Code or Codex reports of its turn. Both say "done" or "error" when one ends by itself, and
+    /// only "idle" when a stop or a "No" cut it short, so that needs no look at the screen, which shows the words of an
+    /// older stop again. OpenCode says "idle" after every turn.
+    mutating func turnReported(_ state: String) {
+        guard [Session.claudeAgent, Session.codexAgent].contains(record.agent) else { return }
+        switch state {
+        case "working": kept.ownTurn = .runs
+        case "done", "error": kept.ownTurn = .over
+        case "idle" where kept.ownTurn == .runs: kept.ownTurn = .cut
+        case "idle" where kept.ownTurn == nil: kept.ownTurn = .over   // at its first prompt
+        default: break
+        }
+    }
+
     /// The answers to what a chunk asks its terminal (`TerminalReplies.answers`). Nothing while one is attached, which
     /// answers by itself.
     func answers(to chunk: Data) -> Data {

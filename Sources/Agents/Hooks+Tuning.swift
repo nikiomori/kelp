@@ -116,8 +116,9 @@ extension Hooks {
             // Not into a subagent's, which has a parent. The chat's own is another one after /new.
             if (session !== sessionID && (await client.session.get({ path: { id: sessionID } })).data?.parentID) return;
             const [providerID, modelID] = model ? parted(model) : [now.providerID, now.modelID];
-            const still = !over ||
-              `${now.providerID}/${now.modelID}` === over.model && level(variant) === level(over.effort);
+            // In the terminal the picked model with no effort may be the pick itself, half drawn: Kelp shows its effort.
+            const id = `${now.providerID}/${now.modelID}`, had = level(variant);
+            const still = !over || id === over.model && had === level(over.effort) || id === model && !had;
             if ((model || effort) && still) message.model = { providerID, modelID, variant: level(effort) };
             if (mode && (!over || over.mode === modes[agent])) message.agent = agentOf(mode);
             setTimeout(() => taken(text), 500);   // when the terminal shows it, so Kelp never shows the old one again
