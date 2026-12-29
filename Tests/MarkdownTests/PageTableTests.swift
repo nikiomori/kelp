@@ -3,12 +3,15 @@ import Testing
 
 @testable import Markdown
 
-/// A text with the table its caret (`‸`) is in open, as on the page while it's typed in.
+/// A text with the table its caret (`‸`) is in open, as on the page while it's typed in, in a file whose lines end with
+/// `lineBreak`.
 private struct Open {
     var text: String, selection: NSRange, typing: [PageMap.Style]?, edited: NSRange?
+    let lineBreak: String
 
-    init(_ marked: String) {
-        let parts = marked.components(separatedBy: "‸")
+    init(_ marked: String, _ lineBreak: String = "\n") {
+        self.lineBreak = lineBreak
+        let parts = marked.ended(lineBreak).components(separatedBy: "‸")
         text = parts.joined()
         selection = NSRange(location: parts[0].utf16.count, length: parts.count > 2 ? parts[1].utf16.count : 0)
     }
@@ -21,6 +24,7 @@ private struct Open {
 
     /// The edit made, or what the text view does itself: `words` in place of the selection.
     mutating func make(_ edit: PageWriter.Edit?, else words: String? = nil) {
+        let edit = edit?.ended(lineBreak)
         let range = edit?.range ?? selection
         guard let new = edit?.text ?? words else { return }
         text = (text as NSString).replacingCharacters(in: range, with: new)
@@ -33,13 +37,13 @@ private struct Open {
         let string = NSMutableString(string: text)
         if selection.length > 0 { string.insert("‸", at: NSMaxRange(selection)) }
         string.insert("‸", at: selection.location)
-        return string as String
+        return (string as String).plain(lineBreak)
     }
 }
 
 /// Keys typed one after another in the cell the caret is in.
-private func typed(_ keys: String, in marked: String) -> String {
-    var page = Open(marked)
+private func typed(_ keys: String, in marked: String, _ lineBreak: String) -> String {
+    var page = Open(marked, lineBreak)
     for key in keys {
         let writer = page.writer, caret = page.selection.location
         switch key {
@@ -123,9 +127,9 @@ func cellsShow(text: String, cells: [[String]]) throws {
         ("| A‸ | B |\n|---|---|\n| a | b |\n\nNext", "↩", "| A | B |\n|---|---|\n| a‸ | b |\n\nNext"),
         ("| A | B |\n|---|---|\n| a‸ | b |\n\nNext", "↩", "| A | B |\n|---|---|\n| a | b |\n\n‸Next"),
         ("| A | B |\n|---|---|\n| a‸ | b |", "↩", "| A | B |\n|---|---|\n| a | b |\n\n‸")
-    ])
-func keysInACell(before: String, keys: String, after: String) {
-    #expect(typed(keys, in: before) == after)
+    ], ["\n", "\r\n"])
+func keysInACell(row: (before: String, keys: String, after: String), lineBreak: String) {
+    #expect(typed(row.keys, in: row.before, lineBreak) == row.after)
 }
 
 @Test("What's pasted in a cell stays in it") func aPasteStaysInItsCell() {
@@ -152,12 +156,12 @@ func keysInACell(before: String, keys: String, after: String) {
         (.moveRow(.init(row: 2, column: 1), down: true), nil),
         (.moveColumn(.init(row: 2, column: 0), right: true), "| B | A |\n|---|---|\n| b | a |\n| d | c‸ |"),
         (.moveColumn(.init(row: 2, column: 0), right: false), nil)
-    ] as [(PageTable.Change, String?)])
-func rowsAndColumnsChange(change: PageTable.Change, after: String?) {
-    var page = Open("| A‸ | B |\n|---|---|\n| a | b |\n| c | d |")
-    let edit = page.writer.change(table: change)
+    ] as [(PageTable.Change, String?)], ["\n", "\r\n"])
+func rowsAndColumnsChange(row: (change: PageTable.Change, after: String?), lineBreak: String) {
+    var page = Open("| A‸ | B |\n|---|---|\n| a | b |\n| c | d |", lineBreak)
+    let edit = page.writer.change(table: row.change)
     page.make(edit)
-    #expect((edit == nil ? nil : page.marked) == after)
+    #expect((edit == nil ? nil : page.marked) == row.after)
 }
 
 @Test("A column keeps its side, and lines without outer bars get them") func columnsKeepTheirSide() {

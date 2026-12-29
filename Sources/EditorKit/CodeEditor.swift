@@ -169,7 +169,7 @@ public final class CodeEditor: NSObject {
         refreshAppearance()
         load(text)
         textView.setSelectedRange(NSRange(location: 0, length: 0))
-        textView.lineBreak = text.prefix(64_000).contains("\r\n") ? "\r\n" : "\n"
+        textView.lineBreak = Typing.lineBreak(of: text as NSString)
         textView.colonOpensBlock = ["python", "yaml"].contains(language.tsName)
     }
 
@@ -239,6 +239,7 @@ public final class CodeEditor: NSObject {
         // Not `==`, because that compares character by character.
         guard now.length != contents.utf16.count || !now.isEqual(to: contents) else { return }
         textReplacedFromOutside()
+        textView.lineBreak = Typing.lineBreak(of: contents as NSString)
         let cursors = textView.cursors
         // Only what changed goes in, so an agent writing a file several times a second keeps the tree, folds and view.
         guard textView.isEditable else {   // read only, so `shouldChangeText` says no
