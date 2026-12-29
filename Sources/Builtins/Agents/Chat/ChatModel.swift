@@ -51,13 +51,10 @@ final class ChatModel {
         }
     }
     @ObservationIgnored private var keeping: Task<Void, Never>?
-    /// The agent's model, effort or mode is being changed, on its screen or by opening the chat again.
-    var tuning: Bool { changing != nil }
+    /// The model, effort or mode being changed, on the agent's screen or by opening the chat again.
     var changing: Changing?
-    /// The change last asked for: the next one goes in after it.
+    /// The change last asked for. Claude Code takes the next one after it.
     @ObservationIgnored var lastChange: Task<Void, Never>?
-    /// The chat was opened again: what the pane attached to is gone.
-    @ObservationIgnored var reopened: () -> Void = {}
     /// The message sent before that is being changed.
     var editing: ChatEdit?
     /// The menu under the field that is to open: /model or /effort was typed, or its keys pressed.

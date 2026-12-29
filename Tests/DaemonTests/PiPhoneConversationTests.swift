@@ -35,6 +35,31 @@ import Testing
     #expect(Conversations.piTailScript(session, localPID: nil) == nil)
 }
 
+/// oh-my-pi holds a new chat's file open only from what it writes after its first answer. Till then its note for its
+/// terminal names the file, unless it's one from before, when its terminal's name was another's.
+@Test func aNewOhMyPiIsFoundByItsNote() async throws {
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let agent = tmp(), file = tmp().appendingPathComponent("mine.jsonl")
+    let pid = try #require(try await c.call(SessionCreate(cwd: root.path, command: "exec cat")).pid)
+    #expect(try await waitFor(20) { Subprocess.terminal(pid) != nil })   // it opens it as it starts
+    let device = dev_t(try #require(Subprocess.terminal(pid)))
+    let note = agent.appendingPathComponent("terminal-sessions/" + String(cString: devname(device, S_IFCHR)))
+    try Paths.ensure(note.deletingLastPathComponent())
+    func found() -> URL? {
+        let session = Session(cwd: root.path, command: "omp", agent: "omp", pid: pid, argv: ["omp"])
+        return Conversations.piFile(of: session, runs: true, root: agent.appendingPathComponent("sessions"))
+    }
+    #expect(found() == nil)
+    try Data("\(root.path)\n\(file.path)\n".utf8).write(to: note)
+    #expect(found() == nil)   // it hasn't answered yet
+    try Data("{}".utf8).write(to: file)
+    #expect(found()?.path == file.path)
+    try FileManager.default.setAttributes(
+        [.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: note.path)
+    #expect(found() == nil)
+}
+
 @Test func piPhoneReadsPinnedSessionsAndHandoffs() async throws {
     let (d, c, _) = try daemon()
     defer { d.stop() }

@@ -22,6 +22,19 @@ private typealias Change = AgentTuning.Change
         "codex", "codex --approve-for-me resume ID", Change(mode: .manual),
         "codex --sandbox workspace-write --ask-for-approval on-request resume ID"
     ),
+    // What the user typed after the command stays there, but for the prompt.
+    (
+        "codex", "codex -c a=b resume --last --yolo -m a -c b=c go-on", Change(model: "b"),
+        "codex -c a=b --model b resume ID --yolo -c b=c"
+    ),
+    (
+        "codex", "codex resume OLD --sandbox=read-only -c model_reasoning_effort=low --new x", Change(effort: "high"),
+        "codex -c model_reasoning_effort=high resume ID --sandbox=read-only"
+    ),
+    (
+        "codex", "codex resume ID --yolo --search", Change(mode: .manual),
+        "codex --sandbox workspace-write --ask-for-approval on-request resume ID --search"
+    ),
     ("grok", "grok --session-id ID --model a", Change(model: "b"), "grok --model b --resume ID"),
     (
         "grok", "grok --always-approve --resume ID", Change(mode: .acceptEdits),
@@ -49,6 +62,65 @@ func aChatIsOpenedAgainWithTheChange(
     #expect(change.mode == nil || now.mode == change.mode)
     let manifest = try #require(AgentManifest.presets.first { $0.id == agent })
     #expect(manifest.resuming(again) == again)
+}
+
+/// Where no conversation is known, a chat opens what it did: the newest here, or a new one.
+@Test(arguments: [
+    ("codex", "codex -m a resume --last", "codex --model b resume --last"), ("codex", "codex", "codex --model b"),
+    ("codex", "codex resume --last -m a", "codex --model b resume --last"),
+    ("qwen", "qwen --continue -m a -- fix it", "qwen --continue --model b"),
+    ("cursor", "cursor-agent resume", "cursor-agent resume --model b")
+])
+func aChatWithNoConversationOpensWhatItDid(agent: String, argv: String, becomes: String) throws {
+    let tuning = try #require(AgentTuning(agent: agent)), words = argv.split(separator: " ").map(String.init)
+    #expect(tuning.argv(words, conversation: nil, Change(model: "b")).joined(separator: " ") == becomes)
+}
+
+/// Before a new chat has a file, its agent's own screen says what it runs with: these lines are from Codex 0.180,
+/// Grok's and Antigravity's of December 2026, Copilot 1.0.129, Pi 1.12.0, oh-my-pi 19.8.15 and Qwen Code 0.32.0.
+@Test(
+    arguments: [
+        (
+            "codex", "› Ask Codex to do anything\n───\n  GPT-6 Luna high · ~/proj\n  ← for agents", "GPT-6 Luna",
+            "high", nil
+        ),
+        ("codex", "\n  ~/proj · gpt-6-luna xhigh · main\n", "gpt-6-luna", "xhigh", nil),
+        (
+            "codex", "\n  GPT-6 Luna medium fast · ~/proj\n  ← for agents        Plan mode (⇧tab to cycle)\n",
+            "GPT-6 Luna", "medium", .plan
+        ),
+        ("grok", "  ╰───╯\n  ╭───╮\n  │ ❯ │\n  ╰──── Grok 4.7 (high) · plan ─╯\n", "Grok 4.7", "high", .plan),
+        ("grok", "  ╰──── Grok 4.7 · always-approve ─╯", "Grok 4.7", nil, .bypassPermissions),
+        ("grok", "  ╰──── Grok 4.7 ─╯", "Grok 4.7", nil, .manual),
+        ("antigravity", "\n? for shortcuts      auto · Gemini Hydrogen · medium", "Gemini Hydrogen", "medium", .auto),
+        (
+            "copilot", "❯\n───\n ← open sidebar · Plan · Manual Approval · / commands · ? help      gpt-6-luna\n",
+            "gpt-6-luna", nil, .plan
+        ),
+        (
+            "copilot", "\n ← open sidebar · Interactive · Manual Approval · / commands      gpt-6-luna · Medium\n",
+            "gpt-6-luna", "medium", .manual
+        ),
+        ("pi", "~/proj (main)\n0.0%/128k (auto)        (openai) gpt-6-luna • high\n", "gpt-6-luna", "high", nil),
+        ("pi", "~/proj (main)\n0.0%/128k (auto)        gpt-6-luna • thinking off\n", "gpt-6-luna", "off", nil),
+        ("omp", " π > ◒ GPT-6 Luna > …/proj > ⑂ main ?2 ▶───9%──128K─\n", "GPT-6 Luna", "high", nil),
+        ("omp", " π > ◔ GPT-6 Luna > …/proj\n", "GPT-6 Luna", "low", nil),
+        ("omp", " π > ⟳ GPT-6 Luna > …/proj\n", "GPT-6 Luna", nil, nil),   // it picks the effort itself
+        (   // in Kelp's terminal, with a Nerd Font's signs
+            "omp", "\u{E0B6} \u{F0D57} \u{E0B1} \u{F0AA3} GPT-6 Luna \u{E0B1} \u{F014} up \u{E0B1} \u{F126} main\n",
+            "GPT-6 Luna", "high", nil
+        ),
+        ("omp", "\u{E0B1} \u{EC19} Stand-in \u{E0B1} \u{F014} up\n", "Stand-in", nil, nil),
+        ("qwen", "│ API Key | qwen4-coder-plus (/model to change) │", "qwen4-coder-plus", nil, nil)
+    ] as [(String, String, String, String?, ChatSetup.Mode?)])
+func aNewChatsScreenSaysWhatItRunsWith(
+    agent: String, screen: String, model: String, effort: String?, mode: ChatSetup.Mode?
+) throws {
+    let tuning = try #require(AgentTuning(agent: agent))
+    #expect(tuning.shown(on: screen) == ChatSetup(model: model, effort: effort, mode: mode))
+    for says in ["Do you trust the files in this folder?\n › 1. Yes\n   2. No", "\n0.0%/0 (auto)        unknown\n"] {
+        #expect(tuning.shown(on: says) == nil)   // a question, and a Pi that is signed out
+    }
 }
 
 /// Claude Code is opened again with the effort its chat has, which it forgets, and with a model it hasn't answered with
@@ -102,19 +174,43 @@ func claudeCodeIsOpenedAgainAsItRan(
     }
 }
 
-/// A chat's menus say what its file does, and what it was started with once it was opened again since its last turn.
-@Test(arguments: [
-    ("codex", "codex --model b resume ID", false, ChatSetup(model: "a", effort: "low", mode: .manual)),
-    ("codex", "codex --model b resume ID", true, ChatSetup(model: "b", effort: "low", mode: .manual)),
-    ("codex", "codex --approve-for-me resume ID", true, ChatSetup(model: "a", effort: "low", mode: .auto)),
-    ("grok", "grok --resume ID", false, ChatSetup(model: "a", effort: "low", mode: .manual)),
-    ("grok", "grok --permission-mode auto --resume ID", false, ChatSetup(model: "a", effort: "low", mode: .auto)),
-    ("antigravity", "agy", true, ChatSetup(model: "a", effort: "low", mode: .auto)),
-    ("qwen", "qwen", true, ChatSetup(model: "a", effort: "low"))
-])
-func whatAChatRunsWithIsKnown(agent: String, argv: String, startedSince: Bool, shows: ChatSetup) throws {
-    let tuning = try #require(AgentTuning(agent: agent))
-    let read = ChatSetup(model: "a", effort: "low", mode: agent == "codex" ? .manual : nil)
-    let argv = argv.split(separator: " ").map(String.init)
-    #expect(tuning.setup(read, argv: argv, startedSince: startedSince) == shows)
+/// A chat's menus say what its file does, which is what it answered with last. Till it answers again, one opened again
+/// runs with what it was started with, and what its screen says.
+@Test(
+    arguments: [
+        ("codex --model b resume ID", true, "a low manual", nil, "a low manual"),
+        ("codex --model b resume ID", false, "a low manual", nil, "b low manual"),
+        ("codex --approve-for-me resume ID", false, "a low manual", "a low -", "a low auto"),
+        ("codex --approve-for-me resume ID", false, "a low plan", nil, "a low plan"),
+        ("codex", false, nil, "c high plan", "c high plan"), ("codex", false, nil, nil, nil),
+        ("copilot --resume ID", false, "a low plan", "a - manual", "a low manual"),   // it starts so
+        ("copilot --mode plan --resume ID", false, "a low manual", nil, "a low plan"),
+        ("copilot --mode plan --resume ID", false, "a low manual", "a - auto", "a low auto"),
+        ("copilot --mode plan --resume ID", true, "a low auto", "a - plan", "a low auto"),
+        // Only their screens say their modes. Grok's has no word for the one that accepts edits.
+        ("grok --resume ID", true, "a low -", "a low auto", "a low auto"),
+        ("grok --permission-mode auto --resume ID", true, "a low -", "a low manual", "a low manual"),
+        ("grok --permission-mode acceptEdits", true, "a low -", "a low manual", "a low acceptEdits"),
+        ("grok --permission-mode auto", true, "a low -", nil, "a low auto"),
+        ("grok", true, "a low -", nil, "a low manual"), ("grok", false, "a low -", nil, "a low -"),
+        ("antigravity", true, "a low -", nil, "a low auto"),
+        // oh-my-pi's file has no effort from the option, only one set in its terminal (`asked`: at 10 or 30).
+        ("omp --thinking low --resume F", true, "a high - 10", nil, "a low -"),
+        ("omp --thinking low --resume F", true, "a high - 30", nil, "a high -"),
+        ("omp --resume F", true, "a high - 10", nil, "a high -"),
+        ("pi --thinking low --session ID", true, "a high - 10", nil, "a high -")
+    ] as [(String, Bool, String?, String?, String?)])
+func whatAChatRunsWithIsKnown(argv: String, answered: Bool, file: String?, screen: String?, shows: String?) throws {
+    func setup(_ words: String?) -> ChatSetup? {
+        guard let words = words?.split(separator: " ").map(String.init) else { return nil }
+        var setup = ChatSetup(
+            model: words[0], effort: words[1] == "-" ? nil : words[1], mode: ChatSetup.Mode(rawValue: words[2]))
+        setup.asked = words.dropFirst(3).first.flatMap(Double.init).map(Date.init(timeIntervalSince1970:))
+        return setup
+    }
+    let argv = argv.split(separator: " ").map(String.init), started = Date(timeIntervalSince1970: 20)
+    var known = try #require(AgentTuning(agent: argv[0])).setup(
+        setup(file), argv: argv, started: started, answered: answered, shown: setup(screen))
+    known?.asked = nil
+    #expect(known == setup(shows))
 }

@@ -4,6 +4,7 @@ import Core
 import SwiftUI
 import TestSupport
 import Testing
+import os
 
 @testable import BuiltinAgents
 @testable import KelpApp
@@ -205,8 +206,8 @@ extension OneAtATime {
         #expect(line.models(.init()).isEmpty && line.efforts(.init()).isEmpty)
     }
 
-    /// Another agent's menus have its own words and models, marked though its file leaves the provider out. While the
-    /// chat is opened again, they say the choice already.
+    /// Another agent's menus have its own words and models, marked though its file leaves the provider out. They say a
+    /// choice at once, and take the next one before the chat is opened again, which goes with it.
     @Test func anotherAgentsMenusAreItsOwn() {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)
         app.sessions = [session("a", "copilot")]
@@ -219,8 +220,109 @@ extension OneAtATime {
 
         model.show(.init(turns: [], more: false, known: true, setup: ChatSetup(model: "gpt-6", mode: .manual)))
         line.modes(offers)[1].act()
-        #expect(model.changing?.name == "Autopilot" && model.setup == ChatSetup(model: "gpt-6", mode: .auto))
-        #expect(!model.canChoose)
+        #expect(model.setup == ChatSetup(model: "gpt-6", mode: .auto) && model.canChoose)
+        line.efforts(offers)[1].act()
+        #expect(model.reopening == "Reopening this chat with High, Autopilot…")
+        // Its next agent says nothing yet as it starts.
+        model.show(.init(turns: [], more: false, known: true))
+        #expect(model.setup == ChatSetup(model: "gpt-6", effort: "high", mode: .auto))
+        var was = ChatSetup(model: "a", effort: "low", mode: .plan, context: .init(used: 1, window: 2))
+        model.changing = .init(to: ChatChoice(model: "b", effort: nil), from: was, pid: nil)
+        was.model = "b"
+        #expect(model.setup == was)
+    }
+
+    /// The line says what is on its way till the agent is up with it, whichever call waits for that: one start takes
+    /// all that is chosen, and the other call is answered sooner. When the agent refuses it, what was chosen since
+    /// still comes.
+    @Test(arguments: [true, false]) func theLineSaysWhatStillComes(starts: Bool) async throws {
+        let path = tmp().path + "/kelp-tune-\(getpid()).sock", server = try Unix.listen(path)
+        defer {
+            close(server)
+            unlink(path)
+        }
+        let waits = starts ? "model" : "effort", up = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
+        Thread.detachNewThread {   // until the app's client hangs up (the test's end)
+            let fd = accept(server, nil, nil)
+            defer { close(fd) }
+            var lines = LineBuffer(), buf = [UInt8](repeating: 0, count: 65536)
+            while case let n = read(fd, &buf, buf.count), n > 0 {
+                for line in lines.append(Data(buf[0..<n])) {
+                    guard let m = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                        let id = m["id"] as? Int, let asked = m["params"] as? [String: Any]
+                    else { continue }
+                    @Sendable func answer(_ result: String) {
+                        _ = Unix.writeAll(fd, Data((#"{"jsonrpc":"2.0","id":\#(id),"result":\#(result)}"# + "\n").utf8))
+                    }
+                    if m["method"] as? String != SessionTune.name {
+                        answer("null")
+                    } else if asked[waits] != nil {
+                        up.withLock { $0 = { answer("true") } }
+                    } else {
+                        answer("\(starts)")
+                    }
+                }
+            }
+        }
+        let app = BareApp().app, model = ChatModel(id: "a", app: app), client = try RPCClient(socket: path)
+        defer { client.close() }
+        app.daemon.use(client)
+        app.sessions = [session("a", "codex")]
+        model.tune(SessionTune(id: "a", model: "b"))
+        let first = model.lastChange
+        model.tune(SessionTune(id: "a", effort: "high"))
+        #expect(model.reopening == "Reopening this chat with b, High…")
+        app.sessions[0].status = .working
+        #expect(model.reopening == "After this turn, the chat reopens with b, High.")
+        app.sessions[0].pid = 7   // its next agent, which goes on with a message that waited
+        #expect(model.reopening == "Reopening this chat with b, High…")
+
+        #expect(try await waitFor(30) { up.withLock { $0 != nil } })
+        if starts {
+            for _ in 0..<3 { _ = await app.quiet(SessionConversation(id: "a")) }   // what the other call does is over
+            await mainActorTurns()
+            #expect(model.reopening == "Reopening this chat with b, High…")
+        } else {
+            app.sessions[0].status = .done
+            app.sessions[0].chosen = ChatChoice(model: nil, effort: "high")
+            await first?.value
+            #expect(model.reopening == "Reopening this chat with High…")
+            app.sessions[0].chosen = nil
+        }
+        up.withLock(\.self)?()
+        #expect(try await waitFor(30) { model.reopening == nil })
+    }
+
+    /// What is chosen while such an agent works or asks is said to come after the turn, and shows till it did. A paused
+    /// chat says nothing: it wakes with it.
+    @Test(
+        arguments: [
+            (.working, "After this turn, the chat reopens with gpt-6-luna, High, Approve for me."),
+            (.done, "Reopening this chat with gpt-6-luna, High, Approve for me…"), (.paused, nil)
+        ] as [(AgentStatus, String?)])
+    func aChoiceComesAfterTheTurn(status: AgentStatus, says: String?) {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [session("a", "codex")]
+        app.sessions[0].status = status
+        app.sessions[0].chosen = ChatChoice(model: "gpt-6-luna", effort: "high", mode: .auto)
+        #expect(model.setup == ChatSetup(model: "gpt-6-luna", effort: "high", mode: .auto))   // it has no file yet
+        #expect(model.reopening == says && model.canChoose)
+        app.sessions[0].chosen = nil
+        #expect(model.reopening == nil && model.setup == nil)
+    }
+
+    /// A chat that isn't opened again says why, also while its session still names the choice. An agent that didn't
+    /// start has the last word. Only a service that is replaced says nothing then: the next one opens the chat.
+    @Test(
+        arguments: [
+            (.notStarted("error: no such model"), "It is back as it was.\nerror: no such model"),
+            (.halfTyped(""), "The chat wasn’t reopened: the agent’s terminal has text you didn’t send."),
+            (.stillRuns(""), "The chat wasn’t reopened: something the agent started still runs, and would end."),
+            (.invalidParams("Not changed"), "Not changed"), (.connectionClosed, nil), (.updating, nil)
+        ] as [(RPCError, String?)])
+    func aChatThatIsNotReopenedSaysWhy(error: RPCError, says: String?) {
+        #expect(ChatModel.why(error, "It is back as it was.", due: true) == says)
+        #expect(ChatModel.why(error, "It is back as it was.", due: false) == says ?? error.message)
     }
 
     /// Only an agent on this Mac that Kelp knows how to change has menus.
@@ -304,8 +406,8 @@ extension OneAtATime {
         // While it works too: sent on, it would change every new chat.
         app.sessions[0].status = .working
         #expect(model.answersHere("/model") && model.menu == .model)
-        app.sessions[0].agent = "codex"   // opened again with a change, so not before its turn is over
-        #expect(!model.answersHere("/model") && !model.canChoose)
+        app.sessions[0].agent = "codex"   // opened again with a change, once its turn is over
+        #expect(model.answersHere("/model") && model.canChoose)
     }
 
     /// A command with a screen of its own shows the terminal at once, and one nothing comes of does after a while. One

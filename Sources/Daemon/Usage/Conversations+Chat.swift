@@ -1,4 +1,5 @@
 import AgentData
+import Agents
 import Core
 import Foundation
 import os
@@ -83,8 +84,13 @@ final class ChatFile: Sendable {
         // One opened again may ask before it goes on, with a file from before.
         let asks =
             !live.asksTheUser ? "" : live.signsIn ? "signs in" : session.choices == nil ? "asks" : "asks in the chat"
-        // With nothing said there's no file yet, and what it runs with is on its first screen.
-        return (file(of: session, live).map(Self.version) ?? (live.startedUp ? "started" : "")) + asks
+        // With nothing said there's no file yet, and what it runs with is on its screen, which some draw bit by bit. An
+        // agent started again may run with something else, and its file doesn't say so.
+        var read = file(of: session, live).map(Self.version) ?? ""
+        if read.isEmpty, live.startedUp {
+            read = "started \(AgentTuning(agent: session.agent).flatMap { live.setupOnScreen(of: $0) } as Any)"
+        }
+        return read + asks + (live.startedUp ? "" : " starts")
     }
 
     static func version(of file: URL) -> String {

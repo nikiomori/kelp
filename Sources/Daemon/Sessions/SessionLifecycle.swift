@@ -76,24 +76,26 @@ extension Sessions {
 
     /// Brings a paused session back under the same id (layout and links stay), resuming its conversation, or one whose
     /// host connection dropped (`connectionLost`), attached again to its tmux session there with its turns kept.
-    func wake(_ id: String, cols: UInt16 = 120, rows: UInt16 = 32, argv: [String]? = nil) throws -> LiveSession {
+    func wake(
+        _ id: String, size: (cols: UInt16, rows: UInt16) = (120, 32), argv: [String]? = nil,
+        as status: AgentStatus = .idle, onTrial: Bool = false
+    ) throws -> LiveSession {
         wakeTries.withLock { $0 += 1 }
         guard var rec = try store.session(id) else { throw RPCError.noSession(id) }
         guard isPaused(rec) || rec.connectionLost else { throw RPCError.notRunning(id) }
-        (rec.exitCode, rec.lastReport, rec.typed) = (nil, nil, nil)   // one typed into a terminal comes back by itself
+        (rec.exitCode, rec.lastReport, rec.typed, rec.status) = (nil, nil, nil, status)   // typed: comes back by itself
         let manifest = try setup.manifest(rec.agent, command: nil, fallbackArgv: rec.argv)
-        let argv = argv ?? setup.resumeArgv(rec, manifest)
-        rec.argv = argv   // the conversation it found is this session's from now on
+        rec.argv = argv ?? setup.resuming(&rec, manifest)   // the conversation it found is this session's from now on
         var env = setup.launchEnv(manifest, rec)
-        rec.status = .idle
-        let run = try setup.launch(argv, cwd: rec.cwd, manifest: manifest, tmux: rec.tmux, env: &env)
+        let run = try setup.launch(rec.argv, cwd: rec.cwd, manifest: manifest, tmux: rec.tmux, env: &env)
         let ls = try LiveSession(
             record: rec,
             manifest: setup.liveManifest(
-                manifest, cwd: rec.cwd, worktreeId: rec.worktreeId, env: env, argv: argv + run),
-            argv: run, env: env, historyDir: root.appendingPathComponent("history"), cols: cols, rows: rows,
+                manifest, cwd: rec.cwd, worktreeId: rec.worktreeId, env: env, argv: rec.argv + run),
+            argv: run, env: env, historyDir: root.appendingPathComponent("history"), cols: size.cols, rows: size.rows,
             callbacks: callbacks(for: rec))
         if rec.tmux != nil { ls.attachedToRunning() }
+        ls.state.withLock { $0.onTrial = onTrial }
         do { try live.add(ls) } catch {   // its record stays paused
             ls.discard()
             ls.start()

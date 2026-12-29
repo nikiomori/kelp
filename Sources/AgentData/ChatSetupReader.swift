@@ -54,6 +54,7 @@ struct ChatSetupReader: Sendable {
             if let model = (entry["modelId"] ?? entry["model"]) as? String { setup.model = model }
         case "thinking_level_change":
             setup.effort = entry["thinkingLevel"] as? String
+            answered = entry["timestamp"] as? String
         case "context":   // of the agents `ChatLines` rewrites
             if let used = entry["used"] as? Int, let window = entry["window"] as? Int, window > 0 {
                 setup.context = .init(used: used, window: window)

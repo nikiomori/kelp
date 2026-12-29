@@ -22,6 +22,7 @@ public enum AgentTuning: String, CaseIterable, Sendable {
             self.effort = effort
             self.mode = mode
         }
+        public init(_ choice: ChatChoice) { self.init(model: choice.model, effort: choice.effort, mode: choice.mode) }
     }
 
     /// The option that names the conversation to go on with.
@@ -100,7 +101,7 @@ public enum AgentTuning: String, CaseIterable, Sendable {
         case .codex:
             [
                 "--sandbox": true, "-s": true, "--ask-for-approval": true, "-a": true, "--approve-for-me": false,
-                "--dangerously-bypass-approvals-and-sandbox": false
+                "--dangerously-bypass-approvals-and-sandbox": false, "--yolo": false
             ]
         case .grok: ["--permission-mode": true, "--always-approve": false]
         case .antigravity: ["--mode": true, "--dangerously-skip-permissions": false]
@@ -114,32 +115,54 @@ public enum AgentTuning: String, CaseIterable, Sendable {
             .merging(self == .cursor ? ["resume": false] : [:]) { $1 }   // "the latest here", a word of its own
     }
 
-    /// Returns `argv` opening `conversation` with `change`; the options it doesn't touch stay. What follows `--` was
-    /// the first message, sent long ago.
-    public func argv(_ argv: [String], conversation id: String, _ change: Change) -> [String] {
-        var out = Array(argv.prefix { $0 != "--" })
-        if self == .codex {
-            out = Array(out.prefix { $0 != "resume" && $0 != "fork" })
-        } else {
+    /// Returns `argv` opening `conversation` with `change`; the options it doesn't touch stay. Without a conversation
+    /// it opens what it did. What follows `--` was the first message, sent long ago.
+    public func argv(_ argv: [String], conversation id: String?, _ change: Change = Change()) -> [String] {
+        var out = Array(argv.prefix { $0 != "--" }), opens = id.map { [conversation, $0] } ?? []
+        if self == .codex {   // a command of its own, after the options, that takes them too
+            let command = out.drop { $0 != "resume" && $0 != "fork" }
+            opens += id == nil ? Array(command) : options(after: command)
+            out.removeLast(command.count)
+        } else if id != nil {
             out = Self.without(conversationFlags, out)
         }
+        func clear(_ old: ([String]) -> [String]) { (out, opens) = (old(out), old(opens)) }
         if let model = change.model {
-            out = Self.without(Self.modelFlags, Self.withoutConfig(Self.asked, out)) + ["--model", model]
+            clear { Self.without(Self.modelFlags, Self.withoutConfig(Self.asked, $0)) }
+            out += ["--model", model]
             if let newer = change.newer { out += ["-c", #"\#(Self.asked)={"\#(model)"="\#(newer)"}"#] }
         }
         if let level = change.effort {
-            if self == .codex {
-                out = Self.withoutConfig("model_reasoning_effort", out)
-            } else {
-                out = Self.without(Self.effortFlags, out)
+            clear {
+                self == .codex
+                    ? Self.withoutConfig("model_reasoning_effort", $0) : Self.without(Self.effortFlags, $0)
             }
             out += effort(level)
         }
         if let mode = change.mode, let options = options.first(where: { $0.mode == mode })?.argv {
-            out = Self.without(modeFlags, out) + options
+            clear { Self.without(modeFlags, $0) }
+            out += options
         }
-        return out + [conversation, id]
+        return out + opens
     }
+
+    /// The options the user typed after Codex's `resume`, without the conversation and the prompt there. One that isn't
+    /// known goes too: what follows it may be the prompt.
+    private func options(after command: ArraySlice<String>) -> [String] {
+        let flags = Self.codexFlags.merging(Self.modelFlags) { $1 }.merging(modeFlags) { $1 }
+        var out: [String] = [], rest = command
+        while let word = rest.popFirst() {
+            guard let valued = flags[String(word.prefix { $0 != "=" })] else { continue }
+            out.append(word)
+            if valued, !word.contains("="), let value = rest.popFirst() { out.append(value) }
+        }
+        return out
+    }
+    private static let codexFlags = [
+        "--config": true, "-c": true, "--profile": true, "-p": true, "--cd": true, "-C": true, "--add-dir": true,
+        "--enable": true, "--disable": true, "--local-provider": true, "--oss": false, "--search": false,
+        "--no-alt-screen": false, "--no-daemon": false
+    ]
 
     /// What `argv` starts the agent with, as far as it says.
     public func chosen(in argv: [String]) -> Change {
@@ -154,19 +177,29 @@ public enum AgentTuning: String, CaseIterable, Sendable {
             }?.mode)
     }
 
-    /// What a chat runs with: what its file says (`read`), under what `argv` chose when the agent was started since the
-    /// last turn, which the file doesn't say yet. Grok's and Antigravity's never say a mode.
-    /// Limit: a mode set in those two's terminal or settings isn't seen.
-    public func setup(_ read: ChatSetup?, argv: [String], startedSince: Bool) -> ChatSetup? {
-        let now = chosen(in: argv)
+    /// What a chat runs with. Its file (`read`) says it with each answer. Until the agent has `answered` since it
+    /// `started`, what `argv` chose counts, and what its screen says (`shown`, nil while it starts): the mode first of
+    /// all, as any may be put into another in its terminal.
+    /// Limit: a Grok started to accept edits, and put back to asking there, still says it accepts them.
+    public func setup(
+        _ read: ChatSetup?, argv: [String], started: Date, answered: Bool, shown: @autoclosure () -> ChatSetup?
+    ) -> ChatSetup? {
+        let now = chosen(in: argv), modeless = self == .grok || self == .antigravity   // their files say no mode
+        let shown = modeless || !answered ? shown() : nil
+        // Grok's screen says the same of one that accepts edits as of one that asks.
+        let accepts = self == .grok && shown?.mode == .manual && now.mode == .acceptEdits
+        // Codex goes on with its plan mode, whatever it's started with, and its screen doesn't say so at work.
+        let plans = self == .codex && read?.mode == .plan
+        let mode = accepts ? now.mode : plans ? .plan : shown?.mode
         var setup = read ?? ChatSetup()
-        if startedSince {
-            setup.model = now.model ?? setup.model
-            setup.effort = now.effort ?? setup.effort
-            setup.mode = now.mode ?? setup.mode
-        }
-        if setup.mode == nil, self == .grok || self == .antigravity {
-            setup.mode = now.mode ?? (self == .grok ? .manual : .auto)
+        if !answered {
+            setup.model = now.model ?? setup.model ?? shown?.model
+            setup.effort = now.effort ?? setup.effort ?? shown?.effort
+            setup.mode = mode ?? now.mode ?? setup.mode
+        } else if modeless {
+            setup.mode = mode ?? setup.mode ?? now.mode ?? (self == .grok ? .manual : .auto)
+        } else if self == .omp, let effort = now.effort, read?.asked.map({ $0 > started }) != true {
+            setup.effort = effort   // its file has one only once it's set in its terminal
         }
         return setup == ChatSetup() ? nil : setup
     }
