@@ -195,6 +195,11 @@ func whatAnotherAgentSaysAsideIsRead(lines: [String], failure: String?) {
     #expect(words.text == (failure == nil ? "One.\n\nTwo." : "") && words.failure == failure)
 }
 
+/// How to answer stands before the question, so no agent reads one that begins with a dash as an option.
+@Test(arguments: [nil, "- both"]) func aQuestionIsNoOption(quote: String?) {
+    #expect(Asides.prompt(.init(id: "s", ask: "1", question: "-1 or 0?", quote: quote)).hasPrefix("<kelp-aside>"))
+}
+
 @Test func codexAnswersAsideWithoutWriting() {
     let first = Asides.arguments("codex", codex: true, "id", "Why?", more: false)
     #expect(
