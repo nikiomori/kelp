@@ -175,10 +175,12 @@ func aStopClosesAQuestionButNotTheOneAtTheStart(agent: String, keys: [String], p
     ("fix the queue", "fix", false), ("fix the queue", "the queue now", false),
     ("a\nb\nc\nd", "[Pasted text #2 +3 lines]", true), ("look at it", "look at [Image #1]", true),
     ("see [1]", "[2]", false), ("/p/a.png /p/b.png fix it", "[Image #1] [Image #2] fix it", true),
-    ("/p/a.png fix it", "[Image #1] fix that", false)
+    ("/p/a.png fix it", "[Image #1] fix that", false), ("a\nb\nc\nd", "📄 #1", true),
+    ("/p/a.png fix it", "📷 #1 fix it", true), ("look at it", "look at \u{F03E} #2", true), ("a\nb", "txt #1", true),
+    ("fix the queue", "issue #1", false), ("fix the\nqueue", " ::: queue", true), ("fix the queue", "  ┃  ", false)
 ])
 func theFieldHoldsTheMessage(_ text: String, row: String, is held: Bool) {
-    #expect(LiveSession.ends(text, with: row) == held)
+    #expect(LiveSession.ends(text, with: LiveSession.field(row)) == held)
 }
 
 /// ⌃C puts nothing into the field either, so a report that waits for an empty one is typed after it.

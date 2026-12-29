@@ -51,9 +51,10 @@ extension LiveSession {
     /// The keys for `text`. Words to an agent (`isSaid`) are a paste: a question that opens just then reads keys as its
     /// answer (Codex a "y", Copilot and Qwen Code a "1", Crush an "s"), and lets a paste go by. A message of the user's
     /// that starts as a command or a mode of the agent's does stays in one paste, where it is text. Nothing is no keys:
-    /// Claude Code takes an empty paste for a picture on the clipboard. Every agent Kelp knows takes a paste and gives
-    /// its model all of it; a long line shows as "[Pasted ~1 lines]" in OpenCode (150 characters) and Kilo (800).
-    /// Limit: one line that is such a command needs keys, and a question can still open as the agent reads them.
+    /// Claude Code takes an empty paste for a picture on the clipboard. The ten agents tried give their model all of a
+    /// paste; a long line shows as "[Pasted ~1 lines]" in OpenCode (150 characters) and Kilo (800).
+    /// Limit: Cursor Agent, Droid and Antigravity need an account and weren't tried. One line that is such a command
+    /// needs keys, and a question can still open as the agent reads them.
     static func keys(_ text: String, notOwn: [String]?, paste: Bool, isSaid: Bool) -> String {
         guard let first = text.first else { return "" }
         let isWords = !"/!#&".contains(first)

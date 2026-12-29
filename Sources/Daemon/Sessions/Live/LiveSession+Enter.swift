@@ -52,7 +52,7 @@ extension LiveSession.State {
         kept.unheard.removeAll { $0.text == said.text }
         (kept.boxEmpty, lineSentUp) = (false, nil)
         if said.draft { kept.draftWaiting = false }
-        trail.add("a question is open: what was sent waits")
+        trail.add("a question is open, or the user types: what was sent waits")
         switch typed.from {
         case .user:
             if let notOwn = typed.notOwn { kept.ownWords.append(.init(text: text, pasted: notOwn)) }
@@ -76,11 +76,33 @@ extension LiveSession {
                 return false
             }
             state.dialog.holds += 1
+            state.dialog.leftover = inField ? nil : text
             state.hold(text, of: typed, isNext: true)
             return true
         }
-        if isHeld, inField { pty.write(Data(repeating: 0x7F, count: text.utf16.count)) }
+        if isHeld, inField { takeOut(text) }
     }
+
+    /// Takes out what a question left in the agent's field, before the next text goes in. Words that were in it as the
+    /// question opened are there again after the answer, and they are typed again, or the user took them back. It goes
+    /// by what the field shows now, because the agent may have dropped them. Returns false, with all as it is, once the
+    /// user typed there or presses keys: then it is theirs.
+    func takeOutLeftover() -> Bool {
+        let (leftover, inputs) = state.withLock { ($0.isBehind ? nil : $0.dialog.leftover, $0.inputs) }
+        guard let leftover else { return true }
+        let isThere = { Self.ends(leftover, with: self.field()) }
+        let isTheirs = { self.state.withLock { !$0.kept.typing.isEmpty || $0.inputs != inputs } }
+        look(atMost: 1) { _ in isThere() || isTheirs() }
+        if isTheirs() { return false }
+        state.withLock { $0.dialog.leftover = nil }
+        if isThere() {
+            takeOut(leftover)
+            look { _ in !isThere() }
+        }
+        return true
+    }
+
+    private func takeOut(_ text: String) { pty.write(Data(repeating: 0x7F, count: text.utf16.count)) }
 
     /// Presses Enter once more for a message whose Enter the agent took for a line break after all: a second later the
     /// text still ends its field, or stands over the empty line that the Enter made, and since then no hook came,
@@ -148,12 +170,12 @@ extension LiveSession {
 
     /// Looks every 0.05 s whether `isThere`, which is told when 0.3 s are over, for 3 s at the most.
     @discardableResult
-    private func look(_ isThere: (_ isTime: Bool) -> Bool) -> Bool {
+    private func look(atMost seconds: Double = 3, _ isThere: (_ isTime: Bool) -> Bool) -> Bool {
         let start = ContinuousClock.now
         repeat {
             Thread.sleep(forTimeInterval: 0.05)
             if isThere(start.duration(to: .now) >= .seconds(0.3)) { return true }
-        } while start.duration(to: .now) < .seconds(3)
+        } while start.duration(to: .now) < .seconds(seconds)
         return false
     }
 }

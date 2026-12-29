@@ -127,18 +127,19 @@ extension LiveSession {
     }
     func beforeCursor() -> String { toCursor().last ?? "" }
 
-    /// Its words, when it stands in the agent's field.
+    /// Its words, when it stands in the agent's field. Crush begins the second row of a text and the next with ":::".
     func field() -> String { Self.field(beforeCursor()) }
     static func field(_ row: String) -> String {
-        words(row.drop { $0.isWhitespace || "❯›>*╰─│┃".contains($0) })
+        words(row.drop { $0.isWhitespace || "❯›>*╰─│┃:".contains($0) })
     }
 
     /// Whether `row` of the field is the last of `text`, or stands for something pasted in it. The pictures a message
-    /// begins with stand as marks before its words ("[Image #1] Look").
+    /// begins with stand as marks before its words ("[Image #1] Look"). oh-my-pi's marks are a sign with a number, by
+    /// its symbols: emoji, a Nerd Font's, or letters.
     static func ends(_ text: String, with row: String) -> Bool {
         !row.isEmpty
-            && (words(text).hasSuffix(row.replacing(/^(\[Image #?\d+\] ?)+/, with: ""))
-                || row.contains(/\[(Pasted|Paste|Image)\b[^\]]*\]$/))
+            && (words(text).hasSuffix(row.replacing(/^((\[Image #?\d+\]|(📷|\u{F03E}|img) #\d+) ?)+/, with: ""))
+                || row.contains(/\[(Pasted|Paste|Image)\b[^\]]*\]$|(^|\ )(📷|📄|\u{F03E}|\u{F15C}|img|txt) #\d+$/))
     }
     private static func words(_ text: some StringProtocol) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
