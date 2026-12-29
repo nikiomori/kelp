@@ -366,7 +366,7 @@ private let login = "Please login with your Factory account to continue."
         1–3 choose now    ↑↓ options    enter answer    esc cancel
         """
     let report = blocked("Q1 of 2: Which order? [1] Old [2] New [3] Other", kind: "question")
-    let a = try await Asked(asker("asker", form, reports: report, ends: "2"))
+    let a = try await Asked(asker("fx", form, reports: report, ends: "2"))
     defer { a.w.d.stop() }
     try #require(try await waitFor(15) { !a.told.isEmpty })
     let row = try #require(a.told.first)

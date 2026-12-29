@@ -15,7 +15,9 @@ extension DrawnWords {
             return screen[at].text.hasPrefix("╭─ ")
                 || above?.text == HermesField.bar && above?.looks.first?.ink == first.ink
         }
+        // At a stop it says so there first, in no colour, and then the words it had ready.
         let below = screen[..<field.line].dropFirst(name.map { $0 + 1 } ?? 0)
+            .filter { !$0.text.hasPrefix("⚡ ") || $0.looks.first?.ink != nil }
         // Of a turn stopped before it said a word it says that itself.
         guard below.first(where: { !$0.isBlank })?.text.hasPrefix("Operation interrupted") != true else { return nil }
         if name != nil { ink = below.first { !$0.isBlank }?.looks.first?.ink }

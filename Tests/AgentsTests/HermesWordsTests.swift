@@ -113,6 +113,16 @@ func whatHermesPrintsIsReadAsMarkdown(rows: [String], text: String) {
     #expect(see([bar, "", "─ 2.7s · 2:23 PM", ""] + before + said(["Another one."])) == [text, "Another one."])
 }
 
+/// At a stop it says that under its name, and only then the words that it had ready.
+@Test func whatHermesHadReadyAtAStopIsRead() {
+    var words = DrawnWords("hermes")
+    let stopped = before + said([]) + ["⚡ Interrupting agent... (press Ctrl+C again to force exit)"]
+    words.read(screen(stopped), columns: 60)
+    #expect(words.texts.isEmpty)
+    words.read(screen(stopped + [style(cream, "⚡ It forgets a"), bar, "⚡ Interrupted."]), columns: 60)
+    #expect(words.texts == ["⚡ It forgets a"])
+}
+
 /// In its older look a frame is around the name, and in a frame of its own stands a step, which no message is.
 @Test func hermesOlderLookIsRead() {
     let edge = "1m\u{1B}[38;5;220"

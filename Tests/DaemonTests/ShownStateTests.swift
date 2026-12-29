@@ -42,8 +42,11 @@ private let box = [
     let asked = live.snapshot
     #expect(asked.status == .waiting && asked.summary == "Dangerous Command" && asked.asksWhole == "rm notes.txt")
 
+    // Answered, it goes on.
+    try await agent.print(hermes(name + ["It is over."], "☤ ❯"))
+    #expect(try await waitFor(10) { live.snapshot.status == .working && live.snapshot.choices == nil })
     try await agent.print(hermes(name + ["It is over."], "❯"))
-    #expect(try await waitFor(10) { live.snapshot.status == .done && live.snapshot.choices == nil })
+    #expect(try await waitFor(10) { live.snapshot.status == .done })
 }
 
 extension LiveSession {
