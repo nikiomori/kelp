@@ -171,7 +171,7 @@ public final class Daemon: Sendable {
         _ = Self.version
         DispatchQueue.global().async { _ = LoginPath.value }   // warm up so the first agent doesn't wait for the shell
         // The usage index reads gigabytes the first time: do it in the background now, not when Usage is opened.
-        DispatchQueue.global(qos: .background).asyncAfter(deadline: .now() + 30) { [self] in
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 30) { [self] in
             let since =
                 Calendar.current.date(byAdding: .day, value: -89, to: Calendar.current.startOfDay(for: Date()))
                 ?? Date()
@@ -219,7 +219,7 @@ public final class Daemon: Sendable {
         ticker.setEventHandler { [self] in tick() }
         sessions.live.whenFirstAdded { [weak self] in self?.pace(busy: true) }
         sessions.live.holds.whenOver { [weak sessions] id in SessionKill.endHeld(id, sessions) }
-        let prune = DispatchSource.makeTimerSource(queue: .global(qos: .background))
+        let prune = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
         prune.schedule(deadline: .now() + 60, repeating: 86400)
         prune.setEventHandler { [self] in daily() }
         running.withLock {

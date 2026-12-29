@@ -36,7 +36,7 @@ struct ChatEdit: Equatable {
                 }
                 place = nil
             case .agent where turn.printed != nil: break
-            case .agent, .did: place = answers[turn.id].map(Place.after)
+            case .agent, .did: place = answers[turn.id].flatMap { $0.cut ? nil : .after($0) }
             }
         }
         return places

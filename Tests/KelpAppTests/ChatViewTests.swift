@@ -175,6 +175,17 @@ extension OneAtATime {
         #expect(model.unreadable == unreadable)
     }
 
+    /// What was said and the agent began no conversation with shows as a message on its way, once, until it is in one.
+    @Test func whatWaitsShowsAsSent() {
+        let model = ChatModel(id: "a", app: BareApp().app), said = "Look at the queue"
+        var read = SessionConversation.Conversation(turns: [], more: false, known: false)
+        read.waiting = [said]
+        for _ in 0..<2 { model.show(read) }
+        #expect(model.sent == [said])
+        model.show(.init(turns: [.init(id: "1", role: .user, text: said)], more: false, known: true))
+        #expect(model.sent.isEmpty)
+    }
+
     /// A click on nothing in a chat puts the keys in its field, as a click on a terminal does: beside the field's one
     /// line of text, in a new chat, and in the scroll view of one that asks.
     @Test(arguments: [("", 14.0), ("", 300), ("Which colour?", 200)])
@@ -211,6 +222,26 @@ extension OneAtATime {
         app.sessions[0].choices = ["Grid", "List"]
         #expect(model.move(-1) && model.chosen == 1)
         #expect(model.move(1) && model.chosen == 0)
+    }
+
+    /// ↩ in the empty field allows this one time where the agent's first answer allows it for good, as Grok's does.
+    @Test func returnAllowsThisTimeOnly() async {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [chat("a", .waiting, asks: "Tag the commit")]
+        await model.arm("Tag the commit")
+        app.sessions[0].choices = [   // may come after the question
+            "Always allow: git tag", "Yes, proceed", "No, reject", "Never allow: git tag",
+            "Yes, and don't ask again for anything (always-approve mode)"
+        ]
+        #expect(model.chosen == 1)
+        #expect(model.move(-1) && model.chosen == 0)   // by the user's own hand
+        await model.arm("Push it")
+        #expect(model.chosen == 1)
+        app.sessions[0].choices = ["Yes, and allow these permissions for this session", "No"]
+        #expect(model.chosen == nil)
+        #expect(model.move(1) && model.chosen == 0)
+        await model.arm("Which layout?")
+        #expect(model.move(-1) && model.chosen == 1)
     }
 
     /// Words the agent didn't take aren't shown as sent, and the field gets them back.

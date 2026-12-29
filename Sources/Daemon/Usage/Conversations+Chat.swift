@@ -48,12 +48,12 @@ private final class ChatPages {
 }
 
 /// One watched chat's file. Which one a Codex, an oh-my-pi, an Antigravity or a Copilot has open takes a process
-/// listing, so it is asked every 10 s (2 s while there is none), and the file itself is looked at each time.
+/// listing, so it is asked every 10 s (while there is none, every 2 s and as the agent's status changes: a turn over
+/// sooner has made it), and the file itself is looked at each time.
 final class ChatFile: Sendable {
     private let reader: WorkReader
     private var conversations: Conversations { reader.usage.conversations }
-    private let found = OSAllocatedUnfairLock<(file: URL?, at: Date)?>(initialState: nil)
-    private let screen = SaidOnScreen()
+    private let found = OSAllocatedUnfairLock<(file: URL?, status: AgentStatus, at: Date)?>(initialState: nil)
 
     init(_ reader: WorkReader) { self.reader = reader }
 
@@ -65,12 +65,13 @@ final class ChatFile: Sendable {
                 return (Watches.line(ConversationEvent(session: key, version: "ended")), nil)
             }
             do {
-                let version = try await offloads.run { self.version(of: live) }
+                let stopped = live.state.withLock(\.stoppedWords)
+                let version = try await offloads.run { self.version(of: live) } + (stopped > 0 ? " \(stopped)" : "")
                 let session = live.snapshot, here = conversations.host(of: session) == nil
                 let next: TimeInterval = here ? (session.status == .working ? 0.2 : 0.5) : 3
                 let running = try await offloads.run { live.printing() }
                 let isDrawn = DrawnWords.agents.contains(session.agent ?? "")
-                let said = isDrawn ? try await offloads.run { try self.screen.texts(of: live) } : live.saying
+                let said = isDrawn ? try await offloads.run { try live.said.texts(of: live) } : live.saying
                 var event = ConversationEvent(session: key, version: version, saying: said.last, running: running)
                 event.earlier = said.count > 1 ? said.dropLast() : nil
                 event.drawn = isDrawn && !said.isEmpty ? true : nil
@@ -109,14 +110,15 @@ final class ChatFile: Sendable {
         return sizes.isEmpty ? "" : ([file.lastPathComponent + (file.fragment ?? "")] + sizes).joined(separator: " ")
     }
 
-    private func file(of session: Session, _ live: LiveSession) -> URL? {
+    func file(of session: Session, _ live: LiveSession) -> URL? {
         if session.agent != Session.claudeAgent, let known = found.withLock({ $0 }),
+            known.file != nil || known.status == session.status,
             known.at.timeIntervalSinceNow > (known.file == nil ? -2 : -10)
         {
             return known.file
         }
         let file = conversations.chatFile(of: session, live: live)
-        found.withLock { $0 = (file, Date()) }
+        found.withLock { $0 = (file, session.status, Date()) }
         return file
     }
 }

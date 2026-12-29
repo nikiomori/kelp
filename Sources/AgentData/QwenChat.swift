@@ -13,7 +13,7 @@ enum QwenChat {
             defer { if let id = entry["uuid"] as? String { places[id] = out.count } }
             let parts = (entry["message"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
             switch entry["type"] as? String {
-            case "user" where entry["subtype"] == nil:
+            case "user" where [nil, "mid_turn_user_message"].contains(entry["subtype"] as? String):
                 out.append(ChatLines.message(["role": "user", "content": asked(parts)], at: at))
             case "assistant":
                 model = entry["model"] as? String ?? model

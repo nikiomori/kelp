@@ -4,14 +4,16 @@ import Foundation
 /// into the field, and notes the lines and the keys it got at once.
 public struct FieldAgent: Sendable {
     private let notes = tmp().path
-    /// How many keys stop it, and whether the line is in the field again then.
-    private let stops: Int, givesBack: Bool
-    public init(stops: Int = 1, givesBack: Bool = true) { (self.stops, self.givesBack) = (stops, givesBack) }
+    /// How many keys stop it, whether the line is in the field again then, and what the field begins with.
+    private let stops: Int, givesBack: Bool, mark: String
+    public init(stops: Int = 1, givesBack: Bool = true, mark: String = ">") {
+        (self.stops, self.givesBack, self.mark) = (stops, givesBack, mark)
+    }
 
     public var args: [String] {
         let script = #"""
             stty raw -echo intr undef; shown=ready; field=; last=; left=$STOPS
-            draw() { printf '\033[2J\033[H%s\r\n> %s' "$shown" "$field"; }
+            draw() { printf '\033[2J\033[H%s\r\n%s %s' "$shown" "$MARK" "$field"; }
             says() { shown=$1; draw; printf '\033]7501;state=%s\007' "$1"; }
             draw
             while IFS= read -rn1 -d '' k; do
@@ -31,7 +33,9 @@ public struct FieldAgent: Sendable {
             """#
         return ["-c", script]
     }
-    public var env: [String: String] { ["NOTES": notes, "STOPS": String(stops), "GIVES": givesBack ? "yes" : ""] }
+    public var env: [String: String] {
+        ["NOTES": notes, "STOPS": String(stops), "GIVES": givesBack ? "yes" : "", "MARK": mark]
+    }
 
     /// The lines sent to it.
     public var lines: [String] { noted("lines").split(separator: "\n").map(String.init) }

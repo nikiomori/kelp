@@ -248,18 +248,24 @@ extension Asked {
     #expect(try await a.row()?.choices == nil)
 }
 
-/// Words of the user's own are typed into the page's row for them and sent, though the form is still open.
-@Test func ownWordsAnswerAPage() async throws {
+/// Words of the user's own are typed into the page's row for them and sent, though the form is still open: as soon as
+/// they show there, also a path, which goes between two spaces (`AgentManifest.spaced`).
+@Test(arguments: [("At most four.", "At most four."), ("/tmp/four.", " /tmp/four. ")])
+func ownWordsAnswerAPage(words: String, typed: String) async throws {
     func typing(_ words: String) -> String {
         pages[0].replacing("❯ 1.", with: "  1.").replacing("  3. Type something...", with: "❯ 3. > \(words)")
     }
-    let a = try await Asked(asker(pages[0], typing("Type something..."), typing("At most four."), pages[1]))
+    let start = "\u{1B}[?2004h" + pages[0]   // it takes pastes, as the real ones do
+    let a = try await Asked(asker(start, typing("Type something..."), typing(words), pages[1]))
     defer { a.w.d.stop() }
     try await a.working()
     try await a.hearsAForm()
     try #require(try await waitFor(15) { try await a.row()?.choices == ["Three", "Five"] })
-    #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: ["Which limit?": ["At most four."]])))
-    #expect(try await waitFor(10) { a.pressed?.replacing(";", with: "") == "3At most four.RET" })
+    #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: ["Which limit?": [words]])))
+    #expect(try await waitFor(10) { a.pressed?.replacing(";", with: "").hasPrefix("3" + typed) == true })
+    let shown = Date()
+    #expect(try await waitFor(10) { a.pressed?.replacing(";", with: "") == "3\(typed)RET" })
+    #expect(Date().timeIntervalSince(shown) < 2 * testSlowness, "it waits 3 s for words it doesn't find")
     #expect(try await waitFor(15) { try await a.row()?.choices == ["The cause", "The fix"] })
 }
 

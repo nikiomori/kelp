@@ -3,7 +3,8 @@ import Core
 import Foundation
 import os
 
-/// What an agent writes, read off its screen as it is drawn (`DrawnWords`), for who watches its chat.
+/// What an agent writes, read off its screen as it is drawn (`DrawnWords`), for who watches its chat and for the
+/// messages that are never finished (`StoppedWords`).
 final class SaidOnScreen: Sendable {
     /// One turn's screen, with `read` bytes of what was drawn in the turn on it, and the words read off it.
     private struct Kept {
@@ -20,11 +21,12 @@ final class SaidOnScreen: Sendable {
     /// The messages the agent wrote in this turn or, once it is over, in the last one, oldest first.
     func texts(of live: LiveSession) throws -> [String] {
         try kept.withLockUnchecked { kept in
-            guard let turn = live.turnStarted, let size = live.pty.size else {
+            guard let turn = live.turnStarted else {
                 kept.screen = nil   // the next turn has one of its own
                 return kept.words?.texts ?? []
             }
             if turn != kept.turn { kept = Kept(turn: turn) }
+            guard let size = live.pty.size else { return kept.words?.texts ?? [] }   // it died
             let read = kept.screen == nil ? nil : kept.read
             let (bytes, drawn, agent, goesOn) = live.state.withLock { st in
                 // Fewer than were read: the next turn began just now.
@@ -57,5 +59,11 @@ final class SaidOnScreen: Sendable {
             kept.read = drawn - (bytes.count - end)
             return kept.words?.texts ?? []
         }
+    }
+
+    /// The last of them, asked as the turn ends.
+    func last(of live: LiveSession) throws -> String? {
+        defer { kept.withLockUnchecked { $0.screen = nil } }
+        return try texts(of: live).last
     }
 }
