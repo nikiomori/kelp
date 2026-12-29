@@ -182,9 +182,11 @@ public enum Hooks {
     }
 
     /// Returns what a StopFailure says ended the turn (an overloaded API, a lost login). It becomes the row's error,
-    /// unless it's a plan limit.
+    /// unless it's a plan limit. Qwen Code has it in brackets. Claude Code's stays as its conversation has it.
     public static func failure(_ payload: JSONValue) -> String? {
-        payload["notification_type"]?.string == "stop_failure" ? payload["message"]?.string ?? "" : nil
+        guard payload["notification_type"]?.string == "stop_failure" else { return nil }
+        let words = payload["message"]?.string ?? ""
+        return words.hasPrefix("[") ? ProviderError.words(words) : words
     }
 
     /// Whether a StopFailure passes by itself: the API overloaded or failing, or a dropped connection. A login, a bill
