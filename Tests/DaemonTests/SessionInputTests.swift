@@ -397,44 +397,13 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
         try old.write { db in
             try Repo(id: "r", name: "p", path: "/p").insert(db)
             try Worktree(id: "w", repoId: "r", branch: "b", path: "/p", note: "[201~We need to do").insert(db)
-            try db.alter(table: "session") { t in   // the record now has them
-                t.add(column: "typed", .text)
-                t.add(column: "plan", .text)
-                t.add(column: "allowsForSession", .text)
-                t.add(column: "lineSent", .boolean)
-                t.add(column: "answered", .boolean)
-                t.add(column: "choiceNotes", .text)
-                t.add(column: "given", .text)
-                t.add(column: "was", .text)
-                t.add(column: "next", .text)
-                t.add(column: "questions", .text)
-                t.add(column: "nextHeld", .integer)
-                t.add(column: "follow", .text)
-                t.add(column: "earlier", .text)
-                t.add(column: "asksWhole", .text)
-                t.add(column: "asksNote", .text)
-                t.add(column: "chosen", .text)
-            }
+            // Written by hand, because the record has columns this old table doesn't.
             for (id, title) in [("a", "[201~We need to do something…"), ("b", "Fix the login bug")] {
-                try Session(id: id, cwd: "/", command: "x", title: title).insert(db)
-            }
-            try db.alter(table: "session") { t in
-                t.drop(column: "typed")
-                t.drop(column: "plan")
-                t.drop(column: "allowsForSession")
-                t.drop(column: "lineSent")
-                t.drop(column: "answered")
-                t.drop(column: "choiceNotes")
-                t.drop(column: "given")
-                t.drop(column: "was")
-                t.drop(column: "next")
-                t.drop(column: "questions")
-                t.drop(column: "nextHeld")
-                t.drop(column: "follow")
-                t.drop(column: "earlier")
-                t.drop(column: "asksWhole")
-                t.drop(column: "asksNote")
-                t.drop(column: "chosen")
+                try db.execute(
+                    sql: """
+                        INSERT INTO session (id, cwd, command, status, unread, pid, createdAt, title)
+                        VALUES (?, '/', 'x', 'idle', 0, 0, ?, ?)
+                        """, arguments: [id, Date(), title])
             }
         }
     }

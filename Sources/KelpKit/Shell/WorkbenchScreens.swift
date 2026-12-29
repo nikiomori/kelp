@@ -50,7 +50,7 @@ extension Workbench {
     /// Whether the agent's tab is the one in use in the window in front.
     func shows(session id: String) -> Bool {
         guard chatsInSight else { return false }
-        if page == TabURI.overview { return chatBeside == id }
+        if page == TabURI.overview { return (chatBeside ?? overviewChat?.id) == id }
         return editorInSight?.layout.focusedGroup?.selectedTab?.uri == TabURI.session(id)
     }
 
@@ -58,10 +58,11 @@ extension Workbench {
     func attendedInFront() -> [String]? {
         guard chatsInSight else { return nil }
         if let editor = editorInFront() { return editor.sessionsInSight }
-        guard page == TabURI.overview, let chatBeside, let front = activeWindow, front.isKeyWindow,
-            front.occlusionState.contains(.visible)
+        // The page's foot says Overview's last words, so its chat is looked at there too.
+        guard page == TabURI.overview, let chat = chatBeside ?? overviewChat?.id, let front = activeWindow,
+            front.isKeyWindow, front.occlusionState.contains(.visible)
         else { return nil }
-        return [chatBeside]
+        return [chat]
     }
 
     /// Notes that a screen of its own is open, which gives it its row, and says whether `uri` is one.

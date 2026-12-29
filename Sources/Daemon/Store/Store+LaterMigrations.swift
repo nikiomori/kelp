@@ -102,5 +102,15 @@ extension Store {
         migrator.registerMigration("session.stopped") { db in   // `StoppedWords`
             try db.alter(table: "session") { t in t.add(column: "stopped", .text) }
         }
+        migrator.registerMigration("taskTree.title") { db in   // what the window says of a tree
+            try db.alter(table: "taskTree") { t in
+                t.add(column: "title", .text)
+                t.add(column: "asked", .datetime)
+                t.add(column: "changed", .datetime)
+            }
+        }
+        migrator.registerMigration("session.turnAt") { db in   // `Session.turnAt`
+            try db.alter(table: "session") { t in t.add(column: "turnAt", .datetime) }
+        }
     }
 }

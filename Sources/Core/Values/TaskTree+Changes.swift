@@ -34,12 +34,16 @@ extension TaskTree {
         revision += 1
     }
 
-    /// Takes a task out. What needed it no longer waits for it.
+    /// Takes a task out. What needed it no longer waits for it, and needs the user's OK again: it would build on
+    /// something else than what they saw.
     public mutating func drop(_ id: String) throws {
         try open()
         let at = try index(id)
         guard tasks[at].state != .merged else { throw RPCError.refused("“\(id)” is merged already.") }
         tasks[at].state = .dropped
+        for other in tasks.indices where tasks[other].state == .planned && tasks[other].needs.contains(id) {
+            tasks[other].allowed = false
+        }
         revision += 1
         settle()
     }
@@ -58,33 +62,40 @@ extension TaskTree {
         guard questions[at].answer == nil else { throw RPCError.refused("That question is answered already.") }
         questions[at].answer = words
         revision += 1
+        // Asked before there was a task to do, it is what the agent makes the plan from now.
+        if tasks.allSatisfy({ $0.state == .dropped }) { asked = Date() }
     }
 
-    /// The user's OK for every task there is, as they saw them at `revision`.
-    public mutating func allow(seen: Int) throws {
+    /// The user's OK for every task there is, as they saw them at `revision`, but for those in `without`, which go. A
+    /// tree the user holds stays held.
+    public mutating func allow(seen: Int, without: [String] = [], answers: [Int: String] = [:]) throws {
         try open()
         guard seen == revision else {
             throw RPCError.refused("The tasks have changed since you looked. Look at them again.")
         }
+        for id in without { try drop(id) }
+        for (question, words) in answers { try answer(question, words) }
+        guard !state.isOver else { return }   // the rest was merged already
         guard tasks.contains(where: { !$0.state.isOver }) else {
             throw RPCError.refused("There is no task to start yet.")
         }
         for at in tasks.indices { tasks[at].allowed = true }
-        state = .running
+        if state == .draft { state = .running }
     }
 
-    /// Records where a task got to, and ends the tree with its last one.
-    public mutating func move(_ id: String, _ edit: (inout TreeTask) -> Void) {
-        guard let at = tasks.firstIndex(where: { $0.id == id }) else { return }
+    /// Records where a task got to, and ends the tree with its last one. What was found out about the task as it was
+    /// `seen` says nothing once it is another.
+    public mutating func move(_ id: String, seen: TreeTask? = nil, _ edit: (inout TreeTask) -> Void) {
+        guard let at = tasks.firstIndex(where: { $0.id == id }), seen == nil || seen == tasks[at] else { return }
         edit(&tasks[at])
         settle()
     }
 
     private mutating func settle() {
-        guard state == .running, tasks.contains(where: { $0.state == .merged }), tasks.allSatisfy(\.state.isOver) else {
-            return
-        }
-        state = .done
+        guard [.running, .paused].contains(state), tasks.contains(where: { $0.state == .merged }),
+            tasks.allSatisfy(\.state.isOver)
+        else { return }
+        (state, changed) = (.done, Date())
     }
 
     private func open() throws {
