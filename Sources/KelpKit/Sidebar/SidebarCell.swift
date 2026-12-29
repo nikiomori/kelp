@@ -298,12 +298,6 @@ final class SidebarCell: NSTableCellView {
         super.setFrameSize(size)
         if size.width != old { fitBadges() }
     }
-    /// A working name's ink is white on a dark ground and black on a light one, and its light fits the ground too.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        if shimmering { showRaised() }
-        title.refitShimmer()
-    }
     /// The shimmer's band and the line under the name follow the name's width.
     override func layout() {
         super.layout()

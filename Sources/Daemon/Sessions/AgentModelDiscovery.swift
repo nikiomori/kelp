@@ -28,12 +28,14 @@ extension AgentsModels: Handled {
         }
         // Kiro can start device-code login on --list-models. Don't call it without an existing login.
         if source == .kiro, read(["whoami"]) == nil { return [] }
-        guard let args = source.args else {
+        guard var args = source.args else {
             guard let home = AgentHome.dir(agent, env: env),
                 let settings = Data(head: 4 << 20, of: home.appendingPathComponent("settings.json"))
             else { return [] }
             return Self.choices(source.models(settings))
         }
+        // Asked without it, OpenCode 2 starts the server that all its terminals share, and leaves it running.
+        if source == .opencode, setup.openCode2.runs([exe]) { args.append(OpenCode2.standalone) }
         guard let data = read(args, input: source.input) else { return [] }
         if source == .hermes {
             // `hermes model` is an interactive *settings editor*. Read the authenticated picker cache next to this

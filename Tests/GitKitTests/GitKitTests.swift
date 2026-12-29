@@ -119,6 +119,7 @@ func fuzzy(_ path: String, _ query: String) -> Int? {
     let a = fuzzy("Sources/KelpApp/AppDelegate.swift", "appdel")!
     let b = fuzzy("Sources/a/p/p/d/e/l.swift", "appdel")!
     #expect(a > b)
+    #expect(fuzzy("Sources/Chat/", "chat")! > fuzzy("Chat/Sources/", "chat")!)   // a folder's name comes before its "/"
     #expect(fuzzy("abc", "abd") == nil)
 }
 

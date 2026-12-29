@@ -64,9 +64,20 @@ struct ChatSheet: Equatable {
     }
 }
 
-/// The numbers of the answers. A message may begin with one too ("2 tries are enough"), so it only marks its answer,
-/// and ↩ takes that while nothing follows.
+/// The answer ↩ takes: the arrows move it, and its number marks it. A message may begin with a number too ("2 tries are
+/// enough"), so ↩ takes the answer only while nothing follows.
 extension ChatModel {
+    /// Moves the answer ↩ picks, and says whether there was one to move.
+    func move(_ by: Int) -> Bool {
+        if sheet != nil {
+            sheet?.move(by)
+            return true
+        }
+        guard case .choices(let labels)? = asks else { return false }
+        moved = ((chosen ?? (by > 0 ? -1 : 0)) + by + labels.count) % labels.count
+        return true
+    }
+
     /// Marks the answer whose number was typed first. True when it isn't to stay in the field: where several can be
     /// ticked, each number ticks its own.
     func marks(_ typed: String) -> Bool {
@@ -80,6 +91,11 @@ extension ChatModel {
     func isNumber(_ text: String) -> Bool {
         guard let index = answer(numbered: text) else { return false }
         return sheet?.isTicked(index) ?? (index == moved)
+    }
+
+    /// Whether ↩ takes the chosen answer: there is nothing to send, or only the number that marked it.
+    var returnAnswers: Bool {
+        comments.isEmpty && (draft.isEmpty || draft.files.isEmpty && isNumber(draft.text))
     }
 
     private func answer(numbered typed: String) -> Int? {

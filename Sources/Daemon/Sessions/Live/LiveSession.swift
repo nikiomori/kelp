@@ -54,7 +54,7 @@ final class LiveSession: Sendable {
     let searched = OSAllocatedUnfairLock<(stamp: [Int], text: OutputSearch.Lines)?>(initialState: nil)
     let logURL: URL
     let trail: StatusTrail
-    let said = SaidOnScreen()
+    let said = SaidOnScreen(), failing = FailingOnScreen()
     /// Everything written into the program, in order: text Kelp types (Enter included, see `type`) and the user's keys,
     /// so keys pressed while a send waits for its Enter land after that Enter instead of being sent with it.
     let sends = DispatchQueue(label: "kelp.session.send")
@@ -115,9 +115,6 @@ final class LiveSession: Sendable {
         pty.onOutput = { [weak self] d in self?.handleOutput(d) }
         pty.onExit = { [weak self] code in self?.handleExit(code) }
     }
-
-    /// Starts the PTY, so output and status start flowing.
-    func start() { pty.start() }
 
     /// Stops a session being deleted, so neither its exit nor anything else saves its record again.
     @discardableResult
@@ -215,7 +212,7 @@ final class LiveSession: Sendable {
             st.ring = Data(st.ring.suffix(Self.ringLimit))
         }
         (st.logSize, st.turnDrawn) = (st.logSize + chunk.count, st.turnDrawn + chunk.count)
-        st.noteSignIn(in: chunk.count)
+        st.noteDrawn(chunk.count)
         let said = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread, st.menuID)
         var heard = Heard(probe: st.readReports(text, chunk), topic: st.readTopic(text, chunk))
         let marked = readShell(text, chunk, &st), told = st.readNotifications(text, chunk)
@@ -325,6 +322,7 @@ final class LiveSession: Sendable {
             if st.noteQuiet() || st.commandRanLong() || named { emit(st.record) }
             emit(st.sync())
             continueIfDue(&st)
+            if st.dialog.entered != nil { sends.async { [weak self] in self?.enterAgain() } }
             // Deliver the launch prompt once the TUI has drawn and gone quiet (or after a timeout).
             let quiet = Date().timeIntervalSince(st.lastOutputAt ?? st.started) > 1.5   // a program that prints nothing (cat) is quiet too
             let settled = st.settled(quiet: quiet, size: pty.size)

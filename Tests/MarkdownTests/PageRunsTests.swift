@@ -10,7 +10,7 @@ private func runs(_ md: String) -> PageRuns {
 /// What isn't touched comes back as it was, marks and all.
 @Test(
     arguments: [
-        "plain", "a **b** __c__ *d* _e_ ~~f~~ `g` ``h`i``", "***x*** **a _b_ c**",
+        "plain", "a **b** __c__ *d* _e_ ~~f~~ `g` ``h`i``", "***x*** **a _b_ c**", "5~10 **or 20~30** ~c~ ~~d~e~~",
         "[t **b**](u \"n\") x [r] <http://a.b>",
         #"a\*b **c\*d**"#, "**a\nb** c", "a**b**c, **d.** e", "**a** **b**"
     ])
@@ -27,6 +27,7 @@ func untouchedRunsComeBackAsTheyWere(md: String) { #expect(runs(md).written().te
         ("a **b c** d", 0, 3, .italic, true, "_a **b**_ **c** d"), ("word", 1, 2, .italic, true, "w*or*d"),
         ("word", 1, 2, .bold, true, "w**or**d"), ("a, b", 0, 2, .bold, true, "**a,** b"),
         ("a.b c", 0, 2, .bold, true, "**a.b** c"),
+        ("5~10 or 20~30", 0, 4, .bold, true, "**5~10** or 20~30"),
         ("**b**", 0, 1, .italic, true, "**_b_**"), ("a *b* c", 0, 5, .code, true, "`a `*`b`*` c`"),
         ("`a*b`", 0, 3, .code, false, #"a\*b"#), (#"a\*b"#, 0, 4, .code, true, "`a*b`"),
         ("the canvas", 4, 6, .link("https://e.com"), true, "the [canvas](https://e.com)"),

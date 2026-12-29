@@ -2416,6 +2416,10 @@
             },
             "type" : "array"
           },
+          "failing" : {
+            "$ref" : "#/components/schemas/ConversationEvent.Failing",
+            "description" : "The agent's request to the model fails, and it sends it again by itself."
+          },
           "running" : {
             "$ref" : "#/components/schemas/ConversationEvent.Running",
             "description" : "The command the agent itself runs now, not one of its subagents'."
@@ -2434,6 +2438,27 @@
         "required" : [
           "session",
           "version"
+        ],
+        "type" : "object"
+      },
+      "ConversationEvent.Failing" : {
+        "properties" : {
+          "again" : {
+            "description" : "When it is sent again. nil while it is on its way, and for an agent that doesn't say.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "times" : {
+            "description" : "How many times it failed by now, when the agent counts.",
+            "type" : "integer"
+          },
+          "why" : {
+            "description" : "In the agent's words.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "why"
         ],
         "type" : "object"
       },
@@ -7538,16 +7563,20 @@
             },
             "type" : "array"
           },
+          "anywhere" : {
+            "description" : "The agent takes it anywhere in a message, not only at its start.",
+            "type" : "boolean"
+          },
           "hint" : {
             "description" : "What can follow it (\"[name]\"), and the other names it goes by.",
             "type" : "string"
           },
           "name" : {
-            "description" : "Without its slash.",
+            "description" : "Without its slash. One an agent calls by another sign keeps that (\"$tidy\").",
             "type" : "string"
           },
           "skill" : {
-            "description" : "Not one of the agent's own: the user's, the project's or a plugin's.",
+            "description" : "A skill, or for Claude Code any that isn't its own: the user's, the project's or a plugin's.",
             "type" : "boolean"
           }
         },
@@ -19436,6 +19465,30 @@
         "name" : "result",
         "schema" : {
           "$ref" : "#/components/schemas/SessionOffers.Offers"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Returns the commands and skills that the user and the project keep for the agent of a chat, the one it takes first of two with one name. They are read from the agent's folders, with no program started, so it's quick. Empty for Claude Code, which says them itself (`session.offers`), and for an agent on a host.",
+      "name" : "session.ownCommands",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "items" : {
+            "$ref" : "#/components/schemas/SessionOffers.Command"
+          },
+          "type" : "array"
         }
       },
       "x-internal" : true

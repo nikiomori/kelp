@@ -319,7 +319,7 @@ public enum ProjectFiles {
         let scalars: [Unicode.Scalar], name: Int, length: Int   // lowercased, where the file name starts, length in characters
         public init(_ path: String) {
             scalars = fuzzyQuery(path)
-            name = scalars.lastIndex(of: "/").map { $0 + 1 } ?? 0
+            name = scalars.dropLast().lastIndex(of: "/").map { $0 + 1 } ?? 0   // a folder ends in one
             length = path.count
         }
     }

@@ -20,6 +20,7 @@ extension Sessions {
     /// pauses and updates, which touch sessions at rest too and only read flags). Returns the count of sessions ticked.
     @discardableResult
     func tick(now: Date = Date()) -> Int {
+        if !hasNetwork.withLock(\.self) { live.all.forEach { $0.waitForNetwork(now: now) } }
         let ticked = live.all.count { $0.tick() }
         applyKeepAwake()
         if idlePauseDue(now) { hibernateIdle(now: now) }

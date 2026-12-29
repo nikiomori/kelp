@@ -77,17 +77,21 @@ public struct SessionOffers: InternalMethod {
         }
     }
     public struct Command: Codable, Sendable, Equatable {
-        /// Without its slash.
+        /// Without its slash. One an agent calls by another sign keeps that ("$tidy").
         public var name: String, about: String
-        /// Not one of the agent's own: the user's, the project's or a plugin's.
+        /// A skill, or for Claude Code any that isn't its own: the user's, the project's or a plugin's.
         public var skill: Bool
         /// What can follow it ("[name]"), and the other names it goes by.
         public var hint: String?, aliases: [String]?
+        /// The agent takes it anywhere in a message, not only at its start.
+        public var anywhere: Bool?
         public init(
-            name: String, about: String, skill: Bool = false, hint: String? = nil, aliases: [String]? = nil
+            name: String, about: String, skill: Bool = false, hint: String? = nil, aliases: [String]? = nil,
+            anywhere: Bool? = nil
         ) {
             self.hint = hint
             self.aliases = aliases
+            self.anywhere = anywhere
             self.name = name
             self.about = about
             self.skill = skill
@@ -102,6 +106,16 @@ public struct SessionOffers: InternalMethod {
         }
     }
     public typealias Result = Offers
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
+/// Returns the commands and skills that the user and the project keep for the agent of a chat, the one it takes first
+/// of two with one name. They are read from the agent's folders, with no program started, so it's quick. Empty for
+/// Claude Code, which says them itself (`session.offers`), and for an agent on a host.
+public struct SessionOwnCommands: InternalMethod {
+    public static let name = "session.ownCommands"
+    public typealias Result = [SessionOffers.Command]
     public var id: String
     public init(id: String) { self.id = id }
 }

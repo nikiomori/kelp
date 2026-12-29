@@ -21,14 +21,15 @@ extension LiveSession.State {
         return text.hasPrefix(answers ? option.replacing(/^\d+\.\ >\ */, with: "") : option)
     }
 
-    /// Whether these agents' cursor is in their field, and nowhere else, in a turn. Copilot and Qwen Code hide it also
-    /// without the focus.
+    /// Whether these agents' cursor is in their field, and nowhere else, in a turn. Crush may ask once its turn is over
+    /// too, and at rest hides it only when its keys go elsewhere. Copilot and Qwen Code hide it also without the focus.
     private var fieldHasCursor: Bool {
-        ["opencode", "kilo", "crush", "grok"].contains(record.agent) && [.working, .waiting].contains(detector.status)
+        guard record.agent != "crush" else { return true }
+        return ["opencode", "kilo", "grok"].contains(record.agent) && [.working, .waiting].contains(detector.status)
     }
 
-    /// Whether the agent's field is away in its turn, told by the cursor. They hide it while they ask something, and as
-    /// they draw, so what is drawn whole counts. The question of any other is a numbered menu.
+    /// Whether the agent's field is away, told by the cursor. They hide it while they ask something, and as they draw,
+    /// so what is drawn whole counts. The question of any other is a numbered menu.
     var isAway: Bool {
         guard fieldHasCursor, let end = ring.range(of: Self.frameEnd, options: .backwards) else { return false }
         return Self.hidesCursor(ring[..<end.lowerBound])
@@ -47,10 +48,13 @@ extension LiveSession.State {
     }
 
     private static var frameEnd: Data { Data("\u{1B}[?2026l".utf8) }
-    /// By the last that is said of it.
-    private static func hidesCursor(_ drawn: Data) -> Bool {
-        let last = drawn.range(of: Data("\u{1B}[?25".utf8), options: .backwards)
-        return last.map { drawn[$0.upperBound...].first == UInt8(ascii: "l") } == true
+    /// Whether the agent is in the middle of drawing its screen.
+    var isDrawing: Bool { Self.lastSaid(of: "2026", in: ring) == UInt8(ascii: "h") }
+    private static func hidesCursor(_ drawn: Data) -> Bool { lastSaid(of: "25", in: drawn) == UInt8(ascii: "l") }
+    /// "h" when `mode` was switched on last, "l" when it was switched off.
+    private static func lastSaid(of mode: String, in drawn: Data) -> UInt8? {
+        let last = drawn.range(of: Data("\u{1B}[?\(mode)".utf8), options: .backwards)
+        return last.flatMap { drawn[$0.upperBound...].first }
     }
 
     /// Whether what is typed now goes to something the agent asks, told yet or not.
@@ -124,22 +128,27 @@ extension LiveSession {
 
     private func takeOut(_ text: String) { pty.write(Data(repeating: 0x7F, count: text.utf16.count)) }
 
-    /// Presses Enter once more for a message whose Enter the agent took for a line break after all: a second later the
-    /// text still ends its field, or stands over the empty line that the Enter made, and since then no hook came,
-    /// nobody typed and nobody pressed Stop. An empty field gets none, and neither do other words.
-    func enterAgain(after text: String, _ inputs: Int) {
-        let at = Date()
-        sends.asyncAfter(deadline: .now() + 1) { [weak self] in
-            guard let self,
-                state.withLock({ $0.inputs == inputs && max($0.lastInputAt ?? .distantPast, $0.lastHookAt) < at })
-            else { return }
-            var rows = toCursor()
-            if rows.last?.allSatisfy(\.isWhitespace) == true { rows.removeLast() }   // an empty field has its mark
-            guard Self.ends(text, with: Self.field(rows.last ?? "")),
-                state.withLock({ $0.takesEnter(after: text, inField: true) })
-            else { return }
-            pty.write(Data("\r".utf8))
+    /// Presses Enter once more for a message that is still in the agent's field: the agent made a line break of the
+    /// first, a question that opened just then took it, or the agent wasn't up yet. A second later, once it has printed
+    /// something and asks nothing, the text ends its field, or stands over the empty line that the Enter made, and
+    /// nobody typed or pressed Stop since. An empty field gets none, and neither do other words.
+    func enterAgain() {
+        let sent = state.withLock { state -> String? in
+            guard let (text, at) = state.dialog.entered, state.lastOutputAt ?? at > at,
+                Date().timeIntervalSince(at) >= 1, state.takesEnter(after: text), !state.isAway, !state.tuning,
+                !state.dialog.isClosing
+            else { return nil }
+            state.dialog.entered = nil
+            return state.lastInputAt ?? .distantPast < at ? text : nil
         }
+        guard let sent else { return }
+        var rows = toCursor()
+        if rows.last?.allSatisfy(\.isWhitespace) == true { rows.removeLast() }   // an empty field has its mark
+        guard Self.ends(sent, with: Self.field(rows.last ?? "")),
+            state.withLock({ $0.takesEnter(after: sent, inField: true) })
+        else { return }
+        state.withLock { $0.trail.add("what was sent is still in its field: Enter once more") }
+        pty.write(Data("\r".utf8))
     }
 
     /// The time between a send's text and its Enter: 0.3 s for the program to read the text and for a dialog opening
@@ -165,8 +174,10 @@ extension LiveSession {
 
     /// Whether `text` went into the agent's field. It didn't when that is away, or was since `size` bytes were printed,
     /// and the text isn't there a moment after it is back, or once the question is told, unless more stands there than
-    /// before (`row`). nil when the screen doesn't say.
+    /// before (`row`). nil when the screen doesn't say. What Crush doesn't tell of has a cursor too, and a program that
+    /// it opened just then prints what it gets, but the list that a command opens is what takes its Enter.
     func isInField(_ text: String, over row: String, since size: Int) -> Bool? {
+        if !State.isCommand(text), overCrushsField() != nil { return false }
         let isThere = { Self.ends(text, with: self.field()) }
         if isThere() { return true }
         guard state.withLock({ $0.isAway || $0.wasAway(since: size) }) else { return nil }
@@ -191,7 +202,7 @@ extension LiveSession {
 
     /// Looks every 0.05 s whether `isThere`, which is told when 0.3 s are over, for 3 s at the most.
     @discardableResult
-    private func look(atMost seconds: Double = 3, _ isThere: (_ isTime: Bool) -> Bool) -> Bool {
+    func look(atMost seconds: Double = 3, _ isThere: (_ isTime: Bool) -> Bool) -> Bool {
         let start = ContinuousClock.now
         repeat {
             Thread.sleep(forTimeInterval: 0.05)
