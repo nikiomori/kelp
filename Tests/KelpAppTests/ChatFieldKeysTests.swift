@@ -208,6 +208,12 @@ extension OneAtATime {
             #expect(try await waitFor(5) { abs(try page().below) < 2 })
         }
         try await hears(66, stays: false)
+        // Page Up goes up in the very moment more is said, too.
+        let end = try page().seen.minY
+        press(#selector(NSResponder.scrollPageUp(_:)))
+        say(70)
+        #expect(try await waitFor(5) { try page().below > step + 20 })
+        #expect(abs(end - (try page().seen.minY) - step) < 2)
         #expect(text.string == typed && window.firstResponder === text)
     }
 

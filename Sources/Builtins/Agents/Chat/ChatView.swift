@@ -190,12 +190,9 @@ struct ChatView: View {
                 }
                 .defaultScrollAnchor(model.holds || away ? .top : .bottom)
                 .overlay(alignment: .bottom) {
-                    if away {
-                        LatestPill { go(to: nil, slides: false) }
-                            .padding(.bottom, Metrics.gapWide).inColumn(of: place, .center).transition(.opacity)
-                    }
+                    LatestPill(isShown: away) { go(to: nil, slides: false) }
+                        .padding(.bottom, Metrics.gapWide).inColumn(of: place, .center)
                 }
-                .animation(.easeOut(duration: Motion.duration(Motion.fast)), value: away)
                 .overlay(alignment: .trailing) {
                     if !prompts.isEmpty {
                         ChatMarks(prompts: prompts, turns: model.turns, places: places, atEnd: !away) { go(to: $0) }
@@ -381,16 +378,23 @@ private struct OpensLinks: ViewModifier {
 
 /// Over the foot of a conversation scrolled up: back to its end.
 private struct LatestPill: View {
-    let action: () -> Void
+    let isShown: Bool, action: () -> Void
+
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: Metrics.gapTight) {
-                Image(systemName: "arrow.down").font(.symbol(Metrics.iconSmall))
-                Text("Latest").font(.ui(TextSize.row, weight: .medium))
+        ZStack {
+            if isShown {
+                Button(action: action) {
+                    HStack(spacing: Metrics.gapTight) {
+                        Image(systemName: "arrow.down").font(.symbol(Metrics.iconSmall))
+                        Text("Latest").font(.ui(TextSize.row, weight: .medium))
+                    }
+                    .padding(.horizontal, Metrics.inset).frame(height: TextSize.of(Metrics.row))
+                    .floatingCard(radius: TextSize.of(Metrics.row) / 2)
+                }
+                .buttonStyle(PointerButtonStyle(flush: true)).transition(.opacity)
             }
-            .padding(.horizontal, Metrics.inset).frame(height: TextSize.of(Metrics.row))
-            .floatingCard(radius: TextSize.of(Metrics.row) / 2)
         }
-        .buttonStyle(PointerButtonStyle(flush: true))
+        // Not around the page: in an animated change SwiftUI scrolls it to where it last went by itself.
+        .animation(.easeOut(duration: Motion.duration(Motion.fast)), value: isShown)
     }
 }
