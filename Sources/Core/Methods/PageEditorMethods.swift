@@ -26,6 +26,14 @@ public struct PageEditorGet: InternalMethod {
     public init() {}
 }
 
+/// Removes the editor from this Mac, and the Node Kelp downloaded for it. The pages' copies stay, with the comments on
+/// them and the changes that weren't sent.
+public struct PageEditorRemove: InternalMethod {
+    public static let name = "pageEditor.remove"
+    public typealias Result = Done
+    public init() {}
+}
+
 /// How far the editor's download has come, in bytes, a few times a second.
 public struct PageEditorProgress: RPCEvent {
     public static let name = "event.pageEditorProgress"

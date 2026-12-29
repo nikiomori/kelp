@@ -17,6 +17,8 @@ final class ClaudePageTab: NSObject, TabContent {
     var view: NSView { room }
     @ObservationIgnored private let bar = ClaudePageBar()
     @ObservationIgnored private let reading: WKWebView
+    /// The bar and the page while it is only read.
+    @ObservationIgnored private let parts: NSStackView
     @ObservationIgnored private let links: PreviewLinks
     @ObservationIgnored private let watched: Watched
     @ObservationIgnored private var editor: ClaudePageEditorView?
@@ -42,13 +44,16 @@ final class ClaudePageTab: NSObject, TabContent {
         folder = ClaudePages.folder(uri)
         links = PreviewLinks(app: app)
         reading = WKWebView(frame: .zero, configuration: .pooled())
+        parts = NSStackView(views: [bar.view, reading])
         watched = Watched(.artifacts, in: app)
         super.init()
         reading.navigationDelegate = links
         reading.underPageBackgroundColor = .clear
         reading.setValue(false, forKey: "drawsBackground")   // until the page has come: its white would flash
-        links.onShown = { [weak reading] in reading?.setValue(true, forKey: "drawsBackground") }
-        let parts = NSStackView(views: [bar.view, reading])
+        links.onShown = { [weak self] in
+            self?.reading.setValue(true, forKey: "drawsBackground")
+            self?.dropEditor()
+        }
         parts.orientation = .vertical
         parts.spacing = 0
         view.pin(parts)
@@ -80,6 +85,7 @@ final class ClaudePageTab: NSObject, TabContent {
     }
 
     func focus() { view.window?.makeFirstResponder(editor?.web ?? reading) }
+    private var hasKeys: Bool { (view.window?.firstResponder as? NSView)?.isDescendant(of: view) == true }
 
     func close() async -> Bool {
         opening?.cancel()
@@ -95,9 +101,17 @@ final class ClaudePageTab: NSObject, TabContent {
         Task {
             guard let path = await app.call(ArtifactOffline(folder: folder)),
                 let page = await app.call(FilesRead(path: path))
-            else { return }
+            else { return dropEditor() }
             links.load(page.text, baseURL: URL(fileURLWithPath: path), in: reading)
         }
+    }
+    /// The copy is drawn, or can't be: it takes the place of an editor that is being removed.
+    private func dropEditor() {
+        guard facts.editor != .here, let old = editor else { return }
+        let hadKeys = hasKeys
+        editor = nil
+        old.close(app)
+        if hadKeys { focus() }
     }
 
     private func take(_ now: ArtifactItem?) {
@@ -113,8 +127,22 @@ final class ClaudePageTab: NSObject, TabContent {
 
     // MARK: The editor
 
+    /// The editor is about to be removed: the copy comes back under it, and is on screen once it is drawn.
+    func leaveEditor() {
+        opening?.cancel()
+        coming?.close(app)
+        coming = nil
+        (facts.editor, facts.changes, facts.newer) = (.unknown, 0, false)
+        show()
+        guard editor != nil, parts.superview == nil else { return }
+        reading.setValue(false, forKey: "drawsBackground")
+        view.pin(parts)
+        view.addSubview(parts, positioned: .below, relativeTo: nil)
+        read()
+    }
+
     /// Opens the editor when it is on this Mac, or offers it.
-    private func look() async {
+    func look() async {
         guard let state = await app.quiet(PageEditorCheck()) else { return }
         facts.editor = state.ready ? .here : .missing(bytes: state.bytes)
         show()
@@ -150,6 +178,7 @@ final class ClaudePageTab: NSObject, TabContent {
 
     /// Opens the page in the editor and shows it once it is ready; until then what is on screen stays.
     private func open() {
+        guard facts.editor == .here else { return }
         opening?.cancel()
         opening = Task {
             guard let page = await app.call(PageEditorOpen(folder: folder, agent: agentName, dark: isDark)) else {
@@ -178,7 +207,7 @@ final class ClaudePageTab: NSObject, TabContent {
         case .ready:
             guard let ready = coming else { return }
             coming = nil
-            let hadKeys = (view.window?.firstResponder as? NSView)?.isDescendant(of: view) == true
+            let hadKeys = hasKeys
             view.subviews.filter { $0 !== ready.web }.forEach { $0.removeFromSuperview() }
             ready.web.alphaValue = 1   // in its place already: out of the window WebKit takes its page for one unseen
             editor?.close(app)
@@ -302,10 +331,19 @@ final class ClaudePageTab: NSObject, TabContent {
     }
 
     private func showMenu() {
-        guard let item else { return }
+        menu()?.popUpAtPointer()
+    }
+    func menu() -> NSMenu? {
+        guard let item else { return nil }
         let menu = NSMenu()
         ArtifactActions.addItems(to: menu, app, item, open: { _ in }, quickLook: {}, inTab: true)
-        menu.popUpAtPointer()
+        if facts.editor == .here {
+            menu.addItem(.separator())
+            menu.add(String(localized: "Remove Page Editor")) { [app] in
+                Task { await ClaudePageTabs.of(app).removeEditor(app) }
+            }
+        }
+        return menu
     }
 
     private var isDark: Bool { view.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }

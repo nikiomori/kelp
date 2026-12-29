@@ -11,6 +11,7 @@ struct PageEditorTool: Sendable {
         var address: String, sha512: String, bytes: Int
         /// What to unpack of the archive, all of it when empty.
         var members: [String] = []
+        var version: String { name.split(separator: "-").last.map(String.init) ?? name }
     }
     static let package: Piece = .init(
         name: "open-artifacts-0.40.4", file: "scripts/open-artifacts.mjs",
@@ -92,15 +93,31 @@ struct PageEditorTool: Sendable {
 
     /// Removes what an earlier Kelp put here: other versions, and a download it was stopped in.
     private func dropOlder() {
-        let now = [package.name, node.name, Self.data]
         Log.start.attempt("removing older versions of the page editor") {
-            for name in try FileManager.default.contentsOfDirectory(atPath: home.path) where !now.contains(name) {
-                FileManager.default.removeIfAny(home.appendingPathComponent(name))
-            }
+            try removeAll(but: [package.name, node.name, Self.data])
+        }
+    }
+    /// Removes the editor, and the Node Kelp downloaded for it. What the user did in it stays.
+    func remove() throws { try removeAll(but: [Self.data]) }
+    private func removeAll(but kept: [String]) throws {
+        for name in try FileManager.default.contentsOfDirectory(atPath: home.path) where !kept.contains(name) {
+            try FileManager.default.removeItem(at: home.appendingPathComponent(name))
         }
     }
     /// The folder of the editor's own files and the pages' copies, which every version uses.
     static let data = "data"
+
+    /// Puts a link to the package into `folder`, the editor's own. Its server copies the package there (135 MB), to
+    /// outlive an app that brought it, unless it finds this version there already.
+    func link(into folder: URL) throws {
+        let link = folder.appendingPathComponent("runtime/" + package.version)
+        guard !FileManager.default.fileExists(atPath: link.path) else { return }
+        FileManager.default.removeIfAny(link)   // one that leads nowhere
+        try FileManager.default.createDirectory(
+            at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: link, withDestinationURL: home.appendingPathComponent(package.name))
+    }
 
     /// Whether the Node at `path` is new enough for the package.
     private static func runs(_ path: String) -> Bool {

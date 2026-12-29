@@ -16932,6 +16932,21 @@
       "x-internal" : true
     },
     {
+      "description" : "Removes the editor from this Mac, and the Node Kelp downloaded for it. The pages' copies stay, with the comments on them and the changes that weren't sent.",
+      "name" : "pageEditor.remove",
+      "paramStructure" : "by-name",
+      "params" : [
+
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "The changes told in `message` went to an agent: the page's next version replaces the copy they were made in. With anything changed since, they all stay unsent, so nothing the agent wasn't told of is replaced.",
       "name" : "pageEditor.sent",
       "paramStructure" : "by-name",

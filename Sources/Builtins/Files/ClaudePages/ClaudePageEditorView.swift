@@ -119,6 +119,12 @@ final class ClaudePageTabs {
     }
     func arrived() { all(.here) }
     func failed(_ why: String) { all(.failed(why)) }
+    /// Takes the editor off this Mac. The open pages go back to being read, and offer it again.
+    func removeEditor(_ app: AppModel) async {
+        tabs.values.forEach { $0.leaveEditor() }
+        _ = await app.call(PageEditorRemove())
+        for tab in tabs.values { await tab.look() }
+    }
     private func all(_ now: ClaudePageFacts.Editor) { tabs.values.forEach { $0.hear(now) } }
 
     /// One tab takes what happened on a page: a page open twice would send its comment twice.

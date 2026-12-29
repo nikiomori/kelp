@@ -6,6 +6,7 @@ import Testing
 import WebKit
 
 @testable import BuiltinFiles
+@testable import Daemon
 @testable import KelpKit
 
 /// Pages from claude.ai in a tab: which open there, what the bar says at each step, and the page editor's own bar once
@@ -232,6 +233,52 @@ import WebKit
         #expect(stays.moves == 0)
         #expect(web.bounds.size == tab.view.bounds.size)
         withExtendedLifetime(window) {}
+    }
+
+    /// The page's ⋯ removes the editor from this Mac. The copy is drawn under the editor before that goes, so the pane
+    /// is never empty, and the bar offers the editor again.
+    @Test func theEditorIsRemovedFromAPagesMenu() async throws {
+        let rig = try await AppRig(files: ["page.html": "<p>one</p>"])
+        defer { rig.done() }
+        let root = rig.workspace.path   // as Git names it
+        _ = try Artifacts.addNative(
+            url: "https://claude.ai/artifact/a", title: "Plan", type: "page", root: root, session: nil,
+            page: .file(rig.repo + "/page.html"))
+        let folder =
+            Artifacts.dir(root: root).path + "/" + (try #require(Artifacts.list(root: root).first)).slug
+        // The files Kelp looks for, with nothing in them that runs.
+        let home = rig.root.appendingPathComponent("page-editor")
+        for piece in [PageEditorTool.package, PageEditorTool.node] {
+            let file = home.appendingPathComponent(piece.name).appendingPathComponent(piece.file)
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data().write(to: file)
+        }
+        let tab = ClaudePageTab(uri: ClaudePages.uri(folder: folder), app: rig.app)
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 600, height: 400), styleMask: [], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = tab.view
+        try await waitFor { tab.facts.editor == .here && tab.item != nil }
+        let copy = try #require(tab.view.subviews.first)
+        let page = tmp().appendingPathComponent("page.html")
+        try (Self.theirBar + "<iframe name='open-artifacts-shell'></iframe>")
+            .write(to: page, atomically: true, encoding: .utf8)
+        tab.bring(.init(view: "v", address: page.absoluteString, changes: .init(count: 2, message: "", newer: false)))
+        try await waitFor { copy.superview == nil }
+        let editor = try #require(tab.view.subviews.first as? WKWebView)
+
+        let item = try #require(tab.menu()?.items.last)
+        #expect(item.title == "Remove Page Editor")
+        NSApp.sendAction(try #require(item.action), to: item.target, from: item)
+        try await waitFor { copy.superview != nil }
+        #expect(tab.view.subviews == [copy, editor] && editor.alphaValue == 1)
+        try await waitFor { tab.view.subviews == [copy] }
+        try await waitFor { if case .missing = tab.facts.editor { true } else { false } }
+        #expect(tab.facts.changes == 0)
+        #expect(tab.menu()?.items.last?.title == "Copy Link")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: home.path).filter { $0 != "data" } == [])
+        _ = await tab.close()
     }
 
     /// The markup of the page editor's bar (Open Artifacts 0.40.4), as far as Kelp knows it.

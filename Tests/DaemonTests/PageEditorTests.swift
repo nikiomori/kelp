@@ -11,10 +11,15 @@ import os
 /// protocol (Python, run as Node would run the real one) and a download from a file.
 @Suite struct PageEditorTests {
     /// Answers as the editor does, says once a page is greeted that it was saved and commented, and notes its
-    /// environment and what it was asked.
+    /// environment and what it was asked. Told to stop its server, it ends the process a test named as one.
     static let standIn = """
-        import json, os, sys, time
+        import json, os, signal, sys, time
         home = os.environ["OPEN_ARTIFACTS_HOME"]
+        if sys.argv[1:] == ["daemon", "stop"]:
+            pid = int(open(home + "/server").read())
+            os.kill(pid, signal.SIGTERM)
+            print(json.dumps({"stopped": pid}, indent=2))
+            sys.exit()
         os.makedirs(home, exist_ok=True)
         def say(m): print(json.dumps(dict(m, jsonrpc="2.0")), flush=True)
         json.dump(dict(os.environ, pid=os.getpid(), args=sys.argv[1:]), open(home + "/started.json", "w"))
@@ -118,6 +123,52 @@ import os
         #expect(FileManager.default.fileExists(atPath: home.appendingPathComponent("data/pages").path))
     }
 
+    /// The editor goes once its server has saved and ended. What the user changed and didn't send is there again when
+    /// the editor is.
+    @Test func theEditorIsRemovedAndTheUsersChangesStay() async throws {
+        let home = tmp(), heard = Heard(), piece = try await Self.packed()
+        let editor = Self.editor(home, piece, heard)
+        try await editor.get()
+        let folder = try Self.page(tmp(), "<p>one</p>", type: "design", others: ["canvas.json": Self.boards]).path
+        let request = PageEditorOpen(folder: folder, agent: "Codex", dark: true)
+        _ = try await editor.open(request)
+        let pages = home.appendingPathComponent("data/pages"), own = home.appendingPathComponent("data/home/editor")
+        let file = try #require(PageChanges.files(in: pages).first { $0.hasSuffix("page/project/Main.dc.html") })
+        // A server that takes a moment to save, and notes whether the editor's files were still there.
+        let server = Process(), saved = own.appendingPathComponent("saved"), up = Pipe()
+        server.executableURL = URL(fileURLWithPath: Self.python)
+        server.arguments = [
+            "-c",
+            """
+            import os, signal, sys, time
+            def save(*_):
+                time.sleep(0.5)
+                open(sys.argv[1], "w").write("mine")
+                open(sys.argv[2], "w").write(str(os.path.exists(sys.argv[3])))
+                sys.exit()
+            signal.signal(signal.SIGTERM, save)
+            print("up", flush=True)
+            while True: signal.pause()
+            """, pages.appendingPathComponent(file).path, saved.path,
+            home.appendingPathComponent(piece.name).path
+        ]
+        server.standardOutput = up
+        try server.run()
+        _ = up.fileHandleForReading.availableData
+        try Data("\(server.processIdentifier)".utf8).write(to: own.appendingPathComponent("server"))
+
+        _ = try await PageEditorRemove().handle(editor)
+        #expect(try String(contentsOf: saved, encoding: .utf8) == "True")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: home.path) == ["data"])
+        #expect(try await PageEditorCheck().handle(editor) == .init(ready: false, bytes: piece.bytes))
+        #expect(!heard.kinds(folder).contains(.ended))   // Kelp ended it
+
+        try await editor.get()
+        let again = try await editor.open(request).changes
+        #expect(again.count == 1 && again.message.hasSuffix("to:\nmine"))
+        editor.stop()
+    }
+
     @Test func aDownloadThatIsntTheFileNamedIsRemoved() async throws {
         let home = tmp(), editor = Self.editor(home, try await Self.packed(sum: "c29tZXRoaW5nIGVsc2U="), Heard())
         await #expect(throws: RPCError.self) { try await editor.get() }
@@ -158,6 +209,10 @@ import os
         #expect(started["HOME"]?.string == own.path)
         #expect(started["OPEN_ARTIFACTS_STATISTICS"]?.string == "off")
         #expect(started["args"]?.array?.prefix(3) == ["harness", "--stdio", "--harness"])
+        // Its server would copy the whole editor to this place if it weren't there.
+        let link = own.appendingPathComponent("editor/runtime/9.9.9")
+        #expect(FileManager.default.fileExists(atPath: link.path + "/scripts/open-artifacts.mjs"))
+        #expect(try link.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true)
         let pid = pid_t(try #require(started["pid"]?.int))
         _ = try await PageEditorClose(view: open.view).handle(editor)
         try await waitFor { kill(pid, 0) != 0 || Subprocess.isZombie(pid) }

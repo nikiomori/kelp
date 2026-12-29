@@ -17,6 +17,12 @@ final class PageEditor: Sendable {
         var opening: [String: Int] = [:]
         /// Each page opened, by its copy's id, which is the editor's name for its chat.
         var pages: [String: Page] = [:]
+
+        /// Leaves no bridge and no view, so a bridge that ends has no page to tell of it.
+        mutating func takeBridges() -> [Task<PageEditorBridge, Error>] {
+            defer { (bridges, views) = ([:], [:]) }
+            return Array(bridges.values)
+        }
     }
     private struct Page {
         /// The artifact's folder, and its record when it was opened.
@@ -62,6 +68,28 @@ final class PageEditor: Sendable {
         }
         defer { state.withLock { if $0.getting == task { $0.getting = nil } } }
         try await task.value
+    }
+
+    /// Removes the editor from this Mac, once what runs of it has saved and ended.
+    func remove() async throws {
+        for bridge in state.withLock({ $0.takeBridges() }) {
+            do { try await bridge.value.stop() } catch { Log.rpc.notice("the page editor hadn't started") }
+        }
+        let (tool, home) = (tool, data.appendingPathComponent("home"))
+        try await offloads.run {
+            Log.rpc.attempt("ending the page editor's server") { try Self.endServer(tool, home: home) }
+            try tool.remove()
+        }
+    }
+    /// The server outlives its bridges by a minute (`environment`). Told to end, it saves what it holds first.
+    private static func endServer(_ tool: PageEditorTool, home: URL) throws {
+        guard let node = tool.program() else { return }
+        let told = try Subprocess.run(
+            [node, tool.file(of: tool.package).path, "daemon", "stop"], cwd: home.path,
+            env: environment(node: node, home: home), timeLimit: 10)
+        guard let pid = try JSONDecoder().decode(JSONValue.self, from: told.stdout)["stopped"]?.int else { return }
+        let end = Date().addingTimeInterval(5)
+        while kill(pid_t(pid), 0) == 0, Date() < end { usleep(50_000) }
     }
 
     func open(_ page: PageEditorOpen) async throws -> PageEditorOpen.Result {
@@ -148,9 +176,8 @@ final class PageEditor: Sendable {
     /// Ends the bridges before this returns: the daemon stops next.
     func stop() {
         let bridges = state.withLock { state in
-            defer { (state.bridges, state.views) = ([:], [:]) }
             state.getting?.cancel()
-            return Array(state.bridges.values)
+            return state.takeBridges()
         }
         guard !bridges.isEmpty else { return }
         let ended = DispatchSemaphore(value: 0)
@@ -226,6 +253,7 @@ final class PageEditor: Sendable {
     private func start(_ agent: String) async throws -> PageEditorBridge {
         let (tool, home) = (tool, data.appendingPathComponent("home"))
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        Log.start.attempt("linking the page editor") { try tool.link(into: Self.own(home)) }
         guard let node = try await offloads.run({ tool.program() }) else {
             throw RPCError.internalError(String(localized: "The page editor isn’t on this Mac."))
         }
@@ -247,12 +275,15 @@ final class PageEditor: Sendable {
         return bridge
     }
 
+    /// The folder the editor keeps its files in, in its `home`.
+    private static func own(_ home: URL) -> URL { home.appendingPathComponent("editor") }
+
     /// The editor's whole environment: a home and a port of its own, no statistics, no update by itself, and a server
     /// that ends a minute after its last page.
     static func environment(node: String, home: URL) -> [String: String] {
         [
             "PATH": (node as NSString).deletingLastPathComponent + ":/usr/bin:/bin", "HOME": home.path,
-            "TMPDIR": NSTemporaryDirectory(), "OPEN_ARTIFACTS_HOME": home.appendingPathComponent("editor").path,
+            "TMPDIR": NSTemporaryDirectory(), "OPEN_ARTIFACTS_HOME": own(home).path,
             "OPEN_ARTIFACTS_STATISTICS": "off", "OPEN_ARTIFACTS_RUNTIME_UPDATE": "off",
             "OPEN_ARTIFACTS_BROWSER": "none",
             "OPEN_ARTIFACTS_IDLE_MS": "60000", "OPEN_ARTIFACTS_PORT": "\(Unix.freePort() ?? 48_123)"
@@ -300,6 +331,12 @@ extension PageEditorGet: AsyncHandled {
         return Done()
     }
 }
+extension PageEditorRemove: AsyncHandled {
+    func handle(_ editor: PageEditor) async throws -> Done {
+        try await editor.remove()
+        return Done()
+    }
+}
 extension PageEditorOpen: AsyncHandled {
     func handle(_ editor: PageEditor) async throws -> Result { try await editor.open(self) }
 }
@@ -339,7 +376,8 @@ extension PageEditorShowNewer: AsyncHandled {
 
 extension Methods {
     static let pageEditorMethods: [any Answered.Type] = [
-        PageEditorCheck.self, PageEditorGet.self, PageEditorOpen.self, PageEditorLook.self, PageEditorAnswer.self,
-        PageEditorClose.self, PageEditorChanges.self, PageEditorSent.self, PageEditorShowNewer.self
+        PageEditorCheck.self, PageEditorGet.self, PageEditorRemove.self, PageEditorOpen.self, PageEditorLook.self,
+        PageEditorAnswer.self, PageEditorClose.self, PageEditorChanges.self, PageEditorSent.self,
+        PageEditorShowNewer.self
     ]
 }

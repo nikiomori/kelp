@@ -604,7 +604,8 @@ fixed version of Open Artifacts from npm, and Node from nodejs.org on a Mac with
 when its SHA-512 is the one in `PageEditorTool`. It runs while such a page is open, with a home folder in Kelp's and an
 environment of its own (`PageEditor.environment`): it sees no agent's config, sends no statistics and doesn't update
 itself. A page is first shown from Kelp's copy with its code off (`PreviewLinks`); in the editor its code runs, in a
-frame of another origin. Kelp's own bar there runs in a script world the page can't reach (`ClaudePageScript`).
+frame of another origin. Kelp's own bar there runs in a script world the page can't reach (`ClaudePageScript`). The page's
+⋯ removes the editor again (`PageEditor.remove`), all but the pages' copies and what the user did on them.
 
 **Extensions run commands only as the user allowed them.** One that runs anything (a command, an event, a page) is
 asked about in Kelp's window when it's new and after any file in its folder changes (`ExtensionTrust`, a digest of the
