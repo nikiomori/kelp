@@ -64,8 +64,8 @@ struct ChatSheet: Equatable {
     }
 }
 
-/// The numbers of the answers. A message may begin with one too ("2 tries are enough"), so it only marks its answer, and
-/// ↩ takes that while nothing follows.
+/// The numbers of the answers. A message may begin with one too ("2 tries are enough"), so it only marks its answer,
+/// and ↩ takes that while nothing follows.
 extension ChatModel {
     /// Marks the answer whose number was typed first. True when it isn't to stay in the field: where several can be
     /// ticked, each number ticks its own.
