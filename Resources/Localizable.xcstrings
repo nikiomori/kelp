@@ -2474,7 +2474,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Antworte im Terminal."
+            "value": "Antworten Sie im Terminal."
           }
         },
         "es": {
@@ -2508,7 +2508,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Melde dich in seinem Terminal an oder wähle dort einen Anbieter."
+            "value": "Melden Sie sich in seinem Terminal an oder wählen Sie dort einen Anbieter."
           }
         },
         "es": {
@@ -4650,7 +4650,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Oder sag, was stattdessen zu tun ist"
+            "value": "Oder sagen, was stattdessen zu tun ist"
           }
         },
         "es": {
@@ -10137,7 +10137,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Schlüssel von %@ wurde in deinem Schlüsselbund nicht gefunden."
+            "value": "Der Schlüssel von %@ wurde in Ihrem Schlüsselbund nicht gefunden."
           }
         },
         "es": {
@@ -36298,7 +36298,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ упёрся в лимит: %2$@"
+            "value": "%1$@: исчерпан лимит %2$@"
           }
         },
         "de": {
@@ -36310,7 +36310,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ha alcanzado su límite de %@"
+            "value": "%@ ha alcanzado su límite %@"
           }
         },
         "ja": {
@@ -36322,7 +36322,147 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 已达到 %@ 限额"
+            "value": "%@ 已达到%@限额"
+          }
+        }
+      }
+    },
+    "5-hour (limit)": {
+      "comment": "Stands in “hit its … limit”",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на 5 часов"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5-Stunden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "de 5 horas"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5時間"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 小时"
+          }
+        }
+      }
+    },
+    "weekly (limit)": {
+      "comment": "Stands in “hit its … limit”",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на неделю"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wochen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "semanal"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1週間"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周"
+          }
+        }
+      }
+    },
+    "session (limit)": {
+      "comment": "Stands in “hit its … limit”",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на сессию"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sitzungs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "de sesión"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッション"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话"
+          }
+        }
+      }
+    },
+    "usage (limit)": {
+      "comment": "Stands in “hit its … limit”",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "использования"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nutzungs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "de uso"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用量"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用量"
           }
         }
       }
@@ -44144,13 +44284,188 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「このチャットのみ」は、このチャットが終わるまで %@ を許可します。"
+            "value": "「このチャットのみ」は、このチャットが終わるまで%@を許可します。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "“仅此会话”会在此会话结束前允许 %@。"
+          }
+        }
+      }
+    },
+    "%@ commands": {
+      "comment": "In “This Session allows … until this chat ends.”",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "команды %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Befehle mit %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "los comandos %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@コマンド"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 命令"
+          }
+        }
+      }
+    },
+    "every edit": {
+      "comment": "In “This Session allows … until this chat ends.”",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "все правки"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "jede Änderung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "todas las ediciones"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべての編集"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有编辑"
+          }
+        }
+      }
+    },
+    "files in %@": {
+      "comment": "In “This Session allows … until this chat ends.”",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "файлы в %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien in %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "los archivos de %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@内のファイル"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 中的文件"
+          }
+        }
+      }
+    },
+    "every use of %@": {
+      "comment": "In “This Session allows … until this chat ends.”",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "любое использование %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "jede Nutzung von %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cualquier uso de %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@の使用"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 %@"
+          }
+        }
+      }
+    },
+    "pages on %@": {
+      "comment": "In “This Session allows … until this chat ends.”",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "страницы на %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seiten auf %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "las páginas de %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@のページ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 上的页面"
           }
         }
       }
@@ -52822,7 +53137,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Chat wurde nicht neu geöffnet: Im Terminal des Agenten steht Text, den du nicht gesendet hast."
+            "value": "Der Chat wurde nicht neu geöffnet: Im Terminal des Agenten steht noch nicht gesendeter Text."
           }
         },
         "es": {
@@ -53170,7 +53485,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "OK"
+            "value": "Listo"
           }
         },
         "ja": {
@@ -53688,6 +54003,41 @@
         }
       }
     },
+    "Edit (message)": {
+      "comment": "The button by a message the user sent",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeiten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編集"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑"
+          }
+        }
+      }
+    },
     "Edit %@": {
       "localizations": {
         "ru": {
@@ -54071,7 +54421,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Глубина размышления"
+            "value": "Уровень размышлений"
           }
         },
         "de": {
@@ -58216,7 +58566,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Изменить глубину размышления"
+            "value": "Изменить уровень размышлений"
           }
         },
         "de": {
@@ -58650,7 +59000,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Fehler hat den Zug beendet."
+            "value": "Ein Fehler hat die Runde beendet."
           }
         },
         "es": {
@@ -58685,7 +59035,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "↩ nach diesem Zug  ⌘↩ jetzt"
+            "value": "↩ nach dieser Runde  ⌘↩ jetzt"
           }
         },
         "es": {
@@ -58753,7 +59103,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@: änderbar, sobald du dem Agenten geantwortet hast"
+            "value": "%@: änderbar, sobald Sie dem Agenten geantwortet haben"
           }
         },
         "es": {
@@ -73434,7 +73784,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nach diesem Zug wird der Chat mit %@ neu geöffnet."
+            "value": "Nach dieser Runde wird der Chat mit %@ neu geöffnet."
           }
         },
         "es": {
@@ -121917,6 +122267,76 @@
         }
       }
     },
+    "Next (message)": {
+      "comment": "Before a message that waits for the agent’s turn to end",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следующее"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Nächstes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次に送信"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一条"
+          }
+        }
+      }
+    },
+    "Next (button)": {
+      "comment": "Goes on to the next of the agent’s questions",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Далее"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次へ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一个"
+          }
+        }
+      }
+    },
     "Next Rows": {
       "localizations": {
         "ru": {
@@ -123545,6 +123965,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "只读"
+          }
+        }
+      }
+    },
+    "Read (a page)": {
+      "comment": "After the name of a page an agent read",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитана"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelesen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leída"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閲覧済み"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已阅读"
           }
         }
       }
@@ -158204,6 +158659,41 @@
         }
       }
     },
+    "Medium (effort)": {
+      "comment": "How hard an agent thinks",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Средний"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mittel"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medio"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中"
+          }
+        }
+      }
+    },
     "Semibold": {
       "localizations": {
         "ru": {
@@ -169027,7 +169517,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Etwas, das der Agent gestartet hat, läuft noch. Stoppe es zuerst oder sende die Nachricht in einen neuen Chat."
+            "value": "Etwas, das der Agent gestartet hat, läuft noch. Stoppen Sie es zuerst, oder senden Sie die Nachricht in einen neuen Chat."
           }
         },
         "es": {
@@ -169061,7 +169551,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Agent arbeitet noch. Stoppe ihn zuerst."
+            "value": "Der Agent arbeitet noch. Stoppen Sie ihn zuerst."
           }
         },
         "es": {
@@ -184147,7 +184637,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Модель и глубина размышления"
+            "value": "Модель и уровень размышлений"
           }
         },
         "de": {

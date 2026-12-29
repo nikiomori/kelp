@@ -32,17 +32,33 @@ enum LimitStop {
         guard let hit = session.limitHit else { return nil }
         if let at = hit.resetAt, at <= now { return (String(localized: "Limit:"), String(localized: "has reset")) }
         let resets = hit.resetAt.map { clock($0, now: now) } ?? hit.resets
-        return (String(localized: "Limit:"), resets.map { String(localized: "resets \($0)") } ?? hit.kind)
+        return (
+            String(localized: "Limit:"), resets.map { String(localized: "resets \($0)") } ?? UsageView.label(hit.kind)
+        )
     }
 
-    /// The banner's text, such as "5-hour · resets 3:40pm".
+    /// The banner's text, such as "5 hours · resets 3:40pm".
     static func banner(_ hit: LimitHit) -> String {
-        hit.resets.map { String(localized: "\(hit.kind) · resets \($0)") } ?? hit.kind
+        let limit = UsageView.label(hit.kind)
+        return hit.resets.map { String(localized: "\(limit) · resets \($0)") } ?? limit
     }
+
+    /// The limit in "hit its 5-hour limit", in the user's language. A model's name in it ("Opus weekly") stays.
+    static func words(_ kind: String) -> String {
+        let model = kind.split(separator: " ").dropLast().map { $0 + " " }.joined()
+        return switch kind.dropFirst(model.count) {
+        case "5-hour": model + String(localized: "5-hour (limit)", defaultValue: "5-hour", comment: place)
+        case "weekly": model + String(localized: "weekly (limit)", defaultValue: "weekly", comment: place)
+        case "session": model + String(localized: "session (limit)", defaultValue: "session", comment: place)
+        case "usage": model + String(localized: "usage (limit)", defaultValue: "usage", comment: place)
+        default: kind
+        }
+    }
+    private static let place: StaticString = "Stands in “hit its … limit”"
 
     static func title(_ name: String, _ session: Session, now: Date = Date()) -> String {
         if let at = continues(session) { return String(localized: "\(name) will continue at \(clock(at, now: now))") }
         if let at = session.limitHit?.resetAt, at <= now { return String(localized: "\(name): the limit has reset") }
-        return String(localized: "\(name) hit its \(session.limitHit?.kind ?? "") limit")
+        return String(localized: "\(name) hit its \(words(session.limitHit?.kind ?? "")) limit")
     }
 }
