@@ -49,6 +49,19 @@ private let box = [
     #expect(try await waitFor(10) { live.snapshot.status == .done })
 }
 
+/// It draws again only what changed. The line over its field isn't in the history any more once a tool ran for long, and
+/// the end of that turn is seen all the same.
+@Test func theEndOfALongTurnOfHermesIsSeen() async throws {
+    let agent = try await DrawingAgent("hermes"), live = agent.live
+    defer { agent.w.d.stop() }
+    try await agent.print("Welcome to Hermes Agent!\r\n" + hermes(name, "☤ ❯"))
+    #expect(try await waitFor(10) { live.snapshot.status == .working })
+    let turns = "\u{1B}[1;60H⠋\u{1B}[1;60H⠙"
+    try await agent.print(String(repeating: turns, count: LiveSession.ringLimit / turns.utf8.count + 1))
+    try await agent.print("\u{1B}[5;1H\u{1B}[2K❯ ")
+    #expect(try await waitFor(10) { live.snapshot.status == .done })
+}
+
 extension LiveSession {
     /// Whether its state is another one after a look at a screen half drawn.
     fileprivate func tickedToRest() -> Bool {
