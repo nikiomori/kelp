@@ -22,7 +22,7 @@ struct ForkCopy {
     private var file: URL? {
         let conversations = setup.agentUsage.conversations
         guard manifest.forks, conversations.host(of: old) == nil,
-            let file = conversations.conversationFile(of: old, live: live)
+            let file = conversations.chatFile(of: old, live: live)
         else { return nil }
         // Claude Code finds a conversation by the folder it began in, and the fork starts in `cwd`.
         if manifest.transcript == .claude,
@@ -35,14 +35,34 @@ struct ForkCopy {
 
     /// The agent's own id of the conversation. Codex's is the end of its rollout's name.
     var conversation: String? {
-        file.map { String($0.deletingPathExtension().lastPathComponent.suffix(36)) }
-            .flatMap { UUID(uuidString: $0) == nil ? nil : $0 }
+        guard let file else { return nil }
+        guard isOwn else { return Conversations.id(of: file, old.agent) }
+        let id = String(file.deletingPathExtension().lastPathComponent.suffix(36))
+        return UUID(uuidString: id) == nil ? nil : id
     }
+
+    /// Whether it is Claude Code's or Codex's, which copy in ways of their own. The others do what `AgentCopy` asks.
+    var isOwn: Bool { manifest.transcript == .claude || manifest.transcript == .codex }
 
     func points() -> [SessionForkPoints.Point] { file.map(points(in:)) ?? [] }
 
     private func points(in file: URL) -> [SessionForkPoints.Point] {
-        manifest.transcript == .codex ? ForkPoints.codex(file) : ForkPoints.claude(file)
+        switch manifest.transcript {
+        case .claude?: ForkPoints.claude(file)
+        case .codex?: ForkPoints.codex(file)
+        default: ForkPoints.others(file)
+        }
+    }
+
+    /// What copies for an agent besides Claude Code and Codex.
+    var copier: AgentCopy { AgentCopy(agent: manifest, cwd: old.cwd, env: env) }
+
+    /// The command that opens a copy of `conversation` made by such an agent: up to the message `before`, or whole.
+    func opening(_ conversation: String, before: String? = nil) throws -> [String] {
+        guard let argv = manifest.opening(try copier.make(of: conversation, before: before), old.argv) else {
+            throw RPCError.internalError("\(manifest.name) can't go on with a conversation by its id")
+        }
+        return argv
     }
 
     /// Makes the copy that ends with turn `after`, named `title`, and returns the command that opens it. `forking` is
@@ -52,6 +72,7 @@ struct ForkCopy {
         guard let file, points(in: file).contains(where: { $0.id == after }) else {
             throw RPCError.invalidParams("That turn can't be forked from any more. Fork Chat copies the whole chat.")
         }
+        guard isOwn else { return try conversation.map { try opening($0, before: after) } ?? forking() }
         let name = file.deletingPathExtension().lastPathComponent
         if manifest.transcript == .codex {
             let copy = try codexCopy(thread: String(name.suffix(36)), after: after)
@@ -80,16 +101,13 @@ struct ForkCopy {
         ]
     }
 
-    /// What a program that answers for the chat runs with: neither a child of its session (KELP_*) nor of a Claude Code
-    /// that started kelpd (its marker turns the transcript off).
+    /// What a program that answers for the chat runs with: the chat's own variables, but no child of its session
+    /// (KELP_*).
     var env: [String: String] {
-        var env = ProcessInfo.processInfo.environment.filter {
-            !$0.key.hasPrefix("KELP_") && $0.key != "CLAUDE_CODE_CHILD_SESSION"
-        }
-        env.merge(old.env ?? [:]) { $1 }
+        var env = setup.askingEnv(manifest, profile: old.kelpProfile, account: nil).merging(old.env ?? [:]) { $1 }
         if let account { env[account.key] = account.dir }
         env["PATH"] = Sessions.childPath
-        return env
+        return env.filter { !$0.key.hasPrefix("KELP_") }
     }
 
     private func claudeCopy(conversation: String, after: String, title: String) throws -> String {

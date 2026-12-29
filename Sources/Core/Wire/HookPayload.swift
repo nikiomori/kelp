@@ -20,6 +20,8 @@ public struct SessionHook: InternalMethod {
     public var agentId: String?
     /// For `subagent`, the subagent's kind, when it starts.
     public var agentType: String?
+    /// For `subagent`, what the subagent is there for, in a few words, when it starts and its agent says so.
+    public var agentTask: String?
     /// For Stop, the words the turn ended with.
     public var reply: String?
     /// What the prompt set as a /goal.
@@ -68,7 +70,7 @@ public struct SessionHook: InternalMethod {
             words
         case backgroundTasks = "background_tasks", sessionCrons = "session_crons", endedTasks = "ended_tasks"
         case endedExits = "ended_exits"
-        case hookName = "hook_event_name", agentId = "agent_id", agentType = "agent_type"
+        case hookName = "hook_event_name", agentId = "agent_id", agentType = "agent_type", agentTask = "agent_task"
     }
     public init(
         id: String, event: String?, transcript: String? = nil, notification: JSONValue? = nil,

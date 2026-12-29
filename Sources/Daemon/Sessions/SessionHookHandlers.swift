@@ -1,3 +1,4 @@
+import AgentData
 import Agents
 import Core
 import Foundation
@@ -15,9 +16,9 @@ extension SessionHook: Handled {
             return Done()
         }
         if heardWords(ls, sessions.watches) { return Done() }
-        if let transcript, !transcript.isEmpty {
-            ls.transcriptPath = transcript
-            if sessions.setup.follow(ls, transcript: transcript) { sessions.publish(ls) }
+        // A subagent's hooks name its own, in Codex.
+        if let transcript, !transcript.isEmpty, agentId == nil, sessions.setup.follow(ls, transcript: transcript) {
+            sessions.publish(ls)
         }
         // Before the status its report goes out on.
         if let reply, ls.snapshot.parent != nil || ls.snapshot.origin != nil { sessions.reports.said(reply, by: id) }
@@ -46,14 +47,17 @@ extension SessionHook: Handled {
         }
         noteEndedTasks(ls, sessions)
         noteEdit(ls, sessions)
-        if event == .subagent {   // a subagent starting or stopping says nothing of the turn; its Stop does
+        // A subagent starting or stopping says nothing of the turn; its Stop does. Codex's start with a prompt.
+        if event == .subagent || agentId != nil && hookName == "UserPromptSubmit" {
             ls.trail.add(trailLine)
-            let changed = ls.subagent(agentId, kind: hookName == "SubagentStart" ? agentType ?? "" : nil)
+            let kind = agentType == "default" ? "" : agentType ?? ""   // Codex's word for no kind
+            let task = agentTask ?? transcript.flatMap { SubagentTranscript.task(URL(fileURLWithPath: $0)) }
+            let changed = ls.subagent(agentId, kind: hookName == "SubagentStop" ? nil : kind, task: task)
             let own = hookName == "SubagentStop" && agentType == "" && ls.sideThreadEnded()
             if changed || own { sessions.publish(ls) }
             return Done()
         }
-        guard ls.newest(at, says: event != .command, asks: hookName == "PermissionRequest") else {
+        guard ls.newest(at, says: event != .command, asks: hookName == "PermissionRequest", by: agentId) else {
             ls.trail.add("\(trailLine): older than what it said since")
             return Done()
         }
@@ -78,9 +82,10 @@ extension SessionHook: Handled {
                 permission: hookName == "PermissionRequest" ? notification : nil)
             return Done()
         }
+        let tasks = backgroundTasks ?? SubagentWatch.atWork(ls, sessions)
         // The turn is over, and so is every command of it, so a question Kelp asked for one of them goes unanswered. A
         // command in the background goes on, and may be what asks (`kelp browser ask`); its question ends with it.
-        if backgroundTasks?.isEmpty != false { sessions.permissions.endKelpQuestions(id) }
+        if tasks.isEmpty { sessions.permissions.endKelpQuestions(id) }
         let limit = notification.flatMap(Hooks.limitHit)
         if let limit { ls.hitLimit(limit) }
         let path = ls.transcriptPath
@@ -90,8 +95,7 @@ extension SessionHook: Handled {
         let isRun = reply != nil && sessions.store.isOpenRun(id)
         guard
             let (verdict, stoppedAt) = ls.stop(
-                backgroundTasks ?? [], crons: sessionCrons ?? [], goal: asked ?? last,
-                serving: ls.serving(backgroundTasks ?? []), failure: failure,
+                tasks, crons: sessionCrons ?? [], goal: asked ?? last, serving: ls.serving(tasks), failure: failure,
                 passes: notification.map(Hooks.passes) ?? false, asks: reply.map(TurnEnd.asks) ?? false,
                 run: isRun ? reply.flatMap(RunVerdict.init) : nil,
                 // What Agents Overview says by itself is told as it stands, on the phone too.
@@ -107,6 +111,7 @@ extension SessionHook: Handled {
             }
             Self.watchGoal(ls, path: path, after: after, stoppedAt: stoppedAt)
         case .command: Self.watchCommand(ls, stoppedAt: stoppedAt)
+        case .working where backgroundTasks == nil: SubagentWatch.start(ls, sessions)
         case .done, .working: break
         }
         return Done()
@@ -141,13 +146,15 @@ extension SessionHook: Handled {
 
     /// Waits again for what a held Stop waits for, in the kelpd that took the session over, because the wait ended with
     /// the kelpd before.
-    static func waitAgain(_ ls: LiveSession) {
+    static func waitAgain(_ ls: LiveSession, _ sessions: Sessions) {
         guard let at = ls.heldAgain() else { return }
         let held = ls.snapshot
         if held.goal != nil, let path = ls.transcriptPath, let goal = GoalStatus.last(inFile: path) {
             watchGoal(ls, path: path, after: goal, stoppedAt: at)
         } else if held.awaiting != nil {
             watchCommand(ls, stoppedAt: at)
+        } else if held.agent != Session.claudeAgent {
+            SubagentWatch.start(ls, sessions)
         }
     }
 

@@ -154,6 +154,37 @@ extension OneAtATime {
             #expect(grid.order.map { grid.rows[$0][0] } == (ascending ? words : words.reversed()) + [""])
         }
     }
+
+    /// The rows on screen stay and are filled again when the file changes elsewhere or a row goes: making them anew
+    /// took most of the time a short table's change did. None stays chosen, as the next ⌫ would delete another row.
+    @Test func aChangedCSVKeepsTheRowsOnScreen() throws {
+        let shown = Table("name,sold\nB,10\nA,9\n"), table = shown.table
+        let row = try #require(table.rowView(atRow: 0, makeIfNecessary: true))
+        func first() -> String? {
+            (table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? NSTableCellView)?.textField?.stringValue
+        }
+        table.selectRowIndexes([1], byExtendingSelection: false)
+        shown.editor.setText("name,sold\nC,many\nB,10\nA,9\n")
+        shown.csv.changed()
+        #expect(first() == "C" && table.numberOfRows == 3 && table.selectedRowIndexes.isEmpty)
+        #expect(table.tableColumns[1].headerCell.alignment == .left)
+        table.selectRowIndexes([0], byExtendingSelection: false)
+        table.onDelete()
+        #expect(first() == "B" && table.numberOfRows == 2 && table.selectedRowIndexes.isEmpty)
+        #expect(table.rowView(atRow: 0, makeIfNecessary: false) === row)
+    }
+
+    /// Deleting rows moves none of the others, one just typed in either, whose new value has another place in the
+    /// order.
+    @Test func otherRowsStayWhenSomeAreDeleted() throws {
+        let shown = Table("name,sold\nC,3\nB,2\nD,4\nA,1\n"), grid = shown.csv.grid
+        shown.table.sortDescriptors = [NSSortDescriptor(key: "1", ascending: true)]
+        try Table.typeOver("9", in: shown.table, row: 0, column: 1)
+        shown.csv.commit()
+        shown.table.selectRowIndexes([1, 3], byExtendingSelection: false)
+        shown.table.onDelete()
+        #expect(shown.editor.text == "name,sold\nC,3\nA,9\n" && grid.order == [2, 1])
+    }
 }
 
 extension AppOfItsOwn {

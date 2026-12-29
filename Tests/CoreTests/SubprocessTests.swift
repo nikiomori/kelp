@@ -14,6 +14,19 @@ private let env = ProcessInfo.processInfo.environment
     #expect(r.status == 0 && !r.timedOut && r.stdout == text)
 }
 
+/// What a program says can be answered while it runs: its input ends once `more` returns.
+@Test func aSubprocessIsToldMoreAfterItSpoke() throws {
+    let spoke = DispatchSemaphore(value: 0)
+    let r = try Subprocess.run(
+        ["/bin/sh", "-c", "read -r first; echo \"heard $first\"; cat"], cwd: "/tmp", env: env,
+        stdin: Data("one\n".utf8), timeLimit: 30, heard: { _ in spoke.signal() },
+        more: { say in
+            guard spoke.wait(timeout: .now() + 20) == .success else { return }
+            say(Data("two\n".utf8))
+        })
+    #expect(r.status == 0 && String(decoding: r.stdout, as: UTF8.self) == "heard one\ntwo\n")
+}
+
 /// Past its time limit a program is stopped with what it started, even both ignoring SIGTERM.
 @Test func aSubprocessPastItsLimitStopsWithItsChildren() async throws {
     let pidFile = tmp().path + "/sp-\(UUID().uuidString)"

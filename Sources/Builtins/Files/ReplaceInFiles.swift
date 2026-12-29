@@ -56,7 +56,7 @@ extension FilesPanel {
                             chosen: Set(plan.indices)))
                 } catch {
                     replaceButton.isEnabled = true
-                    return Banner.show(String(localized: "Not a valid pattern"), style: .error)
+                    return Banner.show(error.localizedDescription, style: .error)
                 }
             }
             replaceButton.isEnabled = true

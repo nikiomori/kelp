@@ -231,7 +231,7 @@ final class CardModel {
     }
 
     func load() {
-        watches = agents.filter { app.catalog.manifest($0.agent)?.transcript == .claude }.map { agent in
+        watches = agents.filter { SubagentWork.isKept(by: $0, in: app) }.map { agent in
             let watched = Watched(.subagents, in: app)
             watched.key = agent.id
             return watched

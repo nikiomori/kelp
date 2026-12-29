@@ -27,6 +27,7 @@ extension LiveSession {
         var lastInputAt: Date?   // keys from a UI, not the terminal's replies
         /// TUIs redraw everything after a resize; that output isn't the agent working.
         var redrawUntil = Date.distantPast
+        var size: (cols: UInt16, rows: UInt16)?   // the terminal's, from its start on
         /// The size a redraw gives back once the program has read the row it took (`redraw`).
         var redrawBack: (cols: UInt16, rows: UInt16)?
         var kept = Kept()   // what goes over an update
@@ -126,11 +127,9 @@ extension LiveSession {
         /// for what the agent asks before that; after it, a matching line is something the agent read or wrote, not its
         /// own dialog.
         var typedYet = false
-        /// Kelp has one of the agent's own screens open to change what the chat runs with (`tune`), or looks at the
-        /// agent's field after a stop (`stop`), so nothing else is typed.
-        var tuning = false, dialog = Dialog()
-        /// The state its screen showed last (`readState`), and what was printed by then.
-        var shown: (state: ProgramStatus.Report?, read: Int) = (nil, -1)
+        /// Kelp has one of the agent's own screens open to change what the chat runs with (`tune`), looks at its field
+        /// after a stop (`stop`), or takes the chat back (`ChatReopening.goBack`), so nothing else is typed.
+        var tuning = false, dialog = Dialog(), seen = SeenRunning(), shown = ShownState()
         /// A menu answer in progress: it moves one step at a time, re-reading the screen, and presses Enter only on the
         /// wanted option. `screen` is what must still be on screen for each key (the dialog being answered); it is nil
         /// for a menu the user answers from a notification.
@@ -243,20 +242,20 @@ extension LiveSession {
         /// Drops what the session was held for, which no longer counts.
         private mutating func release() {
             kept.holding = false
-            record.goal = nil
-            record.awaiting = nil
+            (record.goal, record.awaiting) = (nil, nil)
         }
 
         /// Whether a tick has nothing to do (`LiveSession.tick`): no status a quiet screen or a silent hook moves on
         /// (working, waiting), nothing timed (the start-up wait, text or a report to type, a menu being walked, an
-        /// interrupt watched, a continue, hooks awaited, a quiet working row), and nothing the record hasn't been told.
+        /// interrupt watched, a continue, hooks awaited, a quiet working row, a message just sent), and nothing the
+        /// record hasn't been told.
         var atRest: Bool {
             startedUp && pendingPrompts.isEmpty && reports.isEmpty && steering == nil && !dialogAwaited
                 && (!showsState || logSize == shown.read)
                 && interruptArmed == nil && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil
                 && kelpQuestions.isEmpty && commandDue == nil && (record.next == nil || !turnEnded) && !answerCame
                 && kept.asking.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
-                && (detector.status == record.status || record.status == .exited)
+                && (detector.status == record.status || record.status == .exited) && dialog.entered == nil
         }
 
         /// Copies the detector's status into the record and returns the record when it changed. Ended is final, so a
@@ -282,6 +281,8 @@ extension LiveSession {
             if status != .working {
                 record.answered = nil
                 compactionOver()
+            } else if kept.holding, record.goal == nil {   // a subagent's question is answered
+                record.answered = true
             }
             // A plan with every step done goes with its turn; one left unfinished stays for the next.
             if status != .working, status != .waiting, record.plan?.finished == true { record.plan = nil }
@@ -316,8 +317,8 @@ extension LiveSession {
         mutating func noteTyping(_ data: Data) -> String? {
             let text = String(decoding: data, as: UTF8.self)
             // A stop puts nothing in the box, so it doesn't count as filling it; otherwise a report waiting for an
-            // empty box would wait for the next Return.
-            if !LiveSession.isStopKey(data) { kept.boxEmpty = false }
+            // empty box would wait for the next Return. Nor does Crush's Tab, which takes the keys to its chat.
+            if !LiveSession.isStopKey(data), record.agent != "crush" || text != "\t" { kept.boxEmpty = false }
             if kept.pasting || text.contains("\u{1B}[200~") || text.contains("\u{1B}[201~") { return notePaste(text) }
             if let kitty = LiveSession.kittyKey(text) {
                 switch (kitty.key, kitty.mods) {
@@ -382,8 +383,7 @@ extension LiveSession {
         /// Return sends the line. Returns it when it names the chat.
         private mutating func sendLine() -> String? {
             let line = kept.typing.trimmingCharacters(in: .whitespacesAndNewlines)
-            kept.typing = ""
-            kept.boxEmpty = true
+            (kept.typing, kept.boxEmpty) = ("", true)
             if !line.isEmpty {
                 expectHook(after: line)
                 sent(line)

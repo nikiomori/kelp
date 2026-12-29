@@ -160,7 +160,7 @@ extension Conversations {
         return switch agent {
         case Session.codexAgent: UUID(uuidString: String(name.suffix(36)))?.uuidString.lowercased()
         case "pi", "omp": file.path
-        case "copilot", "cursor", "muse", "fx": file.deletingLastPathComponent().lastPathComponent
+        case "copilot", "cursor", "grok", "muse", "fx": file.deletingLastPathComponent().lastPathComponent
         default: file.fragment ?? name   // a row of a database, or a file of its own
         }
     }

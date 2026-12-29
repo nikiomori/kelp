@@ -54,10 +54,13 @@ import Testing
         let s = try await c.call(SessionCreate(cwd: p.root.path, agent: "menu\(n)"))
         func screen() async throws -> String { try await c.call(SessionRead(id: s.id)) }
         #expect(try await waitFor(5) { try await screen().contains("\(menu.options.count). ") })
-        #expect(try await c.call(SessionChoose(id: s.id, answer: "session")) == (menu.picked != nil), "\(menu)")
-        if let picked = menu.picked {
-            #expect(try await waitFor(10) { try await screen().contains("PICKED \(picked)") })
+        guard let picked = menu.picked else {
+            #expect(try await c.call(SessionChoose(id: s.id, answer: "session")) == false, "\(menu)")
+            continue
         }
+        // Refused, with nothing pressed, while the menu Kelp read last is half drawn.
+        #expect(try await waitFor(5) { try await c.call(SessionChoose(id: s.id, answer: "session")) }, "\(menu)")
+        #expect(try await waitFor(10) { try await screen().contains("PICKED \(picked)") })
     }
 }
 

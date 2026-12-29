@@ -47,7 +47,14 @@ private let talk = [
     var amid = Turn(id: "m", role: .user, text: "Also this", at: at(6))
     amid.amid = true
     let before = [answer("a0", saying.last ?? "", 1, 2), Turn(id: "u", role: .user, text: "Go", at: at(3))]
-    model.show(.init(turns: before + file.map { answer("a1", $0, 4, 5) } + [amid], more: false, known: true))
+    let turns = before + file.map { answer("a1", $0, 4, 5) } + [amid]
+    model.show(.init(turns: turns, more: false, known: true))
+    #expect(model.saying == shown)
+    // Nor do they stand again under a command that only prints.
+    var cost = answer("p", "Total cost: $0.10", 8, 8)
+    cost.printed = .plain
+    let command = Turn(id: "c", role: .user, text: "/cost", at: at(7))
+    model.show(.init(turns: turns + [command, cost], more: false, known: true))
     #expect(model.saying == shown)
 }
 

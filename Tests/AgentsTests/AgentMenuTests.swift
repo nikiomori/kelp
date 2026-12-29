@@ -430,6 +430,20 @@ func eachAnswerKeepsItsDigit(_ screen: String, keys: [String?]) throws {
     #expect(AgentMenu.read(screen) == nil)
 }
 
+/// A message that begins with a number, as Codex, Claude Code and Grok have it in their history, is none while their input
+/// box stands under it. A menu in the box's place is one, and without either nothing tells.
+@Test(arguments: [
+    ("› 1. the queue\n  2. its tests\n\n• I have it.", "› Ask Codex to do anything\n\n  gpt-5.4 · /tmp/uploads"),
+    ("❯ 1. the queue\n  2. its tests\n\n⏺ I have it.", "──────────\n❯ \n──────────\n  ⏵⏵ accept edits on"),
+    ("  ❯ 1. the queue\n    2. its tests\n\n  I have it.", "  ╭────────╮\n  │ ❯      │\n  ╰────────╯\n  Shift+Tab:mode")
+])
+func aNumberedMessageOverTheInputBoxIsNoMenu(_ message: String, box: String) {
+    let shown = "\(message)\n\n\(box)", menu = "\(message)\n\n  Run it?\n\n❯ 1. Yes, proceed\n  2. No, stop here"
+    #expect(StartupQuestion.inputBoxIsLast(on: shown) && AgentMenu.read(shown) == nil)
+    #expect(!StartupQuestion.inputBoxIsLast(on: menu) && AgentMenu.read(menu)?.question == "Run it?")
+    #expect(!StartupQuestion.inputBoxIsLast(on: message) && !StartupQuestion.inputBoxIsLast(on: "I have it."))
+}
+
 @Test func whatStandsAboveTheAnswersIsReadToo() throws {
     let command = try #require(AgentMenu.read(Dialogs.grokCommand))
     #expect(command.command == #"touch notes.txt && echo "a slot stays taken" >> notes.txt && ls -la reports"#)

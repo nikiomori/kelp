@@ -29,6 +29,9 @@ final class StateOnScreen: Sendable {
     }
 }
 
+/// The state an agent's screen showed last (`LiveSession.readState`), and what was printed by then.
+struct ShownState { var state: ProgramStatus.Report?, read = -1 }
+
 extension LiveSession.State {
     var showsState: Bool { ProgramStatus.showing.contains(agent.id) }
 

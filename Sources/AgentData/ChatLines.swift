@@ -62,7 +62,7 @@ public enum ChatLines {
         "read_url_content": "web_extract", "invoke_subagent": "task", "update_steps": "todo",
         // Copilot and OpenCode
         "view": "read", "create": "write", "rg": "grep", "apply_patch": "edit", "shell": "bash",
-        "webfetch": "web_extract", "websearch": "web_search", "todowrite": "todo",
+        "webfetch": "web_extract", "websearch": "web_search", "todowrite": "todo", "subagent": "task",
         // Droid and Qwen Code
         "Execute": "bash", "Create": "write", "ApplyPatch": "edit", "LS": "ls", "FetchUrl": "web_extract",
         "Task": "task", "TodoWrite": "todo", "run_shell_command": "bash", "list_directory": "ls", "agent": "task",
@@ -96,14 +96,14 @@ public enum ChatLines {
         ]
     }
 
-    /// `answers` is what the user said to what the call asked.
+    /// `answers` is what the user said to what the call asked, and `helper` the agent it started.
     static func result(
-        _ id: String, _ content: [[String: Any]], diff: [String], failed: Bool, answers: [Answer] = []
+        _ id: String, _ content: [[String: Any]], diff: [String], failed: Bool, answers: [Answer] = [],
+        helper: Helper? = nil
     ) -> [String: Any] {
-        let details: [String: Any] = [
-            "diff": diff.joined(separator: "\n"),
-            "answers": answers.map { ["question": $0.question, "answer": $0.answer] }
-        ]
+        var details = helper?.details ?? [:]
+        details["diff"] = diff.joined(separator: "\n")
+        details["answers"] = answers.map { ["question": $0.question, "answer": $0.answer] }
         return ["role": "toolResult", "toolCallId": id, "content": content, "isError": failed, "details": details]
     }
 
@@ -184,8 +184,16 @@ public enum ChatLines {
 
     static func text(_ words: String) -> [String: Any] { ["type": "text", "text": words] }
 
-    static func message(_ message: [String: Any], at: Date) -> [String: Any] {
-        ["type": "message", "timestamp": stamp(at), "message": message]
+    /// `id` is what the agent itself calls a message of the user's, for a copy that ends before it (`ForkPoints`).
+    static func message(_ message: [String: Any], at: Date, id: String? = nil) -> [String: Any] {
+        var line: [String: Any] = ["type": "message", "timestamp": stamp(at), "message": message]
+        line["id"] = id
+        return line
+    }
+
+    /// The user stopped the agent there.
+    static func stopped(at: Date) -> [String: Any] {
+        message(["role": "assistant", "content": [[String: Any]](), "stopReason": "aborted"], at: at)
     }
     static func stamp(_ at: Date) -> String { at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
 
@@ -247,7 +255,8 @@ enum GrokChat {
                 {
                     out[out.count - 1]["message"] = ["role": "user", "content": content + [block]]
                 } else {
-                    out.append(ChatLines.message(["role": "user", "content": [block]], at: at))
+                    let index = (own?["promptIndex"] as? Int).map(String.init)
+                    out.append(ChatLines.message(["role": "user", "content": [block]], at: at, id: index))
                 }
             case "agent_thought_chunk":
                 out.append(say(["type": "thinking", "thinking": words], at))
@@ -276,6 +285,8 @@ enum GrokChat {
                 if let words = GrokPlan.changes(update) {
                     out.append(ChatLines.message(["role": "user", "content": [ChatLines.text(words)]], at: at))
                 }
+            case "turn_completed" where update["stop_reason"] as? String == "cancelled":
+                out.append(ChatLines.stopped(at: at))
             case "turn_completed":
                 guard let error = update["error"] as? [String: Any] else { continue }
                 // Its own message is a word or two, and under the reason stands what Grok runs on.

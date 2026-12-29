@@ -6,15 +6,18 @@ import Foundation
 // can open, may be another chat's.
 
 extension SessionSetup {
-    /// Makes the conversation the hooks name the one the session continues. After /resume or /clear in Claude Code, a
-    /// wake must bring back that conversation, not the id Kelp started with (an old conversation under the new title).
-    /// Returns whether that is another one.
+    /// Makes the conversation the hooks name the one the session continues, and `transcript` the file it is read from.
+    /// After /resume or /clear in Claude Code, a wake must bring back that conversation, not the id Kelp started with
+    /// (an old conversation under the new title). Returns whether that is another one.
     func follow(_ ls: LiveSession, transcript: String) -> Bool {
+        defer { ls.transcriptPath = transcript }
         let conversation = URL(fileURLWithPath: transcript).deletingPathExtension().lastPathComponent
         // Only a conversation's own file counts (a subagent's is agent-….jsonl); the manifest is read when changed.
         guard UUID(uuidString: conversation) != nil,
             !ls.snapshot.argv.contains(where: { $0.lowercased() == conversation.lowercased() })
         else { return false }
+        let isCopy = ls.snapshot.argv.contains("--fork-session")
+        ls.copiedFrom = isCopy ? agentUsage.conversations.transcript(of: ls.snapshot) : nil
         return keep(ls) { $0.following($1, conversation: conversation) }
     }
 
@@ -57,6 +60,11 @@ extension SessionSetup {
 }
 
 extension LiveSession {
+    var copiedFrom: URL? {
+        get { state.withLock { $0.kept.copiedFrom } }
+        set { state.withLock { $0.kept.copiedFrom = newValue } }
+    }
+
     fileprivate func isAtWork(beside session: Session) -> Bool {
         let own = snapshot
         return own.agent == session.agent && own.cwd == session.cwd && turnStarted != nil

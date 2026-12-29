@@ -88,7 +88,8 @@ public enum CrushChat {
         }
         let content = blocks.compactMap { type, data -> [String: Any]? in
             switch type {
-            case "text": return (data["text"] as? String).map(ChatLines.text)
+            case "text":
+                return (data["text"] as? String).map { ChatLines.text(role == "assistant" ? withoutMarks($0) : $0) }
             case "binary":
                 guard let mime = data["MIMEType"] as? String, mime.hasPrefix("image/") else { return nil }
                 return ["type": "image", "data": data["Data"] ?? "", "mimeType": mime]
@@ -144,5 +145,11 @@ public enum CrushChat {
         }
     }
 
+    /// `words` without the lines that Crush has its model write around a plan. It doesn't show them either.
+    private static func withoutMarks(_ words: String) -> String {
+        words.contains("<!-- CRUSH_PLAN_") ? words.replacing(planMark.regex, with: "") : words
+    }
+
+    private static let planMark = HeldRegex(/(?m)^[ `]*<!-- CRUSH_PLAN_(?:START|READY) -->[ `]*(?:\n|$)/)
     private static let exit = HeldRegex(/\n*(?:exit status \d+\n+)?Exit code \d+\s*$/)
 }

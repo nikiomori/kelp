@@ -24,7 +24,7 @@ extension LiveSession {
     /// all of it when it `isSaid` to the agent. Call it on `sends`.
     func give(_ text: String, isSaid: Bool) -> (left: String, isHeld: Bool) {
         guard let agent = state.withLock({ $0.record.isAgent ? $0.agent : nil }) else { return (text, false) }
-        if isSaid, state.withLock(\.isBehind) { return (text, true) }
+        if isSaid, state.withLock(\.isBehind) || !crushTakes() { return (text, true) }
         let sent = agent.pictures.map { _ in SentPictures(text) }
         var given = 0, isHeld = false
         for file in (sent?.files ?? []).prefix(agent.pictures == .first ? 1 : .max) where !isHeld {

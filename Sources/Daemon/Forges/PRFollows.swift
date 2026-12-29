@@ -132,9 +132,34 @@ final class PRFollows: Sendable {
         await look(id)
     }
 
+    /// Follows the chat's pull request, or gives the number of one that was merged before anybody followed it.
+    func startUnlessMerged(_ id: String) async throws -> Int? {
+        do {
+            try await start(id)
+            return nil
+        } catch let refused as RPCError {
+            guard let number = try await merged(by: id) else { throw refused }
+            return number
+        }
+    }
+
+    /// A pull request from before the chat's folder was made is other work's, on a branch of the same name.
+    private func merged(by id: String) async throws -> Int? {
+        guard let chat = record(id) else { return nil }
+        let place = try place(of: chat)
+        let found = try await forges.offloads.run { [forges] in
+            try GitHub.pullRequest(cwd: place.path, branch: forges.checkedOut(place))
+        }
+        guard let found, found.state == "MERGED", let made = found.createdAt.flatMap(CIRuns.date),
+            made >= place.createdAt.addingTimeInterval(-60)   // GitHub's clock isn't the Mac's
+        else { return nil }
+        return found.number
+    }
+
     func stop(_ id: String) {
         state.withLock { _ = $0.ids?.remove(id) }
         Log.session.attempt("ending the following of \(id)") { try chats.edit(id) { $0.follow = nil } }
+        trees.soon()   // the pull request may be merged, and then what was built on it starts
     }
 
     private func record(_ id: String) -> Session? {

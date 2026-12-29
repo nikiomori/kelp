@@ -335,7 +335,9 @@ extension Daemon {
         switch change {
         case .repo(let repo): notify(repo)
         case .worktree(let worktree): notify(worktree)
-        case .repoRemoved(let id): notify(RemovedEvent(repo: id))
+        case .repoRemoved(let id):
+            notify(RemovedEvent(repo: id))
+            follows.trees.told()   // its goals went with it
         case .worktreeRemoved(let id): notify(RemovedEvent(worktree: id))
         case .sessionRemoved(let id, _):
             notify(RemovedEvent(session: id))

@@ -371,15 +371,19 @@ func kelpExtReloadSaysWhatFailedAndWhatWaits(ids: [String], code: Int32, says: S
     defer { w.d.stop() }
     let wt = try await firstWorkspace(w)
     let chat = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: Session.claudeAgent))
-    func hook(_ event: String, _ name: String) async throws -> String {
+    func hook(_ event: String, _ name: String, more: String = "") async throws -> String {
         try await kelp(
             w.root, ["hook", event], cwd: wt.path, env: ["KELP_SESSION": chat.id],
-            input: #"{"hook_event_name":"\#(name)","transcript_path":"/tmp/one.jsonl"}"#
+            input: #"{"hook_event_name":"\#(name)","transcript_path":"/tmp/one.jsonl"\#(more)}"#
         ).out
     }
     let page: JSONValue = .array(["https://tides.example/"])
     _ = try await w.c.call(StateSet(key: GivenPages.key(w.repo.id), value: page))
     #expect(try await hook("done", "Stop").isEmpty)
+    // What a subagent of Codex's is there for is its own prompt, and nothing the chat was given is for it.
+    let own = #","agent_id":"a","agent_type":"default","prompt":"Look at the tests\nclosely""#
+    #expect(try await hook("working", "UserPromptSubmit", more: own).isEmpty)
+    #expect(w.d.sessions.existing(chat.id)?.snapshot.subagentTasks == ["a": "Look at the tests"])
     let answer = try await hook("working", "UserPromptSubmit")
     let told = try JSONDecoder().decode(JSONValue.self, from: Data(answer.utf8))
     let words = told["hookSpecificOutput"]?["additionalContext"]?.string

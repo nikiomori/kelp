@@ -59,6 +59,9 @@ struct ChatLive: View {
     @State private var watched: Watched?
     /// A step this quick shows only its name, so a run of them doesn't flicker.
     static let slow: TimeInterval = 2
+    /// The line's. With it, what comes in its place takes as much room: the line under an answer (`ChatActs`), which is
+    /// nearer to the words.
+    static let height = Metrics.control + Metrics.gapWide - Metrics.chatGap
 
     private var helpers: [Subagent] { model.session?.runningSubagents ?? [] }
 
@@ -100,11 +103,14 @@ struct ChatLive: View {
             Text(words).font(.ui(TextSize.reading)).lineLimit(1).truncationMode(.middle).workingLight()
             if let ran { ChatTime(seconds: ran) }
         }
+        .frame(height: Self.height)
     }
 
-    private var words: String {
+    var words: String {
         if let step = model.doing { return step }
-        return helpers.isEmpty ? String(localized: "Working") : String(localized: "\(helpers.count) agents at work")
+        guard helpers.isEmpty else { return String(localized: "\(helpers.count) agents at work") }
+        // As its row says it, but until the turn's end is on the page.
+        return model.working ? model.session?.statusWords ?? "" : AgentStatus.working.words
     }
 }
 

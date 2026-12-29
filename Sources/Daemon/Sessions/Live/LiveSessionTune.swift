@@ -127,3 +127,74 @@ extension LiveSession {
         } ?? ""
     }
 }
+
+// OpenCode 2 and Kilo, which Kelp's plugin in them changes.
+extension LiveSession {
+    /// What the chat runs with: the newest of what its screen says, what was picked last, and what its record says
+    /// (`read`, up to the message of `said`). nil when the plugin hasn't said what there is.
+    func setup(_ files: TuningFiles, _ read: ChatSetup?, said: Date) -> ChatSetup? {
+        guard let offers = files.offers else { return nil }
+        let turned = max(files.changed, state.withLock(\.lastInputAt) ?? .distantPast)
+        // The screen is read again only when something may have changed that line: a message, a key in the terminal, a
+        // pick or the first list. After the last three it may take a moment to be drawn.
+        let isDue = state.withLock { st in
+            st.seen.looked < max(turned, said)
+                || st.seen.looked < turned.addingTimeInterval(2) && st.seen.size != st.logSize
+        }
+        if isDue { _ = see(files.agent, offers.said) }
+        let seen = state.withLock(\.seen), isSeen = seen.at > max(said, seen.picked?.at ?? .distantPast)
+        var setup = read ?? ChatSetup()
+        if !isSeen, let picked = seen.picked, picked.at > said { setup.follow(picked) }
+        return files.agent.setup(
+            setup, now: isSeen ? seen.runs : nil, pick: files.pick, offers.listed, asleep: !startedUp)
+    }
+
+    /// Looks at the screen now. nil when it can't be told from it.
+    private func see(_ agent: PluginTuning, _ offers: PluginTuning.Offers) -> PluginTuning.Runs? {
+        let now = Date(), size = state.withLock(\.logSize), runs = agent.runs(on: shown(), offers)
+        state.withLock { st in
+            (st.seen.looked, st.seen.size) = (now, size)
+            if let runs { (st.seen.runs, st.seen.at) = (runs, now) }
+        }
+        return runs
+    }
+
+    /// What the agent that goes on in a copy of the conversation is to run with. nil when that isn't known.
+    func pickAgain(_ files: TuningFiles) -> PluginTuning.Pick? {
+        let now = files.offers.flatMap { see(files.agent, $0.said) } ?? state.withLock(\.seen.runs)
+        return .init(again: files.pick, now)
+    }
+
+    /// Whether OpenCode, as it starts, has yet to take what was picked for the chat: what is said waits for that.
+    func hasPick(_ session: Session) -> Bool {
+        session.agent == "opencode" && TuningFiles(session, in: logURL.deletingLastPathComponent())?.pick != nil
+    }
+
+    /// Hands `change` to the plugin. Kilo takes it with its next message, OpenCode at once, and its screen shows it.
+    /// Something picked in that terminal and not sent yet may stand in front there, unseen until then: once that shows,
+    /// the plugin gets the change again and is told of it.
+    func pick(_ change: SessionTune, _ files: TuningFiles, in conversation: String?) async throws -> Bool {
+        guard let offers = files.offers?.said else { return false }
+        for _ in 0..<2 {
+            let now = see(files.agent, offers), choice = ChatChoice(change, after: files.pick?.due(now))
+            try files.put(.init(choice, in: conversation, over: now))
+            if files.agent == .kilo { return true }
+            state.withLock { $0.seen.picked = choice }
+            func isLast() -> Bool { state.withLock(\.seen.picked) == choice }
+            guard try await soon(50, { files.pick == nil }) else {
+                if isLast() {
+                    state.withLock { $0.seen.picked = nil }
+                    try files.put(nil)
+                }
+                return false
+            }
+            var seen: PluginTuning.Runs?
+            let isShown = try await soon(20) {
+                seen = see(files.agent, offers)
+                return seen?.has(choice) == true || !isLast()
+            }
+            if isShown || seen == nil { return true }
+        }
+        return false
+    }
+}

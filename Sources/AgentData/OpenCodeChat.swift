@@ -44,6 +44,39 @@ public enum OpenCodeChat {
         } ?? nil
     }
 
+    /// The chat of an agent that `parent`'s started, itself or through another one.
+    public static func helper(_ id: String, of parent: URL) -> URL? {
+        guard let own = parent.fragment, let chat = url(id, in: URL(fileURLWithPath: parent.path)) else { return nil }
+        let isIts = AgentDatabases.copied(parent) { copy in
+            var found = false
+            for table in tables where !found {
+                let sql = """
+                    WITH RECURSIVE up(id) AS (SELECT '\(id)' UNION SELECT parent_id FROM \(table) JOIN up USING (id))
+                    SELECT 1 FROM up WHERE id = '\(own)'
+                    """
+                AgentDatabases.query(copy, sql) { _ in found = true }
+            }
+            return found
+        }
+        return isIts == true ? chat : nil
+    }
+    private static let tables = ["session_v2", "session"]
+
+    /// The whole of such an agent's chat, and first what it was started as, as oh-my-pi's file of one has it.
+    static func whole(_ url: URL) -> Data? {
+        guard let id = url.fragment, let chat = read(url, count: .max, slim: true)?.data else { return nil }
+        var start: [String: Any] = ["type": "session_init"]
+        _ = AgentDatabases.copied(url) { copy in
+            for table in tables {
+                AgentDatabases.query(copy, "SELECT agent, title FROM \(table) WHERE id = '\(id)'") {
+                    start["agent"] = AgentDatabases.text($0, 0)
+                    start["task"] = AgentDatabases.text($0, 1).replacing(#/ \(@\S+ subagent\)$/#, with: "")
+                }
+            }
+        }
+        return ChatLines.data([start]) + chat
+    }
+
     /// Returns the last messages of the chat that take `count` bytes as pi's, and whether those are all. `slim` leaves
     /// out the pictures' bytes, which then don't count.
     static func read(
@@ -52,7 +85,7 @@ public enum OpenCodeChat {
         guard let id = url.fragment, Self.url(id, in: url) != nil else { return nil }
         return AgentDatabases.copied(url) { db in
             var messages: [[[String: Any]]] = [], size = 0, whole = true, model: [String: Any]?, old = false
-            var used: Int?, window: Int?
+            var used: Int?, window: Int?, agent: String?
             let row = { (st: OpaquePointer) in
                 guard size < count else { return whole = false }
                 let raw = [AgentDatabases.blob(st, 1), AgentDatabases.blob(st, 2)]
@@ -64,6 +97,7 @@ public enum OpenCodeChat {
                 if old { (message, blocks) = asNow(message, blocks) }
                 let runs = message["model"] as? [String: Any]
                 model = model ?? runs
+                agent = agent ?? message["agent"] as? String
                 if used == nil, let tokens = tokens(message), let provider = runs?["providerID"] as? String,
                     let id = runs?["id"] as? String
                 {
@@ -71,15 +105,17 @@ public enum OpenCodeChat {
                     window = ModelWindows.modelsDev(provider, id, in: ModelWindows.cache(for: url, in: caches))
                 }
                 messages.append(
-                    AgentDatabases.text(st, 0) == "user" ? [prompt(message)] : answer(message, blocks))
+                    lines(AgentDatabases.text(st, 0), message, blocks, id: AgentDatabases.text(st, 3)))
             }
-            let rows = "FROM session_message m WHERE session_id = '\(id)' AND type IN ('user', 'assistant')"
+            let rows = """
+                FROM session_message m WHERE session_id = '\(id)' AND type IN ('user', 'assistant', 'synthetic')
+                """
             let parts = """
                 (SELECT json_object('parts', json_group_array(json(data))) FROM
                  (SELECT data FROM session_part WHERE message_id = m.id ORDER BY ordinal))
                 """
-            if !AgentDatabases.query(db, "SELECT type, data, \(parts) \(rows) ORDER BY seq DESC", row: row) {
-                AgentDatabases.query(db, "SELECT type, data, '' \(rows) ORDER BY seq DESC", row: row)
+            if !AgentDatabases.query(db, "SELECT type, data, \(parts), id \(rows) ORDER BY seq DESC", row: row) {
+                AgentDatabases.query(db, "SELECT type, data, '', id \(rows) ORDER BY seq DESC", row: row)
             }
             if messages.isEmpty, whole {
                 old = true
@@ -88,14 +124,15 @@ public enum OpenCodeChat {
                     """
                     SELECT json_extract(data, '$.role'), data,
                      (SELECT json_object('parts', json_group_array(json(data))) FROM
-                     (SELECT data FROM part WHERE message_id = m.id ORDER BY id))
+                     (SELECT data FROM part WHERE message_id = m.id ORDER BY id)), id
                     FROM message m WHERE session_id = '\(id)' ORDER BY time_created DESC, id DESC
                     """, row: row)
             }
             let effort = model?["variant"] as? String
+            let modes: [String: ChatSetup.Mode] = ["build": .manual, "code": .manual, "plan": .plan]
             let setup = ChatLines.setup(
-                model: model?["id"] as? String, effort: effort == "default" ? nil : effort, used: used,
-                window: window)
+                model: model?["id"] as? String, effort: effort == "default" ? nil : effort,
+                mode: agent.flatMap { modes[$0] }, used: used, window: window)
             return (ChatLines.data(messages.reversed().flatMap { $0 } + setup), whole)
         }
     }
@@ -135,6 +172,7 @@ public enum OpenCodeChat {
         let said = parts.filter { $0["synthetic"] as? Bool != true && $0["ignored"] as? Bool != true }
         if message["role"] as? String == "user" {
             message["text"] = JSONL.texts(said).joined(separator: "\n\n")
+            message["woke"] = said.isEmpty ? JSONL.texts(parts) : nil
             message["files"] = said.filter { $0["type"] as? String == "file" }.map {
                 ["mime": $0["mime"], "data": $0["url"]].compactMapValues { $0 }
             }
@@ -162,12 +200,47 @@ public enum OpenCodeChat {
         ((of as? [String: Any])?[key] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
     }
 
-    private static func prompt(_ message: [String: Any]) -> [String: Any] {
+    private static func lines(
+        _ type: String, _ message: [String: Any], _ blocks: [[String: Any]], id: String
+    ) -> [[String: Any]] {
+        guard type != "assistant" else { return answer(message, blocks) }
+        guard let woke = message["woke"] as? [String] ?? (type == "user" ? nil : JSONL.texts(message["text"])) else {
+            return [prompt(message, id: id)]
+        }
+        // The program's own words, which wake an agent when one that it started ends.
+        let at = date(message["time"], "created") ?? .distantPast
+        return woke.compactMap(helper).map { ChatLines.ended($0, at: at) }
+    }
+
+    /// What its program says of an agent that was started: that it goes on, or how it went and its report.
+    private static let told = HeldRegex(
+        #/
+        (?s) ^ <(?:task|background-result)\ [^\n]*?(?:id|sessionID)="(ses_\w+)"\ state="(\w+)" [^\n]* >\n
+        (?: <summary> [^\n]* \n )? (?: <task_\w+>\n )? (.*?) (?: \n</task_\w+> )? \n</(?:task|background-result)>
+        /#)
+
+    private static func helper(in words: String) -> ChatLines.Helper? {
+        guard let told = words.firstMatch(of: told.regex) else { return nil }
+        let id = String(told.1)
+        return told.2 == "running" ? .init(id: id) : .init(id: id, done: told.2 == "completed", report: String(told.3))
+    }
+
+    /// The agent that a call started.
+    private static func helper(of state: [String: Any], failed: Bool) -> ChatLines.Helper? {
+        if let told = JSONL.texts(state["content"]).first.flatMap(helper) { return told }
+        let detail = state["metadata"] as? [String: Any]
+        guard let id = (detail?["sessionID"] ?? detail?["sessionId"]) as? String else { return nil }
+        return failed
+            ? .init(id: id, done: false, report: (state["error"] as? [String: Any])?["message"] as? String)
+            : .init(id: id)
+    }
+
+    private static func prompt(_ message: [String: Any], id: String) -> [String: Any] {
         let files = message["files"] as? [[String: Any]] ?? []
         let pictures = files.compactMap { picture($0["mime"], $0["data"]) }
         let content = [ChatLines.text(message["text"] as? String ?? "")] + pictures
         return ChatLines.message(
-            ["role": "user", "content": content], at: date(message["time"], "created") ?? .distantPast)
+            ["role": "user", "content": content], at: date(message["time"], "created") ?? .distantPast, id: id)
     }
 
     /// A line for each block, at its own time, and one for what became of each call.
@@ -188,23 +261,35 @@ public enum OpenCodeChat {
                 say(ChatLines.text(words))
             case "tool":
                 guard let id = block["id"] as? String, let name = block["name"] as? String else { continue }
-                let state = block["state"] as? [String: Any] ?? [:]
+                let state = block["state"] as? [String: Any] ?? [:], status = state["status"] as? String
+                let failed = status == "error"
+                let helper = ["subagent", "task"].contains(name) ? helper(of: state, failed: failed) : nil
                 at = date(block["time"], "created") ?? at
                 say(ChatLines.call(id, name, state["input"] as? [String: Any] ?? [:]))
-                guard let status = state["status"] as? String, ["completed", "error"].contains(status) else { continue }
+                guard failed || status == "completed" else {
+                    if let helper { out.append(ChatLines.started(helper, by: id, at: at)) }
+                    continue
+                }
                 at = ended ?? at
-                out.append(ChatLines.message(result(id, state, failed: status == "error"), at: at))
+                out.append(ChatLines.message(result(id, state, failed: failed, helper: helper), at: at))
             default: break
             }
         }
-        // Why a turn failed. One the person stopped needs no words.
-        if let error = message["error"] as? [String: Any], (error["type"] as? String)?.contains("abort") != true {
-            out.append(ChatLines.failed(error["message"], at: date(message["time"], "completed") ?? at))
+        // Why a turn failed. Of one the person stopped, only that.
+        if let error = message["error"] as? [String: Any] {
+            at = date(message["time"], "completed") ?? at
+            if (error["type"] as? String)?.contains("abort") == true {
+                out.append(ChatLines.stopped(at: at))
+            } else {
+                out.append(ChatLines.failed(error["message"], at: at))
+            }
         }
         return out
     }
 
-    private static func result(_ id: String, _ state: [String: Any], failed: Bool) -> [String: Any] {
+    private static func result(
+        _ id: String, _ state: [String: Any], failed: Bool, helper: ChatLines.Helper?
+    ) -> [String: Any] {
         let detail = state["metadata"] as? [String: Any]
         var content = (state["content"] as? [[String: Any]] ?? []).compactMap { block in
             block["type"] as? String == "file" ? picture(block["mime"], block["uri"]) : block
@@ -219,7 +304,7 @@ public enum OpenCodeChat {
         let asked = ChatLines.answers((state["input"] as? [String: Any])?["questions"]) { _ in "" }.map(\.question)
         let answers = (detail?["answers"] as? [[String]] ?? []).map { $0.joined(separator: ", ") }
         return ChatLines.result(
-            id, content, diff: diff, failed: failed || code != 0, answers: Array(zip(asked, answers)))
+            id, content, diff: diff, failed: failed || code != 0, answers: Array(zip(asked, answers)), helper: helper)
     }
 
     /// A picture's bytes, as they are or in a data: link.

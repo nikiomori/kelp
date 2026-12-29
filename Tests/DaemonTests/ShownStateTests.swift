@@ -74,11 +74,11 @@ private let box = [
     try #require(try await waitFor(15) { live.state.withLock(\.startedUp) })
     if !atStart { for text in ["one", "two"] { try live.submit(text, enter: true) } }
     #expect(try await waitFor(10) { told() == ["one"] })
-    try await Task.sleep(for: .seconds(1.2))   // two looks, and its turn isn't seen yet
+    live.looksTwice()   // and its turn isn't seen yet
     #expect(waiting() == ["two"])
     try await agent.print(hermes(name, "☤ ❯"))
     #expect(try await waitFor(10) { live.snapshot.status == .working })
-    try await Task.sleep(for: .seconds(1.2))
+    live.looksTwice()
     #expect(waiting() == ["two"])
     try await agent.print(hermes(name + ["Done."], "❯"))
     #expect(try await waitFor(10) { told() == ["two"] } && waiting().isEmpty)
@@ -95,5 +95,11 @@ extension LiveSession {
     fileprivate func tickedToRest() -> Bool {
         readState()
         return snapshot.status != .working
+    }
+
+    /// Two looks at a screen that has been silent for a while, when what waits is typed.
+    fileprivate func looksTwice() {
+        state.withLock { $0.lastOutputAt = Date(timeIntervalSinceNow: -2) }
+        for _ in 0..<2 { tick() }
     }
 }

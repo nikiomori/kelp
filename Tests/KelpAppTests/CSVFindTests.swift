@@ -11,7 +11,7 @@ import WorkbenchKit
 
 extension Table {
     /// Opens ⌘F over the table and looks for `words`.
-    fileprivate func find(_ words: String) throws -> FindCard {
+    func find(_ words: String) throws -> FindCard {
         csv.find(.showFindPanel)
         let card = try #require(csv.view.allSubviews(of: FindCard.self).first)
         card.begin(words)

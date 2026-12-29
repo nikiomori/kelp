@@ -407,48 +407,13 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
         try old.write { db in
             try Repo(id: "r", name: "p", path: "/p").insert(db)
             try Worktree(id: "w", repoId: "r", branch: "b", path: "/p", note: "[201~We need to do").insert(db)
-            try db.alter(table: "session") { t in   // the record now has them
-                t.add(column: "typed", .text)
-                t.add(column: "plan", .text)
-                t.add(column: "allowsForSession", .text)
-                t.add(column: "lineSent", .boolean)
-                t.add(column: "answered", .boolean)
-                t.add(column: "choiceNotes", .text)
-                t.add(column: "given", .text)
-                t.add(column: "was", .text)
-                t.add(column: "next", .text)
-                t.add(column: "questions", .text)
-                t.add(column: "nextHeld", .integer)
-                t.add(column: "follow", .text)
-                t.add(column: "earlier", .text)
-                t.add(column: "asksWhole", .text)
-                t.add(column: "asksNote", .text)
-                t.add(column: "chosen", .text)
-                t.add(column: "choiceKeys", .text)
-                t.add(column: "choiceAt", .integer)
-            }
+            // Written by hand, because the record has columns this old table doesn't.
             for (id, title) in [("a", "[201~We need to do something…"), ("b", "Fix the login bug")] {
-                try Session(id: id, cwd: "/", command: "x", title: title).insert(db)
-            }
-            try db.alter(table: "session") { t in
-                t.drop(column: "typed")
-                t.drop(column: "plan")
-                t.drop(column: "allowsForSession")
-                t.drop(column: "lineSent")
-                t.drop(column: "answered")
-                t.drop(column: "choiceNotes")
-                t.drop(column: "given")
-                t.drop(column: "was")
-                t.drop(column: "next")
-                t.drop(column: "questions")
-                t.drop(column: "nextHeld")
-                t.drop(column: "follow")
-                t.drop(column: "earlier")
-                t.drop(column: "asksWhole")
-                t.drop(column: "asksNote")
-                t.drop(column: "chosen")
-                t.drop(column: "choiceKeys")
-                t.drop(column: "choiceAt")
+                try db.execute(
+                    sql: """
+                        INSERT INTO session (id, cwd, command, status, unread, pid, createdAt, title)
+                        VALUES (?, '/', 'x', 'idle', 0, 0, ?, ?)
+                        """, arguments: [id, Date(), title])
             }
         }
     }
@@ -472,21 +437,17 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
         try d.store.save(s)
         try Data("out".utf8).write(to: history.appendingPathComponent("\(s.id).log"))
     }
-    let trail = history.appendingPathComponent("\(old.id).trail")
-    let orphan = history.appendingPathComponent("orphan.log"),
-        orphanTrail = history.appendingPathComponent("orphan.trail")
-    let fresh = history.appendingPathComponent("fresh.log")
-    for f in [trail, orphan, orphanTrail, fresh] { try Data().write(to: f) }
-    for f in [orphan, orphanTrail] {
+    let endings = ["log", "trail", "offers", "choice"], fresh = history.appendingPathComponent("fresh.log")
+    let gone = endings.map { history.appendingPathComponent("\(old.id).\($0)") }
+    let orphans = endings.map { history.appendingPathComponent("orphan.\($0)") }
+    for f in gone + orphans + [fresh] { try Data().write(to: f) }
+    for f in orphans {
         try fm.setAttributes([.modificationDate: Date() - 2 * 86400], ofItemAtPath: f.path)
     }
     d.sessions.pruneEnded()
     #expect(try d.store.sessions().map(\.id).sorted() == [recent.id, paused.id].sorted())
-    #expect(!fm.fileExists(atPath: history.appendingPathComponent("\(old.id).log").path))
+    #expect(!(gone + orphans).contains { fm.fileExists(atPath: $0.path) })
     #expect(fm.fileExists(atPath: history.appendingPathComponent("\(recent.id).log").path))
-    #expect(
-        !fm.fileExists(atPath: orphan.path) && !fm.fileExists(atPath: orphanTrail.path)
-            && !fm.fileExists(atPath: trail.path))
     #expect(fm.fileExists(atPath: fresh.path))   // a session being created writes its log before its record
 }
 

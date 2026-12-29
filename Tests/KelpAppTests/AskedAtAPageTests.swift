@@ -146,6 +146,28 @@ extension OneAtATime {
             #expect(rig.notifier.posted["s2"] == nil)
         }
 
+        /// The chat in front of the user gets no banner, so VoiceOver says what it came to, once.
+        @Test func whatTheChatInSightCameToIsSaid() throws {
+            let rig = try PageRig(.chats), app = rig.app
+            defer { rig.end() }
+            var said: [String] = []
+            rig.notifier.looksAt = { $0.id == "s1" }
+            rig.notifier.speak = { said.append($0) }
+            func now(_ chat: Int, _ status: AgentStatus, _ words: String) {
+                let before = app.sessions[chat]
+                (app.sessions[chat].status, app.sessions[chat].summary) = (status, words)
+                app.sessions[chat].unread = status == .done
+                rig.notifier.statusChanged(app.sessions[chat], before)
+                rig.notifier.statusChanged(app.sessions[chat], app.sessions[chat])   // told again, it is no news
+            }
+            for chat in [0, 1] {
+                now(chat, .waiting, "Allow npm test?")
+                now(chat, .working, "")
+                now(chat, .done, "What it said before")
+            }
+            #expect(said == ["Chat 1 needs you: Allow npm test?", "Chat 1 finished"])
+        }
+
         /// Held while the user types, news is counted at the top too if they are at a page by then, and else told.
         @Test(arguments: [true, false]) func whatWasHeldIsToldWhereTheUserIs(atPage: Bool) throws {
             let rig = try PageRig(), app = rig.app, notifier = rig.notifier

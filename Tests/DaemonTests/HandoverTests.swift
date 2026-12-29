@@ -1,10 +1,10 @@
-import Agents
 import Core
 import Foundation
 import TestSupport
 import Testing
 import os
 
+@testable import Agents
 @testable import Daemon
 
 private let readAndEcho = "echo before; while read l; do echo got-$l; done"
@@ -32,6 +32,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "resumeTimes",   // a report replayed within the minute over an update may replace a later one: rare, harmless
         "commandDue",   // made again from the record's `shellCommand`
         "drewAt", "saidItRests",   // made again from the history (`settled`), or only for its start
+        "size",   // read again from the terminal (`start`)
         "shellFolder",   // read again at the shell's next prompt; the name it gave stays in the record's title
         "ranSinceLine",   // a line pending over an update ends at the prompt after the next command: rare
         "heldKeys", "promptReady",   // a shell taken over is past its first prompt; keys held in those seconds are lost
@@ -56,7 +57,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "told",   // the project's pages are told once more
         "saying",   // shown again from the conversation's file once the message is over
         "tuning",   // a change of the model under way ends with the daemon that presses its keys
-        "dialog", "shown", "runsWith"   // read off the screen again
+        "dialog", "shown", "runsWith", "seen"   // read off the screen again
     ]
     #expect(
         Set(Mirror(reflecting: s).children.compactMap(\.label)) == carried.union(fromLaunch).union(settled).union(letGo)
@@ -92,6 +93,27 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
                 .utf8))
     new.adopted(modes: "\u{1B}[?2004h", bytes: 0, status: older)
     #expect(new.state.withLock { $0.kept.pasteMode })
+}
+
+/// A question that only the screen tells is over with it, and the turn it came after is done: in the next kelpd too.
+@Test func aQuestionReadOffTheScreenGoesOverAnUpdate() async throws {
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let from = try await c.call(SessionCreate(cwd: root.path, command: "cat")),
+        to = try await c.call(SessionCreate(cwd: root.path, command: "cat"))
+    let old = try #require(d.sessions.existing(from.id)), new = try #require(d.sessions.existing(to.id))
+    old.state.withLock {
+        $0.detector.program("done")
+        _ = $0.sync()
+        _ = $0.show(AgentMenu(options: [], question: "Keep this checkpoint?"), command: nil)
+        _ = $0.sync()
+        #expect($0.record.status == .waiting)
+    }
+    let handed = try JSONDecoder().decode(Handover.Session.self, from: JSONEncoder().encode(old.handedOver(fd: 0)))
+    new.state.withLock { $0.record.status = .waiting }
+    new.adopted(modes: handed.modes, bytes: 0, status: handed.status)
+    let ends = new.state.withLock { [$0.show(nil, command: nil), $0.show(nil, command: nil)] }
+    #expect(ends == [false, true] && new.snapshot.status == .done)
 }
 
 /// What a kelpd wrote before a session's kept state went over whole (each field on its own, the newer ones optional)
@@ -233,6 +255,7 @@ private let turnEnd = String(decoding: (try? JSONEncoder().encode(TurnEnd())) ??
     let c2 = try client(root)
     _ = try await c2.call(SessionHook(id: asking.id, event: "command", hookName: "PostToolBatch"))
     #expect(try await waitFor { try live(asking).snapshot.status == .working })
+    #expect(try await waitFor(20) { try live(held).snapshot.status == .done })   // no subagent on the row is left
 }
 
 /// A terminal made as the upgrade began, before anything read from it, is handed over too: its program isn't left to

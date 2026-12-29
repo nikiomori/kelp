@@ -67,6 +67,44 @@ func saved(_ paths: String...) -> [FileWatcher.Change] {
         })
 }
 
+/// A reading of a folder's git asks git for everything the first time and once a commit moved its branch. While only its
+/// files change that is the status and, if git tracks what changed, its lines. Either way the event is what a watch
+/// that has read nothing yet says.
+@Test func whileOnlyFilesChangeAReadingTakesTwoGitRuns() async throws {
+    let w = try await world()
+    defer { w.d.stop() }
+    let own = try await firstWorkspace(w), group = try await workspace(w, "fix"), runs = GitRuns()
+    w.d.workspaces.stopWatching()   // else the daemon looks at a group whose branch moved, with git runs of its own
+    w.d.workspaces.headQueue.sync {}
+    let folders = [own.path, group.path]
+    ProjectEnv.answer(for: runs) { [counted = runs.variables] in folders.contains($0) ? counted : [:] }
+    defer { ProjectEnv.forget(runs) }
+    // The branches, and what there is to publish without a remote; for a group also its branch's files and own commits.
+    let refs = ["for-each-ref", "remote", "rev-list"]
+    let held = ["for-each-ref", "diff", "rev-parse", "rev-parse", "rev-list"]
+    for (folder, all) in [(own, refs), (group, refs + held)] {
+        let key = Watches.Key(topic: .git, key: folder.id), watch = w.d.topic(key)
+        func event(_ topic: Watches.Topic) async throws -> GitEvent {
+            let line = try #require(await topic.read(false).0)
+            return try #require(try JSONDecoder().decode(JSONValue.self, from: line)["params"]).decode(GitEvent.self)
+        }
+        for (script, expected) in [
+            (":", all + ["status"]),
+            ("echo 1 > new.txt", ["status"]),
+            ("echo 1 >> a.txt", ["status", "diff"]),
+            ("git add a.txt", ["status", "diff"]),
+            ("git commit -qm one", all + ["status"]),
+            ("echo 2 >> a.txt", ["status", "diff"])
+        ] {
+            try Subprocess.output(["/bin/sh", "-c", script], cwd: folder.path, timeLimit: 60)
+            _ = runs.take()
+            let read = try await event(watch)
+            #expect(runs.take() == expected.sorted(), "\(folder.branch): \(script)")
+            #expect(read == (try await event(w.d.topic(key))), "\(folder.branch): \(script)")
+        }
+    }
+}
+
 /// A project made of repositories side by side is added without a git init, each repository answers git by its key,
 /// and the folder's own status sums them up under their names. Before, the folder was "not a git repository".
 @Test func aFolderOfRepositoriesIsAProjectOfThem() async throws {

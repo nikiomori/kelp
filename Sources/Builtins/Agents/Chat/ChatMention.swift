@@ -101,8 +101,9 @@ extension ChatPick {
             }
         }
     }
-    /// The files and the chats shown when there is more than files: letters typed find the rest.
-    static let fewPages = 3, fewFiles = 5, fewSymbols = 3, fewChats = 3, fewTerminals = 5
+    /// The files and the chats shown when there is more than files: letters typed find the rest. `fewFolders` are among
+    /// the files.
+    static let fewPages = 3, fewFiles = 5, fewFolders = 2, fewSymbols = 3, fewChats = 3, fewTerminals = 5
 
     /// Whether a word of `text` starts with `query`. Pages stand over the files, so a looser match would take ↩ from
     /// the file that is typed. After a letter without case a word can start too: Chinese and Japanese have no spaces.
@@ -200,6 +201,8 @@ extension ChatModel {
     /// read; the banner says why.
     func written(_ draft: ChatDraft) async -> String? {
         let typed = draft
+        // Which commands stand in a folder ("/team/review") has to be known, and the message may be older than the app.
+        if draft.text.hasPrefix("/"), !isClaude, app.part({ ChatOffers() }).own[place] == nil { _ = await commands() }
         var texts: [(word: String, text: String)] = [], draft = draft
         if isBot {
             for path in draft.files {
@@ -218,7 +221,7 @@ extension ChatModel {
             guard let text = await text(of: extra) else { return nil }
             texts.append((extra.word, text))
         }
-        let message = ChatExtra.message(draft.message(to: session?.agent), texts)
+        let message = ChatExtra.message(draft.message(to: session?.agent, known: takes.map(\.name)), texts)
         lastSent = (message.trimmingCharacters(in: .whitespacesAndNewlines), typed)
         return message
     }

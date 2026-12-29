@@ -52,6 +52,11 @@ private func laidOut(_ markdown: String, open: Bool = false) -> [String] {
     ("- a\n  ![b](c.png)\n- ![d](e.png)", ["1 • a ", "1 picture b c.png", "1 • picture d e.png"]),
     ("- ![a](https://b.c/d.png)\n- e", ["1 • a", "1 • e"]),
     ("> ![a](b.png)", ["> 0 picture a b.png"]),
+    // A path as it is, spaces and all.
+    ("![a](/b/my c (1).png)\n![d](e f.png \"g\")", ["0 picture a /b/my c (1).png", "0 picture d e f.png"]),
+    ("`![a](b c.png)` [1](see the note) f[0](a, b.c)", ["p ![a](b c.png) [1](see the note) f[0](a, b.c)"]),
+    ("5~10 min, or 20~30 `~a` ~~b~c~~", ["p 5~10 min, or 20~30 ~a b~c"]),
+    ("```\n~a [b](/c d.e)\n```", ["``` ~a [b](/c d.e)"]),
     ("![a](https://b.c/d.png)\n\n# ![e](f.png)\n\n|![g](h.png)|\n|-|", ["p a", "h1 e", "g"]),
     ("|a|b|c|\n|-|-|-|\n|1||3|", ["a|b|c/1||3"]),   // an empty cell keeps its column
     ("", [])
@@ -105,6 +110,18 @@ private let written: [(markdown: String, blocks: [String])] = [
 func aPictureOnTheWebIsALink(markdown: String, link: String) {
     let runs = ChatMarkdown.blocks(markdown).flatMap(\.texts).flatMap { Array($0.runs) }
     #expect(runs.map(\.link?.absoluteString) == [link] && runs.allSatisfy { $0.imageURL == nil })
+}
+
+/// A link keeps its address, and only `~~` strikes words out.
+@Test(arguments: [
+    ("[a](/b/my c.swift:12)", "/b/my%20c.swift:12"), ("[a](My App/c.md)", "My%20App/c.md"), ("[a](/a b )", "/a%20b"),
+    ("~~[a](~/b~c.md)~~ 5~10", "~/b~c.md"), ("20~[a](https://b.c/~d/)~", "https://b.c/~d/")
+])
+func aLinkKeepsItsAddress(markdown: String, link: String) {
+    let runs = ChatMarkdown.blocks(markdown).flatMap(\.texts).flatMap { Array($0.runs) }
+    #expect(runs.compactMap(\.link?.absoluteString) == [link])
+    let struck = runs.filter { $0.inlinePresentationIntent?.contains(.strikethrough) == true }
+    #expect(struck.count == (markdown.hasPrefix("~~") ? 1 : 0))
 }
 
 @Test(arguments: [

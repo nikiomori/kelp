@@ -23,6 +23,9 @@ final class ResultGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NS
     var edits = DatabaseEdits() {
         didSet { editsChanged(from: oldValue) }   // ⌘Z puts them back
     }
+    /// What the steps of ⌘Z are for, and where they are: the window's, also while another tab is shown in it.
+    let steps = NSObject()
+    weak var undoes: UndoManager?
     var editable = false
     /// What a change did to these rows, when they are the rows of a run that changed something. An update's cells show
     /// what they were, a delete's rows are struck out in red, and an insert's rows are green.

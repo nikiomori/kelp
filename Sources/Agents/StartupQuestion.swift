@@ -30,6 +30,13 @@ public enum StartupQuestion {
         return option.range(of: #"^\d+\.\s"#, options: .regularExpression) != nil
     }
 
+    /// Whether the lowest cursor on the drawn `screen` is the input box's. A numbered one over it is no menu then, but
+    /// a message in the agent's history, which has the box's own mark ("› 1. fix the tests").
+    public static func inputBoxIsLast(on screen: String) -> Bool {
+        let last = screen.split(separator: "\n").last { $0.contains(/^[\s│┃║]*[❯›]/) }
+        return last?.contains(/^[\s│┃║]*[❯›]\s*\d+\.\s/) == false
+    }
+
     /// The row of an agent that has no account, or no provider, to work with.
     public static let notSignedIn = "Not signed in"
     /// What such an agent has at the start of a line of its first screen. Grok, Qwen Code and Antigravity report it

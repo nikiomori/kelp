@@ -152,6 +152,28 @@ private var started: [String: Any] {
     #expect(all.count == 2 && all.allSatisfy { $0.ended != nil && $0.failed == true })
 }
 
+/// Of most agents the file says only that a call started another: its result ends that one, with its words.
+@Test func anAgentWhoseCallWaitsEndsWithItsResult() throws {
+    func asked(_ words: [String: Any]) -> [[String: Any]] {
+        [
+            says(["role": "user", "content": "Go"]),
+            says(["role": "assistant", "content": [ChatLines.call("c", "agent", words)]])
+        ]
+    }
+    func result(_ words: String, failed: Bool = false) -> [String: Any] {
+        says(ChatLines.result("c", [ChatLines.text(words)], diff: [], failed: failed))
+    }
+    let named = asked(["description": "Review it", "prompt": "Look closely", "subagent_type": "reviewer"])
+    let begun = try #require(helpers(named).first)
+    #expect(begun.task == "Review it" && begun.kind == "reviewer" && begun.ended == nil)
+    #expect(
+        try helpers(asked(["prompt": "# Aim\nLook closely", "agent_type": "scout"])).map(\.task) == ["Look closely"])
+    let done = try #require(helpers(named + [result("Nothing found.\nAt all.")]).first)
+    #expect(done.ended != nil && done.failed == nil && done.report == "Nothing found.")
+    let failed = try #require(helpers(named + [result("No such agent", failed: true)]).first)
+    #expect(failed.ended != nil && failed.failed == true && failed.report == "No such agent")
+}
+
 @Test func aRunSaysHowManyAgentsItStarted() throws {
     let read = says([
         "role": "assistant",

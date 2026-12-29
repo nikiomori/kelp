@@ -38,9 +38,10 @@ public enum StepResult {
         _ step: String, picture: Int?, inTail data: Data, blobs: URL? = nil, file: (String) -> String? = { _ in nil }
     ) -> SessionStepResult.Output? {
         let id = Data("\"\(step)\"".utf8)
-        var patch: String?, asked: [String]?, found: SessionStepResult.Output?
+        var patch: String?, asked: [String]?, command: String?, found: SessionStepResult.Output?
         for line in JSONL.lines(data) where line.range(of: id) != nil {
             guard let entry = JSONL.object(line) else { continue }
+            if picture == nil, command == nil { command = WorkLog.command(of: step, in: line) }
             if let payload = entry["payload"] as? [String: Any], payload["call_id"] as? String == step {
                 if let output = payload["output"] {
                     found = made(output, picture: picture)
@@ -74,7 +75,9 @@ public enum StepResult {
         }
         guard picture == nil else { return found }
         if let patch { found?.lines = lines(ofPatch: patch) }
-        return found ?? asked.flatMap { $0.isEmpty ? nil : .init(lines: $0) }
+        if found == nil, asked?.isEmpty == false || command != nil { found = .init(lines: asked) }
+        found?.command = command.map(cut)
+        return found
     }
 
     private static func made(_ content: Any?, picture: Int?, blobs: URL? = nil) -> SessionStepResult.Output? {

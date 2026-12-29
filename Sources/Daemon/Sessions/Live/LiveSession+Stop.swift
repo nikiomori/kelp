@@ -3,7 +3,8 @@ import Core
 import Foundation
 
 // Stopping an agent with its own keys, and what some do with a message they were stopped over before its first word
-// (`AgentManifest.GivesBack`): it stands in their own field again, where the next message would be glued to it.
+// (`AgentManifest.GivesBack`): it stands in their own field again, where the next message would be glued to it. Crush
+// drops those that wait in its queue.
 
 extension SessionStop: AsyncHandled {
     static let agents = AgentAccess.none   // the user's Stop; an agent asks the user, or ends the session it started
@@ -16,37 +17,54 @@ extension SessionStop: AsyncHandled {
         {
             return nil
         }
+        let only = session.state.withLock { $0.onlyHelpersWork && $0.record.subagents != nil ? $0.agent.name : nil }
+        if let only { throw RPCError.refused("Only \(only) can stop the agents it started: ask it to.") }
         return try await session.stop(takes: takes)
     }
 }
 
 extension LiveSession {
     /// Presses the keys that stop the turn, or the first of them for what the agent asks: it closes that. oh-my-pi's
-    /// own question takes two, as the first only leaves its form. Returns whether the agent's field is to be looked at
-    /// then (`takeBack`): nothing else is typed until it was.
-    private func pressStop() -> Bool {
-        let (keys, looks) = state.withLock { st -> ([String], Bool) in
+    /// own question takes two, as the first only leaves its form. Returns what is to be looked at then (`takeBack`):
+    /// nothing else is typed until it was.
+    private func pressStop() -> Stopped? {
+        let over = overCrushsField()   // now: once that is gone, its Esc would reach the turn
+        let queue = crushsQueue()
+        let (keys, look) = state.withLock { st -> ([String], Stopped?) in
             // Before its first prompt an agent asks whether to start at all, and the key would quit it.
-            guard st.waits ? st.typedYet : st.record.status == .working,
+            guard st.waits ? st.typedYet : st.record.status == .working && !st.onlyHelpersWork,
                 // Pressed once more as it stops, ⌃C would be on its way to quit it. Marked here, for a double click.
                 Date().timeIntervalSince(st.stopKeyAt) >= 2
-            else { return ([], false) }
+            else { return ([], nil) }
             st.stopKeyAt = Date()
-            let looks =
-                !st.tuning && st.record.status == .working && st.agent.givesBack != nil && st.kept.typing.isEmpty
-            if looks { st.tuning = true }
-            guard st.waits else { return (st.agent.stopKeys, looks) }
-            let times = st.agent.id == "omp" && !st.record.asksPermission ? 2 : 1
-            return (st.agent.stopKeys.prefix(1).flatMap { Array(repeating: $0, count: times) }, looks)
-        }
-        for key in keys {
-            userInput(Data(key.utf8))
-            sends.async { [pty] in   // what comes sooner is read as one key with it: Esc and "/" as ⌥/
-                pty.waitForWrites()
-                Thread.sleep(forTimeInterval: 0.15)
+            let isUntold = st.waits && st.isCrushsUntold
+            guard !st.waits || isUntold else {
+                let times = st.agent.id == "omp" && !st.record.asksPermission ? 2 : 1
+                return (st.agent.stopKeys.prefix(1).flatMap { Array(repeating: $0, count: times) }, nil)
             }
+            let wayOut = [over?.wayOut].compactMap(\.self)
+            // The turn that a dialog is over goes on. The one that waits for a program is stopped.
+            if isUntold, over?.isProgram != true || !st.isAtWork { return (wayOut, nil) }
+            let field = st.agent.givesBack != nil && st.kept.typing.isEmpty ? Stopped.field : nil
+            let look = st.tuning ? nil : queue.map(Stopped.queue) ?? field
+            if look != nil { st.tuning = true }
+            // OpenCode's own keys end its turn, and leave the agents it started at work.
+            let helpers = st.agent.id == "opencode" && st.record.subagents != nil ? [Hooks.stopsHelpers] : []
+            return (wayOut + st.agent.stopKeys + helpers, look)
         }
-        return looks
+        keys.forEach(press)
+        return look
+    }
+
+    /// Where what the agent was stopped over may be.
+    private enum Stopped { case field, queue([String]) }
+
+    private func press(_ key: String) {
+        if key == Hooks.stopsHelpers { write(Data(key.utf8)) } else { userInput(Data(key.utf8)) }
+        sends.async { [pty] in   // what comes sooner is read as one key with it: Esc and "/" as ⌥/
+            pty.waitForWrites()
+            Thread.sleep(forTimeInterval: 0.15)
+        }
     }
 
     /// Stops the turn, or closes what the agent asks. A message the agent took back for it leaves its field, and with
@@ -55,7 +73,8 @@ extension LiveSession {
     func stop(takes: Bool = false) async throws -> String? {
         // The key would close the model screen (`tune`).
         if state.withLock(\.tuning) { _ = try await soon(30) { !state.withLock(\.tuning) } }
-        return pressStop() ? try await takeBack(takes) : nil
+        guard let look = pressStop() else { return nil }
+        return try await takeBack(look, takes)
     }
 
     /// Stops the turn of a chat whose tab closes. The keys are on their way when this returns, before any typed next,
@@ -63,13 +82,21 @@ extension LiveSession {
     func stopClosing() {
         if state.withLock(\.tuning) {
             _ = Task { try await stop() }
-        } else if pressStop() {
-            _ = Task { try await takeBack(false) }
+        } else if let look = pressStop() {
+            _ = Task { try await takeBack(look, false) }
         }
     }
 
-    private func takeBack(_ takes: Bool) async throws -> String? {
+    private func takeBack(_ look: Stopped, _ takes: Bool) async throws -> String? {
         defer { state.withLock { $0.tuning = false } }
+        if case .queue(let sent) = look {
+            await withCheckedContinuation { pressed in sends.async { pressed.resume() } }
+            // Else Crush had just taken them up: the first Esc wasn't for its queue, and the turn is over.
+            guard try await soon(10, crushAsksAgain) else { return nil }
+            press("\u{1B}")
+            // Limit: they are lost where nobody takes them, as when its tab closes.
+            return takes && !sent.isEmpty ? sent.joined(separator: "\n") : nil
+        }
         guard let sent = try await givenBack() else { return nil }
         write(Data(repeating: 0x7F, count: sent.text.utf16.count + 10))
         guard try await soon(20, { field().isEmpty }) else {
@@ -144,5 +171,14 @@ extension LiveSession {
     }
     private static func words(_ text: some StringProtocol) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+}
+
+extension LiveSession.State {
+    /// Whether the turn is over and only its subagents go on, which no key of the agent's ends. Esc would take Codex
+    /// back into what was said, and Kilo's keys do nothing.
+    /// Limit: a Stop amid a turn of Codex's leaves them at work too, and the row says so.
+    fileprivate var onlyHelpersWork: Bool {
+        kept.holding && !waits && ![Session.claudeAgent, "opencode"].contains(agent.id)
     }
 }
