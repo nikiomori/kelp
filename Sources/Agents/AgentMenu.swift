@@ -40,10 +40,13 @@ public struct AgentMenu: Equatable, Sendable {
                 $0.label.contains(/^(Yes$|(Allow|Approve|Accept\ plan|Trust|Run)\b(?!.*(always|session)))/)
             }
                 ?? options.first { $0.label.contains(Self.once) }
-        case "deny":
-            options.first { $0.label.contains(/^(No|Do not|Deny|Reject|Quit|Exit|Cancel)\b(?!.*in the future)/) }
+        case "deny": options.first { Self.isNo($0.label) && !$0.label.contains(/^Never\b|in the future/) }
         default: options.first { $0.label == answer }
         }
+    }
+    /// Whether an answer is a no, to this time or for good.
+    public static func isNo(_ label: String) -> Bool {
+        label.contains(/^(No|Never|Do not|Deny|Reject|Quit|Exit|Cancel)\b/)
     }
     /// Which of `labels` ↩ takes: the first, unless that is a yes for more than this time, as Grok's "Always allow: git
     /// tag" is. Then the yes to this time, and none without one.

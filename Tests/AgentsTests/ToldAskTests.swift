@@ -498,12 +498,21 @@ func theDialogItselfSaysWhatItAsks(_ screen: String, told: [ToldAsk?], isRead: B
         (
             ["Yes, and allow these permissions for this session", "No, continue without permissions"], nil,
             "No, continue without permissions"
-        )
+        ),
+        (["Allow", "Allow git for Session", "Deny"], "Allow", "Deny"),
+        (["Always allow: git tag", "Yes, proceed", "Never allow: git tag", "No, reject"], "Yes, proceed", "No, reject")
     ] as [([String], String?, String?)])
 func onceIsWhatAllowStandsFor(_ labels: [String], allow: String?, deny: String?) {
     let menu = AgentMenu(options: labels.map { .init(label: $0) })
     #expect(menu.option(for: "allow")?.label == allow && menu.option(for: "deny")?.label == deny)
 }
+
+/// What the chat notes of an answer that was picked by its label: allowed or denied.
+@Test(arguments: [
+    ("Deny", true), ("No, reject", true), ("Never allow: git tag", true), (codexNo, true), ("Quit plan", true),
+    ("Allow", false), ("Allow git for Session", false), ("Always allow: git tag", false), ("Yes, proceed", false)
+])
+func aNoIsToldByItsWords(_ label: String, isNo: Bool) { #expect(AgentMenu.isNo(label) == isNo) }
 
 /// ↩ takes the first answer, but never a yes for more than this time, which two of Grok's dialogs have first.
 @Test(
