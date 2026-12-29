@@ -606,7 +606,7 @@ extension OneAtATime {
         let used = try #require(chat.plates.first { $0.frame.height == 100 })
         used.click(isIn: true)
         let place = chat.place(of: used), tall = chat.tall
-        #expect(!used.visibleRect.isEmpty)
+        #expect(used.visibleRect.intersects(used.bounds))
         chat.says(did("4", page, pageAt(30, "/p/small.md")))
         #expect(try await waitFor { abs(chat.tall - tall - 10) < 1 })   // too little to be away from the end
         if left { used.click(isIn: false) }
@@ -615,7 +615,7 @@ extension OneAtATime {
         guard !left else { return }
         #expect(chat.plates.contains(used) && abs(chat.place(of: used) - place) < 1)
         #expect(chat.window.firstResponder === used)
-        #expect(try await chat.wheel(-9000) { chat.toEnd < 2 })
+        #expect(try await chat.wheel(-9000) { chat.toEnd < 2 && !chat.model.holds })
         chat.says(asks("9"), answers("10"))
         #expect(try await waitFor { chat.tall > tall + 2000 && chat.toEnd < 2 })
     }
