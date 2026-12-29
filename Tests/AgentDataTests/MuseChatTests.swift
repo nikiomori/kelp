@@ -102,7 +102,7 @@ private func muse(_ records: [String], at path: String = "id/session.jsonl") thr
     #expect(steps.map(\.failed) == [true, nil, nil, nil, nil, true, true])
     #expect(run.files == [.init(path: "/p/a.swift", added: 2, removed: 2)])
     #expect(chat.setup?.model == "muse-spark-1.1")
-    #expect(StepResult.read("a", picture: nil, in: url) == .init(text: "no rule"))
+    #expect(StepResult.read("a", picture: nil, in: url) == .init(text: "no rule", command: "make"))
     #expect(StepResult.read("d", picture: nil, in: url)?.text == "1\n2\n...")
     #expect(StepResult.read("e", picture: nil, in: url)?.lines == [" one", "-two", "+2", "+3", "...", "-end"])
     #expect(StepResult.read("f", picture: nil, in: url)?.text == "tool failed: refused")
@@ -235,7 +235,7 @@ func whatMuseWritesDownIsSaid(records: [String], turns: [String]) throws {
         came(("a", json(["execution_state": "background_running", "model_guidance": "Do not wait"])))
     ]
     let url = try muse(begun)
-    #expect(StepResult.read("a", picture: nil, in: url) == .init(text: ""))
+    #expect(StepResult.read("a", picture: nil, in: url) == .init(text: "", command: "make"))
     #expect(try readChat(url).turns.last?.steps?.first?.waits == nil)
     for (kind, note) in [("completed", ChatNotice.Kind.finished), ("failed", .failed)] {
         let end = try given(
