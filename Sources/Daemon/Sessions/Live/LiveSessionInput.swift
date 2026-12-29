@@ -244,7 +244,8 @@ extension LiveSession {
     /// `from` says whose words they are (`TurnRights`), and `answers` that they go into the row a menu has for them.
     /// What an agent is told never answers a question of its own: a paste goes by one that opens meanwhile, no Enter
     /// follows, and it is typed again once that is answered (`keepBack`).
-    /// Limit: a question that opens after the Enter, before the agent has read that, takes it.
+    /// Limit: a question that opens after the Enter, before the agent has read that, takes it for an answer. The text
+    /// gets another (`enterAgain`).
     func type(
         _ text: String, enter: Bool, paste: Bool, from: TypedFrom = .user, answers: Bool = false,
         _ locked: inout State
@@ -277,7 +278,7 @@ extension LiveSession {
         if !enter, !takesPastes { text = text.replacingOccurrences(of: "\n", with: " ") }
         let isSaid = takesPastes && !answers && locked.record.isAgent
         let isShown = enter && isSaid && [Session.claudeAgent, Session.codexAgent, "grok"].contains(locked.record.agent)
-        let isQuick = locked.showsTextAtOnce(text), typed = text, inputs = locked.inputs
+        let isQuick = locked.showsTextAtOnce(text), typed = text
         let sent = TypedText(said: said, from: from, notOwn: notOwn)
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,
         // Enter, Enter.
@@ -285,6 +286,7 @@ extension LiveSession {
         sends.async { [weak self] in
             guard let self else { return }
             defer { state.withLock { $0.inputsInFlight -= 1 } }
+            if isSaid { enterAgain() }   // or what was sent before would go in with this
             if isSaid, !takeOutLeftover(), enter {
                 return state.withLock { $0.hold(typed, of: sent, isNext: false) }
             }
@@ -310,7 +312,7 @@ extension LiveSession {
                 let isPasted = isSaid && (left.isEmpty || keys != left)
                 return keepBack(left, of: sent, isPasted: isPasted, inField: inField == true)
             }
-            if isShown, said.isMessage { enterAgain(after: left, inputs) }
+            if isSaid, said.isMessage { state.withLock { $0.dialog.entered = (left, Date()) } }
             pty.write(Data("\r".utf8))
             waitForDialog(after: typed)
         }

@@ -37,6 +37,8 @@ extension LiveSession.State {
         var held: [(text: String, draft: Bool, paste: Bool)] = [], isForSignIn = false
         /// The words that were in the agent's field as a question opened before their Enter (`takeOutLeftover`).
         var leftover: String?
+        /// The message whose Enter was pressed last, and when, until the field was looked at since (`enterAgain`).
+        var entered: (text: String, at: Date)?
         /// How often in a row a text that was typed already was kept back for a question (`keepBack`).
         var holds = 0
         /// What was to give Crush's field the keys back (`giveFieldBack`). It is done once.
@@ -235,7 +237,7 @@ extension LiveSession.State {
         else { return }
         dialog = Dialog(
             saysSignIn: dialog.saysSignIn, held: dialog.held, isForSignIn: dialog.isForSignIn,
-            leftover: dialog.leftover, program: dialog.program)
+            leftover: dialog.leftover, entered: dialog.entered, program: dialog.program)
         (record.choices, record.choiceNotes, record.choiceKeys, record.choiceAt) = (nil, nil, nil, nil)
         (record.asksWhole, record.asksNote) = (nil, nil)
     }

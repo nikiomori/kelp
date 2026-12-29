@@ -248,13 +248,14 @@ extension LiveSession {
 
         /// Whether a tick has nothing to do (`LiveSession.tick`): no status a quiet screen or a silent hook moves on
         /// (working, waiting), nothing timed (the start-up wait, text or a report to type, a menu being walked, an
-        /// interrupt watched, a continue, hooks awaited, a quiet working row), and nothing the record hasn't been told.
+        /// interrupt watched, a continue, hooks awaited, a quiet working row, a message just sent), and nothing the
+        /// record hasn't been told.
         var atRest: Bool {
             startedUp && pendingPrompts.isEmpty && reports.isEmpty && steering == nil && !dialogAwaited
                 && interruptArmed == nil && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil
                 && kelpQuestions.isEmpty && commandDue == nil && (record.next == nil || !turnEnded) && !answerCame
                 && kept.asking.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
-                && (detector.status == record.status || record.status == .exited)
+                && (detector.status == record.status || record.status == .exited) && dialog.entered == nil
         }
 
         /// Copies the detector's status into the record and returns the record when it changed. Ended is final, so a

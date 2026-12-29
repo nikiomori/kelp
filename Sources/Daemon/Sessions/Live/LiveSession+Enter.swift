@@ -128,22 +128,27 @@ extension LiveSession {
 
     private func takeOut(_ text: String) { pty.write(Data(repeating: 0x7F, count: text.utf16.count)) }
 
-    /// Presses Enter once more for a message whose Enter the agent took for a line break after all: a second later the
-    /// text still ends its field, or stands over the empty line that the Enter made, and since then no hook came,
-    /// nobody typed and nobody pressed Stop. An empty field gets none, and neither do other words.
-    func enterAgain(after text: String, _ inputs: Int) {
-        let at = Date()
-        sends.asyncAfter(deadline: .now() + 1) { [weak self] in
-            guard let self,
-                state.withLock({ $0.inputs == inputs && max($0.lastInputAt ?? .distantPast, $0.lastHookAt) < at })
-            else { return }
-            var rows = toCursor()
-            if rows.last?.allSatisfy(\.isWhitespace) == true { rows.removeLast() }   // an empty field has its mark
-            guard Self.ends(text, with: Self.field(rows.last ?? "")),
-                state.withLock({ $0.takesEnter(after: text, inField: true) })
-            else { return }
-            pty.write(Data("\r".utf8))
+    /// Presses Enter once more for a message that is still in the agent's field: the agent made a line break of the
+    /// first, a question that opened just then took it, or the agent wasn't up yet. A second later, once it has printed
+    /// something and asks nothing, the text ends its field, or stands over the empty line that the Enter made, and
+    /// nobody typed or pressed Stop since. An empty field gets none, and neither do other words.
+    func enterAgain() {
+        let sent = state.withLock { state -> String? in
+            guard let (text, at) = state.dialog.entered, state.lastOutputAt ?? at > at,
+                Date().timeIntervalSince(at) >= 1, state.takesEnter(after: text), !state.isAway, !state.tuning,
+                !state.dialog.isClosing
+            else { return nil }
+            state.dialog.entered = nil
+            return state.lastInputAt ?? .distantPast < at ? text : nil
         }
+        guard let sent else { return }
+        var rows = toCursor()
+        if rows.last?.allSatisfy(\.isWhitespace) == true { rows.removeLast() }   // an empty field has its mark
+        guard Self.ends(sent, with: Self.field(rows.last ?? "")),
+            state.withLock({ $0.takesEnter(after: sent, inField: true) })
+        else { return }
+        state.withLock { $0.trail.add("what was sent is still in its field: Enter once more") }
+        pty.write(Data("\r".utf8))
     }
 
     /// The time between a send's text and its Enter: 0.3 s for the program to read the text and for a dialog opening

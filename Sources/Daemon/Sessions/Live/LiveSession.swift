@@ -322,6 +322,7 @@ final class LiveSession: Sendable {
             if st.noteQuiet() || st.commandRanLong() || named { emit(st.record) }
             emit(st.sync())
             continueIfDue(&st)
+            if st.dialog.entered != nil { sends.async { [weak self] in self?.enterAgain() } }
             // Deliver the launch prompt once the TUI has drawn and gone quiet (or after a timeout).
             let quiet = Date().timeIntervalSince(st.lastOutputAt ?? st.started) > 1.5   // a program that prints nothing (cat) is quiet too
             let settled = st.settled(quiet: quiet, size: pty.size)

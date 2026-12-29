@@ -230,35 +230,36 @@ func theCursorSaysWhereTheFieldIs(_ printed: String, before: String) throws {
 }
 
 /// A message that is still in the agent's field a second after its Enter gets one more: the agent made a line break of
-/// the first. None goes to an empty field or to other words, and none once a hook came or somebody pressed a key.
+/// the first, or took it before it was up, of which its report comes later. None goes there sooner, and none to an
+/// empty field, to other words or once somebody pressed a key.
 @Test(
     arguments: [
-        (#"\r\n  "#, nil, true), ("", nil, true), (#"\r\n> "#, nil, false), (#"\r\n> go on"#, nil, false),
-        ("", "hook", false), ("", "key", false)
-    ] as [(String, String?, Bool)])
-func aMessageLeftInTheFieldGetsItsEnter(drawn: String, came: String?, again: Bool) async throws {
+        ("codex", #"\r\n  "#, nil, true), ("codex", "", nil, true), ("codex", #"\r\n> "#, nil, false),
+        ("codex", #"\r\n> go on"#, nil, false), ("codex", "", "key", false), ("omp", "", "report", true)
+    ] as [(String, String, String?, Bool)])
+func aMessageLeftInTheFieldGetsItsEnter(agent: String, drawn: String, came: String?, again: Bool) async throws {
     let script = #"""
         use Time::HiRes 'time'; use IO::Select; $| = 1; system('stty raw -echo'); print "\e[?2004hready\r\n> ";
-        my ($in, $got, $at) = (IO::Select->new(\*STDIN), 0);
+        my ($in, $got, $at, $late) = (IO::Select->new(\*STDIN), 0, 0, \#(came == "report" ? 1 : 0));
         sub says { print "\e7\e[1;1H$_[0]\e8" }
         while (1) {
             if ($at && time - $at > 2.5) { says 'over'; $at = 0 }
+            if ($late && $at && time - $at > 1.5) { $late = 0; print "\e]7501;state=idle:app=omp\a" }
             $in->can_read(0.05) or next; sysread(STDIN, my $keys, 1000) or last;
-            if ($keys eq "\r") { $got++; $at ||= time; print "\#(drawn)"; says "got$got" } else { print $keys }
+            if ($keys ne "\r") { print $keys; next }
+            $got++; $at ||= time;
+            if (!$late) { print "\#(drawn)"; says "got$got" }
         }
         """#
     let w = try daemon(agents: [
-        AgentManifest(id: "codex", name: "codex", command: "/usr/bin/perl", args: ["-e", script])
+        AgentManifest(id: agent, name: agent, command: "/usr/bin/perl", args: ["-e", script])
     ])
     defer { w.d.stop() }
-    let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "codex")).id
+    let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent)).id
     let live = try #require(w.d.sessions.existing(id))
     #expect(try await waitFor(30) { live.startedUp && live.takesPastes })
     func shows(_ text: String) async throws -> Bool { try await w.c.call(SessionRead(id: id)).contains(text) }
-    live.state.withLock { state in
-        if came == "hook" { state.lastHookAt = .distantFuture }
-        if came == "key" { state.lastInputAt = .distantFuture }
-    }
+    if came == "key" { live.state.withLock { $0.lastInputAt = .distantFuture } }
     _ = try await w.c.call(SessionSend(id: id, text: "fix it"))
     #expect(try await waitFor(20) { try await shows(again ? "got2" : "over") })
     #expect(try await shows("got2") == again)

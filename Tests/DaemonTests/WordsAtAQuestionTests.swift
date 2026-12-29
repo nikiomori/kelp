@@ -9,9 +9,10 @@ import Testing
 // What an agent is told while it asks something: a permission that opens as the words come must not be given by them.
 
 /// A chat whose agent asks `asks` as the first key of a message comes, or, with a `leftover`, once its words are in the
-/// field, and `RAN` stands on its screen once a "y", a "1" or Return went there. `keeps`: its field stays beside the
-/// question and takes the words; else it is away meanwhile, with what is in it, unless that "is dropped". A line sent is
-/// `heard`, and a Delete is `DEL`. The question is over once the file `over` is there, with what the agent says of that.
+/// field ("at its Enter": as that comes, which it takes), and `RAN` stands on its screen once a "y", a "1" or Return
+/// went there. `keeps`: its field stays beside the question and takes the words; else it is away meanwhile, with what is
+/// in it, unless that "is dropped". A line sent is `heard`, and a Delete is `DEL`. The question is over once the file
+/// `over` is there, with what the agent says of that.
 /// Crush and Grok say themselves what they do, and Grok reads the message a second late.
 private struct Asking {
     let w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession, told: URL, over: URL
@@ -30,7 +31,7 @@ private struct Asking {
             while (1) {
                 $field = '' if $asks && $left =~ /dropped/;
                 if ($asks && -e $over) { $asks = 0; open(my $f, '<', $over); print "\e[2;1H\e[J", <$f>; field }
-                ask if $left && length $field && !$asks && !-e $over;
+                ask if $left && $left !~ /Enter/ && length $field && !$asks && !-e $over;
                 $in->can_read(0.05) or next; select(undef, undef, undef, $late); $late = 0;
                 sysread(STDIN, my $key, 1) or last;
                 ask if !$left && !$asks && !-e $over;
@@ -38,6 +39,7 @@ private struct Asking {
                 if ($got =~ /^\e/) { $got =~ /^\e\[200~(.*)\e\[201~$/s or next; $field .= $1 if !$asks || $keeps }
                 elsif ($asks && !($keeps && length $field)) { print "\e[10;1HRAN" if $key =~ /[y1\r]/ }
                 elsif ($key eq "\x7f") { chop $field; print "\e[14;1HDEL" }
+                elsif ($key eq "\r" && $left =~ /Enter/ && !-e $over) { ask }
                 elsif ($key eq "\r") { print "\e[12;1Hheard $field;"; $field = '' }
                 else { $field .= $key }
                 $got = ''; field if !$asks || $keeps;
@@ -149,6 +151,23 @@ func whatAQuestionLeftInTheFieldGoesOnce(agent: String, asks: String, leftover: 
     #expect(try await waitFor(20) { try await chat.shows("heard \(isTakenBack ? "And this" : words);") })
     #expect(try await chat.shows("DEL") == (leftover != "is dropped"))
     #expect(try await chat.shows("RAN") == false)
+}
+
+/// A question that opens as the Enter comes takes that. The words are in the field again once it is answered, and get
+/// another, ahead of what was sent meanwhile.
+@Test func aMessageWhoseEnterAQuestionTookGoesIn() async throws {
+    let chat = try await Asking("crush", asks: says("blocked") + buttons, leftover: "at its Enter")
+    defer { chat.w.d.stop() }
+    try Data().write(to: chat.told)
+    try await chat.send(words)
+    #expect(try await waitFor(10) { chat.live.snapshot.status == .waiting })
+    try await chat.send("And this")
+    // As if it had been open for a while.
+    chat.live.state.withLock { $0.dialog.entered?.at = Date(timeIntervalSinceNow: -2) }
+    try chat.isOver(says("working"))
+    #expect(try await waitFor(20) { try await chat.shows("heard And this;") })
+    let all = try await chat.w.c.call(SessionRead(id: chat.id))
+    #expect(all.contains("heard \(words);") && !all.contains("RAN"))
 }
 
 /// What the user types behind them there is theirs: nothing is taken out or typed until they sent or cleared it.
