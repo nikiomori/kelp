@@ -260,6 +260,9 @@ extension LiveSession {
         // Enter, Enter.
         sends.async { [weak self] in
             guard let self else { return }
+            if isSaid, !takeOutLeftover(), enter {
+                return state.withLock { $0.hold(typed, of: sent, isNext: false) }
+            }
             // A program that never asked for pastes (a plain line reader) has no modes to trip: it gets the text as is.
             let (left, isHeld) = takesPastes ? give(typed, isSaid: isSaid) : (typed, false)
             if isHeld { return state.withLock { $0.hold(left, of: sent, isNext: left != typed) } }

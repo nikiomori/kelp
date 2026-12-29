@@ -35,6 +35,8 @@ extension LiveSession.State {
         /// What waited to be typed, and is held over the chat's field since (`holdForAnswer`), and whether for a
         /// sign-in.
         var held: [(text: String, draft: Bool, paste: Bool)] = [], isForSignIn = false
+        /// The words that were in the agent's field as a question opened before their Enter (`takeOutLeftover`).
+        var leftover: String?
         /// How often in a row a text that was typed already was kept back for a question (`keepBack`).
         var holds = 0
 
@@ -222,7 +224,9 @@ extension LiveSession.State {
         let told = !kept.toldAsks.isEmpty
         if !asked { kept.toldAsks = [] }
         guard dialog.menu != nil || dialog.goal != nil || dialog.answered != nil || told || left else { return }
-        dialog = Dialog(saysSignIn: dialog.saysSignIn, held: dialog.held, isForSignIn: dialog.isForSignIn)
+        dialog = Dialog(
+            saysSignIn: dialog.saysSignIn, held: dialog.held, isForSignIn: dialog.isForSignIn, leftover: dialog.leftover
+        )
         (record.choices, record.choiceNotes, record.asksWhole, record.asksNote) = (nil, nil, nil, nil)
     }
 }
