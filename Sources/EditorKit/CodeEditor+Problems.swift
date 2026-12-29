@@ -77,9 +77,11 @@ extension EditorTextView {
                 // Under the text, which stands in the middle of its line; written Markdown's rect is its words'.
                 let under = self.page.isWritten ? 1 : -1.5 - CodeEditor.lineExtra / 2
                 let baseline = lineRect.maxY + origin.y + under, wave = NSBezierPath()
+                // A mark over a line's end is as wide as the text may be: ten million points when lines don't wrap.
+                let end = min(lineRect.maxX + origin.x, rect.maxX)
                 var along = lineRect.minX + origin.x, up = true
                 wave.move(to: NSPoint(x: along, y: baseline))
-                while along < lineRect.maxX + origin.x {
+                while along < end {
                     along += 2
                     wave.line(to: NSPoint(x: along, y: baseline + (up ? -1 : 1)))
                     up.toggle()
