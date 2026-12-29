@@ -25,7 +25,7 @@ public enum ConversationTurns {
         public var role: Role, text: String
         /// When the user asked, as the file has it (ISO 8601).
         public var at: String?
-        /// The user sent it while the agent worked.
+        /// No turn begins with it: it was sent while the agent worked, or is a command Claude Code answers itself.
         public var amid = false
         /// The calls of a run of tools, where they were asked for, and what its line counts.
         public var steps: [SessionConversation.Step]?, deeds: [ChatDeed]?
@@ -290,9 +290,12 @@ public enum ConversationTurns {
             for item in items where item["type"] as? String == "thinking" { think(item["thinking"] as? String) }
             let texts = JSONL.texts(content)
             let text = texts.compactMap(role == "user" ? JSONL.typed : Self.said).joined(separator: "\n\n")
+            let isCommand = texts.first?.hasPrefix("<command-name>") == true   // and begins no turn (`readCommand`)
+            if isCommand, text.hasPrefix("/rename "), ForkPoints.copied(text) { return }   // Kelp's own
             add(
                 text, role: role == "user" ? .user : .agent, at: role == "user" ? at : nil,
                 pictures: role == "user" ? WorkLog.pictures(items) : 0, amid: amid)
+            if isCommand, !text.isEmpty { turns[turns.count - 1].amid = true }
             for item in items where item["type"] as? String == "tool_use" {
                 let name = item["name"] as? String
                 if name == PlanAsk.tool, let plan = (item["input"] as? [String: Any])?["plan"] as? String {

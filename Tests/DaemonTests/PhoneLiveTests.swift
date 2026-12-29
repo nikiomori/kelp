@@ -136,6 +136,9 @@ struct TellingClaude {
     try await page.ask(wait: 60)
     #expect(page.answer["same"]?.bool == true && page.answer["live"] == nil)
     #expect(page.shown == all && page.wholes == 1)
+    // Nor do they stand again under a command that Claude Code answers itself.
+    try claude.asked("<command-name>/compact</command-name><command-args>Keep it</command-args>")
+    #expect(try await page.shows(all + ["/compact Keep it"]))
 }
 
 /// Nothing new: an answer comes after a while and says so. There are three a second at most.
