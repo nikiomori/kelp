@@ -175,7 +175,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // sidebar counts, the goals behind it, and the chat that works on a goal's task.
     // +1: when a paste is more than words (`StartPrompt.isMuch`), one rule for the start page and a chat's field.
     // +1: the steps ⌘Z takes back in a field for words to an agent, which go with it (`StartPrompt.undoManager`).
-    #expect(declared == 774, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: whether what waits is new tasks, which the chat shows and the page's list names, and a project's icon, which
+    // stands beside each of them.
+    #expect(declared == 776, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

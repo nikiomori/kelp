@@ -15,11 +15,15 @@ struct Stage {
     /// The agent that manages the goals, by its name.
     var manager: String { app.catalog.name(managerAgent) }
     var managerAgent: String { app.workbench.overviewChat?.agent ?? app.settings[SettingKeys.overviewAgent] }
-    /// Opens Agents Overview's chat beside the page.
+    /// Puts the chat with the manager on the stage.
     var openManager: (() -> Void)? {
         app.workbench.overviewChat.map { chat in { [app] in app.workbench.focus(session: chat.id) } }
     }
-    func project(_ id: String) -> String { app.repo(id)?.name ?? "" }
+    /// The project of `tree`, or how many it is in.
+    func project(_ tree: TaskTree) -> String {
+        let all = tree.projects
+        return all.count == 1 ? app.repo(all[0])?.name ?? "" : String(localized: "\(all.count) projects")
+    }
 
     /// What `tree` has cost so far, where the API is paid for it.
     func dollars(_ tree: TaskTree) -> Double {
@@ -110,7 +114,7 @@ struct GoalAsks: View {
     }
 
     private var head: String {
-        let project = stage.project(tree.repoId), manager = stage.manager
+        let project = stage.project(tree), manager = stage.manager
         return switch ask {
         case .plan: String(localized: "\(project), planned by \(manager), the manager")
         case .changed: String(localized: "\(project), changed by \(manager), the manager")

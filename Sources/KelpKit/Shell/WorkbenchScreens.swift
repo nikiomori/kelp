@@ -36,9 +36,9 @@ extension Workbench {
     /// The chat Agents Overview talks through, while there is one.
     package var overviewChat: Session? { app.sessions.last { $0.role == .overview && $0.status != .exited } }
 
-    /// Shows Agents Overview with its chat open beside the page.
+    /// Shows Agents Overview with its chat on the page.
     func show(overviewChat id: String) {
-        chatBeside = id
+        chatOnPage = id
         show(page: TabURI.overview)
         window?.editors.page?.focus()
     }
@@ -50,7 +50,7 @@ extension Workbench {
     /// Whether the agent's tab is the one in use in the window in front.
     func shows(session id: String) -> Bool {
         guard chatsInSight else { return false }
-        if page == TabURI.overview { return (chatBeside ?? overviewChat?.id) == id }
+        if page == TabURI.overview { return (chatOnPage ?? overviewChat?.id) == id }
         return editorInSight?.layout.focusedGroup?.selectedTab?.uri == TabURI.session(id)
     }
 
@@ -59,7 +59,7 @@ extension Workbench {
         guard chatsInSight else { return nil }
         if let editor = editorInFront() { return editor.sessionsInSight }
         // The page's foot says Overview's last words, so its chat is looked at there too.
-        guard page == TabURI.overview, let chat = chatBeside ?? overviewChat?.id, let front = activeWindow,
+        guard page == TabURI.overview, let chat = chatOnPage ?? overviewChat?.id, let front = activeWindow,
             front.isKeyWindow, front.occlusionState.contains(.visible)
         else { return nil }
         return [chat]

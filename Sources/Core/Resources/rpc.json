@@ -3378,7 +3378,8 @@
             "type" : "array"
           },
           "problem" : {
-            "$ref" : "#/components/schemas/ArchiveProblem"
+            "$ref" : "#/components/schemas/ArchiveProblem",
+            "description" : "What kept the archive from being listed, or from being listed whole."
           }
         },
         "required" : [
@@ -6660,7 +6661,6 @@
             "type" : "integer"
           },
           "choiceKeys" : {
-            "description" : "The digit the agent's own menu has beside each of them (\"\" for none). nil where they are 1, 2, 3.",
             "items" : {
               "type" : "string"
             },
@@ -6673,7 +6673,7 @@
             "type" : "array"
           },
           "choices" : {
-            "description" : "The answers of the question it waits on (an AskUserQuestion of one question, one answer), each picked by label in `session.choose`, and what each means (\"\" if unsaid). nil for any other wait, and once the agent goes on.",
+            "description" : "The answers of the one question it waits on, picked by label in `session.choose` (none: only words answer it), what each means (\"\" if unsaid) and its digit in the agent's own menu (\"\" for none, nil for 1, 2, 3). nil else.",
             "items" : {
               "type" : "string"
             },
@@ -8740,6 +8740,7 @@
             "type" : "array"
           },
           "repoId" : {
+            "description" : "The project it is for. A task may be in another one (`TreeTask.repoId`).",
             "type" : "string"
           },
           "revision" : {
@@ -8782,6 +8783,7 @@
       "TaskTree.State" : {
         "enum" : [
           "draft",
+          "later",
           "running",
           "paused",
           "done",
@@ -8939,6 +8941,10 @@
           },
           "number" : {
             "type" : "integer"
+          },
+          "repoId" : {
+            "description" : "The project it is in, or nil for its tree's.",
+            "type" : "string"
           },
           "state" : {
             "$ref" : "#/components/schemas/TreeTask.State"
@@ -21193,6 +21199,40 @@
       }
     },
     {
+      "description" : "Begins a tree for what the user asked for in Agents Overview's chat, which its agent makes itself. Its tasks wait for the user's OK as any tree's do. `words` are the user's own.",
+      "name" : "tree.begin",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "repoId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "title",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
       "description" : "Takes a task out. What needed it no longer waits for it, and its chat stays.",
       "name" : "tree.drop",
       "paramStructure" : "by-name",
@@ -21304,7 +21344,7 @@
       }
     },
     {
-      "description" : "Adds a task, or rewrites the one of that id while it hasn't started: a field left out stays as it is. Either way it waits for the user's OK.",
+      "description" : "Adds a task, or rewrites the one of that id while it hasn't started: a field left out stays as it is. Either way it waits for the user's OK. `repoId` is the project it is in, when that isn't the tree's.",
       "name" : "tree.put",
       "paramStructure" : "by-name",
       "params" : [
@@ -21337,6 +21377,13 @@
               "type" : "string"
             },
             "type" : "array"
+          }
+        },
+        {
+          "name" : "repoId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
           }
         },
         {
@@ -21423,7 +21470,7 @@
       }
     },
     {
-      "description" : "Holds a tree (`paused`), lets it go on (`running`) or ends it (`stopped`). A task at work goes on in its chat.",
+      "description" : "Holds a tree (`paused`), lets it go on (`running`), ends it (`stopped`), or keeps one that hasn't started for later (`later`). A task at work goes on in its chat.",
       "name" : "tree.turn",
       "paramStructure" : "by-name",
       "params" : [

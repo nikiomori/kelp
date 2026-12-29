@@ -74,21 +74,25 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   a task in a worktree of its own once what it needs is merged, three at a time, has its pull request followed, and
   wakes the agent only for a stuck task, an answer and the end. No task starts without the user's OK, which covers the
   tasks as they were at one `revision`; so the agent may change a tree in any turn, and `tree.new`, `allow`, `turn`,
-  `answer` and `say` are the user's alone. Nothing is merged by itself. `event.trees` carries all of them after each
-  change, and Agents Overview's window draws them (`OverviewStage`). What Overview is to come back to is a routine of
-  its own (`Routine.Chore.overview`, `Routines+Overview.swift`), planned with `kelp routine add` in a turn of the user's
-  and asked about when it repeats. At its time the one chat is told it as it is told a report, so it only reads and
-  tells; the run follows that turn, and a time waits while the chat is busy or can't be talked to. Overview's Today and
-  7 Days say what was merged, how long agents worked at it (`session.history`) and what it cost (`usage.tasks`,
-  `OverviewCosts`). A piece of work is a branch with every chat that worked on it, or a chat on the main branch, and a
-  goal's pieces are one line of the week; it is done once its pull request is merged, or its work committed where there
-  is none. Its cost comes from the agents' logs, call by call at the API's price: dollars where the API is paid (`PaidBy`: a provider's key, or
-  no plan), a share of the week where a plan is, and the two never add up. `kelp why <session>` says where its status
-  came from and what led there (`history/<id>.trail`, kept with the session). Each turn starts with a snapshot of its
-  folder (a tree object, `Git.snapshotTree`), kept under `refs/kelp/turns/<turn>` while the turn is listed (the last
-  20), and the state before an Undo Turn under `refs/kelp/undone/<session>` (with its reflog), so `git gc` keeps them;
-  they go with the session. They are trees, not commits: `git log --all` doesn't show them, but `git push --mirror`
-  would send them, so new files that look like secrets (`.env`, keys) stay out of them.
+  `answer` and `say` are the user's alone. Work the user writes about in the chat becomes a tree too, which the agent
+  begins itself (`tree.begin`, only in a turn of the user's). Its tasks may be in several projects, and one whose tasks
+  build on nothing is a list (`TaskTree.isList`): the chat shows it whole at its end (`NewTasks`), to start now or to
+  keep for later (`later`), and once started each task is an ordinary chat rather than part of a goal. Nothing is merged
+  by itself. `event.trees` carries all of them after each change, and Agents Overview's window draws them
+  (`OverviewStage`). What Overview is to come back to is a routine of its own (`Routine.Chore.overview`,
+  `Routines+Overview.swift`), planned with `kelp routine add` in a turn of the user's and asked about when it repeats.
+  At its time the one chat is told it as it is told a report, so it only reads and tells; the run follows that turn, and
+  a time waits while the chat is busy or can't be talked to. Overview's Today and 7 Days say what was merged, how long
+  agents worked at it (`session.history`) and what it cost (`usage.tasks`, `OverviewCosts`). A piece of work is a branch
+  with every chat that worked on it, or a chat on the main branch, and a goal's pieces are one line of the week; it is
+  done once its pull request is merged, or its work committed where there is none. Its cost comes from the agents' logs,
+  call by call at the API's price: dollars where the API is paid (`PaidBy`: a provider's key, or no plan), a share of
+  the week where a plan is, and the two never add up. `kelp why <session>` says where its status came from and what led
+  there (`history/<id>.trail`, kept with the session). Each turn starts with a snapshot of its folder (a tree object,
+  `Git.snapshotTree`), kept under `refs/kelp/turns/<turn>` while the turn is listed (the last 20), and the state before
+  an Undo Turn under `refs/kelp/undone/<session>` (with its reflog), so `git gc` keeps them; they go with the session.
+  They are trees, not commits: `git log --all` doesn't show them, but `git push --mirror` would send them, so new files
+  that look like secrets (`.env`, keys) stay out of them.
 - **Tab**: anything shown in the editor area, addressed by a URI:
   `session:<id>`, `file:<path>#L12`, `diff:<path>`, `https://…`, `ext:<extension>/<view>`.
   Groups of tabs split right/down; drag tabs between groups or onto an edge to split.
