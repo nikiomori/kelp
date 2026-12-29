@@ -102,6 +102,20 @@ private let trust = """
         })
 }
 
+/// The chat says under the step what was picked for it: a no is one in the agent's words too.
+@Test func aNoPickedInTheMenuIsNotedAsOne() async throws {
+    let never = command.replacing("No, reject (type to add feedback)", with: "Never allow: touch")
+    let a = try await Asked(asker("asker", never, reports: blocked("Write down the findings"), ends: "3"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices == ["Yes, proceed", "Never allow: touch"] })
+    let row = try #require(try await a.row())
+    #expect(
+        try await a.w.c.call(
+            SessionChoose(id: a.id, answer: "Never allow: touch", question: row.summary, whole: row.asksWhole)))
+    let live = try #require(a.w.d.sessions.existing(a.id))
+    #expect(live.state.withLock { $0.kept.permissions.map(\.denied) } == [true])
+}
+
 /// A question is told once, with its answers: a card or a banner without them would change a moment later.
 @Test func aQuestionIsToldWithItsAnswers() async throws {
     let a = try await Asked(asker("asker", command, reports: blocked("Write down the findings"), ends: "2"))
