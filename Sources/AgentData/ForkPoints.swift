@@ -1,9 +1,9 @@
 import Core
 import Foundation
 
-/// The turns a chat can be forked after, read from its conversation file. Of Claude Code's and Codex's only those the
-/// agent finished answering count, because a copy cut in the middle of a tool call can't go on. The last turn isn't
-/// one: a plain fork goes on from there.
+/// The turns a chat can be forked after, read from its conversation file. Of Claude Code's and Codex's only those count
+/// that ended, with an answer or because the agent was stopped: a copy cut in the middle of a tool call can't go on.
+/// The last turn isn't one: a plain fork goes on from there.
 public enum ForkPoints {
     /// The end of a copy's title. Claude Code makes the copy as it answers a /rename to that title.
     public static let mark = "(fork)"
@@ -18,7 +18,7 @@ public enum ForkPoints {
     /// Limit: earlier turns of a very long chat aren't offered.
     static let tailBytes = 16 << 20, most = 20
 
-    /// The turns of Claude Code's conversation in `url`, newest first. `id` is the entry the turn's answer ended with
+    /// The turns of Claude Code's conversation in `url`, newest first. `id` is the entry the turn ended with
     /// (`--resume-session-at`).
     public static func claude(_ url: URL) -> [SessionForkPoints.Point] {
         Data(tail: tailBytes, of: url).map(claude(tail:)) ?? []
@@ -80,9 +80,9 @@ public enum ForkPoints {
             let content = (entry["message"] as? [String: Any])?["content"]
             switch entry["type"] as? String {
             case "user":
-                guard entry["isMeta"] as? Bool != true, entry["isCompactSummary"] as? Bool != true,
-                    let prompt = JSONL.promptText(content)
-                else { continue }
+                guard entry["isMeta"] as? Bool != true, entry["isCompactSummary"] as? Bool != true else { continue }
+                if JSONL.isStop(content), !turns.isEmpty { turns[turns.count - 1].end = id }
+                guard let prompt = JSONL.promptText(content) else { continue }
                 turns.append(Turn(prompt: prompt, at: JSONL.date(entry["timestamp"])))
             case "assistant" where !turns.isEmpty:
                 let kinds = (content as? [[String: Any]] ?? []).compactMap { $0["type"] as? String }
@@ -102,11 +102,13 @@ public enum ForkPoints {
             guard let entry = JSONL.object(line), let payload = entry["payload"] as? [String: Any] else { continue }
             switch (entry["type"] as? String, payload["type"] as? String) {
             case ("event_msg", "task_started"): started = true
-            case ("response_item", "message") where started && payload["role"] as? String == "user":
+            case ("response_item", "message") where payload["role"] as? String == "user":
                 guard let prompt = JSONL.promptText(payload["content"]) else { continue }
-                turns.append(Turn(prompt: prompt, at: JSONL.date(entry["timestamp"])))
+                if started { turns.append(Turn(prompt: prompt, at: nil)) }
                 started = false   // what is typed while it works belongs to the same turn
-            case ("event_msg", "task_complete") where !started && !turns.isEmpty:
+                if !turns.isEmpty { turns[turns.count - 1].at = JSONL.date(entry["timestamp"]) }
+            case ("event_msg", "task_complete") where !started && !turns.isEmpty,
+                ("event_msg", "turn_aborted") where !started && !turns.isEmpty:
                 turns[turns.count - 1].end = payload["turn_id"] as? String
             case ("event_msg", "thread_rolled_back"):
                 turns.removeLast(min(turns.count, JSONL.int(payload, "num_turns")))

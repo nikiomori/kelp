@@ -11,8 +11,9 @@ import Testing
 
 private typealias Turn = SessionConversation.Turn
 
-/// "u" a message, "#" one with a picture that isn't on record and "i" with one that is, "a" an answer that ended, "s"
-/// one the agent was stopped in, "d" a run of tools, "/" a command and "p" what it printed.
+/// "u" a message, "#" one with a picture that isn't on record and "i" with one that is, "a" an answer that ended, "d" a
+/// run of tools, "/" a command and "p" what it printed. The agent was stopped in the answer "s", in the tools "x" and
+/// before anything came of the message "n".
 private func turns(_ kinds: String) -> [Turn] {
     kinds.enumerated().map { index, kind in
         let at = Date(timeIntervalSince1970: Double(index) * 10), id = "\(kind)\(index)"
@@ -24,6 +25,10 @@ private func turns(_ kinds: String) -> [Turn] {
             seen.steps = [.init(tool: "", detail: "", id: id, pictures: 1)]
             return seen
         case "/": return Turn(id: id, role: .user, text: "/context", at: at)
+        case "n", "x":
+            var stopped = Turn(id: id, role: kind == "n" ? .user : .did, text: "Ask \(index)", at: at)
+            stopped.over = false
+            return stopped
         case "d": return Turn(id: id, role: .did, text: "Read a file", at: at)
         case "p":
             var printed = Turn(id: id, role: .agent, text: "12%", at: at)
@@ -38,32 +43,31 @@ private func turns(_ kinds: String) -> [Turn] {
     }
 }
 
-/// Which messages show Edit, and where the new chat starts for each.
-@Test(arguments: [
-    ("ua", false, ["u0": "start"]),
-    ("uauda", false, ["u0": "start", "u2": "a1"]),
-    ("ua", true, [:]),   // the start isn't read yet
-    ("uaudu", false, ["u0": "start", "u2": "a1"]),   // typed while it worked
-    ("uudau", false, ["u0": "start", "u4": "a3"]),
-    ("usuau", false, ["u0": "start", "u4": "a3"]),   // no copy ends in what it was stopped in
-    ("ua/pu", false, ["u0": "start", "u4": "a1"]),   // a command in between is nothing it was asked
-    ("ua#au", false, ["u0": "start", "u4": "a3"]),   // the picture can't be sent again
-    ("uaiau", false, ["u0": "start", "i2": "a1", "u4": "a3"]),
-    ("/pua", false, ["u2": "start"])
-])
+/// Which messages show Edit, and what was asked in the turn each comes after, where the copy ends.
+@Test(
+    arguments: [
+        ("ua", false, ["u0": "start"]),
+        ("uauda", false, ["u0": "start", "u2": "u0"]),
+        ("ua", true, [:]),   // the start isn't read yet
+        ("uaudu", false, ["u0": "start", "u2": "u0"]),   // typed while it worked
+        ("uudau", false, ["u0": "start", "u4": "u0 u1"]),
+        ("usuau", false, ["u0": "start", "u2": "u0", "u4": "u2"]),   // stopped while it answered
+        ("uauxuau", false, ["u0": "start", "u2": "u0", "u4": "u2", "u6": "u4"]),   // stopped at work
+        ("uauxau", false, ["u0": "start", "u2": "u0", "u5": "u2"]),   // stopped at work, then woken
+        ("uauuxu", false, ["u0": "start", "u2": "u0", "u5": "u2 u3"]),
+        ("uannu", false, ["u0": "start", "n2": "u0", "n3": "n2", "u4": "n3"]),   // stopped at once, twice
+        ("ua/pu", false, ["u0": "start", "u4": "u0"]),   // a command in between is nothing it was asked
+        ("ua#au", false, ["u0": "start", "u4": "#2"]),   // the picture can't be sent again
+        ("uaiau", false, ["u0": "start", "i2": "u0", "u4": "i2"]),
+        ("/pua", false, ["u2": "start"])
+    ] as [(String, Bool, [String: String])])
 func theMessagesThatCanBeAskedAnotherWay(kinds: String, more: Bool, places: [String: String]) {
     let turns = turns(kinds), answers = ChatAnswer.all(turns, working: false)
     let found = ChatEdit.places(turns, answers, more: more).mapValues { place in
-        guard case .after(let answer) = place else { return "start" }
-        return answers.first { $0.value == answer }?.key ?? "?"
+        guard case .after(let turn) = place else { return "start" }
+        return turns.filter { $0.role == .user && $0.at.map(turn.holds) == true }.map(\.id).joined(separator: " ")
     }
     #expect(found == places)
-}
-
-/// Fork stands under each answer but one the agent was stopped in, unless that is the last: then all of it is copied.
-@Test(arguments: [("uaua", ["a1", "a3"]), ("usua", ["a3"]), ("uaus", ["a1", "s3"])])
-func theAnswersAChatForksAfter(kinds: String, forks: [String]) {
-    #expect(ChatAnswer.all(turns(kinds), working: false).filter(\.value.forks).keys.sorted() == forks)
 }
 
 /// Edit lies over a message and takes no room, so nothing moves when it can be edited: one just sent is as high.
@@ -159,6 +163,20 @@ extension OneAtATime {
     #expect(ChatEdit.mark(marks, at: Date(timeIntervalSince1970: 99))?.id == "left")
     #expect(ChatEdit.mark(marks, at: Date(timeIntervalSince1970: 201))?.id == "new")
     #expect(ChatEdit.mark(marks, at: Date(timeIntervalSince1970: 900)) == nil)
+}
+
+/// A changed message never leaves the page while it is sent: its box is where it stood, until the chat is back before
+/// it, and then the message is at the chat's end.
+@MainActor @Test func aChangedMessageStaysOnThePageWhileItIsSent() {
+    let model = ChatModel(id: "s", app: AppModel(builtins: [])), turns = turns("uaua")
+    model.show(.init(turns: turns, more: false, known: true))
+    let draft = ChatDraft(text: "Ask twice")
+    model.editing = ChatEdit(turn: "u2", place: .start, draft: draft, rest: nil, sends: "Ask twice")
+    #expect(model.sent.isEmpty)
+    model.show(.init(turns: Array(turns.prefix(2)), more: false, known: true))
+    #expect(model.sent == ["Ask twice"])
+    model.editing?.sends = nil   // its agent didn't start
+    #expect(model.sent.isEmpty)
 }
 
 /// A version the chat left stands under the message sent after it, which took its place, however often it was changed.

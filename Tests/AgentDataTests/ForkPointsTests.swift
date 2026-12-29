@@ -38,7 +38,7 @@ private func claude(_ rows: [(id: String, kind: String, text: String, after: Str
 
 private let rename = "<command-name>/rename</command-name><command-args>Retries (fork)</command-args>"
 
-/// A chat can be forked after each turn its agent finished, but the last one: Fork Chat goes on from there.
+/// A chat can be forked after each turn that ended, but the last one: Fork Chat goes on from there.
 @Test(
     arguments: [
         // newest first, by the entry the answer ended with
@@ -63,6 +63,13 @@ private let rename = "<command-name>/rename</command-name><command-args>Retries 
             [
                 ("u1", "asked", "One", nil), ("a1", "said", "Looking", nil), ("t1", "tool", "Bash", nil),
                 ("r1", "asked", "[Request interrupted by user for tool use]", nil), ("u2", "asked", "Two", nil),
+                ("a2", "said", "Done", nil), ("u3", "asked", "Three", nil)
+            ], ["a2 Two", "r1 One"]
+        ),
+        // one that was cut off with nothing said of it
+        (
+            [
+                ("u1", "asked", "One", nil), ("t1", "tool", "Bash", nil), ("u2", "asked", "Two", nil),
                 ("a2", "said", "Done", nil), ("u3", "asked", "Three", nil)
             ], ["a2 Two"]
         ),
@@ -96,7 +103,7 @@ func aClaudeChatForksAfterItsFinishedTurns(rows: [(String, String, String, Strin
     #expect(points.allSatisfy { $0.at != nil })
 }
 
-/// Codex's turns by their own ids: one it was stopped in isn't offered, nor one taken back.
+/// Codex's turns by their own ids, also one it was stopped in, but neither one it died in nor one taken back.
 @Test(arguments: [
     (
         ["start 1", "ask One", "done 1", "start 2", "ask Two", "done 2", "start 3", "ask Three", "done 3"],
@@ -104,6 +111,7 @@ func aClaudeChatForksAfterItsFinishedTurns(rows: [(String, String, String, Strin
     ),
     (["start 1", "ask One", "ask And this", "done 1", "start 2", "ask Two"], ["1 One"]),
     (["start 1", "ask One", "start 2", "ask Two", "done 2", "start 3", "ask Three", "done 3"], ["2 Two"]),
+    (["start 1", "ask One", "ask And this", "stop 1", "start 2", "ask Two", "stop 2", "start 3"], ["1 One"]),
     (
         ["start 1", "ask One", "done 1", "start 2", "ask Two", "done 2", "back 1", "start 3", "ask Three", "done 3"],
         ["1 One"]
@@ -111,15 +119,28 @@ func aClaudeChatForksAfterItsFinishedTurns(rows: [(String, String, String, Strin
     (["start 1", "ask One", "done 1"], [])
 ])
 func aCodexChatForksAfterItsFinishedTurns(events: [String], offers: [String]) throws {
-    let lines = events.map { event -> [String: Any] in
+    #expect(ForkPoints.codex(tail: try data(codex(events))).map { "\($0.id) \($0.prompt)" } == offers)
+}
+
+/// What is sent while Codex works goes into the same turn, which is found by the last of it (`ChatAnswer.holds`): the
+/// answer before that isn't the turn's end.
+@Test func aCodexTurnIsFoundByTheLastMessageSentIntoIt() throws {
+    let events = ["start 1", "ask One", "ask And this", "done 1", "start 2", "ask Two"]
+    #expect(ForkPoints.codex(tail: try data(codex(events))).map(\.at) == [JSONL.date("2026-12-22T09:41:02.000Z")])
+}
+
+/// Codex's lines, a second apart.
+private func codex(_ events: [String]) -> [[String: Any]] {
+    events.enumerated().map { index, event -> [String: Any] in
         let (kind, what) = (event.prefix { $0 != " " }, String(event.drop { $0 != " " }.dropFirst()))
-        let at = "2026-12-22T09:41:00.000Z"
+        let at = String(format: "2026-12-22T09:41:%02d.000Z", index)
         func note(_ payload: [String: Any]) -> [String: Any] {
             ["type": "event_msg", "timestamp": at, "payload": payload]
         }
         switch kind {
         case "start": return note(["type": "task_started", "turn_id": what])
         case "done": return note(["type": "task_complete", "turn_id": what])
+        case "stop": return note(["type": "turn_aborted", "turn_id": what, "reason": "interrupted"])
         case "back": return note(["type": "thread_rolled_back", "num_turns": Int(what) ?? 0])
         default:
             let content = [["type": "input_text", "text": what]]
@@ -129,7 +150,6 @@ func aCodexChatForksAfterItsFinishedTurns(events: [String], offers: [String]) th
             ]
         }
     }
-    #expect(ForkPoints.codex(tail: try data(lines)).map { "\($0.id) \($0.prompt)" } == offers)
 }
 
 /// The other agents copy up to a message, so each turn before one is offered by what the agent calls that message,

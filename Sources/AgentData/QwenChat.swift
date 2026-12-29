@@ -16,6 +16,11 @@ enum QwenChat {
             switch entry["type"] as? String {
             case "user" where [nil, "mid_turn_user_message"].contains(entry["subtype"] as? String):
                 let id = entry["promptId"] as? String   // one sent while it worked has none
+                // It doesn't note that it was stopped, but a turn that wasn't ends with its words.
+                if id != nil, let last = out.last?["message"] as? [String: Any], last["role"] as? String != "assistant"
+                {
+                    out.append(ChatLines.stopped(at: at))
+                }
                 out.append(ChatLines.message(["role": "user", "content": asked(parts)], at: at, id: id))
             case "assistant":
                 model = entry["model"] as? String ?? model

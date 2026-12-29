@@ -335,6 +335,51 @@ private func counted(_ what: String, _ sent: Int) -> [String: Any] {
     #expect(ForkPoints.others(qwen).map { $0.id + " " + $0.prompt } == ["id########2 Two", "id########1 One"])
 }
 
+/// Where the agent was stopped, at work and at once. Qwen Code doesn't write that down.
+@Test(arguments: ["Copilot", "Grok", "Qwen Code"]) func whereAnotherAgentWasStoppedIsNoted(agent: String) throws {
+    let url: URL
+    switch agent {
+    case "Copilot":
+        let stop = (type: "abort", data: ["reason": "user_initiated"] as [String: Any])
+        url = try copilot([
+            ("user.message", ["content": "One"]),
+            (
+                "assistant.message",
+                ["model": "m", "content": "I look.", "toolRequests": [calls("a", "bash", ["command": "make"])]]
+            ), stop, ("user.message", ["content": "Two"]), stop, ("user.message", ["content": "Three"]),
+            ("assistant.message", ["model": "m", "content": "Done."])
+        ])
+    case "Grok":
+        func said(_ kind: String, _ text: String) -> [String: Any] { ["sessionUpdate": kind, "content": words(text)] }
+        func over(_ why: String) -> [String: Any] { ["sessionUpdate": "turn_completed", "stop_reason": why] }
+        url = try grok([
+            said("user_message_chunk", "One"), said("agent_message_chunk", "I look."),
+            began("a", "run_terminal_command", ["command": "make"]), ended("a", [], status: "failed"),
+            over("cancelled"), said("user_message_chunk", "Two"), over("cancelled"),
+            said("user_message_chunk", "Three"), said("agent_message_chunk", "Done."), over("end_turn")
+        ])
+    default:
+        let call: [String: Any] = ["id": "a", "name": "run_shell_command", "args": ["command": "make"]]
+        let came: [String: Any] = ["id": "a", "response": ["error": "[Operation Cancelled]"]]
+        let lines: [(type: String, parts: [[String: Any]])] = [
+            ("user", [["text": "One"]]), ("assistant", [["text": "I look."], ["functionCall": call]]),
+            ("tool_result", [["functionResponse": came]]), ("user", [["text": "Two"]]), ("user", [["text": "Three"]]),
+            ("assistant", [["text": "Done."]])
+        ]
+        url = try chatScratch("projects/-p/chats/id.jsonl")
+        try ChatLines.data(
+            lines.enumerated().map { index, line in
+                [
+                    "type": line.type, "promptId": "id########\(index)", "timestamp": day + "0\(index).000Z",
+                    "message": ["parts": line.parts]
+                ]
+            }
+        ).write(to: url)
+    }
+    let turns = try readChat(url).turns.map { ($0.role == .did ? "…" : $0.text) + ($0.over == false ? " ×" : "") }
+    #expect(turns == ["One", "I look.", "… ×", "Two ×", "Three", "Done."])
+}
+
 /// A picture sent with a message is the message's. A file of another kind is only named in it.
 @Test func aPictureSentToCopilotIsItsMessages() throws {
     func file(_ name: String, _ type: String) -> [String: Any] {

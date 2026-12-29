@@ -11,6 +11,7 @@ public enum TerminalTitle {
     /// copy, which a chat taken back goes on in.
     private static let mark = HeldRegex(
         /^(?:OC \||Kilo CLI \||π(?: >)?)(?: |$)| \(fork #\d+\)$|(?: \(fork[ \d]*\))? - GitHub Copilot$/)
+    private static let qwenCopy = HeldRegex(/\(\d+\)$/)
 
     /// Titles set in a chunk of output, in order. `carry` keeps a sequence cut off at the end of one read for the next.
     public static func scan(_ chunk: String, carry: inout String) -> [String] {
@@ -25,12 +26,13 @@ public enum TerminalTitle {
     /// `namesChats` is for an agent whose title is always the conversation's name (Claude Code): a name may then
     /// mention the program or the folder ("Kelp merge status") and hold a slash inside a word ("CI/CD time").
     public static func topic(_ title: String, names: [String], namesChats: Bool = false) -> String? {
-        let bare = String(
+        var bare = String(
             String.UnicodeScalarView(
                 title.plainLine.unicodeScalars.filter {
                     !(0x2800...0x28FF).contains($0.value) && $0.properties.generalCategory != .privateUse
                 })
         ).split(separator: " ").joined(separator: " ").replacing(mark.regex, with: "")
+        if names.contains("qwen") { bare.replace(qwenCopy.regex, with: "") }
         let trimmed = String(bare.drop { !($0.isLetter || $0.isNumber) }).trimmingCharacters(in: .whitespaces)
         let low = trimmed.lowercased()
         let path = namesChats ? #"(^|[^\p{L}\p{N}])/|~"# : "[/~]"

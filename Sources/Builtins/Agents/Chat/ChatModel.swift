@@ -17,8 +17,12 @@ final class ChatModel {
     private(set) var failed: String?
     /// The most text read, which grows as the user scrolls up.
     private(set) var limit = 64 << 10
-    /// What was sent and isn't in the conversation yet, oldest first, and the user's last message there.
-    var sent: [String] { sending.filter { !cameBack($0) } }
+    /// What was sent and isn't in the conversation yet, oldest first, and the user's last message there. One that was
+    /// changed is, too, when the chat is back before it and its agent starts.
+    var sent: [String] {
+        if let edit = editing, let text = edit.sends, !turns.contains(where: { $0.id == edit.turn }) { return [text] }
+        return sending.filter { !cameBack($0) }
+    }
     var sending: [String] = []
     @ObservationIgnored private var heard: String?
     /// The draft the last message was written from.

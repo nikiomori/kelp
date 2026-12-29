@@ -149,7 +149,7 @@ struct ChatEditBox: View {
                     .buttonStyle(.borderedProminent)
                     .help(model.working ? String(localized: "Stops the agent, then sends it") : "")
             }
-            .disabled(edit.goes)
+            .disabled(edit.sends != nil)
         }
         .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.inset)
         .background(Color(nsColor: .fillRest), in: shape)
@@ -162,7 +162,7 @@ struct ChatEditBox: View {
     }
 
     @ViewBuilder private var files: some View {
-        if edit.goes {
+        if edit.sends != nil {
             Text("Going back…").font(.ui(TextSize.row)).foregroundStyle(.secondary)
         } else if let files = edit.files {
             if let why = files.why {

@@ -125,13 +125,14 @@ func anOpenCodeChatHasItsSteps(parts: Bool) throws {
         ])
 }
 
-/// A turn that failed says why, and one the person stopped doesn't.
+/// A turn that failed says why, and one the person stopped only that.
 @Test(arguments: [("provider.quota", ["Go", "No balance"]), ("aborted", ["Go"])])
 func aFailedOpenCodeTurnSaysWhy(type: String, said: [String]) throws {
     let error = ["type": type, "message": "No balance"], blocks: [[String: Any]] = []
     let db = try openCode(
         [("user", ["text": "Go"]), ("assistant", ["error": error, "content": blocks])], parts: false)
-    #expect(try readChat(#require(OpenCodeChat.url("ses_1", in: db))).turns.map(\.text) == said)
+    let turns = try readChat(#require(OpenCodeChat.url("ses_1", in: db))).turns
+    #expect(turns.map(\.text) == said && (turns.last?.over == false) == (type == "aborted"))
 }
 
 /// A copy ends before a message by the message's id, in either form OpenCode keeps them.
@@ -266,7 +267,7 @@ func aKiloChatSaysHowFullItIs(model: String, window: Int?) throws {
     #expect(setup?.model == model && setup?.context == window.map { .init(used: 3132, window: $0) })
 }
 
-/// A turn an older one failed says why, and one the person stopped doesn't.
+/// A turn an older one failed says why, and one the person stopped only that.
 @Test(arguments: [("APIError", ["Go", "No balance"]), ("MessageAbortedError", ["Go"])])
 func aFailedOlderOpenCodeTurnSaysWhy(name: String, said: [String]) throws {
     let db = try chatDatabase(
@@ -278,5 +279,6 @@ func aFailedOlderOpenCodeTurnSaysWhy(name: String, said: [String]) throws {
         INSERT INTO message VALUES ('m1', 'ses_1', 1, '{"role":"user"}'),
           ('m2', 'ses_1', 2, '{"role":"assistant","error":{"name":"\(name)","data":{"message":"No balance"}}}');
         """)
-    #expect(try readChat(#require(OpenCodeChat.url("ses_1", in: db))).turns.map(\.text) == said)
+    let turns = try readChat(#require(OpenCodeChat.url("ses_1", in: db))).turns
+    #expect(turns.map(\.text) == said && (turns.last?.over == false) == (name == "MessageAbortedError"))
 }

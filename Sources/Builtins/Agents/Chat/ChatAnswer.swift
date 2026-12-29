@@ -9,7 +9,7 @@ import SwiftUI
 struct ChatAnswer: Equatable {
     /// `began` is nil for one the agent gave once woken, with no prompt since the answer before it.
     var ended: Date, began: Date?
-    /// When the last answer to the prompt before ended.
+    /// When the turn before was over: with its last answer, or because the agent was stopped.
     var after: Date?
     /// It is the chat's last, so its actions always show.
     var last = false
@@ -17,10 +17,6 @@ struct ChatAnswer: Equatable {
     var goesOn = false
     /// How long it took is said over it (`ChatFold.title`).
     var untimed = false
-    /// The agent was stopped amid it, and no copy of the chat can end there.
-    var cut = false
-    /// Whether another chat can go on from it: from the last, with a copy of all.
-    var forks: Bool { last || !cut }
     func timed(_ on: Bool) -> ChatAnswer {
         var answer = self
         answer.untimed = !on
@@ -31,7 +27,7 @@ struct ChatAnswer: Equatable {
     /// itself: then only its background work goes on.
     static func all(_ turns: [SessionConversation.Turn], working: Bool) -> [String: ChatAnswer] {
         var answers: [String: ChatAnswer] = [:], prompt: Date?, before: Date?, open: (String, ChatAnswer)?
-        var given: String?   // the last answer to this prompt so far
+        var given: String?, stopped: Date?   // the last answer to this prompt so far, and when the agent was stopped
         func close() {
             guard let (id, answer) = open else { return }
             if let given { answers[given]?.goesOn = true }
@@ -43,19 +39,18 @@ struct ChatAnswer: Equatable {
             case .user where turn.amid == true: break
             case .user:
                 close()
-                before = given.flatMap { answers[$0]?.ended } ?? before
-                (given, prompt) = (nil, turn.at)
+                before = given.flatMap { answers[$0]?.ended } ?? stopped ?? before
+                (given, stopped, prompt) = (nil, nil, turn.at)
             case .agent where turn.printed != nil: close()   // a command's, not the agent's
             case .agent:
-                if let ended = turn.ended {
-                    open = (turn.id, .init(ended: ended, began: prompt, after: before, cut: turn.over == false))
-                }
+                if let ended = turn.ended { open = (turn.id, .init(ended: ended, began: prompt, after: before)) }
                 if turn.over == true { close() }
             case .did where turn.note != nil: break   // it may come after the last words
             case .did:
                 open = nil   // it went on after those words
                 if let given { answers[given]?.goesOn = true }
             }
+            if turn.over == false { stopped = turn.ended ?? turn.at }
         }
         if !working { close() }
         if let last = turns.last(where: { $0.note == nil })?.id { answers[last]?.last = true }
@@ -98,7 +93,7 @@ struct ChatActs: View {
             Button(action: translate.toggle) { Image(systemName: "translate") }
                 .buttonStyle(IconButtonStyle(String(localized: "Translate"), size: .row, isOn: translate.on))
         }
-        if goesBack, answer.forks, AgentActions(model.app).canFork(model.id) {
+        if goesBack, AgentActions(model.app).canFork(model.id) {
             act("arrow.triangle.branch", String(localized: "Fork After This Answer")) {
                 Task { await model.fork(after: answer) }
             }

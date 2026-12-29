@@ -181,6 +181,11 @@ public enum ChatLines {
         return line
     }
 
+    /// The user stopped the agent there.
+    static func stopped(at: Date) -> [String: Any] {
+        message(["role": "assistant", "content": [[String: Any]](), "stopReason": "aborted"], at: at)
+    }
+
     /// Slashes stay as they are: a picture's base64 is full of them, and it is found by its bytes.
     static func data(_ entries: [[String: Any]]) -> Data {
         var out = Data()
@@ -264,6 +269,8 @@ enum GrokChat {
                 if let words = GrokPlan.changes(update) {
                     out.append(ChatLines.message(["role": "user", "content": [ChatLines.text(words)]], at: at))
                 }
+            case "turn_completed" where update["stop_reason"] as? String == "cancelled":
+                out.append(ChatLines.stopped(at: at))
             default: break
             }
         }

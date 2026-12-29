@@ -99,6 +99,29 @@ private struct Fixture {
     for id in [again.id, version.id] { _ = try await f.c.call(SessionKill(id: id)) }
 }
 
+/// Claude Code names a copy's own file with the first message sent in it, and writes what was said there a moment
+/// later. Until then the chat shows the words of the conversation it was made from. After /clear it shows none.
+@Test func aChatTakenBackIsNeverEmpty() async throws {
+    let f = try await Fixture(), own = "22222222-2222-4333-8444-555555555555"
+    defer { f.d.stop() }
+    func begins(_ id: String) async throws {
+        var hook = SessionHook(id: f.chat.id, event: "working", hookName: "UserPromptSubmit")
+        hook.transcript = f.folder.appendingPathComponent(id + ".jsonl").path
+        _ = try await f.c.call(hook)
+    }
+    #expect(try await f.c.call(SessionGoBack(id: f.chat.id, after: "a0", answers: 1, files: 0)))
+    try await begins(own)
+    #expect(try await f.shown() == ["Add a retry"])
+    try #"{"type":"custom-title","customTitle":"Uploads"}"#.write(
+        to: f.folder.appendingPathComponent(own + ".jsonl"), atomically: true, encoding: .utf8)
+    #expect(try await f.shown() == ["Add a retry"])
+    try f.say(["Add a retry", "Keep the timer"], in: own)
+    #expect(try await f.shown() == ["Add a retry", "Keep the timer"])
+    try await begins("33333333-2222-4333-8444-555555555555")
+    #expect(try await f.shown() == [])
+    _ = try await f.c.call(SessionKill(id: f.chat.id))
+}
+
 /// Before its first message was answered there is nothing to copy: it starts anew, with the same settings.
 @Test func aChatGoesBackToItsStart() async throws {
     let f = try await Fixture()

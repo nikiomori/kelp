@@ -358,8 +358,16 @@ private struct PiChat {
     #expect(try whole.argv.last == f.copy(2) && f.said(in: f.copy(2)) == was)
     await #expect(throws: RPCError.self) { try await f.c.call(SessionFork(id: f.chat.id, after: "m9")) }
 
+    /// The file whoever shows the chat is told of as it grows.
+    let watched = ChatFile(.of(f.d))
+    func shown() throws -> String? {
+        let live = try #require(f.d.sessions.existing(f.chat.id))
+        return watched.file(of: live.snapshot, live)?.path
+    }
+    #expect(try shown() == f.own)
     let back = SessionGoBack(id: f.chat.id, after: try #require(points.last).id, answers: 2, files: 0)
     #expect(try await f.c.call(back))
+    #expect(try shown() == f.copy(3))
     let row = try #require(try await f.c.call(SessionList()).first { $0.id == f.chat.id })
     #expect(row.argv.suffix(2) == ["--session", f.copy(3)] && row.earlier?.map(\.conversation) == [f.own])
     #expect(try await f.prompts(of: f.chat.id) == ["Add a retry"])
