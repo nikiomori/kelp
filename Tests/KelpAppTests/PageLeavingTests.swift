@@ -136,6 +136,39 @@ extension OneAtATime {
             #expect(try await waitFor { place.tabs[id] == nil && rig.window.attachedSheet == nil })
         }
 
+        /// Reload ends the process of a page that hangs, and all that was typed there goes: in its window's opener too.
+        @Test(.timeLimit(minutes: 1), arguments: [false, true]) func aPageThatHangsAsksBeforeItIsReloaded(
+            inItsWindow: Bool
+        ) async throws {
+            let (rig, server, _) = try await drafted(), tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                if let pid = tab.webProcess { kill(pid, SIGKILL) }
+            }
+            try await type(on: tab)
+            var page = tab
+            if inItsWindow {
+                _ = try await tab.web.evaluateJavaScript("window.open('/next'); 0")
+                #expect(try await waitFor { rig.place.frontPage?.page.title == "Next" })
+                page = try #require(rig.place.frontPage)
+            }
+            let process = try #require(tab.webProcess)
+            #expect(page.webProcess == process)
+            _ = try await tab.web.evaluateJavaScript("setTimeout(() => { for (;;); }, 0); 0")
+            for one in [tab, page] { one.asked.hangs = true }   // as WebKit says after three seconds
+            page.reloadPage()
+            #expect(try await rig.answer(false).contains("Leave “Draft”?"))
+            #expect(try await waitFor { !tab.asked.leaving.decides && rig.window.attachedSheet == nil })
+            #expect(page.webProcess == process && page.asked.hangs)
+
+            page.reloadPage()
+            _ = try await rig.answer(true)
+            let title = inItsWindow ? "Next" : "Draft"
+            #expect(try await waitFor { page.webProcess.map { $0 != process } == true && !page.web.isLoading })
+            #expect(page.page.title == title && !page.asked.hangs && rig.window.attachedSheet == nil)
+        }
+
         /// A page that hangs once the user said Leave can't keep its tab.
         @Test(.timeLimit(minutes: 1)) func aPageThatHangsOnItsWayOutGoes() async throws {
             let (rig, server, _) = try await drafted(), place = rig.place, tab = rig.tab

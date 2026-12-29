@@ -50,9 +50,10 @@ final class BrowserBox: NSView {
         own()
         return true
     }
-    /// Esc gets here once the page had no use for it.
+    /// Esc gets here once the page had no use for it. It closes the card that the tab lies on, or else stops the load.
     override func keyDown(with event: NSEvent) {
-        if event.keyCode != 53 || !stop() { super.keyDown(with: event) }
+        let isOnCard = sequence(first: self as NSView, next: \.superview).contains { $0 is PlaceGlance }
+        if event.keyCode != 53 || isOnCard || !stop() { super.keyDown(with: event) }
     }
     /// What a key does in the tab.
     private func own(_ event: NSEvent, _ mods: NSEvent.ModifierFlags) -> (() -> Void)? {

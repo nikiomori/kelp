@@ -247,6 +247,7 @@ extension BrowserTab {
         if needsNewPage(for: url) { return home?.renew(self, at: url.absoluteString) ?? () }
         asked.typed = agent || agentAnswers || typed.contains("://") ? nil : typed
         if raw == start, web.url == nil { hideUndrawn() }   // opened by a link: the start page never was there
+        asked.link = url
         if !leaveHanging(for: url) { asked.going = web.load(URLRequest(url: url)) }
         showPage()
         if !byItself || address.currentEditor() == nil { address.stringValue = url.absoluteString }
@@ -330,10 +331,8 @@ extension BrowserTab {
     func reloadPage(fromOrigin: Bool = false) {
         guard signInCover == nil else { return }
         asked.refused = []
-        if asked.hangs {
-            asked.hangs = false
-            openAgain()
-        } else if let failed {
+        if leaveHanging(for: nil, fromOrigin: fromOrigin) { return }
+        if let failed {
             web.load(URLRequest(url: failed))
         } else if web.url == nil, let link = asked.link ?? URL(string: start), link.host != nil {
             hideUndrawn()
