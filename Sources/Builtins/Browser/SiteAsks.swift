@@ -61,6 +61,8 @@ struct PageAsks {
     var news: [String: SiteNews.Answer] = [:]
     /// Whether the page may go, while that is asked (PageLeaving.swift).
     let leaving = PageLeaving()
+    /// Whether what the tab was opened for was a file.
+    var gaveFile = false
     /// The download that goes on in this tab, which is made for it alone (DownloadsAgain.swift).
     var again: Downloads.Item?
 }

@@ -3,6 +3,7 @@ import KelpKit
 import TestSupport
 import Testing
 import WebKit
+import os
 
 @testable import BuiltinBrowser
 @testable import KelpApp
@@ -12,8 +13,11 @@ extension OneAtATime {
         /// A page that goes to a site which never answers stays under its own address, so it can't pass for that site.
         /// Where the user goes shows at once.
         @Test(.timeLimit(minutes: 1)) func aPageStandsUnderItsOwnAddress() async throws {
+            let asked = OSAllocatedUnfairLock(initialState: 0)
             let (server, address) = try await serving(slow: "GET /bank") {
-                $0.contains("GET /bank") ? "" : http("<title>Shop</title><p>Sign in to your bank")
+                guard $0.contains("GET /bank") else { return http("<title>Shop</title><p>Sign in to your bank") }
+                asked.withLock { $0 += 1 }
+                return ""
             }
             let rig = try AskRig(), tab = rig.tab
             defer {
@@ -34,12 +38,11 @@ extension OneAtATime {
             #expect(try await waitFor { tab.web.url?.query == "mine" })
             #expect(try await waitFor { tab.page.url?.path == "/shop" && shown().hasSuffix("/shop") })
 
+            let before = asked.withLock { $0 }
             tab.load(address + "/bank")
-            #expect(
-                try await waitFor {
-                    tab.web.stopLoading()   // WebKit doesn't hear one in the moment the load begins
-                    return tab.page.url?.path == "/shop"
-                })
+            #expect(try await waitFor { asked.withLock { $0 } > before })   // WebKit hears no Stop before that
+            tab.web.stopLoading()
+            #expect(try await waitFor { tab.page.url?.path == "/shop" })
             tab.load(address + "/next")
             #expect(try await waitFor { tab.page.url?.path == "/next" && !tab.web.isLoading })
         }

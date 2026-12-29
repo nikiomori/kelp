@@ -68,11 +68,13 @@ extension BrowserTab {
         cover.line?.leaves = false
         if start == PlaceTabs.blank { page = (URL(string: start), nil) }
         showStart(true)
-        if !downloading.isEmpty { closeIfEmpty() }
+        if asked.gaveFile { closeIfEmpty() }
     }
 
-    /// Closes a tab that a link opened only to give a file.
+    /// Closes a tab that a link opened only to give a file: now, or once WebKit says that no page came. A small file
+    /// can be whole before that.
     func closeIfEmpty() {
+        asked.gaveFile = true
         guard openedByPage, web.url == nil, !web.isLoading else { return }
         home?.close(self)
     }
