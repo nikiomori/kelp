@@ -245,7 +245,7 @@ extension LiveSession {
         locked.inputs += 1
         if enter {
             locked.kept.boxEmpty = true
-            locked.expectHook()
+            locked.expectHook(after: text)
             switch from {
             case .user: locked.kept.turnRights.userSent()
             case .report: locked.kept.turnRights.reportSent()

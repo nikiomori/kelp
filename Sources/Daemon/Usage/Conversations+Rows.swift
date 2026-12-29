@@ -160,7 +160,7 @@ extension Conversations {
         }
     }
 
-    private static func written(_ url: URL) -> Date {
+    static func written(_ url: URL) -> Date {
         [url.path, url.path + "-wal"].compactMap(FileManager.default.modified).max() ?? .distantPast
     }
 

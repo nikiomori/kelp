@@ -376,7 +376,9 @@ private func onHost() -> LiveSession.State {
     var s = hooked()
     s.hooksSilent(at: 1e9)   // nothing was sent yet: a resumed agent sits at its prompt, and hooks have nothing to say
     #expect(s.detector.hooked && s.sync() == nil)
-    s.expectHook()
+    s.expectHook(after: "/plan")   // the agent does that alone
+    #expect(s.lineSentUp == nil)
+    s.expectHook(after: "/plan the uploads")
     let sent = s.lineSentUp
     #expect(sent != nil)
     s.hooksSilent(at: (sent ?? 0) + 5)
@@ -389,7 +391,7 @@ private func onHost() -> LiveSession.State {
     s.spoke()
     s.hook(.done)
     #expect(s.detector.hooked && s.sync()?.status == .done && s.record.summary.isEmpty)
-    s.expectHook()
+    s.expectHook(after: "Go on")
     #expect(s.lineSentUp == nil)   // they spoke once: an agent between turns isn't suspect
 }
 
