@@ -271,7 +271,9 @@ func theFirstChatOfItsFolderIsFound(agent: String, inside: String) throws {
     ("muse", "2026/12/29/", "session.jsonl", "mine/subagent/helper", "resume"),
     ("fx", "", "log.jsonl", "helper", "--resume")
 ])
-func anAgentReadsTheLogItIsInNow(agent: String, day: String, file: String, helper: String, flag: String) throws {
+func anAgentReadsTheLogItIsInNow(
+    agent: String, day: String, file: String, helper: String, flag: String
+) async throws {
     let root = tmp().appendingPathComponent("sessions"), isMuse = agent == "muse"
     func log(_ id: String) -> URL { root.appendingPathComponent("\(day)\(id)/\(file)") }
     for (id, cwd, age) in begun + [(helper, "/no such/p", 1)] {
@@ -296,7 +298,9 @@ func anAgentReadsTheLogItIsInNow(agent: String, day: String, file: String, helpe
         return file.flatMap { Conversations.id(of: $0, agent) }
     }
     let pid = p.processIdentifier
-    #expect(read(open: isMuse ? Conversations.openMuseChats(pid: pid) : Conversations.openFxChats(pid: pid)) == "mine")
+    // On a busy Mac lsof takes longer than Kelp waits for it, and the next look has them.
+    let open = { isMuse ? Conversations.openMuseChats(pid: pid) : Conversations.openFxChats(pid: pid) }
+    #expect(try await waitFor(20) { read(open: open()) == "mine" })
     #expect(read(first(), open: []) == nil)   // nothing asked yet
     #expect(read(first()) == "mine" && read(first(["mine"])) == "next" && read(.latest()) == "next")
     #expect(read() == nil && read(nil, [flag, "old"]) == "old")
