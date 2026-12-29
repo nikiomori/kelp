@@ -136,6 +136,8 @@ public enum PluginTuning: String, CaseIterable, Sendable {
         if let now {
             (setup.model, setup.effort, setup.mode) = (now.model, now.effort, now.mode)
             setup.modeName = now.mode == nil ? now.agent : nil
+            // Kilo's terminal draws the model that a message took first, and its effort a moment later.
+            if now.effort == nil, now.model == pick?.choice.model { setup.effort = pick?.choice.effort }
         }
         setup.follow(took)
         setup.model = setup.model.map(name)

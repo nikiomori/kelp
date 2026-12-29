@@ -119,6 +119,12 @@ func aCopyGoesOnWithWhatTheChatRanWith(picked: ChatChoice?, now: PluginTuning.Ru
     shown = PluginTuning.opencode.setup(read, now: runs, took: took, pick: nil, listed)
     #expect(shown.model == "Alpha (Stand-in)" && shown.effort == "high" && shown.modeName == "Review")
     #expect(PluginTuning.kilo.setup(ChatSetup(effort: "default"), pick: nil, listed).effort == nil)
+    // Kilo's terminal has drawn the model that a message took, and not the effort yet.
+    let pick = PluginTuning.Pick(
+        ChatChoice(model: "standin/beta", effort: "high"), in: "a", over: Runs(model: "standin/alpha", agent: "Code"))
+    runs = Runs(model: "standin/beta", agent: "Code")
+    shown = PluginTuning.kilo.setup(read, now: runs, pick: pick, listed)
+    #expect(shown.model == "Beta" && shown.effort == "high" && shown.next == nil)
 }
 
 // MARK: The plugins
@@ -291,6 +297,8 @@ private func pick(_ choice: ChatChoice, in chat: String?, over: PluginTuning.Run
         (ChatChoice(model: "standin/beta", effort: "default"), "a", "alpha - code", "beta - code"),
         (ChatChoice(model: nil, effort: "low"), "a", "alpha - code", "alpha low code"),
         (ChatChoice(model: "standin/beta", effort: "high", mode: .plan), "a", "gamma - code", "gamma - plan"),
+        (ChatChoice(model: "standin/beta", effort: "high"), "a", "beta - code", "beta high code"),
+        (ChatChoice(model: "standin/beta", effort: "high"), "a", "beta low code", "beta low code"),
         (ChatChoice(model: "standin/beta", effort: nil, mode: .plan), "a", "alpha low code", "alpha low plan"),
         (ChatChoice(model: "standin/beta", effort: nil, mode: .plan), "a", "alpha - review", "beta - review"),
         (ChatChoice(model: "standin/beta", effort: nil, mode: .plan), "new", "alpha - code", "beta - plan"),
