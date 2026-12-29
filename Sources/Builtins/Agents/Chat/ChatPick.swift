@@ -69,8 +69,9 @@ struct ChatPick: Equatable {
     }
 
     /// The row that is lit before ↑ ↓, which is the one ↩ takes. A command's only once a letter is typed, and when its
-    /// name begins with what is: one the agent has and Kelp doesn't list goes as it is typed. In the middle of a message
-    /// "/" lights none, as it may begin a path ("Put it in /docs"). A number after "#" lights its own row alone.
+    /// name begins with what is: one the agent has and Kelp doesn't list goes as it is typed. In the middle of a
+    /// message "/" lights none, as it may begin a path ("Put it in /docs"). A number after "#" lights its own row
+    /// alone.
     func lit(in rows: [Row]) -> Int? {
         guard let first = rows.first else { return nil }
         switch kind {
