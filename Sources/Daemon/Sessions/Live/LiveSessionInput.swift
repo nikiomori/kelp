@@ -253,7 +253,7 @@ extension LiveSession {
         // because each newline would submit a line of it, and nothing should go before the user presses Return.
         if !enter, !takesPastes { text = text.replacingOccurrences(of: "\n", with: " ") }
         let isSaid = takesPastes && !answers && locked.record.isAgent
-        let isShown = enter && isSaid && [Session.claudeAgent, Session.codexAgent].contains(locked.record.agent)
+        let isShown = enter && isSaid && [Session.claudeAgent, Session.codexAgent, "grok"].contains(locked.record.agent)
         let isQuick = locked.showsTextAtOnce(text), typed = text, inputs = locked.inputs
         let sent = TypedText(said: said, from: from, notOwn: notOwn)
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,

@@ -143,11 +143,12 @@ extension LiveSession {
     }
 
     /// The time between a send's text and its Enter: 0.3 s for the program to read the text and for a dialog opening
-    /// just then to show. On a busy Mac it reads later, and Claude Code and Codex make an Enter that they read together
-    /// with the text one more line of it, Codex also one within 0.1 s of it. What they draw meanwhile (a logo that
-    /// blinks) says nothing, so with `row`, all that stood before the cursor in their field, Enter waits until the text
-    /// has stood there for a moment, 3 s at the most. One that takes a text as soon as it shows it gets Enter then
-    /// (`isQuick`).
+    /// just then to show. On a busy Mac it reads later. Claude Code and Codex make an Enter that they read together
+    /// with the text one more line of it, Codex also one within 0.1 s of it, and Grok first opens what it has to ask,
+    /// which takes the Enter. What they draw meanwhile (a logo that blinks) says nothing, so with `row`, all that stood
+    /// before the cursor in their field, Enter waits until the text has stood there for a moment, 3 s at the most. One
+    /// that takes a text as soon as it shows it gets Enter then (`isQuick`).
+    /// Limit: any other gets it after 0.3 s, read or not. Six of them, held still for a second, lost nothing by it.
     func waitForText(_ text: String, in row: String?, isQuick: Bool) {
         var last = row, since = ContinuousClock.now
         look { isTime in
