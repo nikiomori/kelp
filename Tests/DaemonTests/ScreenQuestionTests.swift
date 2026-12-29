@@ -112,6 +112,22 @@ private let trust = """
     #expect(live.asksSomething)
 }
 
+/// Grok that never heard that its reports are taken only says in its title that it asks. Its question is shown with its
+/// answers all the same, not as a finished turn.
+@Test func aQuestionOnlyTheTitleTellsIsAsked() async throws {
+    let asking = command + "\u{1B}]0;⚠ Action required - ⠧ - Write down the findings… - grok\u{07}"
+    let a = try await Asked(asker("asker", "ready", then: asking, ends: "2"))
+    defer { a.w.d.stop() }
+    _ = try await a.w.c.call(SessionSend(id: a.id, text: "x", enter: true))
+    try #require(try await waitFor(15) { !a.told.isEmpty })
+    let row = try #require(a.told.first)
+    #expect(row.choices == ["Yes, proceed", "No, reject"] && row.asksWhole == "touch notes.txt && ls")
+    #expect(
+        try await a.w.c.call(
+            SessionChoose(id: a.id, answer: "Yes, proceed", question: row.summary, whole: row.asksWhole)))
+    #expect(try await waitFor(10) { a.pressed == "x;RET;2;" })
+}
+
 /// One that is over before its answers were found was none for the user: a sign-in said at every start, until the agent
 /// has read its key.
 @Test func whatIsOverAtOnceIsntTold() async throws {

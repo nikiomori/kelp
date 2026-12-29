@@ -17,6 +17,41 @@ import Testing
     #expect(d.status == .idle)
 }
 
+/// Grok is read off its screen when it never heard that Kelp takes its reports. Its title then says that it asks, for as
+/// long as it does; the clock it draws meanwhile has pushed the question out of the last lines by the time it counts as
+/// quiet. Recorded with a command and with a plan.
+@Test(arguments: [
+    (
+        "Auto-review couldn't review this action.\u{1B}[25;3H┃  2 \u{1B}[1m(●) Yes, proceed",
+        "⚠ Action required - ⠧ - Write down the findings… - Look at the upload queue - grok"
+    ),
+    ("c:comment  │  y:copy plan  │  a:approve", "⠧ - Running Plan: Exit - Look at the upload queue - grok")
+]) func groksTitleSaysThatItAsks(question: String, title: String) throws {
+    let grok = try #require(AgentManifest.presets.first { $0.id == "grok" })
+    let clock =
+        "\u{1B}[?2026h\u{1B}[14;5H◆ \u{1B}[14;34H7\u{1B}[14;67H1\u{1B}[0m\u{1B}]0;\(title)\u{07}\u{1B}[?2026l"
+    let t0 = Date()
+    var d = StatusDetector(manifest: grok)
+    d.input(at: t0)
+    d.output(question, at: t0)
+    for frame in 1...100 {
+        d.output(clock, at: t0.addingTimeInterval(Double(frame) / 25))
+        d.tick(at: t0.addingTimeInterval(Double(frame) / 25))
+    }
+    #expect(d.status == .waiting && d.source.hasSuffix("its title says it asks"))
+    // Read again by the next kelpd, after an update.
+    var next = StatusDetector(manifest: grok)
+    next.adopted(.waiting, screen: question + String(repeating: clock, count: 100), hooked: false)
+    #expect(next.status == .waiting)
+    // It is over as soon as the title is another.
+    d.input(at: t0.addingTimeInterval(10))
+    d.answered(at: t0.addingTimeInterval(10))
+    d.output("\u{1B}]0;⠋ - Responding - Look at the upload queue - grok\u{07}", at: t0.addingTimeInterval(15))
+    #expect(d.tick(at: t0.addingTimeInterval(16)) == .working)
+    d.output("Written down.\u{1B}]0;Look at the upload queue - grok\u{07}", at: t0.addingTimeInterval(17))
+    #expect(d.tick(at: t0.addingTimeInterval(21)) == .done)
+}
+
 /// Muse's question about a new folder is known for one, so no prompt is typed into it.
 @Test func musesTrustQuestionIsKnown() {
     #expect(

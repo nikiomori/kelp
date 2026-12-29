@@ -9,7 +9,12 @@ public struct StatusDetector: Sendable {
     /// Whether `status` is what the program reported itself last (`program`), not a hook's or a guess.
     public var reported: Bool { source.hasPrefix("reported by") }
     private var lastOutput: Date?
+    /// The last lines, for the agent's patterns. A longer tail would hold what it said before them, where "approve" or
+    /// "press enter" asks nothing.
     private var tail = ""
+    /// Whether its window title says it asks something, which Grok's does for as long as a question is open. The clock
+    /// Grok draws meanwhile pushes the question itself out of `tail` within seconds.
+    private var titleAsks = false
     /// Whether the agent reports its status itself (hooks, OSC 7501, `kelp report`), so that nothing is guessed.
     public private(set) var hooked = false
     /// For agents without hooks, nothing counts until the user has typed something, because a welcome menu isn't a
@@ -54,6 +59,7 @@ public struct StatusDetector: Sendable {
         carry = rest.count > 4096 ? "" : rest   // a sequence that never ends isn't kept for good
         let text = Self.stripANSI(chunk)
         tail = String((tail + text).suffix(600))
+        readTitle(chunk)
         // However long the connection took (ssh, then tmux's attach), the redraw is measured from when it starts.
         if redrawDue {
             redrawDue = false
@@ -61,8 +67,8 @@ public struct StatusDetector: Sendable {
         }
         // Redraws with no words (spinners, timers, borders) aren't the agent doing anything, but a spinner in front of
         // the title is. Codex turns one there every second while it works ("⠋ Fix login | shop"), even while a long
-        // command prints nothing.
-        guard active, Self.hasWords(text) || Self.spinsTitle(chunk),
+        // command prints nothing. Grok's turns while its plan waits for the user, too.
+        guard active, Self.hasWords(text) || Self.spinsTitle(chunk) && !titleAsks,
             now.timeIntervalSince(settledAt ?? .distantPast) > 4,
             now.timeIntervalSince(typedAt ?? .distantPast) > 2
         else { return }
@@ -98,6 +104,14 @@ public struct StatusDetector: Sendable {
         return titleSpinner.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
+    /// Reads the last title in `text`: "⚠ Action required - ⠋ - Fix login - grok" over a command, and
+    /// "⠋ - Running Plan: Exit - Fix login - grok" over a plan.
+    private mutating func readTitle(_ text: String) {
+        var cut = ""
+        guard let title = TerminalTitle.scan(text, carry: &cut).last else { return }
+        titleAsks = title.hasPrefix("⚠ Action required") || title.contains(" - Running Plan: Exit - ")
+    }
+
     /// Call periodically; returns the (possibly new) status.
     @discardableResult
     public mutating func tick(at now: Date = clock) -> AgentStatus {
@@ -107,13 +121,14 @@ public struct StatusDetector: Sendable {
         status = asks ? .waiting : .done
         source =
             "screen: quiet for \(Int(manifest.quietSeconds)) s"
-            + (status == .waiting ? ", and its last lines ask something" : "")
+            + (status == .waiting ? ", and its \(titleAsks ? "title says it asks" : "last lines ask something")" : "")
         settledAt = now
         return status
     }
 
-    /// Whether the end of what the agent printed asks the user something.
+    /// Whether the end of what the agent printed asks the user something, or its title says so.
     private var asks: Bool {
+        guard !titleAsks else { return true }
         let range = NSRange(tail.startIndex..., in: tail)
         return regexes.contains { $0.firstMatch(in: tail, range: range) != nil }
     }
@@ -200,6 +215,7 @@ public struct StatusDetector: Sendable {
         active = true
         source = "taken over from the kelpd an update replaced"
         tail = String(Self.stripANSI(screen).suffix(600))
+        readTitle(String(screen.suffix(4096)))
         if let said { hooked = said }
         if status == .working { lastOutput = now }   // it settles once quiet, as it would have
         guard status == .waiting, !hooked, said != nil || !screen.contains(ProgramStatus.prefix) else { return }
