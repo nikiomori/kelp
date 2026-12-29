@@ -26,10 +26,11 @@ public enum FailingRequest {
         #"^ *[⬝■]{8} (?<why>\S.*?) \[retrying(?: in (?<wait>[\dhms ]+?))? attempt #(?<times>\d+)\]"#
     private static let part = HeldRegex(/(\d+)([hms])/)
 
-    /// Whether `printed` may have such a line in it, or a new try in one that stood there. Only what changes is drawn,
-    /// so a letter of it can be missing.
-    public static func mayStand(in printed: Data) -> Bool {
-        ["etrying", "ttempt"].contains { printed.range(of: Data($0.utf8)) != nil }
+    /// Whether what `agent` printed may have such a line in it. Claude Code leaves out a letter that stands there
+    /// already. The next try can be a new digit in the line and no more, as OpenCode draws it.
+    public static func mayStand(in printed: Data, of agent: String?) -> Bool {
+        agent.flatMap { lines[$0] } != nil
+            && ["etrying", "ttempt"].contains { printed.range(of: Data($0.utf8)) != nil }
     }
 
     /// What `agent`'s screen says of it. A request that failed once isn't told: the next try mostly gets through.

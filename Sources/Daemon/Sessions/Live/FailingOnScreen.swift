@@ -9,6 +9,8 @@ final class FailingOnScreen: Sendable {
         var turn: Date?, read = 0, looked = Date.distantPast
         /// What the line said, when it last stood there, and what the agent had said by then.
         var failing: ConversationEvent.Failing?, seen = Date.distantPast, said: String?
+        /// Words of such a line are on the screen: of a first try, which isn't told, or of the agent's own.
+        var stands = false
     }
     private let kept = OSAllocatedUnfairLock(initialState: Kept())
 
@@ -30,8 +32,9 @@ final class FailingOnScreen: Sendable {
                 (Data(st.ring.suffix(max(0, st.turnDrawn - read))), st.turnDrawn, st.record.agent)
             }
             (kept.looked, kept.read) = (now, printed)
-            guard kept.failing != nil || FailingRequest.mayStand(in: new) else { return nil }
+            guard kept.failing != nil || kept.stands || FailingRequest.mayStand(in: new, of: agent) else { return nil }
             let screen = try Screen.text(of: live.state.withLock(\.drawn), cols: size.cols, rows: size.rows)
+            kept.stands = FailingRequest.mayStand(in: Data(screen.utf8), of: agent)
             if var failing = FailingRequest.read(screen, of: agent, now: now) {
                 // It counts whole seconds down, so the moment it means moves a little with each look.
                 if let known = kept.failing?.again, abs(failing.again?.timeIntervalSince(known) ?? 2) < 1.5 {

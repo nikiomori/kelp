@@ -45,8 +45,11 @@ func aFailingRequestIsReadOffTheScreen(
     #expect(FailingRequest.read(screen, of: agent, now: now) == failing)
 }
 
-/// Claude Code draws only the letters that differ from what stood there.
-@Test(arguments: [("·\u{1B}[15Gretrying in 1s · \u{1B}[33Gttempt\u{1B}[40G1/10", true), ("Thinking…", false)])
-func aLookIsWorthItOnceItsWordsArePrinted(printed: String, worth: Bool) {
-    #expect(FailingRequest.mayStand(in: Data(printed.utf8)) == worth)
+/// Claude Code draws only the letters that differ from what stood there. Codex's screen says nothing of it.
+@Test(arguments: [
+    ("claude", "·\u{1B}[15Gretrying in 1s · \u{1B}[33Gttempt\u{1B}[40G1/10", true), ("claude", "Thinking…", false),
+    ("codex", "I stopped retrying after the third attempt.", false)
+])
+func aLookIsWorthItOnceItsWordsArePrinted(agent: String, printed: String, worth: Bool) {
+    #expect(FailingRequest.mayStand(in: Data(printed.utf8), of: agent) == worth)
 }
