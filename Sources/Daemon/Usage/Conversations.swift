@@ -58,9 +58,11 @@ final class Conversations: Sendable {
     }
 
     /// Where a Claude Code session writes its conversation: what its hooks said, else the id Kelp started or resumed it
-    /// with (a woken or restarted session has sent no hook yet, but its conversation is already there).
+    /// with (a woken or restarted session has sent no hook yet, but its conversation is already there). OpenCode and
+    /// Kilo say a chat's id there, and no file.
     func transcript(of ls: LiveSession) -> URL? {
-        ls.transcriptPath.map { URL(fileURLWithPath: $0) } ?? transcript(of: ls.snapshot)
+        let told = ls.transcriptPath.flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
+        return told ?? transcript(of: ls.snapshot)
     }
     func transcript(of session: Session) -> URL? {
         let argv = session.argv

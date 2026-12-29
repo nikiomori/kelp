@@ -14,8 +14,7 @@ extension ChatLines {
         fileprivate var status: String { done.map { $0 ? "completed" : "failed" } ?? "running" }
         /// What the call's result says of it.
         var details: [String: Any] {
-            let told = ["id": id, "status": status, "report": report].compactMapValues { $0 }
-            return done == nil ? ["progress": [told], "async": [:]] : ["progress": [told]]
+            ["progress": [["id": id, "status": status, "report": report].compactMapValues { $0 }]]
         }
     }
 

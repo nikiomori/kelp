@@ -57,6 +57,14 @@ private func helper(_ id: String, ended: Bool = false, failed: Bool = false, at:
     #expect(model.state(of: helper("Finder")) == .left)
 }
 
+/// A click on an agent at work opens what it did, where its program keeps that.
+@Test(arguments: [("claude", true), ("opencode", true), ("kilo", true), ("codex", true), ("qwen", false)])
+@MainActor func aRowOpensWhatItsAgentDid(program: String, opens: Bool) {
+    let (_, app) = chat(program, [])
+    let run = Subagent(id: "a1", kind: "reviewer", task: "Review it", started: start)
+    #expect((SubagentWork(run, of: "a", in: app).open != nil) == opens)
+}
+
 @Test(arguments: [(3, 2, "3 agents, 2 at work"), (3, 0, "3 agents")])
 @MainActor func theLineCountsTheAgents(all: Int, work: Int, words: String) {
     #expect(ChatAgents.words(all, work: work) == words)

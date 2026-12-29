@@ -18,7 +18,11 @@ extension Conversations {
             }
         }
         let pages = ChatPages(roots: [session.cwd] + [session.workDir].compactMap { $0 })
-        return chatFile(of: session, live: live).flatMap { chats.chat(in: $0, limit: limit, page: pages.page) }
+        guard let file = chatFile(of: session, live: live),
+            let chat = chats.chat(in: file, limit: limit, page: pages.page)
+        else { return nil }
+        guard session.agent == Session.codexAgent else { return chat }
+        return SubagentTranscript.codexEnds(chat, parent: file, atWork: Set((session.subagents ?? [:]).keys))
     }
 
     /// Something that changes whenever the end of a conversation on a host does.
@@ -126,13 +130,15 @@ final class ChatFile: Sendable {
 extension Conversations {
     /// The transcript of an agent that `session`'s started.
     func helper(_ id: String, of session: Session?, live: LiveSession?) -> URL? {
-        guard let session else { return nil }
-        if let parent = live.flatMap(transcript(of:)) ?? transcript(of: session) {
-            return SubagentTranscript.file(parent: parent, id: id)
+        guard let session, let parent = live.flatMap(transcript(of:)) ?? chatFile(of: session, live: live) else {
+            return nil
         }
-        guard let parent = chatFile(of: session, live: live) else { return nil }
-        return session.agent == "omp"
-            ? SubagentTranscript.piFile(parent: parent, id: id) : OpenCodeChat.helper(id, of: parent)
+        return switch session.agent {
+        case "omp": SubagentTranscript.piFile(parent: parent, id: id)
+        case "opencode", "kilo": OpenCodeChat.helper(id, of: parent)
+        case Session.codexAgent: SubagentTranscript.codexFile(parent: parent, id: id)
+        default: SubagentTranscript.file(parent: parent, id: id)
+        }
     }
 
     /// oh-my-pi's agents that may be at work: it doesn't say which are, so those whose files changed lately.

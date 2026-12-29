@@ -20,7 +20,7 @@ extension WorkLog {
     }
 
     /// Notes how an agent went. The first word of its end stays.
-    private mutating func ended(_ id: String, at: Date, failed: Bool, report: String?) {
+    mutating func ended(_ id: String, at: Date, failed: Bool, report: String?) {
         guard let call = starters[id] else { return }
         change(call) { call in
             guard let index = call.helpers.firstIndex(where: { $0.id == id }) else { return }
@@ -30,6 +30,12 @@ extension WorkLog {
             }
             call.helpers[index].report = Self.firstLine(report) ?? call.helpers[index].report
         }
+    }
+
+    /// Notes which call the agent `id` works for. One given more to do goes on for the new one.
+    mutating func works(_ id: String, for call: String, at: Date) {
+        if let before = starters[id], before != call { ended(id, at: at, failed: false, report: nil) }
+        starters[id] = call
     }
 
     // MARK: Claude Code
@@ -132,9 +138,7 @@ extension WorkLog {
         let all = details?["progress"] as? [[String: Any]] ?? []
         for (index, one) in all.enumerated() {
             guard let id = one["id"] as? String else { continue }
-            // Asked for more while it works, it goes on for the new call.
-            if let before = starters[id], before != call { ended(id, at: at, failed: false, report: nil) }
-            starters[id] = call
+            works(id, for: call, at: at)
             change(call) { call in
                 guard call.helpers.indices.contains(index) else { return }
                 call.helpers[index].id = id
