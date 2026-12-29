@@ -84,6 +84,16 @@ private let page = """
     #expect(tasks.map(\.depth) == [0, 0, 1, 0])
 }
 
+/// A run of spaces inside a heading was tried divided in every way, looking for the heading's end: 1,000 took 5 s.
+@Test func aRunOfSpacesInAHeadingTakesNoTime() {
+    let name = "a" + String(repeating: " ", count: 1_000) + "b", text = "## \(name) ##\n- [ ] One"
+    let took = ContinuousClock().measure {
+        #expect(TaskLines.parse(text).map(\.section) == [name])
+        #expect(TaskLines.sections(text) == [name])
+    }
+    #expect(took < .seconds(2))
+}
+
 /// A lettered choice under a question is an answer, as on a review page, not a task; words that only start like one
 /// are still a task.
 @Test(arguments: [

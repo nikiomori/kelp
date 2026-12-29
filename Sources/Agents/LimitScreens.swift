@@ -270,7 +270,8 @@ public enum LimitScreens {
     /// 2026 3:40 PM." Which offers appear in between depends on the plan, and some messages have no date.
     public static func parseCodexLimitHit(_ text: String) -> Reading? {
         guard text.contains("hit your usage limit") else { return nil }
-        let at = text.firstMatch(of: /(?i:try again at)\s+([A-Za-z0-9:,\s]{3,40}?)\s*\./)
+        // `++` gives nothing back, so a long run of spaces isn't read again from each of them.
+        let at = text.firstMatch(of: /(?i:try again at)\s++([A-Za-z0-9:,\s]{3,40}?)\s*+\./)
         return Reading(
             kind: "usage", percent: 100,
             resets: at.map { $0.1.split(whereSeparator: \.isWhitespace).joined(separator: " ") })
