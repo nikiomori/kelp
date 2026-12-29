@@ -7,8 +7,9 @@ import os
 final class FailingOnScreen: Sendable {
     private struct Kept {
         var turn: Date?, read = 0, looked = Date.distantPast
-        /// What the line said, when it last stood there, and what the agent had said by then.
-        var failing: ConversationEvent.Failing?, seen = Date.distantPast, said: String?
+        /// What the line said, in how many seconds the request is sent again by its words, when it last stood there,
+        /// and what the agent had said by then.
+        var failing: ConversationEvent.Failing?, wait: Double?, seen = Date.distantPast, said: String?
         /// Words of such a line are on the screen: of a first try, which isn't told, or of the agent's own.
         var stands = false
     }
@@ -37,11 +38,17 @@ final class FailingOnScreen: Sendable {
             let screen = try Screen.text(of: live.state.withLock(\.drawn), cols: size.cols, rows: size.rows)
             kept.stands = FailingRequest.mayStand(in: Data(screen.utf8), of: agent)
             if var failing = FailingRequest.read(screen, of: agent, now: now) {
-                // It counts whole seconds down, so the moment it means moves a little with each look.
-                if let known = kept.failing?.again, abs(failing.again?.timeIntervalSince(known) ?? 2) < 1.5 {
+                // It counts whole seconds down, so the moment it means moves a little with each look. Hermes' says the
+                // whole wait until that is over.
+                // Limit: a chat opened amid such a wait counts it from then on.
+                let wait = failing.again?.timeIntervalSince(now).rounded()
+                let isSame = (failing.times, wait) == (kept.failing?.times, kept.wait)
+                if let known = kept.failing?.again,
+                    isSame || abs(failing.again?.timeIntervalSince(known) ?? 2) < 1.5
+                {
                     failing.again = known
                 }
-                (kept.failing, kept.seen, kept.said) = (failing, now, said)
+                (kept.failing, kept.wait, kept.seen, kept.said) = (failing, wait, now, said)
             } else if now.timeIntervalSince(kept.seen) > Self.onItsWay {
                 kept.failing = nil
             } else {
