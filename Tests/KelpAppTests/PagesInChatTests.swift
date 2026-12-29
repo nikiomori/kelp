@@ -90,6 +90,15 @@ func aPagesPictureIsItsPage(kind: Artifacts.Kind, files: [String: String], tall:
     return middle.redComponent > 0.8 && middle.greenComponent < 0.3
 }
 
+/// A page too tall for its picture has no scroll bar in it. Without `noScrollBar` this fails on a Mac that always shows
+/// them, as CI's do; on another with `-AppleShowScrollBars Always` after the test's arguments.
+@MainActor @Test func aTallPagesPictureHasNoScrollBar() async throws {
+    let page = try page(.doc, ["doc.md": String(repeating: "Line\n\n", count: 60)])
+    let image = try #require(try await ChatPageShots(folder: tmp(), wait: 60).picture(page, width: 600, dark: false))
+    let bits = NSBitmapImageRep(cgImage: try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil)))
+    #expect(bits.colorAt(x: bits.pixelsWide - 9, y: 9) == bits.colorAt(x: 9, y: 9))
+}
+
 /// On a card of the overview a canvas is its boards too, and not the text of its file.
 @MainActor @Test func aCanvasOnACardIsItsBoards() async throws {
     let page = try page(.design, dashboard(600)), face = try #require(PageFace.read(page.target, dark: false))
