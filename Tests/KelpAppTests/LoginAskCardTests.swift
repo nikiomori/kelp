@@ -121,6 +121,13 @@ import Testing
     click(shown(NSButton.self)[3])
     #expect(asks.asks["s1"]?.picked == "robin+test")
 
+    let own = LoginAsks.Ask(
+        .pick, site: "shop.example", manager: nil, users: ["robin", "sam"], asksItself: false, unlock: { _ in nil },
+        connect: { false }, stopOffering: {})
+    card.show(own.question, own)   // of Kelp's own logins
+    #expect(titles() == ["robin", "sam", "Deny", "Always Allow"])
+    #expect(words().contains("They never see the password.") && !words().contains("From your"))
+
     let one = ask(.login, ["robin"])
     card.show(one.question, one)
     #expect(titles() == ["Deny", "Always Allow"] && words().contains("sign in to shop.example as robin?"))

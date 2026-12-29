@@ -70,7 +70,6 @@ import Testing
 }
 
 private typealias Login = BrowserPasswords.Login
-private typealias Tag = BrowserPasswords.Tag
 
 /// The attributes of every Keychain item of `store`'s service, as any program of the user's can list them.
 private func listed(_ store: UUID) -> [[String: Any]] {
@@ -110,9 +109,9 @@ private func withStore(_ body: (UUID, BrowserPasswords) async throws -> Void) as
     }
 }
 
-/// What an earlier Kelp saved, an item each with its site and username in the open, moves in as Private: agents
-/// couldn't use any of it before.
-@Test func browserPasswordsSavedEarlierMoveInAsPrivate() async throws {
+/// What an earlier Kelp saved, an item each with its site and username in the open, moves in hidden: agents couldn't
+/// use any of it before.
+@Test func browserPasswordsSavedEarlierMoveInHidden() async throws {
     try await withStore { id, vault in
         let ada = try #require(Login(site: "example.test", username: "ada"))
         let ben = try #require(Login(site: "example.test", username: "ben"))
@@ -125,7 +124,7 @@ private func withStore(_ body: (UUID, BrowserPasswords) async throws -> Void) as
         try saveOld("two", ben)
         let moved = try await vault.entries()
         #expect(moved.map(\.login) == [ada, ben])
-        #expect(moved.allSatisfy { $0.tags == [Tag.hidden] && $0.rule == .hidden && $0.made != nil })
+        #expect(moved.allSatisfy { $0.rule == .hidden && $0.made != nil })
         #expect(try await vault.password(for: ada) == "one")
         #expect(try await vault.password(for: ben) == "two")
         #expect(listed(id).count == 1)
@@ -137,38 +136,62 @@ private func withStore(_ body: (UUID, BrowserPasswords) async throws -> Void) as
     }
 }
 
+/// What each login of a vault with tags allows once the tags are gone: the strictest one's rule, or the user's Always
+/// Allow where none hid it. The ones nothing was said about follow the choice for those, and only they do.
 @Test(
     arguments: [
-        ([], .ask, nil), ([Tag.work], .ask, Tag.work), ([Tag.test], .use, Tag.test),
-        ([Tag.test, Tag.work], .ask, Tag.work), ([Tag.work, Tag.hidden, Tag.test], .hidden, Tag.hidden),
-        ([Tag.test, "gone"], .hidden, "gone")
-    ] as [([String], BrowserPasswords.Rule, String?)])
-func theStricterTagRules(_ tags: [String], _ rule: BrowserPasswords.Rule, _ from: String?) async throws {
-    try await withStore { _, vault in
-        let login = try #require(Login(site: "example.test", username: "ada"))
-        try await vault.save("secret", for: login)
-        try await vault.setTags(tags, for: login)
-        let entry = try #require(try await vault.entries().first)
-        #expect(entry.rule == rule && entry.ruledBy == from)
+        ([], false, nil), (["Work"], false, .ask), (["Test accounts"], false, .use),
+        (["Test accounts", "Work"], false, .ask), (["Work", "Private", "Test accounts"], false, .hidden),
+        (["Test accounts", "gone"], false, .hidden), ([], true, .use), (["Work"], true, .use),
+        (["Private"], true, .hidden)
+    ] as [([String], Bool, BrowserPasswords.Rule?)])
+func aTagsRuleStaysWithItsLogins(_ tags: [String], _ allowed: Bool, _ rule: BrowserPasswords.Rule?) async throws {
+    try await withStore { id, vault in
+        func item(_ site: String, _ more: String) -> String {
+            """
+            {"login": {"origin": "https://\(site)", "username": "ada"}, "tags": \(tags)\(more)\(allowed ? ", \"allowed\": 1" : "")}
+            """
+        }
+        try Keychain.write(
+            """
+            {"items": [\(item("own.test", ", \"password\": \"one\""))],
+             "lent": [\(item("theirs.test", ", \"password\": \"\", \"manager\": \"Bitwarden\""))], "untagged": 1,
+             "tags": [{"name": "Work", "rule": 1}, {"name": "Test accounts", "rule": 0}, {"name": "Private", "rule": 2}]}
+            """,
+            matching: Keychain.query(service: service(id), account: "passwords"),
+            accessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly)
+        func rules() async throws -> [BrowserPasswords.Rule] {
+            try await (vault.entries() + vault.lent()).map(\.rule)
+        }
+        #expect(try await rules() == [rule ?? .ask, rule ?? .ask])
+        for undecided in BrowserPasswords.Rule.allCases {   // the first writes the vault without its tags
+            try await vault.setUndecided(undecided)
+            #expect(try await vault.undecided() == undecided)
+            #expect(try await rules() == [rule ?? undecided, rule ?? undecided])
+        }
+        #expect(try await vault.password(for: vault.logins()[0]) == "one")
     }
 }
 
-/// What the user let agents do holds until they take it back, and never for a password a tag hides.
-@Test func anAllowedPasswordIsUsedWithoutAskingUnlessHidden() async throws {
+/// What the user says agents may do holds for each login they said it of, in Kelp or their manager, through a new
+/// password too, and for no other.
+@Test func whatAgentsMayDoIsSaidOfSeveralLoginsAtOnce() async throws {
     try await withStore { _, vault in
-        let login = try #require(Login(site: "example.test", username: "ada"))
-        try await vault.save("secret", for: login)
-        let ruling = { try await vault.entries().first?.ruling }
-        #expect(try await ruling() == .ask)
-        try await vault.allow(login, true)
-        #expect(try await ruling() == .use)
-        try await vault.save("another", for: login)
-        #expect(try await ruling() == .use)
-        try await vault.setTags([Tag.hidden], for: login)
-        #expect(try await ruling() == .hidden)
-        try await vault.setTags([], for: login)
-        try await vault.allow(login, false)
-        #expect(try await ruling() == .ask)
+        let logins = try ["ada", "ben", "cleo", "dora"].map {
+            try #require(Login(site: "example.test", username: $0))
+        }
+        for login in logins.dropLast() { try await vault.save("secret", for: login) }
+        try await vault.lend(logins[3], from: "Bitwarden")
+        func rules() async throws -> [BrowserPasswords.Rule] {
+            try await (vault.entries() + vault.lent()).map(\.rule)
+        }
+        #expect(try await rules() == [.ask, .ask, .ask, .use])
+        try await vault.set(.hidden, for: [logins[0], logins[2], logins[3]])
+        #expect(try await rules() == [.hidden, .ask, .hidden, .hidden])
+        try await vault.save("another", for: logins[0])
+        #expect(try await rules() == [.hidden, .ask, .hidden, .hidden])
+        try await vault.set(.use, for: [logins[0]])
+        #expect(try await rules() == [.use, .ask, .hidden, .hidden])
     }
 }
 
@@ -179,35 +202,18 @@ func theStricterTagRules(_ tags: [String], _ rule: BrowserPasswords.Rule, _ from
         let ada = try #require(Login(site: "example.test", username: "ada"))
         let buyer = try #require(Login(site: "example.test", username: "buyer"))
         try await vault.save("mine", for: ada)
-        try await vault.setTags([Tag.hidden], for: ada)
+        try await vault.set(.hidden, for: [ada])
         #expect(try await !vault.keep("theirs", for: ada, by: chat, purpose: "x"))
         #expect(try await vault.password(for: ada) == "mine")
         #expect(try await vault.keep("theirs", for: buyer, by: chat, purpose: "an empty cart"))
         let entry = try #require(try await vault.entries().first { $0.login == buyer })
         #expect(entry.maker == chat && entry.purpose == "an empty cart")
-        #expect(entry.tags == [Tag.test] && entry.ruling == .use)
+        #expect(entry.rule == .use)
+        #expect(try await vault.entries().first { $0.login == ada }?.rule == .hidden)
         try await vault.used(buyer, by: chat)
         #expect(try await vault.entries().first { $0.login == buyer }?.user == chat)
         try await vault.used(buyer)   // the user, in a page of theirs
         #expect(try await vault.entries().first { $0.login == buyer }?.user == nil)
-    }
-}
-
-@Test func passwordTagsKeepTheirRules() async throws {
-    try await withStore { _, vault in
-        let login = try #require(Login(site: "example.test", username: "ada"))
-        try await vault.save("old", for: login)
-        try await vault.set(.hidden, for: "Family")
-        try await vault.setTags(["Family"], for: login)
-        try await vault.save("new", for: login)   // another password, the same tags
-        #expect(try await vault.entries().first?.rule == .hidden)
-        try await vault.removeTag("Family")   // worn, so it stays
-        #expect(try await vault.rules().tags.map(\.name) == Tag.first.map(\.name) + ["Family"])
-        try await vault.setTags([], for: login)
-        try await vault.removeTag("Family")
-        #expect(try await vault.rules().tags == Tag.first)
-        try await vault.set(.use, for: nil)
-        #expect(try await vault.entries().first?.rule == .use)
     }
 }
 
@@ -291,7 +297,7 @@ func aPasswordTheManagerHasIsNotOfferedAgain(
         #expect(try await vault.entries().isEmpty)
         let lent = try await vault.lent()
         #expect(lent.map(\.login) == [buyer] && lent.first?.manager == "Bitwarden" && lent.first?.waits == nil)
-        #expect(lent.first?.maker == chat && lent.first?.purpose == "an empty cart" && lent.first?.ruling == .use)
+        #expect(lent.first?.maker == chat && lent.first?.purpose == "an empty cart" && lent.first?.rule == .use)
         await #expect(throws: (any Error).self) { try await vault.password(for: buyer) }
 
         try await vault.save("again", for: ada)

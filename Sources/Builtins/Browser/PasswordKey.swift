@@ -55,7 +55,7 @@ final class PasswordKey {
         do {
             // The one used last comes first, as in the list under a field.
             entries = try await BrowserPasswords(store: owner.store).entries()
-                .filter { $0.login.origin == origin && (owner.agent == nil || $0.ruling != .hidden) }
+                .filter { $0.login.origin == origin && (owner.agent == nil || $0.rule != .hidden) }
                 .sorted { ($0.used ?? .distantPast) > ($1.used ?? .distantPast) }
             form = entries.isEmpty ? try await tab.run(BrowserTab.formJS) is String : false
         } catch {
@@ -118,18 +118,9 @@ final class PasswordKey {
         }
     }
 
-    /// What agents may do with a password that asks: the user's answer given here for good, or hidden by its tag.
     private func change(_ entry: BrowserPasswords.Entry, _ rule: BrowserPasswords.Rule) {
         guard let tab, let owner else { return }
-        let login = entry.login, tags = entry.tags
-        Task {
-            await tab.app.part { PasswordBook() }.change(owner.store) { passwords in
-                switch rule {
-                case .use: try await passwords.allow(login, true)
-                case .ask: try await passwords.allow(login, false)
-                case .hidden: try await passwords.setTags(tags + [BrowserPasswords.Tag.hidden], for: login)
-                }
-            }
-        }
+        let login = entry.login
+        Task { await tab.app.part { PasswordBook() }.change(owner.store) { try await $0.set(rule, for: [login]) } }
     }
 }

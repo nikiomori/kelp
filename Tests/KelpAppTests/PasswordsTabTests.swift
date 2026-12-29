@@ -9,34 +9,56 @@ import Testing
 
 private typealias Login = BrowserPasswords.Login
 
-private func entry(_ site: String, _ user: String, _ tags: [String] = []) throws -> BrowserPasswords.Entry {
+private func entry(_ site: String, _ user: String, _ rule: BrowserPasswords.Rule = .ask) throws
+    -> BrowserPasswords.Entry
+{
     let login = try #require(Login(site: site, username: user))
-    return BrowserPasswords.Entry(login: login, tags: tags, made: nil, used: nil, rule: .ask, ruledBy: tags.first)
+    return BrowserPasswords.Entry(login: login, made: nil, used: nil, rule: rule)
 }
 
-@Test func passwordsAreFoundBySiteUsernameAndTag() throws {
-    var list = PasswordList(
-        entries: [
-            try entry("bank.example", "sam.k", ["Private"]), try entry("code.example", "sam", ["Work"]),
-            try entry("shop.example", "orders", ["Work"])
-        ], tags: ["Work", "Private"])
-    for (needle, tag, found) in [
-        ("", nil, ["bank.example", "code.example", "shop.example"]), ("SAM", nil, ["bank.example", "code.example"]),
-        (" shop ", nil, ["shop.example"]), ("sam", "Work", ["code.example"]), ("", "Private", ["bank.example"]),
-        ("https", nil, [])
-    ] as [(String, String?, [String])] {
-        (list.needle, list.tag) = (needle, tag)
-        #expect(list.shown.map(\.login.host) == found, "\(needle) \(tag ?? "-")")
+/// The few the user decided on come first, then the long rest, and the search leaves a group out when it has none.
+@Test func passwordsAreFoundBySiteAndUsernameUnderWhatAgentsMayDo() throws {
+    var list = PasswordList(entries: [
+        try entry("bank.example", "sam.k", .hidden), try entry("code.example", "sam"),
+        try entry("mail.example", "buyer", .use), try entry("shop.example", "orders")
+    ])
+    for (needle, found) in [
+        ("", ["use mail.example", "hidden bank.example", "ask code.example shop.example"]),
+        ("SAM", ["hidden bank.example", "ask code.example"]), (" shop ", ["ask shop.example"]), ("https", [])
+    ] {
+        list.needle = needle
+        let said = list.groups.map { "\($0.rule) " + $0.entries.map(\.login.host).joined(separator: " ") }
+        #expect(said == found, "\(needle)")
+        #expect(list.shown.map(\.login) == list.groups.flatMap(\.entries).map(\.login))
     }
-    (list.needle, list.tag) = ("", nil)
-    let logins = list.entries.map(\.login)
-    #expect(list.current(nil)?.login == logins[0] && list.current(logins[2])?.login == logins[2])
-    #expect(list.next(to: nil, by: 1) == logins[1] && list.next(to: logins[2], by: 1) == logins[2])
-    list.needle = "nothing"
-    #expect(list.current(logins[0]) == nil && list.next(to: logins[0], by: 1) == nil)
 }
 
-/// What the sheet says before anything is saved: the new ones, those Kelp has already, the tags, what stays behind.
+/// A click shows one login, ⌘ adds one or takes it away, ⇧ takes all up to it, and the arrows go on from there.
+@Test func severalLoginsAreChosenAtOnce() throws {
+    let names = ["a", "b", "c", "d"]
+    var list = PasswordList(entries: try names.map { try entry("\($0).example", "sam") })
+    let logins = list.entries.map(\.login)
+    func on() -> String { list.current.map { String($0.login.host.prefix(1)) }.joined() }
+    #expect(on() == "a")
+    for (at, keys, chosen) in [
+        (1, [], "b"), (3, .shift, "bcd"), (0, .shift, "ab"), (2, .command, "abc"), (1, .command, "ac"),
+        (2, [], "c"), (2, .command, "a")   // none left: the first is on show
+    ] as [(Int, NSEvent.ModifierFlags, String)] {
+        list.pick(logins[at], keys)
+        #expect(on() == chosen, "\(names[at]) \(keys.rawValue)")
+    }
+    for (step, chosen) in [(1, "b"), (1, "c"), (1, "d"), (1, "d"), (-1, "c")] {
+        list.move(by: step)
+        #expect(on() == chosen)
+    }
+    list.needle = "nothing"
+    list.move(by: 1)
+    #expect(list.current.isEmpty)
+    list.needle = "b."   // the chosen one isn't listed
+    #expect(on() == "b")
+}
+
+/// What the sheet says before anything is saved: the new ones, those Kelp has already, what stays behind.
 @Test func anImportSaysWhatWillComeAndWhatStaysInTheFile() async throws {
     let folder = URL(fileURLWithPath: TestIsolation.root)
     let store = UUID(), vault = BrowserPasswords(store: store)
@@ -52,12 +74,12 @@ private func entry(_ site: String, _ user: String, _ tags: [String] = []) throws
     try await vault.save("mine", for: #require(Login(site: "mail.example", username: "ada")))
     let found = try await PasswordImport.read(file, for: store)
     #expect(found.new.map(\.password) == ["p1", "p2", "p3"] && found.differing == 1)
-    #expect(found.tags == ["Shops"] && found.file.hasFolders)
-    #expect(found.staying?.components(separatedBy: ", ").count == 3)   // http, the code, the note
+    #expect(found.rule == .ask && found.file.hasFolders)
+    #expect(found.staying?.components(separatedBy: ", ").count == 4)   // http, the code, the note, the folders
     #expect(try await vault.entries().count == 1)   // reading saved nothing
     try "name,url,username,password\na,https://a.example,ada,p\n".write(to: file, atomically: true, encoding: .utf8)
     let plain = try await PasswordImport.read(file, for: store)
-    #expect(plain.staying == nil && plain.tags.isEmpty && !plain.file.hasFolders)
+    #expect(plain.staying == nil && !plain.file.hasFolders)
     try await vault.removeAll()
 }
 

@@ -1,13 +1,14 @@
 import Core
 import Observation
 
-/// What Kelp asks on an agent's row about a login of the user's password manager, by session. The browser puts it here
+/// What Kelp asks on an agent's row about a login of the user's, by session. The browser puts it here
 /// with what the answers do, and the card over the agent's terminal shows it. A row's words alone never bring up a
 /// field for the master password: an agent can word its own question the same way.
 @MainActor @Observable
 package final class LoginAsks {
     package struct Ask {
-        package let kind: PasswordAsk.Kind, site: String, manager: String
+        /// `manager`: the password manager the login is in; nil for one that Kelp keeps.
+        package let kind: PasswordAsk.Kind, site: String, manager: String?
         /// The accounts to pick from (`PasswordAsk.Kind.pick`), else the one that is asked about.
         package let users: [String]
         /// Whether the manager asks the user itself as it is opened, so the card has no field for a master password.
@@ -21,7 +22,7 @@ package final class LoginAsks {
         package var picked: String?
 
         package init(
-            _ kind: PasswordAsk.Kind, site: String, manager: String, users: [String], asksItself: Bool = false,
+            _ kind: PasswordAsk.Kind, site: String, manager: String?, users: [String], asksItself: Bool = false,
             unlock: @escaping @MainActor (String) async -> String?, connect: @escaping @MainActor () async -> Bool,
             stopOffering: @escaping @MainActor () -> Void
         ) {
