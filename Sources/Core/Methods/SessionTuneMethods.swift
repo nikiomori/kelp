@@ -134,13 +134,20 @@ public struct SessionGoBack: InternalMethod {
     public static var timeout: TimeInterval? { 120 }   // the agent makes the copy, then starts
     /// The turn the chat ends with then (`SessionForkPoints.Point.id`). nil: nothing said yet.
     public var id: String, after: String?
-    /// How many answers leave the chat, and how many files were put back, for the line that names the earlier version.
+    /// How many answers leave the chat, and how many files are put back, for the line that names the earlier version.
     public var answers: Int, files: Int
-    public init(id: String, after: String?, answers: Int, files: Int) {
+    /// The turn whose files go back with the chat (`SessionTurnUndo.turn`), and which of its databases. They go back
+    /// last, so a chat that can't go back leaves them as they are. When they can't, the chat is back all the same.
+    public var undo: String?, databases: [String]?
+    public init(
+        id: String, after: String?, answers: Int, files: Int, undo: String? = nil, databases: [String]? = nil
+    ) {
         self.id = id
         self.after = after
         self.answers = answers
         self.files = files
+        self.undo = undo
+        self.databases = databases
     }
 }
 

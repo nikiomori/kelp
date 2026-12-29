@@ -18848,11 +18848,21 @@
           }
         },
         {
-          "description" : "How many answers leave the chat, and how many files were put back, for the line that names the earlier version.",
+          "description" : "How many answers leave the chat, and how many files are put back, for the line that names the earlier version.",
           "name" : "answers",
           "required" : true,
           "schema" : {
             "type" : "integer"
+          }
+        },
+        {
+          "name" : "databases",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           }
         },
         {
@@ -18866,6 +18876,14 @@
           "description" : "The turn the chat ends with then (`SessionForkPoints.Point.id`). nil: nothing said yet.",
           "name" : "id",
           "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The turn whose files go back with the chat (`SessionTurnUndo.turn`), and which of its databases. They go back last, so a chat that can't go back leaves them as they are. When they can't, the chat is back all the same.",
+          "name" : "undo",
+          "required" : false,
           "schema" : {
             "type" : "string"
           }

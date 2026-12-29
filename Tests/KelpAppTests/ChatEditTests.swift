@@ -1,3 +1,4 @@
+import AgentData
 import Agents
 import AppKit
 import Core
@@ -7,6 +8,7 @@ import TestSupport
 import Testing
 
 @testable import BuiltinAgents
+@testable import Daemon
 @testable import KelpKit
 
 private typealias Turn = SessionConversation.Turn
@@ -156,7 +158,8 @@ extension OneAtATime {
     @Test func aMessageOnItsWayKeepsItsPlace() async throws {
         let app = BareApp().app, model = ChatModel(id: "s", app: app)
         app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude")]
-        let edit = ChatEdit(turn: "u2", place: .start, draft: ChatDraft(text: "Ask twice"), sends: "Ask twice")
+        let edit = ChatEdit(
+            turn: "u2", place: .start, draft: ChatDraft(text: "Ask twice"), rest: nil, sends: "Ask twice")
         model.editing = edit
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: .titled, backing: .buffered,
@@ -174,12 +177,98 @@ extension OneAtATime {
         for field in fields {
             model.editing = edit
             field.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
-            await model.edit(Turn(id: "u0", role: .user, text: "Ask"), at: .start)
             #expect(model.editing == edit)
             model.editing?.sends = nil   // its agent didn't start
             field.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
             #expect(model.editing == nil)
         }
+        model.editing = edit
+        await model.edit(Turn(id: "u0", role: .user, text: "Ask"), at: .start)
+        #expect(model.editing == edit)
+    }
+
+    /// While a changed message is on its way, what is typed under the chat isn't sent, as it would come before that
+    /// one: the words stay in the field, whichever key or button. A changed message that couldn't be sent shows there
+    /// too.
+    @Test func whatIsTypedMeanwhileStaysInTheField() async throws {
+        let app = BareApp().app, model = ChatModel(id: "s", app: app), handle = ChatField.Handle()
+        app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude")]
+        model.editing = ChatEdit(
+            turn: "u", place: .start, draft: ChatDraft(text: "Ask twice"), rest: nil, sends: "Ask twice")
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        let view = NSHostingView(rootView: ChatFoot(model: model, field: handle))
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        handle.focus()
+        let text = try #require(window.firstResponder as? NSTextView)
+        text.insertText("And keep the order", replacementRange: NSRange(location: 0, length: 0))
+        let send = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+                isARepeat: false, keyCode: 36))
+        func pressReturn() { text.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
+        func arrowIsOn() -> Bool? {
+            spoken(in: view).first { $0.spokenWords == "Send" }?.value(forKey: "accessibilityEnabled") as? Bool
+        }
+        let keys: [@MainActor () -> Void] = [pressReturn, { _ = text.performKeyEquivalent(with: send) }]
+        for press in keys {
+            press()
+            #expect(text.string == "And keep the order" && model.draft.text == text.string)
+        }
+        model.draft.putBack(ChatDraft(text: "Ask twice"))
+        #expect(try await waitFor { text.string == "Ask twice\nAnd keep the order" })
+        #expect(arrowIsOn() == false)
+        model.editing = nil
+        #expect(try await waitFor { arrowIsOn() == true })
+        pressReturn()
+        #expect(text.string.isEmpty)
+    }
+
+    /// The message's files go back with the chat, and then it goes in. When the chat is back and they can't be, as the
+    /// agent that came made a commit, the message isn't sent over them: its words are in the field under the chat.
+    @Test(arguments: [true, false]) func anEditedMessageGoesInWithItsFilesBack(can: Bool) async throws {
+        let rig = try await AppRig(files: ["queue.txt": "one\n"]), agent = FieldAgent(givesBack: false),
+            projects = tmp()
+        defer { rig.done() }
+        let folder = rig.root.appendingPathComponent("agents"), commits = rig.root.path + "/commits"
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let start = "[ -f '\(commits)' ] && git commit -q --allow-empty -m more; "
+        try JSONEncoder().encode(
+            AgentManifest(
+                id: "claude", name: "Claude Code", command: "/bin/bash", args: ["-c", start + agent.args[1]],
+                env: agent.env, sessionIdFlag: "--session-id", transcript: .claude)
+        ).write(to: folder.appendingPathComponent("claude.json"))
+        rig.daemon.agentUsage.conversations.homes.withLock { $0 = (projects, tmp()) }
+        let chat = try await rig.client.call(SessionCreate(cwd: rig.repo, agent: "claude"))
+        rig.app.sessions = [chat]
+        let model = ChatModel(id: chat.id, app: rig.app)
+        #expect(await model.send("Fix the queue"))
+        #expect(try await waitFor(20) { agent.lines == ["Fix the queue"] && model.working })
+        #expect(try await waitFor(20) { try await rig.client.call(SessionTurns(id: chat.id)).count == 1 })
+        try rig.write("queue.txt", "two\n")
+        let home = ClaudeHistory.folder(cwd: rig.repo, root: projects)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let at = Date().formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        let id = chat.argv.last { UUID(uuidString: $0) != nil } ?? ""
+        try #"{"type":"user","uuid":"u","timestamp":"\#(at)","message":{"content":"Fix the queue"}}"#.write(
+            to: home.appendingPathComponent(id + ".jsonl"), atomically: true, encoding: .utf8)
+        await model.stop()
+        #expect(try await waitFor { !model.working })
+        await model.refresh()
+        await model.edit(try #require(model.turns.first), at: .start)
+        #expect(model.editing?.files?.count == 1)
+        if !can { FileManager.default.createFile(atPath: commits, contents: nil) }
+        model.editing?.draft.text = "Fix it twice"
+        await model.sendEdited()
+        #expect(model.editing == nil && model.draft.text == (can ? "" : "Fix it twice"))
+        let text = try String(contentsOfFile: rig.repo + "/queue.txt", encoding: .utf8)
+        #expect(text == (can ? "one\n" : "two\n"))
+        #expect(try await waitFor(20) { agent.lines.count == (can ? 2 : 1) })
+        #expect(agent.lines.last == (can ? "Fix it twice" : "Fix the queue"))
     }
 
     /// A message that can't be changed any more, as no copy can end before it: the agent isn't stopped for nothing.
@@ -196,9 +285,17 @@ extension OneAtATime {
         #expect(await model.send("Fix the queue"))
         #expect(try await waitFor(20) { agent.lines == ["Fix the queue"] && model.working })
         let answer = ChatAnswer(ended: .distantPast, began: nil, after: nil)
-        model.editing = ChatEdit(turn: "u", place: .after(answer), draft: ChatDraft(text: "Fix it twice"))
+        model.editing = ChatEdit(turn: "u", place: .after(answer), draft: ChatDraft(text: "Fix it twice"), rest: nil)
         await model.sendEdited()
         #expect(agent.keys.isEmpty && model.working && model.editing?.sends == nil && model.editing != nil)
+        // Nor is what waits sent before a changed message that is on its way.
+        _ = try await rig.client.call(SessionNext(id: model.id, add: "And its name"))
+        model.editing?.sends = "Fix it twice"
+        await model.sendNow("And its name")
+        #expect(try await rig.client.call(SessionList()).first?.next == ["And its name"])
+        model.editing?.sends = nil
+        await model.sendNow("And its name")
+        #expect(try await waitFor(20) { agent.lines == ["Fix the queue", "And its name"] })
     }
 }
 

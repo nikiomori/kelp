@@ -28,7 +28,7 @@ extension ChatModel {
     }
 
     /// Takes the chat back to before the edited message and sends it as it is now. When the chat can't go back, neither
-    /// do the files.
+    /// do the files. When only they can't, the words are in the field under the chat, for the user to send or not.
     func goBack(_ edit: ChatEdit, saying text: String) async {
         guard session?.background?.isEmpty != false else {
             return Banner.show(
@@ -40,35 +40,31 @@ extension ChatModel {
         guard await rests() else { return }
         // The agent took the message back as it stopped: its conversation is before it already.
         guard turns.contains(where: { $0.id == edit.turn }) else { return await say(text) }
-        var back: (plan: SessionTurnUndo.Plan, turn: String)?
+        var back = SessionGoBack(id: id, after: point, answers: left(from: edit.turn).answers, files: 0)
         if edit.putsBack, let files = edit.files, files.why == nil {
+            // Only looked at here: they go back last, once the chat is.
             guard let plan = await app.call(SessionTurnUndo(id: id, turn: files.turn)) else { return }
-            let databases = (plan.databases ?? []).filter { $0.cannot == nil }.map(\.name)
-            if !plan.files.isEmpty || !databases.isEmpty {
-                let undo = SessionTurnUndo(
-                    id: id, turn: files.turn, apply: true, state: plan.state, databases: databases)
-                guard let done = await app.call(undo) else { return }
-                back = (done, files.turn)
-            }
+            back.files = plan.files.count
+            back.databases = (plan.databases ?? []).filter { $0.cannot == nil }.map(\.name)
+            back.undo = plan.files.isEmpty && back.databases?.isEmpty != false ? nil : files.turn
         }
-        let count = back?.plan.files.count ?? 0, agent = app.catalog.name(session?.agent)
+        let agent = app.catalog.name(session?.agent)
         let went = await reopen(
-            SessionGoBack(id: id, after: point, answers: left(from: edit.turn).answers, files: count),
-            else: String(localized: "\(agent) didn’t start again. The chat is back as it was."))
-        guard went else {
-            if let back { _ = await app.call(SessionTurnRedo(id: id, turn: back.turn, state: back.plan.state)) }
-            return
-        }
-        sending = []
+            back, else: String(localized: "\(agent) didn’t start again. The chat is back as it was."))
+        if went { sending = [] }
         await refresh()   // so what is sent next is told from what was there
-        await say(text)
+        if went { return await say(text) }
+        if !turns.contains(where: { $0.id == edit.turn }) { giveBack(text) }   // it went back, and its files couldn't
     }
 
     private func say(_ text: String) async {
         editing = nil
-        if await !send(text, now: true) {
-            draft.putBack(ChatDraft(sent: text))
-        }
+        if await !send(text, now: true) { giveBack(text) }
+    }
+    /// Leaves the changed message in the field under the chat, which is back before it.
+    private func giveBack(_ text: String) {
+        editing = nil
+        draft.putBack(ChatDraft(sent: text))
     }
 
     /// Stops the agent's turn, or closes its question, and says whether it rests.

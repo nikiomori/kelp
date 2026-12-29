@@ -11,19 +11,21 @@ import Testing
 
 private let copy = "11111111-2222-4333-8444-555555555555"
 
-/// Claude Code's stand-in: asked for a copy it makes one, or fails with `broken`; in a terminal it says what it was
-/// started with and waits, or quits at once when that is a copy and `quits` is there.
+/// Claude Code's stand-in: asked for a copy it makes one, once `slow` is gone, or fails with `broken`; in a terminal it
+/// says what it was started with and waits, or quits at once when that is a copy and `quits` is there.
 private struct Fixture {
-    let dir = tmp(), cwd = tmp().path, d: Daemon, c: RPCClient, chat: Session, folder: URL
+    let dir = tmp(), cwd: String, d: Daemon, c: RPCClient, chat: Session, folder: URL
     var log: URL { dir.appendingPathComponent("log") }
 
-    init() async throws {
+    init(cwd: String = tmp().path) async throws {
+        self.cwd = cwd
         let file = dir.appendingPathComponent("claude")
         try #"""
         #!/bin/sh
         cd '\#(dir.path)'
         if [ "$1" = "-p" ]; then
           printf '%s\n' "$2" > named
+          while [ -f slow ]; do sleep 0.05; done
           [ -f broken ] && { echo "no such message" >&2; exit 1; }
           echo '{"session_id":"\#(copy)"}'; exit 0
         fi
@@ -65,6 +67,13 @@ private struct Fixture {
         try await c.call(SessionConversation(id: chat.id))?.turns.filter { $0.role == .user }.map(\.text)
     }
     func put(_ name: String) throws { try Data().write(to: dir.appendingPathComponent(name)) }
+    func has(_ name: String) -> Bool {
+        FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path)
+    }
+    /// What was typed to the agent that runs now.
+    func typed() -> String {
+        (try? String(contentsOf: dir.appendingPathComponent("typed"), encoding: .utf8)) ?? ""
+    }
 }
 
 /// The chat keeps its id and name and goes on in a copy that ends with the turn named; the version it left can be
@@ -84,12 +93,7 @@ private struct Fixture {
     #expect(left.conversation == f.conversation && left.answers == 1 && left.files == 3)
     #expect(try await f.shown() == ["Add a retry"])
     _ = try await f.c.call(SessionSend(id: f.chat.id, text: "Keep the timer", enter: true))
-    #expect(
-        try await waitFor(20) {
-            (try? String(contentsOf: f.dir.appendingPathComponent("typed"), encoding: .utf8))?.contains(
-                "Keep the timer")
-                == true
-        })
+    #expect(try await waitFor(20) { f.typed().contains("Keep the timer") })
 
     await #expect(throws: RPCError.self) { try await f.c.call(SessionFork(id: f.chat.id, earlier: copy)) }
     let again = try await f.c.call(SessionRestart(id: f.chat.id))
@@ -139,18 +143,23 @@ private struct Fixture {
     #expect(try await f.row()?.next == ["So, shall we?"])
     _ = try await f.c.call(SessionSend(id: f.chat.id, text: "Keep the timer", enter: true))
     try await turn(waits: "And test it")
-    func typed() -> String { (try? String(contentsOf: f.dir.appendingPathComponent("typed"), encoding: .utf8)) ?? "" }
-    #expect(try await waitFor(20) { typed().contains("And test it") })
+    #expect(try await waitFor(20) { f.typed().contains("And test it") })
     let row = try #require(try await f.row())
-    #expect(row.next == ["So, shall we?"] && row.nextHeld == 1 && !typed().contains("shall we"))
+    #expect(row.next == ["So, shall we?"] && row.nextHeld == 1 && !f.typed().contains("shall we"))
     _ = try await f.c.call(SessionKill(id: f.chat.id))
 }
 
-/// Before its first message was answered there is nothing to copy: it starts anew, with the same settings.
+/// Before its first message was answered there is nothing to copy: it starts anew, with the same settings. Its turn may
+/// have been stopped just now, and its prompt be back a moment later.
 @Test func aChatGoesBackToItsStart() async throws {
     let f = try await Fixture()
     defer { f.d.stop() }
-    #expect(try await f.c.call(SessionGoBack(id: f.chat.id, after: nil, answers: 2, files: 0)))
+    let ls = try #require(f.d.sessions.existing(f.chat.id))
+    ls.state.withLock { $0.tuning = true }   // Kelp reads its field after a stop
+    async let went = f.c.call(SessionGoBack(id: f.chat.id, after: nil, answers: 2, files: 0))
+    for _ in 1...20 { _ = try await f.row() }   // the daemon has heard that by now
+    ls.state.withLock { $0.tuning = false }
+    #expect(try await went)
     let row = try #require(try await f.row())
     #expect(row.argv.dropLast() == f.chat.argv.dropLast() && row.argv.last != f.chat.argv.last)
     #expect(row.earlier?.map(\.conversation) == [f.conversation])
@@ -172,6 +181,37 @@ private struct Fixture {
     _ = try await f.c.call(SessionKill(id: f.chat.id))
 }
 
+/// What is sent while the chat goes back, from the phone or by another agent, is for the agent that comes: the one
+/// that leaves would begin a turn with it. The files go back with the chat, before that agent hears anything. Whatever
+/// fails, they stay as they are.
+@Test(arguments: ["slow", "broken", "quits"]) func theFilesGoBackWithTheChatAlone(why: String) async throws {
+    let f = try await Fixture(cwd: makeRepo()), file = URL(fileURLWithPath: f.cwd + "/a.txt")
+    defer { f.d.stop() }
+    let ls = try #require(f.d.sessions.existing(f.chat.id))
+    ls.noteTurn(.working)
+    await ls.turnWorkDone()
+    let turn = try #require(try await f.c.call(SessionTurns(id: f.chat.id)).first)
+    try "a retry\n".write(to: file, atomically: true, encoding: .utf8)
+    ls.noteTurn(.idle)
+    for name in ["slow", why] { try f.put(name) }
+    async let went = f.c.call(SessionGoBack(id: f.chat.id, after: "a0", answers: 1, files: 1, undo: turn.id))
+    #expect(try await waitFor(20) { f.has("named") })
+    _ = try await f.c.call(SessionSend(id: f.chat.id, text: "Keep the timer", enter: true))
+    func text() throws -> String { try String(contentsOf: file, encoding: .utf8) }
+    #expect(try text() == "a retry\n")
+    try FileManager.default.removeItem(at: f.dir.appendingPathComponent("slow"))
+    let isBack = (try? await went) == true
+    #expect(isBack == (why == "slow") && f.d.sessions.existing(f.chat.id) != nil)
+    #expect(try text() == (isBack ? "hello\n" : "a retry\n"))
+    #expect(try await waitFor(20) { f.typed().contains("Keep the timer") })
+    if isBack {
+        let sent = f.d.sessions.existing(f.chat.id)?.state.withLock(\.lastSentAt) ?? .distantPast
+        let written = try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
+        #expect(try #require(written) < sent)
+    }
+    _ = try await f.c.call(SessionKill(id: f.chat.id))
+}
+
 /// Work goes on: an agent mid-turn isn't stopped by it. Nor is a draft lost that waits in the field of one at rest.
 @Test(arguments: [AgentStatus.working, .idle]) func aBusyChatDoesntGoBack(status: AgentStatus) async throws {
     let f = try await Fixture()
@@ -182,6 +222,6 @@ private struct Fixture {
     await #expect(throws: RPCError.self) {
         try await f.c.call(SessionGoBack(id: f.chat.id, after: "a0", answers: 1, files: 0))
     }
-    #expect(f.d.sessions.existing(f.chat.id) === ls)
+    #expect(f.d.sessions.existing(f.chat.id) === ls && !f.has("named"))   // no copy was made for nothing
     _ = try await f.c.call(SessionKill(id: f.chat.id))
 }

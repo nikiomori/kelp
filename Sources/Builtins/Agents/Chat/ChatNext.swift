@@ -19,6 +19,7 @@ struct ChatNext: View {
     private func row(_ text: String, first: Bool) -> some View {
         let pictures = ChatPicture.split(text).pictures
         let asks = model.asks != nil, agent = model.app.catalog.name(model.session?.agent)
+        let isOff = asks || model.sendsEdit
         return HStack(spacing: Metrics.gapWide) {
             Text("Next", comment: "Before a message that waits for the agent's turn to end").foregroundStyle(.secondary)
                 .opacity(first ? 1 : 0).accessibilityHidden(!first)
@@ -33,7 +34,7 @@ struct ChatNext: View {
                 Task { if await model.takeBack(text) { field.putBack(ChatDraft(sent: text), model) } }
             }
             Button(String(localized: "Send Now")) { Task { await model.sendNow(text) } }
-                .disabled(asks).foregroundStyle(asks ? .tertiary : .primary)   // the style alone doesn't show it's off
+                .disabled(isOff).foregroundStyle(isOff ? .tertiary : .primary)   // the style alone doesn't show it
                 .help(asks ? String(localized: "\(agent) waits for your answer first") : "")
             Button {
                 Task { await model.takeBack(text) }
