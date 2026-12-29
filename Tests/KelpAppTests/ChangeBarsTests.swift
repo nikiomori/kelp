@@ -85,6 +85,21 @@ extension OneAtATime {
     #expect(e.textView.selectedRange().location == 14)
 }
 
+/// A mark over a line's end is as wide as the text may be, ten million points, and the wave was drawn all the way: 0.2 s
+/// for each, at every key.
+@MainActor @Test func errorsAtLinesEndsAreDrawnInNoTime() throws {
+    let e = CodeEditor(
+        text: String(repeating: "let x = (1\n", count: 20), url: URL(fileURLWithPath: "/t.swift"))
+    e.scroll.frame = NSRect(x: 0, y: 0, width: 600, height: 500)
+    e.scroll.layoutSubtreeIfNeeded()
+    e.problems = (0..<20).map {
+        .init(line: $0, column: 10, endLine: $0, endColumn: 10, isError: true, message: "expected )")
+    }
+    let picture = try #require(e.scroll.bitmapImageRepForCachingDisplay(in: e.scroll.bounds))
+    let took = ContinuousClock().measure { e.scroll.cacheDisplay(in: e.scroll.bounds, to: picture) }
+    #expect(took < .seconds(1))
+}
+
 /// /var is /private/var: a file opened through the link is still its project's, the innermost one, with its path inside it.
 @MainActor @Test func aFileThroughASymlinkFindsItsProject() throws {
     let real = try #require(Paths.real(NSTemporaryDirectory())) + "/kelp-project-\(UUID().uuidString)"
