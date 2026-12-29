@@ -92,6 +92,9 @@ final class ChatModel {
     var pageNow: String? { working ? session?.page?.target : nil }
     /// What the rows of the pages it used do.
     var pages: ListedPages? { app.extensions.all.pages }
+    /// Where the pages were drawn (`drawnPages`) when the user scrolled up from the chat's end. They stay there too
+    /// until the user is back: one that goes takes away its room, and the words under it would move as they are read.
+    var leftPages: [String: String] = [:]
     /// Small copies of the pictures shown (`thumbnail`).
     @ObservationIgnored var thumbnails: [ChatPicture: (image: NSImage, alone: Bool)] = [:]
     /// The pictures in its answers, and when each file was last changed.
@@ -109,12 +112,12 @@ final class ChatModel {
     /// What of the work under a message is open, by the part's id (`ChatPart`).
     @ObservationIgnored var openedParts: [String: ChatOpened] = [:]
 
+    /// The turn isn't over: the agent works, or asks something it goes on from.
+    var isOn: Bool { working || session?.questions != nil || kind.map { $0 != .reply && $0 != .look } == true }
+
     /// The answers that are over. Words an error cut short are none, so the work before them stays open, nor are those
     /// before a question the agent goes on from.
-    var answers: [String: ChatAnswer] {
-        let waits = session?.questions != nil || kind.map { $0 != .reply && $0 != .look } == true
-        return ChatAnswer.all(turns, working: working || stopped != nil || waits)
-    }
+    var answers: [String: ChatAnswer] { ChatAnswer.all(turns, working: isOn || stopped != nil) }
 
     /// The messages shown in another language, by their turn (`ChatTranslation`).
     var translations: [String: ChatTranslation] = [:]

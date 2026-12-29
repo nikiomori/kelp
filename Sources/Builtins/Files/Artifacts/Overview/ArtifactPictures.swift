@@ -32,9 +32,10 @@ final class ArtifactPictures {
         self.folder = folder
     }
 
-    /// What names the picture of `item` in `dark` or light: nil for a page with nothing to show.
+    /// What names the picture of `item` in `dark` or light: nil for a page with nothing to show. The number goes up
+    /// when pages are drawn another way, so that pictures kept from before aren't shown (2: a canvas is its boards).
     static func key(_ item: ArtifactItem, dark: Bool) -> String? {
-        item.preview.map { "\($0)|\(item.modified ?? item.created)|\(dark)" }
+        item.preview.map { "\($0)|\(item.modified ?? item.created)|\(dark)|2" }
     }
 
     func image(_ item: ArtifactItem, dark: Bool) -> NSImage? { Self.key(item, dark: dark).flatMap { images[$0] } }
@@ -111,11 +112,23 @@ final class ArtifactPictures {
         guard let png = FileManager.default.contents(atPath: file.path),
             let source = CGImageSourceCreateWithData(png as CFData, nil),
             let image = CGImageSourceCreateImageAtIndex(
-                source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+                source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary),
+            let size = size(of: source)
         else { return nil }
-        let facts = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        let perPoint = ((facts?[kCGImagePropertyDPIWidth] as? Double) ?? 72) / 72
-        return (image, NSSize(width: Double(image.width) / perPoint, height: Double(image.height) / perPoint))
+        return (image, size)
+    }
+
+    /// The size in points of the picture kept in `file`, which its first bytes say.
+    nonisolated static func size(at file: URL) -> NSSize? {
+        CGImageSourceCreateWithURL(file as CFURL, nil).flatMap(size(of:))
+    }
+    private nonisolated static func size(of source: CGImageSource) -> NSSize? {
+        guard let facts = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let wide = facts[kCGImagePropertyPixelWidth] as? Double,
+            let tall = facts[kCGImagePropertyPixelHeight] as? Double
+        else { return nil }
+        let perPoint = ((facts[kCGImagePropertyDPIWidth] as? Double) ?? 72) / 72
+        return NSSize(width: wide / perPoint, height: tall / perPoint)
     }
 
     /// Writes `image` as a PNG that keeps its `size` in points.
