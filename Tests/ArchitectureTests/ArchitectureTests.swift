@@ -166,7 +166,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +4: an agent's page on a card over the chats (`Workbench.look`), until it ends; and whether a page stands small,
     // or beside the chats, where it opens in place of that one.
     // +2: two fingers that rest on a swipe back: a page hears them before AppKit does, and fills the agent's sign.
-    #expect(declared == 743, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: a host's file copied here (`HostCopy`), for Files as well as for a terminal.
+    // +4: which files are shown rather than read as text (`FilePreviews`), which tabs, chats and panels all ask.
+    #expect(declared == 749, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -436,7 +438,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Databases/DatabaseTab+Opening.swift": (
             1, "Connecting to … shows past half a second: a quick open doesn't flicker"
         ),
-        "Builtins/Agents/Session/HostCopy.swift": (1, "a copy from a host says so only past a second"),
+        "KelpKit/Shared/HostCopy.swift": (1, "a copy from a host says so only past a second"),
+        "Builtins/Files/HostLooks.swift": (1, "a host's file is copied for Quick Look once ↓ rests on it"),
         "KelpKit/Extensions/ExtListView.swift": (1, "an extension's refresh interval"),
         "KelpKit/Extensions/ExtListView+Rows.swift": (1, "a row's shown busy spinner stays 0.4 s"),
         "Builtins/Files/EditorStatusBar.swift": (1, "a shown \"Finding the definition…\" stays 0.4 s"),
@@ -754,7 +757,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/PasswordExport.swift": (
             1, "the passwords exported to a file the user picked in a save panel: the daemon never sees one"
         ),
-        "Builtins/Files/Preview.swift": (1, "an image's bytes, shown"),
+        "Builtins/Files/Preview.swift": (3, "an image's or a PDF's bytes, shown, and whether an image is too big"),
         "Builtins/Files/PageTools+Page.swift": (
             1, "a pasted picture saved in the temporary folder, for the daemon to copy beside the file"
         ),
