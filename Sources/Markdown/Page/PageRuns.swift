@@ -129,8 +129,9 @@ struct PageRuns {
         return (before, after)
     }
 
-    /// Spaces and line breaks, each with what its next line starts with.
-    fileprivate static var spacesAtEnd: Regex<Substring> { /(?:\\?\r?\n[ \t>]*|[ \t]+)+$/ }
+    /// Spaces and line breaks, each with what its next line starts with. `++` gives none of them back: else a run of
+    /// spaces inside the words is tried split in every way, and 20 of them take minutes.
+    fileprivate static var spacesAtEnd: Regex<Substring> { /(?:\\?\r?\n[ \t>]*|[ \t]+)++$/ }
     fileprivate static var spacesAtStart: Regex<Substring> { /^(?:\\?\r?\n[ \t>]*|[ \t]+)+/ }
 
     mutating func append(_ other: PageRuns) {
