@@ -67,8 +67,10 @@ public struct StatusDetector: Sendable {
         }
         // Redraws with no words (spinners, timers, borders) aren't the agent doing anything, but a spinner in front of
         // the title is. Codex turns one there every second while it works ("⠋ Fix login | shop"), even while a long
-        // command prints nothing. Grok's turns while it waits for the user, too.
-        guard active, Self.hasWords(text) || Self.spinsTitle(chunk) && now > titleAsksUntil,
+        // command prints nothing. Grok's turns while it waits for the user, too, and Grok draws its whole screen again
+        // when its terminal gets the focus.
+        let titled = now < titleAsksUntil
+        guard active, Self.hasWords(text) || Self.spinsTitle(chunk) && !titled, !titled || status != .waiting,
             now.timeIntervalSince(settledAt ?? .distantPast) > 4,
             now.timeIntervalSince(typedAt ?? .distantPast) > 2
         else { return }
@@ -120,10 +122,16 @@ public struct StatusDetector: Sendable {
     /// Call periodically; returns the (possibly new) status.
     @discardableResult
     public mutating func tick(at now: Date = clock) -> AgentStatus {
-        guard !hooked, manifest.tracksStatus, status == .working, let last = lastOutput,
-            now.timeIntervalSince(last) >= manifest.quietSeconds
-        else { return status }
+        guard !hooked, manifest.tracksStatus else { return status }
         let titled = now < titleAsksUntil
+        if !titled, titleAsksUntil != .distantPast {   // its question is over, whatever ended it
+            titleAsksUntil = .distantPast
+            if status == .waiting {
+                (status, lastOutput, source) = (.working, now, "screen: its title no longer says it asks")
+            }
+        }
+        guard status == .working, let last = lastOutput, now.timeIntervalSince(last) >= manifest.quietSeconds
+        else { return status }
         status = titled || asks ? .waiting : .done
         source =
             "screen: quiet for \(Int(manifest.quietSeconds)) s"
@@ -233,7 +241,6 @@ public struct StatusDetector: Sendable {
     /// next seconds is their echo.
     public mutating func input(typing: Bool = false, at now: Date = clock) {
         tail = ""
-        titleAsksUntil = .distantPast
         active = true
         settledAt = nil
         typedAt = typing ? now : nil

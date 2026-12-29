@@ -17,11 +17,9 @@ import Testing
     #expect(d.status == .idle)
 }
 
-/// Grok is read off its screen when it never heard that Kelp takes its reports. Its title then says that it asks, for as
-/// long as it does; the clock it draws meanwhile has pushed the question out of the last lines by the time it counts as
-/// quiet. Recorded over a command, over one in a terminal without focus, where the warning blinks, over a plan and over a
-/// question of its own.
-@Test(arguments: [
+/// What Grok's window title says while it asks, as recorded: over a command, over one in a terminal without focus, where
+/// the warning blinks, over a plan and over a question of its own.
+private let groksAskingTitles = [
     ["⚠ Action required - ⠧ - Write down every finding… - Look at the upload queue - grok"],
     [
         "⚠ Action required - ⠧ - Write down every finding… - Look at the upload queue - grok",
@@ -29,34 +27,58 @@ import Testing
     ],
     ["⠧ - Running Plan: Exit - Look at the upload queue - grok"],
     ["⠧ - Waiting for answers: What should happen to a file that keeps … - Look at the upload queue - grok"]
-]) func groksTitleSaysThatItAsks(titles: [String]) throws {
-    let grok = try #require(AgentManifest.presets.first { $0.id == "grok" })
-    let question = "Auto-review couldn't review this action.\u{1B}[25;3H┃  2 \u{1B}[1m(●) Yes, proceed"
-    // 25 a second, each title for half a second; a blinking one is off as it counts as quiet, and at the end.
-    let clock = (0..<100).map { frame in
-        "\u{1B}[?2026h\u{1B}[14;5H◆ \u{1B}[14;34H7\u{1B}[14;67H1\u{1B}[0m"
-            + "\u{1B}]0;\(titles[frame / 13 % titles.count])\u{07}\u{1B}[?2026l"
+]
+
+/// Grok, read off its screen because it never heard that Kelp takes its reports. It draws its clock 25 times a second,
+/// which pushes a question out of the last lines before it counts as quiet, and sets a title with it.
+private struct ScreenGrok {
+    static let question = "Auto-review couldn't review this action.\u{1B}[25;3H┃  2 \u{1B}[1m(●) Yes, proceed"
+    let start = Date(), manifest: AgentManifest
+    var detector: StatusDetector, screen = ScreenGrok.question
+
+    /// It asked 8 s ago. Its blinking title is off now, and was as its state was settled.
+    init(asking titles: [String]) throws {
+        manifest = try #require(AgentManifest.presets.first { $0.id == "grok" })
+        detector = StatusDetector(manifest: manifest)
+        detector.input(at: start)
+        detector.output(Self.question, at: start)
+        draw(titles, 1...200)
     }
-    let t0 = Date()
-    var d = StatusDetector(manifest: grok)
-    d.input(at: t0)
-    d.output(question, at: t0)
-    for (frame, text) in clock.enumerated() {
-        d.output(text, at: t0.addingTimeInterval(Double(frame + 1) / 25))
-        d.tick(at: t0.addingTimeInterval(Double(frame + 1) / 25))
+    /// Draws the clock at each of `frames`, every title for half a second.
+    mutating func draw(_ titles: [String], _ frames: ClosedRange<Int>) {
+        for frame in frames {
+            let text =
+                "\u{1B}[?2026h\u{1B}[14;5H◆ \u{1B}[14;34H7\u{1B}[14;67H1\u{1B}[0m"
+                + "\u{1B}]0;\(titles[frame / 13 % titles.count])\u{07}\u{1B}[?2026l"
+            screen += text
+            detector.output(text, at: start + Double(frame) / 25)
+            detector.tick(at: start + Double(frame) / 25)
+        }
     }
-    #expect(d.status == .waiting && d.source.hasSuffix("its title says it asks"))
+}
+
+@Test(arguments: groksAskingTitles) func groksTitleSaysThatItAsks(titles: [String]) throws {
+    var grok = try ScreenGrok(asking: titles)
+    #expect(grok.detector.status == .waiting && grok.detector.source.hasSuffix("its title says it asks"))
+    // The user comes to it: its terminal gets the focus, and all is drawn again.
+    grok.detector.output(ScreenGrok.question, at: grok.start + 8.02)
+    #expect(grok.detector.status == .waiting)
     // Read again by the next kelpd, after an update.
-    var next = StatusDetector(manifest: grok)
-    next.adopted(.waiting, screen: question + clock.joined(), hooked: false)
+    var next = StatusDetector(manifest: grok.manifest)
+    next.adopted(.waiting, screen: grok.screen, hooked: false)
     #expect(next.status == .waiting)
-    // It is over as soon as the title is another.
-    d.input(at: t0.addingTimeInterval(10))
-    d.answered(at: t0.addingTimeInterval(10))
-    d.output("\u{1B}]0;⠋ - Responding - Look at the upload queue - grok\u{07}", at: t0.addingTimeInterval(15))
-    #expect(d.tick(at: t0.addingTimeInterval(16)) == .working)
-    d.output("Written down.\u{1B}]0;Look at the upload queue - grok\u{07}", at: t0.addingTimeInterval(17))
-    #expect(d.tick(at: t0.addingTimeInterval(21)) == .done)
+}
+
+/// Its question is over when its title says no more of it, whatever ended it: a key Kelp doesn't know for an answer, too.
+@Test(arguments: groksAskingTitles) func groksQuestionEndsWithItsTitle(titles: [String]) throws {
+    var works = try ScreenGrok(asking: titles)
+    works.draw(["⠧ - Responding - Look at the upload queue - grok"], 201...400)
+    #expect(works.detector.status == .working)
+
+    var stops = try ScreenGrok(asking: titles)
+    stops.draw(["Look at the upload queue - grok"], 201...201)
+    #expect(stops.detector.tick(at: stops.start + 10.1) == .working)
+    #expect(stops.detector.tick(at: stops.start + 13.2) == .done)
 }
 
 /// Muse's question about a new folder is known for one, so no prompt is typed into it.
