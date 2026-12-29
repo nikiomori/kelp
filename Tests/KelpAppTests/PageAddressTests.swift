@@ -35,8 +35,11 @@ extension OneAtATime {
             #expect(try await waitFor { tab.page.url?.path == "/shop" && shown().hasSuffix("/shop") })
 
             tab.load(address + "/bank")
-            tab.web.stopLoading()
-            #expect(try await waitFor { tab.page.url?.path == "/shop" })
+            #expect(
+                try await waitFor {
+                    tab.web.stopLoading()   // WebKit doesn't hear one in the moment the load begins
+                    return tab.page.url?.path == "/shop"
+                })
             tab.load(address + "/next")
             #expect(try await waitFor { tab.page.url?.path == "/next" && !tab.web.isLoading })
         }

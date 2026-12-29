@@ -54,7 +54,9 @@ extension OneAtATime {
 
         /// The menu's Download items are the user's own word: nothing is asked.
         @Test(.timeLimit(minutes: 1)) func theMenuDownloadsWhatIsUnderIt() async throws {
-            let (server, address) = try await serving { _ in http("picture") }
+            let (server, address) = try await serving { _ in
+                http("picture").replacing("text/html", with: "image/png")
+            }
             let rig = try AskRig(), tab = rig.tab, folder = folder(rig), all = Downloads.of(rig.app)
             BrowserTab.downloadsAllowed.remove("localhost")
             defer {
@@ -64,7 +66,9 @@ extension OneAtATime {
             }
             #expect(tab.responds(to: Selector(("_webView:contextMenuDidCreateDownload:"))))   // WebKit's name for it
             let url = try #require(URL(string: address + "/tide.png"))
-            tab.webView(tab.web, menuBegan: await tab.web.startDownload(using: URLRequest(url: url)))
+            // WebKit asks where the file goes right after this: a word that comes a turn later is too late.
+            func begin() { tab.web.startDownload(using: URLRequest(url: url)) { tab.webView(tab.web, menuBegan: $0) } }
+            begin()
             #expect(try await waitFor { all.items.first?.state == .done })
             #expect(rig.window.attachedSheet == nil && all.items.first?.source == url)
             #expect(try String(contentsOf: folder.appendingPathComponent("tide.png"), encoding: .utf8) == "picture")
@@ -142,7 +146,8 @@ extension OneAtATime {
             ])
         func aPageGoesToAnotherAppOnce(_ script: String, _ goes: [String]) async throws {
             let (server, address) = try await serving { _ in
-                http("<title>Call</title>\(script)<script>setTimeout(() => { document.title = 'Late' }, 400)</script>")
+                // What stands after a script that goes elsewhere is never read.
+                http("<title>Call</title><script>setTimeout(() => { document.title = 'Late' }, 400)</script>\(script)")
             }
             let rig = try AskRig(), tab = rig.tab, opens = BrowserTab.openInApp
             defer {

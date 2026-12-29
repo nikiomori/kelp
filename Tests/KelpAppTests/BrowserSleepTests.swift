@@ -163,7 +163,7 @@ extension OneAtATime {
             return ids.map { place.live[$0] != nil }
         }
         #expect(awake(after: 4) == [true, true, true, true])
-        #expect(awake(after: 6) == [true, false, true, true])
+        #expect(try await waitFor { awake(after: 6) == [true, false, true, true] })   // each is asked first
         #expect(place.tabs[ids[1]]?.title == "Tide" && place.loaded.contains(ids[1]))   // it opens as it was
     }
 
