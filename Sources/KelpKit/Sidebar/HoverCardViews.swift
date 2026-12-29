@@ -2,6 +2,7 @@
 import AppKit
 import Core
 import DesignKit
+import Markdown
 import SwiftUI
 import WorkbenchKit
 
@@ -118,7 +119,7 @@ struct CardView: View {
     static func linked(_ text: String) -> AttributedString {
         do {
             return try AttributedString(
-                markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
+                asWritten: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
         } catch { return AttributedString(text) }   // not Markdown, so shown as written
     }
 }

@@ -74,14 +74,14 @@ extension Daemon {
         return (work.files, work.only, dirty)
     }
 
-    /// Counts lines added and removed. New files are those the status listed, unless it listed only `FileChange.limit`.
-    private func lineStats(_ key: String, local worktree: Worktree?, _ changes: [FileChange]) async -> LineStats? {
-        guard !changes.isEmpty else { return LineStats() }
+    /// Counts the lines of `changes`, and each section's when some are staged and others aren't (`Git.lineStats`).
+    private func lineStats(
+        _ folder: String?, _ changes: [FileChange], sections: Bool
+    ) async -> (all: LineStats, staged: LineStats?, unstaged: LineStats?)? {
+        guard let folder else { return nil }
         let remotes = remotes
-        let untracked = changes.count < FileChange.limit ? changes.filter(\.untracked).map(\.path) : nil
         do {
-            guard let path = worktree?.path else { return try await ask(GitLineStats(id: key)) }
-            return try await offload { try Git.lineStats(path, untracked: untracked, remotes: remotes) }
+            return try await offload { try Git.lineStats(folder, of: changes, sections: sections, remotes: remotes) }
         } catch { return nil }   // the counts are a decoration: none rather than a failed read
     }
 
@@ -118,12 +118,13 @@ extension Daemon {
         case .ci:
             // gh / glab ask the forge often while a run goes on (or just after a push asked, `fast`), and otherwise
             // every 2 minutes, to catch a run started elsewhere (a merge on the forge, a push from another machine). A
-            // run going on isn't slowed, because its clock is short for a reason.
+            // run going on isn't slowed, because its clock is short for a reason. Nor is one that waits for someone's
+            // approval, for days maybe: it's asked for once a minute, as whoever approves it looks here next.
             return Watches.Topic(backsOffFrom: 120) { [self] fast in
                 do {
-                    let result = try await ask(CIRunsList(worktreeId: key))
-                    let running = CIRuns.latest(result.runs).contains { $0.status != "completed" }
-                    return (line(CIEvent(worktree: key, result: result)), running ? 10 : fast ? 5 : 120)
+                    let result = try await ask(CIRunsList(worktreeId: key)), runs = CIRuns.latest(result.runs)
+                    let running = runs.contains { !$0.finished && !$0.waits }, waits = runs.contains(where: \.waits)
+                    return (line(CIEvent(worktree: key, result: result)), running ? 10 : fast ? 5 : waits ? 60 : 120)
                 } catch {   // no network after a wake, or a slow gh: tried again, else the mark shows this error
                     return (line(CIEvent(worktree: key, error: error.rpcMessage)), 120)
                 }
@@ -247,18 +248,19 @@ extension Daemon {
     /// One folder's status and branches, read at once, then from them the line counts and what the branch holds.
     private func gitEvent(_ key: String, _ given: Worktree?, remote: Bool, memo: BranchMemo) async -> GitEvent {
         let worktree = given ?? store.look("workspace \(key)") { try $0.gitPlace(key) }
+        let scm = sourceControl
         var event: GitEvent
         do {
-            async let branchesRead = direct(GitBranches(id: key))
+            async let branchesRead = offload { try memo.branches.read(scm.folder(key), remotes: scm.remotes) }
             let changes = try await direct(GitStatus(id: key))
-            async let stats = lineStats(key, local: remote ? nil : worktree, changes)
+            async let linesRead = lineStats(worktree?.path, changes, sections: given != nil)
             let branches = try await branchesRead
             event = GitEvent(worktree: key, changes: changes, branches: branches)
             if !remote, let worktree {
                 (event.branchFiles, event.only, event.dirty) = try await branchWork(worktree, branches, changes, memo)
             }
-            event.stats = await stats
-            if let path = given?.path { await event.countSections(in: path, remote: remote, remotes, offloads) }
+            let lines = await linesRead
+            (event.stats, event.staged, event.unstaged) = (lines?.all, lines?.staged, lines?.unstaged)
             // A remote project's branch has no file events to follow, so its workspace takes the branch git just read.
             if remote, let worktree, let current = event.branches?.current, current != worktree.branch {
                 let store = store
@@ -266,7 +268,7 @@ extension Daemon {
                     _ = try store.update(Worktree.self, worktree.id) { $0.branch = current }
                 }
             }
-        } catch { event = GitEvent(worktree: key, error: error.rpcMessage) }
+        } catch { event = GitEvent(worktree: key, error: Self.rpc(error).rpcMessage) }
         return event
     }
 

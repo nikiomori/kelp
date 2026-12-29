@@ -366,7 +366,7 @@ extension CodeEditor: NSTextViewDelegate, NSTextStorageDelegate {
         for (range, replacement) in zip(ranges, texts).reversed() {
             highlighter?.willReplace(range, with: replacement, in: string, lines: &lineIndex)
             let removed = string.substring(with: range)
-            lineCount += replacement.utf16.lazy.filter { $0 == 10 }.count - removed.utf16.lazy.filter { $0 == 10 }.count
+            lineCount += LineIndex.breaks(in: replacement as NSString) - LineIndex.breaks(in: removed as NSString)
             marked = marked.compactMap { Self.moved($0, by: range, to: (replacement as NSString).length) }
             let lineStart = lineIndex.start(ofLine: lineIndex.line(at: range.location, in: string), in: string) ?? 0
             pieces.append((range.location, range.location - lineStart, removed, replacement))

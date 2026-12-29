@@ -1,3 +1,4 @@
+import CoreServices
 import Foundation
 import Testing
 
@@ -17,6 +18,54 @@ import Testing
     #expect(Git.linkedWorktree(containing: elsewhere, besides: repo) == nil)
     #expect(Git.linkedWorktree(containing: fix, besides: fix) == nil)
     #expect(Git.headBranch(fix) == "fix" && Git.headBranch(repo) == "main")
+}
+
+/// A linked worktree's git is read again for its own files in the project's .git and for its own branch, the project's
+/// own checkout for its files and every branch: neither for the other's index.
+@Test func aCheckoutsGitIsReadForItsOwnFilesAndBranch() throws {
+    let repo = try tempRepo(), tree = repo + "-tree", own = "worktrees/" + (tree as NSString).lastPathComponent
+    try Git.run(["worktree", "add", "-q", "-b", "feat/x", tree], cwd: repo, remotes: .none)
+    let git = try #require(Git.gitElsewhere(tree))
+    #expect(git.folder == Paths.real(repo + "/.git"))
+    let events: [(file: String, tree: Bool, project: Bool)] = [
+        (own + "/index", true, false), (own + "/HEAD", true, false), (own + "/MERGE_HEAD", true, false),
+        (own + "/index.lock", false, false), (own + "/logs/HEAD", false, false), ("worktrees/b/index", false, false),
+        ("index", false, true), ("HEAD", false, true), ("packed-refs", true, true),
+        ("refs/heads/feat/x", true, true), ("refs/remotes/origin/feat/x", true, true),
+        ("refs/heads/main", false, true), ("refs/remotes/origin/main", false, true),
+        ("logs/refs/heads/feat/x", false, false), ("objects/ab/cd", false, false)
+    ]
+    for (file, inTree, inProject) in events {
+        let change = changed(git.folder + "/" + file)
+        #expect(Git.touchesStatus(git.about([change]).map(\.path)) == inTree, "\(file)")
+        #expect(Git.touchesStatus([change.path]) == inProject, "\(file)")
+    }
+    // The list of files goes by the index, HEAD and what git ignores, here as in the project's own checkout.
+    for (file, lists) in [(own + "/index", true), ("info/exclude", true), ("index", false), ("packed-refs", false)] {
+        #expect(Git.touchesFileList(git.about([changed(git.folder + "/" + file)])) == lists, "\(file)")
+    }
+    // Events were lost, and FSEvents names only a folder above them.
+    #expect(Git.touchesStatus(git.about([changed(git.folder, kFSEventStreamEventFlagMustScanSubDirs)]).map(\.path)))
+}
+
+/// A submodule's .git is a file too, but its git folder is its own: every branch in it counts. A project's checkout has
+/// its git folder in it, and a worktree whose project is gone has none.
+@Test func onlyAGitFolderThatIsElsewhereIsFollowedThere() throws {
+    let repo = try tempRepo(), tree = repo + "-tree", sub = repo + "/sub"
+    try Git.run(["worktree", "add", "-q", "-b", "t", tree], cwd: repo, remotes: .none)
+    for folder in [sub, repo + "/.git/modules/sub"] {
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    }
+    try "gitdir: ../.git/modules/sub\n".write(toFile: sub + "/.git", atomically: true, encoding: .utf8)
+    let git = try #require(Git.gitElsewhere(sub))
+    #expect(git.about([changed(git.folder + "/refs/heads/any")]).map(\.path) == [sub + "/.git/refs/heads/any"])
+    #expect(Git.gitElsewhere(repo) == nil && Git.gitElsewhere(tree) != nil)
+    try FileManager.default.removeItem(atPath: repo)
+    #expect(Git.gitElsewhere(tree) == nil)
+}
+
+private func changed(_ path: String, _ flag: Int = kFSEventStreamEventFlagItemRenamed) -> FileWatcher.Change {
+    .init(path: path, flags: FSEventStreamEventFlags(flag))
 }
 
 /// When a branch was made is read off its log, from its worktree and from the main checkout, and commits don't move it.

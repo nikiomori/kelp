@@ -148,18 +148,34 @@ public struct AddonFiles: Sendable {
         }
     }
 
-    /// Returns the `key: value` lines between the first two `---` lines of a SKILL.md, with quotes taken off.
+    /// Returns the `key: value` lines between the first two `---` lines of a SKILL.md, with quotes taken off. A value
+    /// can go on in the lines under it that are further in (`description: >`).
     static func frontmatter(_ text: String) -> [String: String] {
-        var out: [String: String] = [:]
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        guard lines.first?.trimmingCharacters(in: .whitespaces) == "---" else { return out }
-        for line in lines.dropFirst() {
-            if line.trimmingCharacters(in: .whitespaces) == "---" { break }
-            guard let colon = line.firstIndex(of: ":"), !line.hasPrefix(" ") else { continue }
-            let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-            out[String(line[..<colon])] = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+        var out: [String: String] = [:], key = ""
+        for line in split(text).head {
+            let words = line.trimmingCharacters(in: .whitespaces)
+            if line.first?.isWhitespace == true {
+                out[key] = [out[key] ?? "", words].filter { !$0.isEmpty }.joined(separator: " ")
+            } else if let colon = line.firstIndex(of: ":") {
+                let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                key = String(line[..<colon])
+                out[key] = value.contains(/^[>|][-+]?$/) ? "" : value.trimmingCharacters(in: ["\"", "'"])
+            }
         }
         return out
+    }
+
+    /// The first words after those lines, for a file that has no description.
+    static func opening(_ text: String) -> String? {
+        split(text).body.lazy.map { $0.trimmingCharacters(in: ["#", " ", "\t"]) }.first { !$0.isEmpty }
+    }
+
+    private static func split(_ text: String) -> (head: ArraySlice<Substring>, body: ArraySlice<Substring>) {
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        func isRule(_ line: Substring) -> Bool { line.trimmingCharacters(in: .whitespaces) == "---" }
+        guard let first = lines.first, isRule(first), let end = lines.dropFirst().firstIndex(where: isRule)
+        else { return ([], lines[...]) }
+        return (lines[1..<end], lines[(end + 1)...])
     }
 
     private static func folders(_ dir: URL) -> [URL] {

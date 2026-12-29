@@ -131,6 +131,43 @@ extension OneAtATime {
     #expect(!undo.canUndo)
 }
 
+/// ⌘Z has nothing left of a table whose tab is closed, nor of rows that were read anew while another tab was shown.
+@MainActor @Test(arguments: [true, false]) func undoEndsWithTheRowsItIsOf(closed: Bool) async throws {
+    let (tab, window) = editableTab([])
+    #expect(try await waitFor { !tab.failureBar.isHidden })   // the tab's own first read is over (no kelpd here)
+    let undo = try #require(window.undoManager)
+    undo.groupsByEvent = false
+    tab.grid.show(columns: ["note"], rows: [["a"]])
+    tab.grid.set(row: 0, column: 0, to: "z")
+    #expect(undo.canUndo)
+    if closed {
+        tab.discard()   // Don’t Save
+        #expect(await tab.close())
+    } else {
+        window.contentView = NSView()
+        tab.grid.show(columns: ["note"], rows: [["b"]])
+    }
+    #expect(!undo.canUndo)
+}
+
+/// A step for a grid that is gone would end the process, and Kelp with every chat in it.
+@MainActor @Test func aStepOfAGridThatIsGoneDoesNothing() throws {
+    weak var gone: ResultGrid?
+    let window = autoreleasepool {
+        let (grid, window) = editableGrid([["a"]])
+        window.undoManager?.groupsByEvent = false
+        grid.set(row: 0, column: 0, to: "z")
+        gone = grid
+        window.contentView = NSView()
+        return window
+    }
+    try #require(gone == nil)
+    let undo = try #require(window.undoManager)
+    #expect(undo.canUndo)
+    undo.undo()
+    #expect(!undo.canUndo)
+}
+
 /// JSON is indented as it is written: numbers, escapes and the keys' order stay.
 @Test func jsonIsIndentedAsWritten() {
     #expect(

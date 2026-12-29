@@ -22,12 +22,13 @@ public enum ClaudeCommands {
     /// These choose what the chat runs with, which its line under the field shows.
     public static let choices: Set<String> = ["model", "effort"]
 
-    /// The command a message is, by its name and what follows it. nil for words, and for a path ("/Users/me").
-    public static func parse(_ text: String) -> (name: String, rest: String)? {
+    /// The command a message is, by its name and what follows it. nil for words, and for a path ("/Users/me"), which
+    /// looks like a command in a folder ("/team/review"): that has to be one of the `known`.
+    public static func parse(_ text: String, known: [String] = []) -> (name: String, rest: String)? {
         guard text.hasPrefix("/") else { return nil }
-        let word = text.dropFirst().prefix { !$0.isWhitespace }
-        guard !word.isEmpty, !word.contains("/") else { return nil }
-        return (String(word), String(text.dropFirst(word.count + 1).drop(while: \.isWhitespace)))
+        let word = String(text.dropFirst().prefix { !$0.isWhitespace })
+        guard !word.isEmpty, !word.contains("/") || known.contains(word) else { return nil }
+        return (word, String(text.dropFirst(word.count + 1).drop(while: \.isWhitespace)))
     }
 
     /// Whether only the terminal shows what `name` does with nothing after it.
@@ -35,11 +36,14 @@ public enum ClaudeCommands {
         screens.contains(name) || otherScreens.contains(name) || choices.contains(name)
     }
 
+    /// Whether it is one of its terminal's, by the names known here.
+    public static func isOwn(_ name: String) -> Bool { opensScreen(name) || others.contains(name) }
+
     /// The command `name` was most likely meant to be. nil when it is one, `offered` or known here, and when none is
     /// near.
     public static func meant(by name: String, offered: [String]) -> String? {
         let all = offered + screens + choices
-        guard !all.contains(name), !otherScreens.contains(name), !others.contains(name) else { return nil }
+        guard !all.contains(name), !isOwn(name) else { return nil }
         return Typo.nearest(name, in: all)
     }
 }
