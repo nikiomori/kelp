@@ -314,6 +314,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         box.reload = { [weak self] in self?.shownPage.reloadPage() }
         box.find = { [weak self] in self?.shownPage.finding.perform($0) }
         box.zoom = { [weak self] in self?.shownPage.zoom($0) }
+        box.isHeard = { [weak self] in self.map { $0.failed == nil && $0.webProcess != nil } == true }
         followSound()
         followNews()
         followLook()

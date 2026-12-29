@@ -44,6 +44,7 @@ extension BrowserTab {
         }
         drive?.nameDocument += 1
         drive?.names.removeAll()
+        finding.left()
         if strayed != nil { giving.strays += 1 }
         asked.unsaid = nil
         if navigation == nil || navigation !== asked.errorPage {   // Kelp's own page about a failure keeps it
@@ -81,7 +82,7 @@ extension BrowserTab {
         return Self.downloads(navigationResponse) ? .download : .allow
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finished() }
-    private func finished() {
+    func finished() {
         showDrawn()
         showPage()
         logins.arrived()
@@ -99,10 +100,7 @@ extension BrowserTab {
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         if navigation === asked.going { asked.going = nil }
-        let ns = error as NSError
-        // WebKit plays a film or a song at an address of its own, and says 204 as it takes it over from the page.
-        if ns.domain == "WebKitErrorDomain", ns.code == 204 { return finished() }
-        showError(error)
+        cameInPart(error as NSError)
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if navigation === asked.going { asked.going = nil }
@@ -163,6 +161,7 @@ extension BrowserTab {
         let trouble = PageTrouble.of(ns, at: failed, isCut: conditions.offline)
         show(trouble)
         say(Self.page(about: trouble))
+        if trouble.kind == .site, !conditions.offline, drive == nil { openOnceOnline() }
     }
     /// Where what was typed leads once the address Kelp made of it failed: to the same site without https, which it may
     /// not have, or to a search for a name that is no site's. Never past a certificate that can't be checked.

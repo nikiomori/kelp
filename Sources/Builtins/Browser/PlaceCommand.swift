@@ -163,10 +163,7 @@ extension BrowserPlace {
     /// The pages visited, newest first, or those with every word typed.
     func historyRows(_ typed: String) -> [AddressSuggestions.Row] {
         let visited = BrowserHistory.urls, titles = BrowserHistory.titles
-        let found =
-            typed.isEmpty
-            ? Array(BrowserHistory.distinct(visited, titles: titles).prefix(200))
-            : BrowserHistory.matches(typed, in: visited, titles: titles, most: 200)
-        return found.map { .visited($0, title: titles[$0] ?? "") }
+        let found = visited.filter { BrowserHistory.has(typed, $0, title: titles[$0]) }
+        return BrowserHistory.distinct(found, titles: titles).prefix(200).map { .visited($0, title: titles[$0] ?? "") }
     }
 }

@@ -315,6 +315,7 @@ final class BrowserPlace: WindowPlace {
         case "terminal.quickLook": return String(localized: "History…")
         case "files.quickOpen": return String(localized: "Print Page…")
         case "scripts.run": return String(localized: "Reload Page")
+        case "git.review": return String(localized: "Reload Ignoring Cache")   // ⇧⌘R, as in other browsers
         case "scripts.stop": return pageAtHand?.web.isLoading == true ? String(localized: "Stop Loading") : nil
         case "workspace.revealInFinder": return pageAtHand?.reader.name
         case "view.maximizePane": return smallWithKeys == nil ? PlaceBar.zoomName(room.isZoomed) : nil
@@ -374,6 +375,7 @@ final class BrowserPlace: WindowPlace {
         case "terminal.quickLook": showCommand(.history)
         case "files.quickOpen": page?.printPage()
         case "scripts.run": page?.reloadPage()
+        case "git.review": page?.reloadPage(fromOrigin: true)
         case "scripts.stop": page?.web.stopLoading()
         case "workspace.revealInFinder": page?.reader.toggle()
         case "view.maximizePane": app.workbench.toggleZoom()

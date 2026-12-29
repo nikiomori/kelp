@@ -106,7 +106,8 @@ extension OneAtATime {
             _ = try await tab.web.evaluateJavaScript(asks)
             #expect(try await waitFor { try await rig.read("said") == "NotAllowedError" })
             #expect(rig.window.attachedSheet == nil)
-            #expect(try await looksUp() == "denied" && looksUp("microphone") == "prompt")
+            #expect(try await looksUp() == "denied")
+            #expect(try await looksUp("microphone") == "prompt")
 
             try await go()
             let host = try #require(tab.page.url?.host)
@@ -116,7 +117,8 @@ extension OneAtATime {
             #expect(try await waitFor { !button.isHidden && button.contentTintColor == .systemRed })
             #expect(
                 SiteList.capture.has("camera \(host)", rig.app) && !SiteList.capture.has("microphone \(host)", rig.app))
-            #expect(try await looksUp() == "granted" && looksUp("geolocation") == "prompt")
+            #expect(try await looksUp() == "granted")
+            #expect(try await looksUp("geolocation") == "prompt")
             _ = try await tab.web.evaluateJavaScript(asks)   // the second time it isn't asked
             #expect(try await waitFor { try await rig.read("said") == "seen" })
 

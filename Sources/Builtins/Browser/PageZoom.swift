@@ -37,9 +37,9 @@ extension BrowserTab {
     var ownHost: String? { page.url.flatMap { SiteIcons.site($0.absoluteString) } }
 
     func zoom(_ way: Int) {
-        guard let site = ownHost else { return NSSound.beep() }
+        guard web.url != nil else { return NSSound.beep() }
         let next = PageZoom.next(web.pageZoom, way)
-        if isPrivate { return web.pageZoom = next }
+        guard let site = ownHost, !isPrivate else { return web.pageZoom = next }   // a file has no site to keep it for
         PageZoom.kept[site] = next == 1 ? nil : next
         zoomAsKept()
     }

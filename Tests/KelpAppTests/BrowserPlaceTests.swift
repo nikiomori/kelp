@@ -176,6 +176,8 @@ func aSiteIsCalledAsItCallsItself(site: String, titles: [String], name: String) 
     #expect(bench.editor == nil && bench.focusedContent is BrowserTab)   // the page has the keys
     #expect(bench.placeAllows("terminal.new") == true && bench.placeAllows("scripts.stop") == false)
     #expect(bench.placeAllows("workspace.new") == nil && bench.placeAllows("editor.save") == nil)
+    // Git's keys are for the project, which isn't in sight; ⇧⌘R loads the page again, as in other browsers.
+    #expect(bench.placeAllows("git.push") == false && bench.placeAllows("git.review") == true)
     // What hangs on a button only an agent's page has.
     for id in ["browser.readings", "browser.give"] { #expect(app.extensions.command(id)?.enabled?() == false, "\(id)") }
     place.run("terminal.new")

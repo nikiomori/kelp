@@ -45,6 +45,8 @@ struct PageAsks {
     var saysError = false
     /// The page itself, until it's there.
     var unsaid: String?
+    /// Waits for a network, to open the page that failed without one (PageCutOff.swift).
+    var online: Task<Void, Never>?
     /// Whether the page's process quit out of sight: it opens again once it's seen.
     var quit = false
     /// When the page's process quit, within the last minute.

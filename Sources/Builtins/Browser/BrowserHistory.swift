@@ -44,8 +44,11 @@ enum BrowserHistory {
         let day = Date.FormatStyle(capitalizationContext: .beginningOfSentence).weekday(.wide).month(.wide).day()
         return date.formatted(calendar.isDate(date, equalTo: now, toGranularity: .year) ? day : day.year())
     }
+    /// Forgets a page, with the places on it that were gone to: the list has them as one.
     @MainActor static func forget(_ address: String) {
-        keep(urls.filter { $0 != address }, titles.filter { $0.key != address })
+        let titles = titles, gone = page(address, titles)
+        let left = urls.filter { page($0, titles) != gone }, kept = Set(left)
+        keep(left, titles.filter { kept.contains($0.key) })
     }
 
     /// The pages' names, by address.
@@ -83,22 +86,25 @@ enum BrowserHistory {
     /// The pages once each, but for the one in front. One gone to again at another place on it (`#part`) is the same
     /// page while it has the same name.
     static func distinct(_ urls: [String], titles: [String: String], but front: String? = nil) -> [String] {
-        func page(_ url: String) -> [Substring] { [url.prefix { $0 != "#" }, (titles[url] ?? url)[...]] }
-        var seen: Set<[Substring]> = front.map { [page($0)] } ?? []
-        return urls.filter { seen.insert(page($0)).inserted }
+        var seen: Set<[Substring]> = front.map { [page($0, titles)] } ?? []
+        return urls.filter { seen.insert(page($0, titles)).inserted }
+    }
+    private static func page(_ url: String, _ titles: [String: String]) -> [Substring] {
+        [url.prefix { $0 != "#" }, (titles[url] ?? url)[...]]
+    }
+    /// Whether a page's name or address has every word typed.
+    static func has(_ typed: String, _ url: String, title: String?) -> Bool {
+        let text = (bare(url) + " " + (title ?? "")).lowercased()
+        return typed.lowercased().split(separator: " ").allSatisfy { text.contains($0) }
     }
 
     /// The visited pages whose name or address has every word typed, newest first; an address once, whatever its
     /// query.
     static func matches(_ typed: String, in urls: [String], titles: [String: String], most: Int) -> [String] {
-        let words = typed.lowercased().split(separator: " ")
-        guard !words.isEmpty else { return [] }
+        guard typed.contains(where: { $0 != " " }) else { return [] }
         var seen: Set<Substring> = [], found: [String] = []
-        for url in urls where found.count < most {
-            let text = (bare(url) + " " + (titles[url] ?? "")).lowercased()
-            if words.allSatisfy({ text.contains($0) }), seen.insert(url.prefix { $0 != "?" && $0 != "#" }).inserted {
-                found.append(url)
-            }
+        for url in urls where found.count < most && has(typed, url, title: titles[url]) {
+            if seen.insert(url.prefix { $0 != "?" && $0 != "#" }).inserted { found.append(url) }
         }
         return found
     }
@@ -211,7 +217,7 @@ enum BrowserHistory {
             let kept = Set(left)
             keep(left, titles.filter { kept.contains($0.key) })
         }
-        PageStates.of(app).keep(only: [])
+        PageStates.of(app).forget(since: start)
         BrowserPlace.change(app) { all in
             for index in all.spaces.indices {
                 all.spaces[index].tabs.closed.removeAll { $0.left ?? .distantPast >= start }
