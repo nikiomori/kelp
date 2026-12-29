@@ -21,17 +21,37 @@ extension LiveSession.State {
         return text.hasPrefix(answers ? option.replacing(/^\d+\.\ >\ */, with: "") : option)
     }
 
-    /// Whether the agent's field is away in its turn, told by the cursor, which these show there. They hide it while
-    /// they ask something, and as they draw, so what is drawn whole counts. Crush may ask once its turn is over too,
-    /// and at rest hides it only when its keys go elsewhere. The question of any other is a numbered menu; Copilot and
-    /// Qwen Code hide the cursor also without the focus.
+    /// Whether these agents' cursor is in their field, and nowhere else, in a turn. Crush may ask once its turn is over
+    /// too, and at rest hides it only when its keys go elsewhere. Copilot and Qwen Code hide it also without the focus.
+    private var fieldHasCursor: Bool {
+        guard record.agent != "crush" else { return true }
+        return ["opencode", "kilo", "grok"].contains(record.agent) && [.working, .waiting].contains(detector.status)
+    }
+
+    /// Whether the agent's field is away, told by the cursor. They hide it while they ask something, and as they draw,
+    /// so what is drawn whole counts. The question of any other is a numbered menu.
     var isAway: Bool {
-        guard ["opencode", "kilo", "crush", "grok"].contains(record.agent),
-            record.agent == "crush" || [.working, .waiting].contains(detector.status),
-            let drawn = ring.range(of: Data("\u{1B}[?2026l".utf8), options: .backwards)?.lowerBound,
-            let last = ring[..<drawn].range(of: Data("\u{1B}[?25".utf8), options: .backwards)
-        else { return false }
-        return ring[last.upperBound] == UInt8(ascii: "l")
+        guard fieldHasCursor, let end = ring.range(of: Self.frameEnd, options: .backwards) else { return false }
+        return Self.hidesCursor(ring[..<end.lowerBound])
+    }
+
+    /// Whether it was away at any time since `size` bytes were printed (`logSize`): a question that a program answers
+    /// comes and goes in a blink.
+    func wasAway(since size: Int) -> Bool {
+        guard fieldHasCursor else { return false }
+        var drawn = ring.suffix(max(0, logSize - size))
+        while let end = drawn.range(of: Self.frameEnd) {
+            if Self.hidesCursor(drawn[..<end.lowerBound]) { return true }
+            drawn = drawn[end.upperBound...]
+        }
+        return false
+    }
+
+    private static var frameEnd: Data { Data("\u{1B}[?2026l".utf8) }
+    /// By the last that is said of it.
+    private static func hidesCursor(_ drawn: Data) -> Bool {
+        let last = drawn.range(of: Data("\u{1B}[?25".utf8), options: .backwards)
+        return last.map { drawn[$0.upperBound...].first == UInt8(ascii: "l") } == true
     }
 
     /// Whether what is typed now goes to something the agent asks, told yet or not.
@@ -124,11 +144,12 @@ extension LiveSession {
     }
 
     /// The time between a send's text and its Enter: 0.3 s for the program to read the text and for a dialog opening
-    /// just then to show. On a busy Mac it reads later, and Claude Code and Codex make an Enter that they read together
-    /// with the text one more line of it, Codex also one within 0.1 s of it. What they draw meanwhile (a logo that
-    /// blinks) says nothing, so with `row`, all that stood before the cursor in their field, Enter waits until the text
-    /// has stood there for a moment, 3 s at the most. One that takes a text as soon as it shows it gets Enter then
-    /// (`isQuick`).
+    /// just then to show. On a busy Mac it reads later. Claude Code and Codex make an Enter that they read together
+    /// with the text one more line of it, Codex also one within 0.1 s of it, and Grok first opens what it has to ask,
+    /// which takes the Enter. What they draw meanwhile (a logo that blinks) says nothing, so with `row`, all that stood
+    /// before the cursor in their field, Enter waits until the text has stood there for a moment, 3 s at the most. One
+    /// that takes a text as soon as it shows it gets Enter then (`isQuick`).
+    /// Limit: any other gets it after 0.3 s, read or not. Six of them, held still for a second, lost nothing by it.
     func waitForText(_ text: String, in row: String?, isQuick: Bool) {
         var last = row, since = ContinuousClock.now
         look { isTime in
@@ -143,13 +164,13 @@ extension LiveSession {
         }
     }
 
-    /// Whether `text` went into the agent's field. It didn't when that is away and the text isn't there a moment after
-    /// it is back, or once the question is told, unless more stands there than before (`row`). nil when the screen
-    /// doesn't say.
-    func isInField(_ text: String, over row: String) -> Bool? {
+    /// Whether `text` went into the agent's field. It didn't when that is away, or was since `size` bytes were printed,
+    /// and the text isn't there a moment after it is back, or once the question is told, unless more stands there than
+    /// before (`row`). nil when the screen doesn't say.
+    func isInField(_ text: String, over row: String, since size: Int) -> Bool? {
         let isThere = { Self.ends(text, with: self.field()) }
         if isThere() { return true }
-        guard state.withLock(\.isAway) else { return nil }
+        guard state.withLock({ $0.isAway || $0.wasAway(since: size) }) else { return nil }
         var back: ContinuousClock.Instant?
         look { _ in
             let (isAway, asks) = state.withLock { ($0.isAway, $0.asks) }

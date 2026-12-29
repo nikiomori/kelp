@@ -12,13 +12,14 @@ import Testing
 /// field, and `RAN` stands on its screen once a "y", a "1" or Return went there. `keeps`: its field stays beside the
 /// question and takes the words; else it is away meanwhile, with what is in it, unless that "is dropped". A line sent is
 /// `heard`, and a Delete is `DEL`. The question is over once the file `over` is there, with what the agent says of that.
-/// Crush says itself what it does.
+/// Crush and Grok say themselves what they do, and Grok reads the message a second late.
 private struct Asking {
     let w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession, told: URL, over: URL
 
     init(_ agent: String, asks: String, keeps: Bool = false, leftover: String = "") async throws {
         let script = #"""
-            use IO::Select; $| = 1; system('stty raw -echo'); my ($start, $told, $over, $ask, $keeps, $left) = @ARGV;
+            use IO::Select; $| = 1; system('stty raw -echo');
+            my ($start, $told, $over, $ask, $keeps, $left, $late) = @ARGV;
             my ($in, $asks, $field, $got) = (IO::Select->new(\*STDIN), 0, '', '');
             sub field { print "\e[6;1H\e[K\xE2\x80\xBA $field\e[?25h\e[?2026l" }
             sub ask {
@@ -30,7 +31,8 @@ private struct Asking {
                 $field = '' if $asks && $left =~ /dropped/;
                 if ($asks && -e $over) { $asks = 0; open(my $f, '<', $over); print "\e[2;1H\e[J", <$f>; field }
                 ask if $left && length $field && !$asks && !-e $over;
-                $in->can_read(0.05) or next; sysread(STDIN, my $key, 1) or last;
+                $in->can_read(0.05) or next; select(undef, undef, undef, $late); $late = 0;
+                sysread(STDIN, my $key, 1) or last;
                 ask if !$left && !$asks && !-e $over;
                 $got = '' if $got eq "\e" && $key eq "\e"; $got .= $key;
                 if ($got =~ /^\e/) { $got =~ /^\e\[200~(.*)\e\[201~$/s or next; $field .= $1 if !$asks || $keeps }
@@ -41,13 +43,16 @@ private struct Asking {
                 $got = ''; field if !$asks || $keeps;
             }
             """#
-        let folder = tmp(), saysItself = agent == "crush"
+        let folder = tmp(), saysItself = ["crush", "grok"].contains(agent)
         (told, over) = (folder.appendingPathComponent("told"), folder.appendingPathComponent("over"))
-        let start = saysItself ? says("working") : ""
+        let start = saysItself ? says("working", app: agent) : ""
         w = try daemon(agents: [
             AgentManifest(
                 id: agent, name: agent, command: "/usr/bin/perl",
-                args: ["-e", script, start, told.path, over.path, asks, keeps ? "1" : "", leftover],
+                args: [
+                    "-e", script, start, told.path, over.path, asks, keeps ? "1" : "", leftover,
+                    agent == "grok" ? "1" : "0"
+                ],
                 hooks: saysItself ? nil : .settingsFile(env: "KELP_TEST_HOOKS", replaces: nil))
         ])
         id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent)).id
@@ -66,16 +71,19 @@ private struct Asking {
     var waiting: [String] { live.state.withLock { ($0.dialog.held + $0.pendingPrompts).map(\.text) } }
 }
 
-private func says(_ state: String) -> String { "\u{1B}]7501;state=\(state):app=crush\u{07}" }
+private func says(_ state: String, app: String = "crush") -> String {
+    "\u{1B}]7501;state=\(state):app=\(app)\u{07}"
+}
 
 private let words = "Say 1 thing about a play"
 private let menu = "\u{203A} 1. Yes, proceed (y)\r\n  2. No", buttons = "\u{1B}[?25lAllow   Deny"
 
 /// The words of a message neither give a permission that opens as they come, whatever letters they have, nor does their
-/// Enter, and they go in once it is answered. Codex's is a numbered menu; Crush's isn't, but hides the cursor; Claude
-/// Code tells it with a hook, and keeps its field beside it, where the words would be in the way of the answer.
+/// Enter, and they go in once it is answered. Codex's is a numbered menu; Crush's isn't, but hides the cursor; Grok opens
+/// it before it reads them; Claude Code tells it with a hook, and keeps its field beside it, where the words would be in
+/// the way of the answer.
 @Test(arguments: [
-    ("codex", menu, false), ("crush", buttons, false),
+    ("codex", menu, false), ("crush", buttons, false), ("grok", buttons, false),
     ("claude", "Do you want to proceed?\r\n  1. Yes\r\n  2. No", true)
 ])
 func aMessageDoesntAnswerAQuestionThatOpensAsItComes(agent: String, asks: String, isTold: Bool) async throws {
@@ -110,7 +118,8 @@ func aMessageWaitsForTheFieldToComeBack(isOpen: Bool) async throws {
         let inputs = chat.live.state.withLock(\.inputs)
         try await chat.send(words)
         for _ in 0..<3 { _ = chat.live.tick() }
-        #expect(chat.waiting == [words] && chat.live.state.withLock(\.inputs) == inputs)
+        // Sending it counts as one, and typing it as one more.
+        #expect(chat.waiting == [words] && chat.live.state.withLock(\.inputs) == inputs + 1)
     }
     try chat.isOver()
     #expect(try await waitFor(20) { try await chat.shows("heard \(words);") })

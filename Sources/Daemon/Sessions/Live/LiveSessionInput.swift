@@ -253,7 +253,7 @@ extension LiveSession {
         // because each newline would submit a line of it, and nothing should go before the user presses Return.
         if !enter, !takesPastes { text = text.replacingOccurrences(of: "\n", with: " ") }
         let isSaid = takesPastes && !answers && locked.record.isAgent
-        let isShown = enter && isSaid && [Session.claudeAgent, Session.codexAgent].contains(locked.record.agent)
+        let isShown = enter && isSaid && [Session.claudeAgent, Session.codexAgent, "grok"].contains(locked.record.agent)
         let isQuick = locked.showsTextAtOnce(text), typed = text, inputs = locked.inputs
         let sent = TypedText(said: said, from: from, notOwn: notOwn)
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,
@@ -267,7 +267,7 @@ extension LiveSession {
             let (left, isHeld) = takesPastes ? give(typed, isSaid: isSaid) : (typed, false)
             if isHeld { return state.withLock { $0.hold(left, of: sent, isNext: left != typed) } }
             let keys = takesPastes ? Self.keys(left, notOwn: notOwn, paste: paste, isSaid: isSaid) : left
-            let before = isSaid ? beforeCursor() : ""
+            let before = isSaid ? beforeCursor() : "", printed = state.withLock(\.logSize)
             pty.write(Data(keys.utf8))
             guard enter else { return }
             pty.waitForWrites()
@@ -275,7 +275,7 @@ extension LiveSession {
             // Without its mark there, the cursor isn't in the agent's field.
             let row = isShown && before.contains(/^[\s│┃]*[❯›>*!]/) ? before : nil
             if !answers { waitForText(left, in: row, isQuick: isQuick) }
-            let inField = isSaid ? isInField(left, over: before) : nil
+            let inField = isSaid ? isInField(left, over: before, since: printed) : nil
             let goes = state.withLock { state in
                 guard inRow || state.takesEnter(after: typed, answers: answers, inField: inField) else { return false }
                 state.dialog.holds = 0
