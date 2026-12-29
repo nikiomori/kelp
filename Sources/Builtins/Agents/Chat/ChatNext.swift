@@ -10,9 +10,18 @@ struct ChatNext: View {
 
     var body: some View {
         if let next = model.session?.next {
+            let rows = Self.rows(next)
             VStack(spacing: Metrics.gapTight) {
-                ForEach(Array(next.enumerated()), id: \.offset) { index, text in row(text, first: index == 0) }
+                ForEach(rows, id: \.id) { row($0.text, first: $0.id == rows.first?.id) }
             }
+        }
+    }
+
+    /// Each message is a row of its own, known by its words and by how many of the same are left. A press on one isn't
+    /// lost when the one before it goes in meanwhile.
+    static func rows(_ next: [String]) -> [(id: String, text: String)] {
+        next.indices.map { index in
+            (id: "\(next[index...].count { $0 == next[index] }) \(next[index])", text: next[index])
         }
     }
 

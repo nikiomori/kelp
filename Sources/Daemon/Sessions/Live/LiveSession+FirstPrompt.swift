@@ -1,4 +1,5 @@
 import Agents
+import Core
 import Foundation
 
 /// Keys typed into a new terminal before its shell is ready wait for the shell's first prompt. Sent sooner, they reach
@@ -45,7 +46,8 @@ extension LiveSession.State {
     /// Whether the program has started and rests, so it can be typed to: it's silent for a moment (`quiet`), 2 s or
     /// more after its start, or it has printed on for 25 s. An agent Kelp knows has a screen, and has started once
     /// something is drawn there: Kilo is silent for seconds as it loads, sets the terminal up, is silent again, and
-    /// loses what was typed before it drew. Any other program may print nothing until it's typed to (cat).
+    /// loses what was typed before it drew. Any other program may print nothing until it's typed to (cat). One of
+    /// `restsAtPrompt` that said it rests is typed to after a shorter silence: a question may be drawn just then.
     mutating func settled(quiet: Bool, now: Date = Date()) -> Bool {
         let age = now.timeIntervalSince(started)
         if drewAt == nil {
@@ -55,10 +57,16 @@ extension LiveSession.State {
                 drewAt = now
             }
         }
-        guard let drewAt, (quiet && age > 2) || now.timeIntervalSince(drewAt) > 25 else { return false }
+        let rests = saidItRests && kept.pasteMode && now.timeIntervalSince(lastOutputAt ?? started) > 0.5
+        guard let drewAt, rests || (quiet && age > 2) || now.timeIntervalSince(drewAt) > 25 else { return false }
         startedUp = true
         return true
     }
+    /// The agents that say they rest (OSC 7501) once their prompt takes words, and lose no tool server that still
+    /// starts then: Claude Code tells its model of it, and Codex prints until it is up. OpenCode, Pi, Qwen Code and
+    /// Copilot say it too soon, and lose what is typed.
+    /// Limit: Crush, Grok and oh-my-pi take words then too, but weren't tried with a server that is slow to start.
+    static let restsAtPrompt: Set = [Session.claudeAgent, Session.codexAgent]
     /// How long an agent's first drawing is waited for: a busy Mac takes half a minute to start one.
     static let drawingWait: TimeInterval = 90
 }
