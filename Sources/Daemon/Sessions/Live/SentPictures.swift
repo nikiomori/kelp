@@ -7,29 +7,35 @@ import Foundation
 extension LiveSession {
     /// The words typed after the pictures of `sent`, of which the agent has the first `given`. The path of the user's
     /// own file stays in them for an agent that doesn't tell its model of it: the work may be on that file. One Kelp
-    /// saved (a paste, the phone, a copy on a server or of a picture in a chat) isn't theirs. A picture given as a copy
-    /// is always named, because no agent knows its file from the copy.
-    static func words(of sent: SentPictures, for agent: AgentManifest.Pictures, given: Int? = nil) -> String {
-        let named = sent.files.enumerated().filter { place, file in
-            place >= given ?? sent.files.count || agent == .unread || SentPictures.needsCopy(file)
-                || agent == .bare && !file.hasPrefix("/tmp/kelp-")
-                    && !file.contains(/\/kelp-(?:chat-.*|[0-9A-F]{8}\.(?:png|jpg))$/)
-        }
-        return (named.map { ShellQuote.escapedPath($0.element) } + [sent.words]).filter { !$0.isEmpty }
-            .joined(separator: " ")
+    /// saved (a paste, the phone, a copy on a server or of a picture in a chat) isn't theirs. Any other that went as a
+    /// copy (`copied`) is named, because no agent knows its file from the copy. When the agent doesn't have them all,
+    /// each is named, so the chat knows which there are (`ChatPicture.split`).
+    static func words(
+        of sent: SentPictures, for agent: AgentManifest.Pictures, given: Int? = nil, copied: Set<String> = []
+    ) -> String {
+        let isNamed = agent == .unread || given ?? sent.files.count < sent.files.count
+        let named = sent.files.filter { isNamed || (agent == .bare || copied.contains($0)) && !isKelps($0) }
+        return (named.map(ShellQuote.escapedPath) + [sent.words]).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// Whether Kelp saved the file at `path`, alone or in a folder of its own.
+    private static func isKelps(_ path: String) -> Bool {
+        path.hasPrefix("/tmp/kelp-") || path.contains(/\/kelp-(?:chat-|[0-9A-F]{8}[.\/])/)
     }
 
     /// Gives the program the pictures `text` begins with, and returns what is left to type, with the spaces that takes
-    /// (`AgentManifest.spaced`). `isHeld` when a dialog came up meanwhile, for which the words would be keys: before
-    /// all of it when it `isSaid` to the agent. Call it on `sends`.
-    func give(_ text: String, isSaid: Bool) -> (left: String, isHeld: Bool) {
-        guard let agent = state.withLock({ $0.record.isAgent ? $0.agent : nil }) else { return (text, false) }
-        if isSaid, state.withLock(\.isBehind) || !crushTakes() { return (text, true) }
-        let sent = agent.pictures.map { _ in SentPictures(text) }
-        var given = 0, isHeld = false
-        for file in sent?.files ?? [] where !isHeld {
+    /// (`AgentManifest.spaced`), and how many pictures it got. `isHeld` when a dialog came up meanwhile, for which the
+    /// words would be keys: before all of it when it `isSaid` to the agent. Call it on `sends`.
+    func give(_ text: String, isSaid: Bool) -> (left: String, given: Int, isHeld: Bool) {
+        guard let agent = state.withLock({ $0.record.isAgent ? $0.agent : nil }) else { return (text, 0, false) }
+        if isSaid, state.withLock(\.isBehind) || !crushTakes() { return (text, 0, true) }
+        let sent = agent.pictures.map { _ in SentPictures(text) }, limits = PictureLimits.of(agent.id)
+        var given = 0, copied: Set<String> = [], isHeld = false
+        for path in sent?.files.prefix(limits.count) ?? [] where !isHeld {
             given += 1
-            guard let file = SentPictures.needsCopy(file) ? PictureCopy.make(of: file) : file else { continue }
+            let file = PictureCopy.fit(path, limits)
+            if file != path { copied.insert(path) }
+            guard let file else { continue }
             let from = state.withLock { $0.logSize }
             pty.write(Data(Self.pasted(ShellQuote.escapedPath(file)).utf8))
             pty.waitForWrites()
@@ -37,8 +43,10 @@ extension LiveSession {
             isHeld = state.withLock(\.isBehind)
         }
         let words =
-            agent.pictures.flatMap { takes in sent.map { Self.words(of: $0, for: takes, given: given) } } ?? text
-        return (agent.spaced(words, afterPicture: given > 0), isHeld)
+            agent.pictures.flatMap { takes in
+                sent.map { Self.words(of: $0, for: takes, given: given, copied: copied) }
+            } ?? text
+        return (agent.spaced(words, afterPicture: given > 0), given, isHeld)
     }
 
     /// Waits until the program has the picture just pasted: words typed before that go to the model without it. It

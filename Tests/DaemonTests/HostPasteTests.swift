@@ -38,6 +38,16 @@ private struct PasteHost {
     #expect(landed == ["one", "two", "three"])
 }
 
+/// A phone's photo goes there as a picture the agent takes, under its name. A terminal, and any other file, gets it as
+/// it is.
+@Test(arguments: [("claude", ["IMG 1.jpeg", "notes.txt"]), ("shell", ["IMG 1.HEIC", "notes.txt"])])
+func aPhotoGoesToTheHostAsTheAgentTakesIt(agent: String, names: [String]) throws {
+    let folder = tmp(), photo = folder.appendingPathComponent("IMG 1.HEIC")
+    try writePicture(to: photo, .heic)
+    let files = HostPasting.files([photo.path, folder.path + "/notes.txt"], for: agent)
+    #expect(files.map { ($0 as NSString).lastPathComponent } == names)
+}
+
 /// What was pasted over a week ago goes at the next paste; what is newer stays.
 @Test func aPasteRemovesWhatWasPastedOverAWeekAgo() throws {
     let host = try PasteHost(), fm = FileManager.default

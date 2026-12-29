@@ -291,7 +291,7 @@ extension LiveSession {
                 return state.withLock { $0.hold(typed, of: sent, isNext: false) }
             }
             // A program that never asked for pastes (a plain line reader) has no modes to trip: it gets the text as is.
-            let (left, isHeld) = takesPastes ? give(typed, isSaid: isSaid) : (typed, false)
+            let (left, given, isHeld) = takesPastes ? give(typed, isSaid: isSaid) : (typed, 0, false)
             if isHeld { return state.withLock { $0.hold(left, of: sent, isNext: left != typed) } }
             let keys = takesPastes ? Self.keys(left, notOwn: notOwn, paste: paste, isSaid: isSaid) : left
             let before = isSaid ? beforeCursor() : "", printed = state.withLock(\.logSize)
@@ -299,8 +299,8 @@ extension LiveSession {
             guard enter else { return }
             pty.waitForWrites()
             let inRow = answers && waitForAnswer(typed)
-            // Without its mark there, the cursor isn't in the agent's field.
-            let row = isShown && before.contains(/^[\s│┃]*[❯›>*!]/) ? before : nil
+            // Without its mark there, the cursor isn't in the agent's field, unless pictures just filled the first row.
+            let row = isShown && (given > 0 || before.contains(/^[\s│┃]*[❯›>*!]/)) ? before : nil
             if !answers { waitForText(left, in: row, isQuick: isQuick) }
             let inField = isSaid ? isInField(left, over: before, since: printed) : nil
             let goes = state.withLock { state in
