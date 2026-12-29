@@ -386,3 +386,22 @@ func kelpExtReloadSaysWhatFailedAndWhatWaits(ids: [String], code: Int32, says: S
     #expect(words == GivenPages.note([GivenPages.line("https://tides.example/", file: nil)]))
     #expect(try await hook("working", "UserPromptSubmit").isEmpty)
 }
+
+/// A yes to a plan goes back to Claude Code through its hook with the plan, or it asks again in its own menu.
+@Test func aYesToAPlanGoesBackWithThePlan() async throws {
+    let w = try await world(agents: [AgentManifest(id: Session.claudeAgent, name: "Claude", command: "cat")])
+    defer { w.d.stop() }
+    let wt = try await firstWorkspace(w)
+    let id = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: Session.claudeAgent)).id
+    let hook = Task {
+        try await kelp(
+            w.root, ["hook", "waiting"], cwd: wt.path, env: ["KELP_SESSION": id],
+            input: #"{"hook_event_name":"PermissionRequest","tool_name":"ExitPlanMode","tool_input":{"plan":"Three"}}"#
+        ).out
+    }
+    try #require(try await waitFor(10) { w.d.sessions.permissions.waits.withLock { $0[id] != nil } })
+    #expect(try await w.c.call(SessionChoose(id: id, answer: "allow", question: PlanAsk.question)))
+    let told = try JSONDecoder().decode(JSONValue.self, from: Data(try await hook.value.utf8))
+    let decision = told["hookSpecificOutput"]?["decision"]
+    #expect(decision?["behavior"]?.string == "allow" && decision?["updatedInput"]?["plan"]?.string == "Three")
+}

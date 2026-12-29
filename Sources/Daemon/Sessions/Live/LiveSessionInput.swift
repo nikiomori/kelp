@@ -266,8 +266,8 @@ extension LiveSession {
         // Text not to be sent (a draft, such as an issue's text) goes to a program that takes no pastes as one line,
         // because each newline would submit a line of it, and nothing should go before the user presses Return.
         if !enter, !takesPastes { text = text.replacingOccurrences(of: "\n", with: " ") }
-        let quick = locked.showsTextAtOnce(text)
-        let typed = text
+        let isShown = enter && !answers && takesPastes && [Session.claudeAgent, "codex"].contains(locked.record.agent)
+        let isQuick = locked.showsTextAtOnce(text), typed = text
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,
         // Enter, Enter.
         sends.async { [weak self] in
@@ -281,13 +281,15 @@ extension LiveSession {
                 }
             }
             let keys = takesPastes ? Self.keys(left, notOwn: notOwn, paste: paste) : left
-            let from = state.withLock { $0.logSize }
+            let before = isShown ? beforeCursor() : ""
             pty.write(Data(keys.utf8))
             guard enter else { return }
             pty.waitForWrites()
-            waitToEnter(printedSince: from, quick: quick)
+            let inRow = answers && waitForAnswer(typed)
+            // Without its mark there, the cursor isn't in the agent's field.
+            if !answers { waitForText(left, in: before.contains(/^[\s│┃]*[❯›>*!]/) ? before : nil, isQuick: isQuick) }
             let safe = state.withLock { state in
-                if state.takesEnter(after: typed, answers: answers) { return true }
+                if inRow || state.takesEnter(after: typed, answers: answers) { return true }
                 state.enterHeld()
                 return false
             }
@@ -296,14 +298,40 @@ extension LiveSession {
     }
 
     /// The time between a send's text and its Enter: 0.3 s for the program to read the text and for a dialog opening
-    /// just then to show. One that shows the text at once gets Enter as soon as it printed something, 0.05 s on at the
-    /// earliest.
-    private func waitToEnter(printedSince from: Int, quick: Bool) {
+    /// just then to show. On a busy Mac it reads later, and Claude Code and Codex make an Enter that they read together
+    /// with the text one more line of it. What they draw meanwhile (a logo that blinks) says nothing, so with `row`, all
+    /// that stood before the cursor in their field, Enter waits until the text stands there, 3 s at the most. One that
+    /// takes a text as soon as it shows it gets Enter then (`isQuick`).
+    private func waitForText(_ text: String, in row: String?, isQuick: Bool) {
+        var last: String?
+        look { isTime in
+            guard let row, isTime || isQuick else { return isTime }
+            let now = beforeCursor()
+            defer { last = now }
+            // A text may be drawn another way than it was typed: then something else than before stands there, and stays.
+            return Self.ends(text, with: Self.field(now)) || isTime && now != row && now == last
+        }
+    }
+
+    /// The same for words that answer: until the menu's row for them shows them. Returns whether it does.
+    private func waitForAnswer(_ words: String) -> Bool {
+        look { isTime in
+            // Copilot prints the words alone, without their row.
+            isTime
+                && (state.withLock { $0.takesEnter(after: words, answers: true) }
+                    || Self.ends(words, with: field().replacing(/^\d+\.\ ?/, with: "")))
+        }
+    }
+
+    /// Looks every 0.05 s whether `isThere`, which is told when 0.3 s are over, for 3 s at the most.
+    @discardableResult
+    private func look(_ isThere: (_ isTime: Bool) -> Bool) -> Bool {
         let start = ContinuousClock.now
         repeat {
             Thread.sleep(forTimeInterval: 0.05)
-        } while start.duration(to: .now) < .seconds(0.3)
-            && !(quick && state.withLock { $0.logSize > from })
+            if isThere(start.duration(to: .now) >= .seconds(0.3)) { return true }
+        } while start.duration(to: .now) < .seconds(3)
+        return false
     }
 
     /// Text from elsewhere (an issue, a recipe, a review comment) as plain text: no escape sequences and no control keys but

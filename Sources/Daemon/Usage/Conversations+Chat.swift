@@ -48,11 +48,12 @@ private final class ChatPages {
 }
 
 /// One watched chat's file. Which one a Codex, an oh-my-pi, an Antigravity or a Copilot has open takes a process
-/// listing, so it is asked every 10 s (2 s while there is none), and the file itself is looked at each time.
+/// listing, so it is asked every 10 s (while there is none, every 2 s and as the agent's status changes: a turn over
+/// sooner has made it), and the file itself is looked at each time.
 final class ChatFile: Sendable {
     private let reader: WorkReader
     private var conversations: Conversations { reader.usage.conversations }
-    private let found = OSAllocatedUnfairLock<(file: URL?, at: Date)?>(initialState: nil)
+    private let found = OSAllocatedUnfairLock<(file: URL?, status: AgentStatus, at: Date)?>(initialState: nil)
 
     init(_ reader: WorkReader) { self.reader = reader }
 
@@ -109,14 +110,15 @@ final class ChatFile: Sendable {
         return sizes.isEmpty ? "" : ([file.lastPathComponent + (file.fragment ?? "")] + sizes).joined(separator: " ")
     }
 
-    private func file(of session: Session, _ live: LiveSession) -> URL? {
+    func file(of session: Session, _ live: LiveSession) -> URL? {
         if session.agent != Session.claudeAgent, let known = found.withLock({ $0 }),
+            known.file != nil || known.status == session.status,
             known.at.timeIntervalSinceNow > (known.file == nil ? -2 : -10)
         {
             return known.file
         }
         let file = conversations.chatFile(of: session, live: live)
-        found.withLock { $0 = (file, Date()) }
+        found.withLock { $0 = (file, session.status, Date()) }
         return file
     }
 }

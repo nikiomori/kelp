@@ -1,11 +1,24 @@
 import Core
 
-// Grok's plan, a box over its field. A line under the plan says the letters that answer it.
+// The question about a plan, for an agent whose hooks don't tell it.
 
 extension AgentMenu {
+    /// Copilot's: a menu under the plan. In brackets an answer says what comes with it, and the last is no answer: it
+    /// takes the words for what to change.
+    mutating func readCopilotsPlan() {
+        (ownWords, isTyping) = ("\u{1B}[B", options.removeLast().marked)
+        (question, words) = (PlanAsk.question, [])
+        for index in options.indices {
+            guard let aside = options[index].label.firstRange(of: " (")?.lowerBound else { continue }
+            options[index].note = String(options[index].label[aside...].dropFirst())
+            options[index].label.removeSubrange(aside...)
+        }
+    }
+
     /// What Grok reports of every plan. The question says more.
     public static let groksPlanReport = "Review the plan"
 
+    /// Grok's: a box over its field. A line under the plan says the letters that answer it.
     static func plan(_ screen: String) -> AgentMenu? {
         let rows = screen.split(separator: "\n").filter { !$0.allSatisfy(\.isWhitespace) }
         // Its field and what the keys do are the last on the screen. While a comment is written to one of the plan's

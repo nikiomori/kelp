@@ -38,7 +38,8 @@ public enum StartupQuestion {
         Session.codexAgent: "Choose how you want to use Codex", "copilot": "Please use /login to sign in",
         "crush": "To start, let's choose a provider and model", "cursor": "Press any key to log in",
         "droid": "Please login with your Factory account", "kilo": "Connect a provider",
-        "omp": "Sign in to your providers", "pi": "Warning: No models available"
+        "omp": "Sign in to your providers", "opencode": "Connect an integration",
+        "pi": "Warning: No models available"
     ]
     /// Those with a prompt all the same. The words stay above it after a sign-in, which starts with a key typed there.
     private static let havePrompt: Set = ["copilot", "pi"]
