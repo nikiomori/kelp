@@ -102,13 +102,17 @@ private let kiloSetsUp =
 /// OpenCode's field before it has read its models, and the model's name drawn over that.
 private let noModels = "Build · No provider selected Connect a provider", itsModel = "\u{1B}[1;9HBig Pickle\u{1B}[K"
 
+/// Qwen Code as it starts, and its field drawn over that.
+private let initializes = "Qwen Code\r\n  \u{1B}[38;2;146;146;155m⠧ 正在初始化...\u{1B}[39m", itsField = "\r\u{1B}[K> Ask"
+
 /// An agent Kelp knows is typed to once it drew something, and has models to send it to; any other program once it's
 /// quiet.
 @Test(
     arguments: [
         ("kilo", "", 10, false), ("kilo", kiloSetsUp, 10, false), ("kilo", kiloSetsUp + "Ask anything", 10, true),
         ("kilo", "Ask anything", 1, false), ("kilo", "", 89, false), ("kilo", "", 91, true), ("mine", "", 3, true),
-        ("shell", "", 3, true), ("opencode", noModels, 10, false), ("opencode", noModels + itsModel, 10, true)
+        ("shell", "", 3, true), ("opencode", noModels, 10, false), ("opencode", noModels + itsModel, 10, true),
+        ("qwen", initializes, 10, false), ("qwen", initializes + itsField, 10, true)
     ] as [(String, String, TimeInterval, Bool)])
 func anAgentIsTypedToOnceItDrew(agent: String, printed: String, after: TimeInterval, ready: Bool) {
     var s = LiveSession.State(
@@ -121,11 +125,11 @@ func anAgentIsTypedToOnceItDrew(agent: String, printed: String, after: TimeInter
 }
 
 /// One that prints on and on, or never has a model, is typed to 25 s after it first drew, however long it took to.
-@Test(arguments: [("Loading", false), (noModels, true)])
-func anAgentThatIsntReadyIsTypedToInTheEnd(printed: String, quiet: Bool) {
+@Test(arguments: [("kilo", "Loading", false), ("kilo", noModels, true), ("qwen", initializes, true)])
+func anAgentThatIsntReadyIsTypedToInTheEnd(agent: String, printed: String, quiet: Bool) {
     var s = LiveSession.State(
-        record: Session(cwd: "/", command: "cat", agent: "kilo"),
-        manifest: AgentManifest(id: "kilo", name: "Kilo", command: "/bin/cat"),
+        record: Session(cwd: "/", command: "cat", agent: agent),
+        manifest: AgentManifest(id: agent, name: agent, command: "/bin/cat"),
         logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
     s.ring = Data(printed.utf8)
     let ready = [30, 54, 56].map { s.settled(quiet: quiet, size: (80, 24), now: s.started + $0) }
