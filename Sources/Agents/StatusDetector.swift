@@ -12,9 +12,9 @@ public struct StatusDetector: Sendable {
     /// The last lines, for the agent's patterns. A longer tail would hold what it said before them, where "approve" or
     /// "press enter" asks nothing.
     private var tail = ""
-    /// Whether its window title says it asks something, which Grok's does for as long as a question is open. The clock
-    /// Grok draws meanwhile pushes the question itself out of `tail` within seconds.
-    private var titleAsks = false
+    /// Until when its window title counts as asking something. Grok's says so for as long as a question is open, while
+    /// the clock Grok draws pushes the question itself out of `tail` within seconds.
+    private var titleAsksUntil = Date.distantPast
     /// Whether the agent reports its status itself (hooks, OSC 7501, `kelp report`), so that nothing is guessed.
     public private(set) var hooked = false
     /// For agents without hooks, nothing counts until the user has typed something, because a welcome menu isn't a
@@ -59,7 +59,7 @@ public struct StatusDetector: Sendable {
         carry = rest.count > 4096 ? "" : rest   // a sequence that never ends isn't kept for good
         let text = Self.stripANSI(chunk)
         tail = String((tail + text).suffix(600))
-        readTitle(chunk)
+        readTitle(chunk, at: now)
         // However long the connection took (ssh, then tmux's attach), the redraw is measured from when it starts.
         if redrawDue {
             redrawDue = false
@@ -67,8 +67,8 @@ public struct StatusDetector: Sendable {
         }
         // Redraws with no words (spinners, timers, borders) aren't the agent doing anything, but a spinner in front of
         // the title is. Codex turns one there every second while it works ("⠋ Fix login | shop"), even while a long
-        // command prints nothing. Grok's turns while its plan waits for the user, too.
-        guard active, Self.hasWords(text) || Self.spinsTitle(chunk) && !titleAsks,
+        // command prints nothing. Grok's turns while it waits for the user, too.
+        guard active, Self.hasWords(text) || Self.spinsTitle(chunk) && now > titleAsksUntil,
             now.timeIntervalSince(settledAt ?? .distantPast) > 4,
             now.timeIntervalSince(typedAt ?? .distantPast) > 2
         else { return }
@@ -104,12 +104,17 @@ public struct StatusDetector: Sendable {
         return titleSpinner.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
-    /// Reads the last title in `text`: "⚠ Action required - ⠋ - Fix login - grok" over a command, and
-    /// "⠋ - Running Plan: Exit - Fix login - grok" over a plan.
-    private mutating func readTitle(_ text: String) {
+    /// Reads the titles in `text`: "⚠ Action required - ⠋ - Fix login - grok" over a command, "⠋ - Running Plan: Exit -
+    /// Fix login - grok" over a plan, "⠋ - Waiting for answers: 2 questions… - Fix login - grok" over questions of its
+    /// own. The warning blinks in a terminal without focus, half a second on and off, so it counts for 2 s more.
+    private mutating func readTitle(_ text: String, at now: Date) {
         var cut = ""
-        guard let title = TerminalTitle.scan(text, carry: &cut).last else { return }
-        titleAsks = title.hasPrefix("⚠ Action required") || title.contains(" - Running Plan: Exit - ")
+        for title in TerminalTitle.scan(text, carry: &cut) {
+            let asks =
+                title.hasPrefix("⚠ Action required")
+                || [" - Running Plan: Exit - ", " - Waiting for answers: "].contains { title.dropFirst().hasPrefix($0) }
+            titleAsksUntil = asks ? .distantFuture : min(titleAsksUntil, now.addingTimeInterval(2))
+        }
     }
 
     /// Call periodically; returns the (possibly new) status.
@@ -118,17 +123,17 @@ public struct StatusDetector: Sendable {
         guard !hooked, manifest.tracksStatus, status == .working, let last = lastOutput,
             now.timeIntervalSince(last) >= manifest.quietSeconds
         else { return status }
-        status = asks ? .waiting : .done
+        let titled = now < titleAsksUntil
+        status = titled || asks ? .waiting : .done
         source =
             "screen: quiet for \(Int(manifest.quietSeconds)) s"
-            + (status == .waiting ? ", and its \(titleAsks ? "title says it asks" : "last lines ask something")" : "")
+            + (status == .waiting ? ", and its \(titled ? "title says it asks" : "last lines ask something")" : "")
         settledAt = now
         return status
     }
 
-    /// Whether the end of what the agent printed asks the user something, or its title says so.
+    /// Whether the end of what the agent printed asks the user something.
     private var asks: Bool {
-        guard !titleAsks else { return true }
         let range = NSRange(tail.startIndex..., in: tail)
         return regexes.contains { $0.firstMatch(in: tail, range: range) != nil }
     }
@@ -215,11 +220,11 @@ public struct StatusDetector: Sendable {
         active = true
         source = "taken over from the kelpd an update replaced"
         tail = String(Self.stripANSI(screen).suffix(600))
-        readTitle(String(screen.suffix(4096)))
+        readTitle(String(screen.suffix(4096)), at: now)
         if let said { hooked = said }
         if status == .working { lastOutput = now }   // it settles once quiet, as it would have
         guard status == .waiting, !hooked, said != nil || !screen.contains(ProgramStatus.prefix) else { return }
-        self.status = asks ? .waiting : .done
+        self.status = asks || now < titleAsksUntil ? .waiting : .done
         settledAt = now
     }
 
@@ -228,6 +233,7 @@ public struct StatusDetector: Sendable {
     /// next seconds is their echo.
     public mutating func input(typing: Bool = false, at now: Date = clock) {
         tail = ""
+        titleAsksUntil = .distantPast
         active = true
         settledAt = nil
         typedAt = typing ? now : nil
