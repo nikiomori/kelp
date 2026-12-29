@@ -11,8 +11,9 @@ private enum StartLine {
     /// "  GPT-6 Luna high fast · ~/project". Its parts are the user's to choose, so only a name like its own models'
     /// counts.
     static let codex = HeldRegex(/(?:\n {2}| · )((?:GPT|gpt|codex|o\d)[^·\n]*)/)
-    /// "╰──── Grok 4.7 (high) · auto-review ─╯", with no word for a mode that asks. It's there at work too.
-    static let grok = HeldRegex(/─ ([^─·\n]+?)(?: · ([a-z-]+))? ─╯/)
+    /// "╰──── Grok 4.7 (high) · plan · auto-review ─╯", with no word for a mode that asks. It's there at work too, and
+    /// says "plan approval" while it asks about its plan.
+    static let grok = HeldRegex(/─ ([^─·\n]+?)(?: · (plan)[^─·\n]*)?(?: · ([a-z-]+))? ─╯/)
     /// "? for shortcuts      auto · Gemini Hydrogen · medium"
     static let antigravity = HeldRegex(/\n\? for shortcuts {2,}([\w -]+?) · ([^\n]+)/)
     /// " ← open sidebar · Plan · Manual Approval · / commands · ? help · tab next tab      gpt-5.4"
@@ -28,9 +29,7 @@ private enum StartLine {
     /// A model with its effort after it, as most of them write the two ("gpt-5.4 · Medium").
     static let both = HeldRegex(
         /(\S.*?)[ ·•(]+(?:thinking )?(off|none|minimal|low|medium|high|xhigh|max)\)?(?: fast)?\s*/.ignoresCase())
-    static let grokModes: [Substring: ChatSetup.Mode] = [
-        "auto-review": .auto, "plan": .plan, "always-approve": .bypassPermissions
-    ]
+    static let grokModes: [Substring: ChatSetup.Mode] = ["auto-review": .auto, "always-approve": .bypassPermissions]
     /// oh-my-pi's signs. A model that has no effort, and one that picks it itself, have signs of their own.
     static let signs: [Substring: String] = [
         "⦸": "off", "○": "minimal", "◔": "low", "◑": "medium", "◒": "high", "◕": "xhigh", "◉": "max",
@@ -50,7 +49,8 @@ extension AgentTuning {
             }
         case .grok:
             screen.matches(of: StartLine.grok.regex).last.map { found in
-                Self.setup(found.1, mode: found.2.map { StartLine.grokModes[$0] } ?? .manual)   // it asks
+                let mode = found.3.map { StartLine.grokModes[$0] } ?? .manual   // it asks
+                return Self.setup(found.1, mode: found.2 == nil ? mode : .plan)
             }
         case .antigravity:
             screen.matches(of: StartLine.antigravity.regex).last.map { found in

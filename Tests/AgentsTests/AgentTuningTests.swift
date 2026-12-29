@@ -90,6 +90,9 @@ func aChatWithNoConversationOpensWhatItDid(agent: String, argv: String, becomes:
             "GPT-6 Luna", "medium", .plan
         ),
         ("grok", "  ╰───╯\n  ╭───╮\n  │ ❯ │\n  ╰──── Grok 4.7 (high) · plan ─╯\n", "Grok 4.7", "high", .plan),
+        ("grok", "  ╰──── Grok 4.7 · plan · auto-review ─╯", "Grok 4.7", nil, .plan),
+        ("grok", "  ╰──── Grok 4.7 (high) · plan approval · auto-review ─╯", "Grok 4.7", "high", .plan),
+        ("grok", "  ╰──── Grok 4.7 · auto-review ─╯", "Grok 4.7", nil, .auto),
         ("grok", "  ╰──── Grok 4.7 · always-approve ─╯", "Grok 4.7", nil, .bypassPermissions),
         ("grok", "  ╰──── Grok 4.7 ─╯", "Grok 4.7", nil, .manual),
         ("antigravity", "\n? for shortcuts      auto · Gemini Hydrogen · medium", "Gemini Hydrogen", "medium", .auto),
@@ -118,8 +121,11 @@ func aNewChatsScreenSaysWhatItRunsWith(
 ) throws {
     let tuning = try #require(AgentTuning(agent: agent))
     #expect(tuning.shown(on: screen) == ChatSetup(model: model, effort: effort, mode: mode))
-    for says in ["Do you trust the files in this folder?\n › 1. Yes\n   2. No", "\n0.0%/0 (auto)        unknown\n"] {
-        #expect(tuning.shown(on: says) == nil)   // a question, and a Pi that is signed out
+    for says in [
+        "Do you trust the files in this folder?\n › 1. Yes\n   2. No", "\n0.0%/0 (auto)        unknown\n",
+        "  ╰──── Grok 4.7 · commenting L1 · auto-review ─╯"
+    ] {   // a question, a Pi that is signed out, and a comment written to Grok's plan
+        #expect(tuning.shown(on: says) == nil)
     }
 }
 
@@ -193,6 +199,10 @@ func claudeCodeIsOpenedAgainAsItRan(
         ("grok --permission-mode acceptEdits", true, "a low -", "a low manual", "a low acceptEdits"),
         ("grok --permission-mode auto", true, "a low -", nil, "a low auto"),
         ("grok", true, "a low -", nil, "a low manual"), ("grok", false, "a low -", nil, "a low -"),
+        // Its file says that it plans, also of one started again since that doesn't.
+        ("grok --permission-mode auto", true, "a low plan", nil, "a low plan"),
+        ("grok --permission-mode auto", true, "a low -", "a low plan", "a low plan"),
+        ("grok --permission-mode auto --resume ID", true, "a low plan", "a low auto", "a low auto"),
         ("antigravity", true, "a low -", nil, "a low auto"),
         // oh-my-pi's file has no effort from the option, only one set in its terminal (`asked`: at 10 or 30).
         ("omp --thinking low --resume F", true, "a high - 10", nil, "a low -"),
