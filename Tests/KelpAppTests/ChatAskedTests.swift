@@ -140,8 +140,8 @@ extension OneAtATime {
         return window
     }
 
-    /// In one of four panes too the lines give way, so the buttons stand in sight over the field, whatever fraction of
-    /// a point a part of its height is.
+    /// In one of four panes too the lines give way, so the buttons stand in sight right over the field, whatever
+    /// fraction of a point a part of its height is.
     @Test(arguments: [300, 340, 341, 345, 400] as [CGFloat])
     func aLowPaneShowsTheButtonsUnderAChange(height: CGFloat) async throws {
         let model = asking(0), long = String(repeating: " word", count: 14)   // two lines each
@@ -159,8 +159,10 @@ extension OneAtATime {
                 let buttons = spoken(in: view).filter {
                     ["Deny", "This Session", "Allow"].contains($0.spokenWords)
                 }
-                return buttons.count == 3 && buttons.allSatisfy { $0.spokenFrame.minY > top }
+                return buttons.count == 3 && buttons.allSatisfy { (0...20).contains($0.spokenFrame.minY - top) }
             })
+        // The conversation, the lines and the field: the card scrolls only where even the fewest lines are too many.
+        #expect(view.allSubviews(of: NSScrollView.self).count == 3)
     }
 
     /// The card takes the conversation's room, and the conversation stays at its end.
