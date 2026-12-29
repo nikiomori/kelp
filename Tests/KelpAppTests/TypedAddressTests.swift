@@ -61,9 +61,6 @@ extension OneAtATime {
         /// deletion left, stays as it is.
         @Test func onlyTypingIsCompleted() throws {
             try typing { editor in
-                editor.selectAll(nil)
-                type("t", in: editor)
-                #expect(editor.string == "tides.example")   // the first letter is enough
                 for pasted in ["https://tides.example/harbour/5", "tides.example/harbour"] {
                     BrowserTab.copy(pasted)
                     editor.selectAll(nil)

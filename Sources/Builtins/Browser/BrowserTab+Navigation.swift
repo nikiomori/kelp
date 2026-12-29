@@ -209,9 +209,7 @@ extension BrowserTab {
         home?.suggest(under: self)
         guard let editor = address.currentEditor() as? NSTextView, !editor.hasMarkedText() else { return }
         let typed = address.stringValue, end = (typed as NSString).length
-        let isTyped =
-            typed.count == 1
-            ? !typedLast.contains { $0.hasPrefix(typed) } : typedLast.contains(String(typed.dropLast()))
+        let isTyped = typedLast.contains(String(typed.dropLast()))
         typedLast = [typed]
         guard isTyped, editor.selectedRange == NSRange(location: end, length: 0),
             let rest = BrowserHistory.completion(typed)
