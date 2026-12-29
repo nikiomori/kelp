@@ -25,6 +25,12 @@ public enum FailingRequest {
                 + #" · (?<why>(?:\S| (?! {2})|\n *(?=\S))+)"#,
             kilos   // its versions before 2, which Kilo is made from
         ],
+        // In the line over its field, or alone there in its older look. The same words at the edge are printed, and
+        // stay when that wait is over. A narrow window cuts the line, and it says why only once it gave up.
+        "hermes": [
+            #"^(?:── \S| ) ⏳ (?<why>.+?)(?:,| —) retrying(?: automatically)?(?: in (?<wait>\d+s)\b)?"#
+                + #"(?:.*\(attempt (?<times>\d+)/)?"#
+        ],
         // It doesn't count. A short wait is told by no more than its light.
         "copilot": [#"^ *[○◎◉●] (?<why>[^·\n]+?), retrying · (?:[3-9]s|\d\ds|\d+m)"#]
     ].mapValues { patterns in

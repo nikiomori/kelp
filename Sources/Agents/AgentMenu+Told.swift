@@ -128,8 +128,8 @@ extension AgentMenu {
 }
 
 extension AgentMenu.Option {
-    /// Codex says an answer's key after it: "Yes, proceed (y)".
-    fileprivate var withoutItsKey: Self {
+    /// Codex and Muse say an answer's key after it: "Yes, proceed (y)".
+    var withoutItsKey: Self {
         guard let found = label.wholeMatch(of: /(.+) \((esc|[a-z])\)/) else { return self }
         var option = self
         (option.label, option.key) = (String(found.1), found.2 == "esc" ? "\u{1B}" : String(found.2))

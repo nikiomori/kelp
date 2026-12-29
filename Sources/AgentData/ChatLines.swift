@@ -1,22 +1,27 @@
 import Core
 import Foundation
 
-/// The lines of a conversation as Kelp's readers know them. Grok's updates, Copilot's events, Droid's and Qwen Code's
-/// lines, and Antigravity's, OpenCode's, Kilo's, Crush's, Cursor's and OpenBot's rows are rewritten as pi's messages,
-/// so whatever reads a pi chat (the chat view, a step's output, the phone) reads theirs too.
+/// The lines of a conversation as Kelp's readers know them. Grok's updates, Copilot's events, Muse's and fx's records,
+/// Droid's and Qwen Code's lines, and Antigravity's, OpenCode's, Kilo's, Crush's, Cursor's, Hermes' and OpenBot's rows
+/// are rewritten as pi's messages, so whatever reads a pi chat (the chat view, a step's output, the phone) reads
+/// theirs.
 public enum ChatLines {
     /// Returns the end of the conversation in `url`, and whether that is all of it. A file is read by its last `count`
     /// bytes. nil when there is no such file. `slim` leaves out the pictures' bytes.
     public static func read(_ url: URL, count: Int, slim: Bool = false) -> (data: Data, whole: Bool)? {
         if url.lastPathComponent == CrushChat.file { return CrushChat.read(url, count: count, slim: slim) }
+        if url.lastPathComponent == HermesChat.file { return HermesChat.read(url, count: count, slim: slim) }
         if url.lastPathComponent == CursorChat.file { return CursorChat.read(url, count: count, slim: slim) }
         if url.lastPathComponent == OpenBot.file { return OpenBotChat.read(url, count: count) }
         if url.fragment != nil { return OpenCodeChat.read(url, count: count, slim: slim) }
         if url.pathExtension == "db" { return AntigravityChat.read(url, count: count) }
+        let isMuse = url.lastPathComponent == MuseChat.file, count = isMuse ? count * MuseChat.rest : count
         guard var tail = Data(tail: count, of: url) else { return nil }
         var whole = tail.count < count
         if !whole { tail = tail.firstIndex(of: 10).map { tail[($0 + 1)...] } ?? Data() }
         if whole, UsageFormat.codex.reads(url) { (tail, whole) = CodexCopy.read(url, own: tail, count: count) }
+        if isMuse { return (MuseChat.messages(tail, of: url, slim: slim), whole) }
+        if url.lastPathComponent == FxChat.file { return (FxChat.messages(tail, of: url, slim: slim), whole) }
         if slim { tail = ChatTail.withoutPictures(tail) }
         if url.lastPathComponent == CopilotChat.file { return (CopilotChat.messages(tail), whole) }
         if DroidChat.reads(url) {
@@ -37,7 +42,8 @@ public enum ChatLines {
 
     /// Whether the file's lines are read as they are, so it can be read on as it grows (`ChatReading`).
     static func plain(_ url: URL) -> Bool {
-        url.pathExtension == "jsonl" && url.fragment == nil && url.lastPathComponent != CopilotChat.file
+        url.pathExtension == "jsonl" && url.fragment == nil
+            && ![CopilotChat.file, MuseChat.file, FxChat.file].contains(url.lastPathComponent)
             && !DroidChat.reads(url) && !UsageFormat.qwen.reads(url) && !UsageFormat.grok.reads(url)
     }
 
@@ -64,6 +70,10 @@ public enum ChatLines {
         "multiedit": "edit", "fetch": "web_extract", "agentic_fetch": "web_extract", "todos": "todo",
         // Cursor
         "Shell": "bash", "StrReplace": "edit", "WebFetch": "web_extract",
+        // Muse and fx
+        "write_todos": "todo", "subagent_spawn": "task", "glob_files": "find", "grep_files": "grep",
+        // Hermes
+        "terminal": "bash", "patch": "edit", "todo_list": "todo",
         // What they ask, and their plans
         "ask_user_question": "ask", "ask_user": "ask", "question": "ask", "AskQuestion": "ask",
         "exit_plan_mode": PlanAsk.tool, "ExitSpecMode": PlanAsk.tool, "CreatePlan": PlanAsk.tool
@@ -74,7 +84,8 @@ public enum ChatLines {
         "Path": "path", "AbsolutePath": "path", "TargetFile": "path", "DirectoryPath": "path",
         "CommandLine": "command", "Cwd": "cwd", "Query": "pattern", "Pattern": "pattern", "Url": "url",
         "toolSummary": "title", "Role": "title", "filePath": "path", "patchText": "input",
-        "glob_pattern": "pattern", "search_term": "query", "working_directory": "cwd"
+        "glob_pattern": "pattern", "search_term": "query", "working_directory": "cwd", "workdir": "cwd",
+        "patch": "input"
     ]
 
     static func call(_ id: String, _ name: String, _ sent: [String: Any]) -> [String: Any] {
@@ -175,8 +186,7 @@ public enum ChatLines {
 
     /// `id` is what the agent itself calls a message of the user's, for a copy that ends before it (`ForkPoints`).
     static func message(_ message: [String: Any], at: Date, id: String? = nil) -> [String: Any] {
-        let time = at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
-        var line: [String: Any] = ["type": "message", "timestamp": time, "message": message]
+        var line: [String: Any] = ["type": "message", "timestamp": stamp(at), "message": message]
         line["id"] = id
         return line
     }
@@ -185,6 +195,7 @@ public enum ChatLines {
     static func stopped(at: Date) -> [String: Any] {
         message(["role": "assistant", "content": [[String: Any]](), "stopReason": "aborted"], at: at)
     }
+    static func stamp(_ at: Date) -> String { at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
 
     /// A request that failed, as pi's messages say it.
     static func failed(_ why: Any?, at: Date) -> [String: Any] {

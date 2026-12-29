@@ -131,6 +131,8 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
     public enum Pictures: String, Codable, Sendable, CaseIterable {
         /// The picture goes to the model, with its file's path.
         case named
+        /// So does the first. The path of any other is words to it.
+        case first
         /// The picture goes alone, or with the path of a copy.
         case bare
         /// The same, and Kelp doesn't know how its conversation keeps one: the chat shows it by its path.

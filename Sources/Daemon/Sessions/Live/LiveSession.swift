@@ -54,7 +54,7 @@ final class LiveSession: Sendable {
     let searched = OSAllocatedUnfairLock<(stamp: [Int], text: OutputSearch.Lines)?>(initialState: nil)
     let logURL: URL
     let trail: StatusTrail
-    let said = SaidOnScreen(), failing = FailingOnScreen()
+    let said = SaidOnScreen(), failing = FailingOnScreen(), stateScreen = StateOnScreen()
     /// Everything written into the program, in order: text Kelp types (Enter included, see `type`) and the user's keys,
     /// so keys pressed while a send waits for its Enter land after that Enter instead of being sent with it.
     let sends = DispatchQueue(label: "kelp.session.send")
@@ -303,7 +303,7 @@ final class LiveSession: Sendable {
     func tick() -> Bool {
         guard !state.withLock({ $0.atRest }) else { return false }
         steer()
-        readDialog()
+        readScreen()
         state.withLock { st in
             st.detector.tick()
             st.releaseStale()

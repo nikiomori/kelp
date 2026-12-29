@@ -11,8 +11,8 @@ private func recorded(_ agent: String) throws -> String {
 }
 
 /// What was said comes back as Markdown, as near as a screen has it: Grok draws headings of any size alike, Codex has
-/// blank rows between a list's items, and no agent says which language its code is in.
-@Test(arguments: ["codex", "grok", "copilot"])
+/// blank rows between a list's items, and only fx says which language its code is in.
+@Test(arguments: ["codex", "grok", "copilot", "fx", "muse"])
 func anAnswerIsReadAsTheMarkdownItWasDrawnFrom(agent: String) throws {
     var words = DrawnWords(agent)
     words.read(try recorded(agent), columns: 90)
@@ -36,18 +36,36 @@ func anAnswerIsReadAsTheMarkdownItWasDrawnFrom(agent: String) throws {
     has("\n| \(file) | A restart loses the queue |\n\n")
     has("\n\n> A server may close the connection at any time.\n\n")
     has("See [the short note](https://example.com/note).")
-    has("````\nfunc retry(_ file: File) {\n    // the slot goes last\n    queue.insert(file, at: 0)\n}\n````")
+    has(
+        "````\(agent == "fx" ? "swift" : "")\nfunc retry(_ file: File) {\n    // the slot goes last\n    queue.insert(file, at: 0)\n}\n````"
+    )
 }
 
-// Short screens of the three, with what each has around a message.
+// Short screens of the five, with what each has around a message.
 func style(_ codes: String, _ text: String) -> String { "\u{1B}[0m\u{1B}[\(codes)m\(text)\u{1B}[0m" }
 private func faint(_ text: String) -> String { style("2", text) }
 func bold(_ text: String) -> String { style("1", text) }
+/// Muse's colours: of its words, of what it marks in bold and as code, of signs, and of what it says beside.
+let museInk = "38;2;204;211;219", museBold = "1m\u{1B}[38;2;234;237;241", museCode = "38;2;102;223;210"
+let museSign = "38;2;103;108;116", museGrey = "38;2;138;144;152"
+/// fx's: of its field's bar and of code in a line, and of what it says beside.
+let fxCode = "38;5;255", fxGrey = "38;5;245"
 func screen(_ agent: String, _ rows: [String]) -> String {
     let field =
         switch agent {
         case "grok": ["", "    ⠹ Working…", "", "  ╭──────", "  │ ❯"]
         case "copilot": ["", " ~/uploads [⎇ main]", "╻▄▄▄▄▄▄", "┃ ❯"]
+        case "fx":
+            [
+                "", " \(style("38;5;252", " Generating (9s)"))\(style(fxGrey, " (↑5 ↓27)"))", "", style(fxCode, "┃"),
+                "",
+                style(fxGrey, "ask · model")
+            ]
+        case "muse":
+            [
+                "", style(museSign, "── ") + style(museGrey, "Voice input (⌥ + v to start)"), "❯ ", "──────",
+                "  model\(style(museGrey, " · "))~/uploads"
+            ]
         default: ["", "──────", "› Ask Codex to do anything", "──────"]
         }
     return ([""] + rows + field).joined(separator: "\r\n")
@@ -58,13 +76,20 @@ func message(_ agent: String, _ rows: [String], first: Bool = true) -> [String] 
         switch agent {
         case "grok": "     " + row + (first && index == 0 ? "      10:00" : "")
         case "copilot": " " + row
+        case "fx": "  " + row
+        case "muse":
+            (first && index == 0 ? style("1m\u{1B}[" + museInk, "◆ ") : "  ")
+                + (row.contains("\u{1B}") ? row : style(museInk, row))
         default: (first && index == 0 ? faint("• ") : "  ") + row
         }
     }
 }
 
-/// The last thing before a message: what Copilot's stand under.
-func step(_ agent: String) -> [String] { agent == "copilot" ? [" ● Read the queue", ""] : [] }
+/// The last thing before a message: what Copilot's and fx's stand under.
+func step(_ agent: String) -> [String] {
+    ["copilot": [" ● Read the queue", ""], "fx": [style(fxCode, "●") + style(fxGrey, " Read queue.swift ✓"), ""]][agent]
+        ?? []
+}
 
 /// `text` as rows of at most `width` characters.
 private func rows(_ text: String, _ width: Int) -> [String] {
@@ -79,7 +104,7 @@ private func rows(_ text: String, _ width: Int) -> [String] {
 
 /// A message is followed as it is drawn: it grows, its first rows scroll away, a window of another width breaks it
 /// elsewhere, and the next one comes after it.
-@Test(arguments: ["codex", "grok", "copilot"])
+@Test(arguments: ["codex", "grok", "copilot", "fx", "muse"])
 func aMessageIsFollowedAsItGrows(agent: String) {
     var words = DrawnWords(agent, after: screen(agent, step(agent) + message(agent, ["An old answer."])), columns: 46)
     func see(_ text: String, _ width: Int = 44, hidden: Int = 0) -> [String] {
@@ -162,6 +187,15 @@ private let redrawn: [(String, [[String]], String)] = [
     )
 ]
 
+/// Muse clears its screen now and then and draws all of it anew, so an older message is the last one there for a moment.
+@Test func aMessageFromBeforeIsntTheNextOne() {
+    var words = DrawnWords("muse", after: screen("muse", message("muse", ["An old answer."])), columns: 60)
+    for row in ["First.", "Then the queue", "First.", "An old", "Then the", "Then the queue."] {
+        words.read(screen("muse", message("muse", [row])), columns: 60)
+    }
+    #expect(words.texts == ["First.", "Then the queue."])
+}
+
 /// A table is drawn anew with other widths as it grows, while its first rows have scrolled away.
 @Test(arguments: redrawn)
 func aTableStaysWholeWhenItIsDrawnAnew(agent: String, looks: [[String]], text: String) {
@@ -201,6 +235,14 @@ private let broken: [(String, [String], String)] = [
     (
         "copilot", ["It was \(bold("lost as soon"))", bold("as the connection"), "\(bold("dropped")), always"],
         "It was **lost as soon\nas the connection\ndropped**, always"
+    ),
+    // Muse leaves a line of code that is longer than the window to the terminal.
+    (
+        "muse",
+        [
+            "Look:", "",
+            style(museCode, "  let place = min(file.place,") + "\r\n" + style(museCode, " queue.count)"), "", "Over."
+        ], "Look:\n\n````\nlet place = min(file.place, queue.count)\n````\n\nOver."
     ),
     // A name in a narrow column, and the row of a table that isn't whole yet.
     (
@@ -322,7 +364,47 @@ private let growing: [(String, [([String], String)])] = [
             (["Look:", "", code("retry()")], "Look:"),
             (["Look:", "", code("retry()") + " puts"], "Look:\n\n`retry()` puts")
         ]
-    )
+    ),
+    // Muse's headings are bold, as the first words of a paragraph may be. The largest are underlined, too.
+    (
+        "muse",
+        [
+            ([style(museBold, "The queue")], "**The queue**"),
+            ([style(museBold, "The queue"), "", "It"], "## The queue\n\nIt"),
+            (
+                [style(museBold, "The queue"), "", "It", "", style("4m\u{1B}[" + museBold, "Why")],
+                "## The queue\n\nIt\n\n# Why"
+            )
+        ]
+    ),
+    // So are two of fx's, and each of the others has a look of its own, also with a name in code or a link in it.
+    (
+        "fx",
+        [
+            ([bold("The queue")], "**The queue**"),
+            ([bold("The queue"), "", "It"], "## The queue\n\nIt"),
+            (
+                [bold("The queue"), "", "It", "", style("4", "The ") + style("4m\u{1B}[" + fxCode, "do()")],
+                "## The queue\n\nIt\n\n### The `do()`"
+            )
+        ]
+    ),
+    ("fx", [([style("1m\u{1B}[4", "Why")], "# Why"), ([style("1m\u{1B}[4", "Why"), "", "It"], "# Why\n\nIt")]),
+    ("fx", [([style("2m\u{1B}[1", "Fourth"), "", style("2m\u{1B}[4", "Fifth")], "#### Fourth\n\n##### Fifth")]),
+    // Its code stands between two lines, and a line alone is one between paragraphs.
+    (
+        "fx",
+        [
+            (["Look:", "", faint("─ sh ─────")], "Look:"),
+            (["Look:", "", faint("─ sh ─────"), "make", faint("──────────")], "Look:\n\n````sh\nmake\n````"),
+            (
+                ["Look:", "", faint("─ sh ─────"), "make", faint("──────────"), "", faint("─────"), "", "Now it"],
+                "Look:\n\n````sh\nmake\n````\n\n---\n\nNow it"
+            )
+        ]
+    ),
+    // A paragraph that is all in code is one.
+    ("fx", [(["Look:", "", style(fxCode, "retry()")], "Look:\n\n`retry()`")])
 ]
 
 /// What a row is shows only once it goes on. It is left out until then rather than shown as something else.
@@ -360,7 +442,17 @@ private let notMessages: [(String, [String])] = [
     ("grok", ["  ❯ Make uploads survive"]),
     ("copilot", [" ● Read the queue", "   │ cat UploadQueue.swift", "   └ 12 lines"]),
     ("copilot", [" ❯ Also keep a log", "   └ [pending]"]),
-    ("copilot", [" ● Read the queue", "", " \(faint("[Image: shot.png]"))"])
+    ("copilot", [" ● Read the queue", "", " \(faint("[Image: shot.png]"))"]),
+    ("muse", [style("1m\u{1B}[" + museGrey, "◆ ") + style(museInk, "Ran touch notes.txt"), "  one row of it"]),
+    ("muse", [style(green, "◆ ") + style("1m\u{1B}[" + museInk, "Ran command") + style(museSign, " · 0.1s")]),
+    ("muse", [style("1m\u{1B}[" + museGrey, "◆ ") + style(museGrey, "Interrupted")]),
+    ("muse", [style("1m\u{1B}[38;2;121;126;134", "◆ Queued input · ↑ to edit"), "  Also keep a log"]),
+    ("muse", [style("1m\u{1B}[" + green, "◆ ") + style(museInk, "! make test"), "  ok   1"]),
+    ("fx", ["\(style(fxCode, "┃")) \(bold("Make uploads survive"))"]),
+    ("fx", ["\(style(fxCode, "●")) \(style(fxGrey, "Ran 2 commands ✓"))", style(fxGrey, "├ make test")]),
+    ("fx", ["\(bold("✗ "))The picture was not sent. Try again later, or choose", "  another model."]),
+    // What it asked, and what it was told.
+    ("fx", ["  1) Which order?", "     New", "  2) \(bold("What is it called?"))", "     The queue"])
 ]
 
 /// The steps, the notes and what waits to be sent aren't the agent's words.
@@ -376,7 +468,12 @@ private let underMessages: [(String, [String])] = [
     ("codex", ["\(faint("• "))Queued follow-up inputs", "  ↳ Also keep a log"]),
     ("codex", [faint("  Worked for 14s • 10:00 AM")]),
     ("grok", ["    #1 Also keep a log"]),
-    ("copilot", [" ❯ Also keep a log", "   └ [pending]"]), ("copilot", [" " + style("33", "Incomplete response")])
+    ("copilot", [" ❯ Also keep a log", "   └ [pending]"]), ("copilot", [" " + style("33", "Incomplete response")]),
+    ("muse", [style(museInk, "◆") + style(museGrey, " Thinking (3s · esc to interrupt)"), "  The order comes first."]),
+    ("muse", [style("1m\u{1B}[38;2;121;126;134", "◆ Queued input · ↑ to edit"), "  Also keep a log"]),
+    ("muse", ["  " + style(museGrey, "Could not change the name."), "  " + style(museGrey, "Try /name again.")]),
+    ("muse", [style(museSign, "┌─────┐"), style(museSign, "│ ") + style(museInk, "low │"), style(museSign, "└─────┘")]),
+    ("fx", [style(fxGrey, "┋ Also keep a log"), style(fxGrey, "┋ of it")])
 ]
 
 /// What stands under the message while it is written isn't of it.
@@ -384,6 +481,18 @@ private let underMessages: [(String, [String])] = [
 func whatStandsUnderAMessageIsLeftOut(agent: String, below: [String]) {
     var words = DrawnWords(agent)
     words.read(screen(agent, step(agent) + message(agent, ["The queue is short."]) + [""] + below), columns: 60)
+    #expect(words.texts == ["The queue is short."])
+}
+
+/// fx's dialogs have its field's place, and how long a turn took stands under its last message.
+@Test(arguments: [
+    ["────────────", "  Permission needed · Run a command", "  $ make test", "", "  1. Allow once", "", "  esc cancel"],
+    [style(fxGrey, "  Ran 1 command · 24s (↑3 ↓20)"), "", style(fxCode, "┃"), "", style(fxGrey, "ask · model")]
+])
+func whatFxHasUnderItsLastMessageIsLeftOut(below: [String]) {
+    var words = DrawnWords("fx")
+    let before = [style(fxGrey, "  4s (↑3 ↓10)"), "", "\(style(fxCode, "┃")) \(bold("Look at it"))", ""]
+    words.read((before + ["  The queue is short.", ""] + below).joined(separator: "\r\n"), columns: 60)
     #expect(words.texts == ["The queue is short."])
 }
 

@@ -2,10 +2,10 @@ import Core
 import Foundation
 import os
 
-/// Reads what Claude Code and oh-my-pi keep of a subagent beside its parent's conversation. Claude Code's is
+/// Reads what Claude Code, oh-my-pi, Muse and fx keep of a subagent beside its parent's conversation. Claude Code's is
 /// `<conversation>/subagents/agent-<id>.jsonl`, and a `.meta.json` with the subagent's kind and task; oh-my-pi's is
-/// `<conversation>/<id>.jsonl`. Thinking and what tools printed are left out, because the steps and the final report
-/// say enough.
+/// `<conversation>/<id>.jsonl`, Muse's `subagent/<id>/session.jsonl`, and fx's a chat among the others. Thinking and
+/// what tools printed are left out, because the steps and the final report say enough.
 public enum SubagentTranscript {
     /// Returns the subagent's transcript, found from the parent's transcript or from a sibling subagent's transcript,
     /// because a hook sent from inside a subagent names that subagent. The id comes from a tab's URI, so nothing in it
@@ -19,35 +19,49 @@ public enum SubagentTranscript {
         return subagents.appendingPathComponent("agent-\(id).jsonl")
     }
 
-    /// The same for oh-my-pi, whose subagents are named ("QueueReader", "QueueReader.Tests").
-    public static func piFile(parent: URL, id: String) -> URL? {
+    /// The same for oh-my-pi, whose subagents are named ("QueueReader", "QueueReader.Tests"), and for Muse and fx.
+    public static func helperFile(parent: URL, id: String) -> URL? {
+        if parent.lastPathComponent == MuseChat.file { return MuseChat.helper(id, of: parent) }
+        if parent.lastPathComponent == FxChat.file { return FxChat.helper(id, of: parent) }
+        if parent.lastPathComponent == HermesChat.file { return HermesChat.url(id, in: parent) }
         guard id.first?.isLetter == true,
             id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) })
         else { return nil }
         return parent.deletingPathExtension().appendingPathComponent(id + ".jsonl")
     }
 
-    /// oh-my-pi's subagents of `parent` whose files changed since `date`, by id.
-    public static func piFiles(parent: URL, since date: Date) -> [String: URL] {
-        let files = Logger.kelp("chat").attempt("listing a chat's agents") { () -> [URL] in
-            let folder = parent.deletingPathExtension()
+    /// Their subagents of `parent` whose files changed since `date`, by id.
+    public static func helperFiles(parent: URL, since date: Date) -> [String: URL] {
+        if parent.lastPathComponent == HermesChat.file { return HermesChat.helpers(parent) }
+        let own = parent.deletingLastPathComponent(), isFx = parent.lastPathComponent == FxChat.file
+        let folder =
+            switch parent.lastPathComponent {
+            case MuseChat.file: own.appendingPathComponent(MuseChat.helpers)
+            case FxChat.file: own.deletingLastPathComponent()
+            default: parent.deletingPathExtension()
+            }
+        let names = Logger.kelp("chat").attempt("listing a chat's agents") { () -> [String] in
             guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
-            return try FileManager.default.contentsOfDirectory(
-                at: folder, includingPropertiesForKeys: [.contentModificationDateKey])
+            return try FileManager.default.contentsOfDirectory(atPath: folder.path)
         }
-        let recent = (files ?? []).filter { file in
-            guard file.pathExtension == "jsonl" else { return false }
+        let files = (names ?? []).compactMap { name -> (String, URL)? in
+            let id = name.hasSuffix(".jsonl") ? String(name.dropLast(6)) : name
+            guard let file = helperFile(parent: parent, id: id), FileManager.default.fileExists(atPath: file.path)
+            else { return nil }
             let values = Logger.kelp("chat").attempt("reading an agent's time") {
                 try file.resourceValues(forKeys: [.contentModificationDateKey])
             }
-            return values?.contentModificationDate.map { $0 > date } == true
+            guard let changed = values?.contentModificationDate, changed > date,
+                !isFx || FxChat.began(file)?.parent == own.lastPathComponent
+            else { return nil }
+            return (id, file)
         }
-        return Dictionary(recent.map { ($0.deletingPathExtension().lastPathComponent, $0) }) { first, _ in first }
+        return Dictionary(files) { first, _ in first }
     }
 
     /// Returns the last tool the subagent called, read from the end of its transcript.
-    public static func lastStep(tail: Data) -> SubagentStep? {
-        for line in JSONL.lines(tail).reversed() {
+    public static func lastStep(_ url: URL) -> SubagentStep? {
+        for line in JSONL.lines(ChatLines.read(url, count: 262_144, slim: true)?.data ?? Data()).reversed() {
             if let step = assistant(line)?.steps.last { return step }
         }
         return nil
@@ -64,7 +78,8 @@ public enum SubagentTranscript {
     /// Reads the whole transcript. The file is memory-mapped, not read, because a long transcript runs to tens of
     /// megabytes, and most of its lines are skipped without being parsed.
     public static func journal(_ url: URL) throws -> SessionSubagentJournal.Journal {
-        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        let rewritten = ChatLines.plain(url) ? nil : ChatLines.read(url, count: ChatTail.most, slim: true)?.data
+        let data = try rewritten ?? Data(contentsOf: url, options: .mappedIfSafe)
         let meta = meta(of: url)
         var journal = SessionSubagentJournal.Journal(
             kind: meta?["agentType"] as? String ?? "", task: meta?["description"] as? String)

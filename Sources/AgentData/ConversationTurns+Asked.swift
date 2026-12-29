@@ -112,8 +112,8 @@ extension ConversationTurns.Reader {
         }
     }
 
-    /// Codex writes words of one's own as a note, after "None of the above" when they stand alone.
-    private static func plain(_ answers: [String]) -> String {
+    /// Codex and Muse write words of one's own as a note, after "None of the above" when they stand alone.
+    static func plain(_ answers: [String]) -> String {
         answers.filter { answers.count == 1 || $0 != "None of the above" }
             .map { $0.trimmingPrefix("user_note: ") }.joined(separator: ", ")
     }

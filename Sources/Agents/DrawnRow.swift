@@ -13,8 +13,8 @@ public struct DrawnRow: Equatable, Sendable {
     public struct Piece: Equatable, Sendable {
         public var text: String, look = Look()
     }
-    /// What a row of a message is, once its agent's colours are read.
-    public enum Kind: Equatable, Sendable { case words, code, table, heading(Int) }
+    /// What a row of a message is, once its agent's colours are read. `edge`: a line around code.
+    public enum Kind: Equatable, Sendable { case words, code, edge, table, heading(Int) }
     public var pieces: [Piece] = [], kind = Kind.words
 
     public var text: String { pieces.map(\.text).joined() }
