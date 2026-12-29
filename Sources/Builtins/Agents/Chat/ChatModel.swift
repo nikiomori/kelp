@@ -124,9 +124,11 @@ final class ChatModel {
     var known: [Locale.Language: ChatTranslation.Known] = [:]
     /// macOS couldn't translate, so all shows as it was written.
     var stuck = false
-    /// The texts the switch is done with, those on the page, the words outside them, and languages it can't read.
+    /// The texts the switch is done with, those on the page and those to come there, the words outside them, and
+    /// languages it can't read.
     @ObservationIgnored var settled: [String: String] = [:]
     @ObservationIgnored var onPage: Set<String> = []
+    @ObservationIgnored var ahead: Set<String> = []
     @ObservationIgnored var inSight: [[ChatMarkdown.Block]] = []
     @ObservationIgnored var unread: Set<Locale.Language> = []
     /// Older texts that are translated and wait to be shown together, and when some last were.
@@ -231,7 +233,7 @@ final class ChatModel {
 
     func show(_ read: SessionConversation.Conversation) {
         let before = turns.last, opens = conversation == nil && !loaded
-        conversation = read
+        conversation = read.after(conversation)
         if !opens { translateNew(after: before) }
         let asked = prompts
         // Each message the file has more of is the first of those sent. Its pictures are drawn already.
@@ -249,10 +251,10 @@ final class ChatModel {
     static let longest = 4 << 20
     var canLoadEarlier: Bool { conversation?.more == true && limit < Self.longest }
 
-    /// Reads more of the conversation's start.
+    /// Reads more of the conversation's start: more than the text that is here.
     func loadEarlier() async {
         guard canLoadEarlier else { return }
-        limit *= 4
+        limit = min(Self.longest, 4 * max(limit, turns.reduce(0) { $0 + $1.text.utf8.count }))
         await load()
     }
 

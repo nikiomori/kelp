@@ -10,14 +10,17 @@ struct ChatView: View {
     let watched: Watched
     let field: ChatField.Handle
 
-    /// What triggers a new read: the file grew, or the daemon came back.
-    private struct Change: Equatable { var version: String?, connections: Int }
     /// Whether the conversation is scrolled up from its end, its height, and the height it shows in.
     private struct Place: Equatable { var away: Bool, height: CGFloat, pane: CGFloat }
+    /// Where the page goes: a message or a block, which it is drawn up to first.
+    private struct Goal: Equatable { var id: AnyHashable, anchor = UnitPoint.top, slides = false }
     @State private var slow = false
     @State private var reading = false   // more of the start
     @State private var away = false   // scrolled up from the end
     @State private var places = ChatPlaces()
+    @State private var drawn = ChatDrawn()
+    @State private var goal: Goal?
+    @State private var page = ChatScroll.Handle()
 
     /// The column of text, as wide as reads well.
     static let column: CGFloat = 720
@@ -38,26 +41,13 @@ struct ChatView: View {
         .background(Color(nsColor: model.app.themes.terminalBackground))
         .onAppear { watched.key = model.id }
         .onDisappear { watched.key = nil }
-        .task(
-            id: Change(
-                version: model.app.latest(ConversationEvent.self, model.id)?.version,
-                connections: model.app.connections)
-        ) {
-            if model.loaded { return await model.refresh() }
-            await whileSlow({ slow = true }, during: { await model.refresh() })
-            slow = false
-        }
+        .modifier(ReadsAsItGrows(model: model, slow: $slow))
         // Asked before the first "/", which would else wait for it.
         .task { if model.canTune { _ = await model.offers() } }
         .task(id: model.card) { await model.arm(model.card?.question) }
         .task(id: model.wanted?.id) { await model.readChange() }
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { model.height = $0 }
-        .environment(
-            \.openURL,
-            OpenURLAction { url in
-                model.open(url)
-                return .handled
-            })
+        .modifier(OpensLinks(model: model))
     }
 
     /// What floats over the conversation, at the right edge of its words.
@@ -129,10 +119,15 @@ struct ChatView: View {
         }
     }
 
+    /// What the chat shows from top to bottom. The page draws the end of it (`ChatDrawn`).
+    private var items: [ChatItem] {
+        ChatItem.all(
+            model.stopped.map { model.turns(without: $0) } ?? model.turns, model.answers, open: model.unfolded)
+    }
+
     private func conversation(_ place: ChatPlacing) -> some View {
         let answers = model.answers, stopped = model.stopped, edits = model.editable(answers)
-        let items = ChatItem.all(
-            stopped.map { model.turns(without: $0) } ?? model.turns, answers, open: model.unfolded)
+        let items = self.items, start = drawn.start(in: items)
         let folded = Set(items.compactMap { if case .fold(let fold) = $0 { fold.id } else { nil } })
         let prompts = model.marked, versions = model.versions, last = model.turns.last?.id
         let edited = model.editing.flatMap { edit in items.firstIndex { $0.id == edit.turn } } ?? items.endIndex
@@ -140,22 +135,27 @@ struct ChatView: View {
             ScrollViewReader { scroll in
                 ScrollView {
                     VStack(alignment: .leading, spacing: Metrics.chatGap) {
-                        if model.conversation?.more == true { earlier(scroll).frame(width: place.column) }
-                        ForEach(ChatPart.all(items)) { part in
+                        if start > 0 || model.conversation?.more == true {
+                            Button(String(localized: "Show Earlier")) { showEarlier() }
+                                .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row))
+                                .foregroundStyle(.secondary).frame(width: place.column)
+                        }
+                        ForEach(ChatPart.all(items, from: start)) { part in
+                            let fold = part.fold
                             ChatPartView(
                                 part: part, model: model, code: model.app.themes.codeInk, place: place,
-                                page: last.map { part.fold?.has($0) == true } == true ? model.pageNow : nil
-                            ) { turn, index in
+                                page: last.map { fold?.has($0) == true } == true ? model.pageNow : nil
+                            ) { turn in
                                 if turn.id == model.editing?.turn, let edit = model.editing {
                                     ChatEditBox(model: model, edit: edit).id(turn.id).zIndex(1)
-                                    if index + 1 < items.count { ChatLeaves() }
+                                    if turn.id != items.last?.id { ChatLeaves() }
                                 } else {
                                     TurnView(
                                         turn: turn, model: model, code: model.app.themes.codeInk,
                                         page: turn.id == last ? model.pageNow : nil,
                                         answer: answers[turn.id]?.timed(!folded.contains(ChatFold.id(of: turn.id))),
                                         needle: model.found.needle, place: edits[turn.id],
-                                        isWork: part.fold?.has(turn.id) == true
+                                        isWork: fold?.has(turn.id) == true
                                     ).equatable().id(turn.id)
                                         .background { if turn.role == .user { self.place(of: turn.id) } }
                                     ForEach(versions[turn.id] ?? [], id: \.conversation) {
@@ -164,9 +164,9 @@ struct ChatView: View {
                                 }
                             }
                             .opacity(part.start > edited ? InkShade.other.rawValue : 1)
-                            .zIndex(part.start <= edited && edited < part.start + part.items.count ? 1 : 0)
+                            .zIndex(part.items.contains { $0.id == model.editing?.turn } ? 1 : 0)
                         }
-                        Group { now(stopped) }.frame(width: place.column, alignment: .leading)
+                        ChatEnd(model: model, stopped: stopped).frame(width: place.column, alignment: .leading)
                     }
                     .padding(.leading, place.lead)
                     .padding(.top, Metrics.pageTop).padding(.bottom, Metrics.pageInset)
@@ -174,9 +174,10 @@ struct ChatView: View {
                     .frame(maxWidth: .infinity, minHeight: pane.size.height, alignment: .topLeading)
                     .background {
                         GeometryReader { place in
-                            let below = place.frame(in: .scrollView).maxY - pane.size.height
+                            let frame = place.frame(in: .scrollView)
                             let now = Place(
-                                away: below > Metrics.pageInset, height: place.size.height, pane: pane.size.height)
+                                away: frame.maxY - pane.size.height > Metrics.pageInset, height: frame.height,
+                                pane: pane.size.height)
                             Color.clear.onChange(of: now, initial: true) { before, now in
                                 // Not scrolled by hand: more was said, or a question took room. The end stays in sight,
                                 // asked for once it is laid out: until then the view says it is there already.
@@ -191,29 +192,30 @@ struct ChatView: View {
                             }
                         }
                     }
+                    .background { ChatScroll(handle: page, away: away) { showEarlier() } }
                     .id(Self.end)
                 }
                 .defaultScrollAnchor(model.holds ? .top : .bottom)
                 .overlay(alignment: .bottom) {
                     if away {
-                        LatestPill { scroll.scrollTo(Self.end, anchor: .bottom) }
+                        LatestPill { send(to: Goal(id: Self.end, anchor: .bottom)) }
                             .padding(.bottom, Metrics.gapWide).inColumn(of: place, .center).transition(.opacity)
                     }
                 }
                 .animation(.easeOut(duration: Motion.duration(Motion.fast)), value: away)
                 .overlay(alignment: .trailing) {
                     if !prompts.isEmpty {
-                        ChatMarks(
-                            prompts: prompts, turns: model.turns, now: places.now(prompts.map(\.id), atEnd: !away)
-                        ) { go(to: $0, scroll) }
-                        .frame(width: Metrics.chatInset * 2 + Metrics.cardWidth)
-                        .padding(.vertical, Metrics.pageInset).padding(.trailing, Self.edge)
+                        ChatMarks(prompts: prompts, turns: model.turns, places: places, atEnd: !away) { go(to: $0) }
+                            .frame(width: Metrics.chatInset * 2 + Metrics.cardWidth)
+                            .padding(.vertical, Metrics.pageInset).padding(.trailing, Self.edge)
                     }
                 }
+                .onChange(of: items.count, initial: true) { drawn.keep(items, atEnd: !away && !model.holds) }
+                .onChange(of: start, initial: true) { model.awaits(drawn.ahead(in: items)) }
                 .onChange(of: model.goes) { _, step in
                     guard let step else { return }
                     model.goes = nil
-                    go(to: places.next(prompts.map(\.id), by: step), scroll)
+                    go(to: places.next(prompts.map(\.id), by: step))
                 }
                 .onChange(of: model.seeks) { _, turn in
                     guard let turn else { return }
@@ -222,17 +224,72 @@ struct ChatView: View {
                     let part = ChatPart.all(ChatItem.all(model.turns, model.answers)).first {
                         $0.fold?.hides(turn) == true
                     }
-                    go(to: part?.id ?? turn, scroll)
+                    go(to: part?.id ?? turn)
                 }
                 .onChange(of: model.found.steps) {
-                    if let spot = model.found.spot { scroll.scrollTo(spot, anchor: .center) }
+                    guard let spot = model.found.spot else { return }
+                    drawn.reach(spot.turn, in: items)
+                    send(to: Goal(id: spot, anchor: .center))
                 }
+                .onChange(of: goal) { if let goal = $1 { move(to: goal, scroll) } }
             }
         }
     }
 
-    /// Under what is on record: a turn that failed, messages on their way, why the agent ended, and what it does now.
-    @ViewBuilder private func now(_ stopped: String?) -> some View {
+    /// The marks stand clear of a scroll bar that always shows.
+    private static var edge: CGFloat {
+        let style = NSScroller.preferredScrollerStyle
+        return Metrics.gap + (style == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: style) : 0)
+    }
+
+    /// Follows where a message stands while the page scrolls.
+    private func place(of turn: String) -> some View {
+        GeometryReader { spot in
+            Color.clear.onChange(of: ChatPlaces.place(spot.frame(in: .scrollView).minY), initial: true) {
+                places.put(turn, $1)
+            }
+        }
+    }
+
+    /// Goes to a message, or to the chat's end without one.
+    private func go(to turn: String?) {
+        model.holds = turn != nil
+        guard let turn else { return send(to: Goal(id: Self.end, anchor: .bottom, slides: true)) }
+        // What had to be drawn first is far: that would rush by.
+        send(to: Goal(id: turn, slides: drawn.reach(turn, in: items)))
+    }
+
+    private func send(to goal: Goal) {
+        self.goal = goal
+        page.goes { self.goal = Goal(id: goal.id, anchor: goal.anchor) }
+    }
+
+    /// What it goes to is drawn by now.
+    private func move(to goal: Goal, _ scroll: ScrollViewProxy) {
+        self.goal = nil
+        withAnimation(goal.slides ? .easeOut(duration: Motion.duration(Motion.fast)) : nil) {
+            scroll.scrollTo(goal.id, anchor: goal.anchor)
+        }
+    }
+
+    /// Draws more of the conversation's start, which is read first when all that was read is drawn.
+    private func showEarlier() {
+        guard !reading, drawn.start(in: items) > 0 || model.canLoadEarlier else { return }
+        reading = true
+        Task {
+            defer { reading = false }
+            if drawn.start(in: items) == 0 { await model.loadEarlier() }
+            page.stays { drawn.grow(items) }
+        }
+    }
+}
+
+/// Under what is on record: a turn that failed, messages on their way, and what the agent does now. A view of its own,
+/// so each of the agent's words draws this again and not the whole chat.
+private struct ChatEnd: View {
+    let model: ChatModel, stopped: String?
+
+    var body: some View {
         if let stopped, let session = model.session {
             ChatStopped(model: model, reason: stopped, session: session)
         }
@@ -251,52 +308,40 @@ struct ChatView: View {
             ChatLive(model: model).padding(.horizontal, Metrics.chatGap)
         }
     }
+}
 
-    /// The marks stand clear of a scroll bar that always shows.
-    private static var edge: CGFloat {
-        let style = NSScroller.preferredScrollerStyle
-        return Metrics.gap + (style == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: style) : 0)
-    }
+/// Reads the conversation, and again when its file grew or the daemon came back. The chat's view would be drawn again
+/// at each word the agent says if it followed them itself.
+private struct ReadsAsItGrows: ViewModifier {
+    let model: ChatModel
+    @Binding var slow: Bool
+    private struct Change: Equatable { var version: String?, connections: Int }
 
-    /// Follows where a message stands while the page scrolls.
-    private func place(of turn: String) -> some View {
-        GeometryReader { spot in
-            Color.clear.onChange(of: ChatPlaces.place(spot.frame(in: .scrollView).minY), initial: true) {
-                places.places[turn] = $1
-            }
+    func body(content: Content) -> some View {
+        content.task(
+            id: Change(
+                version: model.app.latest(ConversationEvent.self, model.id)?.version,
+                connections: model.app.connections)
+        ) {
+            if model.loaded { return await model.refresh() }
+            await whileSlow({ slow = true }, during: { await model.refresh() })
+            slow = false
         }
     }
+}
 
-    /// Goes to a message, or to the chat's end without one.
-    private func go(to turn: String?, _ scroll: ScrollViewProxy) {
-        model.holds = turn != nil
-        withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) {
-            if let turn { scroll.scrollTo(turn, anchor: .top) } else { scroll.scrollTo(Self.end, anchor: .bottom) }
-        }
-    }
+/// Opens a link in the chat's words. Made once: a new action with each update of the chat's view would be news to every
+/// text in it.
+private struct OpensLinks: ViewModifier {
+    let model: ChatModel
 
-    /// The conversation's start isn't read yet: scrolling up to here reads more, and what was at the top stays there.
-    private func earlier(_ scroll: ScrollViewProxy) -> some View {
-        Button(String(localized: "Show Earlier")) { showEarlier(scroll) }
-            .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity)
-            .background {
-                GeometryReader { place in
-                    let seen = place.frame(in: .scrollView).maxY > 0
-                    Color.clear.onChange(of: seen) { _, seen in if seen { showEarlier(scroll) } }
-                }
-            }
-    }
-
-    private func showEarlier(_ scroll: ScrollViewProxy) {
-        guard !reading else { return }
-        reading = true
-        let first = model.turns.first?.id
-        Task {
-            defer { reading = false }
-            await model.loadEarlier()
-            if let first { scroll.scrollTo(first, anchor: .top) }
-        }
+    func body(content: Content) -> some View {
+        content.environment(
+            \.openURL,
+            OpenURLAction { url in
+                model.open(url)
+                return .handled
+            })
     }
 }
 

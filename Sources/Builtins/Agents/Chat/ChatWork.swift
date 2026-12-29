@@ -72,17 +72,17 @@ struct ChatPartView<Words: View>: View {
     let part: ChatPart, model: ChatModel, code: NSColor, place: ChatPlacing
     /// What opens the page the agent works on now, when it does so for this message.
     var page: String?
-    /// Draws a turn, by its place among all items.
-    @ViewBuilder let words: (ChatModel.Turn, Int) -> Words
+    /// Draws a turn.
+    @ViewBuilder let words: (ChatModel.Turn) -> Words
     private var opened: ChatOpened { model.opened(part.id) }
 
     var body: some View {
         let fold = part.fold, made = fold.map { ChatWorkMade($0, model) }
         HStack(alignment: .top, spacing: Metrics.chatWorkGap) {
             VStack(alignment: .leading, spacing: Metrics.chatGap) {
-                ForEach(part.order(inLine: !place.isWide).map { ($0, part.items[$0]) }, id: \.1.id) { index, item in
+                ForEach(part.order(inLine: !place.isWide).map { part.items[$0] }) { item in
                     switch item {
-                    case .turn(let turn): words(turn, part.start + index)
+                    case .turn(let turn): words(turn)
                     case .fold(let fold):
                         if let made { inside(fold, made) }
                     }
