@@ -42,7 +42,7 @@ private struct Looks {
         let w = try daemon(agents: [agent])
         let paths = ["a.png", "b c.png"].map { w.root.appendingPathComponent($0) }
         for path in paths { try Data().write(to: path) }
-        let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "looks")).id
+        let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent.id)).id
         #expect(try await waitFor(10) { w.d.sessions.existing(id)?.takesPastes == true })
         message = paths.map { ShellQuote.escapedPath($0.path) }.joined(separator: " ") + " Look at both"
         (self.w, self.id) = ((w.d, w.c, w.root), id)
@@ -140,12 +140,15 @@ func aPictureIsCopiedAsItLooks(type: UTType, isClear: Bool, ending: String, size
         print "\e[2J\e[Hanswered [$keys]\r\n❯ "
         """#
     let menu = #"\r\n› 1. Yes, proceed (y)\r\n  2. No (esc)"#
-    let chat = try await Looks(takesPictures(shows: menu, then: asks), takes: "named")
+    var agent = takesPictures(shows: menu, then: asks)
+    agent.id = "crush"   // one whose conversation Kelp reads, so what it was told is kept
+    let chat = try await Looks(agent, takes: "named")
     defer { chat.w.d.stop() }
     try await chat.send(chat.message)
     let live = try #require(chat.w.d.sessions.existing(chat.id))
     try #require(try await waitFor(20) { try await chat.lines().contains("› 1. Yes, proceed (y)") })
     #expect(try await waitFor(10) { live.state.withLock { !$0.pendingPrompts.isEmpty } })
+    #expect(live.state.withLock { $0.owed.count } == 1, "a pause now keeps the words once")
     _ = try await chat.w.c.call(SessionWrite(id: chat.id, text: "\r"))
     _ = try await waitFor(20) { try await chat.lines().last?.contains("sent") == true }
     let lines = try await chat.lines()

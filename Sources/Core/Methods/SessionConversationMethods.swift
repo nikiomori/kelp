@@ -128,6 +128,8 @@ public struct SessionConversation: InternalMethod {
         public var setup: ChatSetup?
         /// Its goal and its plan.
         public var aims: ChatAims?
+        /// What was said and its agent has begun no conversation with yet, oldest first. Only without `turns`.
+        public var waiting: [String]?
         public init(
             turns: [Turn], more: Bool, known: Bool, asksFirst: Bool? = nil, signIn: Bool? = nil,
             setup: ChatSetup? = nil

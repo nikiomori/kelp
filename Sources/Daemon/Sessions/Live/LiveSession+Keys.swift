@@ -85,6 +85,7 @@ extension LiveSession {
             if stops || Self.isStopKey(keys) && st.saysItself && st.record.status == .waiting {
                 st.interruptArmed = (Date(), "")
                 st.stopKeyAt = Date()
+                st.kept.unheard = []   // the user takes back what the turn is about
             }
             if stops, !st.tuning, st.agent.givesBack != nil { noteGivenBack() }
             if st.saysItself {

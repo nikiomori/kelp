@@ -183,6 +183,8 @@ extension LiveSession {
                 )
             }
             if !enter, callbacks.say != nil { throw RPCError.invalidParams("A bot has no prompt to put a draft in.") }
+            // Woken with a message still to go in, it goes on with that one.
+            if text == Session.goOnText, state.pendingPrompts.contains(where: { !$0.draft }) { return }
             if enter, state.sentLine() { emit(state.record) }   // `kelp wait --for prompt` waits from here
             if callbacks.say != nil
                 || state.startedUp && state.pendingPrompts.isEmpty && state.readyForText(submits: enter)
@@ -207,16 +209,15 @@ extension LiveSession {
         }
     }
 
-    /// Takes what the session was given and hasn't typed, which it no longer holds afterwards.
+    /// Takes what the session is owed (`State.owed`), which it no longer holds afterwards.
     func takeOwed() -> [OwedInput] {
         state.withLock { state in
-            let id = state.record.id
             defer {
+                state.kept.unheard.removeAll()
                 state.pendingPrompts.removeAll()
                 state.reports.removeAll()
             }
-            return state.pendingPrompts.map { OwedInput(session: id, text: $0.text, draft: $0.draft, paste: $0.paste) }
-                + state.reports.map { OwedInput(session: id, text: $0, report: true) }
+            return state.owed
         }
     }
 
@@ -256,6 +257,10 @@ extension LiveSession {
             locked.kept.draftWaiting = true
         }   // a draft is left for the user to read and send
         if let say = callbacks.say { return sends.async { say(text) } }
+        let said = OwedInput(session: locked.record.id, text: text, paste: paste, typed: true)
+        if enter, from == .user, !answers, said.isMessage, Session.readsTurns(of: locked.record.agent) {
+            locked.kept.unheard.append(said)
+        }
         let takesPastes = locked.kept.pasteMode, notOwn = locked.notOwn(in: text)
         var text = Self.typeable(text)
         // Text not to be sent (a draft, such as an issue's text) goes to a program that takes no pastes as one line,
@@ -269,7 +274,12 @@ extension LiveSession {
             guard let self else { return }
             // A program that never asked for pastes (a plain line reader) has no modes to trip: it gets the text as is.
             let (left, isHeld) = takesPastes ? give(typed) : (typed, false)
-            if isHeld, enter { return state.withLock { $0.hold(left, notOwn: notOwn, paste: paste) } }
+            if isHeld, enter {
+                return state.withLock {
+                    $0.kept.unheard.removeAll { $0.text == said.text }
+                    $0.hold(left, notOwn: notOwn, paste: paste)
+                }
+            }
             let keys = takesPastes ? Self.keys(left, notOwn: notOwn, paste: paste) : left
             let from = state.withLock { $0.logSize }
             pty.write(Data(keys.utf8))

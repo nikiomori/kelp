@@ -85,7 +85,9 @@ extension Sessions {
         guard isPaused(rec) || rec.connectionLost else { throw RPCError.notRunning(id) }
         (rec.exitCode, rec.lastReport, rec.typed, rec.status) = (nil, nil, nil, status)   // typed: comes back by itself
         let manifest = try setup.manifest(rec.agent, command: nil, fallbackArgv: rec.argv)
-        rec.argv = argv ?? setup.resuming(&rec, manifest)   // the conversation it found is this session's from now on
+        let resumed = argv ?? setup.resuming(&rec, manifest)   // it asks whether something was typed (`wasTold`)
+        try agentUsage.conversations.forgetHeard(rec)   // by its old argv
+        rec.argv = resumed   // the conversation it found is this session's from now on
         var env = setup.launchEnv(manifest, rec)
         let run = try setup.launch(rec.argv, cwd: rec.cwd, manifest: manifest, tmux: rec.tmux, env: &env)
         let ls = try LiveSession(

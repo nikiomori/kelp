@@ -94,5 +94,10 @@ extension Store {
                 t.column("told", .text)
             }
         }
+        migrator.registerMigration("owedInput.typed") { db in   // `OwedInput.typed`
+            try db.alter(table: "owedInput") { t in
+                t.add(column: "typed", .boolean).notNull().defaults(to: false)
+            }
+        }
     }
 }

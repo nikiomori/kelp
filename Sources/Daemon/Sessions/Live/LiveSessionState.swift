@@ -269,7 +269,7 @@ extension LiveSession {
             // own reports aren't. So is one from `releaseStale` ("no sign of life"), because a still screen is all it
             // had, whatever the agent reported before. It follows the source even when the status stays: a hook that
             // says "working" again ends the guess, and a hooked row read off the screen becomes one.
-            let src = detector.source
+            let src = detector.source, wasGuess = record.guessed == true
             let guessed = ["screen", "no hook", "no sign of life"].contains(where: src.hasPrefix) ? true : nil
             if record.status != .exited, guessed != record.guessed {
                 record.guessed = guessed
@@ -286,15 +286,15 @@ extension LiveSession {
             // A plan with every step done goes with its turn; one left unfinished stays for the next.
             if status != .working, status != .waiting, record.plan?.finished == true { record.plan = nil }
             if status != .working, status != .waiting { kept.turnRights.ended() }
+            if [.done, .idle, .error].contains(status) { heard(guessed: guessed == true, before: wasGuess) }
             if status == .done || status == .waiting || status == .exited || status == .error {
                 record.unread = status != .done || kept.verdict?.isQuiet != true   // a run with nothing new is no news
             }
             if status == .done || status == .error {
                 settleLimit()
             } else {
-                record.limitHit = nil
-                record.continueAt = nil
-            }   // it moved on
+                (record.limitHit, record.continueAt) = (nil, nil)   // it moved on
+            }
             return record
         }
 
