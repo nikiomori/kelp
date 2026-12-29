@@ -127,7 +127,7 @@ final class RowsFind {
         grid.mark(words, at: isAtMatch ? last : nil)
         showCount()
         if goesToFirst, !found.isEmpty { go(next: true) }
-        goesToFirst = false
+        goesToFirst = goesToFirst && grid.order.isEmpty   // it is blank until sorted
     }
 
     /// Goes to the next match or the one before, once a search under way is over. A cell typed in is left first, as the

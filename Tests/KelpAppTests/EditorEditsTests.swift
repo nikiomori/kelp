@@ -37,6 +37,24 @@ extension OneAtATime {
         }
     }
 
+    /// Hundreds of edits go in as one, with the text between them. A block folded there stays so all the same, and a
+    /// text that can't be edited keeps its cursors.
+    @Test func hundredsOfEditsKeepFoldsAndARefusedOneTheCursors() {
+        let lines = String(repeating: "a\n", count: 400), fold = NSRange(location: 802, length: 4)
+        let (e, tv) = editor(lines + "{\n  b\n}\n" + lines, selecting: [NSRange(location: 810, length: 3)])
+        let edits = (0..<800).map { (range: NSRange(location: $0 * 2 + ($0 < 400 ? 0 : 8), length: 0), text: "x") }
+        tv.setFolded(fold, true)
+        e.replace(edits)
+        #expect(tv.folds.hidden == [NSRange(location: fold.location + 400, length: fold.length)])
+        tv.isEditable = false
+        for _ in 0..<2 {
+            let (text, cursors) = (e.text, tv.cursors)
+            e.replace(edits)
+            #expect(e.text == text && tv.cursors == cursors)
+            e.unfoldAll()
+        }
+    }
+
     @Test func bracketMarksGoWithTheTextAndNoneStaysBehind() throws {
         let (e, tv) = editor("(a)\nbar", "marks.txt", selecting: [NSRange(location: 0, length: 0)])
         e.markBrackets()

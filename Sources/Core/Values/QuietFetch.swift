@@ -13,10 +13,16 @@ public struct QuietFetch: Codable, Sendable, Equatable {
     public var host: String?
     /// When the last fetch that worked was (FETCH_HEAD), in seconds since 1970; nil for a remote project.
     public var fetched: Double?
-    public init(ran: Bool, trouble: Trouble? = nil, host: String? = nil, fetched: Double? = nil) {
+    /// A hash of where every branch and tag is, after a fetch that worked: the same as the last one's when none moved
+    /// since, so there's nothing new to read. nil when git couldn't tell.
+    public var refs: String?
+    public init(
+        ran: Bool, trouble: Trouble? = nil, host: String? = nil, fetched: Double? = nil, refs: String? = nil
+    ) {
         self.ran = ran
         self.trouble = trouble
         self.host = host
         self.fetched = fetched
+        self.refs = refs
     }
 }
