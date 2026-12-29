@@ -129,6 +129,38 @@ func whatCrushKeptForLaterComesBack(count: Int, queue: FieldAgent.Queue) async t
     #expect(chat.agent.lines == ["fix the queue"] + kept + ["only its name"])
 }
 
+/// OpenCode's own keys end its turn only, so one more ends the agents it left at work: Kelp's plugin in it hears that
+/// one. It is no text in the field, so the next message goes.
+@Test(arguments: [true, false]) func aStopOfOpenCodeEndsItsAgentsToo(atWork: Bool) async throws {
+    let chat = try await Chat(nil, as: "opencode", keys: ["\u{1B}", "\u{1B}"])
+    defer { chat.w.d.stop() }
+    try await chat.say("fix the queue")
+    if atWork { _ = chat.live.subagent("b", kind: "general", task: "Look at the tests") }
+    #expect(try await chat.stop() == nil)
+    #expect(try await waitFor { chat.live.snapshot.status == .idle })
+    try await chat.say("only its name")
+    // The agent here knows no such key and takes all of it but the Esc for text.
+    #expect(chat.agent.lines.last == (atWork ? "[34~" : "") + "only its name")
+}
+
+/// Once the turn is over, no key of Codex's or Kilo's ends the agents that go on: Esc would lead Codex back into what
+/// was said.
+@Test(arguments: ["codex", "kilo"]) func onlyTheAgentStopsWhatItStarted(agent: String) async throws {
+    let chat = try await Chat(nil, as: agent)
+    defer { chat.w.d.stop() }
+    try await chat.say("fix the queue")
+    _ = chat.live.subagent("b", kind: "general", task: "Look at the tests")
+    _ = try await chat.w.c.call(SessionHook(id: chat.id, event: "done", hookName: "Stop"))
+    await #expect(throws: RPCError.refused("Only Asker can stop the agents it started: ask it to.")) {
+        try await chat.stop()
+    }
+    chat.live.stopClosing()
+    _ = chat.live.subagent("b", kind: nil, task: nil)
+    #expect(try await chat.stop() == nil)
+    #expect(try await waitFor(20) { chat.live.snapshot.status == .done })
+    #expect(chat.agent.keys.isEmpty)
+}
+
 /// What is typed right after a stop isn't read as one key with it. Crush takes what follows an Esc within 50 ms so, as
 /// this one does: it loses the Esc and the "/".
 @Test func aCommandAfterAStopIsWhole() async throws {

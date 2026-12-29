@@ -48,7 +48,10 @@ extension ConversationTurns {
                 if files.isEmpty, name == "exec", !script.contains("request_user_input(") { commands += 1 }
             case "bash", "shell", "shell_command", "exec_command", "local_shell": commands += 1
             case "agent", "task": helpers += (args?["tasks"] as? [Any])?.count ?? 1
-            case "todowrite", "update_plan", "todo", "wait", "taskcreate", "taskupdate", "tasklist", "taskget": break
+            case _ where WorkLog.codexStarts.contains(name): helpers += 1
+            case "todowrite", "update_plan", "todo", "wait", "taskcreate", "taskupdate", "tasklist", "taskget",
+                "wait_agent", "list_agents", "close_agent", "interrupt_agent":
+                break
             default: others += 1
             }
         }

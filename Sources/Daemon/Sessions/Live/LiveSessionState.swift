@@ -242,8 +242,7 @@ extension LiveSession {
         /// Drops what the session was held for, which no longer counts.
         private mutating func release() {
             kept.holding = false
-            record.goal = nil
-            record.awaiting = nil
+            (record.goal, record.awaiting) = (nil, nil)
         }
 
         /// Whether a tick has nothing to do (`LiveSession.tick`): no status a quiet screen or a silent hook moves on
@@ -282,6 +281,8 @@ extension LiveSession {
             if status != .working {
                 record.answered = nil
                 compactionOver()
+            } else if kept.holding, record.goal == nil {   // a subagent's question is answered
+                record.answered = true
             }
             // A plan with every step done goes with its turn; one left unfinished stays for the next.
             if status != .working, status != .waiting, record.plan?.finished == true { record.plan = nil }
@@ -382,8 +383,7 @@ extension LiveSession {
         /// Return sends the line. Returns it when it names the chat.
         private mutating func sendLine() -> String? {
             let line = kept.typing.trimmingCharacters(in: .whitespacesAndNewlines)
-            kept.typing = ""
-            kept.boxEmpty = true
+            (kept.typing, kept.boxEmpty) = ("", true)
             if !line.isEmpty {
                 expectHook(after: line)
                 sent(line)

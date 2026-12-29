@@ -60,11 +60,12 @@ final class Conversations: Sendable {
     }
 
     /// Where a Claude Code session writes its conversation: what its hooks said, else the id Kelp started or resumed it
-    /// with (a woken or restarted session has sent no hook yet, but its conversation is already there). Claude Code
-    /// names a copy's own file with the first message, and writes into it a moment later: until then the conversation
-    /// it was made from has the words.
+    /// with (a woken or restarted session has sent no hook yet, but its conversation is already there). OpenCode and
+    /// Kilo say a chat's id there, and no file. Claude Code names a copy's own file with the first message, and writes
+    /// into it a moment later: until then the conversation it was made from has the words.
     func transcript(of ls: LiveSession) -> URL? {
-        let own = ls.transcriptPath.map { URL(fileURLWithPath: $0) } ?? transcript(of: ls.snapshot)
+        let told = ls.transcriptPath.flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
+        let own = told ?? transcript(of: ls.snapshot)
         guard let first = ls.copiedFrom else { return own }
         guard let own, FileManager.default.fileExists(atPath: own.path), ClaudeHistory.info(own) != nil else {
             return first

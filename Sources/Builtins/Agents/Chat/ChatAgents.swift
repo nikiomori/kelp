@@ -7,7 +7,7 @@ typealias ChatHelper = SessionConversation.Helper
 
 /// How an agent that the chat's agent started goes.
 enum ChatHelperState: Equatable {
-    /// `run` is what Kelp knows of it from the hooks, which only Claude Code has.
+    /// `run` is what Kelp knows of it from the hooks, which Claude Code, Codex, OpenCode and Kilo have.
     case working(run: Subagent?), done, failed
     /// Its conversation never says how it ended: its agent was stopped or closed first.
     case left
@@ -17,8 +17,8 @@ enum ChatHelperState: Equatable {
 }
 
 extension ChatModel {
-    /// Claude Code's hooks say which agents run. oh-my-pi has none, so its agent works while its file grows, or while
-    /// the turn that started it goes on.
+    /// The hooks of Claude Code, Codex, OpenCode and Kilo say which agents run. One of any other's works while its file
+    /// grows, or while the turn that started it goes on.
     func state(of helper: ChatHelper) -> ChatHelperState {
         guard let session, session.status != .exited, session.status != .paused else { return helper.over ?? .left }
         let runs = session.runningSubagents

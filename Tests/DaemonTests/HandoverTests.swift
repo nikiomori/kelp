@@ -255,6 +255,7 @@ private let turnEnd = String(decoding: (try? JSONEncoder().encode(TurnEnd())) ??
     let c2 = try client(root)
     _ = try await c2.call(SessionHook(id: asking.id, event: "command", hookName: "PostToolBatch"))
     #expect(try await waitFor { try live(asking).snapshot.status == .working })
+    #expect(try await waitFor(20) { try live(held).snapshot.status == .done })   // no subagent on the row is left
 }
 
 /// A terminal made as the upgrade began, before anything read from it, is handed over too: its program isn't left to

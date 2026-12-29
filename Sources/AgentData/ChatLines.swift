@@ -62,7 +62,7 @@ public enum ChatLines {
         "read_url_content": "web_extract", "invoke_subagent": "task", "update_steps": "todo",
         // Copilot and OpenCode
         "view": "read", "create": "write", "rg": "grep", "apply_patch": "edit", "shell": "bash",
-        "webfetch": "web_extract", "websearch": "web_search", "todowrite": "todo",
+        "webfetch": "web_extract", "websearch": "web_search", "todowrite": "todo", "subagent": "task",
         // Droid and Qwen Code
         "Execute": "bash", "Create": "write", "ApplyPatch": "edit", "LS": "ls", "FetchUrl": "web_extract",
         "Task": "task", "TodoWrite": "todo", "run_shell_command": "bash", "list_directory": "ls", "agent": "task",
@@ -96,14 +96,14 @@ public enum ChatLines {
         ]
     }
 
-    /// `answers` is what the user said to what the call asked.
+    /// `answers` is what the user said to what the call asked, and `helper` the agent it started.
     static func result(
-        _ id: String, _ content: [[String: Any]], diff: [String], failed: Bool, answers: [Answer] = []
+        _ id: String, _ content: [[String: Any]], diff: [String], failed: Bool, answers: [Answer] = [],
+        helper: Helper? = nil
     ) -> [String: Any] {
-        let details: [String: Any] = [
-            "diff": diff.joined(separator: "\n"),
-            "answers": answers.map { ["question": $0.question, "answer": $0.answer] }
-        ]
+        var details = helper?.details ?? [:]
+        details["diff"] = diff.joined(separator: "\n")
+        details["answers"] = answers.map { ["question": $0.question, "answer": $0.answer] }
         return ["role": "toolResult", "toolCallId": id, "content": content, "isError": failed, "details": details]
     }
 

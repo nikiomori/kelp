@@ -142,7 +142,8 @@ extension LiveSession.State {
         // turn, which isn't waiting for the command. The next Stop says again.
         if kept.holding, event == .working { record.awaiting = nil }
         if event == .working { record.answered = nil }
-        kept.holding = false
+        // What a subagent asks, or a question told again, is no word of the turn that is over.
+        if event != .waiting || detector.status != .waiting && !isAtWork(asker) { kept.holding = false }
         let compacting = Session.compactingSummary
         switch event {
         case .compacting:
@@ -260,6 +261,9 @@ extension LiveSession.State {
         record.step = step
         return true
     }
+
+    /// Whether `id` is a subagent on the row.
+    func isAtWork(_ id: String?) -> Bool { id.map { record.subagents?[$0] != nil } ?? false }
 
     static let noHooks = "No hooks from this agent: its status is read off the screen"
 

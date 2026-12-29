@@ -2,10 +2,11 @@ import Core
 import Foundation
 import os
 
-/// Reads what Claude Code, oh-my-pi, Muse and fx keep of a subagent beside its parent's conversation. Claude Code's is
+/// Reads what an agent keeps of a subagent beside its parent's conversation. Claude Code's is
 /// `<conversation>/subagents/agent-<id>.jsonl`, and a `.meta.json` with the subagent's kind and task; oh-my-pi's is
-/// `<conversation>/<id>.jsonl`, Muse's `subagent/<id>/session.jsonl`, and fx's a chat among the others. Thinking and
-/// what tools printed are left out, because the steps and the final report say enough.
+/// `<conversation>/<id>.jsonl`, Muse's `subagent/<id>/session.jsonl`, and fx's a chat among the others. OpenCode's,
+/// Kilo's and Hermes' is a chat of its own in the same database, and Codex's one in a file of its own (`CodexHelpers`).
+/// Thinking and what tools printed are left out, because the steps and the final report say enough.
 public enum SubagentTranscript {
     /// Returns the subagent's transcript, found from the parent's transcript or from a sibling subagent's transcript,
     /// because a hook sent from inside a subagent names that subagent. The id comes from a tab's URI, so nothing in it
@@ -61,25 +62,40 @@ public enum SubagentTranscript {
 
     /// Returns the last tool the subagent called, read from the end of its transcript.
     public static func lastStep(_ url: URL) -> SubagentStep? {
-        for line in JSONL.lines(ChatLines.read(url, count: 262_144, slim: true)?.data ?? Data()).reversed() {
+        let tail = ChatLines.read(url, count: 262_144, slim: true)?.data ?? Data()
+        if UsageFormat.codex.reads(url) {
+            var log = WorkLog()
+            log.read(codexOwn(tail))
+            return log.calls.last.map(step)
+        }
+        for line in JSONL.lines(tail).reversed() {
             if let step = assistant(line)?.steps.last { return step }
         }
         return nil
     }
 
     /// What the subagent whose transcript is `url` was started for.
-    public static func task(_ url: URL) -> String? { meta(of: url)?["description"] as? String }
+    public static func task(_ url: URL) -> String? {
+        UsageFormat.codex.reads(url) ? codexTask(url) : meta(of: url)?["description"] as? String
+    }
 
     private static func meta(of url: URL) -> [String: Any]? {
         FileManager.default.contents(atPath: url.deletingPathExtension().appendingPathExtension("meta.json").path)
             .flatMap(JSONL.object)
     }
 
+    /// The whole transcript as pi's lines, for an agent that keeps other ones. nil for the rest.
+    private static func rewritten(_ url: URL) -> Data? {
+        guard !ChatLines.plain(url) else { return nil }
+        return url.fragment != nil && url.lastPathComponent != HermesChat.file
+            ? OpenCodeChat.whole(url) : ChatLines.read(url, count: ChatTail.most, slim: true)?.data
+    }
+
     /// Reads the whole transcript. The file is memory-mapped, not read, because a long transcript runs to tens of
     /// megabytes, and most of its lines are skipped without being parsed.
     public static func journal(_ url: URL) throws -> SessionSubagentJournal.Journal {
-        let rewritten = ChatLines.plain(url) ? nil : ChatLines.read(url, count: ChatTail.most, slim: true)?.data
-        let data = try rewritten ?? Data(contentsOf: url, options: .mappedIfSafe)
+        if UsageFormat.codex.reads(url) { return try codexJournal(url) }
+        let data = try rewritten(url) ?? Data(contentsOf: url, options: .mappedIfSafe)
         let meta = meta(of: url)
         var journal = SessionSubagentJournal.Journal(
             kind: meta?["agentType"] as? String ?? "", task: meta?["description"] as? String)
