@@ -114,7 +114,7 @@ func aPictureOnTheWebIsALink(markdown: String, link: String) {
 
 /// A link keeps its address, and only `~~` strikes words out.
 @Test(arguments: [
-    ("[a](/b/my c.swift:12)", "/b/my%20c.swift:12"), ("[a](My App/c.md)", "My%20App/c.md"),
+    ("[a](/b/my c.swift:12)", "/b/my%20c.swift:12"), ("[a](My App/c.md)", "My%20App/c.md"), ("[a](/a b )", "/a%20b"),
     ("~~[a](~/b~c.md)~~ 5~10", "~/b~c.md"), ("20~[a](https://b.c/~d/)~", "https://b.c/~d/")
 ])
 func aLinkKeepsItsAddress(markdown: String, link: String) {
