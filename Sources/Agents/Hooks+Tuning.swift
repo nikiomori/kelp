@@ -109,11 +109,12 @@ extension Hooks {
               agents.filter((one) => !one.hidden).map(({ name }) => name));
           };
           offers().catch(() => {});
-          const pass = ({ sessionID, agent, model: now, variant }, message) => {
+          const pass = async ({ sessionID, agent, model: now, variant }, message) => {
             const text = picked();
             if (!text) return;
             const { session, choice: { model, effort, mode }, over } = JSON.parse(text);
-            if (session && session !== sessionID) return;   // a subagent's, or another chat's
+            // Not into a subagent's, which has a parent. The chat's own is another one after /new.
+            if (session !== sessionID && (await client.session.get({ path: { id: sessionID } })).data?.parentID) return;
             const [providerID, modelID] = model ? parted(model) : [now.providerID, now.modelID];
             const still = !over ||
               `${now.providerID}/${now.modelID}` === over.model && level(variant) === level(over.effort);
@@ -121,7 +122,7 @@ extension Hooks {
             if (mode && (!over || over.mode === modes[agent])) message.agent = agentOf(mode);
             setTimeout(() => taken(text), 500);   // when the terminal shows it, so Kelp never shows the old one again
           };
-          return { "chat.message": async (input, { message }) => { try { pass(input, message); } catch {} } };
+          return { "chat.message": (input, { message }) => pass(input, message).catch(() => {}) };
         };
         """
 }

@@ -78,6 +78,31 @@ func whatTheTerminalWasChangedToGoesFirst(agent: PluginTuning, now: PluginTuning
     #expect(agent.setup(nil, pick: pick, listed, asleep: true).next?.model == "Alpha (Stand-in)")
 }
 
+/// A copy of the chat's conversation goes on with what the chat ran with, and with what was picked for its next message.
+/// Another model comes with its own effort. A copy that has all that waits for nothing.
+@Test(
+    arguments: [
+        (nil, Runs(model: "standin/alpha", effort: "high", mode: .plan, agent: "Plan"), "standin/alpha, high, plan"),
+        (nil, Runs(model: "standin/gamma", agent: "Review"), "standin/gamma, default"),
+        (
+            ChatChoice(model: "standin/gamma", effort: nil),
+            Runs(model: "standin/alpha", effort: "high", mode: .plan, agent: "Plan"), "standin/gamma, plan"
+        ),
+        (
+            ChatChoice(model: nil, effort: "low", mode: .manual),
+            Runs(model: "standin/alpha", effort: "high", mode: .plan, agent: "Plan"), "standin/alpha, low, manual"
+        ),
+        (ChatChoice(model: nil, effort: nil, mode: .plan), nil, "plan"), (nil, nil, nil)
+    ] as [(ChatChoice?, Runs?, String?)])
+func aCopyGoesOnWithWhatTheChatRanWith(picked: ChatChoice?, now: PluginTuning.Runs?, runs: String?) throws {
+    let again = PluginTuning.Pick(again: picked.map { .init($0, in: "a", over: now) }, now)
+    let said = again.map { [$0.choice.model, $0.choice.effort, $0.choice.mode?.rawValue].compactMap(\.self) }
+    #expect(said?.joined(separator: ", ") == runs)
+    #expect(again?.session == nil && again?.over == nil)
+    let next = PluginTuning.kilo.setup(nil, now: now, pick: again, try offers().listed).next
+    #expect((next == nil) == (picked == nil))
+}
+
 /// The screen comes before the chat's record, which has no provider and may be a message behind.
 @Test func theScreenComesBeforeTheRecord() throws {
     let read = ChatSetup(model: "gamma", effort: "low", mode: .plan), listed = try offers().listed
@@ -253,8 +278,9 @@ private func pick(_ choice: ChatChoice, in chat: String?, over: PluginTuning.Run
     pass(js)
 }
 
-/// Kilo's next message goes with what was picked, unless its terminal was changed since. A subagent's never does. The
-/// pick is gone once the terminal shows it, so that Kelp doesn't show what was before for a moment.
+/// Kilo's next message goes with what was picked, unless its terminal was changed since: also the first in another
+/// conversation, after /new. A subagent's never does. The pick is gone once the terminal shows it, so that Kelp doesn't
+/// show what was before for a moment.
 @Test(
     arguments: [
         (ChatChoice(model: "standin/beta", effort: "high", mode: .plan), "a", "alpha - code", "beta high plan"),
@@ -263,25 +289,29 @@ private func pick(_ choice: ChatChoice, in chat: String?, over: PluginTuning.Run
         (ChatChoice(model: "standin/beta", effort: "high", mode: .plan), "a", "gamma - code", "gamma - plan"),
         (ChatChoice(model: "standin/beta", effort: nil, mode: .plan), "a", "alpha low code", "alpha low plan"),
         (ChatChoice(model: "standin/beta", effort: nil, mode: .plan), "a", "alpha - review", "beta - review"),
+        (ChatChoice(model: "standin/beta", effort: nil, mode: .plan), "new", "alpha - code", "beta - plan"),
         (ChatChoice(model: "standin/beta", effort: nil, mode: .plan), "child", "alpha - code", "alpha - code")
     ])
 func kilosNextMessageGoesWithWhatWasPicked(choice: ChatChoice, chat: String, runs: String, sent: String) throws {
     let js = try plugin(Hooks.pluginJS)
-    js.evaluateScript("var hears; exported({ client: {} }).then((plugin) => { hears = plugin; })")
+    js.evaluateScript(
+        """
+        const get = async ({ path: { id } }) => ({ data: { id, parentID: id === "child" ? "a" : undefined } });
+        var hears; exported({ client: { session: { get } } }).then((plugin) => { hears = plugin; });
+        """)
     try pick(choice, in: "a", over: Runs(model: "standin/alpha", mode: .manual, agent: "Code"), js)
     js.evaluateScript(
         """
         const [modelID, level, agent] = "\(runs)".split(" "), variant = level === "-" ? undefined : level;
         const model = { providerID: "standin", modelID }, message = { model: { ...model, variant }, agent };
         hears["chat.message"]({ sessionID: "\(chat)", agent, model, variant }, { message });
-        const waited = files["/k/s.choice"] !== "";
         """)
     #expect(js.exception == nil)
     let said = js.evaluateScript("[message.model.modelID, message.model.variant ?? '-', message.agent].join(' ')")
     #expect(said?.toString() == sent)
-    #expect(js.evaluateScript("waited").toBool())
+    #expect(js.evaluateScript(#"files["/k/s.choice"] !== """#).toBool())
     pass(js)
-    #expect(js.evaluateScript(#"files["/k/s.choice"] === """#).toBool() == (chat == "a"))
+    #expect(js.evaluateScript(#"files["/k/s.choice"] === """#).toBool() == (chat != "child"))
 }
 
 /// Without Kelp's files, as in OpenCode 1 and in any version that lacks a call, the plugins do the rest of their work.

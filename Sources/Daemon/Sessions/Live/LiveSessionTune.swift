@@ -159,6 +159,17 @@ extension LiveSession {
         return runs
     }
 
+    /// What the agent that goes on in a copy of the conversation is to run with. nil when that isn't known.
+    func pickAgain(_ files: TuningFiles) -> PluginTuning.Pick? {
+        let now = files.offers.flatMap { see(files.agent, $0.said) } ?? state.withLock(\.seen.runs)
+        return .init(again: files.pick, now)
+    }
+
+    /// Whether OpenCode, as it starts, has yet to take what was picked for the chat: what is said waits for that.
+    func hasPick(_ session: Session) -> Bool {
+        session.agent == "opencode" && TuningFiles(session, in: logURL.deletingLastPathComponent())?.pick != nil
+    }
+
     /// Hands `change` to the plugin. Kilo takes it with its next message, OpenCode at once, and its screen shows it.
     /// Something picked in that terminal and not sent yet may stand in front there, unseen until then: once that shows,
     /// the plugin gets the change again and is told of it.

@@ -10,7 +10,8 @@ import os
 // Changing the model, effort and mode of an OpenCode or Kilo chat, through Kelp's plugin in it.
 
 /// OpenCode 2 or Kilo with that plugin, as far as kelpd sees it: it says what there is to pick, draws under its prompt
-/// what it runs with, and with each pick it takes the next line of `SHOWS`. What it was handed goes to a `took` file.
+/// what it runs with, and with each pick it takes the next line of `SHOWS`, `LATE` seconds after its start at the
+/// earliest. What it was handed goes to a `took` file.
 private let standIn = #"""
     [[ "$*" == *--version* ]] && { echo opencode v2.6.7; exit }
     draw() { print -n -- $'\e[H\e[J\r\n  ┃  a message\r\n  ┃  '$1$'\r\n  ╹▀▀▀▀▀▀\r\n' }
@@ -18,7 +19,7 @@ private let standIn = #"""
       {"id":"x/beta","name":"Beta","provider":"X","efforts":[]}],"modes":["manual","plan"]}' > $KELP_TUNING.offers
     shows=("${(@s:|:)SHOWS}"); draw ${BEFORE:-Build · Alpha X · high}
     while sleep 0.02; do
-      [[ -n $shows[1] && -s $KELP_TUNING.choice ]] || continue
+      [[ -n $shows[1] && -s $KELP_TUNING.choice && $SECONDS -ge ${LATE:-0} ]] || continue
       cat $KELP_TUNING.choice >> $KELP_TUNING.took; echo >> $KELP_TUNING.took
       draw $shows[1]; shift shows; : > $KELP_TUNING.choice
     done
@@ -42,14 +43,26 @@ private func plugged(_ agent: String, shows: [String] = [], before: String = "")
     let files = try #require(TuningFiles(session, in: folder))
     #expect(try await waitFor(15) { try files.offers != nil && Screen.text(of: ls).contains("╹▀") })
     ls.state.withLock { $0.startedUp = true }
-    return (
-        ls, files,
-        {
-            try String(contentsOf: tuning.appendingPathExtension("took"), encoding: .utf8).split(separator: "\n").map {
-                try JSONDecoder().decode(PluginTuning.Pick.self, from: Data($0.utf8))
-            }
-        }
-    )
+    return (ls, files, { try taken(session.id, in: folder) })
+}
+
+private func taken(_ id: String, in folder: URL) throws -> [PluginTuning.Pick] {
+    try String(contentsOf: folder.appendingPathComponent("\(id).took"), encoding: .utf8).split(separator: "\n").map {
+        try JSONDecoder().decode(PluginTuning.Pick.self, from: Data($0.utf8))
+    }
+}
+
+/// The same OpenCode in a chat of kelpd's.
+private func openCode(_ settings: String) async throws -> (
+    w: (d: Daemon, c: RPCClient, root: URL), agent: AgentManifest, id: String
+) {
+    let folder = tmp(), script = folder.appendingPathComponent("opencode")
+    try "#!/bin/zsh -f\n\(settings)\n\(standIn)".write(to: script, atomically: true, encoding: .utf8)
+    chmod(script.path, 0o755)
+    var agent = try #require(AgentManifest.presets.first { $0.id == "opencode" })
+    agent.command = script.path
+    let w = try daemon(agents: [agent])
+    return (w, agent, try await w.c.call(SessionCreate(cwd: folder.path, agent: "opencode")).id)
 }
 
 extension Screen {
@@ -128,15 +141,8 @@ extension Screen {
     /// Kelp's files are named to an agent that reads them, and to no other. The window hears of each change, a chat that
     /// sleeps takes a pick as it wakes, and the files go with the chat.
     @Test(.timeLimit(minutes: 2)) func aChatsMenusComeFromItsAgent() async throws {
-        let folder = tmp(), script = folder.appendingPathComponent("opencode")
-        try ("#!/bin/zsh -f\nSHOWS='Plan · Beta X|Build · Beta X'\n" + standIn).write(
-            to: script, atomically: true, encoding: .utf8)
-        chmod(script.path, 0o755)
-        var agent = try #require(AgentManifest.presets.first { $0.id == "opencode" })
-        agent.command = script.path
-        let w = try daemon(agents: [agent])
+        let (w, agent, id) = try await openCode("SHOWS='Plan · Beta X|Build · Beta X'")
         defer { w.d.stop() }
-        let id = try await w.c.call(SessionCreate(cwd: folder.path, agent: "opencode")).id
         func runs() async throws -> [String?] {
             let setup = try await w.c.call(SessionConversation(id: id))?.setup
             return [setup?.model, setup?.effort, setup?.mode?.rawValue]
@@ -166,6 +172,24 @@ extension Screen {
         #expect(files.pick?.choice.mode == .manual && files.offers != nil)
         _ = try await w.c.call(SessionKill(id: id))
         #expect(try await waitFor(10) { files.pick == nil && files.offers == nil })
+    }
+
+    /// A chat taken back to before its first message starts anew, with what it ran with. Its next message waits until
+    /// OpenCode took that, however long it takes.
+    @Test(.timeLimit(minutes: 2)) func aChatTakenBackRunsWithWhatItRanWith() async throws {
+        let (w, _, id) = try await openCode("SHOWS='Plan · Beta X'; LATE=5")
+        defer { w.d.stop() }
+        let history = w.root.appendingPathComponent("history"), live = w.d.sessions
+        #expect(try await waitFor(30) { live.existing(id)?.startedUp == true })
+        let ls = try #require(live.existing(id)), files = try #require(TuningFiles(ls.snapshot, in: history))
+        ls.transcriptPath = "ses_1"
+        #expect(try await w.c.call(SessionTune(id: id, model: "x/beta", effort: "default", mode: .plan)))
+        #expect(try await w.c.call(SessionGoBack(id: id, after: nil, answers: 1, files: 0)))
+        #expect(files.pick == nil)
+        let picks = try taken(id, in: history)
+        #expect(picks.map(\.session) == ["ses_1", nil] && picks.last?.over == nil)
+        #expect(picks.last?.choice.model == "x/beta" && picks.last?.choice.mode == .plan)
+        _ = try await w.c.call(SessionKill(id: id))
     }
 
     @Test(arguments: [

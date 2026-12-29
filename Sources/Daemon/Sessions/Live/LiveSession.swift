@@ -324,7 +324,9 @@ final class LiveSession: Sendable {
             continueIfDue(&st)
             if st.dialog.entered != nil { sends.async { [weak self] in self?.enterAgain() } }
             // Deliver the launch prompt once the TUI has drawn and gone quiet (or after a timeout).
-            let quiet = Date().timeIntervalSince(st.lastOutputAt ?? st.started) > 1.5   // a program that prints nothing (cat) is quiet too
+            // A program that prints nothing (cat) is quiet too.
+            let isSilent = Date().timeIntervalSince(st.lastOutputAt ?? st.started) > 1.5
+            let quiet = isSilent && (st.startedUp || !hasPick(st.record))
             let settled = st.settled(quiet: quiet, size: pty.size)
             // Not once the session is let go, because a session being handed over takes what waits along with it
             // (`handedOver`).

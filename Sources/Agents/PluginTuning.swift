@@ -77,10 +77,23 @@ public enum PluginTuning: String, CaseIterable, Sendable {
             self.over = over
         }
 
+        /// For a copy of the chat's conversation, which may end before the message that said what it runs with `now`:
+        /// that, with what is still to come of `pick`.
+        public init?(again pick: Pick?, _ now: Runs?) {
+            let due = pick?.due(now), effort = due?.model == nil ? now.map { $0.effort ?? none } : nil
+            if due == nil, now == nil { return nil }
+            self.init(
+                ChatChoice(
+                    model: due?.model ?? now?.model, effort: due?.effort ?? effort, mode: due?.mode ?? now?.mode),
+                in: nil, over: nil)
+        }
+
         /// What is still to come of it, when the chat runs with `now`. What was changed in the terminal since goes
         /// first, as in the plugin.
         public func due(_ now: Runs?) -> ChatChoice? {
-            guard let now, let over else { return choice }
+            guard let now else { return choice }
+            if now.has(choice) { return nil }
+            guard let over else { return choice }
             var due = choice
             if (now.model, now.effort) != (over.model, over.effort) { (due.model, due.effort) = (nil, nil) }
             if now.mode != over.mode { due.mode = nil }
