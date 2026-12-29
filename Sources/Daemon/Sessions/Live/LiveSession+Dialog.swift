@@ -344,6 +344,8 @@ extension LiveSession {
             let stuck = menu == nil || menu == goal.seen   // half drawn, or the key isn't taken yet
             if stuck, Date().timeIntervalSince(goal.at) < 2 { return false }
             guard let menu, !stuck, menu.isSame(as: goal.of), goal.own ? menu.ownWords != nil : to != nil else {
+                // Words that found no row aren't lost: they are a message, which waits until nothing is asked.
+                if goal.own { st.pendingPrompts.append((goal.answer, false, true)) }
                 st.dialog.goal = nil
                 return true
             }
