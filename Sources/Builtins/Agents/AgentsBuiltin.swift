@@ -31,6 +31,7 @@ extension Builtins {
             guard let pane, pane.chat != nil || pane.attached else { return false }
             return pane.take(dropped)
         }
+        app.workbench.openDocument = { chat in Task { await ChatDocument.open(chat, in: app) } }
         return Contributions(
             panels: [
                 PanelSpec(id: "addons", title: "Skills & MCP", icon: "powerplug", extensionId: "kelp.agents") {
