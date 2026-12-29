@@ -9,7 +9,7 @@ import WebKit
 @MainActor
 final class PageSteps {
     fileprivate var at: WKBackForwardListItem?
-    fileprivate let clock = Debounce()
+    let clock = Debounce()
 }
 
 extension BrowserTab {
