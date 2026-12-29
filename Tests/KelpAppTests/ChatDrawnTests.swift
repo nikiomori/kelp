@@ -426,25 +426,24 @@ private struct RowsView: View {
     func rest() async throws {
         var last = now, still = 0
         #expect(
-            try await waitFor(10) {
+            try await waitFor(60) {
                 still = now == last ? still + 1 : 0
                 last = now
                 return still > 9
             })
     }
 
-    /// Turns the wheel up. A turn the page doesn't follow (seen on CI) is made again, as a hand would.
+    /// Turns the wheel up. A turn the page doesn't follow (seen on CI) is made again, as a hand would: after a second's
+    /// looks, as a busy Mac takes longer to draw what came before, and follows then.
     func wheel(_ points: Int32) async throws {
         let event = try #require(
             CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: points, wheel2: 0, wheel3: 0))
         let turn = try #require(NSEvent(cgEvent: event)), before = now.toEnd
-        var turned = Date.distantPast
-        _ = try await waitFor(5) {
+        var looks = 0
+        _ = try await waitFor(60) {
             if now.toEnd != before { return true }
-            if Date().timeIntervalSince(turned) > 1 {
-                turned = Date()
-                scroll.scrollWheel(with: turn)
-            }
+            if looks % 20 == 0 { scroll.scrollWheel(with: turn) }
+            looks += 1
             return false
         }
     }
@@ -458,7 +457,7 @@ private struct RowsView: View {
             let time = began + UInt64(step) * 16_000_000
             scroll.scrollWheel(with: try KelpAppTests.wheel(phase, 0, up: phase == .ended ? 0 : 112, time: time))
         }
-        #expect(try await waitFor(5) { now.toEnd != before })
+        #expect(try await waitFor(60) { now.toEnd != before })
         try await rest()
         return now.toEnd - before
     }
