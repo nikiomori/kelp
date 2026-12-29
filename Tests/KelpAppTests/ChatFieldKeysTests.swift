@@ -192,6 +192,7 @@ extension OneAtATime {
         press(#selector(NSResponder.scrollPageUp(_:)))
         let step = try page().below
         #expect(step > height / 2 && step < height)   // some lines of the page before stay in sight
+        #expect(step == step.rounded())   // text between two pixels would be blurred
         press(#selector(NSResponder.scrollPageUp(_:)))
         #expect(abs(try page().below - 2 * step) < 2)
         try await hears(63, stays: true)

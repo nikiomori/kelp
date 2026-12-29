@@ -372,6 +372,22 @@ extension OneAtATime {
         #expect(change == .foldsAll ? now > 0 && now < 200 : abs(now - place) < 1, "\(change): \(place) to \(now)")
     }
 
+    /// In the middle of a long text the line at the page's top stays there as the pane gets narrower. The page stands on
+    /// whole pixels: between two, the text would be blurred, and creep with each thing said.
+    @Test func theLineAtTheTopStays() async throws {
+        let long = "\(wrapped). \(wrapped)", chat = try await longChat(20, long), page = chat.scroll.contentView
+        func text() -> NSRect { chat.frame(of: "\(long) 10") ?? .zero }
+        try await chat.wheel(Int32(page.bounds.minY - text().minY) - 20)
+        try await chat.rest()
+        let before = text(), part = (page.bounds.minY - before.minY) / before.height
+        #expect(part > 0.1 && part < 0.9)
+        chat.window.setContentSize(NSSize(width: 300, height: 400))
+        #expect(try await waitFor(5) { text().height > before.height + 20 })
+        #expect(abs(page.bounds.minY - text().minY - part * text().height) < 1)
+        let pixels = page.bounds.minY * chat.window.backingScaleFactor
+        #expect(pixels == pixels.rounded())
+    }
+
     /// Who reads along at the chat's end stays at it, in the very layout in which the turn's work folds over the
     /// answer, or the pane gets narrower or lower.
     @Test(arguments: [nil, NSSize(width: 300, height: 400), NSSize(width: 500, height: 200)])
@@ -444,16 +460,16 @@ private struct RowsView: View {
         return (drawn, top, drawn - top)
     }
 
-    /// How far below the page's top these words are, by the view they are selected in.
-    func field(_ words: String) -> CGFloat? {
+    /// Where these words are in what is drawn, by the view they are selected in.
+    func frame(of words: String) -> NSRect? {
         view.layoutSubtreeIfNeeded()
         func find(_ view: NSView) -> NSView? {
             view.accessibilityValue() as? String == words ? view : view.subviews.lazy.compactMap(find).first
         }
-        return find(view).map {
-            $0.convert($0.bounds, to: scroll.documentView).minY - scroll.documentVisibleRect.minY
-        }
+        return find(view).map { $0.convert($0.bounds, to: scroll.documentView) }
     }
+    /// How far below the page's top they are.
+    func field(_ words: String) -> CGFloat? { frame(of: words).map { $0.minY - scroll.documentVisibleRect.minY } }
 
     /// How far below the page's top the message or answer that says `words` is. nil when it isn't drawn.
     func place(of words: String) -> CGFloat? {

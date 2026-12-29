@@ -20,7 +20,7 @@ struct ChatBehind: NSViewRepresentable {
         func scroll(_ command: Selector, _ model: ChatModel) -> Bool {
             guard let page = enclosingScrollView, let drawn = page.documentView else { return false }
             let clip = page.contentView, end = max(0, drawn.frame.height - clip.bounds.height), place: CGFloat
-            let step = clip.bounds.height * 7 / 8   // some lines stay in sight, as in a browser
+            let step = (clip.bounds.height * 7 / 8).rounded()   // some lines stay in sight, as in a browser
             switch command {
             case #selector(NSResponder.scrollPageUp(_:)): place = max(0, clip.bounds.minY - step)
             case #selector(NSResponder.scrollPageDown(_:)): place = min(end, clip.bounds.minY + step)

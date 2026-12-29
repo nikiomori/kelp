@@ -185,7 +185,9 @@ struct ChatScroll: NSViewRepresentable {
                 guard let top = top(near, known, place.height) else { return }
                 place.origin.y = top
             }
-            page.scroll(to: page.constrainBoundsRect(place).origin)
+            // Between two pixels its text would be drawn blurred, and SwiftUI would move it on each change.
+            place = page.backingAlignedRect(page.constrainBoundsRect(place), options: .alignAllEdgesNearest)
+            page.scroll(to: place.origin)
             page.enclosingScrollView?.reflectScrolledClipView(page)
         }
 
