@@ -21,10 +21,11 @@ extension SessionStop: AsyncHandled {
 }
 
 extension LiveSession {
-    /// Presses the keys that stop the turn, or the first of them for what the agent asks: it closes that. Returns
-    /// whether its field is to be looked at then (`takeBack`): nothing else is typed until it was.
+    /// Presses the keys that stop the turn, or the first of them for what the agent asks: it closes that. oh-my-pi's
+    /// own question takes two, as the first only leaves its form. Returns whether the agent's field is to be looked at
+    /// then (`takeBack`): nothing else is typed until it was.
     private func pressStop() -> Bool {
-        let (keys, looks) = state.withLock { st -> (ArraySlice<String>, Bool) in
+        let (keys, looks) = state.withLock { st -> ([String], Bool) in
             // Before its first prompt an agent asks whether to start at all, and the key would quit it.
             guard st.waits ? st.typedYet : st.record.status == .working,
                 // Pressed once more as it stops, ⌃C would be on its way to quit it. Marked here, for a double click.
@@ -34,7 +35,9 @@ extension LiveSession {
             let looks =
                 !st.tuning && st.record.status == .working && st.agent.givesBack != nil && st.kept.typing.isEmpty
             if looks { st.tuning = true }
-            return (st.agent.stopKeys.prefix(st.waits ? 1 : .max), looks)
+            guard st.waits else { return (st.agent.stopKeys, looks) }
+            let times = st.agent.id == "omp" && !st.record.asksPermission ? 2 : 1
+            return (st.agent.stopKeys.prefix(1).flatMap { Array(repeating: $0, count: times) }, looks)
         }
         for (index, key) in keys.enumerated() {
             if index > 0 { sends.async { Thread.sleep(forTimeInterval: 0.15) } }   // two at once are read as one key

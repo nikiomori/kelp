@@ -11,10 +11,12 @@ import Testing
 
 private struct Chat {
     let w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession, agent: FieldAgent
-    init(_ gives: AgentManifest.GivesBack?, keys: [String] = ["\u{1B}"], mark: String = ">") async throws {
+    init(
+        _ gives: AgentManifest.GivesBack?, as name: String = "asker", keys: [String] = ["\u{1B}"], mark: String = ">"
+    ) async throws {
         agent = FieldAgent(stops: keys.count, givesBack: gives != nil, mark: mark)
         let manifest = AgentManifest(
-            id: "asker", name: "Asker", command: "/bin/bash", args: agent.args, env: agent.env, stopKeys: keys,
+            id: name, name: "Asker", command: "/bin/bash", args: agent.args, env: agent.env, stopKeys: keys,
             givesBack: gives)
         w = try daemon(agents: [manifest])
         id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: manifest.id)).id
@@ -101,12 +103,15 @@ func aTurnStopsByTheAgentsOwnKeys(_ keys: [String]) async throws {
     #expect(keys.count == 1 || Date().timeIntervalSince(from) >= 0.15)
 }
 
-/// The first key closes what the agent asks. Before the first prompt it would quit an agent that asks whether to start.
-@Test func aStopClosesAQuestionButNotTheOneAtTheStart() async throws {
-    let chat = try await Chat(nil, keys: ["\u{1B}", "\u{1B}"])
+/// The first key closes what the agent asks, or two of it a question of oh-my-pi's. Before the first prompt it would
+/// quit an agent that asks whether to start.
+@Test(arguments: [("asker", ["\u{1B}", "\u{1B}"], 1), ("omp", ["\u{1B}"], 2)])
+func aStopClosesAQuestionButNotTheOneAtTheStart(agent: String, keys: [String], pressed: Int) async throws {
+    let chat = try await Chat(nil, as: agent, keys: keys)
     defer { chat.w.d.stop() }
     chat.live.overrideStatus(.waiting)
-    for (line, keys) in [("which file?", []), ("the first", [#"$'\E'"#])] {   // it asks after a question, too
+    let closes = Array(repeating: #"$'\E'"#, count: pressed)
+    for (line, keys) in [("which file?", []), ("the first", closes)] {   // it asks after a question, too
         #expect(try await chat.stop() == nil)
         chat.live.userInput(Data((line + "\r").utf8))   // by when the keys before it came
         #expect(
