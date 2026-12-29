@@ -46,6 +46,10 @@ final class WebExtensions: NSObject {
     @ObservationIgnored private(set) lazy var window = ExtensionWindow(self)
     /// The small windows they opened.
     @ObservationIgnored var popups: [ExtensionPopup] = []
+    /// The pages of their own that are open, in windows and tabs (`ExtensionAwake`).
+    @ObservationIgnored let ownPages = NSMapTable<WKWebView, WKWebExtensionContext>.weakToWeakObjects()
+    /// How often a background is kept from going idle. A test has less time.
+    @ObservationIgnored var awakeEvery = Duration.seconds(10)
     /// The tabs they were told of, and the one in front.
     @ObservationIgnored private var told: (tabs: [ObjectIdentifier: BrowserTab], front: BrowserTab?) = ([:], nil)
 
@@ -119,8 +123,10 @@ final class WebExtensions: NSObject {
         problems[id] = nil
         guard let context = running[id] else { return }
         for popup in popups where popup.context === context { popup.close() }
+        let tabs = endPages(of: context)   // before its background: see `ExtensionAwake`
         Logger.kelp("browser").attempt("stopping an extension") { try controller.unload(context) }
         running[id] = nil
+        for (tab, address) in tabs { place?.renew(tab, at: address) }
     }
     func follow() {
         let on = added.filter(\.on)
@@ -312,7 +318,8 @@ extension WebExtensions: WKWebExtensionControllerDelegate {
         changes += 1
     }
     func webExtensionController(
-        _: WKWebExtensionController, presentActionPopup action: WKWebExtension.Action, for _: WKWebExtensionContext
+        _: WKWebExtensionController, presentActionPopup action: WKWebExtension.Action,
+        for context: WKWebExtensionContext
     ) async throws {
         guard
             let over = [anchor, place?.frontPage?.placeBar.add, place?.pane].compactMap({ $0 }).first(where: {
@@ -324,6 +331,7 @@ extension WebExtensions: WKWebExtensionControllerDelegate {
         // So it keeps Kelp's look, on paper as in Chrome: white, or dark only for a page that says it can be. The
         // system's own look, on in these windows, would make every page dark, black words or not.
         action.popupPopover?.appearance = over.effectiveAppearance
+        if let web = action.popupWebView { hold(web, of: context) }
         action.popupWebView?.setValue(false, forKey: "useSystemAppearance")
         action.popupWebView?.setValue(true, forKey: "drawsBackground")
         action.popupPopover?.show(relativeTo: .zero, of: over, preferredEdge: .minY)

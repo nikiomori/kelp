@@ -32,13 +32,36 @@ import Testing
     #expect(Conversations.grokTailScript(session(["grok", "--", "--resume", id])) == nil)
 }
 
+/// A chat with nothing said in it is looked at every other second: its agent's files aren't listed for that.
+@Test func aChatWithoutAConversationListsNoFiles() {
+    let session = Session(cwd: "/no such/p", command: "codex", agent: "codex", argv: ["codex"])
+    var lists = 0
+    func files() -> [URL] {
+        lists += 1
+        return []
+    }
+    #expect(Conversations.left(by: session, files(), nil) { _ in nil } == nil && lists == 0)
+    #expect(Conversations.left(by: session, files(), .latest()) { _ in nil } == nil && lists == 1)
+}
+
+/// An agent's chats, by their folders and how many seconds ago they were begun and written.
+private let begun: [(id: String, cwd: String, age: Double)] = [
+    ("next", "/no such/p", 5), ("mine", "/no such/p", 20), ("old", "/no such/p", 900), ("other", "/no such/q", 40)
+]
+/// The first of them for a chat that started a minute ago.
+private func first(_ others: Set<String> = []) -> Conversations.Pick { .first(since: Date() - 60, but: others) }
+private func begin(_ file: URL, _ age: Double) throws {
+    let at = Date() - age
+    try FileManager.default.setAttributes([.creationDate: at, .modificationDate: at], ofItemAtPath: file.path)
+}
+
 /// Antigravity's own chat among the databases it has open: not a subagent's, though that was written to last.
 @Test func anAntigravityReadsTheChatItHasOpen() throws {
     let folder = tmp().appendingPathComponent("antigravity-cli/conversations")
     try Paths.ensure(folder)
     func database(root: String?, age: Double) throws -> URL {
         let id = UUID().uuidString.lowercased(), url = folder.appendingPathComponent(id + ".db")
-        let data = [UInt8(6 << 3 | 2), 36] + Array((root ?? id).utf8)
+        let data = [UInt8(6 << 3 | 2), 36] + Array((root ?? id).utf8) + [UInt8(7 << 3 | 2), 9] + Array("file:///p".utf8)
         let blob = data.map { String(format: "%02x", $0) }.joined()
         var handle: OpaquePointer?
         defer { sqlite3_close(handle) }
@@ -46,7 +69,7 @@ import Testing
         let sql =
             "CREATE TABLE trajectory_metadata_blob (id TEXT, data BLOB); INSERT INTO trajectory_metadata_blob VALUES ('main', X'\(blob)');"
         try #require(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
-        try FileManager.default.setAttributes([.modificationDate: Date() - age], ofItemAtPath: url.path)
+        try begin(url, age)
         return url
     }
     let mine = try database(root: nil, age: 30), helper = try database(root: UUID().uuidString.lowercased(), age: 5)
@@ -72,6 +95,14 @@ import Testing
     var paused = session
     paused.argv = ["agy", "--conversation", mine.deletingPathExtension().lastPathComponent]
     #expect(Conversations.antigravityFile(of: paused, open: nil, all: [other, mine])?.path == mine.path)
+    // With none named, one begun in its folder.
+    paused.argv = ["agy"]
+    for (others, file) in [([], mine), ([mine.deletingPathExtension().lastPathComponent], other)] {
+        let first = Conversations.Pick.first(since: Date() - 60, but: Set(others))
+        #expect(Conversations.antigravityFile(of: paused, open: nil, first, all: [other, mine])?.path == file.path)
+    }
+    #expect(Conversations.antigravityFile(of: paused, open: nil, .latest(), all: [mine, other])?.path == other.path)
+    #expect(Conversations.antigravityFile(of: paused, open: nil, all: [other, mine]) == nil)
 }
 
 /// A database's newest rows go to its WAL, over its older ones, so its size alone doesn't say that it changed.
@@ -86,9 +117,9 @@ import Testing
     #expect(!before.isEmpty && ChatFile.version(of: file) != before)
 }
 
-/// Crush's chat is the last one written to in its project since it started, and never a helper's. One told to go on
-/// takes an older one.
-@Test func aCrushReadsTheNewestChatOfItsProject() throws {
+/// Crush's chat is the first one begun in its project since it started, or the latest, never a helper's, nor another
+/// chat's.
+@Test func aCrushReadsTheFirstChatOfItsProjectSinceItStarted() throws {
     let root = tmp(), database = root.appendingPathComponent("crush.db")
     let projects: [String: Any] = ["projects": [["path": "/no such/p", "data_dir": root.path]]]
     try JSONSerialization.data(withJSONObject: projects).write(to: root.appendingPathComponent("projects.json"))
@@ -97,45 +128,47 @@ import Testing
     try #require(sqlite3_open(database.path, &handle) == SQLITE_OK)
     let now = Int(Date().timeIntervalSince1970)
     func add(_ id: String, parent: String = "NULL", at: Int) throws {
-        let sql = "INSERT INTO sessions VALUES ('\(id)', \(parent), \(at))"
+        let sql = "INSERT INTO sessions VALUES ('\(id)', \(parent), \(at), \(at))"
         try #require(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
     }
-    let table = "CREATE TABLE sessions (id TEXT, parent_session_id TEXT, updated_at INTEGER)"
+    let table = "CREATE TABLE sessions (id TEXT, parent_session_id TEXT, created_at INTEGER, updated_at INTEGER)"
     try #require(sqlite3_exec(handle, table, nil, nil, nil) == SQLITE_OK)
-    let old = UUID().uuidString, mine = UUID().uuidString
+    let old = UUID().uuidString, mine = UUID().uuidString, next = UUID().uuidString
     try add(old, at: now - 900)
     try add(UUID().uuidString, parent: "'\(old)'", at: now + 20)   // a helper's
-    func chat(_ argv: [String]) -> String? {
-        let session = Session(cwd: "/no such/p", command: "crush", agent: "crush", argv: argv)
-        return Conversations.crushChat(of: session, named: Conversations.named(session), root: root)?.fragment
+    func chat(_ pick: Conversations.Pick?, _ argv: [String] = []) -> String? {
+        let session = Session(cwd: "/no such/p", command: "crush", agent: "crush", argv: ["crush"] + argv)
+        return Conversations.crushChat(of: session, pick, root: root)?.fragment
     }
-    #expect(chat(["crush"]) == nil)   // nothing asked yet
-    #expect(chat(["crush", "--continue"]) == old)
+    let since = Date()
+    #expect(chat(.first(since: since)) == nil && chat(.latest()) == old)   // nothing asked yet
     try add(mine, at: now + 10)
-    #expect(chat(["crush"]) == mine && chat(["crush", "--session", old]) == old)
+    try add(next, at: now + 30)
+    #expect(chat(.first(since: since)) == mine && chat(.first(since: since, but: [mine])) == next)
+    #expect(chat(.latest()) == next && chat(.latest(but: [mine, next])) == old)
+    #expect(chat(nil) == nil && chat(nil, ["--session", old]) == old)
 }
 
-/// Copilot's own chat by the file it holds open, and once it ended the newest of its folder.
+/// Copilot's own chat by the file it holds open, and once it ended the first of its folder since it started.
 @Test func aCopilotReadsTheChatItHolds() throws {
     let root = tmp(), state = root.appendingPathComponent("session-state")
-    for (id, cwd, age) in [("mine", "/no such/p", 20.0), ("old", "/no such/p", 900), ("other", "/no such/q", 1)] {
+    for (id, cwd, age) in begun {
         let file = state.appendingPathComponent(id + "/events.jsonl")
         try Paths.ensure(file.deletingLastPathComponent())
         try Data(#"{"type":"session.start","data":{"context":{"cwd":"\#(cwd)"}}}"#.utf8).write(to: file)
-        try FileManager.default.setAttributes([.modificationDate: Date() - age], ofItemAtPath: file.path)
+        try begin(file, age)
     }
     try Paths.ensure(state.appendingPathComponent("new"))
-    var session = Session(cwd: "/no such/p", command: "copilot", agent: "copilot", argv: ["copilot"])
-    session.createdAt = Date() - 60
-    func read(_ held: [String]?) -> String? {
+    func read(_ held: [String]?, _ pick: Conversations.Pick? = nil, argv: [String] = []) -> String? {
+        let session = Session(cwd: "/no such/p", command: "copilot", agent: "copilot", argv: ["copilot"] + argv)
         let held = held.map { $0.map { state.appendingPathComponent($0 + "/inuse.7.hold") } }
-        return Conversations.copilotFile(of: session, held: held, root: root)?.deletingLastPathComponent()
+        return Conversations.copilotFile(of: session, held: held, pick, root: root)?.deletingLastPathComponent()
             .lastPathComponent
     }
-    #expect(read(["old"]) == "old" && read(nil) == "mine")
-    #expect(read(["new"]) == nil && read([]) == nil)   // nothing asked yet
-    session.argv = ["copilot", "--resume", "old"]
-    #expect(read(nil) == "old")
+    #expect(read(["old"], first()) == "old" && read(nil, first()) == "mine" && read(nil, first(["mine"])) == "next")
+    #expect(read(["new"], first()) == nil && read([], first()) == nil && read(nil) == nil)   // nothing asked yet
+    #expect(read(nil, .latest()) == "next" && read(nil, .latest(but: ["mine", "next"])) == "old")
+    #expect(read(nil, argv: ["--resume", "old"]) == "old")
 }
 
 /// OpenCode's chat is the one its plugin names, and two chats of its one database are told apart.
@@ -152,47 +185,46 @@ import Testing
     #expect(Conversations.openCodeChat(of: paused, shown: nil, in: db) == one)
 }
 
-/// Droid and Qwen Code name their chat's file with each hook. Before the first, it is the newest of the chat's folder.
+/// Droid and Qwen Code name their chat's file with each hook. Before the first, it is the first of the chat's folder
+/// since it started.
 @Test(arguments: [("droid", ""), ("qwen", "chats/")])
-func theNewestChatOfItsFolderIsFound(agent: String, inside: String) throws {
+func theFirstChatOfItsFolderIsFound(agent: String, inside: String) throws {
     let root = tmp()
-    for (id, cwd, age) in [("mine", "/no such/p", 20.0), ("old", "/no such/p", 900), ("other", "/no such/q", 1)] {
+    for (id, cwd, age) in begun {
         let file = root.appendingPathComponent("\(cwd.suffix(1))/\(inside)\(id).jsonl")
         try Paths.ensure(file.deletingLastPathComponent())
         try Data((#"{"type":"user","cwd":"\#(cwd)"}"# + "\n").utf8).write(to: file)
-        try FileManager.default.setAttributes([.modificationDate: Date() - age], ofItemAtPath: file.path)
+        try begin(file, age)
     }
-    var session = Session(cwd: "/no such/p", command: agent, agent: agent, argv: [agent])
-    session.createdAt = Date() - 60
-    #expect(Conversations.newestChat(of: session, root: root)?.lastPathComponent == "mine.jsonl")
-    session.createdAt = Date()
-    #expect(Conversations.newestChat(of: session, root: root) == nil)
-    // The one its command names is its own, however long ago it was written.
-    session.argv = [agent, "--resume", "old"]
-    #expect(Conversations.newestChat(of: session, root: root)?.lastPathComponent == "old.jsonl")
+    func read(_ pick: Conversations.Pick?, _ argv: [String] = []) -> String? {
+        let session = Session(cwd: "/no such/p", command: agent, agent: agent, argv: [agent] + argv)
+        return Conversations.projectChat(of: session, pick, root: root)?.lastPathComponent
+    }
+    #expect(read(first()) == "mine.jsonl" && read(first(["mine"])) == "next.jsonl")
+    #expect(read(.first(since: Date() + 5)) == nil && read(nil) == nil && read(.latest()) == "next.jsonl")
+    // The one its command names is its own, however long ago it was begun.
+    #expect(read(nil, ["--resume", "old"]) == "old.jsonl")
 }
 
-/// Cursor's own chat among those it holds open, and once it ended the one it was opened again in, or else the newest of
-/// its folder. A helper's has nothing beside it that says whose it is.
+/// Cursor's own chat among those it holds open, and once it ended the one it was opened again in, or else the first of
+/// its folder since it started. A helper's has nothing beside it that says whose it is.
 @Test func aCursorReadsTheChatItHasOpen() throws {
     let root = tmp()
     func chat(_ id: String) -> URL { root.appendingPathComponent("h/\(id)/store.db") }
-    for (id, cwd, age) in [
-        ("mine", "/no such/p", 20.0), ("old", "/no such/p", 900), ("other", "/no such/q", 1), ("helper", nil, 5)
-    ] {
+    for (id, cwd, age) in begun + [("helper", "", 30)] {
         try Paths.ensure(chat(id).deletingLastPathComponent())
         try Data().write(to: chat(id))
-        try FileManager.default.setAttributes([.modificationDate: Date() - age], ofItemAtPath: chat(id).path)
+        try begin(chat(id), age)
         let about = chat(id).deletingLastPathComponent().appendingPathComponent("meta.json")
-        if let cwd { try Data(#"{"cwd":"\#(cwd)"}"#.utf8).write(to: about) }
+        if !cwd.isEmpty { try Data(#"{"cwd":"\#(cwd)"}"#.utf8).write(to: about) }
     }
-    func read(_ argv: [String] = [], open: [String]? = nil) -> String? {
-        var session = Session(
+    func read(_ pick: Conversations.Pick? = nil, _ argv: [String] = [], open: [String]? = nil) -> String? {
+        let session = Session(
             cwd: "/no such/p", command: "cursor-agent", agent: "cursor", argv: ["cursor-agent"] + argv)
-        session.createdAt = Date() - 60
-        return Conversations.cursorFile(of: session, open: open?.map(chat), root: root)?.deletingLastPathComponent()
-            .lastPathComponent
+        return Conversations.cursorFile(of: session, open: open?.map(chat), pick, root: root)?
+            .deletingLastPathComponent().lastPathComponent
     }
-    #expect(read(open: ["helper", "old"]) == "old" && read(open: []) == nil)   // nothing asked yet
-    #expect(read() == "mine" && read(["--resume", "old"]) == "old")
+    #expect(read(open: ["helper", "old"]) == "old" && read(first(), open: []) == nil)   // nothing asked yet
+    #expect(read(first()) == "mine" && read(first(["mine"])) == "next" && read(.latest()) == "next")
+    #expect(read() == nil && read(nil, ["--resume", "old"]) == "old")
 }

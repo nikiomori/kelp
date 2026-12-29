@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import DesignKit
+import ImageIO
 import KelpKit
 import PDFKit
 import Quartz
@@ -10,32 +11,28 @@ import UniformTypeIdentifiers
 /// be copied), and everything else that Quick Look can show.
 @MainActor
 enum Preview {
-    static let pdf: Set<String> = ["pdf"]
-    static let quickLook: Set<String> = [
-        "png", "jpg", "jpeg", "gif", "heic", "webp", "tiff", "bmp", "svg", "ico",
-        "mov", "mp4", "mp3", "wav", "key", "pages", "numbers", "docx", "xlsx", "pptx", "zip"
-    ]
-
+    /// Whether the file at `url` is shown without reading it as text. A zip shows its name and size.
     static func canPreview(_ url: URL) -> Bool {
-        let pathExtension = url.pathExtension.lowercased()
-        return pdf.contains(pathExtension) || quickLook.contains(pathExtension)
+        url.pathExtension.lowercased() == "zip" || FilePreviews.kind(url.path) == .always
     }
 
     /// Returns the preview view for `url`. A PDF's or image's bytes are read off the main thread, so a file on a slow
     /// volume can't stall the window.
     static func view(for url: URL, app: AppModel) async -> NSView {
-        let isPDF = pdf.contains(url.pathExtension.lowercased()),
-            isImage = UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
-        let bytes =
-            isPDF || isImage ? await Task.detached { FileManager.default.contents(atPath: url.path) }.value : nil
-        if isPDF, let bytes, let doc = PDFDocument(data: bytes) {
+        let type = UTType(filenameExtension: url.pathExtension)
+        if type?.conforms(to: .pdf) == true,
+            let bytes = await Task.detached(operation: { FileManager.default.contents(atPath: url.path) }).value,
+            let doc = PDFDocument(data: bytes)
+        {
             let pdfView = LinkedPDFView(app: app)
             pdfView.document = doc
             pdfView.autoScales = true
             pdfView.displayMode = .singlePageContinuous
             return pdfView
         }
-        if isImage, let bytes, let image = NSImage(data: bytes) {
+        if type?.conforms(to: .image) == true,
+            let (image, bytes) = await Task.detached(operation: { Self.picture(at: url.path) }).value
+        {
             return ImagePreview(image: image, url: url, bytes: bytes)
         }
         let quickLookView = QLPreviewView(frame: .zero, style: .normal) ?? QLPreviewView()
@@ -43,11 +40,36 @@ enum Preview {
         quickLookView.shouldCloseWithWindow = false
         return quickLookView
     }
+
+    /// The picture at `path` and its bytes. Nil when it can't be read as one, and for one too big to hold in memory
+    /// (a Photoshop file), which Quick Look draws from the disk.
+    nonisolated static func picture(at path: String) -> (NSImage, Data)? {
+        var st = stat()
+        guard stat(path, &st) == 0, st.st_size <= Unopenable.openLimit,
+            let bytes = FileManager.default.contents(atPath: path), let image = decoded(bytes) ?? NSImage(data: bytes)
+        else { return nil }
+        return (image, bytes)
+    }
+
+    /// The picture decoded now, because NSImage decodes one as it is first drawn, on the main thread: a big PNG held
+    /// the window for half a second. Nil for one that NSImage has to read: it moves or has several pages, is turned by
+    /// its camera, or is made of shapes (an SVG).
+    private nonisolated static func decoded(_ data: Data) -> NSImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) == 1,
+            let facts = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            facts[kCGImagePropertyOrientation] as? Int ?? 1 == 1,
+            let whole = CGImageSourceCreateImageAtIndex(
+                source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        else { return nil }
+        let bitmap = NSBitmapImageRep(cgImage: whole), image = NSImage(size: bitmap.size)
+        image.addRepresentation(bitmap)
+        return image
+    }
 }
 
 /// A file's preview that follows the file. When the file is written over (a new render of a video, an image), the
-/// preview is built again, because Quick Look, PDFKit and an image read once keep showing the old content. When the
-/// file is deleted, the preview stays as it is.
+/// preview is built again, because Quick Look, PDFKit and an image read once keep showing the old content. A PDF keeps
+/// its page and zoom. When the file is deleted, or is half written, the preview stays as it is.
 @MainActor
 final class FollowedPreview {
     let view = NSView()
@@ -55,6 +77,8 @@ final class FollowedPreview {
     /// The file version on screen. It is nil until the daemon pushes the first version, which is the one already shown.
     private var stamp: FileStamp?
     private let version: Watched
+    /// Set when the tab was focused while the file was still being read, so the preview takes the keys once it shows.
+    private var focusWhenShown = false
 
     init(url: URL, app: AppModel) {
         shown = NSView()   // until the file is read
@@ -80,8 +104,20 @@ final class FollowedPreview {
         }
     }
 
-    private func show(_ next: NSView) {
-        let focused = shown.window?.firstResponder === shown
+    /// Gives the preview the keys, so ⌘C copies from it and the arrows scroll it.
+    func focus() {
+        if shown.acceptsFirstResponder { shown.window?.makeFirstResponder(shown) } else { focusWhenShown = true }
+    }
+
+    func show(_ next: NSView) {
+        // What a program writes in steps can't be read in between: the last whole version stays until the next one.
+        if shown is ImagePreview, !(next is ImagePreview) { return }
+        if let pdf = shown as? LinkedPDFView {
+            if let document = (next as? LinkedPDFView)?.document { pdf.showAgain(document) }
+            return
+        }
+        let focused = focusWhenShown || shown.window?.firstResponder === shown
+        focusWhenShown = false
         (shown as? QLPreviewView)?.close()   // otherwise its player keeps playing the old file
         shown.removeFromSuperview()
         shown = next
@@ -157,6 +193,23 @@ final class LinkedPDFView: PDFView {
         links = PDFLinks(app: app)
         super.init(frame: .zero)
         delegate = links   // without a delegate, PDFKit opens any link in the app for its scheme
+    }
+
+    /// Shows a new version of the document at the page, place and zoom the last one is read at, as LaTeX or Typst makes
+    /// one at every save. PDFKit draws the new pages a moment later: the old ones' picture stays on top until then.
+    func showAgain(_ next: PDFDocument) {
+        let old = pictureForSwitch(), keys = window?.firstResponder as? NSView
+        let pagesHadKeys = documentView.map { keys?.isDescendant(of: $0) == true } ?? false
+        let page = currentPage.flatMap { document?.index(for: $0) } ?? 0
+        let place = documentView?.visibleRect.origin ?? .zero, zoom = autoScales ? nil : scaleFactor
+        document = nil   // given others while it has pages, a view shows none for 0.3 s; an empty one, for 0.05 s
+        document = next
+        if let zoom { scaleFactor = zoom }
+        layoutDocumentView()   // the place can't be scrolled to before the pages have their sizes
+        if let same = next.page(at: min(page, next.pageCount - 1)) { go(to: same) }
+        documentView?.scroll(place)
+        if pagesHadKeys { window?.makeFirstResponder(self) }   // after a click in them; the pages are others now
+        if let old { leave(old, after: Motion.base, shrinking: false) }
     }
     required init?(coder: NSCoder) { fatalError() }
 }

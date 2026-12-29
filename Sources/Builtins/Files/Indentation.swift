@@ -67,7 +67,7 @@ enum Indentation: Equatable, Sendable {
                 while trimmed.last == " " || trimmed.last == "\t" { trimmed = trimmed.dropLast() }
                 return cr ? trimmed + "\r" : String(trimmed)
             }.joined(separator: "\n")
-        if finalNewline, !out.isEmpty, !out.hasSuffix("\n") { out += "\n" }
+        if finalNewline, !out.isEmpty, out.utf8.last != 10 { out += "\n" }   // "\r\n" is no `hasSuffix("\n")`
         return out
     }
 }

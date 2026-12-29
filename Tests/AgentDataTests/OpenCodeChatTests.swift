@@ -14,10 +14,11 @@ private func openCode(_ messages: [(type: String, data: [String: Any])], parts: 
         return "'" + String(decoding: data, as: UTF8.self).replacing("'", with: "''") + "'"
     }
     var sql = """
-        CREATE TABLE session_v2 (id TEXT, parent_id TEXT, directory TEXT, time_updated INTEGER);
+        CREATE TABLE session_v2 (id TEXT, parent_id TEXT, directory TEXT, time_created INTEGER, time_updated INTEGER);
         CREATE TABLE session_message (id TEXT, session_id TEXT, type TEXT, seq INTEGER, data TEXT);
-        INSERT INTO session_v2 VALUES ('ses_1', NULL, '/no such/p', 5000), ('ses_2', NULL, '/no such/q', 9000),
-          ('ses_3', 'ses_1', '/no such/p', 9000);
+        INSERT INTO session_v2 VALUES ('ses_1', NULL, '/no such/p', 2000, 5000),
+          ('ses_2', NULL, '/no such/q', 1000, 9000), ('ses_3', 'ses_1', '/no such/p', 2500, 9000),
+          ('ses_4', NULL, '/no such/p', 3000, 6000);
         INSERT INTO session_message VALUES ('x', 'ses_2', 'user', 1, '{"text":"Another chat"}');
 
         """
@@ -135,10 +136,13 @@ func aFailedOpenCodeTurnSaysWhy(type: String, said: [String]) throws {
 
 @Test func anOpenCodeChatIsNamedByItsId() throws {
     let db = try openCode([], parts: true)
-    func newest(_ cwd: String, _ since: Double) -> String? {
-        OpenCodeChat.newest(cwd: cwd, since: Date(timeIntervalSince1970: since), in: db)?.fragment
+    func first(_ cwd: String, _ since: Double, but others: Set<String> = []) -> String? {
+        OpenCodeChat.first(cwd: cwd, since: Date(timeIntervalSince1970: since), but: others, in: db)?.fragment
     }
-    #expect(newest("/no such/p", 0) == "ses_1" && newest("/no such/p", 6) == nil && newest("/no such", 0) == nil)
+    #expect(first("/no such/p", 0) == "ses_1" && first("/no such/p", 6) == nil && first("/no such", 0) == nil)
+    #expect(first("/no such/p", 2.2) == "ses_4" && first("/no such/p", 0, but: ["ses_1"]) == "ses_4")
+    #expect(OpenCodeChat.newest(cwd: "/no such/p", in: db)?.fragment == "ses_4")
+    #expect(OpenCodeChat.newest(cwd: "/no such/p", but: ["ses_4"], in: db)?.fragment == "ses_1")
     #expect(OpenCodeChat.url("ses_1' OR 1=1", in: db) == nil && OpenCodeChat.url("a", in: db) == nil)
 }
 
@@ -182,10 +186,10 @@ func anOlderOpenCodeChatHasItsSteps(both: Bool) throws {
         ("m2", ["type": "text", "text": "Fixed.", "time": ["start": 1_797_947_323_000, "end": 1_797_947_348_000]])
     ]
     var sql = """
-        CREATE TABLE session (id TEXT, parent_id TEXT, directory TEXT, time_updated INTEGER);
+        CREATE TABLE session (id TEXT, parent_id TEXT, directory TEXT, time_created INTEGER, time_updated INTEGER);
         CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, data TEXT);
         CREATE TABLE part (id TEXT, message_id TEXT, data TEXT);
-        INSERT INTO session VALUES ('ses_1', NULL, '/no such/p', 5000), ('ses_3', 'ses_1', '/no such/p', 9000);
+        INSERT INTO session VALUES ('ses_1', NULL, '/no such/p', 1, 5000), ('ses_3', 'ses_1', '/no such/p', 2, 9000);
         INSERT INTO message VALUES
           ('m1', 'ses_1', 1, '{"role":"user","model":{"modelID":"glm-5","variant":"high"},"time":{"created":1}}'),
           ('m2', 'ses_1', 2, '{"role":"assistant","modelID":"glm-5","time":{"created":2}}'),
@@ -199,7 +203,7 @@ func anOlderOpenCodeChatHasItsSteps(both: Bool) throws {
         sql += "INSERT INTO part VALUES ('p\(index)', '\(part.message)', '\(data)');\n"
     }
     let db = try chatDatabase("kilo/kilo.db", sql)
-    #expect(OpenCodeChat.newest(cwd: "/no such/p", since: .distantPast, in: db)?.fragment == "ses_1")
+    #expect(OpenCodeChat.newest(cwd: "/no such/p", in: db)?.fragment == "ses_1")
     let url = try #require(OpenCodeChat.url("ses_1", in: db)), chat = try readChat(url)
     #expect(chat.turns.map(\.role) == [.user, .did, .did, .agent] && chat.turns.map(\.text)[0] == "Fix it")
     #expect(chat.turns[0].steps?.first?.pictures == 1 && chat.turns[3].text == "Fixed.")

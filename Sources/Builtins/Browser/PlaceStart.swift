@@ -1,21 +1,25 @@
-// What the browser's new tab shows: the sites gone to lately, a click away, and at first a way to bring what another
-// browser has.
+// What the browser's empty tab shows: the line for an address, the sites gone to lately, a click away, and at first a
+// way to bring what another browser has. Typing turns what is under the line into what ⌘T lists.
 import AppKit
 import DesignKit
 import KelpKit
 import SwiftUI
 
 struct PlaceStart: View {
-    let place: BrowserPlace, isPrivate: Bool
+    let place: BrowserPlace, line: AddressSuggestions, isPrivate: Bool
+    let onPick: (AddressSuggestions.Row) -> Void
 
-    static func view(_ place: BrowserPlace, isPrivate: Bool) -> NSView {
-        let host = NSHostingView(rootView: PlaceStart(place: place, isPrivate: isPrivate))
+    static func view(_ place: BrowserPlace, _ line: AddressSuggestions, in tab: BrowserTab) -> NSView {
+        let host = NSHostingView(
+            rootView: PlaceStart(place: place, line: line, isPrivate: tab.isPrivate) { [weak place, weak tab] in
+                place?.pick($0, in: tab)
+            })
         host.sizingOptions = []
         return host
     }
 
     /// One address a site: the newest page of it that was at its front, else the site itself.
-    nonisolated static func sites(_ visited: [String], most: Int = 10) -> [String] {
+    nonisolated static func sites(_ visited: [String], most: Int) -> [String] {
         var seen: Set<String> = [], found: [String] = []
         for address in visited where found.count < most {
             guard let site = SiteIcons.site(address), seen.insert(site).inserted, let url = URL(string: address),
@@ -55,35 +59,53 @@ struct PlaceStart: View {
             .mapValues { $0.compactMap { titles[$0] } }
     }
 
+    /// How far down its page the line stands, of the page's height.
+    private static let down = 0.275
+
     var body: some View {
-        let sites = isPrivate ? [] : Self.sites(BrowserHistory.urls)
-        VStack(spacing: Metrics.blockGap) {
-            if isPrivate {
-                EmptyState(String(localized: "Private Tabs"), symbol: PlaceSpaces.privateIcon) {
-                    Text(
-                        "Kelp keeps no history here. Close the space and its logins are gone. Downloaded files stay."
-                    )
-                }
-            } else if sites.isEmpty {
-                Text("Type an address or what to search for").font(.ui(TextSize.body)).foregroundStyle(.secondary)
-            } else {
-                let titles = titles
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.fixed(Metrics.legendTile), spacing: Metrics.inset), count: 5),
-                    spacing: Metrics.blockGap
-                ) {
+        GeometryReader { room in
+            let width = max(min(room.size.width - 2 * Metrics.sheetInset, Metrics.quickOpenWidth), 0)
+            PlaceLine(
+                list: line, asks: isPrivate ? String(localized: "Address or search") : nil,
+                rows: { typed, suggested, site in
+                    if let site { return place.siteRows(typed, on: site) }
+                    // Nothing typed: the sites are under the line.
+                    return typed.isEmpty
+                        ? [] : place.commandRows(typed, suggested).filter { !isPrivate || !$0.isChat }
+                }, onPick: onPick
+            ) {
+                VStack(spacing: Metrics.blockGap) { rest(width) }
+            }
+            .frame(width: width)
+            .padding(.top, (room.size.height * Self.down).rounded())
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .task(id: isNew) { if isNew { others = await Task.detached { BrowserImport.sources() }.value } }
+        .background(Color(nsColor: .cardGround))
+    }
+
+    @ViewBuilder private func rest(_ width: CGFloat) -> some View {
+        if isPrivate {
+            Label("Kelp keeps no history here. Downloaded files stay.", systemImage: PlaceSpaces.privateIcon)
+                .font(.ui(TextSize.body)).foregroundStyle(.secondary)
+        } else {
+            let sites = Self.sites(BrowserHistory.urls, most: Self.across(width)), titles = titles
+            if !sites.isEmpty {
+                HStack(spacing: Metrics.gapTight) {
                     ForEach(sites, id: \.self) { address in
                         let site = SiteIcons.site(address) ?? ""
-                        SiteTile(address: address, name: Self.name(site, titles: titles[site] ?? []), place: place)
+                        SiteTile(address: address, name: Self.name(site, titles: titles[site] ?? []), app: place.app) {
+                            onPick(.visited(address, title: ""))
+                        }
                     }
                 }
             }
             if isNew, !others.isEmpty { bringing }
         }
-        .padding(.top, Metrics.tileFile)
-        .task(id: isNew) { if isNew { others = await Task.detached { BrowserImport.sources() }.value } }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(nsColor: .cardGround))
+    }
+    /// How many sites stand in a row of this width, seven at most.
+    nonisolated static func across(_ width: CGFloat) -> Int {
+        min(max(Int((width + Metrics.gapTight) / (Metrics.tileFile + Metrics.gapTight)), 1), 7)
     }
 
     private var bringing: some View {
@@ -112,26 +134,20 @@ extension BrowserPlace {
     }
 }
 
-extension Metrics {
-    fileprivate static let legendTile: CGFloat = tileFile + 2 * inset
-}
-
 private struct SiteTile: View {
-    let address: String, name: String, place: BrowserPlace
+    let address: String, name: String, app: AppModel, go: () -> Void
     @State private var hovered = false
 
     var body: some View {
-        let host = SiteIcons.site(address) ?? ""
-        Button {
-            place.go(address)
-        } label: {
+        let host = SiteIcons.site(address) ?? "", size = Metrics.iconHero
+        Button(action: go) {
             VStack(spacing: Metrics.gapWide) {
-                Image(nsImage: SiteIcons.of(place.app).icon(address) ?? IconTile.site(host, size: Metrics.iconEmpty))
-                    .resizable().frame(width: Metrics.iconEmpty, height: Metrics.iconEmpty)
-                Text(verbatim: name).font(.ui(TextSize.row)).lineLimit(1)
+                Image(nsImage: SiteIcons.of(app).icon(address) ?? IconTile.site(host, size: size))
+                    .resizable().frame(width: size, height: size)
+                Text(verbatim: name).font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(1)
             }
             .padding(.vertical, Metrics.inset).padding(.horizontal, Metrics.gap)
-            .frame(maxWidth: .infinity)
+            .frame(width: Metrics.tileFile)
             .rowPlate(hovered: hovered)
             .contentShape(Rectangle())
         }

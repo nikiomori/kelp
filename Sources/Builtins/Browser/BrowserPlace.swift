@@ -386,6 +386,7 @@ final class BrowserPlace: WindowPlace {
 
 extension BrowserTab {
     func focusAddress() {
+        if emptyLine != nil { return focus() }
         view.window?.makeFirstResponder(address)
         address.selectText(nil)
     }

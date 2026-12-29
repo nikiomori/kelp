@@ -56,29 +56,57 @@ func aBlockWithNoNeighbourStays(text: String, down: Bool) {
         ("- a‸\n  - in", .number, "1. a‸\n   - in"), ("One‸", .quote, "> One‸"), ("> One‸", .text, "One‸"),
         ("> One‸", .bullet, "- One‸"), ("let a‸", .code, "```\nlet a‸\n```"), ("```\nlet a‸\n```", .text, "let a‸"),
         ("a\n\nb‸\n\nc", .bullet, "a\n\n- b‸\n\nc"), ("# T\nb‸\n\nc", .quote, "# T\n\n> b‸\n\nc"),
-        ("- One‸", .heading(1), "# One‸"), ("‸", .heading(1), "# ‸"), ("‸", .code, "```\n‸\n```")
+        ("- One‸", .heading(1), "# One‸"), ("‸", .heading(1), "# ‸"), ("‸", .code, "```\n‸\n```"),
+        ("a\n```\nb‸\n```\nc", .text, "a\n\nb‸\n\nc"), ("```\n    a‸\n```", .text, "a‸"),
+        ("```\na\n\nb‸\n```\n\nc", .box, "- [ ] a\\\n  b‸\n\nc"), ("```\na\nb‸\nc\n```", .text, "a\\\nb‸\\\nc"),
+        ("- a\\\n  b‸", .number, "1. a\\\n   b‸"), ("- a\\\n  b‸\n- c", .heading(2), "## a b‸\n\n- c"),
+        ("a\\\nb‸\n\n- c", .bullet, "- a\\\n  b‸\n\n- c"), ("```\na\nb‸\n```\n\n- c", .bullet, "- a\\\n  b‸\n\n- c"),
+        // What is in an item stays there, line by line; code leaves a quote, as words do.
+        ("- a\n\n  b‸\n  c\n- d", .quote, "- a\n\n  > b‸\n  > c\n\n- d"),
+        ("- a\n\n  b‸\n  c\n- d", .code, "- a\n\n  ```\n  b‸\n  c\n  ```\n\n- d"),
+        ("- a\n\n  ```\n  b‸\n  c\n  ```\n\n  d", .text, "- a\n\n  b‸\\\n  c\n\n  d"),
+        ("- a\n  ```\n  b‸\n  ```\n  c", .box, "- a\n\n  - [ ] b‸\n\n  c"), ("> - a‸", .code, "> ```\n> a‸\n> ```"),
+        ("> a\n>\n> ```\n> b‸\n> ```", .text, "> a\n\nb‸")
     ] as [(String, PageWriter.Shape, String)])
 func aParagraphTurnsInto(before: String, shape: PageWriter.Shape, after: String) {
     let (writer, caret) = read(before)
     #expect(made(writer.turn(caret, into: shape), writer) == after)
 }
 
-@Test func severalParagraphsTurnTogether() {
-    let text = "One\n\nTwo\n\n- Three\n\nFour", writer = PageWriter(text, PageMap(text))
-    let all = NSRange(location: 1, length: (text as NSString).range(of: "Three").location + 2)
-    let edit = writer.turn(all, into: .box)
-    #expect(
-        edit.map { (text as NSString).replacingCharacters(in: $0.range, with: $0.text) }
-            == "- [ ] One\n- [ ] Two\n- [ ] Three\n\nFour")
-    let numbers = writer.turn(all, into: .number)
-    #expect(
-        numbers.map { (text as NSString).replacingCharacters(in: $0.range, with: $0.text) }
-            == "1. One\n2. Two\n3. Three\n\nFour")
-    #expect(writer.turn(NSRange(location: 1, length: 0), into: .text) == nil)
-    #expect(numbers.map { ($0.selection.location, $0.selection.length) } ?? (0, 0) == (4, 16))   // "ne" to "Thr"
-    let loose = "- a\n\n- b", items = PageWriter(loose, PageMap(loose))
-    let turned = items.turn(NSRange(location: 2, length: 6), into: .number)
-    #expect(turned.map { (loose as NSString).replacingCharacters(in: $0.range, with: $0.text) } == "1. a\n\n2. b")
+/// What's selected (between the two `‸`) turns as one, and stays selected. Code becomes a paragraph of its own, also
+/// right under another.
+@Test(
+    arguments: [
+        ("O‸ne\n\nTwo\n\n- Thr‸ee\n\nFour", .box, "- [ ] O‸ne\n- [ ] Two\n- [ ] Thr‸ee\n\nFour"),
+        ("O‸ne\n\nTwo\n\n- Thr‸ee\n\nFour", .number, "1. O‸ne\n2. Two\n3. Thr‸ee\n\nFour"),
+        ("- ‸a\n\n- b‸", .number, "1. ‸a\n\n2. b‸"), ("O‸‸ne\n\nTwo", .text, nil), ("- a\\\n  b‸‸", .bullet, nil),
+        ("‸One:\n```\nlet a\nlet b‸\n```", .bullet, "- ‸One:\n- let a\\\n  let b‸"),
+        ("‸One:\n```\n\nlet a‸\n```", .bullet, "- ‸One:\n- let a‸"), ("‸One\n\n```\n\n‸\n```", .bullet, "- ‸One\n- ‸"),
+        ("```\na\n\nb‸\n```\n\nc‸", .box, "- [ ] a\\\n  b‸\n- [ ] c‸")
+    ] as [(String, PageWriter.Shape, String?)])
+func severalParagraphsTurnTogether(before: String, shape: PageWriter.Shape, after: String?) {
+    let parts = before.components(separatedBy: "‸"), text = parts.joined()
+    let selection = NSRange(location: parts[0].utf16.count, length: parts[1].utf16.count)
+    let made = PageWriter(text, PageMap(text)).turn(selection, into: shape).map { edit in
+        let made = NSMutableString(string: text)
+        made.replaceCharacters(in: edit.range, with: edit.text)
+        made.insert("‸", at: NSMaxRange(edit.selection))
+        made.insert("‸", at: edit.selection.location)
+        return made as String
+    }
+    #expect(made == after)
+}
+
+/// The page was read again two or three times for each paragraph turned, and these took 8 seconds.
+@Test(arguments: [(.number, "300. "), (.bullet, "- ")] as [(PageWriter.Shape, String)])
+func manyParagraphsTurnInNoTime(shape: PageWriter.Shape, last: String) {
+    let text = (1...300).map { "Paragraph \($0) of a long page.\n" }.joined(separator: "\n")
+    let writer = PageWriter(text, PageMap(text)), all = NSRange(location: 0, length: text.utf16.count)
+    var edit: PageWriter.Edit?
+    let took = ContinuousClock().measure { edit = writer.turn(all, into: shape) }
+    let made = edit.map { (text as NSString).replacingCharacters(in: $0.range, with: $0.text) }
+    #expect(made?.hasSuffix("9 of a long page.\n\(last)Paragraph 300 of a long page.\n") == true)
+    #expect(took < .seconds(2))
 }
 
 /// Duplicate, Delete and Copy as Markdown, on the block the caret is in.

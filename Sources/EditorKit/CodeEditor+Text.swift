@@ -112,6 +112,12 @@ extension CodeEditor {
         lineIndex.position(of: textView.selectedRange().location, in: textView.string as NSString)
     }
 
+    /// Whether the text can be changed here.
+    public var isEditable: Bool { textView.isEditable }
+
+    /// Takes back the text's changes, for a view that shows the text another way (a CSV's table).
+    public var undoManager: UndoManager? { undoManager(for: textView) }
+
     /// Primary selection in UTF-16 units.
     public var selectedRange: NSRange { textView.selectedRange() }
 

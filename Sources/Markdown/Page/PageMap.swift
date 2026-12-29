@@ -62,6 +62,8 @@ public struct PageMap: Equatable, Sendable {
     public internal(set) var table: PageTable?
     /// Its blocks can't be read one by one: a link defined in one is a link in all of them.
     var isTied = false
+    /// Whether the items' numbers are asked for: each is counted from the first of its list.
+    var isCounted = true
 
     public init(_ text: String) {
         var reader = PageReader(text)

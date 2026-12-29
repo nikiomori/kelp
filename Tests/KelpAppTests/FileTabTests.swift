@@ -291,7 +291,7 @@ extension AppOfItsOwn {
         tab.apply(.present("name,sold\nB,1\nC,2\n"))
         #expect(grid.table.numberOfRows == 2)
         grid.set("3", row: 1, column: 1)   // as a value typed over is
-        grid.onEdit()
+        grid.onEdit("3", 1, 1, ["B", "1"])
         #expect(tab.text == "name,sold\nB,3\nC,2\n")
     }
 

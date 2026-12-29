@@ -281,7 +281,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
             conditions.graphics = opened.from.graphics
             conditions.flags = opened.from.flags
             showConditions()
-            ports.isHidden = true
+            showStart(false)
             showPage()
         } else if !agent || ownerSession != nil || previewFile != nil || !Self.loopback(start) {
             // An agent's page from before owners were recorded loads as it did, but for a local address: which
@@ -295,7 +295,6 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         followMenus()
         followIcon()
         if let home {
-            ports.pin(home.startPage(isPrivate: isPrivate))
             placeBar.seal.isHidden = !isPrivate
             placeBar.add.onClick = { [weak home] in home?.ask() }
             placeBar.add.toolTip = app.extensions.hint(

@@ -196,6 +196,7 @@ extension PhoneBridge {
             case "screen": return try await screen(sent, of: session)
             case "key": return try await key(sent, to: session)
             case "rename": return try await rename(sent, session)
+            case "translate": return try await translate(sent, session)
             case "unread":
                 _ = try await call(SessionMarkUnread(id: id))
                 return Reply(status: 204)
@@ -249,7 +250,8 @@ extension PhoneBridge {
 extension PhoneBridge {
     /// What may be posted to `agents/<id>/`.
     static let toAgent: Set = [
-        "choose", "answer", "reply", "next", "read", "stop", "photo", "merge", "key", "rename", "unread", "close"
+        "choose", "answer", "reply", "next", "read", "stop", "photo", "merge", "key", "rename", "translate", "unread",
+        "close"
     ]
     /// What may be read from `agents/<id>/`.
     static let ofAgent: Set = ["changes", "pull", "screen"]

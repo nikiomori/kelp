@@ -164,7 +164,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: whether the manager asks the user itself, so the card has no field (`LoginAsks.Ask.asksItself`).
     // +4: an agent's page on a card over the chats (`Workbench.look`), until it ends; and whether a page stands small,
     // or beside the chats, where it opens in place of that one.
-    #expect(declared == 739, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: two fingers that rest on a swipe back: a page hears them before AppKit does, and fills the agent's sign.
+    // +2: a host's file copied here (`HostCopy`), for Files as well as for a terminal.
+    // +4: which files are shown rather than read as text (`FilePreviews`), which tabs, chats and panels all ask.
+    #expect(declared == 747, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -232,8 +235,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 343, "lines over 120: \(over120)")
-    #expect(over120 >= 343, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 340, "lines over 120: \(over120)")
+    #expect(over120 >= 340, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -431,7 +434,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Databases/DatabaseTab+Opening.swift": (
             1, "Connecting to … shows past half a second: a quick open doesn't flicker"
         ),
-        "Builtins/Agents/Session/HostCopy.swift": (1, "a copy from a host says so only past a second"),
+        "KelpKit/Shared/HostCopy.swift": (1, "a copy from a host says so only past a second"),
+        "Builtins/Files/HostLooks.swift": (1, "a host's file is copied for Quick Look once ↓ rests on it"),
         "KelpKit/Extensions/ExtListView.swift": (1, "an extension's refresh interval"),
         "KelpKit/Extensions/ExtListView+Rows.swift": (1, "a row's shown busy spinner stays 0.4 s"),
         "Builtins/Files/EditorStatusBar.swift": (1, "a shown \"Finding the definition…\" stays 0.4 s"),
@@ -485,6 +489,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Browser/HiddenSignIn.swift": (
             1, "Kelp signing an agent in looks whether the page has its form, and took it: WebKit says neither"
+        ),
+        "Builtins/Browser/ExtensionAwake.swift": (
+            1, "an extension's background is kept while a page of its own is open: WebKit doesn't say it's about to go"
         ),
         "Builtins/Browser/BrowserReadings.swift": (
             1, "a page's CPU for kelp browser info: what its process used between two readings a moment apart"
@@ -647,8 +654,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(
         reads.map { $0.split(separator: ":")[0] } == ["Sources/Daemon/Sessions/SessionLanes.swift"],
         "params read without the caller check: \(reads)")
-    // ui.publish, scripts.trust, state.set, session.annotate, ui.browser.reply, settings.declare, nativeHost.*
-    #expect(try matches(#"Fence\(\s*onlyFromKelp:"#, in: ["Sources/Daemon"]).count == 9)
+    // ui.publish, scripts.trust, state.set, session.annotate, ui.browser.reply, settings.declare, nativeHost.*,
+    // phone.translated
+    #expect(try matches(#"Fence\(\s*onlyFromKelp:"#, in: ["Sources/Daemon"]).count == 10)
 }
 
 /// Who may call a method is its `fence` (`Fence`, whose gates are labels the compiler checks); what else a protocol
@@ -746,7 +754,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/PasswordExport.swift": (
             1, "the passwords exported to a file the user picked in a save panel: the daemon never sees one"
         ),
-        "Builtins/Files/Preview.swift": (1, "an image's bytes, shown"),
+        "Builtins/Files/Preview.swift": (3, "an image's or a PDF's bytes, shown, and whether an image is too big"),
         "Builtins/Files/PageTools+Page.swift": (
             1, "a pasted picture saved in the temporary folder, for the daemon to copy beside the file"
         ),

@@ -44,12 +44,12 @@ struct ChatTranslation: Equatable {
     /// From the language `blocks` are in to the first of the Mac's languages that they aren't in.
     static func pair(_ blocks: [ChatMarkdown.Block], _ mine: [String] = Locale.preferredLanguages) -> Pair? {
         guard let from = language(blocks, mine) else { return nil }
-        return languages(mine).first { $0.languageCode != from.languageCode }.map { Pair(from: from, to: $0) }
+        return ChatLanguage.all(mine).first { $0.languageCode != from.languageCode }.map { Pair(from: from, to: $0) }
     }
 
     /// The language `blocks` are in.
     static func language(_ blocks: [ChatMarkdown.Block], _ mine: [String]) -> Locale.Language? {
-        let recognizer = NLLanguageRecognizer(), mine = languages(mine)
+        let recognizer = NLLanguageRecognizer(), mine = ChatLanguage.all(mine)
         recognizer.processString(said(blocks))
         let guesses = recognizer.languageHypotheses(withMaximum: 5).sorted { $0.value > $1.value }.map {
             (language: Locale.Language(identifier: $0.key.rawValue), sure: $0.value > 0.95)
@@ -60,26 +60,14 @@ struct ChatTranslation: Equatable {
         return first.sure ? first.language : (known ?? first).language
     }
 
-    /// The language a whole chat is read in: the first of the Mac's that isn't English.
-    /// Limit: agents write English unless asked not to; one that doesn't is translated text by text.
-    static func reading(_ mine: [String] = Locale.preferredLanguages) -> Locale.Language? {
-        languages(mine).first { $0.languageCode != .english }
-    }
+    /// The language a whole chat is read in.
+    static func reading(_ mine: [String] = Locale.preferredLanguages) -> Locale.Language? { ChatLanguage.reading(mine) }
 
     /// Whether there is anything to translate. The language is told only when the Mac has a single one, because that
     /// takes milliseconds and every message asks.
     static func offered(_ blocks: [ChatMarkdown.Block], _ mine: [String] = Locale.preferredLanguages) -> Bool {
         guard said(blocks).contains(where: \.isLetter) else { return false }
-        return Set(languages(mine).map(\.languageCode)).count > 1 || pair(blocks, mine) != nil
-    }
-
-    /// The Mac's languages without their region: macOS names one after where the person lives (en-UA), and its
-    /// translator doesn't know such a pair.
-    /// Limit: so a Portuguese reader gets the translator's own choice of Brazil or Portugal.
-    private static func languages(_ mine: [String]) -> [Locale.Language] {
-        mine.map(Locale.Language.init(identifier:)).map {
-            Locale.Language(languageCode: $0.languageCode, script: $0.script)
-        }
+        return Set(ChatLanguage.all(mine).map(\.languageCode)).count > 1 || pair(blocks, mine) != nil
     }
 
     // MARK: Translating

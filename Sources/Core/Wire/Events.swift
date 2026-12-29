@@ -22,7 +22,7 @@ public let rpcEvents: [any RPCEvent.Type] = [
     HostEvent.self,
     RoutinesEvent.self, ArtifactsEvent.self, MachinesEvent.self, MachineEvent.self, DatabasesEvent.self,
     ArtifactCheckEvent.self, PhoneEvent.self, PhonePairedEvent.self, SharedChatsEvent.self, PRsEvent.self,
-    PhoneLinkEvent.self, SuggestPullEvent.self,
+    PhoneLinkEvent.self, PhoneTranslateEvent.self, SuggestPullEvent.self,
     LSPServerEvent.self, TasksEvent.self, AgentDatabasesEvent.self, IssuesEvent.self, NativeHostEvent.self,
     BotsEvent.self
 ]

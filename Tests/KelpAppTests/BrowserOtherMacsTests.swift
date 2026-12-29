@@ -188,7 +188,11 @@ extension OneAtATime {
             let sealed = try Data(contentsOf: file), key = try #require(theirs.key)
             return String(decoding: try #require(key.open(sealed, of: theirs.id)), as: UTF8.self)
         }
-        there.place.tabs.front = there.place.tabs.pages.last?.id
+        // In the list alone: the tab itself would load its page, and take its name from there.
+        var looked = there.place.all
+        looked.spaces[0].tabs.front = tide
+        func told(_ all: PlaceSpaces) -> [PlaceSpaces.Space] { MacTabs(id: theirs.id, name: "", of: all).spaces }
+        #expect(looked != there.place.all && told(looked) == told(there.place.all))
         await theirs.write()
         #expect(try Data(contentsOf: file) == before)
         let work = there.place.all.current

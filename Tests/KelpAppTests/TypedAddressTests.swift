@@ -29,6 +29,26 @@ extension OneAtATime {
             #expect(tab.failed?.scheme == "https")
         }
 
+        /// What the user types while a page fails stays as they typed it, also when Kelp tries another address by itself.
+        @Test(.timeLimit(minutes: 1), arguments: [true, false]) func whatIsTypedMeanwhileStays(opens: Bool) async throws
+        {
+            let (server, address) = try await serving { _ in http("<title>Nas</title>") }
+            let rig = try AskRig(), port = try #require(URL(string: address)?.port)
+            let tab = try #require(rig.place.open("http://127.0.0.1:9/"))
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                BrowserHistory.forget("http://me@localhost:\(port)/")
+            }
+            #expect(try await waitFor { tab.failed != nil && !tab.web.isLoading })
+            tab.load(opens ? "me@localhost:\(port)/" : "http://localhost:9/")
+            #expect(rig.window.makeFirstResponder(tab.address))
+            let editor = try #require(tab.address.currentEditor())
+            editor.string = "tidal"
+            #expect(try await waitFor { opens ? tab.page.title == "Nas" : tab.failed?.host == "localhost" })
+            #expect(tab.address.currentEditor() === editor && editor.string == "tidal")
+        }
+
         @Test func onlyWhatWasTypedLeadsElsewhere() throws {
             let rig = try AskRig(), tab = rig.tab
             defer { rig.window.orderOut(nil) }

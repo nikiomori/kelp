@@ -50,7 +50,7 @@ struct PlaceLayout {
         }
         if isPrivate { frames[.heading] = row(width) }
         frames[.newTab] = row(width)
-        for page in standing(where: \.loose) { put(page.id, in: row(width)) }
+        for page in standing(where: \.loose) where !tabs.isNew(page) { put(page.id, in: row(width)) }
         if let lifted { frames[.landing] = place(of: lifted) }
     }
 
@@ -93,10 +93,11 @@ struct PlaceLayout {
         }
     }
 
-    /// The place of a tab, with the one beside it, or of a folder's name.
+    /// The place of a tab, with the one beside it, or of a folder's name. An empty one's is New Tab.
     func place(of id: String) -> NSRect? {
         let lead = tabs.unit(id)[0]
         return frames[.folder(id)] ?? frames[.pair(lead)] ?? frames[.tab(lead)]
+            ?? tabs[id].flatMap { tabs.isNew($0) ? frames[.newTab] : nil }
     }
 
     // MARK: dragging
@@ -139,6 +140,9 @@ struct PlaceLayout {
             at += 1
         }
         guard page != nil, point.y >= frames[.line]?.midY ?? -.infinity else { return .shelf(at) }
-        return .loose(over(tabs.leads(where: \.loose).map(\.id)))
+        // An empty tab stands anywhere among them, and isn't seen there.
+        let loose = standing(where: \.loose).filter { $0.id != lead }
+        let next = loose.firstIndex { !tabs.isNew($0) && (place(of: $0.id)?.midY ?? .infinity) >= point.y }
+        return .loose(next ?? loose.count)
     }
 }

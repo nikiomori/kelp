@@ -248,6 +248,7 @@ private let watch = ["-", "Tell Me When This Changes"]
     #expect(fields.contains(place.tabs[id]?.title ?? "-"))   // not the title from before
 }
 
+/// The empty tab isn't among them: New Tab stands over the others.
 @MainActor @Test func theTabsBelowCloseTogether() async throws {
     let (_, main, place, _) = try await browser()
     defer { main.window?.orderOut(nil) }
@@ -255,8 +256,9 @@ private let watch = ["-", "Tell Me When This Changes"]
     let ids = (0..<4).map { place.tabs.open("http://127.0.0.1:9/\($0)", inFront: $0 == 0) }.sorted {
         place.tabs.index($0) ?? 0 < place.tabs.index($1) ?? 0
     }
+    let empty = try #require(place.tabs.new?.id)   // it came when there was no tab
     try #require(place.side.menu(for: ids[1])).choose("Close Tabs Below")
-    #expect(try await waitFor { place.tabs.pages.map(\.id) == Array(ids[..<2]) })
+    #expect(try await waitFor { place.tabs.pages.map(\.id) == [empty] + ids[..<2] })
     #expect(place.side.menu(for: ids[1])?.item(withTitle: "Close Tabs Below")?.isEnabled == false)
 }
 

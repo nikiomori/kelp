@@ -28,15 +28,16 @@ struct BitwardenTool: ManagerTool {
         return URL(string: "\(release)/bw-oss-macos\(chip)-\(version).zip")
     }
 
-    private func process(_ words: [String]) throws -> Process {
+    private func process(_ words: [String], through proxy: BitwardenProxy) throws -> Process {
         guard trusts(program) else { throw UntrustedTool(maker: Self.maker) }
         let process = Process(), own = ProcessInfo.processInfo.environment
         process.executableURL = program
         process.arguments = words
         process.currentDirectoryURL = folder
         process.environment = [
-            "HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin", "BITWARDENCLI_APPDATA_DIR": folder.path
-        ].merging(own.filter { ["HTTPS_PROXY", "NODE_EXTRA_CA_CERTS"].contains($0.key) }) { $1 }
+            "HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin", "BITWARDENCLI_APPDATA_DIR": folder.path,
+            "https_proxy": own["https_proxy"] ?? own["HTTPS_PROXY"] ?? proxy.address   // it reads small letters only
+        ].merging(own.filter { $0.key == "NODE_EXTRA_CA_CERTS" }) { $1 }
         return process
     }
 
@@ -44,7 +45,9 @@ struct BitwardenTool: ManagerTool {
     /// command line show in the list of running programs. nil stops the tool.
     /// Off the main thread, as `fetch` and `serve`: checking the signature reads all 140 MB of the program.
     @concurrent func run(_ words: [String], answer: @Sendable (Question) async -> String? = { _ in nil }) async throws {
-        let process = try process(words), asks = Pipe(), told = Pipe()
+        let proxy = try await BitwardenProxy.start()
+        defer { proxy.stop() }
+        let process = try process(words, through: proxy), asks = Pipe(), told = Pipe()
         (process.standardInput, process.standardError) = (told, asks)
         process.standardOutput = FileHandle.nullDevice   // it prints the session key, which nobody needs
         let writer = told.fileHandleForWriting
@@ -86,10 +89,14 @@ struct BitwardenTool: ManagerTool {
         }
     }
 
-    /// The last thing the tool said that isn't one of its questions, without the terminal's marks.
+    /// The last thing the tool said that isn't one of its questions, without the terminal's marks. A server it didn't
+    /// reach is named in Kelp's words: the tool gives no reason then, or speaks of the proxy.
     static func reason(_ text: String) -> String? {
-        text.replacing(/\u{1B}\[[0-9;?]*[A-Za-z]/, with: "\n").split(whereSeparator: \.isNewline)
+        let said = text.replacing(/\u{1B}\[[0-9;?]*[A-Za-z]/, with: "\n").split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty && !$0.hasPrefix("?") }
+        let lost = said?.firstMatch(of: /request to (\S+) failed, reason:\s*(Proxy connection ended.*)?$/)
+        guard let host = lost.flatMap({ URL(string: String($0.1))?.host }) else { return said }
+        return String(localized: "Can’t reach \(host)")
     }
 
     /// Starts the tool to answer Kelp alone, over a socket of its own.
@@ -99,7 +106,9 @@ struct BitwardenTool: ManagerTool {
         // Another program Kelp starts mustn't hold this end: the tool lives as long as it is open.
         _ = fcntl(ends[0], F_SETFD, FD_CLOEXEC)
         let line = BitwardenLine(ends[0]), theirs = FileHandle(fileDescriptor: ends[1], closeOnDealloc: true)
-        let process = try process(["serve", "--hostname", "fd+connected://0"])
+        let proxy = try await BitwardenProxy.start()
+        let process = try process(["serve", "--hostname", "fd+connected://0"], through: proxy)
+        process.terminationHandler = { _ in proxy.stop() }
         process.standardInput = theirs
         (process.standardOutput, process.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice)
         try process.run()

@@ -23,16 +23,23 @@ public enum CrushChat {
         return URL(fileURLWithPath: own?["data_dir"] as? String ?? folder + "/.crush").appendingPathComponent(file)
     }
 
-    /// The chat last written to, and not a subagent's.
-    public static func newest(since: Date, in db: URL) -> URL? {
+    /// The chat last written to since `since`, and not a subagent's.
+    public static func newest(since: Date, but others: Set<String> = [], in db: URL) -> URL? {
+        find("updated_at >= ? ORDER BY updated_at DESC", since, but: others, in: db)
+    }
+
+    /// The first chat begun since `since`, and not a subagent's.
+    public static func first(since: Date, but others: Set<String> = [], in db: URL) -> URL? {
+        find("created_at >= ? ORDER BY created_at", since, but: others, in: db)
+    }
+
+    private static func find(_ which: String, _ since: Date, but others: Set<String>, in db: URL) -> URL? {
         AgentDatabases.copied(db) { copy in
             var found: URL?
-            let sql = """
-                SELECT id FROM sessions WHERE parent_session_id IS NULL AND updated_at >= ?
-                ORDER BY updated_at DESC LIMIT 1
-                """
+            let sql = "SELECT id FROM sessions WHERE parent_session_id IS NULL AND " + which
             AgentDatabases.query(copy, sql, Int64(since.timeIntervalSince1970)) {
-                found = url(AgentDatabases.text($0, 0), in: db)
+                let id = AgentDatabases.text($0, 0)
+                if found == nil, !others.contains(id) { found = url(id, in: db) }
             }
             return found
         } ?? nil

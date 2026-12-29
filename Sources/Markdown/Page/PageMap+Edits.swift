@@ -52,6 +52,7 @@ extension PageMap {
             var was = rows[under.row].moved(delta)
             let whole = was.range.from(now.range.location)
             (was.range, was.isApart) = (now.range, now.isApart)
+            if !isCounted, case .number = was.marker, case .number = now.marker { was.marker = now.marker }
             guard was == now else { return nil }
             was.range = whole
             map.rows.append(was)
@@ -77,8 +78,8 @@ extension PageMap {
         let row = rows[index]
         guard row.quote == 0, !row.continues, row.text.length > 0 else { return nil }
         switch row.marker {
-        case .number: return nil   // it's counted from the first of its list
-        case .bullet, .box: guard row.depth == 1 else { return nil }
+        case .number where isCounted: return nil
+        case .bullet, .box, .number: guard row.depth == 1 else { return nil }
         case nil: guard row.depth == 0 else { return nil }
         }
         switch row.kind {

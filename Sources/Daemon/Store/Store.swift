@@ -105,6 +105,9 @@ final class Store: Sendable {
         return found
     }
     func sessions() throws -> [Session] { try db.read { try Session.order(Column("createdAt")).fetchAll($0) } }
+    func sessions(of agent: String) throws -> [Session] {
+        try db.read { try Session.filter(Column("agent") == agent).fetchAll($0) }
+    }
     func session(_ id: String) throws -> Session? { try db.read { try Session.fetchOne($0, key: id) } }
     /// The sessions these parents started (`parent`), read through that column's index.
     func children(of parents: Set<String>) throws -> [Session] {

@@ -111,6 +111,13 @@ func returnStartsWhatComesNext(before: String, keys: String, after: String) {
     #expect(typed(keys, in: before) == after)
 }
 
+/// Each space in the words used to more than double Return's time: these 16 took it 8 seconds.
+@Test func returnTakesNoTimeAfterARunOfSpaces() {
+    let line = "let a = 1" + String(repeating: " ", count: 16)
+    let took = ContinuousClock().measure { #expect(typed("↩", in: line + "// one ‸two") == line + "// one\n\n‸two") }
+    #expect(took < .seconds(2))
+}
+
 @Test(
     arguments: [
         ("‸", "# T", "# T‸"), ("‸one\ntwo", "## ", "## ‸one two"), ("‸", "- a", "- a‸"), ("‸", "[] a", "- [ ] a‸"),

@@ -17,19 +17,8 @@ public enum CursorChat {
     /// Whether `url` is a chat someone started, and not a subagent's.
     public static func isMain(_ url: URL) -> Bool { about(url) != nil }
 
-    /// The chat last written to that was started in `cwd`, or the one with the id `named`.
-    public static func newest(cwd: String, since: Date, named: String? = nil, in root: URL) -> URL? {
-        let fm = FileManager.default, folder = Paths.real(cwd) ?? cwd
-        func written(_ url: URL) -> Date {
-            [url.path, url.path + "-wal"].compactMap(fm.modified).max() ?? .distantPast
-        }
-        return fm.items(in: root).flatMap(fm.items).map { $0.appendingPathComponent(file) }
-            .filter { url in
-                named.map { url.deletingLastPathComponent().lastPathComponent == $0 } ?? (written(url) >= since)
-            }
-            .sorted { written($0) > written($1) }
-            .first { (about($0)?["cwd"] as? String).map { Paths.real($0) ?? $0 } == folder }
-    }
+    /// The folder a chat was started in.
+    public static func folder(_ url: URL) -> String? { about(url)?["cwd"] as? String }
 
     /// Returns the last turns that take `count` bytes as pi's messages, and whether those are all. `slim` leaves out
     /// the pictures' bytes.
