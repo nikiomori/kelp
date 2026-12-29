@@ -350,8 +350,9 @@ final class LiveSession: Sendable {
     /// Writes bytes into the program after anything Kelp is still typing (`sends`), so a key never lands between a
     /// send's text and its Enter.
     func write(_ data: Data, menuID: UUID? = nil) {
+        let answers = TerminalReplies.isReply(data)
         sends.async { [state, pty] in
-            guard let menuID else { return pty.write(data) }
+            guard let menuID else { return pty.write(data, answers: answers) }
             let check = { @Sendable (send: () -> Int) -> Int? in
                 state.withLockUnchecked { $0.menuID == menuID && $0.kelpQuestion == nil ? send() : nil }
             }

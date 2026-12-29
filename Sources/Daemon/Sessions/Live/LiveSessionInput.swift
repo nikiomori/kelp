@@ -274,6 +274,7 @@ extension LiveSession {
             let from = state.withLock { $0.logSize }
             pty.write(Data(keys.utf8))
             guard enter else { return }
+            pty.waitForWrites()
             waitToEnter(printedSince: from, quick: quick)
             let safe = state.withLock { state in
                 if state.takesEnter(after: typed, answers: answers) { return true }
