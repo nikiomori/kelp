@@ -140,6 +140,33 @@ extension OneAtATime {
         #expect(try await waitFor { pages.tabs.indices.map { pages.tab($0) != nil } == [false, false, true] })
     }
 
+    /// Tabs opened behind that nobody looked at yet sleep too, but for the last two and one that still loads.
+    @Test(.timeLimit(minutes: 1)) func tabsOpenedBehindSleep() async throws {
+        let (server, address) = try await serving(slow: "GET /slow") {
+            $0.contains("GET /slow") ? "" : http("<title>Tide</title>")
+        }
+        let rig = try AskRig(), place = rig.place, paths = ["/slow", "/one", "/two", "/three"]
+        defer {
+            server.cancel()
+            rig.window.orderOut(nil)
+            for path in paths { BrowserHistory.forget(address + path) }
+        }
+        let ids = paths.compactMap { place.open(address + $0, from: rig.tab, inFront: false).flatMap(place.id) }
+        #expect(
+            try await waitFor {
+                ids.dropFirst().allSatisfy {
+                    place.tabs[$0]?.title == "Tide" && place.live[$0]?.web.isLoading == false
+                }
+            })
+        func awake(after minutes: Double) -> [Bool] {
+            PageSleep.of(rig.app).check(now: Date().addingTimeInterval(minutes * 60))
+            return ids.map { place.live[$0] != nil }
+        }
+        #expect(awake(after: 4) == [true, true, true, true])
+        #expect(awake(after: 6) == [true, false, true, true])
+        #expect(place.tabs[ids[1]]?.title == "Tide" && place.loaded.contains(ids[1]))   // it opens as it was
+    }
+
     /// Never is never, and a page that has something to lose stays, whatever the time.
     @Test func aPageWithSomethingToLoseStaysAwake() async throws {
         let pages = try await Pages(["One", "Two", "Three", "Four"])

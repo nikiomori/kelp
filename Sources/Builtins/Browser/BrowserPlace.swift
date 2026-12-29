@@ -178,11 +178,11 @@ final class BrowserPlace: WindowPlace {
         askRoom()   // after all is in its place, so it's laid out once
         followSight()
         guard tab !== shown else { return }
+        shown = tab   // now: a quick look that stays as a tab comes back here
         for page in pages.pages { page.showButtons() }
         tab.pull.arrive()
         closeSuggestions()
         closeGlance()
-        shown = tab
         if view.window != nil, pagesHaveKeys { tab.focus() }
     }
 
@@ -230,7 +230,9 @@ final class BrowserPlace: WindowPlace {
         all.spaces[here].tabs = next
         if inFront, !inPrivate || named != nil || small(of: opener) != nil { all.current = all.spaces[here].id }
         if inFront { comeForward(from: opener) }
-        if !inFront, live[id] == nil, let page = all.spaces[here].tabs[id] { _ = made(page) }   // it loads behind
+        if !inFront, live[id] == nil, let page = all.spaces[here].tabs[id] {   // it loads behind, hidden from the start
+            PageSleep.of(app).moved(made(page), shown: false)
+        }
         return live[id]
     }
 
@@ -366,7 +368,7 @@ final class BrowserPlace: WindowPlace {
         case "editor.nextTab", "editor.previousTab":
             if guest != nil { app.workbench.choseOwnTab() } else { tabs.step(command == "editor.nextTab" ? 1 : -1) }
         case "workspace.switch": app.extensions.run("workspace.switch")
-        case "editor.goToLine": (smallWithKeys?.page ?? frontPage)?.focusAddress()
+        case "editor.goToLine": page?.focusAddress()
         case "view.previousPane": page?.goBack()
         case "view.nextPane": page?.web.goForward()
         case "terminal.quickLook": showCommand(.history)

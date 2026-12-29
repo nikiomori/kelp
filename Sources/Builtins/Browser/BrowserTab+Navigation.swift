@@ -203,15 +203,20 @@ extension BrowserTab {
     }
 
     /// Completes the address as it's typed from the pages visited (`BrowserHistory`), with the completed part selected,
-    /// as Safari does.
+    /// as Safari does. Only one more letter is typing: an address that was pasted is whole, and what a deletion took
+    /// away doesn't come back. A word that an input method still composes would be lost.
     func controlTextDidChange(_ notification: Notification) {
         home?.suggest(under: self)
-        guard let editor = address.currentEditor() as? NSTextView, !deleting else { return }
+        guard let editor = address.currentEditor() as? NSTextView, !editor.hasMarkedText() else { return }
         let typed = address.stringValue, end = (typed as NSString).length
-        guard editor.selectedRange == NSRange(location: end, length: 0), let rest = BrowserHistory.completion(typed)
+        let isTyped = typedLast.contains(String(typed.dropLast()))
+        typedLast = [typed]
+        guard isTyped, editor.selectedRange == NSRange(location: end, length: 0),
+            let rest = BrowserHistory.completion(typed)
         else { return }
         address.stringValue = typed + rest
         editor.selectedRange = NSRange(location: end, length: (rest as NSString).length)
+        typedLast = [typed, typed + rest]
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -222,12 +227,7 @@ extension BrowserTab {
             if !words.takeKeys() { view.window?.makeFirstResponder(web) }
             return true
         }
-        if home?.suggestions?.take(selector) == true { return true }
-        deleting = [
-            #selector(NSText.delete(_:)), #selector(NSTextView.deleteBackward(_:)),
-            #selector(NSTextView.deleteForward(_:)), #selector(NSTextView.deleteWordBackward(_:))
-        ].contains(selector)
-        return false
+        return home?.suggestions?.take(selector) == true
     }
 }
 
@@ -237,7 +237,7 @@ extension BrowserTab {
     func load(_ raw: String, byItself: Bool = false) {
         guard !awaitsHostNetwork, signInCover == nil else { return }
         if let previewFile, raw == start { return loadPreview(previewFile) }
-        let typed = raw.trimmingCharacters(in: .whitespaces)
+        let typed = BrowserHistory.oneLine(raw)
         guard !typed.isEmpty, typed != "https:", !typed.hasPrefix("about:blank") else {
             guard home != nil, web.url != nil else { return showStart(true) }
             address.abortEditing()   // no address: the page stays, and so does its own
@@ -312,6 +312,7 @@ extension BrowserTab {
 
     /// Left without Return, the field shows the page's address again. Return's own action comes after this call.
     func controlTextDidEndEditing(_ notification: Notification) {
+        typedLast = []
         guard address.isPlain else { return }
         Task { [weak self] in self?.showPage() }
     }
@@ -319,7 +320,7 @@ extension BrowserTab {
     @objc func go() {
         if giving.grant != nil { userTakes() }   // they go somewhere themselves, as with a click in the page
         asked.refused = []
-        let to = BrowserHistory.address(for: address.stringValue)
+        let to = BrowserHistory.address(for: BrowserHistory.oneLine(address.stringValue))
         if let home { return home.go(to, in: self) }
         load(to)
         view.window?.makeFirstResponder(web)

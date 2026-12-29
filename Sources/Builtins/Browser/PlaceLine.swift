@@ -30,6 +30,8 @@ struct PlaceLine<Rest: View>: View {
     @ViewBuilder let rest: Rest
     private var history: Bool { list.first == .history }
     @State private var words = ""
+    /// The words that the list is for.
+    @State private var listed: String?
     /// The site that is searched, and the one Tab would search.
     @State private var site: SiteSearch?
     private var offered: SiteSearch? {
@@ -46,10 +48,7 @@ struct PlaceLine<Rest: View>: View {
         Group { if onClose == nil { inPage } else { onCard } }
             .onExitCommand { onClose.map { $0() } ?? empty() }
             .onAppear { fill() }
-            .onChange(of: words) {
-                list.leaves = false
-                fill()
-            }
+            .onChange(of: words) { follow() }
             .onChange(of: list.first) {
                 site = nil
                 fill()
@@ -90,7 +89,10 @@ struct PlaceLine<Rest: View>: View {
             }
             TextField(prompt, text: $words)
                 .textFieldStyle(.plain).font(.ui(TextSize.title))
-                .onSubmit { list.chosen.map { pick(list.rows[$0]) } }
+                .onSubmit {
+                    follow()
+                    list.chosen.map { pick(list.rows[$0]) }
+                }
                 .onKeyPress(.downArrow) { move(1) }
                 .onKeyPress(.upArrow) { move(-1) }
                 .onKeyPress(.tab) { offered.map { search($0) } ?? .ignored }
@@ -115,8 +117,15 @@ struct PlaceLine<Rest: View>: View {
         }
     }
 
-    private var typed: String { words.trimmingCharacters(in: .whitespaces) }
+    private var typed: String { BrowserHistory.oneLine(words) }
+    /// Lists what is found for the words, once: Return can come before SwiftUI says that they changed.
+    private func follow() {
+        guard listed != words else { return }
+        list.leaves = false
+        fill()
+    }
     private func fill() {
+        listed = words
         if !history { list.ask(site == nil ? typed : "") }   // what a site is asked isn't for the search engine
         list.fill(rows(typed, list.suggested, site))
     }

@@ -134,8 +134,20 @@ enum BrowserHistory {
     }
     @MainActor static func address(for text: String) -> String { address(for: text, in: urls) }
 
-    /// Whether what was typed is an address, not words to search for. A version (`2.0.1`, `v1.5`) and a mail address
-    /// are words; a name with a "/" after it is a server's (`nas/`).
+    /// What was typed or pasted, on one line. An address that a mail broke into several lines is whole again: the first
+    /// one begins it, and no other begins one of its own. Words have a space between them.
+    static func oneLine(_ typed: String) -> String {
+        let lines = typed.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard let first = lines.first else { return "" }
+        let isBroken =
+            first.contains("/") && isAddress(first) && !lines.contains(where: { $0.contains(" ") })
+            && !lines.dropFirst().contains(where: { $0.contains("://") })
+        return lines.joined(separator: isBroken ? "" : " ")
+    }
+
+    /// Whether what was typed is an address, not words to search for. A version (`2.0.1`, `v1.5`), a time or a ratio
+    /// (`10:30`, `16:9`) and a mail address are words; a name with a "/" after it is a server's (`nas/`).
     static func isAddress(_ typed: String) -> Bool {
         if typed.contains("://") { return true }
         guard !typed.contains(" ") else { return false }
@@ -146,6 +158,8 @@ enum BrowserHistory {
             if host.contains("@") || parts.last?.allSatisfy(\.isNumber) == true && !(parts.count == 4 && isIP(host)) {
                 return false
             }
+        } else if typed[host.endIndex] == ":", host.allSatisfy(\.isNumber) {
+            return false
         }
         return typed.contains(".") || typed.first?.isNumber == true && typed.contains(":")
     }
