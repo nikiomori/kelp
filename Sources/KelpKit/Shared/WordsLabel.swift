@@ -25,6 +25,13 @@ class WordsLabel: NSTextField {
         }
     }
 
+    /// The working light fits the ground. A row or a tab learns of a new look before its name does, and fitted it to
+    /// the old one.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refitShimmer()
+    }
+
     /// How wide the field is with `text` in it, in `font` (the field's own by default).
     func width(of text: String, in font: NSFont? = nil) -> CGFloat {
         guard let copy = cell?.copy() as? NSCell else { return 0 }
