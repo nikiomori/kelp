@@ -46,7 +46,7 @@ extension LiveSession.State {
         if let app = report.app { record.reportedBy = app } else if report.state == "clear" { record.reportedBy = nil }
         if report.state != "blocked" || asked != nil {
             (record.choices, record.choiceNotes) = (asked.flatMap(Hooks.choices), asked.flatMap(Hooks.choiceNotes))
-            record.asksWhole = nil
+            (record.asksWhole, record.choiceKeys) = (nil, nil)
             record.allowsForSession = nil   // a host's menu is answered by its keys, which can't say "this session"
         }
         record.progress = report.progress
@@ -168,7 +168,7 @@ extension LiveSession.State {
             } else if let message, !message.isEmpty {
                 record.summary = message
                 (record.choices, record.choiceNotes, record.allowsForSession) = (choices, notes, allows)
-                (record.questions, record.asksWhole) = (questions, whole)
+                (record.questions, record.asksWhole, record.choiceKeys) = (questions, whole, nil)
             }
             detector.hook(event)
         case .working:

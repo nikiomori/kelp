@@ -27,6 +27,12 @@ public struct AgentMenu: Equatable, Sendable {
 
     /// What a card shows of the answers, which tells one dialog from the next.
     public var labels: [String] { options.map(\.label) }
+    /// The digit beside each answer, "" for one without. nil where they count from 1, as Kelp does, or there are none:
+    /// Grok's leaves out the one of an answer it doesn't offer.
+    public var digits: [String]? {
+        let digits = options.map { $0.key.flatMap { Int($0) }.map(String.init) ?? "" }
+        return digits.allSatisfy(\.isEmpty) || digits == options.indices.map { "\($0 + 1)" } ? nil : digits
+    }
     /// Whether `other` is the same question, wherever its cursor is: a glance later it may be about something else.
     public func isSame(as other: AgentMenu) -> Bool {
         (labels, question, command) == (other.labels, other.question, other.command) && words == other.words

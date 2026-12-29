@@ -507,6 +507,21 @@ extension OneAtATime {
         #expect(list.convert(list.bounds, to: nil).minY >= words.maxY)
     }
 
+    /// With nothing typed, a digit is an answer's if the agent's own menu has it there. Any other is a word's first.
+    @Test(arguments: [("1", "1"), ("2", ""), ("4", ""), ("5", "5")])
+    func aDigitPicksTheAnswerItsMenuHasItFor(typed: String, left: String) throws {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        var asks = session("a", "grok")
+        (asks.status, asks.choices) = (.waiting, ["Yes, proceed", "No, reject", "Never allow: touch", "Always"])
+        asks.choiceKeys = ["2", "3", "4", ""]
+        app.sessions = [asks]
+        let window = field(model, ChatField.Handle())
+        shownWindows.append(window)
+        let text = try #require(window.firstResponder as? NSTextView)
+        text.insertText(typed, replacementRange: NSRange(location: 0, length: 0))
+        #expect(text.string == left)
+    }
+
     /// ⌘V asks the pane first, which takes files and pictures.
     @Test func aPasteIsOfferedToThePane() throws {
         let app = BareApp().app, model = ChatModel(id: "a", app: app), handle = ChatField.Handle()

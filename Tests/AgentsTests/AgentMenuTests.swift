@@ -291,6 +291,20 @@ func anOpenQuestionIsReadWithItsAnswers(_ screen: String, labels: [String], keys
     #expect(menu.options.firstIndex(where: \.marked) == marked)
 }
 
+/// A digit known by heart from the terminal means the same on Kelp's card: Grok's menu leaves out the one of an answer it
+/// doesn't offer, and has none beside its last. A menu with letters has Kelp's digits, since a message may begin with one.
+@Test(
+    arguments: [
+        (Dialogs.grokCommand, ["2", "3", "4", nil]), (Dialogs.grokLong, ["2", "3", "4"]),
+        (Dialogs.grokQuestion, ["1", "2"]), (Dialogs.grokTrust, ["1", "2"]), (Dialogs.copilot, ["1", "2", "3"])
+    ] as [(String, [String?])])
+func eachAnswerKeepsItsDigit(_ screen: String, keys: [String?]) throws {
+    let menu = try #require(AgentMenu.read(screen))
+    var session = Session(cwd: "/", command: "grok")
+    session.choiceKeys = menu.digits
+    #expect(session.keys(of: menu.labels) == keys)
+}
+
 @Test(arguments: Dialogs.none) func whatOnlyLooksLikeAMenuIsNone(_ screen: String) {
     #expect(AgentMenu.read(screen) == nil)
 }

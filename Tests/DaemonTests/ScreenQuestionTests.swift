@@ -84,7 +84,7 @@ private let trust = """
     let row = try #require(try await a.row())
     #expect(row.status == .waiting && row.summary == "Write down the findings")
     #expect(row.asksWhole == "touch notes.txt && ls")
-    #expect(row.asksNote == "Auto-review blocked this action: Not confirmed.")
+    #expect(row.asksNote == "Auto-review blocked this action: Not confirmed." && row.choiceKeys == ["2", "3"])
     let shown = row.asksWhole
     for (question, whole) in [(row.summary, nil), (row.summary, "touch notes.txt"), ("An older one", shown)] {
         #expect(
@@ -98,7 +98,8 @@ private let trust = """
     #expect(
         try await waitFor(10) {
             let now = try await a.row()
-            return now?.status == .working && now?.choices == nil && now?.asksWhole == nil && now?.asksNote == nil
+            return now?.status == .working && now?.choices == nil && now?.choiceKeys == nil && now?.asksWhole == nil
+                && now?.asksNote == nil
         })
 }
 

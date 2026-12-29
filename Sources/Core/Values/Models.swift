@@ -177,6 +177,8 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// The answers of the question it waits on (an AskUserQuestion of one question, one answer), each picked by label
     /// in `session.choose`, and what each means ("" if unsaid). nil for any other wait, and once the agent goes on.
     public var choices: [String]?, choiceNotes: [String]?
+    /// The digit the agent's own menu has beside each of them ("" for none). nil where they are 1, 2, 3.
+    public var choiceKeys: [String]?
     /// What a dialog of several questions, or one that takes several answers, asks: `session.answer` answers it whole.
     public var questions: [SessionQuestion]?
     /// Messages held until the agent's turn ends (`session.next`), in the order they go in.
