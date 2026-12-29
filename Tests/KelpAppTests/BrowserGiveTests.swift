@@ -386,20 +386,21 @@ func aGivenPagesPromptSaysOnlyWhereItIs(url: String, prompt: String) throws {
 }
 
 /// A sign-in holds on its own site and on another host of the same domain, for as long as that keeps something.
-@Test(arguments: [
-    ("https://www.shop.example", "https://www.shop.example", ["other.example", "shop.example"], true),
-    ("https://accounts.shop.example", "https://shop.example", ["shop.example"], true),   // the same domain
-    ("https://shop.example", "https://www.shop.example", ["shop.example"], true),
-    ("https://www.shop.example", "https://www.shop.example", [], false),   // nothing of the sign-in is left
-    ("https://www.shop.example", "https://www.shop.example", ["other.example"], false),
-    ("https://elsewhere.example", "https://www.shop.example", ["elsewhere.example", "shop.example"], false),
-    ("https://notshop.example", "https://shop.example", ["notshop.example", "shop.example"], false),
-    ("http://localhost:1", "http://localhost:1", ["localhost"], true),
-    ("http://localhost:1", "http://localhost:2", ["localhost"], false),   // two ports are two sites
-    // WebKit doesn't list what a host of one word keeps.
-    ("https://mybox", "https://mybox", [], true), ("https://other", "https://mybox", [], false),
-    ("http://app.localhost", "http://app.localhost", [], true)
-])
+@Test(
+    arguments: [
+        ("https://www.shop.example", "https://www.shop.example", ["other.example", "shop.example"], true),
+        ("https://accounts.shop.example", "https://shop.example", ["shop.example"], true),   // the same domain
+        ("https://shop.example", "https://www.shop.example", ["shop.example"], true),
+        ("https://www.shop.example", "https://www.shop.example", [], false),   // nothing of the sign-in is left
+        ("https://www.shop.example", "https://www.shop.example", ["other.example"], false),
+        ("https://elsewhere.example", "https://www.shop.example", ["elsewhere.example", "shop.example"], false),
+        ("https://notshop.example", "https://shop.example", ["notshop.example", "shop.example"], false),
+        ("http://localhost:1", "http://localhost:1", ["localhost"], true),
+        ("http://localhost:1", "http://localhost:2", ["localhost"], false),   // two ports are two sites
+        // WebKit doesn't list what a host of one word keeps.
+        ("https://mybox", "https://mybox", [], true), ("https://other", "https://mybox", [], false),
+        ("http://app.localhost", "http://app.localhost", [], true)
+    ] as [(String, String, [String], Bool)])
 func aLoginHoldsWhereItsDomainKeepsSomething(signedIn: String, page: String, kept: [String], holds: Bool) throws {
     let signIn = BrowserPasswords.SignIn(origin: signedIn, name: "ada"), url = try #require(URL(string: page + "/cart"))
     #expect(BrowserTab.signIn(at: url, of: [signIn], kept: kept) == (holds ? signIn : nil))
