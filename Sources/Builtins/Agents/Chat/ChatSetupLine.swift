@@ -119,7 +119,8 @@ struct ChatSetupLine: View {
         case "off": String(localized: "Off", comment: "How hard an agent thinks")
         case "minimal": String(localized: "Minimal", comment: "How hard an agent thinks")
         case "low": String(localized: "Low", comment: "How hard an agent thinks")
-        case "medium": String(localized: "Medium", comment: "How hard an agent thinks")
+        case "medium":
+            String(localized: "Medium (effort)", defaultValue: "Medium", comment: "How hard an agent thinks")
         case "high": String(localized: "High", comment: "How hard an agent thinks")
         case "xhigh": String(localized: "Extra High", comment: "How hard an agent thinks")
         case "max": String(localized: "Max", comment: "How hard an agent thinks")

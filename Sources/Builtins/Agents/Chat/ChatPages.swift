@@ -30,7 +30,8 @@ struct ChatPageRow: View {
         case (.editing, true): String(localized: "Editing now")
         case (.editing, false): String(localized: "page", comment: "After the name of a page an agent made")
         case (.reading, true): String(localized: "Reading now")
-        case (.reading, false): String(localized: "Read")
+        case (.reading, false):
+            String(localized: "Read (a page)", defaultValue: "Read", comment: "After the name of a page an agent read")
         case (.answering, true): String(localized: "Answering comments now")
         case (.answering, false): String(localized: "Answered comments")
         }

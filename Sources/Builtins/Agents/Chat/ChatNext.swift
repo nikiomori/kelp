@@ -7,6 +7,9 @@ import SwiftUI
 /// sent at once, or taken back.
 struct ChatNext: View {
     let model: ChatModel, field: ChatField.Handle
+    static let mark = String(
+        localized: "Next (message)", defaultValue: "Next",
+        comment: "Before a message that waits for the agent’s turn to end")
 
     var body: some View {
         if let next = model.session?.next {
@@ -21,7 +24,7 @@ struct ChatNext: View {
         let asks = model.asks != nil, agent = model.app.catalog.name(model.session?.agent)
         return WordsRow(gap: 0) {
             HStack(spacing: Metrics.gapWide) {
-                Text("Next", comment: "Before a message that waits for the agent's turn to end").foregroundStyle(.secondary).fixedSize().opacity(first ? 1 : 0)
+                Text(Self.mark).foregroundStyle(.secondary).fixedSize().opacity(first ? 1 : 0)
                     .accessibilityHidden(!first)
                 if !pictures.isEmpty {
                     Image(systemName: pictures.count == 1 ? "photo" : "photo.on.rectangle").foregroundStyle(.secondary)
@@ -33,7 +36,7 @@ struct ChatNext: View {
             .frame(minHeight: Metrics.control)   // a line as tall as the buttons', over them or beside
         } end: {
             HStack(spacing: Metrics.gapWide) {
-                Button(String(localized: "Edit")) {
+                Button(ChatEdit.title) {
                     Task { if await model.takeBack(text) { field.putBack(ChatDraft(sent: text), model) } }
                 }
                 Button(String(localized: "Send Now")) { Task { await model.sendNow(text) } }

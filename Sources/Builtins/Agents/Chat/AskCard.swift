@@ -114,7 +114,7 @@ struct AskCard: View {
             }
             .padding(.horizontal, Metrics.gapWide)
         }
-        if let kept = session.allowsForSession {
+        if let kept = StripModel.forSession(session) {
             Text("This Session allows \(kept) until this chat ends.").font(.ui(TextSize.caption))
                 .foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
         }

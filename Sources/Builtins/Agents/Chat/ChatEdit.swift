@@ -8,6 +8,8 @@ import SwiftUI
 struct ChatEdit: Equatable {
     /// What the message comes after: nothing, or an answer.
     enum Place: Equatable { case start, after(ChatAnswer) }
+    static let title = String(
+        localized: "Edit (message)", defaultValue: "Edit", comment: "The button by a message the user sent")
     var turn: String, place: Place
     /// The message's words, and what went with them (the review comments), as it was sent.
     var draft: ChatDraft, rest: String?
@@ -119,7 +121,7 @@ struct ChatEditRow: View {
             Button {
                 Task { await model.edit(turn, at: place) }
             } label: {
-                Label(String(localized: "Edit"), systemImage: "pencil").font(.ui(TextSize.row, weight: .medium))
+                Label(ChatEdit.title, systemImage: "pencil").font(.ui(TextSize.row, weight: .medium))
                     .padding(.horizontal, Metrics.gapWide).frame(height: TextSize.of(Metrics.row))
                     .background(
                         Color(nsColor: .fillSelected),
