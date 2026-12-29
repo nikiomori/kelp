@@ -104,6 +104,25 @@ private struct Codex {
     #expect(try codex.kept() == (seen ? ["Now the"] : []))
 }
 
+/// So has one whose hooks bring its words, seen or not. What it said before the prompt is in its file.
+@Test(arguments: [true, false]) func whatADyingAgentSaidIsKept(said: Bool) async throws {
+    let agent = try await DrawingAgent("qwen")
+    defer { agent.w.d.stop() }
+    func say(_ text: String) async throws {
+        var hook = SessionHook(id: agent.id, event: "saying", hookName: "MessageDisplay")
+        hook.words = .init(message: text, index: 0, text: text)
+        _ = try await agent.w.c.call(hook)
+    }
+    try await agent.turn("working")
+    try await say("Fixed.")
+    try await agent.turn("done")
+    try await agent.turn("working")
+    if said { try await say("Now the") }
+    kill(try #require(agent.live.snapshot.pid), SIGKILL)
+    #expect(try await waitFor(10) { agent.w.d.sessions.existing(agent.id) == nil })
+    #expect(try agent.w.d.store.stoppedWords(of: agent.id).map(\.text) == (said ? ["Now the"] : []))
+}
+
 private let user = SessionConversation.Role.user, wrote = SessionConversation.Role.agent
 
 /// Where the words go, by what the agent's file has. They were written in a turn from 100 to 110.
@@ -117,6 +136,10 @@ private let user = SessionConversation.Role.user, wrote = SessionConversation.Ro
         ([(user, 100, "Fix it"), (user, 104, "And this")], ["Fix it", "And this", "Now the *queue*"]),
         // The file has them.
         ([(user, 100, "Fix it"), (wrote, 111, "Now the _queue_ and more")], ["Fix it", "Now the _queue_ and more"]),
+        (
+            [(user, 100, "Fix it"), (wrote, 109, "Now the _queue_"), (wrote, 110, "API Error: Overloaded")],
+            ["Fix it", "Now the _queue_", "API Error: Overloaded"]
+        ),
         // The chat went back to before their prompt, or that isn't read.
         ([(user, 60, "Before"), (wrote, 65, "Done."), (user, 120, "Fix that")], ["Before", "Done.", "Fix that"]),
         ([(wrote, 118, "Done."), (user, 120, "Go on")], ["Done.", "Go on"])
