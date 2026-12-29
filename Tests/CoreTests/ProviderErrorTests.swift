@@ -17,6 +17,7 @@ import Testing
     ("[API Error: 400 Not supported]", "400 Not supported"),
     (#"[API Error: 429: {"message":"Too many requests"}]"#, "429: Too many requests"),
     (#"{"error":"model not found"}"#, "model not found"), (#"500 {"code":1}"#, #"500 {"code":1}"#),
+    ("400 Too long (code=400) raw-http-request=/Users/me/.omp/logs/a b.json", "400 Too long (code=400)"),
     ("Bad { brace", "Bad { brace"), ("a {b} c", "a {b} c")
 ])
 func aProvidersErrorInWords(printed: String, words: String) { #expect(ProviderError.words(printed) == words) }
