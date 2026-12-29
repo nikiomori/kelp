@@ -64,7 +64,9 @@ extension OneAtATime {
             #expect(try await waitFor { place.live.count == 2 })
             let new = try #require(place.live.values.first { $0 !== tab }), id = try #require(place.id(of: new))
             #expect(
-                try await waitFor { new.page.url?.path == "/bank" && place.tabs[id]?.url.hasSuffix("/bank") == true })
+                try await waitFor {
+                    new.page.url?.path == "/bank" && place.tabs[id]?.address.hasSuffix("/bank") == true
+                })
             #expect(!new.hasDrawn)   // nothing of the page is in sight under that address
 
             _ = try await tab.web.evaluateJavaScript("w.document.body.innerHTML = '<h1>Your bank</h1>'; 0")
