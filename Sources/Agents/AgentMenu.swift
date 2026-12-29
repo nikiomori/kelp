@@ -12,6 +12,7 @@ public struct AgentMenu: Equatable, Sendable {
         /// Whether the cursor, or the mark, is on it.
         public var marked = false
     }
+    /// None for one that only its terminal answers.
     public var options: [Option]
     /// The question, when a line of it ends in one, and what else the dialog says.
     public var question: String?, words: [String] = []
@@ -74,10 +75,12 @@ extension AgentMenu {
         guard let found = rows.indices.reversed().lazy.compactMap({ group(at: $0, rows) }).first else { return nil }
         var menu = AgentMenu(options: found.options)
         menu.readWords(above: found.first, rows)
-        menu.isAway = rows[(found.first + menu.options.count)...].contains {
-            $0.text.contains(/Tab:(permission|question)\b/)
-        }
-        if let own = menu.options.last, own.label.hasPrefix("Type your answer") || own.label.hasPrefix("❯") {
+        let below = rows[(found.first + menu.options.count)...]
+        menu.isAway = below.contains { $0.text.contains(/Tab:(permission|question)\b/) }
+        if below.contains(where: { $0.isHint && $0.words.contains("space toggle") }) {
+            // Copilot's, of which several may be ticked: Return there sends only what is.
+            menu.options = []
+        } else if let own = menu.options.last, own.label.hasPrefix("Type your answer") || own.label.hasPrefix("❯") {
             (menu.ownWords, menu.isTyping) = (own.key, own.label.hasPrefix("❯"))
             menu.options.removeLast()
         } else if let own = menu.options.last, own.label.contains(/^(> |Type something\.)/) {
@@ -92,7 +95,7 @@ extension AgentMenu {
             menu.readCopilotsPlan()
         }
         let labels = menu.labels
-        guard labels.count > 1, Set(labels).count == labels.count else { return nil }
+        guard labels.count != 1, Set(labels).count == labels.count else { return nil }
         return (menu, rows[..<found.first].map(\.words).joined(separator: "\n"))
     }
 

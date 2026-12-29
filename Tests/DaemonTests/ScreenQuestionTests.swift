@@ -531,6 +531,36 @@ func copilotsFormIsAnswered(answer: String, from: Int, to: Int, pressed: String)
     }
     #expect(try await waitFor(10) { a.pressed == pressed })
 }
+/// Copilot says that it works once a page of its form is answered. One of which several may be ticked is still asked
+/// then, but answered in its terminal: Return there sent the page with nothing ticked.
+@Test func aPageToTickIsAskedInItsTerminal() async throws {
+    let form = """
+         Copilot needs information.
+         %@?:
+         ❯ %@One
+           %@Two
+
+         ↑/↓ select · %@enter accept · esc cancel
+        """
+    let script = """
+        stty -icanon -echo; printf '%s\\033[2J\\033[H%s' "$2" "$0"
+        IFS= read -rsn1 k; printf '\\033[2J\\033[H%s\\033]7501;state=working\\007' "$1"; sleep 30
+        """
+    let says = blocked(try #require(ProgramStatus.ask("question")), kind: "question")
+    let pages = [
+        String(format: form, "Which limit", "", "", ""),
+        String(format: form, "What else", "• ", "• ", "space toggle · ")
+    ]
+    let a = try await Asked(
+        AgentManifest(id: "asker", name: "Asker", command: "/bin/bash", args: ["-c", script] + pages + [says]))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { try await a.row()?.choices == ["One", "Two"] })
+    a.prompted()
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "One", question: "Which limit?")))
+    #expect(try await waitFor(10) { try await a.row()?.summary == "What else?" })
+    #expect(try await a.row()?.status == .waiting)
+    #expect(try await a.row()?.choices == nil)
+}
 /// The row for words in the menu of Copilot's plan has a number, and Copilot prints words typed there alone, 0.6 s later
 /// on a busy Mac. Their Return waits for them.
 @Test func copilotsPlanTakesWhatToChange() async throws {

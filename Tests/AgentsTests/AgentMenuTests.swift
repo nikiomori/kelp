@@ -107,6 +107,20 @@ private enum Dialogs {
          ↑/↓ select · enter accept · ctrl+d decline · esc cancel
         ────────────────────────────────────────────────────────
         """
+    static let copilotTicks = """
+        ────────────────────────────────────────────────────────
+         Copilot needs information.
+         Two things before I start.
+          What should happen to the file?  [What goes in the notes?]
+
+         What goes in the notes?:
+         ❯ • The cause
+           • The fix
+           • Other (type your answer)
+
+         ↑/↓ select · space toggle · enter accept · shift+tab prev · ctrl+d decline · esc cancel
+        ────────────────────────────────────────────────────────
+        """
     static let copilotCommand = """
          ! Write down the findings · awaiting approval
         ╭──────────────────────────────────────────────────────────────────╮
@@ -307,6 +321,8 @@ func anOpenQuestionIsReadWithItsAnswers(_ screen: String, labels: [String], keys
     let line = String(repeating: "─", count: 56)
     let typing = try #require(AgentMenu.read("\(other)\n\(line)\n❯ Type your answer...\n\(line)"))
     #expect(typing.isTyping && typing.isSame(as: copilots) && !typing.options.contains(where: \.marked))
+    let ticks = try #require(AgentMenu.read(Dialogs.copilotTicks))   // it is asked, but answered in the terminal
+    #expect(ticks.question == "What goes in the notes?" && ticks.options.isEmpty && ticks.ownWords == nil)
     let trust = try #require(AgentMenu.read(Dialogs.grokTrust))
     #expect(trust.question == "Do you trust the contents of this directory?")
     #expect(
