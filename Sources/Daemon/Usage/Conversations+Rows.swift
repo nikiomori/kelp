@@ -134,7 +134,12 @@ extension Conversations {
         let file: URL?
         switch session.agent {
         case Session.codexAgent: file = Self.openRollout(pid: session.pid)
-        case "qwen", "droid", "opencode", "kilo": file = live.transcriptPath.map { URL(fileURLWithPath: $0) }
+        case "qwen", "droid":
+            file = live.transcriptPath.map { URL(fileURLWithPath: $0) }
+            // The one /clear began is told at once, and can be opened once something was said in it.
+            let isThere = file.map { FileManager.default.fileExists(atPath: $0.path) }
+            if isThere == false, let own = Self.named(session) { return own }
+        case "opencode", "kilo": file = live.transcriptPath.map { URL(fileURLWithPath: $0) }
         case "pi", "omp", "grok", "antigravity", "copilot", "cursor": file = chatFile(of: session, live: live)
         case "crush":
             let database = CrushChat.database(cwd: session.cwd, root: CrushChat.root)

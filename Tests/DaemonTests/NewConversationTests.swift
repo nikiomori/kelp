@@ -10,7 +10,7 @@ import Testing
 // What a chat shows, and wakes in, once its agent went on in another conversation (/new, /clear).
 
 /// A folder with a stand-in for an agent, which writes down the options of each start and each line it gets, and the
-/// conversations the agent keeps, as it keeps them.
+/// conversations the agent keeps, as it keeps them. While `question` is there it asks before it starts.
 private struct Chats {
     let folder = tmp(), agent: AgentManifest
     private let root: URL
@@ -19,20 +19,23 @@ private struct Chats {
         return notes.map { String(decoding: $0, as: UTF8.self).split(separator: "\n").map(String.init) } ?? []
     }
     var started: [String] { notes.filter { $0.hasPrefix("options:") } }
+    var question: URL { folder.appendingPathComponent("question") }
 
     init(_ id: String) throws {
         let preset = try #require(AgentManifest.presets.first { $0.id == id }), program = folder.path + "/" + id
         let script = """
             #!/bin/sh
             echo "options: $*" >> '\(folder.path)/notes'
-            echo ready
-            while read -r line; do echo "$line" >> '\(folder.path)/notes'; done
+            [ -e '\(folder.path)/question' ] && echo 'Do you trust this folder?' || echo ready
+            while read -r line; do echo "$line" >> '\(folder.path)/notes'; clear; done
             """
         try script.write(toFile: program, atomically: true, encoding: .utf8)
         chmod(program, 0o755)
         agent = AgentManifest(
-            id: id, name: preset.name, command: program, resumeArgs: preset.resumeArgs,
-            sessionIdFlag: preset.sessionIdFlag, resumeIdFlag: preset.resumeIdFlag)
+            id: id, name: preset.name, command: program,
+            hooks: .settingsFile(env: "KELP_TEST_HOOKS", replaces: nil),   // the tests send them
+            modelFlag: "--model", resumeArgs: preset.resumeArgs, sessionIdFlag: preset.sessionIdFlag,
+            resumeIdFlag: preset.resumeIdFlag)
         root = try #require(UsageFormat(rawValue: id)?.defaultRoot)
     }
 
@@ -130,6 +133,70 @@ func aChatGoesOnInTheConversationBegunWithNew(agent: String) async throws {
     try await shows(["Two"])
     try await say(["Two", "Three"], in: new)
     try await shows(["Two", "Three"])
+}
+
+/// A pause and another model open the conversation before the one that /new began, as long as nothing was said in that.
+/// So /new goes in again, before what was sent since: not once a turn began, whoever began it, nor when the person
+/// typed in the terminal, where they may have gone back.
+@Test(arguments: ["pi", "omp", "grok", "qwen"])
+func aConversationJustBegunHoldsOverAPause(agent: String) async throws {
+    let chats = try Chats(agent), (d, c, _) = try daemon(agents: [chats.agent])
+    defer { d.stop() }
+    let id = try await c.call(SessionCreate(cwd: chats.folder.path, agent: agent)).id
+    let own = UUID().uuidString.lowercased(), file = chats.file(own).path
+    #expect(try await waitFor(10) { chats.started.count == 1 })
+    if agent == "grok" { try chats.note([own], of: try #require(d.sessions.existing(id)).snapshot.pid) }
+
+    func send(_ text: String) async throws {
+        _ = try await c.call(SessionSend(id: id, text: text))
+        #expect(try await waitFor(20) { chats.notes.last == text })
+    }
+    func turn(_ words: [String]) async throws {
+        for event in ["saying", "working"] {
+            _ = try await c.call(
+                SessionHook(id: id, event: event, transcript: file, hookName: "UserPromptSubmit"))
+        }
+        try chats.write(words, in: own)
+        _ = try await c.call(SessionHook(id: id, event: "done", transcript: file))
+        #expect(try await waitFor(10) { d.sessions.existing(id)?.snapshot.status == .done })
+    }
+    /// The chat is paused and woken by a message: its agent gets `lines`. When it `asks` first, that is the user's.
+    func wakes(with lines: [String], asks: Bool = false) async throws {
+        let count = chats.notes.count
+        if asks { try Data().write(to: chats.question) }
+        d.sessions.pauseOne(id)
+        _ = try await c.call(SessionSend(id: id, text: "Last"))
+        if asks {
+            let live = try #require(d.sessions.existing(id))
+            #expect(try await waitFor(20) { live.snapshot.status == .waiting && live.startedUp })
+            for _ in 0..<3 { _ = live.tick() }
+            #expect(chats.notes.count == count + 1)
+            try FileManager.default.removeItem(at: chats.question)
+            live.userInput(Data("y\r".utf8))
+        }
+        #expect(try await waitFor(20) { chats.notes.dropFirst(count + 1).last == "Last" })
+        #expect(Array(chats.notes.dropFirst(count + 1)) == lines)
+        try await turn(["One", "Last"])
+    }
+
+    try await send("One")
+    try await turn(["One"])
+    try await send("/new")
+    if agent == "qwen" { _ = try await c.call(SessionHook(id: id, event: "idle", transcript: chats.file("new").path)) }
+    #expect(try await c.call(SessionTune(id: id, model: "b")))
+    #expect(try await waitFor(20) { chats.notes.last == "/new" })
+    #expect(chats.started.last?.contains("--model b") == true && chats.started.last?.contains(own) == true)
+    try await wakes(with: ["/new", "Last"])
+    try await wakes(with: ["Last"])
+    try await send("/new")
+    try await wakes(with: ["y", "/new", "Last"], asks: true)
+    try await send("/new")
+    try await turn(["One", "Last", "By itself"])
+    try await wakes(with: ["Last"])
+    try await send("/new")
+    try #require(d.sessions.existing(id)).userInput(Data("/resume\r".utf8))
+    #expect(try await waitFor(10) { chats.notes.last == "/resume" })
+    try await wakes(with: ["Last"])
 }
 
 /// Of the conversations Grok notes as open its own is the one last written to: not another Grok's, and none that
