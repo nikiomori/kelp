@@ -114,7 +114,9 @@ private struct FxLog {
             guard data["purpose"] as? String == "turn" else { return }
             model = data["model"] as? String ?? model
             guard data["outcome"] as? String == "failed" else { return }
-            out.failed(data["failure_detail"] as? String ?? data["failure"])
+            // Without words of the provider's it is an error's name in fx's program: "UnknownHostName".
+            let name = (data["failure"] as? String)?.replacing(/([a-z])([A-Z])/) { "\($0.1) \($0.2.lowercased())" }
+            out.failed(data["failure_detail"] as? String ?? name)
             isExplained = true
         case .cut: out.say([ChatLines.text(new(data["partial_text"] as? String ?? ""))])
         case .ended:

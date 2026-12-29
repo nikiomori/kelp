@@ -187,8 +187,8 @@ private func told(_ head: String, _ sent: [String: Any]) throws -> String {
             ["user One", "did Request failed: HTTP 400: No such model"]
         ),
         (
-            try all(asked("One"), [request("failed", ["failure": "network", "failure_detail": NSNull()])]),
-            ["user One", "did Request failed: network"]
+            try all(asked("One"), [request("failed", ["failure": "UnknownHostName", "failure_detail": NSNull()])]),
+            ["user One", "did Request failed: Unknown host name"]
         ),
         (
             try all(asked("One"), [request("failed", ["failure": "network"]), interrupted("failed")]),

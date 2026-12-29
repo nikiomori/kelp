@@ -159,14 +159,17 @@ private struct MuseLog {
     private mutating func tried(_ event: [String: Any]) {
         let details = event["details"] as? [String: Any], facets = details?["facets"] as? [[String: Any]]
         guard let failed = facets?.first(where: { $0["next_attempt"] != nil }) else { return }
-        guard details?["phase"] as? String == "retry_scheduled", let kind = failed["error_kind"] as? String else {
-            return out.failed(event["message"])
-        }
+        guard let kind = failed["error_kind"] as? String,
+            Self.failures[kind] != nil || details?["phase"] as? String == "retry_scheduled"
+        else { return out.failed(event["message"]) }
         let status = (failed["http_status"] as? NSNumber).map { " (HTTP \($0))" } ?? ""
         out.failed((Self.failures[kind] ?? kind.replacing("_", with: " ")) + status)
     }
-    /// As Muse's terminal words them.
-    private static let failures = ["server": "server error", "transport": "connection failed"]
+    /// As Muse's terminal words them. Each fourth try that reaches nobody is of the last two kinds.
+    private static let failures = [
+        "server": "server error", "transport": "connection failed",
+        "transport_connect_unreachable": "connection failed", "transport_local_offline": "connection failed"
+    ]
 
     private static let summary = HeldRegex(/<summary>([\s\S]*)<\/summary>/)
     private static let role = HeldRegex(/Role: (.*)\nObjective: ([\s\S]*)/)

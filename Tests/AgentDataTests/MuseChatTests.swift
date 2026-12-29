@@ -160,12 +160,15 @@ private func muse(_ records: [String], at path: String = "id/session.jsonl") thr
         (
             try [
                 asked("One"), tried("retry_scheduled", ["next_attempt": 2, "error_kind": "transport"]),
+                tried(
+                    "retrying", ["next_attempt": 2, "error_kind": "transport_connect_unreachable"],
+                    "error sending request (after 4 provider attempts)"),
                 asked("Two", of: "s"),
                 tried("stream_failed", ["attempt": 1, "error_kind": "transport_eof"]),
                 tried("retrying", ["next_attempt": 2, "error_kind": "transport_eof"], "stream ended too early")
             ],
             [
-                "user One", "did Request failed: connection failed", "user Two",
+                "user One", "did Request failed: connection failed 2×", "user Two",
                 "did Request failed: stream ended too early"
             ]
         ),
