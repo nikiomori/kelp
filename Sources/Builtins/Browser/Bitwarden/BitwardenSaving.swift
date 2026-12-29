@@ -6,8 +6,9 @@ import KelpKit
 import os
 
 extension Bitwarden {
-    /// Bitwarden's server can't be reached, and without it the tool takes nothing new.
-    private struct Unreachable: Error {}
+    /// Why the rest of a move waits: Bitwarden's server can't be reached, without which the tool takes nothing new, or
+    /// it takes no more for now. bitwarden.com takes 60 a minute.
+    private enum Later: Error { case unreachable, tooMany }
 
     /// The Bitwarden that new passwords of `origin` go to; nil when they stay in Kelp. Kelp types its logins on https
     /// pages only, so those of a dev server on this Mac stay too.
@@ -37,16 +38,16 @@ extension Bitwarden {
         again?.cancel()
         moving = Task { [weak self, moving] in
             await moving?.value
-            do { try await self?.moveAll() } catch is Unreachable { self?.tryAgain() } catch {
+            do { try await self?.moveAll() } catch let why as Later { self?.tryAgain(why) } catch {
                 // Locked meanwhile: the next unlock moves the rest.
                 Logger.kelp("browser").info("moving passwords to Bitwarden: \(error)")
             }
         }
     }
 
-    private func tryAgain() {
-        again = Task { [weak self, patience] in
-            try await Task.sleep(for: patience, clock: .continuous)   // until it is locked, or tried since
+    private func tryAgain(_ why: Later) {
+        again = Task { [weak self, wait = why == .tooMany ? pace : patience] in
+            try await Task.sleep(for: wait, clock: .continuous)   // until it is locked, or tried since
             self?.moveIn()
         }
     }
@@ -57,13 +58,12 @@ extension Bitwarden {
         for store in stores {
             for one in try await BrowserPasswords(store: store).waiting(for: name) {
                 if !synced {
-                    do { _ = try await ask("POST", "/sync") } catch is BitwardenLine.Said { throw Unreachable() }
+                    do { _ = try await ask("POST", "/sync") } catch is BitwardenLine.Said { throw Later.unreachable }
                     synced = true
                 }
                 var moved = false
-                do { moved = try await save(one.password, for: one.login, byAgent: one.byAgent) } catch let error
-                    as BitwardenLine.Said
-                {
+                do { moved = try await save(one) } catch let error as BitwardenLine.Said {
+                    if error.errorDescription?.contains("status code 429") == true { throw Later.tooMany }
                     let site = one.login.host, why = AppModel.message(error)
                     Banner.show(
                         String(localized: "Bitwarden didn’t take the password for \(site), so Kelp keeps it: \(why)"),
@@ -82,13 +82,16 @@ extension Bitwarden {
         }
     }
 
-    /// Saves a password, or replaces that of the login Bitwarden has. Returns whether it is there now: one an agent
-    /// made never replaces the user's.
-    private func save(_ password: String, for login: BrowserPasswords.Login, byAgent: Bool) async throws -> Bool {
+    /// Saves a password, or replaces that of the login Bitwarden has. Returns whether it is there now. One an agent
+    /// made never replaces the user's, nor does one from a file, which may be for another address of the site.
+    private func save(_ one: BrowserPasswords.Waiting) async throws -> Bool {
+        let login = one.login, password = one.password
         let items = try await items(at: login.origin)
-        if let old = Self.found(items, at: login.origin).first(where: { $0.login == login }) {
-            if old.password == password { return true }
-            guard !byAgent, let item = items.first(where: { Self.found([$0], at: login.origin) == [old] }),
+        let old = Self.found(items, at: login.origin).first { $0.login == login }
+        if old?.password == password { return true }
+        if let old, old.isExact || !one.imported {
+            guard !one.byAgent, !one.imported,
+                let item = items.first(where: { Self.found([$0], at: login.origin) == [old] }),
                 let id = item["id"]?.string, case .object(var fields) = item, case .object(var parts)? = item["login"]
             else { return false }
             parts["password"] = .string(password)
@@ -96,7 +99,7 @@ extension Bitwarden {
             _ = try await ask("PUT", "/object/item/" + id, .object(fields))
             return true
         }
-        let folder = byAgent ? try await agentsFolder() : .null
+        let folder = one.byAgent ? try await agentsFolder() : .null
         _ = try await ask(
             "POST", "/object/item",
             .object([
@@ -108,6 +111,31 @@ extension Bitwarden {
                 ])
             ]))
         return true
+    }
+
+    /// Which of `rows` it has: with the same password, and with another for the very same address. All of its logins
+    /// count, also those Kelp doesn't type.
+    func compare(_ rows: [PasswordFile.Row]) async throws -> (
+        same: Set<BrowserPasswords.Login>, other: Set<BrowserPasswords.Login>
+    ) {
+        used()
+        return await Self.compare(rows, with: try await ask("GET", "/list/object/items")["data"]?.array ?? [])
+    }
+    @concurrent nonisolated static func compare(
+        _ rows: [PasswordFile.Row], with items: [JSONValue]
+    ) async -> (same: Set<BrowserPasswords.Login>, other: Set<BrowserPasswords.Login>) {
+        var sites: [String: [FoundLogin.Saved]] = [:]
+        for one in saved(items) {
+            for site in Set(one.urls.compactMap(PageOrigin.of)) { sites[site, default: []].append(one) }
+        }
+        var same: Set<BrowserPasswords.Login> = [], other = same
+        for row in rows {
+            let there = PageOrigin.of(URL(string: row.login.origin)).flatMap { sites[$0] } ?? []
+            guard let old = FoundLogin.usable(there, at: row.login.origin).first(where: { $0.login == row.login })
+            else { continue }
+            if old.password == row.password { same.insert(row.login) } else if old.isExact { other.insert(row.login) }
+        }
+        return (same, other)
     }
 
     /// The id of the folder for the accounts agents make, new if there is none.

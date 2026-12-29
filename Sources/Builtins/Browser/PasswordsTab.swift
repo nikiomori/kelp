@@ -110,9 +110,8 @@ struct PasswordsPage: View {
     @State private var failed = false
     @State private var retries = 0
     @State private var hovered: BrowserPasswords.Login?
-    @State private var editor: Editor?
-    @State private var importing: PasswordImportSheet.Content?
-    @State private var exporting = false
+    @State private var replacing: BrowserPasswords.Login?
+    @State var adding = AddingPasswords()
     @State private var unlocking = false
     /// Whether the managers said what they have, or took too long to wait for: what they have comes when it comes.
     @State private var settled = false
@@ -121,12 +120,6 @@ struct PasswordsPage: View {
 
     /// What the list is read again for.
     private struct Reading: Equatable { let changes: Int, retries: Int, theirs: [BrowserPasswords.Theirs] }
-
-    enum Editor: Hashable, Identifiable {
-        case add, replace(BrowserPasswords.Login)
-        var id: Self { self }
-        var login: BrowserPasswords.Login? { if case .replace(let login) = self { login } else { nil } }
-    }
 
     var body: some View {
         LoadingPage(String(localized: "Reading the passwords…"), until: list != nil && settled || failed) {
@@ -143,42 +136,25 @@ struct PasswordsPage: View {
         }
         .task(id: Reading(changes: book.changes, retries: retries, theirs: LoginSources.theirs(app))) { await read() }
         .sheet(isPresented: $unlocking) { UnlockCard(manager: bitwarden) { _ in unlocking = false } }
-        .sheet(item: $editor) { editor in
-            PasswordEditor(replacing: editor.login, logins: list?.entries.map(\.login) ?? []) { login, password in
+        .sheet(item: $replacing) { login in
+            PasswordEditor(replacing: login, logins: []) { login, password in
                 try await BrowserPasswords(store: store).save(password, for: login)
-                if editor == .add { await Bitwarden.keeper(at: login.origin, app)?.take(login, from: store) }
-                list?.pick(login)
-                await book.change(store) { _ in }   // the others read again
+                await changed(login)
             }
         }
-        .sheet(item: $importing) { content in
-            PasswordImportSheet(content: content) { rows in
-                var count: Int?
-                await book.change(store) { count = try await $0.add(rows) }
-                return count
-            }
+        .sheet(isPresented: $adding.isOpen) {
+            AddPasswordsSheet(
+                app: app, store: store, logins: list?.entries.map(\.login) ?? [], added: changed, adding: adding)
         }
-        .sheet(isPresented: $exporting) {
-            PasswordExportSheet(count: list?.entries.count { $0.manager == nil } ?? 0) {
-                Task { await book.export(store) }
-            }
-        }
+        .onAppear { adding.comeBack() }
     }
 
-    private func additions(_ menu: NSMenu) {
-        menu.add(String(localized: "Add Password…")) { editor = .add }
-        menu.add(String(localized: "Import Passwords…")) { Task { await bringIn() } }
-        menu.addItem(.separator())
-        menu.add(String(localized: "Export Passwords…")) { exporting = true }
-    }
+    private func add() { (adding.step, adding.isOpen) = (.sources, true) }
 
-    private func bringIn() async {
-        guard let url = await PasswordImport.choose() else { return }
-        do {
-            importing = .found(try await PasswordImport.read(url, for: store))
-        } catch let error as PasswordFile.Unreadable {
-            importing = .refused(error)
-        } catch { Banner.show(error.localizedDescription, style: .error) }
+    /// Shows a login that was saved by hand.
+    private func changed(_ login: BrowserPasswords.Login) async {
+        list?.pick(login)
+        await book.change(store) { _ in }   // the others read again
     }
 
     private var error: some View {
@@ -194,8 +170,7 @@ struct PasswordsPage: View {
             EmptyState(String(localized: "No Passwords"), symbol: "key") {
                 Text("Sign in to a site in the browser, or add a password here.")
             } actions: {
-                Button("Import Passwords…") { Task { await bringIn() } }
-                Button("Add Password…") { editor = .add }
+                Button("Add Passwords…", action: add)
             }
         } else {
             HStack(spacing: 0) {
@@ -222,7 +197,8 @@ struct PasswordsPage: View {
                 SearchField(
                     String(localized: "Search"),
                     text: Binding(get: { self.list?.needle ?? "" }, set: { self.list?.needle = $0 }))
-                MoreMenu("plus", tip: String(localized: "Add Passwords"), fill: additions)
+                Button(action: add) { Image(systemName: "plus") }
+                    .buttonStyle(IconButtonStyle(String(localized: "Add Passwords")))
             }
             .padding(.horizontal, Metrics.gapWide)
             rows(list)
@@ -328,7 +304,7 @@ struct PasswordsPage: View {
         let login = entry.login
         Button("Copy Username") { copyText(login.username) }
         if entry.manager == nil {   // the others are changed in their manager
-            Button("Replace Password…") { editor = .replace(login) }
+            Button("Replace Password…") { replacing = login }
             Divider()
             Button("Remove…") { remove(login) }
         }

@@ -8,9 +8,10 @@ import os
 /// password, nor for the list of them.
 /// Limit: the whole item is written again at each change, which is nothing for a few thousand passwords.
 package actor BrowserPasswords {
-    package struct Login: Codable, Hashable, Sendable {
+    package struct Login: Codable, Hashable, Sendable, Identifiable {
         package let origin: String
         package let username: String
+        package var id: Self { self }
 
         package init?(site: String, username: String) {
             let site = site.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -149,9 +150,14 @@ package actor BrowserPasswords {
         try change { $0.change(login) { $0.waits = manager } }
     }
 
-    /// The passwords that wait for `manager`, and whether an agent made the account.
-    package func waiting(for manager: String) throws -> [(login: Login, password: String, byAgent: Bool)] {
-        try read().items.filter { $0.waits == manager }.map { ($0.login, $0.password, $0.maker != nil) }
+    /// A password that waits for a manager, and whether an agent made the account or it came from a file.
+    package struct Waiting: Sendable { package let login: Login, password: String, byAgent: Bool, imported: Bool }
+
+    package func waiting(for manager: String) throws -> [Waiting] {
+        try read().items.filter { $0.waits == manager }.map {
+            Waiting(
+                login: $0.login, password: $0.password, byAgent: $0.maker != nil, imported: $0.imported == true)
+        }
     }
 
     /// Forgets a password that its manager has now, unless it was changed here since. What agents may do with the login
@@ -177,14 +183,18 @@ package actor BrowserPasswords {
         )
     }
 
-    /// Takes in another manager's passwords, which the user hasn't decided on yet. One that is saved already stays as
-    /// it is. Returns how many came in.
+    /// Takes in another manager's passwords, which the user hasn't decided on yet: to stay, or until `manager` has
+    /// them. One that is saved already stays as it is. Returns how many came in.
     @discardableResult
-    package func add(_ rows: [PasswordFile.Row]) throws -> Int {
+    package func add(_ rows: [PasswordFile.Row], for manager: String? = nil) throws -> Int {
         var added = 0
         try change { vault in
             let saved = Set(vault.items.map(\.login)), new = rows.filter { !saved.contains($0.login) }
-            vault.items += new.map { .init(login: $0.login, password: $0.password, made: .now) }
+            vault.items += new.map {
+                .init(
+                    login: $0.login, password: $0.password, made: .now, waits: manager,
+                    imported: manager.map { _ in true })
+            }
             added = new.count
         }
         return added

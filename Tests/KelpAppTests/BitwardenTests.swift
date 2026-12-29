@@ -1,9 +1,9 @@
-import Core
 import Foundation
 import TestSupport
 import Testing
 
 @testable import BuiltinBrowser
+@testable import Core
 @testable import KelpKit
 
 /// Which of Bitwarden's logins Kelp may type on a page: those saved for its site, over https, that don't want the
@@ -216,7 +216,69 @@ extension OneAtATime {
     #expect(FoundLogin.listed(saved).map(\.origin) == rows.compactMap(\.listed))
 }
 
+/// What a file has is there when Bitwarden has it for the site, with that password. Another password counts only for
+/// the very same address: elsewhere on the site it may be another account's, so the file's comes in too.
+@Test func aFileIsComparedWithAllOfBitwarden() async throws {
+    let items = [
+        bitwardenItem("robin", ["https://shop.example/login", "https://pay.example"], "p1"),
+        bitwardenItem("guarded", ["https://bank.example"], "p2", ["reprompt": 1]),
+        bitwardenItem("gone", ["https://bank.example"], "p3", ["deletedDate": "2026-01-01"])
+    ]
+    let rows: [(site: String, user: String, password: String, found: String)] = [
+        ("shop.example", "robin", "p1", "same"), ("admin.shop.example", "robin", "p1", "same"),
+        ("pay.example", "robin", "old", "other"), ("admin.shop.example", "robin", "old", "new"),
+        ("shop.example", "sam", "p1", "new"), ("mail.example", "robin", "p1", "new"),
+        ("bank.example", "guarded", "p2", "same"), ("bank.example", "gone", "p3", "new")
+    ]
+    for row in rows {
+        let login = try #require(BrowserPasswords.Login(site: row.site, username: row.user))
+        let there = await Bitwarden.compare([.init(login: login, password: row.password)], with: items)
+        let found = there.same.contains(login) ? "same" : there.other.contains(login) ? "other" : "new"
+        #expect(found == row.found, "\(row)")
+    }
+}
+
 extension OneAtATime {
+    /// A file's logins go to Bitwarden as logins of their own, also beside one of the same site and name. When its
+    /// server takes no more for now, the rest goes a little later.
+    @Test(.timeLimit(minutes: 1)) func aFilesLoginsMoveToBitwardenInRounds() async throws {
+        _ = testHome
+        let app = AppModel(), bitwarden = Bitwarden.of(app), passwords = BrowserPasswords(store: nil)
+        try await passwords.removeAll()
+        let kept = bitwardenItem("robin", ["https://shop.example"], "mine", ["id": "1"])
+        let tool = try standIn([
+            "items.json": String(decoding: JSONEncoder().encode([kept]), as: UTF8.self), "takes": "2"
+        ])
+        defer { drop(tool) }
+        (bitwarden.tool, bitwarden.account, bitwarden.pace) = (tool, "robin@example.com", .milliseconds(20))
+        try await bitwarden.unlock(phrase)
+        await LoginSources.list(app)
+        let file = tool.folder.appendingPathComponent("Google Passwords.csv")
+        try """
+        name,url,username,password,note
+        a,https://shop.example/login,robin,mine,
+        b,https://admin.shop.example,robin,p1,
+        c,https://www.shop.example,robin,p2,
+        d,https://mail.example,robin,p3,
+        e,https://pay.example,sam,p4,
+        f,https://pay.example,ada,p5,
+        """.write(to: file, atomically: true, encoding: .utf8)
+        let found = try await PasswordImport.read(file, for: nil, beside: bitwarden)
+        #expect(found.manager == "Bitwarden" && found.new.count == 5)
+        #expect(found.had == [.init(place: "Bitwarden", same: 1, other: 0), .init(place: "Kelp", same: 0, other: 0)])
+        try await passwords.add(found.new, for: found.manager)
+        #expect(try await passwords.entries().count == 5)   // all are safe before the first one moves
+        bitwarden.moveIn()
+        #expect(try await waitFor(20) { try await passwords.entries().isEmpty })
+        #expect(
+            try bitwardensOwn(tool).sorted() == [
+                "ada: p5", "robin: mine", "robin: p1", "robin: p2", "robin: p3", "sam: p4"
+            ])
+        let there = Set(bitwarden.saved ?? [])
+        #expect(found.new.allSatisfy { there.contains($0.login) })   // what the sheet counts
+        try await passwords.removeAll()
+    }
+
     /// The Passwords tab lists all that Bitwarden has while it is open, but for what Kelp may not type, and what moves
     /// there meanwhile. Closed, it says nothing.
     @Test(.timeLimit(minutes: 1)) func bitwardensLoginsAreListedWhileItIsOpen() async throws {
@@ -386,8 +448,8 @@ private let phrase = "made-up master"
 
 /// A folder with a program in the tool's place that asks, answers and serves as `bw` does, for the master password
 /// `phrase`. `files` go beside it: `items.json` is the account's vault, where it saves too, `wants-code` makes it ask
-/// for 123456, and with `offline` or `refuses` it saves nothing. `slow` is the real
-/// tool's pace.
+/// for 123456, and with `offline` or `refuses` it saves nothing. `takes` is how many it saves after each sync. `slow`
+/// is the real tool's pace.
 func standIn(_ files: [String: String] = [:]) throws -> BitwardenTool {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bw-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -441,7 +503,8 @@ private let script = #"""
         fail('Two-step token is invalid. Try again.') if $code ne '123456';
     }
     exit 0 if $ARGV[0] ne 'serve';
-    my $open = 0;
+    my ($open, $took) = (0, 0);
+    my $takes = do { open(my $f, '<', "$home/takes"); <$f> || 0 };
     open(my $out, '>&=', 0);
     $out->autoflush(1);
     while (my $line = <STDIN>) {
@@ -461,8 +524,11 @@ private let script = #"""
             $wrong = 'fetch failed';
         } elsif ($path eq '/sync') {
             open(my $f, '>', "$home/synced"); close $f;
+            $took = 0;
         } elsif ($path =~ m{^/list/object/(items(?:\?url=https%3A%2F%2F.*)?|folders)$}) {
             $data = {object => 'list', data => kept($1 eq 'folders' ? 'folders' : 'items')};
+        } elsif ($takes && $path eq '/object/item' && $took++ >= $takes) {
+            $wrong = 'CreateCipherError: error in response: status code 429 Too Many Requests: {"object":"error"}';
         } elsif (-e "$home/refuses") {
             $wrong = 'Items belong to the organization here.';
         } elsif ($path =~ m{^/object/(item|folder)(?:/(.+))?$}) {
