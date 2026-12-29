@@ -12,8 +12,9 @@ import WorkbenchKit
 @MainActor
 final class StartView: NSView {
     var onAgent: ((String) -> Void)?
-    /// Starts the default agent with what was typed (the workspace takes its name from the text).
-    var onPrompt: ((String, String) -> Void)?
+    /// Starts the default agent with what was typed (the workspace takes its name from the text), and says what of it
+    /// was pasted.
+    var onPrompt: ((_ agent: String, _ text: String, _ pasted: [String]?) -> Void)?
     var onOpen: ((String) -> Void)?
     /// When no agent is on this Mac, installs one of the suggested agents in a terminal tab here.
     var onInstall: ((AgentManifest) -> Void)?
@@ -310,7 +311,7 @@ final class StartView: NSView {
     /// Starts the agent with what was typed, if anything.
     private func start(_ agent: String) {
         let text = prompt.value.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty { onAgent?(agent) } else { onPrompt?(agent, text) }
+        if text.isEmpty { onAgent?(agent) } else { onPrompt?(agent, text, prompt.pasted) }
     }
 
     /// Builds the field: the default agent's icon and the text, where Return starts the agent with the text. Make sits
@@ -318,7 +319,7 @@ final class StartView: NSView {
     private func promptField() -> NSView {
         prompt.onReturn = { [weak self] typed in
             let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let self, !text.isEmpty { onPrompt?(def, text) }
+            if let self, !text.isEmpty { onPrompt?(def, text, prompt.pasted) }
         }
         let icon = NSImageView(image: app.catalog.icon(def, size: Self.logo) ?? NSImage())
         let row = NSStackView(views: [icon, prompt])

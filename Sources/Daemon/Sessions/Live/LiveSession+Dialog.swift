@@ -30,10 +30,15 @@ extension LiveSession.State {
         /// When the question came that isn't told yet (`defers`).
         var since: Date?
         /// The agent wrote, as it started, that it has no account, and its screen hasn't lost those words since.
-        /// Nothing is typed into it meanwhile. This and `held` are kept from one question to the next.
+        /// Nothing is typed into it meanwhile. This and what is `held` are kept from one question to the next.
         var saysSignIn = false
-        /// What waited to be typed, and is held over the chat's field since (`holdForSignIn`).
-        var held: [(text: String, draft: Bool, paste: Bool)] = []
+        /// What waited to be typed, and is held over the chat's field since (`holdForAnswer`), and whether for a
+        /// sign-in.
+        var held: [(text: String, draft: Bool, paste: Bool)] = [], isForSignIn = false
+        /// The words that were in the agent's field as a question opened before their Enter (`takeOutLeftover`).
+        var leftover: String?
+        /// How often in a row a text that was typed already was kept back for a question (`keepBack`).
+        var holds = 0
 
         /// Whether `keys` pick one of its answers at once.
         func takes(_ keys: Data) -> Bool { menu?.options.contains { $0.key.map { Data($0.utf8) } == keys } == true }
@@ -224,7 +229,9 @@ extension LiveSession.State {
         let told = !kept.toldAsks.isEmpty
         if !asked { kept.toldAsks = [] }
         guard dialog.menu != nil || dialog.goal != nil || dialog.answered != nil || told || left else { return }
-        dialog = Dialog(saysSignIn: dialog.saysSignIn, held: dialog.held)
+        dialog = Dialog(
+            saysSignIn: dialog.saysSignIn, held: dialog.held, isForSignIn: dialog.isForSignIn, leftover: dialog.leftover
+        )
         (record.choices, record.choiceNotes, record.choiceKeys, record.choiceAt) = (nil, nil, nil, nil)
         (record.asksWhole, record.asksNote) = (nil, nil)
     }
@@ -244,7 +251,7 @@ extension LiveSession {
 
     /// Looks at the screen for a question, on every tick, or moves on to the answer picked for it.
     func readDialog() {
-        state.withLock { if $0.holdForSignIn() { emit($0.record) } }
+        state.withLock { if $0.holdForAnswer() { emit($0.record) } }
         guard let size = pty.size,
             let (drawn, told) = state.withLock({ st in st.dialogDue().map { ($0, st.menusWords) } })
         else { return }
@@ -289,12 +296,13 @@ extension LiveSession {
 
     /// Gives the question read off the screen the user's own words: in its row for them, or as a prompt after its "No"
     /// to a permission. Before the first prompt they wait for the answer when there is no such row. Returns false when
-    /// it takes none.
+    /// it takes none. A picture with them goes to the agent's field, so not into such a row.
     func say(_ words: String, to question: String) throws -> Bool {
         let (shown, starts, asked) = state.withLock { ($0.dialog.menu, !$0.typedYet, $0.record) }
         let isPlan = state.withLock { $0.dialog.before == .done }   // its turn is over: nothing is denied
         guard let shown else { return false }
-        if shown.ownWords != nil, words.unicodeScalars.count <= shown.ownLimit {
+        let isPlain = words.unicodeScalars.count <= shown.ownLimit && SentPictures(words).files.isEmpty
+        if shown.ownWords != nil, isPlain {
             return pick(words, own: true, to: question, menuID: nil) != nil
         }
         guard !shown.isForm else { return false }
@@ -329,6 +337,8 @@ extension LiveSession {
             } else {
                 st.detector.input()
                 st.detector.answered()
+                // A "No" ends Claude Code's turn without a hook: its screen says so.
+                if st.saysItself { st.interruptArmed = (Date(), "") }
             }
             return st.settled()
         }

@@ -208,6 +208,29 @@ func itsOwnAnswerToAPermissionIsNoted(answer: String, denied: Bool) async throws
     #expect(try await a.row()?.summary == "Stopped by you")
 }
 
+/// Claude Code reports its question beside the hook, so its answers are read off the screen. After a "No" there it
+/// waits for what to do instead, and no hook says so.
+@Test func aNoInClaudeCodesMenuEndsItsTurn() async throws {
+    let menus = (0..<3).map { at in
+        let answers = ["1. Yes", "2. Yes, and don’t ask again for: touch *", "3. No"].enumerated()
+        return "\u{1B}]7501;state=blocked:app=claude-code:kind=permission\u{07} Bash command\n\n   touch notes.txt\n\n"
+            + " Do you want to proceed?\n" + answers.map { ($0 == at ? " ❯ " : "   ") + $1 }.joined(separator: "\n")
+    }
+    var claude = asker("ready", menus[0], menus[1], menus[2], "⎿ Interrupted · What should Claude do instead?")
+    claude.hooks = .settingsFlag("--settings")
+    let a = try await Asked(claude)
+    defer { a.w.d.stop() }
+    try await a.working()
+    try #require(a.w.d.sessions.existing(a.id)).write(Data("\r".utf8))
+    try #require(try await waitFor(10) { try await a.row()?.status == .waiting })
+    try await a.hears("PermissionRequest", "waiting", command(one.0, one.1))
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 3 })
+    let asked = try #require(try await a.row())
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "No", question: asked.summary)))
+    #expect(try await waitFor(10) { try await a.row()?.status == .idle })
+    #expect(try await a.row()?.summary == "Stopped by you" && a.pressed == "RET;ARROW;ARROW;RET;")
+}
+
 private func form(_ tool: String) -> JSONValue {
     func question(_ words: String, _ options: [(String, String)]) -> JSONValue {
         .obj([
@@ -242,7 +265,8 @@ extension Asked {
     }
 }
 
-/// A form is asked page by page, each with its own answers in the hook's words. Its tool's end is the form's.
+/// A form is asked page by page, each with its own answers in the hook's words. Its tool's end is the form's. What is
+/// sent meanwhile stays over the chat's field from page to page.
 @Test func aFormIsAskedPageByPage() async throws {
     let a = try await Asked(asker(pages[0], pages[1], "gone"))
     defer { a.w.d.stop() }
@@ -251,14 +275,24 @@ extension Asked {
     try #require(try await waitFor(15) { try await a.row()?.choices == ["Three", "Five"] })
     #expect(try await a.row()?.summary == "Which limit?")
     #expect(try await a.row()?.choiceNotes == ["As the server allows", "Faster"])
+    _ = try await a.w.c.call(SessionSend(id: a.id, text: "And this"))
+    try #require(try await waitFor(10) { try await a.row()?.next == ["And this"] })
     #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Three", question: "Which limit?")))
-    try #require(try await waitFor(15) { try await a.row()?.choices == ["The cause", "The fix"] })
+    var stays = true
+    try #require(
+        try await waitFor(15) {
+            let row = try await a.row()
+            stays = stays && row?.next == ["And this"]
+            return row?.choices == ["The cause", "The fix"]
+        })
+    #expect(stays)
     #expect(try await a.row()?.summary == "What goes in the notes?" && a.pressed == "RET;")
     #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "The cause", question: "What goes in the notes?")))
     try #require(try await waitFor(10) { a.pressed == "RET;RET;" })
     try await a.hears("PostToolUse", "working", form("ask_user_question"))
     #expect(try await waitFor(10) { try await a.row()?.status == .working })
     #expect(try await a.row()?.choices == nil)
+    #expect(try await waitFor(10) { try await a.row()?.next == nil })
 }
 
 /// Words of the user's own are typed into the page's row for them and sent, though the form is still open: as soon as

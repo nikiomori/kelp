@@ -14,9 +14,9 @@ struct ChatDraft: Equatable {
     /// What was pasted into the text, each as it was then: the agent is told the user may not have written it.
     var pasted: [String] = []
 
-    /// Notes what is pasted, if it is more than words: a paste of a few lines is as good as typed.
+    /// Notes what is pasted, if it is more than words.
     mutating func paste(_ text: String) {
-        if text.count > 800 || text.count(where: \.isNewline) > 2 { pasted.append(text) }
+        if StartPrompt.isMuch(text) { pasted.append(text) }
     }
 
     var isEmpty: Bool { files.isEmpty && text.allSatisfy(\.isWhitespace) }

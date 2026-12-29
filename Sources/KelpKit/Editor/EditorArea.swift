@@ -515,20 +515,23 @@ final class EditorArea: NSViewController {
     static var commandClick: Bool { NSApp.currentEvent?.isClick(with: .command) == true }
     /// What a click on an agent does (the button at the end of the tabs, "+", the empty screen): it starts here, and
     /// with ⌘ held (`elsewhere`) in a new group of this project.
-    func startAgent(_ agent: String? = nil, prompt: String? = nil, elsewhere: Bool = EditorArea.commandClick) {
-        guard elsewhere else { return starter.newAgent(agent, prompt: prompt) }
+    func startAgent(
+        _ agent: String? = nil, prompt: String? = nil, pasted: [String]? = nil,
+        elsewhere: Bool = EditorArea.commandClick
+    ) {
+        guard elsewhere else { return starter.newAgent(agent, prompt: prompt, pasted: pasted) }
         app.workbench.newChatInGroup(
             repo: worktree?.repoId, agent: agent ?? app.catalog.defaultAgent(in: worktree),
-            prompt: prompt?.isEmpty == false ? prompt : nil)
+            prompt: prompt?.isEmpty == false ? prompt : nil, pasted: pasted)
     }
 
     private func showStart() {
         guard start == nil, let worktree else { return }
         let startView = StartView(app: app, worktree: worktree)
         startView.onAgent = { [weak self] agent in self?.startAgent(agent) }
-        startView.onPrompt = { [weak self] agent, text in
+        startView.onPrompt = { [weak self] agent, text, pasted in
             self?.startDraft = ""
-            self?.startAgent(agent, prompt: text)
+            self?.startAgent(agent, prompt: text, pasted: pasted)
         }
         startView.draft = startDraft
         startView.onDraft = { [weak self] in self?.startDraft = $0 }

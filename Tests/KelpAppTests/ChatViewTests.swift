@@ -258,6 +258,18 @@ extension OneAtATime {
         #expect(await !model.send("  \n"))
     }
 
+    /// A message that waits stays the same row as the one before it goes in, or another comes, so a press on it is
+    /// neither lost nor taken for another's.
+    @Test(arguments: [
+        (["one", "two"], ["two"]), (["go on", "go on"], ["go on"]), (["one", "two"], ["one", "two", "three"])
+    ])
+    func aWaitingMessageKeepsItsRow(before: [String], after: [String]) {
+        let was = ChatNext.rows(before), now = ChatNext.rows(after)
+        #expect(was.map(\.text) == before && now.map(\.text) == after)
+        #expect(Set((was.count > now.count ? was : now).map(\.id)).count == max(before.count, after.count))
+        #expect(was.count { one in now.contains { $0 == one } } == min(before.count, after.count))
+    }
+
     /// A chat on screen follows a new theme: whoever drew with the terminals' colour hears that it changed.
     @Test func aNewThemeReachesTheChatsColours() {
         let shared = NSApplication.shared, was = shared.appearance
