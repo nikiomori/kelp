@@ -179,9 +179,10 @@ extension OneAtATime {
         @Test func theOtherHalfsKeyClosesTheLine() async throws {
             let (rig, place, _) = try await onThePage(.both)
             defer { end(rig) }
+            place.tabs.open("https://tides.example/")
             place.newTab()
             let line = try #require(place.command)
-            #expect(try await waitFor { line.firstResponder is NSTextView })
+            #expect(line.firstResponder is NSTextView)
             rig.bench.showChats()
             #expect(try await waitFor { chatsHoldKeys(rig) })
             #expect(place.command === line && line.firstResponder is NSTextView)

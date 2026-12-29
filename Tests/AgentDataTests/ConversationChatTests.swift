@@ -47,8 +47,9 @@ private var claude: [[String: Any]] {
     #expect(did.files == [.init(path: "/p/kelp.swift", added: 2, removed: 1)])
     #expect(chat.turns[0].at == JSONL.date(at(1)))
     // The phone's turns have the same steps, only where they are asked for.
-    #expect(ConversationTurns.last(inTail: try data(claude), steps: true).map(\.steps) == [nil, did.steps, nil])
-    #expect(ConversationTurns.last(inTail: try data(claude)).allSatisfy { $0.steps == nil })
+    let phone = ConversationTurns.last(inTail: try data(claude), steps: true)
+    #expect(phone.map(\.steps) == [nil, did.steps, nil] && phone.map(\.deeds) == [nil, did.deeds, nil])
+    #expect(ConversationTurns.last(inTail: try data(claude)).allSatisfy { $0.steps == nil && $0.deeds == nil })
 }
 
 /// Codex's patch names several files, each with its own lines.
@@ -230,7 +231,7 @@ func whetherACodexPlansIsRead(lines: [String], mode: ChatSetup.Mode) throws {
 }
 
 /// A run names each artifact page once, with what was last done there. A failed call, and a page Kelp doesn't know,
-/// name none.
+/// name none. One it changed and then read, to check it, was changed.
 @Test func aRunNamesTheArtifactsItUsed() throws {
     func artifact(_ id: String, _ name: String, _ slug: String, _ second: Int) -> [String: Any] {
         tool(id, "mcp__claude-artifacts__" + name, ["slug": slug], second)
@@ -243,6 +244,7 @@ func whetherACodexPlansIsRead(lines: [String], mode: ChatSetup.Mode) throws {
         inTail: try data([
             artifact("a", "list_files", "notes", 1), result("a", 2),
             artifact("b", "publish_files", "notes", 3), result("b", 4),
+            artifact("r", "read_artifact", "notes", 4), result("r", 5),
             tool("c", "Read", ["file_path": doc], 5), result("c", 6),
             artifact("d", "publish_files", "broken", 7), result("d", 8, failed: true),
             artifact("e", "read_artifact", "unknown", 9), result("e", 10)

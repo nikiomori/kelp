@@ -16,6 +16,8 @@ final class FileTab: SavableTab {
     let app: AppModel
     let view: NSView
     var editor: CodeEditor?
+    /// The file as it was last read, when it isn't UTF-8: it is only read here until it is converted (`convert`).
+    var other: FilesDecode.Result?
     /// Set in a field on another built-in's page (`FileField`): the parts of the file around the words the editor has.
     var part: TaskText?
     /// The bar shown over the text while the file holds merge conflicts.
@@ -23,6 +25,8 @@ final class FileTab: SavableTab {
     private(set) var markdown: MarkdownTab?
     /// A CSV file's table (`CSVGrid`), shown instead of its text.
     var csv: CSVGrid?
+    /// An SVG's picture, shown instead of its text.
+    var svg: SVGPicture?
     /// A page an agent made is named by its title, not "doc.md", and its icon shows what kind of page it is.
     var pageTitle: String?
     private var pageKind: Artifacts.Kind?
@@ -38,7 +42,7 @@ final class FileTab: SavableTab {
     /// The number of edits so far, so a save can tell whether the buffer still holds the text it wrote.
     var edits = 0
     var comparing: Task<Void, Never>?
-    var autosave: Bool { isField || app.settings[SettingKeys.autoSave] || isNote }
+    var autosave: Bool { other == nil && (isField || app.settings[SettingKeys.autoSave] || isNote) }
     @ObservationIgnored private lazy var isNote = Paths.isNote(path)
     let autosaving = Debounce()
     var lspTask: Task<Void, Never>?
@@ -52,13 +56,12 @@ final class FileTab: SavableTab {
     /// The folder of the file's project, or the file's own folder when no project holds it. It is updated as the
     /// workspaces change.
     var root: String
-    /// True for a file in a remote project. Such a file gets no language server, formatter or notebook here, and its
-    /// preview shows a local copy.
+    /// True for a file in a remote project, and for one out of an archive. Such a file gets no language server,
+    /// formatter or notebook here, and its preview shows a local copy.
     let remote: Bool
-    /// The preview of a remote image or PDF, once its copy is here.
-    private var preview: NSView?
-    /// A preview of a file here, built again when the file is written over.
-    private var following: FollowedPreview?
+    /// The preview of a file that isn't text, or of its copy here when it is on a host. It is built again when the file
+    /// is written over.
+    private(set) var following: FollowedPreview?
     private var pendingLine: Int?
     /// True in a field, which saves by itself.
     let isField: Bool
@@ -114,10 +117,12 @@ final class FileTab: SavableTab {
         path = filePath
         url = URL(fileURLWithPath: filePath)
         pendingLine = line
-        root =
-            FileHome.project(of: filePath, in: app.worktrees)?.worktree.path ?? url.deletingLastPathComponent().path
-        let host = RemoteHost.containing(filePath)?.remote.host
-        remote = host != nil
+        let archived = ArchiveCopies.origin(filePath)
+        let folder =
+            FileHome.project(of: filePath, in: app.worktrees)?.worktree.path ?? archived?.root
+            ?? (filePath as NSString).deletingLastPathComponent
+        root = folder
+        remote = RemoteHost.containing(filePath) != nil || archived != nil
         if let field {
             view = field.view
             loading = Task { [weak self] in await self?.read(into: field.editor) }
@@ -126,7 +131,8 @@ final class FileTab: SavableTab {
         if !remote, Preview.canPreview(url) {
             let followed = FollowedPreview(url: url, app: app)
             following = followed
-            view = followed.view
+            view = Self.frame(followed, of: filePath, in: folder, inPage: inPage, app: app)
+            offerSend(in: followed)
             return
         }
         if !remote, !inPage, url.pathExtension.lowercased() == "ipynb" {
@@ -138,9 +144,9 @@ final class FileTab: SavableTab {
             return
         }
         // The daemon reads the file off the main thread. It reads only a regular file (a pipe or /dev/zero would block
-        // or never end), only up to `openLimit` (a 300 MB log would hang the window), and as UTF-8. A remote project's
-        // file is read on its host. A remote image or PDF is copied here instead, because Quick Look and PDFKit need a
-        // local file.
+        // or never end), only up to `openLimit` (a 300 MB log would hang the window), and as UTF-8 or else in the
+        // encoding it has (`text(of:app:)`). A remote project's file is read on its host. A remote image or PDF is
+        // copied here instead, because Quick Look and PDFKit need a local file.
         let box = EditorBox()
         view = box
         loading = read(into: box)
@@ -150,7 +156,7 @@ final class FileTab: SavableTab {
     /// rule). A read that fails says why, with Try Again, unless reading again can't help (a device, a binary file).
     private func read(into box: EditorBox) -> Task<Void, Never> {
         box.subviews.forEach { $0.removeFromSuperview() }   // what a failed read showed
-        let app = app, filePath = path, url = url, host = RemoteHost.containing(path)?.remote.host
+        let app = app, filePath = path, host = RemoteHost.containing(path)?.remote.host
         let wait = LoadingView()
         wait.place(in: box)
         if let host {
@@ -158,30 +164,20 @@ final class FileTab: SavableTab {
         } else {
             wait.wait(String(localized: "Reading the file…"))
         }
-        let copied = remote && Preview.canPreview(url)
         return Task { [weak self, box] in
-            let result: Result<FilesRead.Result, Error>
-            do {
-                if copied {
-                    let copy = URL(fileURLWithPath: try await app.get(FilesFetch(path: filePath)))
-                    let previewView = await Preview.view(for: copy, app: app)
-                    guard let self else { return }
-                    await wait.settled()
-                    wait.dismiss()
-                    preview = previewView
-                    box.pin(previewView)
-                    if focusWhenLoaded { focus() }
-                    return
-                }
-                let file = try await app.get(FilesRead(path: filePath))
-                await CodeEditor.prepare(file.text, url: url)
-                result = .success(file)
-            } catch { result = .failure(error) }
+            let result: Result<Opened, Error>
+            do { result = .success(try await Self.open(filePath, app: app)) } catch { result = .failure(error) }
             guard let self else { return }
             await wait.settled()
             wait.dismiss()
             switch result {
-            case .success(let file): loaded(file, in: box)
+            case .success(.text(let file)): loaded(file, in: box)
+            case .success(.shown(let file)):
+                let preview = FollowedPreview(url: URL(fileURLWithPath: file), app: app)
+                following = preview
+                offerSend(in: preview)
+                box.pin(Self.frame(preview, of: filePath, in: root, inPage: inPage, app: app))
+                if focusWhenLoaded { focus() }
             // The file was moved or deleted (often by an agent) after the tab opened. Say so, rather than show an empty
             // buffer that ⌘S would write.
             case .failure(let error as RPCError)
@@ -201,17 +197,38 @@ final class FileTab: SavableTab {
         }
     }
 
+    /// What a file opens as: its text, or a preview of the file at a path on this Mac.
+    private enum Opened { case text(FilesDecode.Result), shown(String) }
+
+    /// Reads the file at `path`, as text unless it is always shown as it is. What turns out not to be text is shown too
+    /// when this Mac can show it. A host's file is copied here for that.
+    private static func open(_ path: String, app: AppModel) async throws -> Opened {
+        let url = URL(fileURLWithPath: path)
+        if !Preview.canPreview(url) {
+            do {
+                let file = try await text(of: path, app: app)
+                await CodeEditor.prepare(file.text, url: url)
+                return .text(file)
+            } catch {
+                guard let unopenable = Unopenable(error), unopenable != .special, FilePreviews.kind(path) != nil else {
+                    throw error
+                }
+            }
+        }
+        return .shown(try await app.get(FilesFetch(path: path)))   // a file on this Mac is its own copy
+    }
+
     /// Called once the file's text arrives. Shows the editor (Markdown with its preview, or code with a status bar),
     /// starts the language server, and follows the file's version from then on.
-    private func loaded(_ file: FilesRead.Result, in box: NSView) {
+    private func loaded(_ file: FilesDecode.Result, in box: NSView) {
         let app = self.app
         let found = FileHome.project(of: path, in: app.worktrees)
         root = found?.worktree.path ?? root   // the workspaces may have loaded since init
         let inside = found.map { $0.worktree.path + "/" + $0.file } ?? path   // as its project names it, not through a symlink
         let text = file.text
-        // A copy of a host's file is read only: an edit would reach the copy, never the host.
-        let host = RemoteHost.copied(path), editable = !inPage && host == nil && CodeEditor.canEdit(text)
-        if !editable, !inPage { sayReadOnly(host) }
+        other = file.isUTF8 ? nil : file
+        let editable = canChange(text)
+        if !editable, !inPage, other == nil || isCopy { sayReadOnly() }   // the bar says it of an encoding
         let codeEditor = CodeEditor(text: text, url: url, editable: editable)
         codeEditor.view.clipsToBounds = true
         editor = codeEditor
@@ -221,6 +238,7 @@ final class FileTab: SavableTab {
         wire(bar, to: codeEditor)
         bar.show(readOnly: !editable)
         statusBar = bar
+        if other != nil { showEncoding() }
         let crumbs = inPage ? NSView() : Breadcrumbs(app: app, path: inside, root: root, editor: codeEditor)
         if inPage { crumbs.heightAnchor.constraint(equalToConstant: 0).isActive = true }
         let conflictBar = withConflictBar(codeEditor)
@@ -250,13 +268,20 @@ final class FileTab: SavableTab {
                 box.pin(stacked(bars(md.header(else: crumbs), conflictBar), md.view, bar))
             }
             md.attach(bar)
-        } else if ["csv", "tsv"].contains(url.pathExtension.lowercased()) {   // a table to change in place
+        } else if CSVGrid.shows(path) {   // a table to change in place
             let grid = CSVGrid(editor: codeEditor, path: path)
             csv = grid
             bar.show(modes: grid.modes)
-            grid.onEditing = { [weak bar] in bar?.editing = $0 }
-            bar.editing = false   // it opens as a table
+            grid.onEditing = { [weak bar, count = grid.count] isText in
+                bar?.editing = isText
+                bar?.show(facts: isText ? [] : [count])
+            }
+            grid.onEditing?(false)   // it opens as a table
             box.pin(stacked(bars(withTrustBar(crumbs), conflictBar), grid.view, bar))
+        } else if SVGPicture.shows(path) {
+            let picture = SVGPicture(editor: codeEditor, url: url, bar: bar, app: app)
+            svg = picture
+            box.pin(stacked(bars(withTrustBar(crumbs), conflictBar), picture.view, bar))
         } else {
             box.pin(stacked(bars(withTrustBar(crumbs), conflictBar), codeEditor.view, bar))
         }
@@ -268,14 +293,7 @@ final class FileTab: SavableTab {
         }
         bar.show(cursor: codeEditor.cursor)   // now, as opening on its page moved the caret past a heading's mark
         codeEditor.onChange = { [weak self] t in self?.edited(t) }
-        if let kept = backup.text {   // the unsaved text a crash left behind
-            if kept == text {
-                backup.drop()
-            } else {
-                codeEditor.setText(kept)
-                edited(kept)
-            }
-        }
+        takeBackUnsaved()
         codeEditor.contextMenu = { [weak self] m in self?.contextMenu(m) }
         track(owner: self) {   // the editor follows the theme itself; the Markdown preview is redrawn here
             app.themes.editorRevision
@@ -307,12 +325,6 @@ final class FileTab: SavableTab {
             startLSP()
         }
     }
-    /// Says that a tab opened read only, and why. (A file shown in a page has that page and its status bar to say it.)
-    private func sayReadOnly(_ host: String?) {
-        Banner.show(
-            host.map { String(localized: "\(title) opens read only: it’s a copy of the file on \($0).") }
-                ?? String(localized: "\(title) opens read only: it’s too large, or its lines too long, to edit here."))
-    }
     isolated deinit {
         // The tab was dropped without close() (its workspace went away and its save failed). Autosave writes what is
         // safe to write and never writes over a conflict, because the daemon writes only over the version last read or
@@ -330,15 +342,17 @@ final class FileTab: SavableTab {
 
     func focus() {
         guard let editor else {
-            // A preview (an image, a PDF) takes the keys itself, so ⌘C copies from it.
-            let shown = preview ?? following?.shown ?? view
-            if shown.acceptsFirstResponder { shown.window?.makeFirstResponder(shown) } else { focusWhenLoaded = true }
+            if let following { return following.focus() }
+            if view.acceptsFirstResponder { view.window?.makeFirstResponder(view) } else { focusWhenLoaded = true }
             return
         }
-        editor.focus()
+        if let csv { csv.focus() } else if let svg { svg.focus() } else { editor.focus() }
         if let line = pendingLine {
             pendingLine = nil
-            DispatchQueue.main.async { [weak self] in self?.editor?.goTo(line: line) }
+            DispatchQueue.main.async { [weak self] in
+                self?.svg?.showText()
+                self?.editor?.goTo(line: line)
+            }
         }
     }
     func goTo(line: Int) {
@@ -347,6 +361,7 @@ final class FileTab: SavableTab {
             focusWhenLoaded = true
             return
         }
+        svg?.showText()   // a line is in the text
         editor.goTo(line: line)
         if !inPage { editor.focus() }
     }
@@ -354,44 +369,4 @@ final class FileTab: SavableTab {
     var known: (stamp: FileStamp, text: String?)?
     var reading = false
     var readAgain = false
-
-    /// Returns what the tab says instead of the text when the daemon refuses to read the file (`files.read`), here or
-    /// on a host.
-    static func reason(_ unopenable: Unopenable) -> String {
-        switch unopenable {
-        case .special: String(localized: "Kelp opens files, not devices or pipes.")
-        case .tooBig(let size):
-            String(
-                localized:
-                    "Too big to open here (\(DesignKit.bytes(size, file: true))). Open it with another app."
-            )
-        case .binary: String(localized: "Binary file — open it with another app.")
-        }
-    }
-
-    /// Adds the file's items to the context menu on its tab.
-
-    static func menu(
-        _ app: AppModel, _ menu: NSMenu, uri: String, workspace: String,
-        openBeside: @escaping @MainActor (String) -> Void
-    ) {
-        let path = TabURI.filePath(uri).path
-        menu.add(String(localized: "Send to Agent")) { FileActions(app).sendToAgent(path) }
-        // A page on a remote host isn't on this Mac, so the browser can't load it.
-        if ["html", "htm"].contains((path as NSString).pathExtension.lowercased()), RemoteHost.containing(path) == nil {
-            menu.add(String(localized: "Open Preview to the Side")) { openBeside("preview:" + path) }
-        }
-        menu.addItem(.separator())
-        WorkspaceActions.addLocate(
-            to: menu, path: path,
-            copies: [(String(localized: "Web Link"), { @MainActor in copyWebLink(app, path) })])
-    }
-
-    /// The status bar's clicks run the editor's commands, and its wrap button names that command's key as it stands.
-    private func wire(_ bar: EditorStatusBar, to codeEditor: CodeEditor) {
-        bar.contextMenu = { [app, weak codeEditor] in EditorStatusBar.menu(app, language: codeEditor?.languageId) }
-        bar.onWrap = { [app] in app.extensions.run("editor.toggleWordWrap") }
-        bar.wrapTip = app.extensions.hint(String(localized: "Long lines wrap"), "editor.toggleWordWrap")
-        bar.onProblems = { [app] in app.extensions.run("files.showProblems") }
-    }
 }

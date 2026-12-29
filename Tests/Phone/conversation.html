@@ -513,6 +513,26 @@ async function run() {
   await settle();
   check(copied.join('|') === 'make test', `Copy should take the code (${copied.join('|')})`);
 
+  // What an agent did is in the page's own language, whatever the Mac's line says; an older Mac's line stays.
+  const deed = (kind, count, names) => ({ kind, count, ...(names && { names }) });
+  const steps = [
+    [[deed('read', 1), deed('ran', 2)], 'Read 1 file, ran 2 commands', 'Прочитан 1 файл, выполнено 2 команды'],
+    [[deed('edited', 5), deed('searched', 21)], 'Edited 5 files, searched for 21 patterns', 'Изменено 5 файлов, выполнен 21 поиск'],
+    [[deed('edited', 2, ['a.js', 'b.js'])], 'Edited a.js, b.js', 'Изменено: a.js, b.js'],
+    [[deed('wants', 1, ['a.js'])], 'Wants to edit a.js', 'Хочет изменить a.js'],
+    [[deed('wantsRun', 3)], 'Wants to run 3 commands', 'Хочет выполнить 3 команды'],
+    [[deed('agents', 11), deed('tools', 1)], 'Started 11 agents, used 1 tool', 'Запущено 11 агентов, использован 1 инструмент'],
+    [[deed('artifacts', 4)], 'Used 4 artifacts', 'Использовано 4 артефакта'],
+    [[deed('sang', 1)], "The Mac's line", "The Mac's line"], [undefined, "The Mac's line", "The Mac's line"],
+  ];
+  const doer = { ...codex, id: 'doer', agent: 'claude', status: 'done' };
+  event(doer);
+  await select(doer.id);
+  reads.at(-1).resolve({ ...doer, turns: steps.map(([deeds]) => ({ role: 'did', text: "The Mac's line", deeds })) });
+  await settle();
+  const lines = [...transcript.children].map(node => node.textContent.trim());
+  steps.forEach(([, english, russian], i) => check(lines[i] === (ru ? russian : english), `Step ${i}: ${lines[i]}`));
+
   // An agent Kelp can't read says so; one with nothing in it yet is an empty page.
   const other2 = { ...codex, id: 'aider', agent: 'aider', status: 'idle' };
   event(other2);

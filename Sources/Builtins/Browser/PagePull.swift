@@ -1,5 +1,6 @@
 // The way from the start of a page's tab to the user's agent: two fingers to the right, and Back. Going back a page
-// always comes first, and people do it several times quickly, so neither counts before the user rested on that page.
+// always comes first (PageRest.swift leads on from there), and people do it several times quickly, so neither counts
+// before the user rested on that page.
 import AppKit
 import DesignKit
 import KelpKit
@@ -13,11 +14,14 @@ final class PagePull {
     private(set) var travel: CGFloat?
     /// Whether there was a page to go back to.
     var couldGoBack = false
+    /// Where there is, two fingers may rest on the way back.
+    let rest = PageRest()
     private var watch: Any?
     private weak var app: AppModel?
 
     /// Closed while the fingers pull, the page leaves the agent's tab as it was.
     isolated deinit {
+        rest.end()
         if travel != nil {
             app?.workbench.pullAgent(by: 0)
             app?.workbench.pullAgent(by: nil)
@@ -84,12 +88,15 @@ extension BrowserPlace {
 }
 
 extension BrowserTab {
-    /// Whether Back leads from here to the user's agent: the tab is at its first page, no other page opened it, and it
-    /// stands in the window with the agent's tab at its edge.
-    var leadsToAgent: Bool {
-        guard !canGoBack, home?.opener(of: self) == nil, app.workbench.canGoToAgent else { return false }
-        return BrowserPlace.current(app)?.pages.pages.contains { $0 === (host ?? self) } == true
+    /// Whether it stands in the window with the agent's tab at its edge.
+    var isByAgent: Bool {
+        app.workbench.canGoToAgent
+            && BrowserPlace.current(app)?.pages.pages.contains { $0 === (host ?? self) } == true
     }
+    /// Whether two fingers lead straight to the user's agent: there is no page to swipe back to.
+    var pullsAgent: Bool { !canGoBack && isByAgent }
+    /// Whether Back does too: no other page opened this one.
+    var leadsToAgent: Bool { pullsAgent && home?.opener(of: self) == nil }
 
     /// Follows whether there is a page to go back to.
     func followStart() {
@@ -99,12 +106,12 @@ extension BrowserTab {
         }
         // On macOS 27.0 WebKit keeps a swipe to itself while it may go back or on by one, so where there is neither it
         // may not. Limit: with a page to go on to, two fingers lead to the agent only on a newer macOS (27.2 does).
-        let mayGo = !leadsToAgent || web.canGoForward
+        let mayGo = !pullsAgent || web.canGoForward
         if web.allowsBackForwardNavigationGestures != mayGo { web.allowsBackForwardNavigationGestures = mayGo }
         // WebKit tells about a swipe only where the page doesn't bounce by itself: at the left, while it leads here.
         // Limit: the switch isn't public. Without it Back and the agent's tab are the ways.
         guard web.responds(to: Selector(("_setRubberBandingEnabled:"))) else { return }
-        let all = Edge.all.rawValue, edges = leadsToAgent ? all & ~Edge.left.rawValue : all
+        let all = Edge.all.rawValue, edges = pullsAgent ? all & ~Edge.left.rawValue : all
         if web.value(forKey: "rubberBandingEnabled") as? UInt != edges {
             web.setValue(edges, forKey: "rubberBandingEnabled")
         }
@@ -118,7 +125,7 @@ extension BrowserTab {
     /// WebKit's word that the page had no use for a scroll.
     @objc(_webView:didNotHandleWheelEvent:)
     func webView(_ web: WKWebView, didNotHandleWheelEvent event: NSEvent) {
-        guard pull.travel != nil || leadsToAgent, NSEvent.isSwipeTrackingFromScrollEventsEnabled else { return }
+        guard pull.travel != nil || pullsAgent, NSEvent.isSwipeTrackingFromScrollEventsEnabled else { return }
         pull.heard(event, in: app)
     }
 }

@@ -8,35 +8,42 @@ import SwiftUI
 /// from the newest text up. A text in that language already stays as it is, and so does one whose original was asked
 /// for.
 extension ChatModel {
-    static let translatedKey = "chat.translated"
-    /// Where the switch was last put, in any chat, and when: a chat started since then opens with it so.
-    static let newKey = "chat.translatesNew"
-
     /// The language the chat's switch is named by. nil where there is no switch.
     var readsIn: Locale.Language? { translator == nil ? nil : reads }
 
     static func translates(_ id: String, in app: AppModel) -> Bool {
-        if app.uiState[translatedKey]?[id]?.bool == true { return true }
-        guard let new = app.uiState[newKey], new["on"]?.bool == true, let since = new["since"]?.number,
-            let started = app.session(id)?.createdAt.timeIntervalSince1970, started > since
+        let chats = app.uiState[StateKeys.chatTranslated]
+        guard
+            ChatLanguage.translates(
+                id, started: app.session(id)?.createdAt ?? .distantPast, chats: chats,
+                new: app.uiState[StateKeys.chatTranslatesNew])
         else { return false }
-        keep(id, true, in: app)   // its own from here on, whatever is chosen in another chat
+        if chats?[id]?.bool != true { keep(id, true, in: app) }   // its own from here on, whatever another chat's is
         return true
     }
 
     /// Keeps the switch for a chat, forgetting chats that are gone.
     private static func keep(_ id: String, _ on: Bool, in app: AppModel) {
         var kept: [String: JSONValue] = [:]
-        if case .object(let all)? = app.uiState[translatedKey] { kept = all.filter { app.session($0.key) != nil } }
+        if case .object(let all)? = app.uiState[StateKeys.chatTranslated] {
+            kept = all.filter { app.session($0.key) != nil }
+        }
         kept[id] = on ? true : nil
-        app.uiState[translatedKey] = .object(kept)
+        app.uiState[StateKeys.chatTranslated] = .object(kept)
     }
 
-    /// Turns the switch, for this chat and those started from now on.
+    /// Turns the switch of a chat, which needn't be open, and of those started from now on.
+    static func translate(_ id: String, _ on: Bool, in app: AppModel) {
+        keep(id, on, in: app)
+        app.uiState[StateKeys.chatTranslatesNew] = .object([
+            "on": .bool(on), "since": .double(Date().timeIntervalSince1970)
+        ])
+    }
+
+    /// Turns this chat's switch.
     func translate(all on: Bool) {
         translates = on
-        Self.keep(id, on, in: app)
-        app.uiState[Self.newKey] = .object(["on": .bool(on), "since": .double(Date().timeIntervalSince1970)])
+        Self.translate(id, on, in: app)
         translations = [:]
         (settled, made, stuck) = ([:], [:], false)
         translateAll()
@@ -48,9 +55,15 @@ extension ChatModel {
         if on { translateAll() }
     }
 
+    /// What isn't drawn yet and comes as the user scrolls up: translated ahead, it comes so.
+    func awaits(_ items: ArraySlice<ChatItem>) {
+        ahead = Set(items.compactMap { $0.turn?.id })
+        translateAll()
+    }
+
     /// Words the agent is saying, as far as they are translated.
     func told(_ text: String, open: Bool) -> [ChatMarkdown.Block] {
-        let blocks = ChatMarkdown.blocks(text)
+        let blocks = ChatMarkdown.blocks(text, open: open)
         guard translates, !stuck, let pair = readingPair(blocks) else { return blocks }
         return ChatTranslation.told(blocks, known[pair.to] ?? [:], open: open)
     }
@@ -121,12 +134,12 @@ extension ChatModel {
         }
         let saying = saying
         for (index, text) in saying.enumerated() {
-            let blocks = ChatMarkdown.blocks(text)
+            let open = index == saying.count - 1, blocks = ChatMarkdown.blocks(text, open: open)
             guard let pair = readingPair(blocks) else { continue }
-            let some = left(blocks, pair, open: index == saying.count - 1)
+            let some = left(blocks, pair, open: open)
             if !some.isEmpty { return (some, pair) }
         }
-        for turn in turns.reversed() where onPage.contains(turn.id) && waits(turn) {
+        for turn in turns.reversed() where (onPage.contains(turn.id) || ahead.contains(turn.id)) && waits(turn) {
             let blocks = Self.blocks(turn), isNew = translation(of: turn) != nil
             guard let pair = readingPair(blocks) else {
                 if isNew { translations[turn.id] = nil }

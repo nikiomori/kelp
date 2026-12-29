@@ -16,7 +16,8 @@ public struct ChatSetup: Codable, Sendable, Equatable {
     public var effort: String?
     public var mode: Mode?
     public var context: SessionContextWindow.Usage?
-    /// When the answer that says so was asked for, by a message or a tool's result. Never sent.
+    /// When the answer that says so was asked for, by a message or a tool's result, or when pi's effort was set. Never
+    /// sent.
     public var asked: Date?
     private enum CodingKeys: CodingKey { case model, effort, mode, context }
     public init(
@@ -29,13 +30,22 @@ public struct ChatSetup: Codable, Sendable, Equatable {
     }
 }
 
-/// The model and effort chosen for a chat in it, for that chat only, and when.
+/// What was chosen for a chat in it, for that chat only, and when. Claude Code runs with it already; an agent that is
+/// opened again with it (`AgentTuning`) does once it rests.
 public struct ChatChoice: Codable, Sendable, Equatable {
-    public var model: String?, effort: String?, at: Date
-    public init(model: String?, effort: String?, at: Date = Date()) {
+    public var model: String?, effort: String?, mode: ChatSetup.Mode?, at: Date
+    public init(model: String?, effort: String?, mode: ChatSetup.Mode? = nil, at: Date = Date()) {
         self.model = model
         self.effort = effort
+        self.mode = mode
         self.at = at
+    }
+
+    /// `change`, with what was chosen `before` it and is still to come.
+    public init(_ change: SessionTune, after before: ChatChoice?) {
+        self.init(
+            model: change.model ?? before?.model, effort: change.effort ?? before?.effort,
+            mode: change.mode ?? before?.mode)
     }
 }
 
@@ -97,12 +107,14 @@ public struct SessionOffers: InternalMethod {
 }
 
 /// Changes one of a chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, also
-/// while it works, and a resting chat of another agent by opening the same conversation again with it. It returns false
-/// when that screen didn't do as expected, or the agent didn't come up; the chat then goes on as it was.
+/// while it works, and another agent's by opening the same conversation again with it, once its turn is over. The call
+/// waits for that. It returns false when that screen didn't do as expected, or the agent didn't come up, and fails with
+/// what the agent said of it (`RPCError.notStarted`); the chat then goes on as it was. It fails with `.halfTyped` or
+/// `.stillRuns` for a chat that would lose that.
 public struct SessionTune: InternalMethod {
     public static let name = "session.tune"
     public typealias Result = Bool
-    public static var timeout: TimeInterval? { 60 }
+    public static var timeout: TimeInterval? { nil }   // a turn takes as long as it takes
     public var id: String, model: String?, effort: String?, mode: ChatSetup.Mode?
     public init(id: String, model: String? = nil, effort: String? = nil, mode: ChatSetup.Mode? = nil) {
         self.id = id
@@ -114,8 +126,8 @@ public struct SessionTune: InternalMethod {
 
 /// Takes a resting chat back to the end of an earlier turn, for a changed message to be sent next: the agent is opened
 /// again under the same id, in a copy of its conversation that ends there. The one it leaves is kept
-/// (`Session.earlier`). It returns false when the agent didn't come up; the chat then goes on as it was. Only for
-/// agents that fork, on this Mac.
+/// (`Session.earlier`). It returns false when the agent didn't come up, and fails with what the agent said of it
+/// (`RPCError.notStarted`); the chat then goes on as it was. Only for agents that fork, on this Mac.
 public struct SessionGoBack: InternalMethod {
     public static let name = "session.goBack"
     public typealias Result = Bool

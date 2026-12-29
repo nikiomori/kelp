@@ -14,6 +14,15 @@ enum ChatItem: Equatable, Identifiable {
         }
     }
 
+    /// Its id in its part, which has one piece of work: that stays the same once it is over, and with it its pages.
+    var inPart: String { if case .fold = self { "work" } else { id } }
+
+    /// The turn it is, or nil for work.
+    var turn: SessionConversation.Turn? { if case .turn(let turn) = self { turn } else { nil } }
+    /// The first turn of it.
+    var first: String { if case .fold(let fold) = self { fold.work.first?.id ?? id } else { id } }
+
+    func has(_ turn: String) -> Bool { if case .fold(let fold) = self { fold.has(turn) } else { id == turn } }
     func holds(_ turn: String) -> Bool {
         if case .fold(let fold) = self { fold.hides(turn) } else { id == turn }
     }
@@ -77,10 +86,11 @@ enum ChatItem: Equatable, Identifiable {
 
 /// A message with the work and the words that follow it, or an answer the agent gave once woken with its own work.
 struct ChatPart: Equatable, Identifiable {
-    var items: [ChatItem]
+    /// Its first item's, also where that isn't drawn.
+    let id: String
+    var items: [ChatItem] = []
     /// Where the first of them stands among all.
     let start: Int
-    var id: String { items[0].id }
     var fold: ChatFold? {
         items.lazy.compactMap { if case .fold(let fold) = $0 { fold } else { nil } }.first
     }
@@ -98,7 +108,9 @@ struct ChatPart: Equatable, Identifiable {
         return order
     }
 
-    static func all(_ items: [ChatItem]) -> [ChatPart] {
+    /// The parts of what is drawn, which starts at `start`. The line of work that goes on stays where the start of it
+    /// is cut off, as it tells of all of it.
+    static func all(_ items: [ChatItem], from start: Int = 0) -> [ChatPart] {
         var parts: [ChatPart] = []
         for (index, item) in items.enumerated() {
             let begins =
@@ -106,9 +118,14 @@ struct ChatPart: Equatable, Identifiable {
                 case .turn(let turn): turn.role == .user
                 case .fold: parts.last.map { $0.fold != nil || $0.items.count > 1 } ?? true
                 }
-            if begins || parts.isEmpty { parts.append(ChatPart(items: [], start: index)) }
+            if begins || parts.isEmpty { parts.append(ChatPart(id: item.id, start: index)) }
             parts[parts.count - 1].items.append(item)
         }
+        guard let cut = parts.lastIndex(where: { $0.start <= start }) else { return parts }
+        parts.removeSubrange(..<cut)
+        let part = parts[0], line = part.fold.flatMap { $0.isOpen ? $0.id : nil }
+        parts[0].items = part.items.enumerated()
+            .filter { part.start + $0.offset >= start || $0.element.id == line }.map(\.element)
         return parts
     }
 }

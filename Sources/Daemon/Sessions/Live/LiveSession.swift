@@ -213,7 +213,7 @@ final class LiveSession: Sendable {
             st.ringModes.read(st.ring.dropLast(Self.ringLimit))
             st.ring = Data(st.ring.suffix(Self.ringLimit))
         }
-        st.logSize += chunk.count
+        (st.logSize, st.turnDrawn) = (st.logSize + chunk.count, st.turnDrawn + chunk.count)
         st.noteSignIn(in: chunk.count)
         let said = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread, st.menuID)
         var heard = Heard(probe: st.readReports(text, chunk), topic: st.readTopic(text, chunk))
@@ -271,7 +271,8 @@ final class LiveSession: Sendable {
             st.endCommands(at: Date(), withBackground: true)
             st.record.progress = nil
             st.record.exitCode = Int((code & 0x7f) == 0 ? (code >> 8) & 0xff : 128 + (code & 0x7f))
-            emit(st.sync())
+            let changed = st.sync()
+            if !st.onTrial || pty.phases.stopped { emit(changed) }
         }
         if let log { Log.session.attempt("closing a history log") { try log.close() } }
     }
@@ -349,8 +350,9 @@ final class LiveSession: Sendable {
     /// Writes bytes into the program after anything Kelp is still typing (`sends`), so a key never lands between a
     /// send's text and its Enter.
     func write(_ data: Data, menuID: UUID? = nil) {
+        let answers = TerminalReplies.isReply(data)
         sends.async { [state, pty] in
-            guard let menuID else { return pty.write(data) }
+            guard let menuID else { return pty.write(data, answers: answers) }
             let check = { @Sendable (send: () -> Int) -> Int? in
                 state.withLockUnchecked { $0.menuID == menuID && $0.kelpQuestion == nil ? send() : nil }
             }

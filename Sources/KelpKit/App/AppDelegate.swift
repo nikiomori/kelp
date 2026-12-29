@@ -14,6 +14,7 @@ package func runApp(builtins: [Builtin]) -> Never {
     UserDefaults.standard.register(defaults: ["ApplePressAndHoldEnabled": false])
     // Kelp has its own tabs, so AppKit's window tabbing ("Show Tab Bar", "Merge All Windows") is turned off.
     NSWindow.allowsAutomaticWindowTabbing = false
+    _ = FingersApp.shared   // the first word about the app decides what it is
     let delegate = AppDelegate(builtins: builtins)   // makes the app (`AppModel`) and hands it down
     NSApplication.shared.delegate = delegate
     NSApplication.shared.run()

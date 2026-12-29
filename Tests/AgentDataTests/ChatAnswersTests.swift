@@ -274,3 +274,32 @@ private let plan = #"1. Free the slot\n2. Test it"#, planSaid = "1. Free the slo
     let all = try turns(grok, written + approved + own)
     #expect(all.first?.text == "1. Test it" && all.last?.files?.map(\.path) == ["/p/plan.md"])
 }
+
+/// Not all that Grok writes as the user's message is theirs. What they want changed in a plan is, also in one asked
+/// before Grok was started again, and one that came amid a turn stands without the words for the model around it.
+@Test(
+    arguments: [
+        (#""The user wants to revise the plan. The user said:\nTest it twice""#, true, "Test it twice"),
+        (#""The user approved the plan. Implement the plan in plan.md.""#, true, nil),
+        (
+            #""The user sent a message while you were working:\nTest it","_meta":{"displayText":"Test it"}"#, false,
+            "Test it"
+        )
+    ] as [(String, Bool, String?)])
+func whatGrokWritesForTheUserIsTheirs(text: String, synthetic: Bool, said: String?) throws {
+    let content = #""content":{"type":"text","text":\#(text)},"_meta":{"syntheticPrompt":\#(synthetic)}"#
+    #expect(try turns(grok, update("user_message_chunk", content)).map(\.text) == [said].compactMap(\.self))
+}
+
+/// Grok keeps beside its chat whether it plans: from the prompt after /plan on, until its plan is approved or quit.
+@Test(
+    arguments: [("Pending", .plan), ("Active", .plan), ("ExitPending", nil), ("Inactive", nil), (nil, nil)]
+        as [(String?, ChatSetup.Mode?)])
+func whetherGrokPlansIsRead(state: String?, mode: ChatSetup.Mode?) throws {
+    let url = try chatScratch(grok)
+    try Data(grokAsks.utf8).write(to: url)
+    if let state {
+        try Data(#"{"state":"\#(state)"}"#.utf8).write(to: #require(ChatLines.planMode(beside: url)))
+    }
+    #expect(try readChat(url).setup?.mode == mode)
+}

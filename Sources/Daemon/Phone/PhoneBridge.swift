@@ -88,6 +88,7 @@ actor PhoneBridge {
     /// The chats shared by a link, by the link's id, and the reads of them under way (PhoneBridge+Share.swift).
     var shares: [String: Share] = [:]
     var sharedReads: [String: SharedRead] = [:]
+    var translations = PhoneTranslations()   // PhoneBridge+Translate.swift
     let watches: Watches?
 
     init(

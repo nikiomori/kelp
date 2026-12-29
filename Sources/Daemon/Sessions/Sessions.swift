@@ -89,7 +89,7 @@ final class Sessions: Sendable, WorkspaceSessions {
         if let session = live[id] { return session }
         return try wakeLocks.withLock(id) {   // paused sessions wake on first use
             if let session = live[id] { return session }
-            return try wake(id, cols: cols, rows: rows)
+            return try wake(id, size: (cols, rows))
         }
     }
 
@@ -350,6 +350,7 @@ final class Sessions: Sendable, WorkspaceSessions {
             ls.start()
             SessionHook.waitAgain(ls)
             typedAgents.watch(ls)
+            ChatReopening(sessions: self).waitAgain(ls)
         } catch {
             Log.session.error("\(handed.id, privacy: .public) wasn't taken over: \(error)")
             pty.terminate()

@@ -30,6 +30,7 @@ final class FilesPanel: NSViewController, NSOutlineViewDataSource, NSOutlineView
     }
     let outline = FilesOutline()
     lazy var quickLook = makeQuickLook()
+    private(set) lazy var hostLooks = HostLooks(app: app)
     /// The row whose name is being edited in place (a rename, or a new file).
     var renaming: (field: NSTextField, url: URL, open: Bool)?
     /// Rows fading on their way to the Trash.

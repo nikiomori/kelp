@@ -33,6 +33,9 @@ package protocol TabContent: AnyObject {
     /// Types what is selected into an agent's prompt without sending it (Send to Agent, ⌥⌘↩). Returns false when the
     /// tab has nothing selected to hand over.
     func sendSelectionToAgent() -> Bool
+    /// Makes what the tab shows one step larger (1) or smaller (-1), or its own size (nil): ⌘+, ⌘− and ⌘0 over a
+    /// picture or a PDF. Returns false when the tab's size is the text's, which the commands change then.
+    func zoomContent(by step: Double?) -> Bool
 }
 
 /// What a tab shows of itself. Its parts are observed state (`@Observable` tabs, or the app's models they read), and
@@ -153,4 +156,5 @@ extension TabContent {
     package func command(_ name: String) async -> String? { nil }
     package func goTo(line: Int) {}
     package func sendSelectionToAgent() -> Bool { false }
+    package func zoomContent(by step: Double?) -> Bool { false }
 }

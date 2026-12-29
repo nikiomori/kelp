@@ -250,6 +250,10 @@ public enum StateKeys {
     public static let muted = "notifications.muted"
     /// The browser's spaces with their tabs, but for the private ones.
     public static let browserSpaces = "browser.spaces"
+    /// The chats shown in the reader's language: {id: true}.
+    public static let chatTranslated = "chat.translated"
+    /// Where that switch was last put, in any chat, and when: a chat started since then opens with it so.
+    public static let chatTranslatesNew = "chat.translatesNew"
 }
 
 /// Sets a UI state key. A nil (or null) value deletes the key.

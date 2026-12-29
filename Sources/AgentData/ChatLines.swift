@@ -24,9 +24,15 @@ public enum ChatLines {
             return (DroidChat.messages(tail, settings: settings), whole)
         }
         if UsageFormat.qwen.reads(url) { return (QwenChat.messages(tail), whole) }
-        guard UsageFormat.grok.reads(url) else { return (tail, whole) }
+        guard let mode = planMode(beside: url) else { return (tail, whole) }
         let summary = url.deletingLastPathComponent().appendingPathComponent("summary.json")
-        return (GrokChat.messages(tail, summary: FileManager.default.contents(atPath: summary.path)), whole)
+        let kept = [summary, mode].map { FileManager.default.contents(atPath: $0.path) }
+        return (GrokChat.messages(tail, summary: kept[0], mode: kept[1]), whole)
+    }
+
+    /// Where Grok keeps whether it plans, which its chat's file says later or not at all. nil for any other chat.
+    public static func planMode(beside url: URL) -> URL? {
+        UsageFormat.grok.reads(url) ? url.deletingLastPathComponent().appendingPathComponent("plan_mode.json") : nil
     }
 
     /// Whether the file's lines are read as they are, so it can be read on as it grows (`ChatReading`).
@@ -36,6 +42,7 @@ public enum ChatLines {
     }
 
     /// The same for Grok's updates that were read elsewhere (for a remote project, on its host).
+    /// Limit: what is kept beside them isn't read there: its model, its effort and whether it plans.
     public static func grok(_ data: Data) -> Data { GrokChat.messages(data) }
 
     /// The names of pi's tools for what these agents call theirs.
@@ -189,7 +196,7 @@ public enum ChatLines {
 /// Grok's `updates.jsonl`: each line is one update of its session, a whole prompt, thought or answer, a call, or what
 /// became of a call.
 enum GrokChat {
-    static func messages(_ data: Data, summary: Data? = nil) -> Data {
+    static func messages(_ data: Data, summary: Data? = nil, mode: Data? = nil) -> Data {
         var out: [[String: Any]] = [], calls: [String: Int] = [:], prompting = false, plan = GrokPlan()
         for line in JSONL.lines(data) {
             // Most lines are its hooks', and long: they are told by their bytes.
@@ -204,8 +211,17 @@ enum GrokChat {
             defer { prompting = kind == "user_message_chunk" }
             switch kind {
             case "user_message_chunk":
-                guard own?["syntheticPrompt"] as? Bool != true, own?["hideFromScrollback"] as? Bool != true, let block
+                if let words = GrokPlan.changes(update) {   // of a plan from before Grok was started again
+                    out.append(ChatLines.message(["role": "user", "content": [ChatLines.text(words)]], at: at))
+                    continue
+                }
+                guard own?["syntheticPrompt"] as? Bool != true, own?["hideFromScrollback"] as? Bool != true,
+                    var block
                 else { continue }
+                // One that came amid a turn stands among words for the model.
+                if let words = (block["_meta"] as? [String: Any])?["displayText"] as? String {
+                    block = ChatLines.text(words)
+                }
                 if let model = own?["modelId"] as? String, !prompting {
                     out.append(["type": "model_change", "modelId": model])
                 }
@@ -247,10 +263,10 @@ enum GrokChat {
             default: break
             }
         }
-        if let summary = summary.flatMap(JSONL.object) {
-            out += ChatLines.setup(
-                model: summary["current_model_id"] as? String, effort: summary["reasoning_effort"] as? String)
-        }
+        let runs = summary.flatMap(JSONL.object), state = mode.flatMap(JSONL.object)?["state"] as? String
+        out += ChatLines.setup(
+            model: runs?["current_model_id"] as? String, effort: runs?["reasoning_effort"] as? String,
+            mode: ["Pending", "Active"].contains(state) ? .plan : nil)   // pending: from the next prompt on
         return ChatLines.data(out)
     }
 

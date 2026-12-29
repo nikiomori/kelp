@@ -25,8 +25,8 @@ public enum ConversationTurns {
         public var role: Role, text: String
         /// When the user asked, as the file has it (ISO 8601).
         public var at: String?
-        /// The calls of a run of tools, where they were asked for.
-        public var steps: [SessionConversation.Step]?
+        /// The calls of a run of tools, where they were asked for, and what its line counts.
+        public var steps: [SessionConversation.Step]?, deeds: [ChatDeed]?
         public init(role: Role, text: String, at: String? = nil, steps: [SessionConversation.Step]? = nil) {
             self.role = role
             self.text = text
@@ -53,6 +53,7 @@ public enum ConversationTurns {
             for (index, source) in reader.sources.enumerated() where reader.turns[index].role == .did {
                 let made = source.calls.compactMap { calls[$0] }.map(step)
                 reader.turns[index].steps = made.isEmpty ? nil : made
+                reader.turns[index].deeds = source.deeds
             }
         }
         return fitting(reader.turns.filter { !$0.text.isEmpty }, limit: limit)

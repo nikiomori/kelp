@@ -61,14 +61,18 @@ final class PlaceTab: PlaceRow {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// The row that opens a tab.
-    func showNew() {
+    /// The row that opens a tab, and is the empty one's own while there is one: `sight` is that tab's.
+    func showNew(sight: NameLine.Look = .none) {
         icon.image = .symbol("plus")
         label.stringValue = String(localized: "New Tab")
         label.font = .ui(TextSize.row)
         toolTip = String(localized: "New Tab (⌘T)")
+        (look, isLit) = (sight, sight != .none)
+        paint()
         setAccessibilityRole(.button)
         setAccessibilityLabel(label.stringValue)
+        setAccessibilityValue(isLit ? 1 : 0)
+        needsLayout = true
     }
 
     /// Whether it is one of several picked tabs.

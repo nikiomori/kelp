@@ -160,6 +160,7 @@ extension SidebarController {
             AgentActions(app).addMove(to: menu, sid)
             menu.add(String(localized: "Copy Link")) { AgentActions(app).copyLink(sid) }
             ChatSharing.of(app).addItem(to: menu, sid)
+            AgentActions(app).addDocument(to: menu, sid)
             menu.add(String(localized: "Copy Context")) { AgentActions(app).copyContext(sid) }
             // The chat's group, as ⌥-click on the row does (SidebarController+Outline), which the tip tells.
             app.workbench.addWindowItems(

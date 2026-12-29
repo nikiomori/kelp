@@ -291,7 +291,7 @@ extension AppOfItsOwn {
         tab.apply(.present("name,sold\nB,1\nC,2\n"))
         #expect(grid.table.numberOfRows == 2)
         grid.set("3", row: 1, column: 1)   // as a value typed over is
-        grid.onEdit()
+        grid.onEdit("3", 1, 1, ["B", "1"])
         #expect(tab.text == "name,sold\nB,3\nC,2\n")
     }
 
@@ -478,7 +478,7 @@ extension AppOfItsOwn {
         }
         try png(10)
         let tab = FileTab(uri: TabURI.file(p), app: rig.app)
-        func side() -> CGFloat? { (tab.view.subviews.first as? ImagePreview)?.image?.size.width }
+        func side() -> CGFloat? { (tab.following?.shown as? PicturePreview)?.picture.image?.size.width }
         #expect(try await waitFor { side() == 10 })
         #expect(try await waitFor { rig.app.latest(FileEvent.self, p)?.stamp != nil })
         try png(20)

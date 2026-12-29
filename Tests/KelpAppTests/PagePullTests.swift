@@ -15,7 +15,7 @@ import WorkbenchKit
 extension OneAtATime {
     @MainActor @Suite(.serialized) struct ToTheAgent {
         /// A page alone in the window, with the first chat used before it.
-        @MainActor private struct Rig {
+        @MainActor struct Rig {
             let chats: ChatPagesRig, page: BrowserTab, taps = Taps()
             var bench: Workbench { chats.bench }
             var tab: AgentTab { chats.halves.main.agentTab }
@@ -191,7 +191,8 @@ extension OneAtATime {
             #expect(rig.page.pull.hasRested())   // the fingers are up by then
         }
 
-        /// While Back has a page to go to, there is only Back; and no swipe where the agent's tab doesn't stand.
+        /// While Back has a page to go to, there is only Back; and no swipe where the agent's tab doesn't stand. Where
+        /// only ‹ has one, the page that opened this, two fingers are free to pull.
         @Test(arguments: ["back", "opener", "beside", "small"]) func backComesFirst(how: String) async throws {
             let (server, address) = try await serving { asked in
                 let title = asked.contains("GET /two") ? "Two" : "One"
@@ -221,7 +222,7 @@ extension OneAtATime {
             for (phase, dx) in [(.began, 20), (.changed, 400), (.ended, 0)] as [(NSEvent.Phase, Int32)] {
                 page.webView(page.web, didNotHandleWheelEvent: try wheel(phase, dx))
             }
-            #expect(rig.bench.sight == (how == "beside" ? .both : .web) && !rig.sign.isPulled)
+            #expect(rig.bench.sight == (["beside": .both, "opener": .chats][how] ?? .web) && !rig.sign.isPulled)
 
             guard how == "back" else { return }
             #expect(page.back.isEnabled && page.web.allowsBackForwardNavigationGestures)
@@ -321,9 +322,10 @@ extension OneAtATime {
     }
 }
 
-/// A move of two fingers on a trackpad.
+/// A move of two fingers on a trackpad. A page glides on as fast as the moves followed each other by their `time`.
 @MainActor func wheel(
-    _ phase: NSEvent.Phase, _ dx: Int32, up dy: Int32 = 0, coasts: Bool = false, at place: NSPoint? = nil
+    _ phase: NSEvent.Phase, _ dx: Int32, up dy: Int32 = 0, coasts: Bool = false, at place: NSPoint? = nil,
+    time: UInt64 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
 ) throws -> NSEvent {
     let made = try #require(
         CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0))
@@ -334,7 +336,7 @@ extension OneAtATime {
     made.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
     made.setIntegerValueField(
         coasts ? .scrollWheelEventMomentumPhase : .scrollWheelEventScrollPhase, value: codes[phase.rawValue] ?? 0)
-    made.timestamp = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+    made.timestamp = time
     if let place { made.location = CGPoint(x: place.x, y: (NSScreen.screens.first?.frame.height ?? 0) - place.y) }
     return try #require(NSEvent(cgEvent: made))
 }

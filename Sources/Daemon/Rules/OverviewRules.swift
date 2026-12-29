@@ -16,6 +16,12 @@ struct OverviewRules {
     ]
     /// The user's own call it may make unasked: kelpd does the following, and asks them before anything lands.
     static let follows = SessionFollow.name
+    /// What it may do with a tree of tasks (`TaskTree`), in any turn: nothing it adds or rewrites starts before the
+    /// user's OK, whoever's words it came from.
+    static let tree: Set<String> = [TreePut.name, TreeDrop.name, TreeAsk.name, TreeTell.name]
+
+    /// Whether this agent, and no other, may call the user's own method `name`.
+    static func opens(_ name: String) -> Bool { asks.contains(name) || name == follows || tree.contains(name) }
     /// nil when its program isn't running, so nobody can tell whose turn it is.
     let rights: TurnRights?
 
@@ -25,7 +31,10 @@ struct OverviewRules {
         if [method.fence.typesInto, method.fence.actsOn].contains(own) {
             throw RPCError.refused("Agents Overview doesn't type into its own chat or stop it: that is the user's.")
         }
-        guard !AgentRules.reads.contains(type(of: method).name), method.fence.reportsFor == nil else { return }
+        let name = type(of: method).name
+        guard !AgentRules.reads.contains(name), !Self.tree.contains(name), method.fence.reportsFor == nil else {
+            return
+        }
         guard rights?.users == true else {
             throw RPCError.refused(
                 "This turn was begun by a report, not by the user, so it may only read and tell. Say what you would "

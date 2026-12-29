@@ -110,18 +110,20 @@ extension PlaceTabs {
     // MARK: order
 
     /// Puts the tabs in the order they are listed in: the tiles, the folders and the pinned as `shelf` has them, the
-    /// loose ones. A split whose two don't stand together goes, and a pull request's tab out of its folder is a tab
-    /// like any other.
+    /// loose ones, of which the empty one is first, as New Tab. A split whose two don't stand together goes, and a pull
+    /// request's tab out of its folder is a tab like any other.
     mutating func tidy() {
         tidySplits()
         pages = pages.map(settled)
         let shelf = shelf, spots = Dictionary(shelf.enumerated().map { ($1, $0) }) { first, _ in first }
         let places = Dictionary(pages.enumerated().map { ($1.id, $0) }) { first, _ in first }
+        let new = new?.id
         func key(_ page: Page) -> [Int] {
             let unit = unit(page.id), lead = unit[0], place = places[lead] ?? 0
             let behind = unit.firstIndex(of: page.id) ?? 0
             if page.tile { return [0, 0, place, behind] }
-            return page.loose ? [2, 0, place, behind] : [1, spots[page.group ?? lead] ?? 0, place, behind]
+            return page.loose
+                ? [2, page.id == new ? 0 : 1, place, behind] : [1, spots[page.group ?? lead] ?? 0, place, behind]
         }
         pages = pages.map { ($0, key($0)) }.sorted { $0.1.lexicographicallyPrecedes($1.1) }.map(\.0)
         order = shelf

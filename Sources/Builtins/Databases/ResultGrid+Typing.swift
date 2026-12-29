@@ -61,7 +61,7 @@ extension ResultGrid {
     func setTypingToNull() {
         guard let cell = typingCell else { return NSSound.beep() }
         let row = table.row(for: cell.field), column = cell.field.tag
-        cell.field.abortEditing()
+        discardTyping()
         if rows.indices.contains(row) || row >= rows.count { set(row: row, column: column, to: nil) }
         changed(rows: [row])
     }
@@ -75,6 +75,10 @@ extension ResultGrid {
         }
     }
 
-    /// Drops what is typed in a cell, with the edits.
-    func discardTyping() { typingCell?.field.abortEditing() }
+    /// Drops what is typed in a cell, with the edits. The table has the keys next, as when the typing is kept.
+    func discardTyping() {
+        guard let cell = typingCell else { return }
+        cell.field.abortEditing()
+        table.window?.makeFirstResponder(table)
+    }
 }

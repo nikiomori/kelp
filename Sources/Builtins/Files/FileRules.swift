@@ -118,8 +118,10 @@ final class FileRules {
     func cleanUpForSave() {
         guard let editor else { return }
         let language = editor.languageId
+        // A table's spaces are its cells', and a tab at a line's end is an empty one.
         let trim =
-            config.trimTrailingWhitespace ?? app.settings[SettingKeys.trimTrailingWhitespace, language: language]
+            !CSVGrid.shows(path)
+            && (config.trimTrailingWhitespace ?? app.settings[SettingKeys.trimTrailingWhitespace, language: language])
         let final =
             config.insertFinalNewline ?? app.settings[SettingKeys.insertFinalNewline, language: language]
         guard trim || final else { return }

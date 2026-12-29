@@ -70,7 +70,7 @@ struct ChatSetupLine: View {
             )
             .disabled(model.tuning || model.busy)
             .opacity(model.busy ? InkShade.faint.rawValue : 1)
-            .help(model.busy ? String(localized: "\(what): it can change when the agent is done") : what)
+            .help(model.busy ? String(localized: "\(what): it can change once you answer the agent") : what)
         } else {
             ChoiceMenu.words(title, second).accessibilityElement(children: .combine)
                 .accessibilityLabel("\(what): \([title, second].compactMap { $0 }.joined(separator: ", "))")
@@ -81,22 +81,20 @@ struct ChatSetupLine: View {
     func models(_ offers: SessionOffers.Offers) -> [ChoiceMenu.Row] {
         let runs = setup.runs(in: offers.models)
         return offers.models.map { it in
-            .init(title: it.name, now: it == runs) { model.tune(.init(id: model.id, model: it.id), it.name) }
+            .init(title: it.name, now: it == runs) { model.tune(.init(id: model.id, model: it.id)) }
         }
     }
     func efforts(_ offers: SessionOffers.Offers) -> [ChoiceMenu.Row] {
         let levels = (setup.runs(in: offers.models) ?? offers.models.first)?.efforts ?? []
         return levels.map { level in
-            let title = Self.effort(level)
-            return .init(title: title, now: level == setup.effort) {
-                model.tune(.init(id: model.id, effort: level), title)
+            .init(title: Self.effort(level), now: level == setup.effort) {
+                model.tune(.init(id: model.id, effort: level))
             }
         }
     }
     func modes(_ offers: SessionOffers.Offers) -> [ChoiceMenu.Row] {
         offers.modes.map { it in
-            let title = name(it)
-            return .init(title: title, now: it == setup.mode) { model.tune(.init(id: model.id, mode: it), title) }
+            .init(title: name(it), now: it == setup.mode) { model.tune(.init(id: model.id, mode: it)) }
         }
     }
 

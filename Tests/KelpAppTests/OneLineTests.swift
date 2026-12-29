@@ -13,7 +13,7 @@ import WorkbenchKit
 // The one line over the window (⌘T, ⌘N): it finds pages and chats, and gives an agent what is typed as its task.
 
 /// Agents that are installed as far as the app knows, and no pages visited, until it's gone.
-@MainActor private final class Known {
+@MainActor final class KnownPages {
     private let kept = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
     init(_ agents: [String]) {
         UserDefaults.standard.setVolatileDomain(
@@ -30,8 +30,8 @@ import WorkbenchKit
 }
 
 /// The window with two chats, and a page beside them.
-@MainActor private final class LineRig {
-    let known = Known(["claude"]), halves: HalvesRig, place: BrowserPlace
+@MainActor final class LineRig {
+    let known = KnownPages(["claude"]), halves: HalvesRig, place: BrowserPlace
     var app: AppModel { halves.app }
     init(sight: Sight = .both) throws {
         halves = try HalvesRig()
@@ -197,6 +197,7 @@ extension OneAtATime {
         @Test(arguments: [Sight.chats, .both, .web]) func itComesOverWhatIsInSight(sight: Sight) throws {
             let rig = try LineRig(sight: sight), place = rig.place
             defer { rig.end() }
+            place.tabs.open("https://tides.example/")
             try rig.press("browser.new")
             #expect(place.command?.parent === rig.halves.window && rig.halves.bench.sight == sight)
             place.command?.cancelOperation(nil)
@@ -262,7 +263,7 @@ extension OneAtATime {
         /// A new chat starts with the words, and the chat in use gets them as a message. With only the chats there ⌘N
         /// starts one at once.
         @Test(.timeLimit(minutes: 1)) func theWordsReachTheAgent() async throws {
-            let known = Known(["standin"])
+            let known = KnownPages(["standin"])
             defer { known.end() }
             let rig = try await AppRig(), app = rig.app, heard = rig.root.appendingPathComponent("heard.txt").path
             defer { rig.done() }

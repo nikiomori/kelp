@@ -3,16 +3,18 @@ import Testing
 
 @testable import Markdown
 
-/// A text with its caret as `‸`.
-private func read(_ marked: String) -> (writer: PageWriter, caret: NSRange) {
+/// A text with its caret as `‸`, in a file whose lines end with `lineBreak`.
+private func read(_ marked: String, _ lineBreak: String = "\n") -> (writer: PageWriter, caret: NSRange) {
+    let marked = marked.ended(lineBreak)
     let at = (marked as NSString).range(of: "‸"), text = marked.replacingOccurrences(of: "‸", with: "")
     return (PageWriter(text, PageMap(text)), NSRange(location: at.length == 0 ? 0 : at.location, length: 0))
 }
 
-private func made(_ edit: PageWriter.Edit?, _ writer: PageWriter) -> String {
-    guard let edit else { return "nothing" }
+private func made(_ edit: PageWriter.Edit?, _ writer: PageWriter, _ lineBreak: String = "\n") -> String {
+    guard let edit = edit?.ended(lineBreak) else { return "nothing" }
     let text = writer.text.replacingCharacters(in: edit.range, with: edit.text) as NSString
     return text.replacingCharacters(in: NSRange(location: edit.selection.location, length: 0), with: "‸")
+        .plain(lineBreak)
 }
 
 /// ⌥↓ (and ⌥↑, which takes it back).
@@ -29,12 +31,12 @@ private func made(_ edit: PageWriter.Edit?, _ writer: PageWriter) -> String {
         ("# T\n\n## A‸\n\na\n\n## B\n\nb", "# T\n\n## B\n\nb\n\n## A‸\n\na"),
         ("Words‸\n\n- a\n- b", "- a\n\nWords‸\n\n- b"),
         ("Words‸\n\n| A |\n|---|\n| 1 |\n", "| A |\n|---|\n| 1 |\n\nWords‸\n")
-    ])
-func aBlockGoesPastItsNeighbour(up: String, down: String) {
-    let (writer, caret) = read(up)
-    #expect(made(writer.move(caret, down: true), writer) == down)
-    let (back, there) = read(down)
-    #expect(made(back.move(there, down: false), back) == up)
+    ], ["\n", "\r\n"])
+func aBlockGoesPastItsNeighbour(row: (up: String, down: String), lineBreak: String) {
+    let (writer, caret) = read(row.up, lineBreak)
+    #expect(made(writer.move(caret, down: true), writer, lineBreak) == row.down)
+    let (back, there) = read(row.down, lineBreak)
+    #expect(made(back.move(there, down: false), back, lineBreak) == row.up)
 }
 
 @Test(arguments: [
@@ -56,29 +58,62 @@ func aBlockWithNoNeighbourStays(text: String, down: Bool) {
         ("- a‸\n  - in", .number, "1. a‸\n   - in"), ("One‸", .quote, "> One‸"), ("> One‸", .text, "One‸"),
         ("> One‸", .bullet, "- One‸"), ("let a‸", .code, "```\nlet a‸\n```"), ("```\nlet a‸\n```", .text, "let a‸"),
         ("a\n\nb‸\n\nc", .bullet, "a\n\n- b‸\n\nc"), ("# T\nb‸\n\nc", .quote, "# T\n\n> b‸\n\nc"),
-        ("- One‸", .heading(1), "# One‸"), ("‸", .heading(1), "# ‸"), ("‸", .code, "```\n‸\n```")
-    ] as [(String, PageWriter.Shape, String)])
-func aParagraphTurnsInto(before: String, shape: PageWriter.Shape, after: String) {
-    let (writer, caret) = read(before)
-    #expect(made(writer.turn(caret, into: shape), writer) == after)
+        ("- One‸", .heading(1), "# One‸"), ("‸", .heading(1), "# ‸"), ("‸", .code, "```\n‸\n```"),
+        ("a\n```\nb‸\n```\nc", .text, "a\n\nb‸\n\nc"), ("```\n    a‸\n```", .text, "a‸"),
+        ("```\na\n\nb‸\n```\n\nc", .box, "- [ ] a\\\n  b‸\n\nc"), ("```\na\nb‸\nc\n```", .text, "a\\\nb‸\\\nc"),
+        ("- a\\\n  b‸", .number, "1. a\\\n   b‸"), ("- a\\\n  b‸\n- c", .heading(2), "## a b‸\n\n- c"),
+        ("a\\\nb‸\n\n- c", .bullet, "- a\\\n  b‸\n\n- c"), ("```\na\nb‸\n```\n\n- c", .bullet, "- a\\\n  b‸\n\n- c"),
+        // What is in an item stays there, line by line; code leaves a quote, as words do.
+        ("- a\n\n  b‸\n  c\n- d", .quote, "- a\n\n  > b‸\n  > c\n\n- d"),
+        ("- a\n\n  b‸\n  c\n- d", .code, "- a\n\n  ```\n  b‸\n  c\n  ```\n\n- d"),
+        ("- a\n\n  ```\n  b‸\n  c\n  ```\n\n  d", .text, "- a\n\n  b‸\\\n  c\n\n  d"),
+        ("- a\n  ```\n  b‸\n  ```\n  c", .box, "- a\n\n  - [ ] b‸\n\n  c"), ("> - a‸", .code, "> ```\n> a‸\n> ```"),
+        ("> a\n>\n> ```\n> b‸\n> ```", .text, "> a\n\nb‸"),
+        ("1. a‸\nb", .bullet, "- a‸\nb"),
+        // What other programs break a line with doesn't end one here.
+        ("a\u{2028}b\nc‸", .bullet, "- a\u{2028}b\n  c‸"), ("a\u{2028}b\nc‸", .heading(1), "# a\u{2028}b c‸")
+    ] as [(String, PageWriter.Shape, String)], ["\n", "\r\n"])
+func aParagraphTurnsInto(row: (before: String, shape: PageWriter.Shape, after: String), lineBreak: String) {
+    let (writer, caret) = read(row.before, lineBreak)
+    #expect(made(writer.turn(caret, into: row.shape), writer, lineBreak) == row.after)
 }
 
-@Test func severalParagraphsTurnTogether() {
-    let text = "One\n\nTwo\n\n- Three\n\nFour", writer = PageWriter(text, PageMap(text))
-    let all = NSRange(location: 1, length: (text as NSString).range(of: "Three").location + 2)
-    let edit = writer.turn(all, into: .box)
-    #expect(
-        edit.map { (text as NSString).replacingCharacters(in: $0.range, with: $0.text) }
-            == "- [ ] One\n- [ ] Two\n- [ ] Three\n\nFour")
-    let numbers = writer.turn(all, into: .number)
-    #expect(
-        numbers.map { (text as NSString).replacingCharacters(in: $0.range, with: $0.text) }
-            == "1. One\n2. Two\n3. Three\n\nFour")
-    #expect(writer.turn(NSRange(location: 1, length: 0), into: .text) == nil)
-    #expect(numbers.map { ($0.selection.location, $0.selection.length) } ?? (0, 0) == (4, 16))   // "ne" to "Thr"
-    let loose = "- a\n\n- b", items = PageWriter(loose, PageMap(loose))
-    let turned = items.turn(NSRange(location: 2, length: 6), into: .number)
-    #expect(turned.map { (loose as NSString).replacingCharacters(in: $0.range, with: $0.text) } == "1. a\n\n2. b")
+/// What's selected (between the two `‸`) turns as one, and stays selected. Code becomes a paragraph of its own, also
+/// right under another.
+@Test(
+    arguments: [
+        ("O‸ne\n\nTwo\n\n- Thr‸ee\n\nFour", .box, "- [ ] O‸ne\n- [ ] Two\n- [ ] Thr‸ee\n\nFour"),
+        ("O‸ne\n\nTwo\n\n- Thr‸ee\n\nFour", .number, "1. O‸ne\n2. Two\n3. Thr‸ee\n\nFour"),
+        ("- ‸a\n\n- b‸", .number, "1. ‸a\n\n2. b‸"), ("O‸‸ne\n\nTwo", .text, nil), ("- a\\\n  b‸‸", .bullet, nil),
+        ("‸One:\n```\nlet a\nlet b‸\n```", .bullet, "- ‸One:\n- let a\\\n  let b‸"),
+        ("‸One:\n```\n\nlet a‸\n```", .bullet, "- ‸One:\n- let a‸"), ("‸One\n\n```\n\n‸\n```", .bullet, "- ‸One\n- ‸"),
+        ("```\na\n\nb‸\n```\n\nc‸", .box, "- [ ] a\\\n  b‸\n- [ ] c‸"),
+        ("‸One\n\n- Two‸", .bullet, "- ‸One\n- Two‸")
+    ] as [(String, PageWriter.Shape, String?)], ["\n", "\r\n"])
+func severalParagraphsTurnTogether(row: (before: String, shape: PageWriter.Shape, after: String?), lineBreak: String) {
+    let parts = row.before.ended(lineBreak).components(separatedBy: "‸"), text = parts.joined()
+    let selection = NSRange(location: parts[0].utf16.count, length: parts[1].utf16.count)
+    let edit = PageWriter(text, PageMap(text)).turn(selection, into: row.shape)?.ended(lineBreak)
+    let after = edit.map { edit in
+        let after = NSMutableString(string: text)
+        after.replaceCharacters(in: edit.range, with: edit.text)
+        after.insert("‸", at: NSMaxRange(edit.selection))
+        after.insert("‸", at: edit.selection.location)
+        return (after as String).plain(lineBreak)
+    }
+    #expect(after == row.after)
+}
+
+/// The page was read again two or three times for each paragraph turned, and these took 8 seconds.
+@Test(arguments: [(.number, "300. "), (.bullet, "- ")] as [(PageWriter.Shape, String)])
+func manyParagraphsTurnInNoTime(shape: PageWriter.Shape, last: String) {
+    let text = (1...300).map { "Paragraph \($0) of a long page.\n" }.joined(separator: "\n")
+    let writer = PageWriter(text, PageMap(text)), all = NSRange(location: 0, length: text.utf16.count)
+    var edit: PageWriter.Edit?
+    let took = ContinuousClock().measure { edit = writer.turn(all, into: shape) }
+    let made = edit.map { (text as NSString).replacingCharacters(in: $0.range, with: $0.text) }
+    #expect(made?.hasSuffix("9 of a long page.\n\(last)Paragraph 300 of a long page.\n") == true)
+    #expect(took < .seconds(2))
 }
 
 /// Duplicate, Delete and Copy as Markdown, on the block the caret is in.
@@ -96,17 +131,18 @@ func aParagraphTurnsInto(before: String, shape: PageWriter.Shape, after: String)
             "- [ ] a‸ <!-- k:1 -->\n- b", "- [ ] a <!-- k:1 -->\n- [ ] ‸a\n- b", "- ‸b",
             "- [ ] a"
         )
-    ])
-func aBlockIsCopiedAndDeleted(text: String, twice: String, gone: String, copied: String) {
-    let (writer, caret) = read(text), block = writer.block(writer.map.row(at: caret.location))
-    #expect(made(writer.duplicate(block), writer) == twice)
-    #expect(made(writer.remove(block), writer) == gone)
-    #expect(writer.markdown(of: block) == copied)
+    ], ["\n", "\r\n"])
+func aBlockIsCopiedAndDeleted(row: (text: String, twice: String, gone: String, copied: String), lineBreak: String) {
+    let (writer, caret) = read(row.text, lineBreak), block = writer.block(writer.map.row(at: caret.location))
+    #expect(made(writer.duplicate(block), writer, lineBreak) == row.twice)
+    #expect(made(writer.remove(block), writer, lineBreak) == row.gone)
+    #expect(writer.markdown(of: block).plain(lineBreak) == row.copied)
 }
 
 /// An item dropped among others goes as deep as the line that showed where; a heading takes its section with it.
-@Test func aBlockLandsWhereItsDropped() {
-    let (list, caret) = read("- a\n- b\n  - c\n- d‸\n\nEnd"), block = list.block(3)
+@Test(arguments: ["\n", "\r\n"]) func aBlockLandsWhereItsDropped(lineBreak: String) {
+    func made(_ edit: PageWriter.Edit?, _ writer: PageWriter) -> String { MarkdownTests.made(edit, writer, lineBreak) }
+    let (list, caret) = read("- a\n- b\n  - c\n- d‸\n\nEnd", lineBreak), block = list.block(3)
     let places = list.landings(for: block)
     #expect(places.map(\.row) == [0, 1, 2, 3, 4, 5])
     #expect(places.map(\.depths) == [1...1, 1...1, 2...2, 1...2, 1...2, 1...1])
@@ -114,7 +150,7 @@ func aBlockIsCopiedAndDeleted(text: String, twice: String, gone: String, copied:
     #expect(made(list.move(block, before: 4, depth: 2, selection: caret), list) == "- a\n- b\n  - c\n  - d‸\n\nEnd")
     #expect(made(list.move(block, before: 0, depth: 1, selection: caret), list) == "- d‸\n- a\n- b\n  - c\n\nEnd")
     #expect(made(list.move(block, before: 5, depth: 1, selection: caret), list) == "- a\n- b\n  - c\n\nEnd\n\n- d‸")
-    let (page, at) = read("# T\n\nIntro\n\n## A‸\n\na\n\n## B\n\nb")
+    let (page, at) = read("# T\n\nIntro\n\n## A‸\n\na\n\n## B\n\nb", lineBreak)
     #expect(page.landings(for: 2...3).map(\.row) == [0, 1, 2, 4, 5, 6])
     #expect(
         made(page.move(page.block(2, moves: true), before: 6, selection: at), page)
@@ -130,21 +166,22 @@ func aBlockIsCopiedAndDeleted(text: String, twice: String, gone: String, copied:
         ("/‸", .rule, "---\n\n‸"), ("a\n\n/div‸\n\nb", .rule, "a\n\n---\n\n‸b"),
         ("- a\n- /‸", .rule, "- a\n\n---\n\n‸"),
         ("/‸", .table, "| ‸    |     |     |\n| --- | --- | --- |\n|     |     |     |\n|     |     |     |\n\n")
-    ] as [(String, PageWriter.Addition, String)])
-func aSlashPutsIn(before: String, what: PageWriter.Addition, after: String) {
-    let (writer, caret) = read(before)
+    ] as [(String, PageWriter.Addition, String)], ["\n", "\r\n"])
+func aSlashPutsIn(row: (before: String, what: PageWriter.Addition, after: String), lineBreak: String) {
+    let (writer, caret) = read(row.before, lineBreak)
     let slash = writer.text.range(of: "/", options: .backwards).location
     let typed = NSRange(location: slash, length: caret.location - slash)
-    #expect(made(writer.add(what, over: typed), writer) == after)
+    #expect(made(writer.add(row.what, over: typed), writer, lineBreak) == row.after)
 }
 
-@Test(arguments: [
-    ("‸", "![](p.png)\n\n‸"), ("a‸b", "ab\n\n![](p.png)\n\n‸"), ("a‸\n\nb", "a\n\n![](p.png)\n\n‸b"),
-    ("a\n\n‸\n\nb", "a\n\n![](p.png)\n\n‸b"), ("- a‸\n- b", "- a\n\n![](p.png)\n\n- ‸b")
-])
-func aPictureIsAParagraph(before: String, after: String) {
-    let (writer, caret) = read(before)
-    #expect(made(writer.addPicture("p.png", name: "", at: caret.location), writer) == after)
+@Test(
+    arguments: [
+        ("‸", "![](p.png)\n\n‸"), ("a‸b", "ab\n\n![](p.png)\n\n‸"), ("a‸\n\nb", "a\n\n![](p.png)\n\n‸b"),
+        ("a\n\n‸\n\nb", "a\n\n![](p.png)\n\n‸b"), ("- a‸\n- b", "- a\n\n![](p.png)\n\n- ‸b")
+    ], ["\n", "\r\n"])
+func aPictureIsAParagraph(row: (before: String, after: String), lineBreak: String) {
+    let (writer, caret) = read(row.before, lineBreak)
+    #expect(made(writer.addPicture("p.png", name: "", at: caret.location), writer, lineBreak) == row.after)
 }
 
 @Test func selectedBlocksMoveTogether() {

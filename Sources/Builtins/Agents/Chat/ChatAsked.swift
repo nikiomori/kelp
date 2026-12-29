@@ -60,10 +60,26 @@ struct AskedChange: Equatable {
 
 extension ChatModel {
     /// Whether the agent asks something before it starts, so what is sent waits. One that quit there left nothing newer
-    /// to read, and asks no more.
-    var waitsToStart: Bool { conversation?.asksFirst == true && session?.status != .exited }
+    /// to read, and asks no more. A plan from before it was started again takes words at once.
+    var waitsToStart: Bool { conversation?.asksFirst == true && session?.status != .exited && !asksPlan }
+    private var asksPlan: Bool { session?.summary == PlanAsk.question }
     /// The same, with answers only its terminal has.
     var asksFirst: Bool { waitsToStart && session?.choices == nil }
+
+    /// What the empty field says: what words do while the agent asks something, and else that they are a message.
+    var fieldSays: String {
+        let message = String(localized: "Message \(app.catalog.name(session?.agent))")
+        return switch asks {
+        case .permission? where asksPlan, .choices? where asksPlan: String(localized: "Or say what to change")
+        case .choices? where waitsToStart: message   // it waits for the answer
+        case .choices? where session?.asksPermission == true || session?.asksWhole != nil, .permission?:
+            String(localized: "Or tell it what to do instead")
+        case .look? where isBot && sheet == nil: message
+        case .look? where sheet?.question.options.isEmpty == true: String(localized: "Your answer")
+        case .choices?, .look?: String(localized: "Or type another answer")
+        case .reply?, nil: message
+        }
+    }
 
     /// The edit the agent waits to be allowed. nil for anything else it asks, and for an agent that writes a call down
     /// only once it is allowed.

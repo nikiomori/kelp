@@ -93,6 +93,19 @@ private enum Dialogs {
         │ ↑/↓ to navigate · enter to select · esc to cancel                │
         ╰──────────────────────────────────────────────────────────────────╯
         """
+    static let copilotQuestion = """
+        ────────────────────────────────────────────────────────
+         Copilot needs information.
+         Which limit should the queue use?
+
+         Limit:
+         ❯ Three (Recommended)
+           Five
+           Other (type your answer)
+
+         ↑/↓ select · enter accept · ctrl+d decline · esc cancel
+        ────────────────────────────────────────────────────────
+        """
     static let copilotCommand = """
          ! Write down the findings · awaiting approval
         ╭──────────────────────────────────────────────────────────────────╮
@@ -209,6 +222,7 @@ private enum Dialogs {
         (Dialogs.grokTrust, ["Yes, proceed", "No, quit"], ["y", "n"], nil),
         (Dialogs.antigravity, ["Yes, I trust this folder", "No, exit"], [nil, nil], 0),
         (Dialogs.copilot, ["Yes", "Yes, and remember this folder for future sessions", "No"], [nil, nil, nil], 0),
+        (Dialogs.copilotQuestion, ["Three (Recommended)", "Five"], [nil, nil], 0),
         (
             Dialogs.copilotCommand,
             [
@@ -253,6 +267,16 @@ func anOpenQuestionIsReadWithItsAnswers(_ screen: String, labels: [String], keys
     #expect(question.question == "Which file goes first after a failure?" && question.words.isEmpty)
     #expect(question.options.map(\.note) == ["It keeps its place", "The failed one goes to the end"])
     #expect(AgentMenu.read(Dialogs.antigravity)?.question == "Do you trust the contents of this project?")
+    let copilots = try #require(AgentMenu.read(Dialogs.copilotQuestion))
+    #expect(copilots.question == "Which limit should the queue use?" && copilots.words == ["Limit:"])
+    let field = Dialogs.copilotQuestion.replacing("Limit:", with: "Which one?:")
+    #expect(AgentMenu.read(field)?.question == "Which one?")
+    #expect(copilots.ownWords == "\u{1B}[B" && !copilots.isTyping)
+    let other = Dialogs.copilotQuestion.replacing("❯ Three", with: "  Three")
+        .replacing("  Other (type your answer)", with: "❯ Other (type your answer below)")
+    let line = String(repeating: "─", count: 56)
+    let typing = try #require(AgentMenu.read("\(other)\n\(line)\n❯ Type your answer...\n\(line)"))
+    #expect(typing.isTyping && typing.isSame(as: copilots) && !typing.options.contains(where: \.marked))
     let trust = try #require(AgentMenu.read(Dialogs.grokTrust))
     #expect(trust.question == "Do you trust the contents of this directory?")
     #expect(

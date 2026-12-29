@@ -34,8 +34,10 @@ extension LiveSession.State {
     var turnEnded: Bool { record.status == .done && record.limitHit == nil || record.answeredAtWork }
 
     /// Whether the first held message can be typed now, at an empty prompt, with the turn of the last one sent begun.
+    /// It is for the agent as it was chosen by then, so an agent about to be opened again gets it after.
     func takesNext() -> Bool {
         (record.next?.count ?? 0) > (record.nextHeld ?? 0) && turnEnded && pendingPrompts.isEmpty && lineSentUp == nil
+            && record.due == nil
             && (kept.boxEmpty || !typedYet) && readyForText(submits: true)
     }
 

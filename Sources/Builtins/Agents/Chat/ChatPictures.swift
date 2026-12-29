@@ -23,7 +23,7 @@ struct ChatPicture: Hashable {
 
     private static func name(_ path: String) -> String? {
         let file = (path as NSString).lastPathComponent as NSString
-        return TerminalPaths.images.contains(file.pathExtension.lowercased()) ? file.deletingPathExtension : nil
+        return FilePreviews.pictures.contains(file.pathExtension.lowercased()) ? file.deletingPathExtension : nil
     }
 
     /// A message's pictures and its words. The agent has the pictures on record with the message, and marks for them in

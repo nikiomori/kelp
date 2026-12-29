@@ -52,6 +52,7 @@ extension PageMap {
             var was = rows[under.row].moved(delta)
             let whole = was.range.from(now.range.location)
             (was.range, was.isApart) = (now.range, now.isApart)
+            if !isCounted, case .number = was.marker, case .number = now.marker { was.marker = now.marker }
             guard was == now else { return nil }
             was.range = whole
             map.rows.append(was)
@@ -77,8 +78,8 @@ extension PageMap {
         let row = rows[index]
         guard row.quote == 0, !row.continues, row.text.length > 0 else { return nil }
         switch row.marker {
-        case .number: return nil   // it's counted from the first of its list
-        case .bullet, .box: guard row.depth == 1 else { return nil }
+        case .number where isCounted: return nil
+        case .bullet, .box, .number: guard row.depth == 1 else { return nil }
         case nil: guard row.depth == 0 else { return nil }
         }
         switch row.kind {
@@ -96,6 +97,8 @@ extension PageMap {
                 at = NSMaxRange(line) + 1
                 continue
             }
+            // A byte order mark is skipped where the reading starts, and nowhere else.
+            if text.character(at: at) == 0xFEFF { return nil }
             // `1.` alone is words, but counts the items after it. A table can end a paragraph on the lines over it.
             if row.marker == nil, (48...57).contains(text.character(at: first)) { return nil }
             if case .object = row.kind, index > 0, at == top { return nil }

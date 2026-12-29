@@ -15,7 +15,13 @@ export const events = () => ({
 export const list = async () => ({ mac: 'Studio', agents: window.rows, projects: window.projects, manages: window.manages });
 const did = (what, ...rest) => { window.did.push([what, ...rest].join()); if (window.fails) throw { status: 403, message: window.fails }; };
 export const read = async () => ({});
-export const get = async id => ({ ...window.rows.find(row => row.id === id), ...(id === 'cur' ? { unreadable: true } : { turns: [{ role: 'user', text: 'Go' }] }) });
+export const get = async id => {
+  window.gets++;
+  const now = { ...window.rows.find(row => row.id === id), ...(id === 'cur' ? { unreadable: true } : { turns: [{ role: 'user', text: 'Go' }], translate: window.translated }) };
+  await window.held;
+  return now;
+};
+export const translate = async (...all) => { await window.turns; did('translate', ...all); };
 export const changes = async () => ({ count: 0, added: 0, removed: 0 });
 export const rename = async (...all) => did('rename', ...all);
 export const unread = async (...all) => did('unread', ...all);
@@ -46,7 +52,7 @@ async function run() {
   const at = new Date().toISOString();
   const agent = (id, fields) => ({ id, agent: 'claude', agentName: 'Claude Code', title: id, status: 'idle', statusAt: at, project: 'webshop', projectId: 'p1', ...fields });
   const projects = ['webshop', 'docs', 'infra', 'landing'].map((name, i) => ({ id: 'p' + (i + 1), name }));
-  Object.assign(window, { did: [], told: [], fails: '', shows: 'one\ntwo', manages: true, projects, rows: [agent('talk', { status: 'done' }), agent('cur', { status: 'working' })] });
+  Object.assign(window, { did: [], told: [], fails: '', translated: undefined, gets: 0, shows: 'one\ntwo', manages: true, projects, rows: [agent('talk', { status: 'done' }), agent('cur', { status: 'working' })] });
   Object.defineProperty(document, 'hidden', { get: () => false });
   Object.defineProperty(document, 'visibilityState', { get: () => 'visible' });
   let sub = null;
@@ -113,6 +119,78 @@ async function run() {
   pick('chat-terminal');
   await settle();
   check($('keys').hidden && getComputedStyle($('a-reply')).display !== 'none', 'And gives it back');
+
+  // Its words in the reader's language: the Mac's own switch, first in the menu.
+  const ru = document.documentElement.lang === 'ru', turn = $('translate-toggle'), why = $('translate-state'), strip = $('a-offline-text');
+  // The page reads a chat at most once a second.
+  const next = async act => {
+    const seen = window.gets;
+    act();
+    for (let i = 0; i < 100 && window.gets === seen; i++) await settle();
+    await settle();
+  };
+  const shows = async (translated, title) => {
+    window.translated = translated;
+    await next(() => more.click());
+    check($('chat-translate').hidden === !translated && (!translated || $('translate-title').textContent === title), `Translate: ${$('translate-title').textContent}`);
+  };
+  await shows(undefined);
+  $('chat-menu').close();
+  const title = ru ? 'Переводить на русский' : 'Translate to Russian';
+  await shows({ to: 'ru', on: false }, title);
+  check($('chat-translate').previousElementSibling === null && !turn.checked && !turn.disabled, 'The switch comes first, and is off');
+  check(why.textContent === (ru ? 'Переводит ваш Mac' : 'Done on your Mac'), `Who translates: ${why.textContent}`);
+  window.translated = { to: 'ru', on: true, left: true };
+  await next(() => turn.click());
+  check(did.at(-1) === 'translate,talk,true' && turn.checked && $('chat-menu').open && $('a-offline').hidden, 'It is turned on the Mac, and the menu stays');
+  let answer;
+  const hold = () => { window.held = new Promise(resolve => { answer = resolve; }); };
+  window.fails = 'Not now';
+  hold();
+  turn.click();
+  check(!turn.checked, 'It goes at once');
+  await settle();
+  check(turn.checked && why.textContent === 'Not now', `And back when the Mac refuses, saying why: ${why.textContent}`);
+  window.fails = '';
+  answer();
+  await settle();
+  const reads = window.gets;
+  hold();
+  await next(() => {});
+  check(window.gets > reads, 'The page reads on while the Mac has more to translate');
+  window.held = undefined;
+  turn.click();
+  await settle();
+  answer();
+  await settle();
+  check(!turn.checked, 'What the Mac said before the switch was turned comes too late');
+  let turned;
+  window.turns = new Promise(resolve => { turned = resolve; });
+  window.translated = { to: 'ru', on: false };
+  const before = window.gets;
+  await next(() => turn.click());
+  check(window.gets > before && turn.checked, 'Nor does what it says before it has the switch turned');
+  window.turns = undefined;
+  turned();
+  await settle();
+  $('chat-menu').close();
+  await shows({ to: 'ru', on: true, left: true, off: 'closed' }, title);
+  check(turn.disabled && why.textContent === (ru ? 'Сначала откройте Kelp на вашем Mac.' : 'Open Kelp on your Mac first.'), `Kelp is closed: ${why.textContent}`);
+  check(!$('a-offline').hidden && strip.textContent.includes(ru ? 'закрыт' : 'closed') && $('a-retry').hidden, `The chat says so too: ${strip.textContent}`);
+  const asked = window.gets;
+  await settle(1500);
+  check(window.gets === asked, 'Then the page waits for news');
+  $('chat-menu').close();
+  await shows({ to: 'ru', on: true, off: 'closed' }, title);
+  check($('a-offline').hidden, 'With all of it translated already there is nothing to say');
+  $('chat-menu').close();
+  for (const [off, word] of [['failed', ru ? 'не удалось' : "couldn't"], ['language', ru ? 'этого языка' : 'this language']]) {
+    await shows({ to: 'ru', on: true, left: true, off }, title);
+    check(!turn.disabled && !$('a-offline').hidden && strip.textContent === why.textContent && why.textContent.includes(word), `${off}: ${why.textContent}`);
+    $('chat-menu').close();
+  }
+  window.translated = undefined;
+
   pick('chat-unread');
   await settle();
   check(did.at(-1) === 'unread,talk' && document.body.dataset.screen === 'list', 'Marked unread, the list is back: on screen it would be read at once');
@@ -126,7 +204,7 @@ async function run() {
   $('chat-menu').close();
   window.shows = 'three';
   $('keys').children[2].click();
-  await settle(400);
+  for (let i = 0; i < 50 && $('a-screen').textContent !== 'three'; i++) await settle();
   check(did.at(-1) === 'key,cur,up' && $('a-screen').textContent === 'three', 'A key is typed, and the screen read after it');
 
   pick('chat-close');

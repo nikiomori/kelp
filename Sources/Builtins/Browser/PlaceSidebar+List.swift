@@ -13,6 +13,7 @@ extension PlaceSidebar {
             tabs[id] = nil
         }
         for page in shown { show(page, on: tabs[page.id] ?? made(page.id)) }
+        newTab.showNew(sight: listed[place.shownTab].map { listed.isNew($0) ? sight(of: $0.id) : .none } ?? .none)
         for (id, name) in names where !groups.contains(where: { $0.id == id }) {
             name.removeFromSuperview()
             names[id] = nil

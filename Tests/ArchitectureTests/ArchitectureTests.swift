@@ -158,13 +158,20 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // browser's tabs have as the chats do.
     // +1: what came of asking the pages whether Kelp may quit (`QuitAnswer`).
     // +2: how every web view is set up, so all share one of WebKit's process pools (`WKWebViewConfiguration.pooled`).
+    // +2: a page an agent made, in its chat (`ListedPages.view`), and how it stands there.
     // +13: what is asked about a login of the user's password manager (`LoginAsks`), which the browser knows and the
     // card over the agent's terminal shows.
     // +1: whether Kelp itself started kelpd, whose programs 1Password would then let in with it (`isDaemonsParent`).
     // +1: whether the manager asks the user itself, so the card has no field (`LoginAsks.Ask.asksItself`).
     // +4: an agent's page on a card over the chats (`Workbench.look`), until it ends; and whether a page stands small,
     // or beside the chats, where it opens in place of that one.
-    #expect(declared == 739, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: two fingers that rest on a swipe back: a page hears them before AppKit does, and fills the agent's sign.
+    // +2: a host's file copied here (`HostCopy`), for Files as well as for a terminal.
+    // +4: which files are shown rather than read as text (`FilePreviews`), which tabs, chats and panels all ask.
+    // +5: a document that is no file yet, which a chat opens as (`NewDocument`, `Workbench.openDocument`).
+    // +3: a file's own app, whether that would run it, and opening it there (`WorkspaceActions.ownApp`, `runs`, `open`).
+    // +1: a tab's own zoom, which most tabs don't have (`TabContent.zoomContent`).
+    #expect(declared == 758, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -182,8 +189,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     }
     // 15: ⌥⌘↩ hands the selection of whatever tab is in front to an agent (`sendSelectionToAgent`): a file's, a diff's
     // and a terminal's each answer it, and the command can't know their kinds.
-    #expect(requirements.count <= 15, "\(requirements)")
-    #expect(requirements.count >= 15, "fewer now: lower the ceiling")
+    // 16: ⌘+, ⌘− and ⌘0 zoom a picture or a PDF in front, and size the text over any other tab (`zoomContent`).
+    #expect(requirements.count <= 16, "\(requirements)")
+    #expect(requirements.count >= 16, "fewer now: lower the ceiling")
 }
 
 /// The daemon's events reach the app as their types (`RPCClient.onEvent`, decoded once on the client's reader thread):
@@ -232,8 +240,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 340, "lines over 120: \(over120)")
-    #expect(over120 >= 340, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 339, "lines over 120: \(over120)")
+    #expect(over120 >= 339, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -395,6 +403,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "KelpKit/Sidebar/Parking.swift": (1, "a park for an hour ends when its hour is up, which nothing announces"),
         "Builtins/Files/MarkdownTab+Sound.swift": (1, "a scrubbed sound plays for an eighth of a second"),
+        "Builtins/Files/Artifacts/PageInChat.swift": (
+            1, "a page in a chat is drawn again once its pane's width is at rest"
+        ),
         "Builtins/Files/MarkdownTab+Sources.swift": (
             1, "a dashboard set to update every 15 minutes or hour, while open"
         ),
@@ -431,7 +442,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Databases/DatabaseTab+Opening.swift": (
             1, "Connecting to … shows past half a second: a quick open doesn't flicker"
         ),
-        "Builtins/Agents/Session/HostCopy.swift": (1, "a copy from a host says so only past a second"),
+        "KelpKit/Shared/HostCopy.swift": (1, "a copy from a host says so only past a second"),
+        "Builtins/Files/HostLooks.swift": (1, "a host's file is copied for Quick Look once ↓ rests on it"),
         "KelpKit/Extensions/ExtListView.swift": (1, "an extension's refresh interval"),
         "KelpKit/Extensions/ExtListView+Rows.swift": (1, "a row's shown busy spinner stays 0.4 s"),
         "Builtins/Files/EditorStatusBar.swift": (1, "a shown \"Finding the definition…\" stays 0.4 s"),
@@ -650,8 +662,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(
         reads.map { $0.split(separator: ":")[0] } == ["Sources/Daemon/Sessions/SessionLanes.swift"],
         "params read without the caller check: \(reads)")
-    // ui.publish, scripts.trust, state.set, session.annotate, ui.browser.reply, settings.declare, nativeHost.*
-    #expect(try matches(#"Fence\(\s*onlyFromKelp:"#, in: ["Sources/Daemon"]).count == 9)
+    // ui.publish, scripts.trust, state.set, session.annotate, ui.browser.reply, settings.declare, nativeHost.*,
+    // phone.translated
+    #expect(try matches(#"Fence\(\s*onlyFromKelp:"#, in: ["Sources/Daemon"]).count == 10)
 }
 
 /// Who may call a method is its `fence` (`Fence`, whose gates are labels the compiler checks); what else a protocol
@@ -749,7 +762,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/PasswordExport.swift": (
             1, "the passwords exported to a file the user picked in a save panel: the daemon never sees one"
         ),
-        "Builtins/Files/Preview.swift": (1, "an image's bytes, shown"),
+        "Builtins/Files/Preview.swift": (3, "an image's or a PDF's bytes, shown, and whether an image is too big"),
         "Builtins/Files/PageTools+Page.swift": (
             1, "a pasted picture saved in the temporary folder, for the daemon to copy beside the file"
         ),

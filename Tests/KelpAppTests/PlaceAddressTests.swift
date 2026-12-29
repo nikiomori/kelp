@@ -34,13 +34,13 @@ extension OneAtATime {
 
         /// In the middle of its page, as wide as the buttons at its sides let it be, beside the chats and alone.
         @Test(arguments: [1180, 1440, 1800, 2056] as [CGFloat], [Sight.both, .web])
-        func itStandsInTheMiddleOfItsPage(width: CGFloat, sight: Sight) throws {
+        func itStandsInTheMiddleOfItsPage(width: CGFloat, sight: Sight) async throws {
             let rig = try HalvesRig(width: width)
             defer { rig.end() }
-            let plate = try page(rig).plate
+            let plate = try await site(rig).plate
             rig.see(sight)
             let bar = try #require(plate.superview), at = plate.frame
-            #expect(at.width >= 160 && at.width <= 440 && at.height == TextSize.barCapsule)
+            #expect(!plate.isHidden && at.width >= 160 && at.width <= 440 && at.height == TextSize.barCapsule)
             let others = bar.subviews.filter { $0 !== plate && !$0.isHidden && $0.frame.width > 0 }
             #expect(
                 others.allSatisfy { !$0.frame.insetBy(dx: 1, dy: 0).intersects(at) }, "\(at) \(others.map(\.frame))")

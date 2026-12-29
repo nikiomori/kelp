@@ -383,6 +383,7 @@ func newTabOpensOneWithAnyKey(keys: NSEvent.ModifierFlags) throws {
     let (main, place) = try await browser(list())
     defer { main.window?.orderOut(nil) }
     let blank = place.tabs.open(PlaceTabs.blank)
+    place.tabs.name(blank, "Later")   // with a name it has a row to pick
     place.pick("p", range: false)
     #expect(place.side.menu(for: blank)?.items.first?.isEnabled == false)
     place.pick("v", range: false)

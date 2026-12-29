@@ -23,6 +23,10 @@ import os
     all.tabs.pages[0].address = "https://secret.example/"
     all.openPrivate()
     #expect(all.spaces.count == 3 && all.tabs.pages.count == 2)
+    let empty = all.tabs.front
+    all.tabs.front = all.tabs.pages.first { $0.id != empty }?.id
+    all.openPrivate()
+    #expect(all.tabs.pages.count == 2 && all.tabs.front == empty)
     all.tabs.close(all.tabs.pages[1].id)
 
     #expect(all.kept.spaces.map(\.id) == [home, work] && all.kept.current == work)

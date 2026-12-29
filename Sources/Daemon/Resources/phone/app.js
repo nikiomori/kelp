@@ -17,6 +17,7 @@ const forget = () => history.replaceState(null, '', location.pathname);
 const decoded = text => { try { return decodeURIComponent(text); } catch { return text; } };
 
 // Every string the page shows, in one place for translation: English, and Russian where the phone speaks it.
+const many = (n, thing) => `${n} ${thing}${n === 1 ? '' : 's'}`;
 const EN = {
   connecting: 'Connecting to your Mac…',
   scanAgain: standalone
@@ -76,6 +77,11 @@ const EN = {
   rename: 'Rename…', renameChat: 'Rename Chat', markUnread: 'Mark as Unread', closeChat: 'Close Chat…', closeYes: 'Close Chat',
   closeAsk: (name, working) => `Close “${name}”?${working ? ' It is working: what it does now stops.' : ''}`,
   showTerminal: 'Show Terminal', showTalk: 'Show Conversation', screenFailed: "Couldn't read its terminal.",
+  translateTo: language => `Translate to ${language}`, onYourMac: 'Done on your Mac', openKelp: 'Open Kelp on your Mac first.',
+  notTranslated: {
+    closed: 'Not translated: Kelp is closed on your Mac.', failed: "Your Mac couldn't translate this.",
+    language: "Your Mac doesn't have this language yet. Open this chat there to get it.",
+  },
   keyNames: { up: 'Up', down: 'Down', enter: 'Return' },
   tabs: 'Browser Tabs', tabsOn: mac => `Tabs on ${mac || 'Your Mac'}`, noTabs: 'No Tabs Open',
   openLink: mac => `Open a link on ${mac || 'your Mac'}`, pasteLink: 'Paste', goLink: 'Open', noLink: "This isn't a web address.",
@@ -88,6 +94,13 @@ const EN = {
   recommended: 'Recommended',
   planCount: (n, all) => `${n} of ${all}`,
   stepFailed: 'Failed', stepWords: { read: 'Read', edited: 'Edited', ran: 'Ran', searched: 'Searched', opened: 'Opened' },
+  // A run of steps in one line, as the Mac's chat says it.
+  deeds: {
+    searched: n => `searched for ${many(n, 'pattern')}`, read: n => `read ${many(n, 'file')}`,
+    edited: (n, names) => `edited ${names || many(n, 'file')}`, ran: n => `ran ${many(n, 'command')}`,
+    artifacts: n => `used ${many(n, 'artifact')}`, agents: n => `started ${many(n, 'agent')}`, tools: n => `used ${many(n, 'tool')}`,
+    wants: (n, names) => `wants to edit ${names || many(n, 'file')}`, wantsRun: n => `wants to run ${many(n, 'command')}`,
+  },
   connected: 'Connected, sealed end to end',
   outOfReach: "Can't reach it. Trying again…",
   failedLead: 'Failed:',
@@ -145,6 +158,8 @@ const EN = {
 };
 const one = n => n % 10 === 1 && n % 100 !== 11;
 const few = n => n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
+const things = (n, ...forms) => `${n} ${forms[one(n) ? 0 : few(n) ? 1 : 2]}`;
+const was = (n, single, several, ...forms) => `${one(n) ? single : several} ${things(n, ...forms)}`;
 const RU = {
   connecting: 'Подключение к вашему Mac…',
   scanAgain: standalone
@@ -202,6 +217,11 @@ const RU = {
   rename: 'Переименовать…', renameChat: 'Название чата', markUnread: 'Отметить непрочитанным', closeChat: 'Закрыть чат…', closeYes: 'Закрыть чат',
   closeAsk: (name, working) => `Закрыть «${name}»?${working ? ' Агент работает: то, что он делает сейчас, прервётся.' : ''}`,
   showTerminal: 'Показать терминал', showTalk: 'Показать переписку', screenFailed: 'Не удалось прочитать терминал.',
+  translateTo: language => `Переводить на ${language.toLowerCase()}`, onYourMac: 'Переводит ваш Mac', openKelp: 'Сначала откройте Kelp на вашем Mac.',
+  notTranslated: {
+    closed: 'Без перевода: Kelp на вашем Mac закрыт.', failed: 'Вашему Mac не удалось это перевести.',
+    language: 'На вашем Mac ещё нет этого языка. Откройте там этот чат, чтобы его загрузить.',
+  },
   keyNames: { up: 'Вверх', down: 'Вниз', enter: 'Ввод' },
   tabs: 'Вкладки браузера', tabsOn: mac => `Вкладки: ${mac || 'ваш Mac'}`, noTabs: 'Нет открытых вкладок',
   openLink: mac => `Открыть ссылку: ${mac || 'ваш Mac'}`, pasteLink: 'Вставить', goLink: 'Открыть', noLink: 'Это не адрес сайта.',
@@ -214,6 +234,17 @@ const RU = {
   recommended: 'Рекомендуется',
   planCount: (n, all) => `${n} из ${all}`,
   stepFailed: 'Ошибка', stepWords: { read: 'Прочитал', edited: 'Изменил', ran: 'Выполнил', searched: 'Искал', opened: 'Открыл' },
+  deeds: {
+    searched: n => was(n, 'выполнен', 'выполнено', 'поиск', 'поиска', 'поисков'),
+    read: n => was(n, 'прочитан', 'прочитано', 'файл', 'файла', 'файлов'),
+    edited: (n, names) => (names ? `изменено: ${names}` : was(n, 'изменён', 'изменено', 'файл', 'файла', 'файлов')),
+    ran: n => was(n, 'выполнена', 'выполнено', 'команда', 'команды', 'команд'),
+    artifacts: n => was(n, 'использован', 'использовано', 'артефакт', 'артефакта', 'артефактов'),
+    agents: n => was(n, 'запущен', 'запущено', 'агент', 'агента', 'агентов'),
+    tools: n => was(n, 'использован', 'использовано', 'инструмент', 'инструмента', 'инструментов'),
+    wants: (n, names) => `хочет изменить ${names || things(n, 'файл', 'файла', 'файлов')}`,
+    wantsRun: n => `хочет выполнить ${things(n, 'команду', 'команды', 'команд')}`,
+  },
   connected: 'Подключено, зашифровано от начала до конца',
   outOfReach: 'Нет связи. Пробую ещё раз…',
   failedLead: 'Ошибка:',
@@ -626,7 +657,7 @@ const detailRetryDelays = [1000, 2000, 4000];
 async function loadOpen(manualRetry = false) {
   const mine = open;
   if (!mine || mine.gone || mine.detailRead || !online || document.hidden) return;
-  const before = agents.get(mine.id);
+  const before = agents.get(mine.id), stood = mine.translate;
   const failure = mine.readFailure;
   if (manualRetry) {
     if (!failure?.attempt) return;
@@ -639,7 +670,7 @@ async function loadOpen(manualRetry = false) {
   mine.dirty = false;
   if (failure) $('a-retry').disabled = true;
   try {
-    const { lastReply, turns, conversation, same, unreadable, ...agent } =
+    const { lastReply, turns, conversation, same, unreadable, translate, ...agent } =
       await kelp.get(mine.id, mine.detailRead.signal, mine.conversation);
     if (open !== mine || mine.gone) return;
     // A summary event can arrive while the Mac is still reading the transcript.
@@ -651,6 +682,8 @@ async function loadOpen(manualRetry = false) {
       mine.content = mine.turns ? JSON.stringify(mine.turns) : mine.unreadable ? S.unreadable : mine.reply;
     }
     mine.conversation = conversation;
+    if (!mine.turning && mine.translate === stood) mine.translate = translate;   // else the switch was turned since
+    mine.dirty ||= !!translate?.left && !translate.off;   // the Mac has more of it translated by the next read
     mine.readFailure = null;
   } catch (e) {
     if (open !== mine || mine.gone || mine.detailRead.signal.aborted) return;
@@ -1322,7 +1355,30 @@ $('a-more').onclick = () => {
   set($('chat-terminal'), open.terminal ? S.showTalk : S.showTerminal);
   $('chat-terminal').hidden = !!open.unreadable;   // it shows already
   for (const id of ['chat-rename', 'chat-unread', 'chat-close']) $(id).disabled = !online;
+  open.turnFailed = null;
+  requestOpen();   // the switch may have been turned on the Mac
   $('chat-menu').showModal();
+};
+/** The switch that shows what the agent says in the reader's language, where the Mac has one. */
+function renderTranslate() {
+  const { to, on, off } = open.translate ?? {};
+  $('chat-translate').hidden = !to;
+  if (!to) return;
+  set($('translate-title'), S.translateTo(new Intl.DisplayNames([document.documentElement.lang], { type: 'language' }).of(to)));
+  set($('translate-state'), open.turnFailed ?? (off === 'closed' ? S.openKelp : S.notTranslated[off] ?? S.onYourMac));
+  $('translate-toggle').checked = on;
+  $('translate-toggle').disabled = !online || off === 'closed';
+}
+$('translate-toggle').onchange = async () => {
+  const mine = open;
+  let on = $('translate-toggle').checked;
+  Object.assign(mine, { turning: true, turnFailed: null, translate: { ...mine.translate, on } });
+  try { await kelp.translate(mine.id, on); }
+  catch (error) { [on, mine.turnFailed] = [!on, error.message || S.failed(mac)]; }
+  Object.assign(mine, { turning: false, translate: { ...mine.translate, on } });
+  if (open !== mine) return;
+  render();
+  requestOpen();
 };
 $('chat-terminal').onclick = () => { $('chat-menu').close(); showTerminal(!open.terminal); };
 $('chat-unread').onclick = async () => {
@@ -1822,10 +1878,16 @@ const STEPS = {
 };
 /** What a step did, else its tool's name; a connector's as the Mac names it ("github: create_issue"). */
 const stepWord = tool => S.stepWords[STEPS[tool.toLowerCase()]] ?? tool.replace(/^mcp__/, '').replaceAll('__', ': ');
+/** A run of steps in the page's own language; the Mac's line, in English, where it didn't count them. */
+function didWords({ text, deeds }) {
+  if (!deeds?.length || !deeds.every(deed => S.deeds[deed.kind])) return String(text ?? '');
+  const line = deeds.map(({ kind, count, names }) => S.deeds[kind](count, names?.join(', '))).join(', ');
+  return line[0].toUpperCase() + line.slice(1);
+}
 /** What it did between its words, on one line; a tap opens the steps, where the Mac sends them. `key` is the run's place
     after your message: an open one stays open when the conversation is drawn again. */
 function didNode(turn, key) {
-  const words = el('span', '', String(turn.text ?? ''));
+  const words = el('span', '', didWords(turn));
   if (!turn.steps?.length) return el('p', 'did', words);
   const node = el('details', 'did', el('summary', '', words, iconNode('back')), el('ul', '', ...turn.steps.map(step =>
     el('li', '', el('b', '', stepWord(step.tool)), el('span', '', step.detail), step.failed && el('i', '', S.stepFailed)))));
@@ -1954,8 +2016,10 @@ function renderAgent() {
   for (const key of $('keys').children) key.disabled = !online;
 
   const failure = open.gone ? null : open.readFailure;
-  $('a-offline').hidden = online && !failure;
-  set($('a-offline-text'), online ? failure?.message ?? '' : phoneOff ? S.phoneOffline : S.cantReach(mac));
+  const asWritten = open.translate?.on && open.translate.left ? S.notTranslated[open.translate.off] : null;
+  $('a-offline').hidden = online && !failure && !asWritten;
+  set($('a-offline-text'), online ? failure?.message ?? asWritten ?? '' : phoneOff ? S.phoneOffline : S.cantReach(mac));
+  renderTranslate();
   $('a-retry').hidden = !online || !failure?.attempt;
   $('a-retry').disabled = !!open.detailRead;
 

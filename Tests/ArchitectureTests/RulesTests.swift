@@ -322,8 +322,9 @@ import Testing
     // Builtins +1: a wait in the chat view that a newer question ends (`ChatModel.passed`).
     // Builtins +1: a locked Keychain only leaves the user's login out of a given page's line (`BrowserTab.signIns`).
     // Builtins +1: the wait before Bitwarden closes, ended because it was used again or closed (`Bitwarden.used`).
+    // Builtins +1: the wait before a host's file is copied for Quick Look, ended by the next file (`HostLooks`).
     let ceilings = [
-        "Daemon": 39, "Core": 17, "Builtins": 33, "KelpKit": 6, "DesignKit": 4, "EditorKit": 3, "kelp": 2, "KelpVM": 2,
+        "Daemon": 39, "Core": 17, "Builtins": 34, "KelpKit": 6, "DesignKit": 4, "EditorKit": 3, "kelp": 2, "KelpVM": 2,
         "Agents": 1, "LSPKit": 1, "GitKit": 1, "Integrations": 1
     ]
     let modules = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("Sources").path)
@@ -362,4 +363,13 @@ import Testing
             && !code.contains("Popover.make(")
     }.map(\.path)
     #expect(still == [], "make it with Popover.make, or set popover.animates before it shows")
+}
+
+/// An agent's screen is read five times a second while it writes, row by row. A pattern written where it is used is
+/// parsed again each time (`HeldRegex`): a look at a long answer took 40 ms that way, and takes 5 with them held.
+@Test func whatReadsAScreenHoldsItsPatterns() throws {
+    let loose = try matches(#"(?:of: |(?<!HeldRegex)\()/[^/*]"#, in: ["Sources/Agents"]).filter {
+        $0.hasPrefix("Sources/Agents/Drawn")
+    }
+    #expect(loose == [], "in a HeldRegex: \(loose)")
 }

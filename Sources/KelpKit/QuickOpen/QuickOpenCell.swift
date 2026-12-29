@@ -75,9 +75,12 @@ final class QuickOpenCell: PaletteCell {
         image.isHidden = state
         image.image = icon
         guard let session, state else { return }
-        mark.status = session.status
-        mark.unread = session.unread
+        // The cell had another row before. That chat's mark goes at once: this one doesn't fade in over it.
+        (mark.isHidden, mark.status) = (true, nil)
         mark.follow(session)
+        mark.unread = session.unread
+        mark.status = session.status
+        mark.layer?.removeAnimation(forKey: kCATransition)
     }
 
     /// Shows a terminal's folder right after its title, or nothing.

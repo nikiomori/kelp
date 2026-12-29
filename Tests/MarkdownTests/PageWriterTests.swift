@@ -3,12 +3,23 @@ import Testing
 
 @testable import Markdown
 
-/// A text with its caret (or its selection's two ends) as `‸`.
+extension String {
+    /// A test's text as it is in a file whose lines end with `lineBreak`.
+    func ended(_ lineBreak: String) -> String { replacing("\n", with: lineBreak) }
+    /// The text of such a file as a test has it. A line that ends another way shows as `␤`.
+    func plain(_ lineBreak: String) -> String {
+        lineBreak == "\n" ? self : replacing("\n", with: "␤").replacing(lineBreak, with: "\n")
+    }
+}
+
+/// A text with its caret (or its selection's two ends) as `‸`, in a file whose lines end with `lineBreak`.
 private struct Written: CustomStringConvertible {
     var text: String, selection: NSRange, typing: [PageMap.Style]?
+    let lineBreak: String
 
-    init(_ marked: String) {
-        let parts = marked.components(separatedBy: "‸")
+    init(_ marked: String, _ lineBreak: String = "\n") {
+        self.lineBreak = lineBreak
+        let parts = marked.ended(lineBreak).components(separatedBy: "‸")
         text = parts.joined()
         selection = NSRange(location: parts[0].utf16.count, length: parts.count > 2 ? parts[1].utf16.count : 0)
     }
@@ -18,7 +29,7 @@ private struct Written: CustomStringConvertible {
 
     /// The edit made, or what the text view does itself with `else`.
     mutating func make(_ edit: PageWriter.Edit?, else words: String? = nil) {
-        guard let edit else {
+        guard let edit = edit?.ended(lineBreak) else {
             guard let words else { return }
             text = (text as NSString).replacingCharacters(in: selection, with: words)
             selection = NSRange(location: caret + words.utf16.count, length: 0)
@@ -34,31 +45,33 @@ private struct Written: CustomStringConvertible {
         let string = text as NSString, end = NSMaxRange(selection)
         guard end <= string.length else { return "\(text) \(selection)" }
         let caret = selection.length == 0 ? "" : string.substring(with: selection) + "‸"
-        return string.substring(to: self.caret) + "‸" + caret + string.substring(from: end)
+        return (string.substring(to: self.caret) + "‸" + caret + string.substring(from: end)).plain(lineBreak)
     }
 }
 
 /// Keys typed one after another, as on the page: each character by itself, ↩ ⇧↩ (`⏎`) ⌫ (`⌫`) ⇥ ⇤ and styles.
-private func typed(_ keys: String, in marked: String) -> String {
-    var page = Written(marked)
+private func typed(_ keys: String, in marked: String, _ lineBreak: String) -> String {
+    var page = Written(marked, lineBreak)
     for key in keys {
         let writer = page.writer, caret = page.caret
         switch key {
-        case "↩": page.make(writer.newline(at: caret), else: "\n")
-        case "⏎": page.make(writer.lineBreak(at: caret), else: "\n")
+        case "↩": page.make(writer.newline(at: caret), else: lineBreak)
+        case "⏎": page.make(writer.lineBreak(at: caret), else: lineBreak)
         case "⌫" where page.selection.length > 0: page.make(writer.delete(page.selection), else: "")
         case "⌫":
             if let edit = writer.backspace(at: caret) {
                 page.make(edit)
             } else {
-                page.selection = NSRange(location: caret - 1, length: 1)
+                let gone = (page.text as NSString).substring(to: caret).last.map { String($0).utf16.count } ?? 0
+                page.selection = NSRange(location: caret - gone, length: gone)   // both of a "\r\n"
                 page.make(nil, else: "")
             }
         case "⌦":
             if let edit = writer.deleteForward(at: caret) {
                 page.make(edit)
             } else {
-                page.selection = NSRange(location: caret, length: 1)
+                let gone = (page.text as NSString).substring(from: caret).first.map { String($0).utf16.count } ?? 0
+                page.selection = NSRange(location: caret, length: gone)
                 page.make(nil, else: "")
             }
         case "⇥": page.make(writer.indent(page.selection, out: false))
@@ -106,9 +119,18 @@ private func typed(_ keys: String, in marked: String) -> String {
         // Code keeps its indent; Return on an empty last line leaves it.
         ("```\n  a‸\n```", "↩b", "```\n  a\n  b‸\n```"), ("```\na‸\n```", "↩↩b", "```\na\n```\n\nb‸"),
         ("- x\n\n  ```\n  a‸\n  ```", "↩", "- x\n\n  ```\n  a\n  ‸\n  ```"), ("---‸", "↩x", "---\n\nx‸")
-    ])
-func returnStartsWhatComesNext(before: String, keys: String, after: String) {
-    #expect(typed(keys, in: before) == after)
+    ], ["\n", "\r\n"])
+func returnStartsWhatComesNext(row: (before: String, keys: String, after: String), lineBreak: String) {
+    #expect(typed(row.keys, in: row.before, lineBreak) == row.after)
+}
+
+/// Each space in the words used to more than double Return's time: these 16 took it 8 seconds.
+@Test(arguments: ["\n", "\r\n"]) func returnTakesNoTimeAfterARunOfSpaces(lineBreak: String) {
+    let line = "let a = 1" + String(repeating: " ", count: 16)
+    let took = ContinuousClock().measure {
+        #expect(typed("↩", in: line + "// one ‸two", lineBreak) == line + "// one\n\n‸two")
+    }
+    #expect(took < .seconds(2))
 }
 
 @Test(
@@ -127,9 +149,9 @@ func returnStartsWhatComesNext(before: String, keys: String, after: String) {
         ("a ‸", "ⓑb c", "a **b c‸**"), ("a ‸_b_", "c", "a c‸*b*"), ("a ‸", "ⓑⓘb", "a **_b‸_**"),
         ("**b‸**", "ⓑ c", "**b** c‸"), ("a ‸", "ⓑⓑb", "a b‸"),
         ("a ‸", "ⓒb", "a `b‸`"), ("‸**b**", "c", "**c‸b**"), ("`a`‸", " b", "`a` b‸")
-    ])
-func typingMeansWhatItLooksLike(before: String, keys: String, after: String) {
-    #expect(typed(keys, in: before) == after)
+    ], ["\n", "\r\n"])
+func typingMeansWhatItLooksLike(row: (before: String, keys: String, after: String), lineBreak: String) {
+    #expect(typed(row.keys, in: row.before, lineBreak) == row.after)
 }
 
 @Test(
@@ -164,9 +186,9 @@ func typingMeansWhatItLooksLike(before: String, keys: String, after: String) {
         ("‸# T\n\na\n‸", "⌫", "‸"), ("- a‸b\n- c\n- d‸e", "⌫", "- a‸e"), ("a\n\n‸b\n\n‸c", "⌫", "a\n\n‸\n\nc"),
         ("a‸b\n\n```\nc\nd‸e\n```", "⌫", "a‸\n\n```\ne\n```"), ("```\na‸b\nc\n```\n\nd‸e", "⌫", "```\na‸\n```\n\ne"),
         ("a‸b\n\n```\nc\n```\n\nd‸e", "⌫", "a‸e"), ("a\n\n‸| x |\n|---|\n‸\nb", "⌫", "a\n\n‸b")
-    ])
-func deletingLeavesWholeMarks(before: String, keys: String, after: String) {
-    #expect(typed(keys, in: before) == after)
+    ], ["\n", "\r\n"])
+func deletingLeavesWholeMarks(row: (before: String, keys: String, after: String), lineBreak: String) {
+    #expect(typed(row.keys, in: row.before, lineBreak) == row.after)
 }
 
 @Test(
@@ -179,10 +201,11 @@ func deletingLeavesWholeMarks(before: String, keys: String, after: String) {
         ("one ‸two‸", "ⓑ", "one **‸two‸**"), ("one **‸two‸**", "ⓑ", "one ‸two‸"),
         ("‸one\n\n- two‸", "ⓑ", "**‸one**\n\n- **two‸**"),
         ("‸a **b** c‸", "ⓑ", "**‸a b c‸**"), ("a‸ b ‸c", "ⓑ", "a ‸**b‸** c"), ("‸a*b‸", "ⓒ", "`‸a*b‸`")
-    ])
-func tabAndStylesActOnTheSelection(before: String, keys: String, after: String) {
+    ], ["\n", "\r\n"])
+func tabAndStylesActOnTheSelection(row: (before: String, keys: String, after: String), lineBreak: String) {
+    let after = row.after
     // Two carets in one place are written either side of a mark: only the text and what's selected matter.
-    let made = typed(keys, in: before)
+    let made = typed(row.keys, in: row.before, lineBreak)
     #expect(made.replacing("‸", with: "") == after.replacing("‸", with: ""), "\(made)")
     if !after.contains("*"), !after.contains("`") { #expect(made == after) }
 }
@@ -220,14 +243,14 @@ func theCaretStandsWhereWordsShow(text: String, places: String) {
     arguments: [
         ("a **b‸c** d‸e", "**c** d"), ("‸- a\n- b‸c", "- a\n- b"), ("a‸b\n\nc‸d", "b\n\nc"), ("‸# T‸", "T"),
         ("‸- [ ] a <!-- k:1 -->\n- [ ] b <!-- k:2 -->\n- [ ] c‸ <!-- k:3 -->", "- [ ] a\n- [ ] b\n- [ ] c")
-    ])
-func aCopyIsMarkdownByItself(marked: String, copy: String) {
-    let page = Written(marked)
-    #expect(page.writer.markdown(page.selection) == copy)
+    ], ["\n", "\r\n"])
+func aCopyIsMarkdownByItself(row: (marked: String, copy: String), lineBreak: String) {
+    let page = Written(row.marked, lineBreak)
+    #expect(page.writer.markdown(page.selection).plain(lineBreak) == row.copy)
 }
 
 /// No key leaves marks showing, nor loses or adds a letter but its own: any keys anywhere in a page.
-@Test(arguments: [11, 12, 13]) func anyKeyLeavesAPage(seed: UInt64) {
+@Test(arguments: [11, 12, 13], ["\n", "\r\n"]) func anyKeyLeavesAPage(seed: UInt64, lineBreak: String) {
     let start = """
         # Plan
 
@@ -251,6 +274,7 @@ func aCopyIsMarkdownByItself(marked: String, copy: String) {
 
         """
     func letters(_ text: String) -> [Character] {
+        let text = text.ended(lineBreak)
         let map = PageMap(text)
         return map.rows.flatMap { shown($0, map, text as NSString) }.filter { !$0.isWhitespace && $0 != "." }
     }
@@ -262,7 +286,7 @@ func aCopyIsMarkdownByItself(marked: String, copy: String) {
             page.selection = NSRange(location: to, length: 0)
             let marked = page.description, before = letters(page.text)
             let key = "↩⏎⌫⌦⇥⇤x .".randomElement(using: &random) ?? "x"
-            page = Written(typed(String(key), in: marked))
+            page = Written(typed(String(key), in: marked, lineBreak))
             let change = letters(page.text).difference(from: before)
             #expect(change.insertions.count == (key == "x" ? 1 : 0), "\(marked) + \(key) = \(page.text)")
             #expect(change.removals.count <= ("⌫⌦".contains(key) ? 1 : 0), "\(marked) + \(key) = \(page.text)")

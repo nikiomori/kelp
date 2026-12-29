@@ -27,7 +27,7 @@ private func picture(_ data: String) -> [String: Any] { ["type": "image", "data"
 private func file(_ messages: [[String: Any]]) throws -> Data {
     var lines: [[String: Any]] = [
         ["type": "session", "cwd": "/p"], ["type": "model_change", "modelId": "glm-5.2"],
-        ["type": "thinking_level_change", "thinkingLevel": "high"]
+        ["type": "thinking_level_change", "thinkingLevel": "high", "timestamp": "2026-12-22T09:59:00.000Z"]
     ]
     for (index, message) in messages.enumerated() {
         let at = "2026-12-22T10:00:\(String(format: "%02d", index)).000Z"
@@ -59,6 +59,7 @@ private func file(_ messages: [[String: Any]]) throws -> Data {
     #expect(run.files == [.init(path: "/p/a.swift", added: 2, removed: 1)])
     #expect(touched.map(\.file) == [page])
     #expect(chat.setup?.model == "glm-5.2" && chat.setup?.effort == "high")
+    #expect(chat.setup?.asked == JSONL.date("2026-12-22T09:59:00.000Z"))   // when it was set
     #expect(StepResult.read("a", picture: nil, inTail: tail) == .init(text: "no rule"))
     let edit = StepResult.read("b", picture: nil, inTail: tail)
     #expect(edit?.lines == ["      ...", " let a = 1", "-let b = 2", "+let b = 3", "+"])

@@ -66,14 +66,16 @@ func aProgramInATerminalMayAsk(usage: String, entitlement: String) throws {
 
 /// A scroll view, or the view it scrolls, that overrides `scrollWheel` loses AppKit's responsive scrolling: the sidebar
 /// and the tab strip scrolled in steps until theirs read the wheel with an event monitor instead. Only these override
-/// it, and none is scrolled: a list as tall as its rows that hands the wheel to its page (`StillScrollView`), the agent
-/// strip's row in its panel, a motion's timeline.
+/// it, and none is scrolled: a list as tall as its rows that hands the wheel to its page (`StillScrollView`), what stands
+/// over a page that didn't open and hands it to that page, the agent strip's row in its panel, a motion's timeline, a
+/// page at work in a chat, which hands it on when all of it is in sight.
 @Test func noScrollViewReadsTheWheelItself() throws {
     let found = try matches(#"override (?:open |public )?func scrollWheel"#, in: appDirs + ["Sources/DesignKit"])
         .map { $0.split(separator: ":")[0] }
     #expect(
         Set(found) == [
             "Sources/DesignKit/SectionList.swift", "Sources/Builtins/Agents/Strip/AgentStripViews.swift",
-            "Sources/Builtins/Files/Artifacts/MotionTimeline.swift"
+            "Sources/Builtins/Files/Artifacts/MotionTimeline.swift", "Sources/Builtins/Browser/PageTrouble.swift",
+            "Sources/Builtins/Files/Artifacts/PageInChat.swift"
         ], "\(found)")
 }

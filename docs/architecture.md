@@ -69,7 +69,12 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   `worktree.archive`, only of a merged branch with nothing uncommitted and nobody at work. A chat's pull
   request can be followed to its merge (`session.follow`, `PRFollows`): kelpd reads it every 30 s, hands the chat each
   failed check's log and any conflict with the base, three times at most, and asks the user once it's green. What
-  reviewers write never goes to the chat by itself. What Overview is to come back to is a routine of
+  reviewers write never goes to the chat by itself. A bigger goal is a task tree (`TaskTree`, `tree.*`, `kelp tree`),
+  which Overview's agent splits up and kelpd keeps and works through (`Trees`, every 15 s and after each change): it starts
+  a task in a worktree of its own once what it needs is merged, three at a time, has its pull request followed, and
+  wakes the agent only for a stuck task, an answer and the end. No task starts without the user's OK, which covers the
+  tasks as they were at one `revision`; so the agent may change a tree in any turn, and `tree.new`, `allow`, `turn` and
+  `answer` are the user's alone. Nothing is merged by itself. What Overview is to come back to is a routine of
   its own (`Routine.Chore.overview`, `Routines+Overview.swift`), planned with `kelp routine add` in a turn of the user's
   and asked about when it repeats. At its time the one chat is told it as it is told a report, so it only reads and
   tells; the run follows that turn, and a time waits while the chat is busy or can't be talked to. Overview's Today and 7 Days say what got done and what it

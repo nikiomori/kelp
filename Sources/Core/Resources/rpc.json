@@ -661,6 +661,38 @@
         ],
         "type" : "object"
       },
+      "ArchiveEntry" : {
+        "description" : "A file, a folder or a link in an archive.",
+        "properties" : {
+          "bytes" : {
+            "description" : "Its size once unpacked. 0 for a folder and for a link.",
+            "type" : "integer"
+          },
+          "path" : {
+            "description" : "Its path in the archive. A folder's ends with \"/\".",
+            "type" : "string"
+          },
+          "source" : {
+            "description" : "The file in the archive that holds what it shows: itself, or for a link the one it leads to. nil for a folder, and for a link that leads to no file in the archive.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "bytes",
+          "path"
+        ],
+        "type" : "object"
+      },
+      "ArchiveProblem" : {
+        "description" : "Why an archive's list is short or missing.",
+        "enum" : [
+          "damaged",
+          "tooLong",
+          "unreadable",
+          "needsZstd"
+        ],
+        "type" : "string"
+      },
       "ArtifactAgentChange" : {
         "description" : "A change an agent made to a page's tags or archive (`ArtifactChange` with its session): who, when, and what the page had before, which Undo puts back.",
         "properties" : {
@@ -1877,7 +1909,7 @@
         "type" : "object"
       },
       "ChatChoice" : {
-        "description" : "The model and effort chosen for a chat in it, for that chat only, and when.",
+        "description" : "What was chosen for a chat in it, for that chat only, and when. Claude Code runs with it already; an agent that is opened again with it (`AgentTuning`) does once it rests.",
         "properties" : {
           "at" : {
             "format" : "seconds-since-2001",
@@ -1885,6 +1917,9 @@
           },
           "effort" : {
             "type" : "string"
+          },
+          "mode" : {
+            "$ref" : "#/components/schemas/ChatSetup.Mode"
           },
           "model" : {
             "type" : "string"
@@ -2370,6 +2405,10 @@
       "ConversationEvent" : {
         "description" : "A watched chat's conversation changed: `version` is new each time its file is.",
         "properties" : {
+          "drawn" : {
+            "description" : "These words were read off the agent's screen: its conversation may write them a little differently.",
+            "type" : "boolean"
+          },
           "earlier" : {
             "description" : "The messages before that one, oldest first: the file can be behind by several.",
             "items" : {
@@ -3305,6 +3344,23 @@
         ],
         "type" : "object"
       },
+      "FilesArchive.Result" : {
+        "properties" : {
+          "entries" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ArchiveEntry"
+            },
+            "type" : "array"
+          },
+          "problem" : {
+            "$ref" : "#/components/schemas/ArchiveProblem"
+          }
+        },
+        "required" : [
+          "entries"
+        ],
+        "type" : "object"
+      },
       "FilesCopy.Result" : {
         "properties" : {
           "error" : {
@@ -3319,6 +3375,30 @@
         },
         "required" : [
           "made"
+        ],
+        "type" : "object"
+      },
+      "FilesDecode.Result" : {
+        "properties" : {
+          "encoding" : {
+            "$ref" : "#/components/schemas/TextEncoding"
+          },
+          "isWhole" : {
+            "description" : "Whether the text in the same encoding again gives the same bytes, so writing it as UTF-8 loses nothing.",
+            "type" : "boolean"
+          },
+          "stamp" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "encoding",
+          "isWhole",
+          "stamp",
+          "text"
         ],
         "type" : "object"
       },
@@ -5524,6 +5604,34 @@
         ],
         "type" : "object"
       },
+      "PhoneTranslateEvent" : {
+        "description" : "Sent to one of Kelp's windows for a phone that reads a chat in another language: macOS translates only for an app, and the window keeps the chat's switch. It answers with `PhoneTranslated`.",
+        "properties" : {
+          "on" : {
+            "description" : "Where the phone put the chat's switch. nil when it stays.",
+            "type" : "boolean"
+          },
+          "request" : {
+            "description" : "What the answer names.",
+            "type" : "string"
+          },
+          "session" : {
+            "type" : "string"
+          },
+          "texts" : {
+            "description" : "What the agent said, to be translated, the newest first.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "request",
+          "session"
+        ],
+        "type" : "object"
+      },
       "PlannedCommit" : {
         "description" : "One commit of a plan: the files it takes, whole, and its message (the subject, a blank line, then the body).",
         "properties" : {
@@ -6526,7 +6634,7 @@
           },
           "chosen" : {
             "$ref" : "#/components/schemas/ChatChoice",
-            "description" : "The model and effort chosen for a Claude Code chat last (`session.tune`): its file says nothing of them before the next answer, and Claude Code itself forgets the effort when the chat is opened again."
+            "description" : "What was chosen for the chat last (`session.tune`). Claude Code's file says nothing of it before the next answer, and Claude Code itself forgets the effort when the chat is opened again. For another agent it is still to come (`Session.due`): its chat is opened again with it once it rests."
           },
           "codexThread" : {
             "description" : "The current Codex thread reported by a host hook, kept after the terminal closes or its log is trimmed.",
@@ -7091,7 +7199,7 @@
         "type" : "object"
       },
       "SessionConversation.Page" : {
-        "description" : "An artifact page the agent used, as the Artifacts panel lists it, and what was done on it last.",
+        "description" : "An artifact page the agent used, as the Artifacts panel lists it, and what was done on it: that it was changed, else what came last.",
         "properties" : {
           "doing" : {
             "$ref" : "#/components/schemas/SessionPage.Doing"
@@ -8544,6 +8652,68 @@
         ],
         "type" : "string"
       },
+      "TaskTree" : {
+        "description" : "What the user wants, in their words, and the tasks Agents Overview's agent split it into (`tree.*`). kelpd keeps it, not that agent's chat, so another agent can take over in the middle. Which task may start is decided here, with no model.",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "made" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "questions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TreeQuestion"
+            },
+            "type" : "array"
+          },
+          "repoId" : {
+            "type" : "string"
+          },
+          "revision" : {
+            "description" : "Counts the changes to what the user reads before an OK, so an OK covers only what was on screen (`allow`).",
+            "type" : "integer"
+          },
+          "state" : {
+            "$ref" : "#/components/schemas/TaskTree.State"
+          },
+          "tasks" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TreeTask"
+            },
+            "type" : "array"
+          },
+          "told" : {
+            "description" : "What the agent told the user last: what they have now.",
+            "type" : "string"
+          },
+          "words" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "made",
+          "questions",
+          "repoId",
+          "revision",
+          "state",
+          "tasks",
+          "words"
+        ],
+        "type" : "object"
+      },
+      "TaskTree.State" : {
+        "enum" : [
+          "draft",
+          "running",
+          "paused",
+          "done",
+          "stopped"
+        ],
+        "type" : "string"
+      },
       "TasksEvent" : {
         "description" : "A watched project's task pages (`WatchTopic.tasks`), read again when its `.kelp/artifacts` changes: the project's list first, then the other pages with tasks, the latest changed first. `error` says why they couldn't be read.",
         "properties" : {
@@ -8565,6 +8735,22 @@
           "repo"
         ],
         "type" : "object"
+      },
+      "TextEncoding" : {
+        "description" : "The encodings a text file is read in (`files.decode`), by their registered names. Kelp writes UTF-8 alone.",
+        "enum" : [
+          "utf-8",
+          "utf-16le",
+          "utf-16be",
+          "utf-32le",
+          "utf-32be",
+          "windows-1251",
+          "koi8-r",
+          "windows-1252",
+          "shift_jis",
+          "gb18030"
+        ],
+        "type" : "string"
       },
       "Tidied" : {
         "description" : "A Tidy Up's result: how many tokens of the files every chat read before it and reads now, and how many of the files differ from Kelp's copies.",
@@ -8610,6 +8796,110 @@
           "windows"
         ],
         "type" : "object"
+      },
+      "TreeQuestion" : {
+        "description" : "Something only the user knows. The tasks it `holds` wait for the answer, and the rest goes on.",
+        "properties" : {
+          "answer" : {
+            "type" : "string"
+          },
+          "choices" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "holds" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "id" : {
+            "type" : "integer"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "choices",
+          "holds",
+          "id",
+          "text"
+        ],
+        "type" : "object"
+      },
+      "TreeTask" : {
+        "description" : "One task of a tree: what one agent does in one go, on a branch of its own.",
+        "properties" : {
+          "agent" : {
+            "description" : "The agent to give it to, or nil for the project's usual one.",
+            "type" : "string"
+          },
+          "allowed" : {
+            "description" : "Whether the user's OK covers it, as it is now.",
+            "type" : "boolean"
+          },
+          "chat" : {
+            "type" : "string"
+          },
+          "done" : {
+            "type" : "string"
+          },
+          "id" : {
+            "description" : "A short word for it (\"dial\"), one of a kind in its tree.",
+            "type" : "string"
+          },
+          "needs" : {
+            "description" : "The tasks it builds on, which have to be merged first.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "note" : {
+            "description" : "Why it is stuck.",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "integer"
+          },
+          "state" : {
+            "$ref" : "#/components/schemas/TreeTask.State"
+          },
+          "title" : {
+            "description" : "`words` is all its agent is told, and `done` what a person can see once it's done.",
+            "type" : "string"
+          },
+          "words" : {
+            "type" : "string"
+          },
+          "worktreeId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "allowed",
+          "done",
+          "id",
+          "needs",
+          "state",
+          "title",
+          "words"
+        ],
+        "type" : "object"
+      },
+      "TreeTask.State" : {
+        "enum" : [
+          "planned",
+          "working",
+          "ready",
+          "merged",
+          "stuck",
+          "dropped"
+        ],
+        "type" : "string"
       },
       "TypedAgent" : {
         "description" : "What a terminal was before the agent the user typed into it, kept while that agent runs (`Session.typed`). The session is that agent's chat until it ends, and then the terminal again.",
@@ -12666,6 +12956,132 @@
       "x-internal" : true
     },
     {
+      "description" : "Lists what is inside the archive at `path` (`ArchiveName`), without unpacking it.",
+      "name" : "files.archive",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/FilesArchive.Result"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Stops the opening or unpacking `id`, which then fails and leaves nothing behind.",
+      "name" : "files.archive.cancel",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Takes one file out of the archive at `path` to show it, and returns where the copy is (`ArchiveCopies`). `member` is an entry's `source`. Like `files.fetch`, it refuses what is too big to open. Returns null when the archive is locked and `password` is missing or wrong. `id` names the work for `files.archive.cancel`.",
+      "name" : "files.archive.open",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "member",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "password",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "string"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Unpacks the archive at `path` into a new folder beside it, and returns the folder. It is named after the archive, or is the one folder the archive holds, as in Finder, and nothing there is written over. `bytes` is the size of all the entries: without room for them, nothing is unpacked. Returns null when the archive is locked and `password` is missing or wrong. `id` names the work for `files.archive.cancel`.",
+      "name" : "files.archive.unpack",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "bytes",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "password",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "string"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Returns the files of `files.list` that are 1 MB or more (`bigFile`), as relative path → bytes. The Files panel shows their size on their row.",
       "name" : "files.big",
       "paramStructure" : "by-name",
@@ -12759,6 +13175,27 @@
           "type" : "string"
         }
       }
+    },
+    {
+      "description" : "Returns the text of a file that `files.read` refuses because it isn't UTF-8, with the encoding it was read in and the file's stamp. It fails as `files.read` does, with `binary` for a file that isn't text in any `TextEncoding`.",
+      "name" : "files.decode",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/FilesDecode.Result"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Copies a remote project's file to this Mac for a viewer that reads files (an image, a PDF, what Quick Look shows), and returns the copy's path. For a file on this Mac, it returns the file's own path. It refuses files the way `files.read` does (a pipe, past the size limit), whether they are text or not. With `worktreeId`, a remote project's workspace, `path` is a full path on its host, outside the project's folder there too (a test's screenshot in /tmp), or a path from the home there (\"~/notes.md\").",
@@ -16316,6 +16753,46 @@
       "x-internal" : true
     },
     {
+      "description" : "The window's answer to `PhoneTranslateEvent`.",
+      "name" : "phone.translated",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "description" : "True when this Mac doesn't have the languages yet.",
+          "name" : "lacks",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        },
+        {
+          "name" : "request",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "Each text by what it was before. One that couldn't be translated isn't there.",
+          "name" : "texts",
+          "required" : true,
+          "schema" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Forgets the phone `device`, so its key stops opening anything.",
       "name" : "phone.unpair",
       "paramStructure" : "by-name",
@@ -18291,7 +18768,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Takes a resting chat back to the end of an earlier turn, for a changed message to be sent next: the agent is opened again under the same id, in a copy of its conversation that ends there. The one it leaves is kept (`Session.earlier`). It returns false when the agent didn't come up; the chat then goes on as it was. Only for agents that fork, on this Mac.",
+      "description" : "Takes a resting chat back to the end of an earlier turn, for a changed message to be sent next: the agent is opened again under the same id, in a copy of its conversation that ends there. The one it leaves is kept (`Session.earlier`). It returns false when the agent didn't come up, and fails with what the agent said of it (`RPCError.notStarted`); the chat then goes on as it was. Only for agents that fork, on this Mac.",
       "name" : "session.goBack",
       "paramStructure" : "by-name",
       "params" : [
@@ -19467,7 +19944,7 @@
       }
     },
     {
-      "description" : "Changes one of a chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, also while it works, and a resting chat of another agent by opening the same conversation again with it. It returns false when that screen didn't do as expected, or the agent didn't come up; the chat then goes on as it was.",
+      "description" : "Changes one of a chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, also while it works, and another agent's by opening the same conversation again with it, once its turn is over. The call waits for that. It returns false when that screen didn't do as expected, or the agent didn't come up, and fails with what the agent said of it (`RPCError.notStarted`); the chat then goes on as it was. It fails with `.halfTyped` or `.stillRuns` for a chat that would lose that.",
       "name" : "session.tune",
       "paramStructure" : "by-name",
       "params" : [
@@ -20461,6 +20938,310 @@
         }
       },
       "x-internal" : true
+    },
+    {
+      "description" : "The user's OK for the tasks of a tree as they were at `revision` (`TaskTree.revision`): from now on they start by themselves. Refused when the tasks have changed since.",
+      "name" : "tree.allow",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "revision",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "The user's answer to a question of the tree (`TreeQuestion.id`).",
+      "name" : "tree.answer",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "question",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Asks the user something only they know. The tasks it `holds` wait for the answer.",
+      "name" : "tree.ask",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "choices",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "holds",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "text",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Takes a task out. What needed it no longer waits for it, and its chat stays.",
+      "name" : "tree.drop",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "The trees that aren't over, and those over in the last two weeks, the newest first.",
+      "name" : "tree.list",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "repoId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "items" : {
+            "$ref" : "#/components/schemas/TaskTree"
+          },
+          "type" : "array"
+        }
+      }
+    },
+    {
+      "description" : "Begins a tree for what the user wants, and gives it to Agents Overview's agent to split into tasks.",
+      "name" : "tree.new",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "repoId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Adds a task, or rewrites the one of that id while it hasn't started: a field left out stays as it is. Either way it waits for the user's OK.",
+      "name" : "tree.put",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "agent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "done",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "needs",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "title",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Says in a line or two what the user has now (`TaskTree.told`).",
+      "name" : "tree.tell",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Holds a tree (`paused`), lets it go on (`running`) or ends it (`stopped`). A task at work goes on in its chat.",
+      "name" : "tree.turn",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "state",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/TaskTree.State"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
     },
     {
       "description" : "`kelp browser` runs `action` on the browser tab of workspace `worktreeId`. The app performs it, and the app's answer is the result. It waits for the page for up to `wait` seconds.",
@@ -21626,6 +22407,13 @@
       "name" : "event.phonePaired",
       "params" : {
         "$ref" : "#/components/schemas/PhonePairedEvent"
+      }
+    },
+    {
+      "description" : "Sent to one of Kelp's windows for a phone that reads a chat in another language: macOS translates only for an app, and the window keeps the chat's switch. It answers with `PhoneTranslated`.",
+      "name" : "event.phoneTranslate",
+      "params" : {
+        "$ref" : "#/components/schemas/PhoneTranslateEvent"
       }
     },
     {

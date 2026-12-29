@@ -64,6 +64,19 @@ private let twoConflicts = """
     #expect(e.text.contains("||||||| base") && !bar.bar.isHidden)
 }
 
+/// Next goes to the line a conflict starts on, whichever way the file ends its lines.
+@MainActor @Test(arguments: ["\n", "\r\n"]) func nextGoesToTheConflictsLine(ending: String) {
+    let text = twoConflicts.replacingOccurrences(of: "\n", with: ending)
+    let e = CodeEditor(text: text, url: URL(fileURLWithPath: "/t.txt"))
+    let bar = ConflictBar(editor: e)
+    let starts = MergeConflict.all(in: e.text).map(\.whole.location)
+    #expect(starts.count == 2)
+    for start in starts {
+        bar.step(1)
+        #expect(e.selectedRange.location == start)
+    }
+}
+
 /// A keystroke reads the file for conflicts again only when there are some, or it could make a marker line: a marker's
 /// character or a line break in it, or a line it left within its first eight characters (they tell a marker) that now
 /// reads as one. Typing at the start of an ordinary line reads nothing more than that line.

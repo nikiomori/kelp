@@ -550,7 +550,8 @@ private func size(_ png: Data) -> [Int] {
             == (try json(
                 #"""
                 [{"role":"user","text":"Why is it slow?","at":"2026-11-12T05:00:00.000Z"},
-                 {"role":"did","text":"Read 1 file"},{"role":"agent","text":"The loop."}]
+                 {"role":"did","text":"Read 1 file","deeds":[{"kind":"read","count":1}]},
+                 {"role":"agent","text":"The loop."}]
                 """#)))
     #expect(read.body?["lastReply"] == .null)   // it isn't running: the turns are what there is
 }
@@ -622,7 +623,8 @@ private func size(_ png: Data) -> [Int] {
             == (try json(
                 #"""
                 [{"role":"user","text":"Why is it slow?","at":"2026-11-12T05:00:00.000Z"},
-                 {"role":"did","text":"Ran 1 command"},{"role":"agent","text":"The loop."}]
+                 {"role":"did","text":"Ran 1 command","deeds":[{"kind":"ran","count":1}]},
+                 {"role":"agent","text":"The loop."}]
                 """#)))
     // Limit: a photo is kept on this Mac, so an agent on a server can't open it, and the phone is told so.
     let photo: JSONValue = .object([
