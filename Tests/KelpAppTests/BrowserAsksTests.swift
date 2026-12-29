@@ -455,7 +455,8 @@ extension OneAtATime {
             rig.tab.asked.usersLoad = true
             let file = try #require(URL(string: "https://localhost:\(port)/tide"))
             await rig.tab.web.startDownload(using: URLRequest(url: file)).delegate = rig.tab
-            #expect(try await waitFor { Downloads.of(rig.app).items.first?.state == .done })
+            _ = try await waitFor { Downloads.of(rig.app).items.first.map { $0.state != .coming } == true }
+            #expect(Downloads.of(rig.app).items.first?.state == .done)
         }
 
         /// Held or right-clicked, Back lists the pages behind it, the nearest first, and goes to the one picked.

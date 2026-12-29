@@ -109,7 +109,7 @@ extension OneAtATime {
             tab.load(address)
             #expect(try await waitFor { tab.web.url?.path == "/bank" })
             tab.noteSoon()
-            try await Task.sleep(for: .milliseconds(1300))   // it notes after a second
+            tab.asked.steps.clock.flush()
             #expect(!BrowserHistory.urls.contains(address + "/bank"))
         }
 
