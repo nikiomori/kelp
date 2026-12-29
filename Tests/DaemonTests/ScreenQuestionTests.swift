@@ -200,6 +200,7 @@ private let trust = """
     let chat = try await a.w.c.call(SessionConversation(id: a.id))
     #expect(chat?.asksFirst == true)   // what is sent waits for the answer
     #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Yes, I trust this folder", question: row.summary)))
+    #expect(a.w.d.sessions.existing(a.id)?.state.withLock { $0.kept.permissions.isEmpty } == true)   // no step asked
     #expect(try await waitFor(10) { a.pressed == "RET;" })
     #expect(try await waitFor(10) { try await a.row()?.status == .idle })
 }
@@ -423,6 +424,7 @@ private let login = "Please login with your Factory account to continue."
     #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: ["Which file goes first?": ["both"]])))
     #expect(try await waitFor(10) { a.pressed == "z;b;o;t;h;RET;" })
 }
+
 /// Grok's plan over its field, whose frame says what its keys do.
 private func groksPlan(_ hint: String, field: String = "plan approval") -> String {
     """
