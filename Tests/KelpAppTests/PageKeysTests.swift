@@ -1,11 +1,12 @@
 import AppKit
-import KelpKit
+import DesignKit
 import TestSupport
 import Testing
 import WebKit
 
 @testable import BuiltinBrowser
 @testable import KelpApp
+@testable import KelpKit
 
 extension OneAtATime {
     @MainActor @Suite(.serialized) struct PageKeysTests {
@@ -57,7 +58,7 @@ extension OneAtATime {
                 #expect(try await waitFor { tab.page.title == title && !tab.web.isLoading })
             }
             try await go("One")
-            tab.finding.perform(nil)
+            tab.finding.perform(.showFindPanel)
             let card = try #require(tab.view.allSubviews(of: FindCard.self).first)
             card.field.stringValue = "tide"
             card.onSearch?("tide")
