@@ -30,13 +30,17 @@ extension BrowserTab {
         }
     }
 
-    /// The user's latest sign-in that holds at `url`: on its own site, or on another host of the same domain, as
-    /// `accounts.shop.example` is for `shop.example`. None holds once the domain keeps nothing in `store` any more.
+    /// The user's latest sign-in that holds at `url`, by what its site keeps in `store`.
     static func signIn(at url: URL, in store: WKWebsiteDataStore) async -> BrowserPasswords.SignIn? {
-        guard let origin = BrowserPasswords.origin(url), let host = url.host,
-            let all = await signIns(in: store, { try await $0.signIns() }), !all.isEmpty
-        else { return nil }
-        let kept = await store.dataRecords(ofTypes: loginKeepers).map(\.displayName)
+        guard let all = await signIns(in: store, { try await $0.signIns() }), !all.isEmpty else { return nil }
+        return signIn(at: url, of: all, kept: await store.dataRecords(ofTypes: loginKeepers).map(\.displayName))
+    }
+    /// It is on the page's own site, or on another host of the same domain, as `accounts.shop.example` is for
+    /// `shop.example`. None holds once the domain isn't among those that keep something any more.
+    nonisolated static func signIn(at url: URL, of all: [BrowserPasswords.SignIn], kept: [String])
+        -> BrowserPasswords.SignIn?
+    {
+        guard let origin = BrowserPasswords.origin(url), let host = url.host else { return nil }
         guard let domain = kept.first(where: { covers($0, host) }) else {
             return isListed(host) ? nil : all.first { $0.origin == origin }
         }
@@ -69,7 +73,7 @@ extension BrowserTab {
     ]
 
     /// Whether WebKit lists what `host` keeps. It leaves out `mybox` and `app.localhost`, whatever they keep.
-    private static func isListed(_ host: String) -> Bool {
+    private nonisolated static func isListed(_ host: String) -> Bool {
         host == "localhost" || host.contains(".") && !host.hasSuffix(".localhost")
     }
 }

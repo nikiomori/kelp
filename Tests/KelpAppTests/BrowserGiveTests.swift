@@ -133,25 +133,18 @@ extension OneAtATime {
     }
 
     /// The strip, the chat's row and the tab name the user's login where Kelp saw them sign in, for as long as the site
-    /// keeps something. `SITE` is a site of the test's own, as what is kept outlives it.
+    /// keeps something (`aLoginHoldsWhereItsDomainKeepsSomething` has the rule). `SITE` is a site of the test's own, as
+    /// what is kept outlives it.
     @Test(
         .timeLimit(minutes: 1),
         arguments: [
-            ("https://www.SITE", "https://www.SITE", "document.cookie = 'a=1'", true),
-            ("https://www.SITE", "https://www.SITE", "localStorage.a = 1", true),
-            ("https://accounts.SITE", "https://shop.SITE", "indexedDB.open('a')", true),   // the same domain
-            ("https://www.SITE", "https://www.SITE", "", false),   // nothing of the sign-in is left
-            ("https://elsewhere.example", "https://www.SITE", "document.cookie = 'a=1'", false),
-            ("https://localhost:1", "https://localhost:2", "document.cookie = 'a=1'", false),
-            // WebKit doesn't list what a host of one word keeps.
-            ("https://WORD", "https://WORD", "", true), ("https://other", "https://WORD", "", false)
+            ("https://www.SITE", "https://www.SITE", "localStorage.a = 1"),
+            ("https://accounts.SITE", "https://shop.SITE", "indexedDB.open('a')")
         ])
-    func aGivenPageNamesTheLoginKelpSaw(signedIn: String, page: String, keeps: String, named: Bool) async throws {
+    func aGivenPageNamesTheLoginKelpSaw(signedIn: String, page: String, keeps: String) async throws {
         let rig = GiveRig(), word = "shop-\(UUID().uuidString.lowercased())", passwords = BrowserPasswords(store: nil)
         defer { rig.done() }
-        let place = { (text: String) in
-            text.replacingOccurrences(of: "SITE", with: word + ".example").replacingOccurrences(of: "WORD", with: word)
-        }
+        let place = { (text: String) in text.replacingOccurrences(of: "SITE", with: word + ".example") }
         let tab = try await rig.page("<p>Cart</p>", at: place(page) + "/cart")
         _ = try await tab.web.evaluateJavaScript(keeps + "; 0")
         tab.hand(to: "c1")
@@ -163,8 +156,8 @@ extension OneAtATime {
         try await passwords.signedIn("ada", at: [origin])
         await tab.checkLogin()?.value
         try await passwords.signedOut { $0 == origin }
-        #expect(tab.agentLabel.stringValue == "Claude Code has this page" + (named ? ", with your login ada" : ""))
-        #expect(BrowserMarks.driven("w", rig.app).values.map(\.login) == [named])
+        #expect(tab.agentLabel.stringValue == "Claude Code has this page, with your login ada")
+        #expect(BrowserMarks.driven("w", rig.app).values.map(\.login) == [true])
     }
 
     /// Clearing a site's cookies signs the user out of it, so Kelp forgets that they signed in on any of its hosts.
@@ -390,4 +383,24 @@ extension OneAtATime {
 ])
 func aGivenPagesPromptSaysOnlyWhereItIs(url: String, prompt: String) throws {
     #expect(BrowserTab.givenPrompt(try #require(URL(string: url))) == prompt)
+}
+
+/// A sign-in holds on its own site and on another host of the same domain, for as long as that keeps something.
+@Test(arguments: [
+    ("https://www.shop.example", "https://www.shop.example", ["other.example", "shop.example"], true),
+    ("https://accounts.shop.example", "https://shop.example", ["shop.example"], true),   // the same domain
+    ("https://shop.example", "https://www.shop.example", ["shop.example"], true),
+    ("https://www.shop.example", "https://www.shop.example", [], false),   // nothing of the sign-in is left
+    ("https://www.shop.example", "https://www.shop.example", ["other.example"], false),
+    ("https://elsewhere.example", "https://www.shop.example", ["elsewhere.example", "shop.example"], false),
+    ("https://notshop.example", "https://shop.example", ["notshop.example", "shop.example"], false),
+    ("http://localhost:1", "http://localhost:1", ["localhost"], true),
+    ("http://localhost:1", "http://localhost:2", ["localhost"], false),   // two ports are two sites
+    // WebKit doesn't list what a host of one word keeps.
+    ("https://mybox", "https://mybox", [], true), ("https://other", "https://mybox", [], false),
+    ("http://app.localhost", "http://app.localhost", [], true)
+])
+func aLoginHoldsWhereItsDomainKeepsSomething(signedIn: String, page: String, kept: [String], holds: Bool) throws {
+    let signIn = BrowserPasswords.SignIn(origin: signedIn, name: "ada"), url = try #require(URL(string: page + "/cart"))
+    #expect(BrowserTab.signIn(at: url, of: [signIn], kept: kept) == (holds ? signIn : nil))
 }
