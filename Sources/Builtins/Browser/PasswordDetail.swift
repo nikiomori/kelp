@@ -72,18 +72,18 @@ struct PasswordDetail: View {
     ) -> String {
         guard let chat else { return Self.by(date, time: time) }
         let name = String(localized: "\(app.catalog.name(chat.agent)) in “\(chat.title)”")
-        return [name, date.map { Self.day($0, .medium, time) }].compactMap { $0 }.joined(separator: ", ")
+        return [name, date.map { Self.day($0, time) }].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// "you, 3 December" or "you, today 14:02".
-    static func by(_ date: Date?, style: DateFormatter.Style = .medium, time: DateFormatter.Style = .none) -> String {
+    private static func by(_ date: Date?, time: DateFormatter.Style) -> String {
         guard let date else { return String(localized: "you") }
-        return String(localized: "you, \(day(date, style, time))")
+        return String(localized: "you, \(day(date, time))")
     }
 
-    static func day(_ date: Date, _ style: DateFormatter.Style = .long, _ time: DateFormatter.Style = .none) -> String {
+    private static func day(_ date: Date, _ time: DateFormatter.Style) -> String {
         let format = DateFormatter()
-        (format.dateStyle, format.timeStyle, format.doesRelativeDateFormatting) = (style, time, true)
+        (format.dateStyle, format.timeStyle, format.doesRelativeDateFormatting) = (.medium, time, true)
         format.formattingContext = .middleOfSentence   // "today", not "Today"
         return format.string(from: date)
     }
