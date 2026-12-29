@@ -5890,6 +5890,10 @@
             "description" : "False when it didn't run: a remote project whose host has no connection open.",
             "type" : "boolean"
           },
+          "refs" : {
+            "description" : "A hash of where every branch and tag is, after a fetch that worked: the same as the last one's when none moved since, so there's nothing new to read. nil when git couldn't tell.",
+            "type" : "string"
+          },
           "trouble" : {
             "$ref" : "#/components/schemas/QuietFetch.Trouble"
           }

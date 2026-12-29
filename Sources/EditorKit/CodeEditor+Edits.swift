@@ -20,9 +20,23 @@ extension CodeEditor {
     /// The same, unless it shows a page: what works on lines of code has nothing to do there.
     public static var focusedCode: CodeEditor? { focused.flatMap { $0.showsPage ? nil : $0 } }
 
-    /// Replaces each range (top to bottom) as one undoable edit. The cursors stay at their text.
+    /// Replaces each range (top to bottom) as one undoable edit. The cursors stay at their text. Hundreds of them (a
+    /// table's column, one to a row) go in as one, with the text between them: the text system takes longer over each
+    /// of them than over all that text. Not with folds, as those between the edits would open.
     public func replace(_ edits: [(range: NSRange, text: String)]) {
-        textView.replace(edits.map(\.range), with: edits.map(\.text), keep: true)
+        guard edits.count > 500, textView.isEditable, textView.folds.isEmpty else {
+            return textView.replace(edits.map(\.range), with: edits.map(\.text), keep: true)
+        }
+        let string = textView.string as NSString, start = edits[0].range.location
+        let moves = edits.map { ($0.range, $0.text.utf16.count) }
+        let cursors = textView.cursors.map { EditorTextView.map($0, through: moves) }
+        var joined = "", at = start
+        for edit in edits {
+            joined += string.substring(with: NSRange(at..<edit.range.location)) + edit.text
+            at = NSMaxRange(edit.range)
+        }
+        textView.replace([NSRange(start..<at)], with: [joined], keep: true)
+        textView.setCursors(cursors)
     }
 
     /// ⌘D selects the word at each cursor. After that, the next occurrence of the selected text joins the selections,
@@ -276,5 +290,13 @@ extension CodeEditor {
             at = NSMaxRange(string.lineRange(for: NSRange(location: at, length: 0)))
         } while at < NSMaxRange(selection)
         tv.setCursors(ends)
+    }
+}
+
+extension EditorTextView {
+    /// Where `cursor` is after the edits, as `map` moves its ends.
+    static func map(_ cursor: NSRange, through edits: [(NSRange, Int)]) -> NSRange {
+        let start = map(cursor.location, through: edits), end = map(NSMaxRange(cursor), through: edits)
+        return NSRange(location: start, length: max(0, end - start))
     }
 }
