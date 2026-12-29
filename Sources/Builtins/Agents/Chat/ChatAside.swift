@@ -150,7 +150,8 @@ struct ChatAsideCard: View {
                 } else {
                     AnswerText(
                         turn: "aside", blocks: model.told(text, open: said.answer == nil),
-                        code: Color(nsColor: model.app.themes.codeInk), needle: "", model: model, fades: true)
+                        code: Color(nsColor: model.app.themes.codeInk), needle: "", model: model, fadesOver: .cardGround
+                    )
                 }
             }
         }

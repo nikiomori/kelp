@@ -12,36 +12,42 @@ struct SayingText: View {
     var body: some View {
         AnswerText(
             turn: "saying", blocks: model.told(text, open: open), code: Color(nsColor: model.app.themes.codeInk),
-            needle: model.found.needle, model: model, fades: true
+            needle: model.found.needle, model: model, fadesOver: model.app.themes.terminalBackground
         )
         .onChange(of: text, initial: true) { model.translateAll() }
     }
 }
 
-/// Fades in once, where it stands. Core Animation does it, as it moves the working light: for each frame of a fade of
-/// SwiftUI's own, the whole chat was laid out again.
+/// Fades in once, where it stands: out of a cover in the colour under it. Core Animation does it, as it moves the
+/// working light: for each frame of a fade of SwiftUI's own, the whole chat was laid out again. A mask would do it too,
+/// but draws what it is on aside, where the system's greys, which are added to what is under them, come out darker.
 struct FadesIn: ViewModifier {
-    let on: Bool
+    /// The colour it stands on; without one it is there at once.
+    let over: NSColor?
     func body(content: Content) -> some View {
-        if on, !Motion.reduced { content.mask { FadingIn() } } else { content }
+        content.overlay {
+            if let over, !Motion.reduced {
+                FadingCover(ground: over).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
     }
 }
 
-/// How much shows of what is under it: nothing at first, then all.
-private struct FadingIn: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
+private struct FadingCover: NSViewRepresentable {
+    let ground: NSColor
+    func makeNSView(context: Context) -> FillStack {
+        let view = FillStack()
         view.wantsLayer = true
-        view.layer?.backgroundColor = .black
+        view.alphaValue = 0
         let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0
-        fade.toValue = 1
+        fade.fromValue = 1
+        fade.toValue = 0
         fade.duration = Motion.appear
         fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
         view.layer?.add(fade, forKey: "opacity")
         return view
     }
-    func updateNSView(_ view: NSView, context: Context) {}
+    func updateNSView(_ view: FillStack, context: Context) { view.fill = ground }
 }
 
 /// What the agent does now and for how long, with the working light over it: for a command what it prints as well, and
