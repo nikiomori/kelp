@@ -240,10 +240,7 @@ struct ChatView: View {
             return page.stays(atEnd: !model.holds)
         }
         // Not scrolled by hand: more was said, or a question took room. The end stays in sight.
-        if changes, !away, !now.isCut, !model.holds {
-            if now.pane != before.pane { page.stays(atEnd: true) }
-            return
-        }
+        if changes, !away, !now.isCut, !model.holds, !page.leaves { return page.stays(atEnd: true) }
         // What they read further up stays where it is.
         if changes { page.stays() }
         if !now.away { return isBack() }

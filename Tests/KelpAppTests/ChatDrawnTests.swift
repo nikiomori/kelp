@@ -436,6 +436,23 @@ extension OneAtATime {
             })
         #expect(abs((chat.place(of: read) ?? 0) - place) < 1)
     }
+
+    /// Who goes up from the chat's end slowly, on a trackpad, isn't held there by what is said on their way. Who rests a
+    /// little over it still follows it.
+    @Test(arguments: [false, true]) func theEndHoldsWhoRestsThere(rests: Bool) async throws {
+        let chat = try await longChat(20), start = chat.now, moves = rests ? 1 : 6
+        for move in 1...moves {
+            try await chat.drag(3, move == 1 ? .began : .changed)
+            if rests {
+                try await chat.drag(0, .ended)
+                try await chat.rest(0.5)
+            }
+            chat.model.show(talk(20 + move))
+            #expect(try await waitFor(5) { chat.model.onPage.contains("\(19 + move)") })
+        }
+        let now = chat.now, top = rests ? now.drawn - start.toEnd : start.top - 3 * CGFloat(moves)
+        #expect(abs(now.top - top) < 1 && (chat.latest == nil) == rests, "\(start), then \(now)")
+    }
 }
 
 private let longAnswer = (0..<40).map { "Last \($0)" }.joined(separator: "\n\n")
@@ -513,14 +530,14 @@ private struct RowsView: View {
         #expect(model.onPage.contains("149"))
     }
 
-    /// Waits until nothing moves any more.
-    func rest() async throws {
-        var last = now, still = 0
+    /// Waits until nothing moves any more, for that many seconds.
+    func rest(_ seconds: Double = 0) async throws {
+        var last = now, still = 0, since = ContinuousClock.now
         #expect(
             try await waitFor(60) {
-                still = now == last ? still + 1 : 0
+                (still, since) = now == last ? (still + 1, since) : (0, .now)
                 last = now
-                return still > 9
+                return still > 9 && since.duration(to: .now) > .seconds(seconds)
             })
     }
 
@@ -537,6 +554,13 @@ private struct RowsView: View {
             looks += 1
             return false
         }
+    }
+
+    /// Moves two fingers on a trackpad, and the page with them.
+    func drag(_ up: Int32, _ phase: NSEvent.Phase) async throws {
+        let page = scroll.contentView, before = page.bounds.minY
+        scroll.scrollWheel(with: try KelpAppTests.wheel(phase, 0, up: up))
+        #expect(try await waitFor(5) { page.bounds.minY == before - CGFloat(up) })
     }
 
     /// Swipes up, lifts the fingers and waits until the page has glided out. How far it came, which goes by the times

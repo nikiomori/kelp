@@ -607,7 +607,10 @@ extension OneAtATime {
         #expect(used.visibleRect.intersection(used.bounds).height > 0)
         chat.says(did("4", page, pageAt(30, "/p/small.md")))
         #expect(try await waitFor { abs(chat.tall - tall - 10) < 1 })   // too little to be away from the end
-        if left { used.click(isIn: false) }
+        if left {
+            used.click(isIn: false)
+            #expect(try await waitFor { chat.toEnd < 2 })
+        }
         chat.says(asks("6"), changed ? did("7", page) : did("7"), answers("8"))
         #expect(try await waitFor { chat.tall > tall + 1000 && (chat.toEnd < 2) == left })
         guard !left else { return }

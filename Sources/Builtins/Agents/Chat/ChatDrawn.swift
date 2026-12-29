@@ -116,6 +116,8 @@ struct ChatScroll: NSViewRepresentable {
         fileprivate weak var view: Inside?
         /// Set while the page is on its way to a message.
         fileprivate var arrive: (() -> Void)?
+        /// The user goes up from the chat's end, however slowly. What is said meanwhile doesn't hold them there.
+        fileprivate(set) var leaves = false
         /// What stays where it is, until the chat's new layout is in place: its end, or the words from the page's top
         /// on, of all there were.
         private enum Kept { case end, words([Words], of: Set<NSView>) }
@@ -246,6 +248,7 @@ struct ChatScroll: NSViewRepresentable {
         @objc private func scrolled() {
             handle?.arrive = nil
             guard let page = enclosingScrollView?.contentView else { return }
+            handle?.leaves = way < 0 && page.documentRect.maxY - page.bounds.maxY > 1
             // Of a move by hand AppKit says so right after it. Nothing moves more often than that.
             let now = CACurrentMediaTime(), speed = min(abs(way) / max(now - at, 0.008), Self.fastest)
             (way, at) = (0, now)
@@ -259,6 +262,7 @@ struct ChatScroll: NSViewRepresentable {
         }
 
         private func rested() {
+            handle?.leaves = false
             if let arrive = handle?.arrive {
                 handle?.arrive = nil
                 arrive()
