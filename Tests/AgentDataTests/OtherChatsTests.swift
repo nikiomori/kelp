@@ -604,6 +604,15 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
     #expect(ChatLines.read(chat, count: 10)?.whole == false)
 }
 
+/// Crush sums up when its context is full, and then goes on with a message of its own, which nobody sent.
+@Test func aCrushChatThatGotTooLongGoesOn() throws {
+    let own = "The previous session was interrupted because it got too long, the initial user request was: `Fix it`"
+    let said = [("user", "Fix it"), ("user", own), ("assistant", "Done."), ("user", "Why \"\(own)\"?")]
+    let db = try crush(said.map { ($0.0, [("text", ["text": $0.1])]) })
+    let read = try crushTurns(try #require(CrushChat.newest(since: .distantPast, in: db)))
+    #expect(read.turns.map(\.text) == ["Fix it", "Done.", said[3].1])
+}
+
 /// What Crush asks is in its file before it is on the screen, and nothing is asked once an answer is there.
 @Test func whatCrushAsksIsReadUntilItIsAnswered() throws {
     let sent = #"""

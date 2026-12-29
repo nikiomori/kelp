@@ -88,6 +88,8 @@ public enum CrushChat {
             return blocks.filter { $0.type == "tool_result" }.compactMap { result($0.data) }
                 .map { ChatLines.message($0, at: at) }
         }
+        // Crush summed up amid the turn, and gives itself the turn's message once more, in words of its own.
+        if role == "user", (blocks.first?.data["text"] as? String)?.hasPrefix(goingOn) == true { return [] }
         let content = blocks.compactMap { type, data -> [String: Any]? in
             switch type {
             case "text":
@@ -152,6 +154,7 @@ public enum CrushChat {
         words.contains("<!-- CRUSH_PLAN_") ? words.replacing(planMark.regex, with: "") : words
     }
 
+    private static let goingOn = "The previous session was interrupted because it got too long, the initial user "
     private static let planMark = HeldRegex(/(?m)^[ `]*<!-- CRUSH_PLAN_(?:START|READY) -->[ `]*(?:\n|$)/)
     private static let exit = HeldRegex(/\n*(?:exit status \d+\n+)?Exit code \d+\s*$/)
 }
