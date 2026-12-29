@@ -20,10 +20,14 @@ extension PageWriter {
             let next = rows[(index + 1)...].firstIndex { $0.quote == 0 && $0.depth == 0 && $0.kind.level ?? 7 <= level }
             return index...(next ?? rows.count) - 1
         }
-        guard case .code = row.kind else { return paragraph(index) }
+        return row.kind.isCode ? code(index) : paragraph(index)
+    }
+
+    /// The lines of the block of code that `index` is one of, without what else its item or quote has.
+    func code(_ index: Int) -> ClosedRange<Int> {
         var first = index, last = index
-        while case .code(false, _) = rows[first].kind { first -= 1 }
-        while case .code(_, false) = rows[last].kind { last += 1 }
+        while case .code(false, _) = map.rows[first].kind { first -= 1 }
+        while case .code(_, false) = map.rows[last].kind { last += 1 }
         return first...last
     }
 
