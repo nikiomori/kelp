@@ -219,7 +219,7 @@ extension ChatModel {
             guard let text = await text(of: extra) else { return nil }
             texts.append((extra.word, text))
         }
-        let message = ChatExtra.message(draft.message(to: session?.agent), texts)
+        let message = ChatExtra.message(draft.message(to: session?.agent, known: takes.map(\.name)), texts)
         lastSent = (message.trimmingCharacters(in: .whitespacesAndNewlines), typed)
         return message
     }
