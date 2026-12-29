@@ -43,6 +43,15 @@ func anErrorIsReadFromWhatIsPrinted(text: String, error: PageError) {
     #expect(PageError(["k": "console", "level": "error", "text": text], on: site) == error)
 }
 
+/// An address with no line after it was read again from each of its letters: 10,000 took 6 s, with the window held.
+@Test func aLongAddressInAnErrorTakesNoTime() {
+    let address = "http://localhost:5173/" + String(repeating: "a", count: 10_000)
+    let took = ContinuousClock().measure {
+        #expect(PageError(printed: "TypeError: lost\n" + address) == PageError(kind: "TypeError", words: "lost"))
+    }
+    #expect(took < .seconds(2))
+}
+
 private let requests: [(Int, String, String, PageError?)] = [
     (500, "http://localhost:5173/api/stations?day=1", "", PageError(kind: "500", words: "GET /api/stations")),
     (404, "http://localhost:9000/api", "", PageError(kind: "404", words: "GET http://localhost:9000/api")),
