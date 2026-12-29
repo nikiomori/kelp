@@ -17,7 +17,7 @@ let fakeGh: (log: String, script: String) = {
         [ -n "$GH_REPO" ] && echo "GH_REPO=$GH_REPO in $(pwd -P): $*" >> '\(log)'
         [ -n "$GH_CONFIG_DIR" ] && echo "GH_CONFIG_DIR=$GH_CONFIG_DIR in $(pwd -P): $*" >> '\(log)'
         own="$(pwd -P)/.gh-says/$1-$2"   # a test's own answers, in its workspace
-        [ -f "$own" ] && { cat "$own"; exit 0; }
+        [ -f "$own" ] && { cat "$own"; [ -f "$own-then" ] && mv "$own-then" "$own"; exit 0; }
         case "$1 $2" in
           "pr list") case "$*" in *"--head gh/down"*) echo "error connecting to api.github.com" >&2; exit 1;; esac
                      echo '[{"author":{"login":"ada"},"headRefName":"feat/x","isDraft":false,"number":7,"reviewDecision":"APPROVED","state":"OPEN","title":"Add login","url":"https://github.com/o/r/pull/7","createdAt":"2100-01-01T00:00:00Z","statusCheckRollup":[]}]';;

@@ -73,6 +73,28 @@ func openCodesTurnEndsAsItSays(event: String, hook: String) throws {
     #expect(js.evaluateScript("said.join()").toString() == "working a,done a,working b")
 }
 
+/// A turn of Kilo's or OpenCode 1's that failed says why, once. One the person stopped is only over.
+@Test(arguments: [("APIError", "hook done StopFailure No balance"), ("MessageAbortedError", "hook done")])
+func kilosFailedTurnSaysWhy(error: String, told: String) throws {
+    let js = try hookedJS(Hooks.pluginJS)
+    js.evaluateScript(
+        """
+        exported().then((plugin) => {
+          const send = (type, more) => plugin.event({ event: { type, properties: { sessionID: "a", ...more } } });
+          send("session.status", { status: { type: "busy" } });
+          send("session.error", { error: { name: "\(error)", data: { message: "No balance" } } });
+          send("session.status", { status: { type: "idle" } });
+          send("session.idle");
+        });
+        """)
+    let said = js.evaluateScript(
+        """
+        hooks.map(({ args, said }) => [args, said.hook_event_name, said.last_assistant_message].filter(Boolean).join(" "))
+        """)
+    #expect(js.exception == nil)
+    #expect(said?.toArray() as? [String] == ["hook working", told])
+}
+
 /// Stand-ins for what a plugin runs `kelp` with: `said` has what each run was told, which ends when `runs` is called.
 private func heardWords() throws -> JSContext {
     let js = try #require(JSContext())

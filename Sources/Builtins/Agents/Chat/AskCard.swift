@@ -19,7 +19,7 @@ struct AskCard: View {
                 VStack(spacing: 0) {
                     ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
                         AnswerRow(
-                            number: index + 1, label: label, note: note(index, of: labels),
+                            key: session.keys(of: labels)[index], label: label, note: note(index, of: labels),
                             chosen: model.chosen == index
                         ) { model.pick(index) }
                         .disabled(!model.isArmed)
@@ -198,11 +198,11 @@ struct AskTitle: View {
     }
 }
 
-/// One answer: its number, which is its key, its words, and what it means. An answer the agent marks "(Recommended)"
+/// One answer: the digit that picks it, its words, and what it means. An answer the agent marks "(Recommended)"
 /// says so at the row's end. With `ticked`, a box shows whether it is one
 /// of several picked.
 struct AnswerRow: View {
-    let number: Int, label: String, note: String, chosen: Bool
+    let key: String?, label: String, note: String, chosen: Bool
     var ticked: Bool?
     let pick: () -> Void
     @State private var hovering = false
@@ -223,7 +223,7 @@ struct AnswerRow: View {
                         Image(systemName: ticked ? "checkmark.square.fill" : "square")
                             .foregroundStyle(ticked ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                     } else {
-                        Text(verbatim: "\(number)").monospacedDigit().foregroundStyle(.secondary)
+                        Text(verbatim: key ?? "").monospacedDigit().foregroundStyle(.secondary)
                     }
                 }
                 .frame(minWidth: Metrics.iconMenu, alignment: .leading)

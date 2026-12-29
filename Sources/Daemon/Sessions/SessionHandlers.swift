@@ -125,9 +125,10 @@ extension SessionSend: SessionInput {
     var fence: Fence {
         Fence(
             actsOn: id,
-            notForAgents: pasted.map { _ in "Only the user's own words are sent as theirs: leave out `pasted`." },
+            notForAgents: pasted.map { _ in Self.onlyTheirs },
             typesInto: id)
     }
+    static let onlyTheirs = "Only the user's own words are sent as theirs: leave out `pasted`."
     func apply(to session: LiveSession) throws -> Done {
         if let pasted { session.wrote(text, pasted: pasted) }
         // Typed now, or once the program is ready for it: started, with no question open, no unread draft in its box
@@ -225,8 +226,10 @@ extension SessionChoose: Handled {
                 ls.snapshot.bot == nil
                 ? ls.choose(answer, to: question) != nil
                 : ls.answeredThroughHook(question) { _ in sessions.permissions.answerPermission(id, words) }
-            if picked, asked.asksWhole != nil { ls.note(asked, denied: answer.hasPrefix("No")) }
-            if picked { sessions.publish(ls) }
+            if picked {
+                ls.note(asked, picked: answer)
+                sessions.publish(ls)
+            }
             return picked
         }
         // Kelp's own question (a database change): its command waits on it, whatever the screen says meanwhile. An

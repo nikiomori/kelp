@@ -173,7 +173,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: a tab's own zoom, which most tabs don't have (`TabContent.zoomContent`).
     // +2: whether a link to another app is Kelp's, clicked on a page or the page's own (`AppLinkSource`), as each is
     // asked about differently; and that the page whose matches the find card counted is gone (`WebFind.left`).
-    #expect(declared == 765, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +9: what waits for the user in every project (`OverviewNeed`), which Agents Overview shows and its row in the
+    // sidebar counts, the goals behind it, and the chat that works on a goal's task.
+    // +1: when a paste is more than words (`StartPrompt.isMuch`), one rule for the start page and a chat's field.
+    #expect(declared == 775, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -818,7 +821,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 /// feature's data needn't live in KelpKit. And the model's own observed state stays what every part reads: the
 /// connection, projects, workspaces, sessions and the sidebar's arrangement.
 /// AppModel mirrors the daemon; what a feature does is its own type's. The files that add to it outside AppModel.swift
-/// only read the daemon's records (the watch, a workspace's git folder, the projects by server).
+/// only read the daemon's records (the watch, a workspace's git folder, the projects by server, the goals and the chats
+/// at their tasks).
 @Test func appModelIsTheDaemonsMirror() {
     let names = sources(["Sources/KelpKit", "Sources/Builtins"]).filter { file in
         !file.path.hasSuffix("/AppModel.swift")
@@ -826,8 +830,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             && file.text.range(of: #"(?m)^(@\w+ +)*(\w+ +)?extension AppModel\b"#, options: .regularExpression)
                 != nil
     }.map(\.path).sorted()
-    #expect(names.count <= 3, "files extending AppModel: \(names)")
-    #expect(names.count >= 3, "fewer now (\(names)): lower the ceiling")
+    #expect(names.count <= 4, "files extending AppModel: \(names)")
+    #expect(names.count >= 4, "fewer now (\(names)): lower the ceiling")
 }
 
 @Test func pushedStateLandsInOneStore() throws {

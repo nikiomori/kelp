@@ -58,8 +58,8 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   its commands, and a click on a subagent opens `subagent:<session>/<id>`, a journal read from Claude Code's transcript
   (it has no terminal, and other agents keep no such file). What a child asks is the row's second line, and its result is
   the parent's to read, so a finished child neither notifies nor needs you.
-  Agents Overview can be talked to (`overview.talk`, off until the user turns it on, never by an agent). What is typed
-  at the top of its page (`overview.send`) goes to one session for every project, with the role `overview` and a folder of its
+  Agents Overview can be talked to (`overview.talk`, off until the user turns it on, never by an agent). What is asked
+  on its page (`overview.send`) goes to one session for every project, with the role `overview` and a folder of its
   own (`$KELP_HOME/overview`: its guide, and the user's `notes.md`), which opens beside the page as a chat or as its
   terminal. It works through `kelp` alone, and kelpd holds it to `OverviewRules`: it starts agents (three to a message)
   and writes to agents' chats in any project, but only in a turn the user began (`TurnRights`). The reports of what it
@@ -73,14 +73,16 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   which Overview's agent splits up and kelpd keeps and works through (`Trees`, every 15 s and after each change): it starts
   a task in a worktree of its own once what it needs is merged, three at a time, has its pull request followed, and
   wakes the agent only for a stuck task, an answer and the end. No task starts without the user's OK, which covers the
-  tasks as they were at one `revision`; so the agent may change a tree in any turn, and `tree.new`, `allow`, `turn` and
-  `answer` are the user's alone. Nothing is merged by itself. What Overview is to come back to is a routine of
+  tasks as they were at one `revision`; so the agent may change a tree in any turn, and `tree.new`, `allow`, `turn`,
+  `answer` and `say` are the user's alone. Nothing is merged by itself. `event.trees` carries all of them after each
+  change, and Agents Overview's window draws them (`OverviewStage`). What Overview is to come back to is a routine of
   its own (`Routine.Chore.overview`, `Routines+Overview.swift`), planned with `kelp routine add` in a turn of the user's
   and asked about when it repeats. At its time the one chat is told it as it is told a report, so it only reads and
-  tells; the run follows that turn, and a time waits while the chat is busy or can't be talked to. Overview's Today and 7 Days say what got done and what it
-  cost (`usage.tasks`, `OverviewCosts`). A piece of work is a branch with every chat that worked on it, or a chat on the
-  main branch; it is done once its pull request is merged, or its work committed where there is none. Its cost comes
-  from the agents' logs, call by call at the API's price: dollars where the API is paid (`PaidBy`: a provider's key, or
+  tells; the run follows that turn, and a time waits while the chat is busy or can't be talked to. Overview's Today and
+  7 Days say what was merged, how long agents worked at it (`session.history`) and what it cost (`usage.tasks`,
+  `OverviewCosts`). A piece of work is a branch with every chat that worked on it, or a chat on the main branch, and a
+  goal's pieces are one line of the week; it is done once its pull request is merged, or its work committed where there
+  is none. Its cost comes from the agents' logs, call by call at the API's price: dollars where the API is paid (`PaidBy`: a provider's key, or
   no plan), a share of the week where a plan is, and the two never add up. `kelp why <session>` says where its status
   came from and what led there (`history/<id>.trail`, kept with the session). Each turn starts with a snapshot of its
   folder (a tree object, `Git.snapshotTree`), kept under `refs/kelp/turns/<turn>` while the turn is listed (the last
@@ -622,9 +624,11 @@ review comment, a project's `.kelp.yaml`. Kelp keeps that from acting as the use
   and not the user's word, and `agents.childReports` turns reports off for someone who wants no such path.
 - Text sent to a session goes through one gate (`LiveSession.submit`): it waits while the agent is starting, while a
   question or numbered menu is on screen (its Enter would pick the default), and behind an unread draft (its Enter would
-  submit the draft). Its Enter looks again just before it's pressed: a dialog that opened after the text went in leaves the
-  text a draft. An auto-answer is pressed only if its question is still on screen and nobody typed meanwhile; a banner's Allow / Deny
-  only if the session still asks what the banner showed, and only that.
+  submit the draft). Words to an agent go in as a paste, which none of them takes for an answer, and their Enter follows
+  only once they stand in the agent's field or nothing is asked: what a question would take waits over the chat's field
+  and is typed after the answer. A command (`/compact`) goes in as keys. An auto-answer is pressed only if its question
+  is still on screen and nobody typed meanwhile; a banner's Allow / Deny only if the session still asks what the banner
+  showed, and only that.
 - Values go into shell commands as variables, never as command text (`ShellTemplate`); refs from clients that read as
   options are refused; paths go to git as literal pathspecs after `--`.
 - A copy of an agent nobody watches runs nothing of a project's. The usage probe opens Kelp's own folder, and presses
