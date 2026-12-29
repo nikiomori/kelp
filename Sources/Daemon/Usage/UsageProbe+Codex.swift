@@ -20,13 +20,14 @@ extension AgentUsage {
             return true
         }
         guard start else { return }
+        let asked = Date()
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let limits = LoginPath.find("codex").flatMap {
                 Self.codexLimits(path: $0, open: self?.openProbes)
             }
             self?.codexLive.withLock { live in
                 if let limits { live.limits = limits }
-                live.at = Date()
+                live.at = asked   // a turn that ended since isn't in the answer
                 live.running = false
             }
         }

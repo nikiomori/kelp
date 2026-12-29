@@ -135,12 +135,7 @@ public final class EditorTextView: NSTextView {
         didChangeText()
         let edits = zip(ranges, texts).map { ($0, ($1 as NSString).length) }
         if keep {
-            return setCursors(
-                before.map { cursor in
-                    let start = Self.map(cursor.location, through: edits),
-                        end = Self.map(NSMaxRange(cursor), through: edits)
-                    return NSRange(location: start, length: max(0, end - start))
-                })
+            return setCursors(before.map { Self.map($0, through: edits) })
         }
         var shift = 0
         setCursors(

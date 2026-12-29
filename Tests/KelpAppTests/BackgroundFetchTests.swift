@@ -6,6 +6,7 @@ import TestSupport
 import Testing
 
 @testable import BuiltinGit
+@testable import Daemon
 @testable import KelpApp
 @testable import KelpKit
 
@@ -84,6 +85,69 @@ extension AppOfItsOwn {
         now += BackgroundFetch.every
         await fetch.pass()
         #expect(fetch.trouble(wid) == nil)
+    }
+
+    /// A fetch has git read again in the project's folders only when a branch moved since the fetch before it. One that
+    /// moved in a linked worktree's terminal counts: that folder shows nothing of it. What git failed at is tried again,
+    /// and all folders are read every quarter of an hour, and when the daemon doesn't say what moved.
+    @Test func aFetchReadsGitAgainOnlyWhenABranchMoved() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        _ = try remote(rig)
+        let side = try await rig.client.call(
+            WorktreeCreate(repoId: rig.project.id, branch: "side", tabs: false, setup: false)
+        ).worktree
+        rig.app.worktrees = try await rig.client.call(WorktreeList(repoId: rig.project.id))
+        let watches = rig.daemon.watches, key = Watches.Key(topic: .git, key: side.id)
+        let reads = { watches.reads.withLock { $0?[key] ?? 0 } }
+        watches.reads.withLock { $0 = [:] }
+        // Read only when asked, not when its files change: the checkout's own events may still be on their way.
+        watches.reading.withLock { reading in
+            guard let topic = reading.topic else { return }
+            reading.topic = { Watches.Topic(read: topic($0).read) }
+        }
+        rig.app.watch(.git, side.id)
+        #expect(try await waitFor { rig.app.latest(GitEvent.self, side.id)?.branches != nil })
+        let fetch = BackgroundFetch.of(rig.app)
+        var now = Date()
+        fetch.clock = { now }
+        await fetch.pass()
+        #expect(try await waitFor { reads() == 2 })   // the first has no fetch before it to compare with
+
+        now += BackgroundFetch.every
+        await fetch.pass()   // nothing came
+        #expect(fetch.fetches == 2)   // it counts all the same: "fetched … ago" is read again
+        try Git.run(["commit", "-q", "--allow-empty", "-m", "an agent's"], cwd: side.path, remotes: .none)
+        let head = try Git.line(["rev-parse", "--short", "HEAD"], cwd: side.path, remotes: .none)
+        now += BackgroundFetch.every
+        await fetch.pass()
+        #expect(try await waitFor { rig.app.latest(GitEvent.self, side.id)?.branches?.head == head })
+        #expect(reads() == 3)
+
+        // From here on the fetches are told of, not made.
+        func fetched(_ refs: String?) { fetch.finished(rig.project.id, QuietFetch(ran: true, refs: refs)) }
+        fetched("others")
+        #expect(try await waitFor { reads() == 4 })
+        let read = try #require(rig.app.latest(GitEvent.self, side.id))
+        var uncounted = read, short = read   // in a folder of two repositories, one that couldn't be read
+        uncounted.stats = nil
+        (short.repos, short.repoBranches) = (["be", "fe"], ["be": try #require(read.branches)])
+        let failed = [GitEvent(worktree: side.id, error: "Resource temporarily unavailable"), uncounted, short]
+        for (index, event) in failed.enumerated() {
+            rig.app.land(event)
+            fetched("others")
+            #expect(try await waitFor { reads() == 5 + index })
+        }
+        rig.app.land(read)
+        now += BackgroundFetch.readEvery - 1
+        fetched("others")
+        now += 1
+        fetched("others")   // the first of these two has nothing read
+        #expect(try await waitFor { reads() == 8 })
+        for count in 9...10 {   // an older daemon never says
+            fetched(nil)
+            #expect(try await waitFor { reads() == count })
+        }
     }
 
     /// A remote that wants a sign-in isn't asked every five minutes: the background waits for a fetch by hand.

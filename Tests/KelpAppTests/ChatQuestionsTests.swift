@@ -112,6 +112,7 @@ extension OneAtATime {
     }
 
     /// A message waits over the field at a question, and can't be sent before that is answered: its Send Now looks off.
+    /// Nor before a changed message that is on its way.
     @Test func sendNowIsDimAtAQuestion() throws {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)
         func ink(_ status: AgentStatus) throws -> Double {
@@ -129,6 +130,8 @@ extension OneAtATime {
         }
         let working = try ink(.working)
         #expect(try ink(.waiting) < working * 0.98)
+        model.editing = ChatEdit(turn: "u", place: .start, draft: ChatDraft(), rest: nil, sends: "Fix it twice")
+        #expect(try ink(.working) < working * 0.98)
     }
 
     /// What is sent to an agent with no account is held over the field, and shows there alone.

@@ -315,6 +315,6 @@ extension OneAtATime {
         model.gone = []
         model.editing = ChatEdit(turn: "u", place: .start, draft: draft, rest: nil)
         await model.sendEdited()
-        #expect(model.editing?.goes == false && model.missing(draft.files) != nil)
+        #expect(model.editing?.sends == nil && model.missing(draft.files) != nil)
     }
 }

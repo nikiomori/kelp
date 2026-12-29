@@ -45,6 +45,7 @@ public enum Metrics {
     public static let searchField: CGFloat = 190   // a filter field given a width of its own (a page's bar)
     public static let numberField: CGFloat = 56   // a number's field beside its stepper
     public static let settingField: CGFloat = 240   // a text setting's field, on every Settings page
+    public static let wordsRoom: CGFloat = 200   // the least a row's words keep beside its buttons, which else go under
     // A chat: the sides of the user's messages and of the field, and the field's foot; the space between two turns,
     // which is also how far words stand in from a message's sides; and the send button.
     public static let chatInset: CGFloat = 14

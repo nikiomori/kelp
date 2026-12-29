@@ -83,9 +83,9 @@ extension LiveSession {
         var lastEdit: String?, edits = 0
         var saying: [Saying] = []   // the messages shown since the prompt (`said`)
         var told: (conversation: String?, lines: Set<String>)?   // the given pages it knows of (`untold`)
-        /// Set by Esc, ⌃C or an answer while the agent works or asks. Claude Code sends no hook when a turn is cut
-        /// short, so the screen decides ("Interrupted…") within a few seconds. `seen` is the text printed since.
-        var interruptArmed: (at: Date, seen: String)?
+        /// Set by Esc, ⌃C or an answer while the agent works or asks. No hook says that a turn was cut short: Claude
+        /// Code's own last report does (`claudeRests`), and others' screens ("Interrupted…"), of which `seen` is new.
+        var interruptArmed: (at: Date, seen: String)?, claudeRests: Bool?
         /// The questions Kelp asks (`LiveSession.askForKelp`), oldest first. The row asks the oldest, whatever the
         /// screen and the hooks say, until they're over.
         var kelpQuestions: [(text: String, id: UUID)] = []
@@ -127,9 +127,9 @@ extension LiveSession {
         /// for what the agent asks before that; after it, a matching line is something the agent read or wrote, not its
         /// own dialog.
         var typedYet = false
-        /// Kelp has one of the agent's own screens open to change what the chat runs with (`tune`), or looks at the
-        /// agent's field after a stop (`stop`), so nothing else is typed.
-        var tuning = false, dialog = Dialog()
+        /// Kelp has one of the agent's own screens open to change what the chat runs with (`tune`), looks at its field
+        /// after a stop (`stop`), or takes the chat back (`ChatReopening.goBack`), so nothing else is typed.
+        var tuning = false, dialog = Dialog(), seen = SeenRunning(), shown = ShownState()
         /// A menu answer in progress: it moves one step at a time, re-reading the screen, and presses Enter only on the
         /// wanted option. `screen` is what must still be on screen for each key (the dialog being answered); it is nil
         /// for a menu the user answers from a notification.
@@ -242,8 +242,7 @@ extension LiveSession {
         /// Drops what the session was held for, which no longer counts.
         private mutating func release() {
             kept.holding = false
-            record.goal = nil
-            record.awaiting = nil
+            (record.goal, record.awaiting) = (nil, nil)
         }
 
         /// Whether a tick has nothing to do (`LiveSession.tick`): no status a quiet screen or a silent hook moves on
@@ -252,6 +251,7 @@ extension LiveSession {
         /// record hasn't been told.
         var atRest: Bool {
             startedUp && pendingPrompts.isEmpty && reports.isEmpty && steering == nil && !dialogAwaited
+                && (!showsState || logSize == shown.read)
                 && interruptArmed == nil && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil
                 && kelpQuestions.isEmpty && commandDue == nil && (record.next == nil || !turnEnded) && !answerCame
                 && kept.asking.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
@@ -281,6 +281,8 @@ extension LiveSession {
             if status != .working {
                 record.answered = nil
                 compactionOver()
+            } else if kept.holding, record.goal == nil {   // a subagent's question is answered
+                record.answered = true
             }
             // A plan with every step done goes with its turn; one left unfinished stays for the next.
             if status != .working, status != .waiting, record.plan?.finished == true { record.plan = nil }
@@ -381,8 +383,7 @@ extension LiveSession {
         /// Return sends the line. Returns it when it names the chat.
         private mutating func sendLine() -> String? {
             let line = kept.typing.trimmingCharacters(in: .whitespacesAndNewlines)
-            kept.typing = ""
-            kept.boxEmpty = true
+            (kept.typing, kept.boxEmpty) = ("", true)
             if !line.isEmpty {
                 expectHook(after: line)
                 sent(line)

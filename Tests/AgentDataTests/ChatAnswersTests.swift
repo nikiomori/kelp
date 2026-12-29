@@ -68,7 +68,9 @@ private let answers: [(agent: String, path: String, lines: String)] = [
     ),
     (
         "Codex", "c.jsonl",
-        codexAsks + #"{"type":"response_item","payload":{"type":"function_call_output","call_id":"c","output":"#
+        codexAsks + #"{"type":"retained_context","payload":{"type":"verified_answer","call_id":"c","questions":["#
+            + #"{"question":"Which limit?\nFive: Faster","answer":"Five"}]}}"# + "\n"
+            + #"{"type":"response_item","payload":{"type":"function_call_output","call_id":"c","output":"#
             + #""{\"answers\":{\"limit\":{\"answers\":[\"Five\"]},\"notes\":{\"answers\":[\"The cause\",\"The fix\"]}}}"}}"#
     ),
     (
@@ -113,6 +115,30 @@ func whatAnAgentAskedStaysWithTheAnswer(agent: String, path: String, lines: Stri
             asked("What goes in?", "The cause, The fix", "The cause\nThe fix")
         ])
     #expect(turns.allSatisfy { $0.role == .did && $0.steps == nil })
+}
+
+/// Codex's own models ask from a script. The file has no form then, only what was answered.
+@Test func whatCodexAskedFromAScriptStaysToo() throws {
+    func line(_ type: String, _ payload: String) -> String {
+        #"{"type":"\#(type)",\#(time),"payload":{\#(payload)}}"# + "\n"
+    }
+    func script(_ id: String, _ name: String) -> String {
+        line(
+            "response_item",
+            #""type":"custom_tool_call","call_id":"\#(id)","name":"exec","input":"await tools.\#(name)({cmd: \"ls\"})""#
+        )
+    }
+    let given =
+        #"{"question":"Which limit?\nFive: Faster","answer":"Five"},"#
+        + #"{"question":"What goes in?","answer":"None of the above\nuser_note: The fix\nand why"}"#
+    let turns = try turns(
+        "c.jsonl",
+        script("a", "message_user__request_user_input")
+            + line("retained_context", #""type":"verified_answer","call_id":"exec-1","questions":[\#(given)]"#)
+            + script("b", "exec_command"))
+    #expect(
+        turns.map(\.note) == [asked("Which limit?", "Five", nil), asked("What goes in?", "The fix\nand why", nil), nil])
+    #expect(turns.last?.text == "Ran 1 command")
 }
 
 private let unanswered: [(agent: String, path: String, lines: String)] = [

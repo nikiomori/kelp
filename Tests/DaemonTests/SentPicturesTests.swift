@@ -93,15 +93,16 @@ func anAgentGetsAPictureAsATerminalGivesIt(takes: String?, says: String, shown: 
     #expect(try await chat.lines().filter { $0.hasPrefix("in time") } == ["in time photo.jpeg"])
 }
 
-/// One that takes only so many of a message (oh-my-pi, 5) gets the first as pictures, and the path of each: its model
-/// opens the others itself, and the chat shows them all.
-@Test func picturesPastTheNumberGoByTheirPaths() async throws {
+/// One that takes only so many of a message gets the first as pictures, and the path of each: its model opens the
+/// others itself, and the chat shows them all.
+@Test(arguments: [("omp", "bare", 5), ("hermes", "named", 1)])
+func picturesPastTheNumberGoByTheirPaths(id: String, takes: String, count: Int) async throws {
     var agent = takesPictures(seconds: 0.05)
-    agent.id = "omp"
-    let names = (1...7).map { "\($0).png" }, chat = try await Looks(agent, takes: "bare", names)
+    agent.id = id
+    let names = (1...7).map { "\($0).png" }, chat = try await Looks(agent, takes: takes, names)
     defer { chat.w.d.stop() }
     try await chat.send(chat.message)
-    let shown = names.prefix(5).map { "in time " + $0 } + ["sent [ \(names.joined(separator: " ")) Look at both]"]
+    let shown = names.prefix(count).map { "in time " + $0 } + ["sent [ \(names.joined(separator: " ")) Look at both]"]
     #expect(try await waitFor(20) { try await chat.lines().suffix(shown.count) == shown })
 }
 

@@ -30,6 +30,8 @@ extension PictureLimits {
         // them at a time. It didn't find names with # or a no-break space.
         "omp": PictureLimits(count: 5, takesAnyName: false),
         // Grok 1.0.121 left out the eleventh and on. By their paths its model had all 20 at once.
-        "grok": PictureLimits(count: 10)
+        "grok": PictureLimits(count: 10),
+        // Hermes takes the one at the start of a message.
+        "hermes": PictureLimits(count: 1)
     ]
 }

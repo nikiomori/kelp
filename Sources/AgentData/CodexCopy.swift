@@ -36,7 +36,7 @@ enum CodexCopy {
 
     /// `sessions/YYYY/MM/DD/rollout-<time>-<thread>.jsonl`. A thread's id begins with the time it was made (UUID v7),
     /// which is its folder's day, give or take one for a Mac that changed its time zone.
-    private static func file(_ thread: String, beside url: URL) -> URL? {
+    static func file(_ thread: String, beside url: URL) -> URL? {
         guard UUID(uuidString: thread) != nil,
             let milliseconds = UInt64(thread.filter { $0 != "-" }.prefix(12), radix: 16)
         else { return nil }

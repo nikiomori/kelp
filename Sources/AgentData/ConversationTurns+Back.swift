@@ -35,8 +35,9 @@ extension ConversationTurns {
             return (parent as? String).map { places[$0] } ?? 0
         }
 
-        /// Whether a branch can begin with `entry`: a message of the user's, or pi's summary of the branch it left.
-        /// Results come in any order, and name the calls they are of.
+        /// Whether a branch can begin with `entry`: a message of the user's, pi's summary of the branch it left, or
+        /// what oh-my-pi notes as it ends, which stands where the chat goes on (a copy that was taken back). Results
+        /// come in any order, and name the calls they are of.
         private static func goesOn(_ entry: [String: Any]) -> Bool {
             let message = entry["message"] as? [String: Any]
             switch entry["type"] as? String {
@@ -46,6 +47,7 @@ extension ConversationTurns {
                     && !items.contains { $0["type"] as? String == "tool_result" }
             case "message": return message?["role"] as? String == "user"
             case "branch_summary": return true
+            case "custom": return entry["customType"] as? String == "session_exit"
             default: return false
             }
         }

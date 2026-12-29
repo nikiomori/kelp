@@ -175,9 +175,11 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // sidebar counts, the goals behind it, and the chat that works on a goal's task.
     // +1: when a paste is more than words (`StartPrompt.isMuch`), one rule for the start page and a chat's field.
     // +1: the steps ⌘Z takes back in a field for words to an agent, which go with it (`StartPrompt.undoManager`).
+    // +1: the database card gives its link its place itself, and an override is `package` as its class is.
+    // +3: how often the user gave each agent something to hear (`AppModel.given`), which takes its chat to the end.
     // +2: what a chat's message takes of a drag (`toAMessage`), and pasted words without their signs for pictures.
     // +2: a step of ⌘Z that isn't typing (`onUndo`, a file taken off a message), and words put after those typed.
-    #expect(declared == 778, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 782, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -246,8 +248,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 339, "lines over 120: \(over120)")
-    #expect(over120 >= 339, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 338, "lines over 120: \(over120)")
+    #expect(over120 >= 338, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -722,9 +724,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             3, "whether an account's folder, Kelp's own, holds its login and is there to reveal"
         ),
         "Builtins/Agents/Session/PathPreview.swift": (3, "a path a terminal printed is a file, before it's a link"),
-        "Builtins/Agents/Session/Dropped.swift": (
-            4, "a picture or a file dropped or pasted into a chat that is no file of the user's, saved for its message"
-        ),
+        "Builtins/Agents/Session/Dropped.swift": (4, "what is dropped or pasted into a chat and is no file yet, saved"),
         "Builtins/Agents/Session/HostDrop.swift": (
             2, "whether a file for a host's session is on this Mac, and a long text pasted, saved"
         ),

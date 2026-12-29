@@ -147,7 +147,7 @@ extension OneAtATime {
         #expect(!views.isChat(app.sessions[0]))   // a terminal until the user chooses
         views.keep("a", chat: false)
         #expect(
-            ["claude", "codex", "pi", "omp", "grok", "antigravity", "cursor"].allSatisfy {
+            ["claude", "codex", "pi", "omp", "grok", "antigravity", "cursor", "muse", "fx", "hermes"].allSatisfy {
                 ChatViews.draws(chat("e", agent: $0))
             }
         )

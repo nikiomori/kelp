@@ -44,7 +44,8 @@ public enum StartupQuestion {
     private static let signIns = [
         Session.codexAgent: "Choose how you want to use Codex", "copilot": "Please use /login to sign in",
         "crush": "To start, let's choose a provider and model", "cursor": "Press any key to log in",
-        "droid": "Please login with your Factory account", "kilo": "Connect a provider",
+        "droid": "Please login with your Factory account", "fx": "Welcome to fx",
+        "hermes": "It looks like Hermes isn't configured yet", "kilo": "Connect a provider",
         "omp": "Sign in to your providers", "opencode": "Connect an integration",
         "pi": "Warning: No models available"
     ]

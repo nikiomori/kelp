@@ -193,7 +193,8 @@ extension LiveSession {
             }
             if enter, state.sentLine() { emit(state.record) }   // `kelp wait --for prompt` waits from here
             if callbacks.say != nil
-                || state.startedUp && state.pendingPrompts.isEmpty && state.readyForText(submits: enter)
+                || state.startedUp && state.pendingPrompts.isEmpty && !state.beginsTurn
+                    && state.readyForText(submits: enter)
             {
                 type(text, enter: enter, paste: false, &state)
             } else {

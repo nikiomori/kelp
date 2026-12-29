@@ -15,11 +15,17 @@ public struct ChatSetup: Codable, Sendable, Equatable {
     /// The agent's own word for it (low, medium, high…).
     public var effort: String?
     public var mode: Mode?
+    /// The name of a mode that is none of those: one the user made.
+    public var modeName: String?
     public var context: SessionContextWindow.Usage?
+    /// The agent takes another model, effort or mode while it runs, and has said which there are.
+    public var takes: Bool?
+    /// What was picked and goes with the next message.
+    public var next: ChatChoice?
     /// When the answer that says so was asked for, by a message or a tool's result, or when pi's effort was set. Never
     /// sent.
     public var asked: Date?
-    private enum CodingKeys: CodingKey { case model, effort, mode, context }
+    private enum CodingKeys: CodingKey { case model, effort, mode, modeName, context, takes, next }
     public init(
         model: String? = nil, effort: String? = nil, mode: Mode? = nil, context: SessionContextWindow.Usage? = nil
     ) {
@@ -58,6 +64,7 @@ extension ChatSetup {
         guard let choice, !answers(choice) else { return }
         model = choice.model ?? model
         effort = choice.effort ?? effort
+        mode = choice.mode ?? mode
     }
 }
 
@@ -121,10 +128,11 @@ public struct SessionOwnCommands: InternalMethod {
 }
 
 /// Changes one of a chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, also
-/// while it works, and another agent's by opening the same conversation again with it, once its turn is over. The call
-/// waits for that. It returns false when that screen didn't do as expected, or the agent didn't come up, and fails with
-/// what the agent said of it (`RPCError.notStarted`); the chat then goes on as it was. It fails with `.halfTyped` or
-/// `.stillRuns` for a chat that would lose that.
+/// while it works, OpenCode's and Kilo's by Kelp's plugin in them (`ChatSetup.takes`), and another agent's by opening
+/// the same conversation again with it, once its turn is over. The call waits for that. It returns false when that
+/// screen or plugin didn't do as expected, or the agent didn't come up, and fails with what the agent said of it
+/// (`RPCError.notStarted`); the chat then goes on as it was. It fails with `.halfTyped` or `.stillRuns` for a chat that
+/// would lose that.
 public struct SessionTune: InternalMethod {
     public static let name = "session.tune"
     public typealias Result = Bool
@@ -148,19 +156,26 @@ public struct SessionGoBack: InternalMethod {
     public static var timeout: TimeInterval? { 120 }   // the agent makes the copy, then starts
     /// The turn the chat ends with then (`SessionForkPoints.Point.id`). nil: nothing said yet.
     public var id: String, after: String?
-    /// How many answers leave the chat, and how many files were put back, for the line that names the earlier version.
+    /// How many answers leave the chat, and how many files are put back, for the line that names the earlier version.
     public var answers: Int, files: Int
-    public init(id: String, after: String?, answers: Int, files: Int) {
+    /// The turn whose files go back with the chat (`SessionTurnUndo.turn`), and which of its databases. They go back
+    /// last, so a chat that can't go back leaves them as they are. When they can't, the chat is back all the same.
+    public var undo: String?, databases: [String]?
+    public init(
+        id: String, after: String?, answers: Int, files: Int, undo: String? = nil, databases: [String]? = nil
+    ) {
         self.id = id
         self.after = after
         self.answers = answers
         self.files = files
+        self.undo = undo
+        self.databases = databases
     }
 }
 
-/// Asks about a chat beside its work: a copy of its conversation answers, without tools (Codex reads files only), and
-/// the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this
-/// Mac.
+/// Asks about a chat beside its work: a copy of its conversation answers, without tools (those besides Claude Code may
+/// read files), and the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents
+/// that fork, on this Mac.
 public struct SessionAside: InternalMethod {
     public static let name = "session.aside"
     public struct Answer: Codable, Sendable, Equatable {

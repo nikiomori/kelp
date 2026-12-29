@@ -43,7 +43,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "lastLifeUp", "newestHook", "newestSaid", "askedAt", "lineSentUp", "commands", "commandAgents",
         "commandChanges", "lastEdit", "edits",
         "readFiles",   // the step's count of Reads starts again
-        "interruptArmed",
+        "interruptArmed", "claudeRests",   // its next report says again
         "goalAsked",
         "stopKeyAt",
         "steering", "answersDue", "updatedTo", "turnTree", "turnFolder", "turnResult", "turnStart", "turnDrawn",
@@ -57,7 +57,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "told",   // the project's pages are told once more
         "saying",   // shown again from the conversation's file once the message is over
         "tuning",   // a change of the model under way ends with the daemon that presses its keys
-        "dialog", "runsWith"   // read off the screen again
+        "dialog", "shown", "runsWith", "seen"   // read off the screen again
     ]
     #expect(
         Set(Mirror(reflecting: s).children.compactMap(\.label)) == carried.union(fromLaunch).union(settled).union(letGo)
@@ -255,6 +255,7 @@ private let turnEnd = String(decoding: (try? JSONEncoder().encode(TurnEnd())) ??
     let c2 = try client(root)
     _ = try await c2.call(SessionHook(id: asking.id, event: "command", hookName: "PostToolBatch"))
     #expect(try await waitFor { try live(asking).snapshot.status == .working })
+    #expect(try await waitFor(20) { try live(held).snapshot.status == .done })   // no subagent on the row is left
 }
 
 /// A terminal made as the upgrade began, before anything read from it, is handed over too: its program isn't left to

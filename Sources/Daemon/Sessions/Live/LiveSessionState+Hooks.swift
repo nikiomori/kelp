@@ -67,12 +67,16 @@ extension LiveSession.State {
     /// - a question without a hook: Codex's own, its MCP servers', a sign-in, a dialog at start (a record of its own,
     ///   `startup/hooks`). It is over when the same record says anything else, not at a key, because one question may
     ///   have more to ask;
-    /// - a turn the user just stopped, which each agent words differently on screen;
+    /// - a turn the user just stopped, with a key or a "No", which each agent words differently on screen;
     /// - a turn of Codex's that failed, which ends with no Stop. Claude Code and Qwen Code have StopFailure.
-    /// Limit: with hooks that never spoke (`hooksSilent`) the screen is read, not this.
+    /// Limit: with hooks that never spoke (`hooksSilent`) the screen is read, not this. So it is on a host, where tmux
+    /// passes on only what hooks write: a "No" to an edit there is over when the screen stood still (`releaseStale`).
     mutating func besideHooks(_ report: ProgramStatus.Report) {
         guard detector.hooked else { return }
         let who = report.id ?? ""
+        // After an answer Claude Code says first what came of it: "idle" when a "No" ended the turn, "working" when it
+        // goes on. Codex, Qwen Code and OpenCode say "working" after both.
+        if who.isEmpty, record.agent == Session.claudeAgent { claudeRests = report.state == "idle" }
         if report.state == "blocked" {
             guard !asked, detector.status != .waiting, record.subagents?[who] == nil, !answersItself else { return }
             kept.reportAsked = .init(by: who, before: detector.status)
@@ -96,7 +100,9 @@ extension LiveSession.State {
             }
         }
         // Esc at a question may end the turn too, with nothing but this to say so (Claude Code's plan).
-        let isStopped = report.state == "idle" && Date().timeIntervalSince(stopKeyAt) < 10
+        let isStopped =
+            report.state == "idle"
+            && (Date().timeIntervalSince(stopKeyAt) < 10 || claudeRests == true && interruptArmed != nil)
         guard report.id == nil, detector.status == .working || isStopped && detector.status == .waiting, !kept.holding
         else { return }
         if isStopped {
@@ -142,7 +148,8 @@ extension LiveSession.State {
         // turn, which isn't waiting for the command. The next Stop says again.
         if kept.holding, event == .working { record.awaiting = nil }
         if event == .working { record.answered = nil }
-        kept.holding = false
+        // What a subagent asks, or a question told again, is no word of the turn that is over.
+        if event != .waiting || detector.status != .waiting && !isAtWork(asker) { kept.holding = false }
         let compacting = Session.compactingSummary
         switch event {
         case .compacting:
@@ -260,6 +267,9 @@ extension LiveSession.State {
         record.step = step
         return true
     }
+
+    /// Whether `id` is a subagent on the row.
+    func isAtWork(_ id: String?) -> Bool { id.map { record.subagents?[$0] != nil } ?? false }
 
     static let noHooks = "No hooks from this agent: its status is read off the screen"
 

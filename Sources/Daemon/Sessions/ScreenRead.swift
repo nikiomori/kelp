@@ -41,8 +41,9 @@ enum Screen {
     final class Terminal {
         private let terminal: GhosttyTerminal, formatter: GhosttyFormatter
 
-        /// `styled`: its text has the codes of its styles (`DrawnRow.rows`).
-        init(cols: UInt16, rows: UInt16, styled: Bool = false) throws {
+        /// `styled`: its text has the codes of its styles (`DrawnRow.rows`). `joins`: a line that it broke itself, at
+        /// its edge, is one row of the text.
+        init(cols: UInt16, rows: UInt16, styled: Bool = false, joins: Bool = false) throws {
             var made: GhosttyTerminal?, writes: GhosttyFormatter?
             guard ghostty_terminal_new(nil, &made, max(cols, 1), max(rows, 1)) == GHOSTTY_SUCCESS, let made else {
                 throw RPCError.internalError("Couldn't make a terminal to read the screen in.")
@@ -56,7 +57,8 @@ enum Screen {
             var noScrollback = 0
             _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &noScrollback)
             guard styled else { return }
-            var emit = GHOSTTY_FORMATTER_FORMAT_VT, extras: GhosttyFormatterExtras = 0
+            var emit = GHOSTTY_FORMATTER_FORMAT_VT, extras: GhosttyFormatterExtras = 0, joins = joins
+            _ = ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_UNWRAP, &joins)
             _ = ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_EMIT, &emit)
             _ = ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_EXTRAS, &extras)
         }

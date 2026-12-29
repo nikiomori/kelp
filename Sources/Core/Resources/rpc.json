@@ -2043,9 +2043,21 @@
           "mode" : {
             "$ref" : "#/components/schemas/ChatSetup.Mode"
           },
+          "modeName" : {
+            "description" : "The name of a mode that is none of those: one the user made.",
+            "type" : "string"
+          },
           "model" : {
             "description" : "The model as the agent writes it: an id (\"claude-opus-5-6\", \"gpt-5.6-terra\") or its name (\"Opus 5.6\").",
             "type" : "string"
+          },
+          "next" : {
+            "$ref" : "#/components/schemas/ChatChoice",
+            "description" : "What was picked and goes with the next message."
+          },
+          "takes" : {
+            "description" : "The agent takes another model, effort or mode while it runs, and has said which there are.",
+            "type" : "boolean"
           }
         },
         "required" : [
@@ -5915,6 +5927,10 @@
             "description" : "False when it didn't run: a remote project whose host has no connection open.",
             "type" : "boolean"
           },
+          "refs" : {
+            "description" : "A hash of where every branch and tag is, after a fetch that worked: the same as the last one's when none moved since, so there's nothing new to read. nil when git couldn't tell.",
+            "type" : "string"
+          },
           "trouble" : {
             "$ref" : "#/components/schemas/QuietFetch.Trouble"
           }
@@ -7382,7 +7398,7 @@
             "description" : "The `did` turn is what the agent's program said about the work, with no steps."
           },
           "over" : {
-            "description" : "The agent ended its turn with these words. Work it left in the background may go on, and wake it. False when it was stopped amid them and its own file doesn't have them: no copy of the conversation can end there.",
+            "description" : "The agent ended its turn with these words. Work it left in the background may go on, and wake it. False on the last of a turn that was stopped, whatever that is.",
             "type" : "boolean"
           },
           "pages" : {
@@ -7438,7 +7454,7 @@
         "type" : "string"
       },
       "SessionForkPoints.Point" : {
-        "description" : "A finished turn: the prompt that started it, and when it was sent.",
+        "description" : "A finished turn: the prompt that started it, and when that was sent, or the last message Codex took into it.",
         "properties" : {
           "at" : {
             "format" : "seconds-since-2001",
@@ -7783,6 +7799,10 @@
       },
       "SessionStepResult.Output" : {
         "properties" : {
+          "command" : {
+            "description" : "The command it ran, whole: the step's `detail` has the start of its first line.",
+            "type" : "string"
+          },
           "lines" : {
             "description" : "The lines an edit changed, each with its \"+\", \"-\" or \" \".",
             "items" : {
@@ -7796,7 +7816,7 @@
             "type" : "string"
           },
           "text" : {
-            "description" : "What the tool gave back, as text. Its start and end when it is longer than `SessionStepResult.longest`.",
+            "description" : "What the tool gave back, as text. Its start and end when it is longer than `SessionStepResult.longest`. nil while nothing came of it.",
             "type" : "string"
           }
         },
@@ -18109,7 +18129,7 @@
       }
     },
     {
-      "description" : "Asks about a chat beside its work: a copy of its conversation answers, without tools (Codex reads files only), and the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this Mac.",
+      "description" : "Asks about a chat beside its work: a copy of its conversation answers, without tools (those besides Claude Code may read files), and the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this Mac.",
       "name" : "session.aside",
       "paramStructure" : "by-name",
       "params" : [
@@ -18727,7 +18747,7 @@
       }
     },
     {
-      "description" : "Starts a new chat beside this one, in the same folder, from a copy of its conversation; this chat goes on as it was. Only Claude Code and Codex fork a conversation (`--fork-session`, `codex fork`), so other agents are refused.",
+      "description" : "Starts a new chat beside this one, in the same folder, from a copy of its conversation; this chat goes on as it was. The agent's own program makes the copy, so an agent that has no way to is refused.",
       "name" : "session.fork",
       "paramStructure" : "by-name",
       "params" : [
@@ -18877,11 +18897,21 @@
           }
         },
         {
-          "description" : "How many answers leave the chat, and how many files were put back, for the line that names the earlier version.",
+          "description" : "How many answers leave the chat, and how many files are put back, for the line that names the earlier version.",
           "name" : "answers",
           "required" : true,
           "schema" : {
             "type" : "integer"
+          }
+        },
+        {
+          "name" : "databases",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           }
         },
         {
@@ -18895,6 +18925,14 @@
           "description" : "The turn the chat ends with then (`SessionForkPoints.Point.id`). nil: nothing said yet.",
           "name" : "id",
           "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The turn whose files go back with the chat (`SessionTurnUndo.turn`), and which of its databases. They go back last, so a chat that can't go back leaves them as they are. When they can't, the chat is back all the same.",
+          "name" : "undo",
+          "required" : false,
           "schema" : {
             "type" : "string"
           }
@@ -19058,6 +19096,13 @@
       "params" : [
         {
           "name" : "agent_id",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "agent_task",
           "required" : false,
           "schema" : {
             "type" : "string"
@@ -19867,7 +19912,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns what a step of a chat printed or changed (`SessionConversation.Step.id`), or one of its pictures. An edit that waits to be allowed has the lines it would change. nil when the conversation has nothing of it.",
+      "description" : "Returns what a step of a chat printed or changed (`SessionConversation.Step.id`), or one of its pictures. An edit that waits to be allowed has the lines it would change, and a command its words. nil when the conversation has nothing of it.",
       "name" : "session.stepResult",
       "paramStructure" : "by-name",
       "params" : [
@@ -19994,7 +20039,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of its subagents: only Claude Code and oh-my-pi do.",
+      "description" : "Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of its subagents: only Claude Code, Codex, oh-my-pi, OpenCode, Kilo, Muse Code, fx and Hermes do.",
       "name" : "session.subagentSteps",
       "paramStructure" : "by-name",
       "params" : [
@@ -20065,7 +20110,7 @@
       }
     },
     {
-      "description" : "Changes one of a chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, also while it works, and another agent's by opening the same conversation again with it, once its turn is over. The call waits for that. It returns false when that screen didn't do as expected, or the agent didn't come up, and fails with what the agent said of it (`RPCError.notStarted`); the chat then goes on as it was. It fails with `.halfTyped` or `.stillRuns` for a chat that would lose that.",
+      "description" : "Changes one of a chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, also while it works, OpenCode's and Kilo's by Kelp's plugin in them (`ChatSetup.takes`), and another agent's by opening the same conversation again with it, once its turn is over. The call waits for that. It returns false when that screen or plugin didn't do as expected, or the agent didn't come up, and fails with what the agent said of it (`RPCError.notStarted`); the chat then goes on as it was. It fails with `.halfTyped` or `.stillRuns` for a chat that would lose that.",
       "name" : "session.tune",
       "paramStructure" : "by-name",
       "params" : [

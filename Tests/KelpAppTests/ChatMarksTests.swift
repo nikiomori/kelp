@@ -98,6 +98,14 @@ extension OneAtATime {
     #expect(all.next(ids, by: 1) == down)
 }
 
+/// What isn't drawn around a message far above is over the page or under it, wherever it was before.
+@Test @MainActor func theMarksOfWhatIsNotDrawnGoOnFromThere() {
+    let ids = ["a", "b", "c", "d"], all = ChatPlaces()
+    for (id, place) in zip(ids, [.below, .at, .above, .at] as [ChatPlaces.Place]) { all.put(id, place) }
+    all.leaves(ids.map { .turn(ask($0)) }, but: 1..<2)
+    #expect(all.now(ids, atEnd: false) == "b" && all.next(ids, by: -1) == "a" && all.next(ids, by: 1) == "c")
+}
+
 @Test func aMarkSaysWhatWasAskedAndDone() {
     var did = Turn(id: "d", role: .did, text: "")
     did.files = [.init(path: "/a", added: 1, removed: 0), .init(path: "/b", added: 1, removed: 0)]

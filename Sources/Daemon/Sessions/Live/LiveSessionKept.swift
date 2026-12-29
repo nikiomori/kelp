@@ -33,6 +33,8 @@ extension LiveSession {
         var toldAsks: [ToldAsk] = []
         var turnEnd = TurnEnd()
         var transcript: String?
+        /// The conversation this one is a copy of, until its own file has the words (`Conversations.transcript`).
+        var copiedFrom: URL?
         /// A line was sent and no key pressed since, so the input box is empty; `typing` alone can't say (↑ brings
         /// back an old prompt).
         var boxEmpty = false
@@ -80,6 +82,7 @@ extension LiveSession {
             toldAsks = try container.decodeIfPresent([ToldAsk].self, forKey: .toldAsks) ?? kept.toldAsks
             turnEnd = try container.decodeIfPresent(TurnEnd.self, forKey: .turnEnd) ?? kept.turnEnd
             transcript = try container.decodeIfPresent(String.self, forKey: .transcript)
+            copiedFrom = try container.decodeIfPresent(URL.self, forKey: .copiedFrom)
             boxEmpty = try container.decodeIfPresent(Bool.self, forKey: .boxEmpty) ?? kept.boxEmpty
             pasteMode = try container.decodeIfPresent(Bool.self, forKey: .pasteMode) ?? kept.pasteMode
             pasting = try container.decodeIfPresent(Bool.self, forKey: .pasting) ?? kept.pasting

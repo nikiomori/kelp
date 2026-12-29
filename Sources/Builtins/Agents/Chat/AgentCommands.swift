@@ -17,8 +17,13 @@ enum AgentCommands {
         "crush": ["init"],
         "cursor": ["summarize", "plan [prompt]", "commit", "goal <objective>"],
         "droid": ["compress [prompt]"],
+        "fx": ["compact"],
         "grok": ["compact", "plan [description]", "goal <objective>", "deep-research <query>"],
+        "hermes": [
+            "compress [focus topic]", "init [notes]", "plan [task]", "goal <text>", "learn [what to learn from]"
+        ],
         "kilo": ["compact", "init", "review [uncommitted|branch|commit|pr]", "goal <objective>"],
+        "muse": ["compact [focus]", "init", "goal <objective>", "deep-research <question>"],
         "omp": ["compact [instructions]", "init", "plan [prompt]", "goal <objective>", "commit [instructions]"],
         "opencode": ["compact", "init", "review [commit|branch|pr]", "goal <objective>"],
         "pi": ["compact [instructions]"],

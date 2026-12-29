@@ -7,7 +7,7 @@ extension ChatModel {
     var canChoose: Bool { canTune && !tuning && !busy && (setup?.model ?? setup?.effort) != nil }
 
     /// What the agent offers, if it said so already.
-    private var offered: SessionOffers.Offers? { canTune ? app.part { ChatOffers() }.byPlace[place] : nil }
+    var offered: SessionOffers.Offers? { canTune ? app.part { ChatOffers() }.byPlace[place] : nil }
 
     /// The commands and skills the agent takes, as far as they're known: as Claude Code said them, or another agent's
     /// own and those last read from the folders of the user and the project.
