@@ -153,6 +153,36 @@ extension OneAtATime {
         #expect(model.draft == ChatDraft(text: text.string, files: ["/tmp/queue.txt"]) && model.sent.isEmpty)
     }
 
+    /// What Crush kept for its next step is in the field again once it is stopped, and no longer shown as sent. Words
+    /// that stop it, as it waits for the user of a program, take that along ahead of them.
+    @Test(arguments: [true, false]) func whatCrushKeptForLaterIsNotLost(isStopped: Bool) async throws {
+        let rig = try await AppRig(files: [:]), agent = FieldAgent(stops: 2, givesBack: false, queue: .dropped)
+        defer { rig.done() }
+        let folder = rig.root.appendingPathComponent("agents")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(
+            AgentManifest(
+                id: "crush", name: "Crush", command: "/bin/bash", args: agent.args, env: agent.env,
+                stopKeys: ["\u{1B}", "\u{1B}"])
+        ).write(to: folder.appendingPathComponent("crush.json"))
+        rig.app.sessions = [try await rig.client.call(SessionCreate(cwd: rig.repo, agent: "crush"))]
+        let model = ChatModel(id: rig.app.sessions[0].id, app: rig.app)
+        #expect(await model.send("Fix the queue"))
+        #expect(try await waitFor(20) { model.working })
+        let kept = ["Its name", "And its links"]
+        for text in kept { #expect(await model.send(text, now: true)) }
+        #expect(try await waitFor { agent.lines == ["Fix the queue"] + kept })
+        #expect(model.sent == agent.lines)
+        if isStopped {
+            #expect(await model.stop() == ChatDraft(text: kept.joined(separator: "\n")))
+            #expect(model.sent == ["Fix the queue"])
+        } else {
+            (rig.app.sessions[0].status, rig.app.sessions[0].summary) = (.waiting, "make")
+            #expect(await model.send("Go on"))
+            #expect(try await waitFor { agent.lines == ["Fix the queue"] + kept + kept + ["Go on"] })
+        }
+    }
+
     /// What a plan is to be about is a message: the chat shows it at once, as it was typed, without the command.
     @Test func thePlansWordsAreShownAtOnce() async throws {
         let rig = try await AppRig(files: [:]), agent = FieldAgent()

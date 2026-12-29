@@ -84,6 +84,19 @@ extension LiveSession {
         crushsScreen().flatMap { AgentMenu.crushs(untold: $0.text, atWork: $0.atWork) }
     }
 
+    /// The messages that wait in Crush's own queue, by the count it shows: the last ones sent as it works. nil when it
+    /// shows none. The first Esc of a stop drops them and does nothing else.
+    /// Limit: a helper's report that waits there too counts as one.
+    func crushsQueue() -> [String]? {
+        guard let count = crushsScreen().flatMap({ AgentMenu.crushsQueue(on: $0.text) }) else { return nil }
+        return state.withLock { state in
+            state.turnSent.filter { OwedInput(session: "", text: $0).isMessage }.suffix(count)
+        }
+    }
+
+    /// Whether one more Esc stops Crush's turn.
+    func crushAsksAgain() -> Bool { crushsScreen().map { AgentMenu.crushAsksAgain(on: $0.text) } ?? false }
+
     /// Gives Crush's field the keys back once words wait for it. When that doesn't help they wait until the user does
     /// something there.
     func giveFieldBack() {

@@ -12,9 +12,10 @@ import Testing
 private struct Chat {
     let w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession, agent: FieldAgent
     init(
-        _ gives: AgentManifest.GivesBack?, as name: String = "asker", keys: [String] = ["\u{1B}"], mark: String = ">"
+        _ gives: AgentManifest.GivesBack?, as name: String = "asker", keys: [String] = ["\u{1B}"], mark: String = ">",
+        queue: FieldAgent.Queue? = nil
     ) async throws {
-        agent = FieldAgent(stops: keys.count, givesBack: gives != nil, mark: mark)
+        agent = FieldAgent(stops: keys.count, givesBack: gives != nil, mark: mark, queue: queue)
         let manifest = AgentManifest(
             id: name, name: "Asker", command: "/bin/bash", args: agent.args, env: agent.env, stopKeys: keys,
             givesBack: gives)
@@ -101,6 +102,28 @@ func aTurnStopsByTheAgentsOwnKeys(_ keys: [String]) async throws {
     #expect(try await waitFor { chat.live.snapshot.status == .idle })
     #expect(chat.agent.keys == keys.map { $0 == "\u{3}" ? #"$'\003'"# : #"$'\E'"# })
     #expect(keys.count == 1 || Date().timeIntervalSince(from) >= 0.15)
+}
+
+/// Crush keeps what is sent as it works for its next step, and the first Esc of a stop only drops that: the turn takes
+/// one more, and the words come back in their order, with what was typed in its terminal. Those it has just begun are
+/// in its conversation, and two Escs stop it.
+@Test(
+    arguments: [(1, .dropped), (3, .dropped), (1, .begun), (0, .dropped)] as [(Int, FieldAgent.Queue)])
+func whatCrushKeptForLaterComesBack(count: Int, queue: FieldAgent.Queue) async throws {
+    let chat = try await Chat(nil, as: "crush", keys: ["\u{1B}", "\u{1B}"], queue: queue)
+    defer { chat.w.d.stop() }
+    try await chat.say("fix the queue")
+    let kept = Array(["its name", "typed there", "and its links"].prefix(count))
+    for text in kept {
+        if text == "typed there" { chat.live.userInput(Data("\(text)\r".utf8)) } else { try await chat.say(text) }
+        #expect(try await waitFor { chat.agent.lines.last == text })
+    }
+    let isDropped = count > 0 && queue == .dropped
+    #expect(try await chat.stop() == (isDropped ? kept.joined(separator: "\n") : nil))
+    #expect(try await waitFor { chat.live.snapshot.status == .idle })
+    #expect(chat.agent.keys.count == (isDropped ? 3 : 2))
+    try await chat.say("only its name")
+    #expect(chat.agent.lines == ["fix the queue"] + kept + ["only its name"])
 }
 
 /// What is typed right after a stop isn't read as one key with it. Crush takes what follows an Esc within 50 ms so, as

@@ -299,3 +299,16 @@ extension AgentMenu {
         return menu
     }
 }
+
+// How it stops.
+
+extension AgentMenu {
+    /// How many messages wait in a queue of Crush's own, by its `screen`: what was sent as it works, until its next
+    /// step. nil when it shows none.
+    public static func crushsQueue(on screen: String) -> Int? {
+        screen.matches(of: /│\ ▶+\ (\d+)\ Queued\ │/).last.flatMap { Int($0.1) }
+    }
+
+    /// Whether Crush says on its `screen` that one more Esc stops its turn.
+    public static func crushAsksAgain(on screen: String) -> Bool { screen.contains(/\ esc\ +press\ again\ to/) }
+}

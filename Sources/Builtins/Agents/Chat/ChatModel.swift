@@ -311,10 +311,10 @@ final class ChatModel {
         case .permission?:
             let no = SessionChoose(
                 id: id, answer: "deny", question: session?.summary, whole: session?.asksWhole)
-            if await app.call(no) != true {
-                await stop()
-            }
-        case .choices?, .look?: if !waitsToStart { await stop() }   // ⎋ there quits the agent
+            if await app.call(no) != true { await stop() }
+        case .choices?, .look?:   // before the start ⎋ quits the agent
+            // What it had for its next step goes in ahead of the words that stopped it.
+            if !waitsToStart, let back = await stop() { _ = await deliver(back.message(to: nil), command: false) }
         case .reply?, nil: break
         }
         let last = turns.last?.id   // before it is sent: what it prints can be here before the daemon's answer
@@ -326,12 +326,12 @@ final class ChatModel {
         return true
     }
 
-    /// Stops the turn, or closes what the agent asks, and returns the message the agent took back for it, as it was
-    /// written. Only OpenBot stops a bot.
+    /// Stops the turn, or closes what the agent asks, and returns what the agent took back for it, as it was written.
+    /// Only OpenBot stops a bot.
     @discardableResult
     func stop() async -> ChatDraft? {
         guard !isBot, let text = await app.call(SessionStop(id: id, takes: true)) ?? nil else { return nil }
-        if let index = sending.lastIndex(of: text) { sending.remove(at: index) }
+        sending.removeAll { "\n\(text)\n".contains("\n\($0)\n") }   // each message in it is on lines of its own
         await refresh()   // the conversation is without it now
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return lastSent.flatMap { $0.text == words ? $0.draft : nil } ?? ChatDraft(sent: words)

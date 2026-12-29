@@ -139,3 +139,24 @@ func aProgramOfCrushsIsToldByItsTitle(_ screen: String, atWork: Bool, title: Str
     let ended = screen.replacing("● running", with: "exited 0 ")
     #expect(AgentMenu.crushs(untold: ended, atWork: atWork) == nil && !AgentMenu.hasProgram(on: ended))
 }
+
+/// What is sent as Crush works waits in a queue of its own, which it counts, and its last row says what an Esc does.
+@Test(
+    arguments: [
+        (
+            """
+                ╭────────────╮
+                │ ▶ 1 Queued │ ctrl+t open                                                          None
+                ╰────────────╯
+               > Brrrrr...
+             :::                                                                                    ● crush-config
+              ▼ NORMAL   esc clear queue • tab focus chat • shift+tab mode • / or ctrl+p commands •
+            """, 1, false
+        ),
+        ("    │ ● To-Do 1/3 ││ ▶▶ 2 Queued │ ctrl+t close\n      Also the links", 2, false),
+        ("  ▼ NORMAL   esc press again to cancel • tab focus terminal • shift+tab mode …", nil, true),
+        ("  ▼ NORMAL   esc cancel • tab focus chat • shift+tab mode", nil, false)
+    ] as [(String, Int?, Bool)])
+func crushsQueueIsCounted(screen: String, count: Int?, asksAgain: Bool) {
+    #expect(AgentMenu.crushsQueue(on: screen) == count && AgentMenu.crushAsksAgain(on: screen) == asksAgain)
+}
