@@ -183,12 +183,13 @@ extension LiveSession.State {
             dialog.before = record.status
             detector.override(.waiting, because: "a question on its screen")
         }
-        // A report's words for it stay, since the row and its banner say them already. Some say nothing.
+        // A report's words for it stay, since the row and its banner say them already. Some say nothing, and fx's have
+        // the answers in them: "Q1 of 2: Which order? [1] Old [2] New".
         let empty = [
-            "", ProgramStatus.ask("question"), AgentMenu.crushsReport, AgentMenu.crushsQuestion,
-            AgentMenu.groksPlanReport, AgentMenu.claudesReport
+            "", ProgramStatus.ask("question"), ProgramStatus.ask("permission"), AgentMenu.crushsReport,
+            AgentMenu.crushsQuestion, AgentMenu.groksPlanReport, AgentMenu.claudesReport
         ]
-        if empty.contains(record.summary) { dialog.report = record.summary }
+        if empty.contains(record.summary) || record.summary.contains(" [1] ") { dialog.report = record.summary }
         if dialog.before != nil || menusWords != nil || dialog.report != nil {
             record.summary = menu.question ?? menu.words.first ?? ProgramStatus.ask("question") ?? ""
         }
@@ -280,23 +281,23 @@ extension LiveSession {
 
     private func menu(_ drawn: Data, _ size: (cols: UInt16, rows: UInt16), _ told: [ToldAsk]?) -> AgentMenu? {
         if let own = ownDialog() { return own }
-        let (start, isClaudes, isUntold, atWork) = state.withLock {
+        let (agent, start, isClaudes, isUntold, atWork) = state.withLock {
             (
-                $0.dialog.saysSignIn ? ($0.agent.id, $0.typedYet) : nil, $0.asksOfClaudesOwn, $0.isCrushsUntold,
+                $0.agent.id, $0.dialog.saysSignIn ? $0.typedYet : nil, $0.asksOfClaudesOwn, $0.isCrushsUntold,
                 $0.isAtWork
             )
         }
         return Log.session.attempt("reading a question off the screen") {
             let screen = try Screen.text(of: drawn, cols: size.cols, rows: size.rows)
             if let told { return AgentMenu.read(screen, told: told) }
-            let signIn = start.flatMap { StartupQuestion.signIn(on: screen, agent: $0, typed: $1) }
+            let signIn = start.flatMap { StartupQuestion.signIn(on: screen, agent: agent, typed: $0) }
             if isUntold {
                 if !AgentMenu.hasProgram(on: screen) { state.withLock { $0.programEnded() } }
                 return signIn ?? AgentMenu.crushs(untold: screen, atWork: atWork)
             }
             return signIn
                 ?? AgentMenu.crushsForm(on: screen) { callbacks.chatFile(self).map(OpenCall.questions) ?? [] }
-                ?? AgentMenu.read(screen) ?? (isClaudes ? AgentMenu.claudes(screen) : nil)
+                ?? AgentMenu.read(screen, of: agent) ?? (isClaudes ? AgentMenu.claudes(screen) : nil)
         } ?? nil
     }
 
@@ -304,7 +305,7 @@ extension LiveSession {
     /// words as they are shown when all of them are and the file has none. nil when some are missing, and for one that
     /// only its terminal answers: that is about no command.
     static func whole(_ menu: AgentMenu, _ open: [String]) -> String? {
-        guard !menu.isTerminals else { return nil }
+        guard !menu.isTerminals, !menu.isNoCommand else { return nil }
         func flat(_ text: String) -> String { text.filter { !$0.isWhitespace } }
         guard let shown = menu.command.map(flat) else {
             let said = flat(menu.words.joined())

@@ -26,10 +26,11 @@ extension SessionSetup {
                     guard env[OpenCode2.cliConfig] == nil else { return }
                     env[OpenCode2.cliConfig] = OpenCode2.cliConfig(
                         plugin: Hooks.tuiPlugin(in: dir), config: OpenCode2.configDir(env))
+                    env[PluginTuning.variable] = root.appendingPathComponent("history/\(rec.id)").path
                 } else if key == "KILO_CONFIG_DIR" {
-                    if env[Self.kiloConfig] == nil {
-                        env[Self.kiloConfig] = Self.kiloConfig(plugin: Hooks.plugin(in: dir))
-                    }
+                    guard env[Self.kiloConfig] == nil else { return }
+                    env[Self.kiloConfig] = Self.kiloConfig(plugin: Hooks.plugin(in: dir))
+                    env[PluginTuning.variable] = root.appendingPathComponent("history/\(rec.id)").path
                 } else {
                     env[key] = dir.path
                 }

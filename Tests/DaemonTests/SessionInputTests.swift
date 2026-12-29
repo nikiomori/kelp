@@ -437,21 +437,17 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
         try d.store.save(s)
         try Data("out".utf8).write(to: history.appendingPathComponent("\(s.id).log"))
     }
-    let trail = history.appendingPathComponent("\(old.id).trail")
-    let orphan = history.appendingPathComponent("orphan.log"),
-        orphanTrail = history.appendingPathComponent("orphan.trail")
-    let fresh = history.appendingPathComponent("fresh.log")
-    for f in [trail, orphan, orphanTrail, fresh] { try Data().write(to: f) }
-    for f in [orphan, orphanTrail] {
+    let endings = ["log", "trail", "offers", "choice"], fresh = history.appendingPathComponent("fresh.log")
+    let gone = endings.map { history.appendingPathComponent("\(old.id).\($0)") }
+    let orphans = endings.map { history.appendingPathComponent("orphan.\($0)") }
+    for f in gone + orphans + [fresh] { try Data().write(to: f) }
+    for f in orphans {
         try fm.setAttributes([.modificationDate: Date() - 2 * 86400], ofItemAtPath: f.path)
     }
     d.sessions.pruneEnded()
     #expect(try d.store.sessions().map(\.id).sorted() == [recent.id, paused.id].sorted())
-    #expect(!fm.fileExists(atPath: history.appendingPathComponent("\(old.id).log").path))
+    #expect(!(gone + orphans).contains { fm.fileExists(atPath: $0.path) })
     #expect(fm.fileExists(atPath: history.appendingPathComponent("\(recent.id).log").path))
-    #expect(
-        !fm.fileExists(atPath: orphan.path) && !fm.fileExists(atPath: orphanTrail.path)
-            && !fm.fileExists(atPath: trail.path))
     #expect(fm.fileExists(atPath: fresh.path))   // a session being created writes its log before its record
 }
 

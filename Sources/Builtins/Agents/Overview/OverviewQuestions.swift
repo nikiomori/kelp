@@ -66,7 +66,7 @@ struct ChatAsks: View {
 
     @ViewBuilder private var permission: some View {
         OtherButton(StripModel.deny(session.summary)) { answer("deny") }
-        if let kept = session.allowsForSession {
+        if let kept = StripModel.forSession(session) {
             OtherButton(String(localized: "Allow for This Session")) { answer("session") }
                 .help(String(localized: "This Session allows \(kept) until this chat ends."))
         }

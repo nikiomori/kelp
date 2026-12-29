@@ -57,7 +57,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "told",   // the project's pages are told once more
         "saying",   // shown again from the conversation's file once the message is over
         "tuning",   // a change of the model under way ends with the daemon that presses its keys
-        "dialog", "runsWith"   // read off the screen again
+        "dialog", "shown", "runsWith", "seen"   // read off the screen again
     ]
     #expect(
         Set(Mirror(reflecting: s).children.compactMap(\.label)) == carried.union(fromLaunch).union(settled).union(letGo)
@@ -76,11 +76,13 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         $0.kept.draftWaiting = true
         $0.kept.typing = "half a li"
         $0.kept.hooksSpoke = true
+        $0.kept.ownTurn = .runs
         $0.kept.unheard = [OwedInput(session: from.id, text: "Look at the queue", typed: true)]
     }
     let handed = try JSONDecoder().decode(Handover.Session.self, from: JSONEncoder().encode(old.handedOver(fd: 0)))
     new.adopted(modes: handed.modes, bytes: 0, status: handed.status)
     #expect(new.state.withLock { $0.owed.map(\.text) } == ["Look at the queue"])
+    #expect(new.state.withLock { $0.kept.ownTurn } == .runs)
     let s = new.state.withLock {
         ($0.kept.pasteMode, $0.kept.draftWaiting, $0.kept.typing, $0.kept.hooksSpoke, $0.readyForText(submits: true))
     }
@@ -255,6 +257,7 @@ private let turnEnd = String(decoding: (try? JSONEncoder().encode(TurnEnd())) ??
     let c2 = try client(root)
     _ = try await c2.call(SessionHook(id: asking.id, event: "command", hookName: "PostToolBatch"))
     #expect(try await waitFor { try live(asking).snapshot.status == .working })
+    #expect(try await waitFor(20) { try live(held).snapshot.status == .done })   // no subagent on the row is left
 }
 
 /// A terminal made as the upgrade began, before anything read from it, is handed over too: its program isn't left to

@@ -108,6 +108,8 @@ extension ChatModel {
 /// The questions in one card, one at a time, with Back and Next.
 struct QuestionsCard: View {
     let model: ChatModel, sheet: ChatSheet
+    static let next = String(
+        localized: "Next (button)", defaultValue: "Next", comment: "Goes on to the next of the agent’s questions")
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
@@ -127,7 +129,7 @@ struct QuestionsCard: View {
             HStack(spacing: Metrics.gapWide) {
                 Spacer(minLength: 0)
                 if sheet.index > 0 { Button(String(localized: "Back")) { model.sheet?.back() } }
-                Button(sheet.isLast ? String(localized: "Send") : String(localized: "Next")) { model.nextQuestion() }
+                Button(sheet.isLast ? String(localized: "Send") : Self.next) { model.nextQuestion() }
                     .buttonStyle(.borderedProminent).disabled(!sheet.isAnswered || !model.isArmed)
             }
             .padding(.horizontal, Metrics.gapWide)

@@ -131,6 +131,8 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
     public enum Pictures: String, Codable, Sendable, CaseIterable {
         /// The picture goes to the model, with its file's path.
         case named
+        /// So does the first. The path of any other is words to it.
+        case first
         /// The picture goes alone, or with the path of a copy.
         case bare
         /// The same, and Kelp doesn't know how its conversation keeps one: the chat shows it by its path.
@@ -145,8 +147,12 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         }
     }
 
-    /// Whether `session.fork` can copy the agent's conversation.
-    public var forks: Bool { transcript == .claude || transcript == .codex }
+    /// The agents besides those two whose own program copies a conversation up to a message (`AgentCopy`).
+    private static let copying: Set = ["pi", "omp", "opencode", "kilo", "copilot", "grok", "qwen"]
+    /// Whether `session.fork` can copy the agent's conversation, which its own program does.
+    public var forks: Bool {
+        transcript == .claude || transcript == .codex || Self.copying.contains(id)
+    }
 
     /// Whether `line` begins another conversation, of which `agent` tells nothing until something is said there.
     /// Claude Code tells of it at once, and Codex asks first where it is to run.

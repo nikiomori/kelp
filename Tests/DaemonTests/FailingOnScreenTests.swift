@@ -33,6 +33,7 @@ private func line(_ wait: Int, _ times: Int) -> [String] {
     #expect(try look(at: 3.5) == fails(5, again: 28))   // not looked at again so soon
     try await agent.draw(line(24, 5))
     #expect(try look(at: 5) == fails(5, again: 28))
+    #expect(try look(at: 7) == fails(5, again: 28))   // Hermes' line has the whole wait until that is over
     try await agent.draw(["Thinking"])
     #expect(try look(at: 8) == fails(5, again: nil))
     try await agent.draw(line(30, 6))

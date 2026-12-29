@@ -7,6 +7,10 @@ extension LiveSession {
     /// One message, in the pieces its hooks brought. They may come out of order, as the agent waits for none of them.
     struct Saying {
         let message: String
+        /// Whether a tool call came after it, so that nothing broke it off.
+        var isWhole = false
+        /// What stands in its place since the turn's end (`end`).
+        var reply: String?
         private var pieces: [Int: (text: String, at: Date)] = [:]
         /// A piece still missing this long after a later one came isn't coming: its hook was stopped.
         static let lost: TimeInterval = 1
@@ -20,6 +24,7 @@ extension LiveSession {
 
         /// Up to a piece that may still come, and past one that is lost.
         func text(_ now: Date = Date()) -> String {
+            if let reply { return reply }
             var text = "", next = 0
             for (index, piece) in pieces.sorted(by: { $0.key < $1.key }) {
                 if index != next {
@@ -31,6 +36,7 @@ extension LiveSession {
             }
             return text
         }
+        var words: String { text().trimmingCharacters(in: .whitespacesAndNewlines) }
     }
     /// The most messages kept: the file has those before them.
     private static let mostSaid = 8
@@ -38,6 +44,11 @@ extension LiveSession {
     func said(_ words: SessionHook.Words) {
         state.withLock { st in
             if !st.saying.contains(where: { $0.message == words.message }) {
+                // The answer's own words, heard after the turn's end: the message before them gets its own back.
+                let text = words.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let reply = st.saying.last?.reply, text.isEmpty || reply.contains(text) {
+                    st.saying[st.saying.count - 1].reply = nil
+                }
                 st.saying = st.saying.suffix(Self.mostSaid - 1) + [Saying(message: words.message)]
             }
             guard let index = st.saying.firstIndex(where: { $0.message == words.message }) else { return }
@@ -45,11 +56,34 @@ extension LiveSession {
         }
     }
 
+    /// The turn is over, and this is its last message.
+    func replied(_ reply: String?) {
+        let reply = reply?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !reply.isEmpty { state.withLock { $0.saying.end(with: reply) } }
+    }
+
     /// A new prompt: what was said before it is in the file.
     func saidAll() { state.withLock { $0.saying = [] } }
 
     /// The last messages since the prompt, oldest first.
     var saying: [String] { state.withLock { $0.saying.map { $0.text() } } }
+}
+
+extension [LiveSession.Saying] {
+    /// The turn ended with `reply`, which takes the place of the message shown last. That one may have broken off with
+    /// the connection: Claude Code gets the answer in one piece then, and no hook tells of it. What the message has
+    /// before `reply` stays by itself: Claude Code shows the texts of one message as one, and Qwen Code writes the next
+    /// try on to the one before. A try that began as the answer does goes, because the file has those words once.
+    mutating func end(with reply: String) {
+        guard let last, !last.isWhole else { return }
+        self[count - 1].reply = reply
+        if last.words.hasSuffix(reply) {
+            var before = last
+            before.reply = String(last.words.dropLast(reply.count))
+            insert(before, at: count - 1)
+        }
+        removeAll { $0.words != reply && reply.hasPrefix($0.words) }
+    }
 }
 
 extension SessionHook {

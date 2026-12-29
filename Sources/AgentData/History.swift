@@ -349,8 +349,11 @@ enum JSONL {
         }
     }
 
-    static func object(_ data: Data) -> [String: Any]? {
-        try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    static func object(_ data: Data) -> [String: Any]? { value(data) as? [String: Any] }
+
+    /// Any JSON value, a bare string or number too.
+    static func value(_ data: Data) -> Any? {
+        try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
     }
 
     /// A number field as an Int, 0 when it's missing.

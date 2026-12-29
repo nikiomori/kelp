@@ -232,7 +232,7 @@ public struct CSVText: Sendable {
     }
 
     private static func value(_ cell: ArraySlice<UInt16>, quoted: Bool) -> String {
-        guard quoted, let open = cell.firstIndex(of: 34) else { return String(decoding: cell, as: UTF16.self) }
+        guard quoted, let open = cell.firstIndex(of: 34) else { return string(cell) }
         var value = Array(cell[..<open]), at = open + 1, inside = true
         while at < cell.endIndex {
             let next = at + 1 < cell.endIndex ? cell[at + 1] : 0
@@ -244,7 +244,17 @@ public struct CSVText: Sendable {
             }
             at += 1
         }
-        return String(decoding: value, as: UTF16.self)
+        return string(value[...])
+    }
+
+    /// The characters of a cell. Plain ASCII, which most cells are, is copied as it is: converting them one by one from
+    /// UTF-16 took most of a file's reading.
+    private static func string(_ units: ArraySlice<UInt16>) -> String {
+        guard units.allSatisfy({ $0 < 0x80 }) else { return String(decoding: units, as: UTF16.self) }
+        return String(unsafeUninitializedCapacity: units.count) { bytes in
+            for (index, unit) in units.enumerated() { bytes[index] = UInt8(truncatingIfNeeded: unit) }
+            return units.count
+        }
     }
 
     private static func separator(_ units: [UInt16], from start: Int, tabs: Bool) -> UInt16 {

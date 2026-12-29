@@ -175,7 +175,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // sidebar counts, the goals behind it, and the chat that works on a goal's task.
     // +1: when a paste is more than words (`StartPrompt.isMuch`), one rule for the start page and a chat's field.
     // +1: the steps ⌘Z takes back in a field for words to an agent, which go with it (`StartPrompt.undoManager`).
-    #expect(declared == 774, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: the database card gives its link its place itself, and an override is `package` as its class is.
+    // +3: how often the user gave each agent something to hear (`AppModel.given`), which takes its chat to the end.
+    #expect(declared == 778, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -244,8 +246,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 339, "lines over 120: \(over120)")
-    #expect(over120 >= 339, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 338, "lines over 120: \(over120)")
+    #expect(over120 >= 338, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out

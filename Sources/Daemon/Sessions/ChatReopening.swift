@@ -92,11 +92,7 @@ struct ChatReopening {
     /// once more, as for another choice on its way, it would be back in it, so one presses at a time.
     /// Limit: an agent whose user has another key for that stays in it.
     private func leavePlan(_ ls: LiveSession, _ tuning: AgentTuning) throws {
-        try ls.state.withLock { st in
-            guard st.rests else { throw Busy() }
-            if let lost = st.loses { throw lost }
-            st.tuning = true
-        }
+        try hold(ls)
         defer { ls.state.withLock { $0.tuning = false } }
         guard plans(ls, tuning) else { return }
         ls.write(Data("\u{1B}[Z".utf8))
@@ -109,10 +105,32 @@ struct ChatReopening {
         }
     }
 
+    /// Keeps typing away from the resting agent: what is sent to it waits. One whose turn or question was just closed
+    /// has a moment until its prompt is back.
+    private func hold(_ ls: LiveSession) throws {
+        let end = Date().addingTimeInterval(3)
+        while Date() < end, !ls.state.withLock({ $0.rests || $0.record.status == .working }) { usleep(50_000) }
+        try ls.state.withLock { st in
+            guard st.rests else { throw Busy() }
+            if let lost = st.loses { throw lost }
+            st.tuning = true
+        }
+    }
+
     /// Takes the chat back to the end of the turn `back` names (`SessionGoBack`). False when the agent didn't come up
-    /// in the copy; it is back in the conversation it was in then.
+    /// in the copy; it is back in the conversation it was in then. What is sent while the copy is made, from the phone
+    /// or by another agent, would begin a turn in the conversation that is to leave: it waits for the agent that comes,
+    /// which gets nothing itself before its files are back.
     func goBack(_ back: SessionGoBack) throws -> Bool {
         guard let ls = sessions.existing(back.id), ls.snapshot.tmux == nil else { throw RPCError.notRunning(back.id) }
+        do {
+            try hold(ls)
+            defer { ls.state.withLock { $0.tuning = false } }
+            return try goBack(ls, back)
+        } catch is Busy { throw RPCError.invalidParams("The agent is busy. Try again after.") }
+    }
+
+    private func goBack(_ ls: LiveSession, _ back: SessionGoBack) throws -> Bool {
         let old = ls.snapshot, at = Date()   // before the copy is made, which is younger than this
         let manifest = try sessions.setup.manifest(old.agent, command: nil, fallbackArgv: old.argv)
         let copy = ForkCopy(old: old, live: ls, manifest: manifest, setup: sessions.setup)
@@ -128,13 +146,17 @@ struct ChatReopening {
                 manifest.afresh(old.argv) + (manifest.sessionIdFlag.map { [$0, UUID().uuidString.lowercased()] } ?? [])
             }
         let left = EarlierChat(conversation: conversation, at: at, answers: back.answers, files: back.files)
-        do {
-            return try startAgain(
-                ls, argv,
-                change: {
-                    ($0.earlier, $0.plan) = (($0.earlier ?? []) + [left], nil)   // the plan was the turn's that left
-                })
-        } catch is Busy { throw RPCError.invalidParams("The agent is busy. Try again after.") }
+        let files = sessions.agentUsage.conversations.tuning(of: old), pick = files.flatMap(ls.pickAgain)
+        return try startAgain(
+            ls, argv, held: true,
+            change: {
+                ($0.earlier, $0.plan) = (($0.earlier ?? []) + [left], nil)   // the plan was the turn's that left
+                $0.nextHeld = $0.next?.count   // what waited for that turn's end is the user's to send now
+            },
+            started: { again, _ in
+                again.state.withLock { $0.tuning = back.undo != nil }
+                if let pick { Log.session.attempt("keeping what \(old.id) runs with") { try files?.put(pick) } }
+            })
     }
 
     /// Stops the agent of a resting chat and starts it with `argv` at once, as a pause and a wake do. Nobody hears of
@@ -142,13 +164,14 @@ struct ChatReopening {
     /// by itself, `back` (what a wake of the chat as it was takes, when nil) brings the chat back, and nobody hears of
     /// that end either. This is false then, or fails with why, in the agent's words (`RPCError.notStarted`).
     /// `started` gets the conversation's file the old one said: an agent's hooks name it only at the next turn.
+    /// `held` when typing is kept away from the agent (`hold`), which ends here.
     private func startAgain(
-        _ ls: LiveSession, _ argv: [String], orBack back: [String]? = nil,
+        _ ls: LiveSession, _ argv: [String], orBack back: [String]? = nil, held: Bool = false,
         change: @escaping @Sendable (inout Session) -> Void, started: (LiveSession, String?) -> Void = { _, _ in }
     ) throws -> Bool {
         let old = ls.snapshot, size = ls.pty.size ?? (120, 32), status = old.status == .done ? AgentStatus.done : .idle
         let again: LiveSession? = try sessions.wakeLocks.withLock(old.id) {
-            guard sessions.live.letGo(ls, if: { $0.letGoResting() }) else {
+            guard sessions.live.letGo(ls, if: { $0.letGoResting(held: held) }) else {
                 if let lost = ls.state.withLock({ $0.rests ? $0.loses : nil }) { throw lost }
                 throw Busy()
             }
@@ -227,8 +250,9 @@ extension LiveSession.State {
 extension LiveSession {
     /// Lets go of the session to start its agent again, if that loses nothing. Terminals may be attached; they are
     /// attached anew.
-    func letGoResting() -> Bool {
+    func letGoResting(held: Bool) -> Bool {
         state.withLock { st in
+            if held { st.tuning = false }
             guard st.rests, st.loses == nil else { return false }
             st.letGo = true
             return true
@@ -239,6 +263,13 @@ extension LiveSession {
 extension SessionGoBack: AsyncHandled {
     static let agents = AgentAccess.none   // the user's own word taken back; an agent's chat is its user's
     func handle(_ chats: ChatReopening) async throws -> Bool {
-        try await chats.sessions.offloads.run { try chats.goBack(self) }
+        let sessions = chats.sessions
+        guard try await sessions.offloads.run({ try chats.goBack(self) }) else { return false }
+        guard let undo else { return true }
+        defer { sessions.existing(id)?.state.withLock { $0.tuning = false } }
+        let now = try await SessionTurnUndo(id: id, turn: undo).handle(sessions.turns)
+        let files = SessionTurnUndo(id: id, turn: undo, apply: true, state: now.state, databases: databases)
+        _ = try await files.handle(sessions.turns)
+        return true
     }
 }

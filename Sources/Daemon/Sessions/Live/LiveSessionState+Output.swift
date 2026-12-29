@@ -33,6 +33,20 @@ extension LiveSession.State {
         return probe
     }
 
+    /// Notes what Claude Code or Codex reports of its turn. Both say "done" or "error" when one ends by itself, and
+    /// only "idle" when a stop or a "No" cut it short, so that needs no look at the screen, which shows the words of an
+    /// older stop again. OpenCode says "idle" after every turn.
+    mutating func turnReported(_ state: String) {
+        guard [Session.claudeAgent, Session.codexAgent].contains(record.agent) else { return }
+        switch state {
+        case "working": kept.ownTurn = .runs
+        case "done", "error": kept.ownTurn = .over
+        case "idle" where kept.ownTurn == .runs: kept.ownTurn = .cut
+        case "idle" where kept.ownTurn == nil: kept.ownTurn = .over   // at its first prompt
+        default: break
+        }
+    }
+
     /// The answers to what a chunk asks its terminal (`TerminalReplies.answers`). Nothing while one is attached, which
     /// answers by itself.
     func answers(to chunk: Data) -> Data {
@@ -210,13 +224,19 @@ extension LiveSession.State {
         return topic
     }
 
-    /// Bracketed paste switched on or off (the sequence can be split across two reads).
+    /// Bracketed paste switched on or off (the sequence can be split across reads). oh-my-pi also asks whether it is on
+    /// ("?2004$p"), which switches nothing.
     mutating func notePasteMode(_ data: Data) {
-        let scan = pasteCarry + data
-        if let on = scan.range(of: Data("\u{1B}[?2004".utf8), options: .backwards), on.upperBound < scan.endIndex {
-            kept.pasteMode = scan[on.upperBound] == UInt8(ascii: "h")
+        var scan = pasteCarry + data
+        pasteCarry = Data(scan.suffix(7))
+        while let mode = scan.range(of: Data("\u{1B}[?2004".utf8), options: .backwards) {
+            let set = scan[mode.upperBound...].first
+            if set == UInt8(ascii: "h") || set == UInt8(ascii: "l") {
+                kept.pasteMode = set == UInt8(ascii: "h")
+                return
+            }
+            scan = scan[..<mode.lowerBound]
         }
-        pasteCarry = Data(data.suffix(7))
     }
 
     /// The keys that answer a question the manifest knows (a menu is steered instead, see `steer`).

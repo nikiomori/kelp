@@ -17,8 +17,13 @@ extension JSONL {
     private static let shellPrint = HeldRegex(
         /<bash-stdout>([\s\S]*)<\/bash-stdout>\s*<bash-stderr>([\s\S]*)<\/bash-stderr>\s*/)
 
-    /// What a slash command of Claude Code's printed. nil when `text` is something else.
-    static func printed(_ text: String) -> String? { text.wholeMatch(of: commandPrint.regex).map { plain($0.1) } }
+    /// What a slash command of Claude Code's printed. nil when `text` is something else. After /compact it names a key
+    /// of its terminal and Kelp's own hook, which nobody needs in the chat.
+    static func printed(_ text: String) -> String? {
+        text.wholeMatch(of: commandPrint.regex).map { plain($0.1).replacing(ofCompact.regex, with: "") }
+    }
+    private static let ofCompact = HeldRegex(
+        /\ \(ctrl\+o to see full summary\)|\n\w+ \[kelp hook \w+\] completed successfully/)
 
     /// A command typed after ! in Claude Code's terminal, and what one printed, which its file has with <, > and &
     /// escaped.
@@ -81,6 +86,10 @@ extension JSONL {
         texts(content).lazy.compactMap(typed).first
     }
 
+    /// Whether Claude Code noted there, as a message of the user's, that they stopped it.
+    static func isStop(_ content: Any?) -> Bool { texts(content).first?.hasPrefix(stopped) == true }
+    private static let stopped = "[Request interrupted"
+
     /// Codex puts an opening and closing text block around an attachment. The same tags alone can be genuine HTML.
     static func texts(_ content: Any?) -> [String] {
         if let text = content as? String { return [text] }
@@ -124,7 +133,7 @@ extension JSONL {
                 return nil
             }
         }
-        guard !text.isEmpty, !text.hasPrefix("# AGENTS.md"), !text.hasPrefix("[Request interrupted") else { return nil }
+        guard !text.isEmpty, !text.hasPrefix("# AGENTS.md"), !text.hasPrefix(stopped) else { return nil }
         return String(text)
     }
 }

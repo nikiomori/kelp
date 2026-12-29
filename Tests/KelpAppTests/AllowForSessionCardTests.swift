@@ -24,6 +24,24 @@ private func chat(_ id: String, in workspace: String, at: TimeInterval, allows: 
     #expect(Notifier.category(chat("a", in: "w", at: 0, allows: nil)) == "permission")
 }
 
+/// What This Session allows is said in the user's language, in each form kelpd words it (`Hooks.allowsForSession`). A
+/// command allowed just as it is may hold any words, so then all of it stays as it came.
+@MainActor
+@Test(
+    arguments: [
+        ("npm test commands", ["npm test commands"]),
+        ("every edit and files in ~/a, ~/b", ["every edit", "files in ~/a, ~/b"]),
+        (
+            "git add commands, every use of github: create_issue and pages on x.com and every edit",
+            ["git add commands", "every use of github: create_issue", "pages on x.com", "every edit"]
+        ),
+        ("npm test", nil), ("echo salt and pepper commands and every edit", nil)
+    ] as [(String, [String]?)])
+func thisSessionSaysWhatItAllows(words: String, parts: [String]?) {
+    let said = StripModel.forSession(chat("a", in: "w", at: 0, allows: words))
+    #expect(said == parts?.formatted(.list(type: .and)) ?? words)
+}
+
 extension OneAtATime {
     /// The card offers This Session (⌥↩) between Deny and Allow, says above them what it allows, and arms it as it
     /// arms Allow, so a click meant for something else allows nothing. A click answers the chat. The card for chats

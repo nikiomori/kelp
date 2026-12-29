@@ -96,12 +96,24 @@ extension ConversationTurns.Reader {
                     return (given?["answers"] as? [String]).map { (one.question, Self.plain($0)) }
                 }
             )
+        case "retained_context":
+            // Codex's own models ask from a script, so only what was answered tells of it. What was picked follows the
+            // question, with what it means.
+            guard let call = payload?["call_id"] as? String, asked[call] == nil else { return nil }
+            let answers = ChatLines.answers(payload?["questions"]) { $0["answer"] as? String }
+            return (
+                call,
+                answers.map { words, answer in
+                    let question = SessionQuestion(question: String(words.prefix { !$0.isNewline }), options: [])
+                    return (question, Self.plain(answer.split(separator: "\n", maxSplits: 1).map(String.init)))
+                }
+            )
         default: return nil
         }
     }
 
-    /// Codex writes words of one's own as a note, after "None of the above" when they stand alone.
-    private static func plain(_ answers: [String]) -> String {
+    /// Codex and Muse write words of one's own as a note, after "None of the above" when they stand alone.
+    static func plain(_ answers: [String]) -> String {
         answers.filter { answers.count == 1 || $0 != "None of the above" }
             .map { $0.trimmingPrefix("user_note: ") }.joined(separator: ", ")
     }

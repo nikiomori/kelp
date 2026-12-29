@@ -351,6 +351,31 @@ private let login = "Please login with your Factory account to continue."
     #expect(try await waitFor(10) { a.pressed == "s;" })
 }
 
+/// fx reports a question with its answers in it. The row says the question alone, and a number answers it.
+@Test func fxsQuestionIsAskedWithoutItsAnswers() async throws {
+    let line = String(repeating: "─", count: 60)
+    let form = """
+        \(line)
+          Which order?
+
+            1) Old                 It stays as it was
+            2) New
+            3) Other
+
+        \(line)
+        1–3 choose now    ↑↓ options    enter answer    esc cancel
+        """
+    let report = blocked("Q1 of 2: Which order? [1] Old [2] New [3] Other", kind: "question")
+    let a = try await Asked(asker("fx", form, reports: report, ends: "2"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { !a.told.isEmpty })
+    let row = try #require(a.told.first)
+    #expect(row.summary == "Which order?" && row.choices == ["Old", "New"])
+    #expect(row.choiceNotes == ["It stays as it was", ""])
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "New", question: row.summary)))
+    #expect(try await waitFor(10) { a.pressed == "2;" })
+}
+
 /// A key the agent didn't take leaves its question open, so it is asked again.
 @Test func aLostKeyAsksAgain() async throws {
     let keyed = "  Trust this folder?\n\n    Yes, proceed        y\n    No, quit            n"
@@ -751,4 +776,6 @@ func aCommandIsShownWhole(_ shown: String?, isCut: Bool, open: [String], whole: 
     #expect(LiveSession.whole(menu, open) == whole)
     // What only the terminal answers isn't about the command that runs meanwhile.
     #expect(LiveSession.whole(AgentMenu(options: [], question: "Commands"), open) == nil)
+    // What is known to ask about something else has none, whatever runs meanwhile.
+    #expect(LiveSession.whole(AgentMenu(options: [.init(label: "Yes")], isNoCommand: true), open) == nil)
 }

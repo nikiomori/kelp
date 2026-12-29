@@ -41,14 +41,17 @@ extension ConversationTurns {
             case "edit", "write", "multiedit", "notebookedit": note(path(), in: &edited)
             case "apply_patch", "exec":
                 // Codex's code mode runs its tools from a script (`exec`). A patch in the script names the files it
-                // edits, and a script without a patch counts as a command.
+                // edits, and a script without a patch counts as a command, but not one that asks the user.
                 let script = sent as? String ?? args?["input"] as? String ?? args?["patch"] as? String ?? ""
                 let files = script.matches(of: ConversationTurns.scriptFile.regex)
                 for file in files { note(String(file.1), in: &edited) }
-                if files.isEmpty, name == "exec" { commands += 1 }
+                if files.isEmpty, name == "exec", !script.contains("request_user_input(") { commands += 1 }
             case "bash", "shell", "shell_command", "exec_command", "local_shell": commands += 1
             case "agent", "task": helpers += (args?["tasks"] as? [Any])?.count ?? 1
-            case "todowrite", "update_plan", "todo", "wait", "taskcreate", "taskupdate", "tasklist", "taskget": break
+            case _ where WorkLog.codexStarts.contains(name): helpers += 1
+            case "todowrite", "update_plan", "todo", "wait", "taskcreate", "taskupdate", "tasklist", "taskget",
+                "wait_agent", "list_agents", "close_agent", "interrupt_agent":
+                break
             default: others += 1
             }
         }

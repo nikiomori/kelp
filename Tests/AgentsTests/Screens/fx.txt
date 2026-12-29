@@ -1,0 +1,58 @@
+␛[0m␛[1m𝒇x␛[0m␛[38;5;245m v0.0.21 · Run /help for commands␛[0m
+
+␛[0m␛[38;5;255m┃␛[0m ␛[0m␛[1mLook at the queue␛[0m
+
+␛[2CI read ␛[0m␛[38;5;255mUploadQueue.swift␛[0m and its tests. ␛[0m␛[1mThe slot is freed too early.␛[0m
+
+␛[0m␛[38;5;255m●␛[0m ␛[0m␛[38;5;245mRan ␛[0m␛[38;5;252mcat␛[0m␛[38;5;245m Sources/Upload/Queue.swift ✓␛[0m
+
+␛[2C␛[0m␛[1m␛[4mUploads that survive␛[0m
+
+␛[2CThe queue forgets a file whose connection drops. ␛[0m␛[1mA slot is freed too early␛[0m, and ␛[0m␛[38;5;255mretry()␛[0m
+␛[2Cruns ␛[0m␛[3mtwice␛[0m.
+
+  ␛[0m␛[2m────────────────────────────────␛[0m
+␛[2C$ make test
+␛[2Cok   1 a file goes up
+␛[2CFAIL 2 a dropped file comes back
+  ␛[0m␛[2m────────────────────────────────␛[0m
+
+␛[2C␛[0m␛[38;5;252m✓␛[0m Read the queue
+␛[2C␛[0m␛[2m☐ ␛[0mChange ␛[0m␛[38;5;255mretry()␛[0m
+
+  ␛[0m␛[2m────────────────────────────────────────────────────────────────────────────────────────␛[0m
+
+␛[2C␛[0m␛[4mOrder of work␛[0m
+
+␛[4C␛[0m␛[2m1.␛[0m The queue
+       ␛[0m␛[2m• ␛[0m␛[38;5;255minsert(at:)␛[0m puts the file back, and the order stays as it was, so a file that is
+␛[9Cdropped twice keeps its place in it
+       ␛[0m␛[2m• ␛[0mthe slot goes last
+␛[4C␛[0m␛[2m2.␛[0m The disk
+
+  ┌───────────────────┬───────────────────────────┐
+  │ ␛[0m␛[1mFile␛[0m              │ ␛[0m␛[1mWhy␛[0m                       │
+  ├───────────────────┼───────────────────────────┤
+  │ ␛[0m␛[38;5;255mUploadQueue.swift␛[0m │ The order is lost         │
+  ├───────────────────┼───────────────────────────┤
+  │ ␛[0m␛[38;5;255mUploadStore.swift␛[0m │ A restart loses the queue │
+  └───────────────────┴───────────────────────────┘
+
+  ␛[0m␛[2m│ ␛[0mA server may close the connection at any time.
+
+␛[2CSee ␛[0m␛[4m␛[38;5;75m␛]8;id=fx-1;https://example.com/note␛\the short note␛[0m␛]8;;␛\.
+
+  ␛[0m␛[2m─ swift ─────────────────────␛[0m
+␛[2C␛[0m␛[38;5;252mfunc␛[0m retry(_ file: File) {
+␛[6C␛[0m␛[38;5;245m// the slot goes last␛[0m
+␛[6Cqueue.insert(file, at: ␛[0m␛[38;5;250m0␛[0m)
+␛[2C}
+  ␛[0m␛[2m─────────────────────────────␛[0m
+
+␛[2CThat␛[1Cis␛[1Call␛[1CI␛[1Cneed.
+
+␛[0m␛[38;5;245m  Ran 1 command · 1m 9s (↑5 ↓20)␛[0m
+
+␛[0m␛[38;5;255m┃␛[0m
+
+␛[0m␛[38;5;252mfull access␛[0m␛[38;5;245m · stand-in␛[0m

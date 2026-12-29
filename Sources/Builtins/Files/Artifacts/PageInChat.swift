@@ -26,7 +26,6 @@ struct PageInChat: View {
     @State private var width: CGFloat = 0
     /// Whether it is in sight, or less than what the chat shows away from it.
     @State private var isNear = false
-    @State private var scroll = ChatPageScroll()
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -54,7 +53,6 @@ struct PageInChat: View {
                     .stroke(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: Metrics.strokeBold)
             }
         }
-        .background { ChatPageScroll.Finder(scroll: scroll).allowsHitTesting(false) }
         .contentShape(shape)
         .onTapGesture(perform: click)
         .accessibilityElement(children: sight == .live ? .contain : .ignore)
@@ -90,7 +88,7 @@ struct PageInChat: View {
     private func makeRoom() async {
         guard width > 0, image == nil else { return }
         let kept = await app.part { ChatPageShots() }.height(item, width: width, dark: scheme == .dark)
-        if let kept, !Task.isCancelled { scroll.stays { tall = kept } }
+        if let kept, !Task.isCancelled { tall = kept }
     }
 
     private func draw() async {
@@ -101,42 +99,9 @@ struct PageInChat: View {
             let made = try await shots.picture(item, width: width, dark: scheme == .dark)
             guard !Task.isCancelled else { return }
             if let made { shots.shown.setObject(made, forKey: last) }
-            scroll.stays {
-                if let made { (image, drawn) = (made, look) }
-                if sight == .empty { sight = made == nil ? .missing : .still }
-            }
-        } catch { if !Task.isCancelled, drawn == nil { scroll.stays { sight = .missing } } }
-    }
-}
-
-/// What a page's chat scrolls in.
-@MainActor private final class ChatPageScroll {
-    private weak var page: NSView?
-
-    /// Lets `change` make the page taller or shorter. With the page's top over what the chat shows, what is under the
-    /// page stays where it is: the user reads there, on the way up.
-    func stays(_ change: () -> Void) {
-        guard let page, let scroll = page.enclosingScrollView, let chat = scroll.documentView else { return change() }
-        let window = page.window, seen = scroll.contentView
-        window?.layoutIfNeeded()   // what else has come meanwhile
-        let isOver = page.convert(page.bounds, to: chat).minY < seen.bounds.minY
-        let toEnd = chat.frame.height - seen.bounds.minY
-        change()
-        guard isOver else { return }
-        window?.layoutIfNeeded()
-        seen.scroll(to: NSPoint(x: seen.bounds.minX, y: chat.frame.height - toEnd))
-        scroll.reflectScrolledClipView(seen)
-    }
-
-    /// Behind the page, to find it.
-    struct Finder: NSViewRepresentable {
-        let scroll: ChatPageScroll
-        func makeNSView(context: Context) -> NSView {
-            let view = NSView()
-            scroll.page = view
-            return view
-        }
-        func updateNSView(_ view: NSView, context: Context) {}
+            if let made { (image, drawn) = (made, look) }
+            if sight == .empty { sight = made == nil ? .missing : .still }
+        } catch { if !Task.isCancelled, drawn == nil { sight = .missing } }
     }
 }
 

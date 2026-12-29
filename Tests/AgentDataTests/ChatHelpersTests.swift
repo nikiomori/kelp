@@ -152,6 +152,28 @@ private var started: [String: Any] {
     #expect(all.count == 2 && all.allSatisfy { $0.ended != nil && $0.failed == true })
 }
 
+/// Of most agents the file says only that a call started another: its result ends that one, with its words.
+@Test func anAgentWhoseCallWaitsEndsWithItsResult() throws {
+    func asked(_ words: [String: Any]) -> [[String: Any]] {
+        [
+            says(["role": "user", "content": "Go"]),
+            says(["role": "assistant", "content": [ChatLines.call("c", "agent", words)]])
+        ]
+    }
+    func result(_ words: String, failed: Bool = false) -> [String: Any] {
+        says(ChatLines.result("c", [ChatLines.text(words)], diff: [], failed: failed))
+    }
+    let named = asked(["description": "Review it", "prompt": "Look closely", "subagent_type": "reviewer"])
+    let begun = try #require(helpers(named).first)
+    #expect(begun.task == "Review it" && begun.kind == "reviewer" && begun.ended == nil)
+    #expect(
+        try helpers(asked(["prompt": "# Aim\nLook closely", "agent_type": "scout"])).map(\.task) == ["Look closely"])
+    let done = try #require(helpers(named + [result("Nothing found.\nAt all.")]).first)
+    #expect(done.ended != nil && done.failed == nil && done.report == "Nothing found.")
+    let failed = try #require(helpers(named + [result("No such agent", failed: true)]).first)
+    #expect(failed.ended != nil && failed.failed == true && failed.report == "No such agent")
+}
+
 @Test func aRunSaysHowManyAgentsItStarted() throws {
     let read = says([
         "role": "assistant",
@@ -168,10 +190,10 @@ private var started: [String: Any] {
     let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: home) }
     let parent = home.appendingPathComponent("s.jsonl"), folder = home.appendingPathComponent("s")
-    #expect(SubagentTranscript.piFiles(parent: parent, since: .distantPast).isEmpty)
+    #expect(SubagentTranscript.helperFiles(parent: parent, since: .distantPast).isEmpty)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let call: (String, [String: Any]) -> [String: Any] = { ["type": "toolCall", "id": $0, "name": $0, "arguments": $1] }
-    let url = try #require(SubagentTranscript.piFile(parent: parent, id: "Finder"))
+    let url = try #require(SubagentTranscript.helperFile(parent: parent, id: "Finder"))
     try file([
         ["type": "session", "cwd": "/p"], ["type": "session_init", "agent": "scout", "task": "# Target\nFind it"],
         says(["role": "user", "content": [["type": "text", "text": "Find it, please"]]]),
@@ -187,7 +209,7 @@ private var started: [String: Any] {
     #expect(journal.kind == "scout" && journal.task == "Find it" && journal.told == "Find it, please")
     #expect(journal.steps.map(\.tool) == ["Read"] && journal.steps.map(\.detail) == ["A.swift"])
     #expect(journal.model == "claude-sonnet-5-6" && journal.context == 900 && journal.report == "It is in A.swift")
-    #expect(SubagentTranscript.piFiles(parent: parent, since: .distantPast).keys.sorted() == ["Finder"])
-    #expect(SubagentTranscript.piFiles(parent: parent, since: .distantFuture).isEmpty)
-    for id in ["../s", "", ".hidden", "a/b"] { #expect(SubagentTranscript.piFile(parent: parent, id: id) == nil) }
+    #expect(SubagentTranscript.helperFiles(parent: parent, since: .distantPast).keys.sorted() == ["Finder"])
+    #expect(SubagentTranscript.helperFiles(parent: parent, since: .distantFuture).isEmpty)
+    for id in ["../s", "", ".hidden", "a/b"] { #expect(SubagentTranscript.helperFile(parent: parent, id: id) == nil) }
 }

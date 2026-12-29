@@ -28,7 +28,7 @@ extension LiveSession {
         if isSaid, state.withLock(\.isBehind) || !fieldTakes(left) { return (text, true) }
         let sent = agent.pictures.map { _ in SentPictures(text) }
         var given = 0, isHeld = false
-        for file in sent?.files ?? [] where !isHeld {
+        for file in (sent?.files ?? []).prefix(agent.pictures == .first ? 1 : .max) where !isHeld {
             given += 1
             guard let file = SentPictures.needsCopy(file) ? PictureCopy.make(of: file) : file else { continue }
             let from = state.withLock { $0.logSize }

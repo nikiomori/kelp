@@ -25,6 +25,7 @@ extension AgentUsage {
     }
     struct PlanState {
         var readings: [LimitScreens.Reading] = []
+        /// When it was last tried, and when the last reading that worked began: a turn that ended by then is in it.
         var at: Date?, readAt: Date?
         var running = false
         /// How many probes in a row read nothing. Each retry waits twice as long.
@@ -51,7 +52,7 @@ extension AgentUsage {
 
         /// Takes the probe's fresh readings, with each hit that is still in its cycle laid over the reading of its
         /// kind.
-        mutating func read(_ fresh: [LimitScreens.Reading]) {
+        mutating func read(_ fresh: [LimitScreens.Reading], began: Date = Date()) {
             hits.removeAll { h in fresh.contains { $0.kind == h.kind && $0.resets != h.resets } }
             readings = fresh
             for index in readings.indices {
@@ -59,7 +60,7 @@ extension AgentUsage {
                     readings[index].percent = max(readings[index].percent, hit.percent)
                 }
             }
-            readAt = Date()
+            readAt = began
         }
     }
 
@@ -159,10 +160,10 @@ extension AgentUsage {
         }
     }
 
-    func refreshPlansIfStale() {
+    func refreshPlansIfStale(_ probes: [PlanProbe] = AgentUsage.planProbes) {
         guard readsPlans else { return }
         let used = usedLately()
-        for probe in Self.planProbes where used.contains(probe.agent) {
+        for probe in probes where used.contains(probe.agent) {
             let start: Bool = plans.withLock { plans in
                 let plan = plans[probe.agent] ?? PlanState()
                 guard !plan.running, plan.due(every: probe.every) else { return false }
@@ -172,6 +173,7 @@ extension AgentUsage {
             guard start else { continue }
             DispatchQueue.global(qos: .utility).async { [weak self] in
                 guard let self else { return }
+                let began = Date()
                 var readings: [LimitScreens.Reading] = []
                 if let path = LoginPath.find(probe.command) {
                     var screen = ""
@@ -194,7 +196,7 @@ extension AgentUsage {
                     }
                 }
                 plans.withLock { [readings] plans in
-                    if !readings.isEmpty { plans[probe.agent]?.read(readings) }
+                    if !readings.isEmpty { plans[probe.agent]?.read(readings, began: began) }
                     // A failed probe retries in 2 minutes rather than waiting a whole round, then less often each time,
                     // because a probe that can't read this plan would otherwise run every 2 minutes for as long as Kelp
                     // is open.
@@ -226,19 +228,30 @@ extension AgentUsage {
     /// How often an agent nobody uses is read, just under the half hour after which the sidebar dims a reading.
     static let idleEvery: TimeInterval = 1500
 
-    /// Records that a session of `agent` began (`working`) or ended a turn, so its plan is in use.
-    func planSeen(_ agent: String, working: Bool) {
+    /// Hears every saved change of a session (`Sessions.said`). Its agent's plan is in use while it works, and is read
+    /// again once its turn ended. A turn that ended before the last reading is in it, so a chat marked read, renamed or
+    /// moved since asks for none.
+    func heard(_ session: Session) {
+        guard let agent = session.agent else { return }
+        let working = session.status == .working
+        let readAt =
+            agent == Session.codexAgent
+            ? codexLive.withLock { $0.at } : plans.withLock { $0[agent]?.readAt }
+        let ended =
+            [.done, .waiting].contains(session.status)
+            && (session.statusAt ?? .distantPast) >= (readAt ?? .distantPast)
         plans.withLock {
-            $0[agent, default: PlanState()].usedAt = Date()
-            $0[agent, default: PlanState()].working = working
+            $0[agent]?.working = working   // whatever ended a turn: one stopped with Esc leaves the chat idle
+            if working || ended { $0[agent, default: PlanState(working: working)].usedAt = Date() }
         }
+        if ended { planUsed(agent) }
     }
 
     /// A turn just ended, so the agent's usage moved. Its plan is read half a minute from now instead of at the next
     /// round (up to 10 minutes late for Claude), and not within `planGap` of the last reading. The UI's next
     /// `usage.get` starts the read.
     func planUsed(_ agent: String) {
-        if agent == Session.codexAgent {
+        if agent == Session.codexAgent {   // no gap here: its app server costs little to ask
             codexLive.withLock { $0.at = min($0.at, Date().addingTimeInterval(30 - Self.codexEvery)) }
         }
         guard let probe = Self.planProbes.first(where: { $0.agent == agent }) else { return }

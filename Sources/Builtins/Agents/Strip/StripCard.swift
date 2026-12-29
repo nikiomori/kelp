@@ -105,7 +105,7 @@ final class StripCard {
     var isGroup: Bool { members.count > 1 }
     /// What This Session allows, in words, when the card offers it: one chat's permission whose agent offers to stop
     /// asking for it (`Session.allowsForSession`). A group's card has Allow All alone.
-    var forSession: String? { isGroup ? nil : shown.allowsForSession }
+    var forSession: String? { isGroup ? nil : StripModel.forSession(shown) }
     /// The card's width: wider when its answers are three.
     var width: CGFloat {
         forSession != nil ? Metrics.codeCardWidth : heads == nil ? Self.width : StripSide.cardWidth

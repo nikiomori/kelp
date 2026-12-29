@@ -10,15 +10,16 @@ extension LiveSession {
     /// AskUserQuestion's own hook for the same event. When the tool's hook was taken for the latest, it dropped that
     /// one, and the row kept asking.
     /// `asks` means it tells of a permission dialog. Several can be open at once, and one's hook heard first doesn't
-    /// make another's old: with that one dropped, its menu was taken for the first one's.
-    func newest(_ at: TimeInterval?, says: Bool, asks: Bool = false) -> Bool {
+    /// make another's old: with that one dropped, its menu was taken for the first one's. Nor does what the chat's own
+    /// agent said since make the question of a subagent (`helper`) old, which goes on beside it.
+    func newest(_ at: TimeInterval?, says: Bool, asks: Bool = false, by helper: String? = nil) -> Bool {
         state.withLock { st in
             st.spoke()
             guard let at else { return true }
             // The same time twice is a hook sent again after the daemon went away with its reply, and it was already
             // counted.
             if asks {
-                guard at > st.newestSaid, st.askedAt.insert(at).inserted else { return false }
+                guard at > st.newestSaid || st.isAtWork(helper), st.askedAt.insert(at).inserted else { return false }
                 st.newestHook = max(st.newestHook, at)
                 return true
             }
@@ -39,7 +40,7 @@ extension LiveSession {
         at: TimeInterval? = nil, permission: JSONValue? = nil
     ) {
         state.withLock { st in
-            if let at, at < (asker == nil ? st.newestHook : st.newestSaid) { return }
+            if let at, at < (asker == nil ? st.newestHook : st.newestSaid), !st.isAtWork(asker) { return }
             let said = st.record.summary, awaited = st.record.awaiting, offered = st.record.choices
             let allowed = st.record.allowsForSession, over = st.record.answered
             st.hook(
@@ -157,8 +158,10 @@ extension LiveSession {
             case .command, .working: st.kept.askedAtWork = asks
             case .goal, .done: st.kept.askedAtWork = false   // a goal's check goes on by itself, with no answer
             }
-            if st.kept.askedAtWork { verdict = .done }
-            st.nothingAsked()
+            // A subagent that goes on still asks what it asked.
+            let asked = verdict == .done ? [:] : st.kept.asking.filter { st.isAtWork($0.key) }
+            if asked.isEmpty { st.nothingAsked() } else { st.kept.asking = asked }
+            if st.kept.askedAtWork, asked.isEmpty { verdict = .done }
             st.compactionOver()
             st.endCommands(at: now)
             st.kept.holding = verdict != .done
@@ -167,7 +170,7 @@ extension LiveSession {
             if case .command(let command) = verdict { st.record.awaiting = command } else { st.record.awaiting = nil }
             // A goal's check goes on by itself, and a turn an error ended answered nothing.
             switch verdict {
-            case .command, .working: st.record.answered = failure == nil ? true : nil
+            case .command, .working: st.record.answered = failure == nil && asked.isEmpty ? true : nil
             case .goal, .done: st.record.answered = nil
             }
             if st.record.answered == true { st.record.unread = true }
@@ -176,7 +179,7 @@ extension LiveSession {
             } else if goal?.met != false {
                 st.record.goal = nil
             }
-            st.detector.hook(verdict != .done ? .working : failure == nil ? .done : .error)
+            if asked.isEmpty { st.detector.hook(verdict != .done ? .working : failure == nil ? .done : .error) }
             if verdict == .done, let words = failure ?? says, !words.isEmpty { st.record.summary = words }
             if verdict == .done, failure == nil { st.retries = 0 }   // it ended well: the count starts again
             if verdict == .done, failure != nil, passes { retry(now: now, &st) }
@@ -185,11 +188,23 @@ extension LiveSession {
         }
     }
 
-    /// Records that a subagent started (`kind` says what it is) or ended (nil). Returns whether the record changed.
-    func subagent(_ id: String?, kind: String?) -> Bool {
+    /// Whether the turn is over and the row says working all the same, for what goes on after it.
+    var holds: Bool { state.withLock { $0.kept.holding } }
+    /// When something was last heard of a turn that was held for subagents and has none left. nil for any other.
+    var subagentsDone: Date? {
+        state.withLock { $0.kept.holding && $0.record.subagents == nil ? $0.lastHookAt : nil }
+    }
+
+    /// Records that a subagent started (`kind` says what it is, `task` what it is there for) or ended (nil). Returns
+    /// whether the record changed.
+    func subagent(_ id: String?, kind: String?, task: String?) -> Bool {
         state.withLock { st in
             st.heard()
-            guard let id, st.record.subagents?[id] != kind else { return false }
+            let told = kind == nil || task == nil || st.record.subagentTasks?[id ?? ""] == task
+            guard let id, st.record.subagents?[id] != kind || !told else { return false }
+            if kind != nil, let task {
+                st.record.subagentTasks = (st.record.subagentTasks ?? [:]).merging([id: task]) { $1 }
+            }
             var running = st.record.subagents ?? [:]
             running[id] = kind
             st.record.subagents = running.isEmpty ? nil : running
@@ -212,6 +227,7 @@ extension LiveSession {
         _ hook: String?, agent: String?, step: SessionStep? = nil, plan: SessionPlan? = nil, asks: JSONValue? = nil
     ) {
         state.withLock { st in
+            if agent == nil, let last = st.saying.indices.last { st.saying[last].isWhole = true }
             let stepped = st.tool(hook, agent: agent, step: step, plan: plan, asks: st.toldAsk(asks))
             emit(st.sync() ?? (stepped ? st.record : nil))
         }

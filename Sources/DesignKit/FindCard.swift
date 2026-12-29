@@ -19,6 +19,9 @@ public final class FindCard: NSView, NSSearchFieldDelegate {
     public var onSelectAll: (() -> Void)?
     /// The field's width, which a Replace field below matches.
     public static let fieldWidth: CGFloat = 190
+    /// How much a card wants to stay inside its pane: less than the panes of a split hold their widths (251), so none
+    /// moves the divider, and more than its field wants its width, so that gives way.
+    public static let stays = NSLayoutConstraint.Priority(245)
     private let pending = Debounce()
     /// The match count and the selected match, set by the owner; -1 while it's still counting.
     public var total = -1 { didSet { updateCount() } }
@@ -38,7 +41,7 @@ public final class FindCard: NSView, NSSearchFieldDelegate {
         pin(FloatingCard(rows, radius: Metrics.radiusMD))
         // In a narrow pane the field gives way first, down to half its width, before the card runs past the edge.
         let width = field.widthAnchor.constraint(equalToConstant: Self.fieldWidth)
-        width.priority = .init(740)
+        width.priority = Self.stays - 1
         width.isActive = true
         field.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.fieldWidth / 2).isActive = true
         // The count keeps the room of "999 of 999" and stands at its right, so the field and the caret in it don't
@@ -63,9 +66,9 @@ public final class FindCard: NSView, NSSearchFieldDelegate {
             topAnchor.constraint(equalTo: top.topAnchor, constant: inset.height),
             trailingAnchor.constraint(equalTo: (trailing ?? top).trailingAnchor, constant: -inset.width)
         ])
-        // Not required: in a pane too narrow even for the narrowed field, the card goes past the edge, not the field.
+        // In a pane too narrow even for the narrowed field, the card goes past the edge, not the field.
         let inside = leadingAnchor.constraint(greaterThanOrEqualTo: top.leadingAnchor, constant: Metrics.gapWide)
-        inside.priority = .init(999)
+        inside.priority = Self.stays
         inside.isActive = true
     }
 

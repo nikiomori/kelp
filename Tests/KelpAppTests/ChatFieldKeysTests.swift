@@ -186,8 +186,8 @@ extension OneAtATime {
         handle.focus()
         let text = try #require(window.firstResponder as? NSTextView)
         /// What the page shows, and how much there is under it.
-        func page() throws -> (seen: NSRect, below: CGFloat) {
-            view.layoutSubtreeIfNeeded()
+        func page(laidOut: Bool = true) throws -> (seen: NSRect, below: CGFloat) {
+            if laidOut { view.layoutSubtreeIfNeeded() }
             let page = try #require(view.allSubviews(of: NSScrollView.self).max { $0.frame.height < $1.frame.height })
             let seen = page.documentVisibleRect
             return (seen, (page.documentView?.frame.height ?? 0) - seen.maxY)
@@ -212,6 +212,7 @@ extension OneAtATime {
         press(#selector(NSResponder.scrollPageUp(_:)))
         let step = try page().below
         #expect(step > height / 2 && step < height)   // some lines of the page before stay in sight
+        #expect(step == step.rounded())   // text between two pixels would be blurred
         press(#selector(NSResponder.scrollPageUp(_:)))
         #expect(abs(try page().below - 2 * step) < 2)
         try await hears(63, stays: true)
@@ -225,9 +226,20 @@ extension OneAtATime {
             press(start)
             #expect(try await waitFor(5) { try page().seen.minY <= Metrics.pageTop + 1 })
             press(end)
-            #expect(abs(try page().below) < 2)
+            #expect(try await waitFor(5) { abs(try page().below) < 2 })
         }
+        press(#selector(NSResponder.scrollPageUp(_:)))
+        press(#selector(NSResponder.scrollToEndOfDocument(_:)))
+        #expect(abs(try page(laidOut: false).below) < 2)   // at once, without a new layout
+        model.holds = true   // a step was opened in sight of the end
+        press(#selector(NSResponder.scrollToEndOfDocument(_:)))
         try await hears(66, stays: false)
+        // Page Up goes up in the very moment more is said, too.
+        let end = try page().seen.minY
+        press(#selector(NSResponder.scrollPageUp(_:)))
+        say(70)
+        #expect(try await waitFor(5) { try page().below > step + 20 })
+        #expect(abs(end - (try page().seen.minY) - step) < 2)
         #expect(text.string == typed && window.firstResponder === text)
     }
 

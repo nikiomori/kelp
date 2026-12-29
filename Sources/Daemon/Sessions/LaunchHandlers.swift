@@ -180,7 +180,8 @@ extension SessionFork: Handled {
                 guard left || sessions.asides.answered(earlier, of: id) else {
                     throw RPCError.invalidParams("The chat has no such earlier version.")
                 }
-                launch.argv = Self.argv(old, manifest, conversation: earlier)
+                launch.argv =
+                    copy.isOwn ? Self.argv(old, manifest, conversation: earlier) : try copy.opening(earlier)
             } else {
                 launch.argv = try after.map { try copy.argv(after: $0, title: title, forking: whole) } ?? whole()
             }
@@ -218,7 +219,10 @@ extension SessionFork: Handled {
             {
                 return manifest.afresh(old.argv) + ["fork", id]
             }
-        default: break
+        default:
+            let copy = ForkCopy(
+                old: old, live: sessions.existing(old.id), manifest: manifest, setup: sessions.setup)
+            if let conversation = copy.conversation { return try copy.opening(conversation) }
         }
         throw RPCError.invalidParams("\(manifest.name) has no conversation to fork yet.")
     }

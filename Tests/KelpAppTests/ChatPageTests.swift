@@ -36,7 +36,8 @@ private let talk = [
         (["One.", "Two.", "Three."], [], ["One.", "Two.", "Three."]), (["One.", "Two."], ["One."], ["Two."]),
         (["One.", "Two."], ["One.", "Two."], []), (["Lost", "One.", "Two."], ["One."], ["Two."]),
         (["Let me look.", "Then this.", "Let me"], ["Let me look."], ["Then this.", "Let me"]),
-        (["Done.", "Done."], ["Done."], ["Done."]), (["One.", "Two."], ["One.\n\nTwo."], [])
+        (["Done.", "Done."], ["Done."], ["Done."]), (["One.", "Two."], ["One.\n\nTwo."], []),
+        (["One.Two."], ["One.\n\nTwo."], []), (["One.Two."], ["One."], ["One.Two."])   // two texts of one message
     ] as [([String], [String], [String])])
 @MainActor func whatIsBeingSaidShowsUntilTheFileHasIt(saying: [String], file: [String], shown: [String]) {
     let app = BareApp().app, model = ChatModel(id: "a", app: app)
@@ -47,8 +48,29 @@ private let talk = [
     var amid = Turn(id: "m", role: .user, text: "Also this", at: at(6))
     amid.amid = true
     let before = [answer("a0", saying.last ?? "", 1, 2), Turn(id: "u", role: .user, text: "Go", at: at(3))]
-    model.show(.init(turns: before + file.map { answer("a1", $0, 4, 5) } + [amid], more: false, known: true))
+    let turns = before + file.map { answer("a1", $0, 4, 5) } + [amid]
+    model.show(.init(turns: turns, more: false, known: true))
     #expect(model.saying == shown)
+    // Nor do they stand again under a command that only prints.
+    var cost = answer("p", "Total cost: $0.10", 8, 8)
+    cost.printed = .plain
+    let command = Turn(id: "c", role: .user, text: "/cost", at: at(7))
+    model.show(.init(turns: turns + [command, cost], more: false, known: true))
+    #expect(model.saying == shown)
+}
+
+/// The end of a helper wakes its agent, and nothing in the file says so. What the agent says then stays after its turn
+/// is over until the file has it too, though the last the page has read is the end of a turn.
+@Test @MainActor func aWokenAgentsWordsStayUntilTheFileHasThem() {
+    let app = BareApp().app, model = ChatModel(id: "a", app: app)
+    app.sessions = [Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude", status: .done)]
+    app.land(ConversationEvent(session: "a", version: "1", saying: "Both are done."))
+    var turns = [Turn(id: "u", role: .user, text: "Go", at: at(3)), answer("a1", "Both are at work.", 4, 5)]
+    turns[1].over = true
+    model.show(.init(turns: turns, more: false, known: true))
+    #expect(model.saying == ["Both are done."])
+    model.show(.init(turns: turns + [answer("a2", "Both are done.", 8, 9)], more: false, known: true))
+    #expect(model.saying == [])
 }
 
 /// Words read off a screen show until the file has them too, by their letters: the file has the marks, the rows of a
