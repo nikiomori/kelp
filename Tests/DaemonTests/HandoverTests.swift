@@ -39,13 +39,15 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "lastLimits",
         "limitSeen", "lastHookAt",
         "compactManual", "compactSummary",
-        "lastLifeUp", "newestHook", "newestSaid", "askedAt", "lineSentUp", "commands", "commandAgents", "commandChanges", "lastEdit", "edits",
+        "lastLifeUp", "newestHook", "newestSaid", "askedAt", "lineSentUp", "commands", "commandAgents",
+        "commandChanges", "lastEdit", "edits",
         "readFiles",   // the step's count of Reads starts again
         "interruptArmed",
         "goalAsked",
         "stopKeyAt",
         "steering", "answersDue", "updatedTo", "turnTree", "turnFolder", "turnResult", "turnStart", "turnDrawn", "inTurn",
         "turnMark", "turnEndTree",
+        "stoppedWords",   // tells who watches the chat that there are more of them; the store has them
         "lastSent", "lastSentAt", "turnPrompt", "turnSent",
         "retries",   // its `continueAt` is the record's: an update only starts the count of retries again
         "menuID", "permissionHookAt", "approval", "kelpQuestions",   // its commands' waits end with the daemon they waited on
@@ -71,9 +73,11 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         $0.kept.draftWaiting = true
         $0.kept.typing = "half a li"
         $0.kept.hooksSpoke = true
+        $0.kept.unheard = [OwedInput(session: from.id, text: "Look at the queue", typed: true)]
     }
     let handed = try JSONDecoder().decode(Handover.Session.self, from: JSONEncoder().encode(old.handedOver(fd: 0)))
     new.adopted(modes: handed.modes, bytes: 0, status: handed.status)
+    #expect(new.state.withLock { $0.owed.map(\.text) } == ["Look at the queue"])
     let s = new.state.withLock {
         ($0.kept.pasteMode, $0.kept.draftWaiting, $0.kept.typing, $0.kept.hooksSpoke, $0.readyForText(submits: true))
     }

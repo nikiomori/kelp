@@ -465,6 +465,25 @@ func aFailedDroidTurnSaysWhy(end: String, said: [String]) throws {
     #expect(StepResult.read("c", picture: nil, in: url)?.text == "let x")
 }
 
+/// A message Qwen Code took in amid a turn is the user's too. What it says to itself then isn't.
+@Test func aMessageSentAmidQwensTurnShows() throws {
+    let entries: [(type: String, subtype: String?, text: String)] = [
+        ("user", nil, "Count the files"), ("assistant", nil, "Five."),
+        ("user", "mid_turn_user_message", "Also the links"), ("user", "notification", "A command ended"),
+        ("assistant", nil, "None.")
+    ]
+    let url = try chatScratch("projects/-p/chats/id.jsonl")
+    try ChatLines.data(
+        entries.map { entry in
+            var line: [String: Any] = ["type": entry.type, "timestamp": "2026-12-24T15:42:16.711Z", "cwd": "/no such/p"]
+            line["subtype"] = entry.subtype
+            line["message"] = ["parts": [["text": entry.text]]]
+            return line
+        }
+    ).write(to: url)
+    #expect(try readChat(url).turns.map(\.text) == ["Count the files", "Five.", "Also the links", "None."])
+}
+
 /// Qwen Code names a picture pasted at its prompt by the copy it made, and puts the files a message names after its
 /// words. Neither is what the user wrote.
 @Test(arguments: [

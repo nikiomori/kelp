@@ -19,9 +19,9 @@ extension LiveSession {
             .joined(separator: " ")
     }
 
-    /// Gives the program the pictures `text` begins with, and returns what is left to type: a space before it when a
-    /// picture is there already, or when it starts with a path, which isn't a command. `isHeld` when a dialog came up
-    /// meanwhile, for which the words would be keys. Call it on `sends`.
+    /// Gives the program the pictures `text` begins with, and returns what is left to type, with the spaces that takes
+    /// (`AgentManifest.spaced`). `isHeld` when a dialog came up meanwhile, for which the words would be keys. Call it
+    /// on `sends`.
     func give(_ text: String) -> (left: String, isHeld: Bool) {
         guard let agent = state.withLock({ $0.record.isAgent ? $0.agent : nil }) else { return (text, false) }
         let sent = agent.pictures.map { _ in SentPictures(text) }
@@ -37,8 +37,7 @@ extension LiveSession {
         }
         let words =
             agent.pictures.flatMap { takes in sent.map { Self.words(of: $0, for: takes, given: given) } } ?? text
-        let isPath = words.hasPrefix("/") && ClaudeCommands.parse(words) == nil
-        return (!words.isEmpty && (given > 0 || isPath) ? " " + words : words, isHeld)
+        return (agent.spaced(words, afterPicture: given > 0), isHeld)
     }
 
     /// Waits until the program has the picture just pasted: words typed before that go to the model without it. It

@@ -89,23 +89,23 @@ import os
     #expect(try await lines().suffix(2) == ["hello", "x"])
 }
 
-/// Claude Code gets a send's Enter as soon as it shows the text. A command's or a file's list opens a moment later, a
-/// program that shows nothing may not have read the text, and Codex would take so quick an Enter for a part of a paste:
-/// they get theirs 0.3 s on.
-@Test(arguments: [
-    ("claude", "fix it", true, true), ("claude", "/context", true, false), ("claude", "read @a.swift", true, false),
-    ("claude", "fix it", false, false), ("codex", "fix it", true, false)
-])
-func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shows: Bool, soon: Bool) async throws {
-    // Says how many hundredths of a second after a line's first key its Enter came.
-    let script = tmp().appendingPathComponent("gap.pl")
+/// On a busy Mac an agent may draw something else (its logo blinks) long before it reads what was sent, and then the text
+/// in two goes. An Enter read together with the text would be one more line of it, for Codex also one right after it, so
+/// it comes once all of the text has stood in the agent's field for a moment.
+@Test(arguments: [(Session.claudeAgent, "0"), ("codex", "0.1")])
+func enterWaitsForABusyAgentToShowTheText(agent: String, tooSoon: String) async throws {
+    let script = tmp().appendingPathComponent("busy.pl")
     try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
     try #"""
-    use Time::HiRes 'time'; $| = 1; system('stty raw -echo'); print "ready\r\n"; my ($n, $at) = (0, 0);
+    use Time::HiRes qw(sleep time); use IO::Select; $| = 1; system('stty raw -echo'); print "\e[?2004hready\r\n> ";
+    my ($in, $field, $shown) = (IO::Select->new(\*STDIN), '', 0);
     while (sysread(STDIN, my $keys, 1000)) {
-        $at ||= time;
-        if ($keys =~ /\r/) { $n++; printf "gap%d=%03d;\r\n", $n, 100 * (time - $at); $at = 0 }
-        elsif (\#(shows ? 1 : 0)) { print "." }
+        my $isPart = time - $shown < \#(tooSoon);
+        print "\e7\e[1;1H*\e8"; sleep 0.6;
+        while ($in->can_read(0)) { sysread(STDIN, $keys, 1000, length $keys) or last }
+        if ($keys eq "\r" && !$isPart) { print "\r\nheard $field;\r\n> "; $field = ''; next }
+        $field .= $keys; my ($first, $rest) = $keys =~ /(...)(.*)/s ? ($1, $2) : ($keys, '');
+        print $first; sleep 0.2; print $rest =~ s/\r/\r\n  /gr; $shown = time;
     }
     """#.write(to: script, atomically: true, encoding: .utf8)
     let w = try daemon(agents: [
@@ -114,8 +114,39 @@ func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shows: Bool
     defer { w.d.stop() }
     let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent))
     #expect(try await waitFor(30) { w.d.sessions.existing(s.id)?.startedUp == true })
+    _ = try await w.c.call(SessionSend(id: s.id, text: "fix it"))
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("heard fix it;") })
+}
+
+/// How many hundredths of a second after a send's text its Enter comes. Claude Code gets it as soon as it shows the text.
+/// A command's or a file's list opens a moment later, a text may be drawn in a way of the agent's own, and Codex would
+/// take so quick an Enter for a part of a paste: they get theirs 0.3 s on, and so does a picture sent alone, with nothing
+/// typed after it. One that shows nothing hasn't read the text.
+@Test(arguments: [
+    ("claude", "fix it", "$keys", 0..<25), ("claude", "/context", "$keys", 28..<150),
+    ("claude", "read @a.swift", "$keys", 28..<150), ("claude", "fix it", "it fix", 28..<150),
+    ("claude", "fix it", "", 290..<500), ("codex", "fix it", "$keys", 28..<150), ("codex", "fix it", "..", 28..<150),
+    ("claude", "/tmp/kelp-shot/a.png", "$keys", 28..<150), ("codex", "/tmp/kelp-shot/a.png", "$keys", 28..<150)
+])
+func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shown: String, within: Range<Int>) async throws {
+    let script = tmp().appendingPathComponent("gap.pl")
+    try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try #"""
+    use Time::HiRes 'time'; $| = 1; system('stty raw -echo'); print "\e[?2004hready\r\n> "; my ($n, $at) = (0, 0);
+    while (sysread(STDIN, my $keys, 1000)) {
+        $at ||= time;
+        if ($keys =~ /\r/) { $n++; printf "\r\ngap%d=%03d;\r\n> ", $n, 100 * (time - $at); $at = 0 }
+        else { print "\#(shown)" }
+    }
+    """#.write(to: script, atomically: true, encoding: .utf8)
+    let w = try daemon(agents: [
+        AgentManifest(id: agent, name: agent, command: "/usr/bin/perl", args: [script.path], pictures: .bare)
+    ])
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent))
+    #expect(try await waitFor(30) { w.d.sessions.existing(s.id)?.startedUp == true })
     var gaps: [Int] = []
-    for sent in 1...5 where gaps.isEmpty || soon && gaps.min() ?? 0 >= 25 {   // a busy Mac can be late once
+    for sent in 1...5 where !gaps.contains(where: within.contains) {   // a busy Mac can be late once
         _ = try await w.c.call(SessionSend(id: s.id, text: text))
         var gap: Int?
         _ = try await waitFor(10) {
@@ -125,7 +156,7 @@ func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shows: Bool
         }
         gaps.append(try #require(gap))
     }
-    #expect(soon ? gaps.min() ?? 99 < 25 : gaps[0] >= 28, "\(gaps)")
+    #expect(gaps.contains(where: within.contains), "\(gaps)")
 }
 
 /// Keys that mean something else when they come at once keep their time apart when the first of them waits, as its

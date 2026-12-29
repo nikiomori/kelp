@@ -75,6 +75,11 @@ public enum AgentTuning: String, CaseIterable, Sendable {
     }
     public var modes: [ChatSetup.Mode] { options.map(\.mode) }
 
+    /// Whether an agent in its plan mode stays in it when it's opened again with the mode of `choice`. Codex and Grok
+    /// go on in theirs, whatever they are started with, and only ⇧⇥ in their terminal ends it. One that has an option
+    /// for the plan mode leaves it by those of the others.
+    public func keepsPlanning(_ choice: ChatChoice) -> Bool { choice.mode != nil && !modes.contains(.plan) }
+
     /// The agent's own word for `mode`, also for the one only its terminal sets.
     public func name(_ mode: ChatSetup.Mode) -> String? {
         self == .codex && mode == .bypassPermissions ? "Full access" : options.first { $0.mode == mode }?.name

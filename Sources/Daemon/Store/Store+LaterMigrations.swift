@@ -94,5 +94,13 @@ extension Store {
                 t.column("told", .text)
             }
         }
+        migrator.registerMigration("owedInput.typed") { db in   // `OwedInput.typed`
+            try db.alter(table: "owedInput") { t in
+                t.add(column: "typed", .boolean).notNull().defaults(to: false)
+            }
+        }
+        migrator.registerMigration("session.stopped") { db in   // `StoppedWords`
+            try db.alter(table: "session") { t in t.add(column: "stopped", .text) }
+        }
     }
 }

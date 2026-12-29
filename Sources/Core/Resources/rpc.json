@@ -7153,6 +7153,13 @@
               "$ref" : "#/components/schemas/SessionConversation.Turn"
             },
             "type" : "array"
+          },
+          "waiting" : {
+            "description" : "What was said and its agent has begun no conversation with yet, oldest first. Only without `turns`.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           }
         },
         "required" : [
@@ -7328,7 +7335,7 @@
             "description" : "The `did` turn is what the agent's program said about the work, with no steps."
           },
           "over" : {
-            "description" : "The agent ended its turn with these words. Work it left in the background may go on, and wake it.",
+            "description" : "The agent ended its turn with these words. Work it left in the background may go on, and wake it. False when it was stopped amid them and its own file doesn't have them: no copy of the conversation can end there.",
             "type" : "boolean"
           },
           "pages" : {
@@ -7505,16 +7512,20 @@
             },
             "type" : "array"
           },
+          "anywhere" : {
+            "description" : "The agent takes it anywhere in a message, not only at its start.",
+            "type" : "boolean"
+          },
           "hint" : {
             "description" : "What can follow it (\"[name]\"), and the other names it goes by.",
             "type" : "string"
           },
           "name" : {
-            "description" : "Without its slash.",
+            "description" : "Without its slash. One an agent calls by another sign keeps that (\"$tidy\").",
             "type" : "string"
           },
           "skill" : {
-            "description" : "Not one of the agent's own: the user's, the project's or a plugin's.",
+            "description" : "A skill, or for Claude Code any that isn't its own: the user's, the project's or a plugin's.",
             "type" : "boolean"
           }
         },
@@ -19364,6 +19375,30 @@
         "name" : "result",
         "schema" : {
           "$ref" : "#/components/schemas/SessionOffers.Offers"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Returns the commands and skills that the user and the project keep for the agent of a chat, the one it takes first of two with one name. They are read from the agent's folders, with no program started, so it's quick. Empty for Claude Code, which says them itself (`session.offers`), and for an agent on a host.",
+      "name" : "session.ownCommands",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "items" : {
+            "$ref" : "#/components/schemas/SessionOffers.Command"
+          },
+          "type" : "array"
         }
       },
       "x-internal" : true

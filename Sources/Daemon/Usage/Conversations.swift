@@ -242,7 +242,13 @@ final class Conversations: Sendable {
 
     /// The conversation a running Codex has open, which is the one thing that tells whose it is when two work in a
     /// folder. The program behind Codex's node wrapper holds the file open, so every process in its group is checked.
-    static func openRollout(pid: Int32) -> URL? { openFile(pid: pid) { $0.contains("/rollout-") } }
+    /// It keeps the one before open after /new, /clear or a plan carried out "with a clear context", and may have some
+    /// of its own open too: the user's is the one written to last.
+    static func openRollout(pid: Int32) -> URL? {
+        let open = openFiles(pid: pid) { $0.hasSuffix(".jsonl") && $0.contains("/rollout-") }
+        guard open.count > 1 else { return open.first }
+        return open.filter { !CodexHistory.isChild($0) }.max { written($0) < written($1) }
+    }
 
     /// The .jsonl file a program of `pid`'s group has open whose path fits.
     static func openFile(pid: Int32, _ fits: (Substring) -> Bool) -> URL? {

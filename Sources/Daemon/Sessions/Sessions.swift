@@ -317,8 +317,8 @@ final class Sessions: Sendable, WorkspaceSessions {
         keepAwake.release()   // the next kelpd takes its own
         let all = live.close()
         reports.settle(within: 5)   // a child's report on its way: typed into its parent below, or owed
-        // Input not yet written goes in first (a send's Enter trails its text by 0.3 s): the next kelpd can't send it.
-        DispatchQueue.concurrentPerform(iterations: all.count) { all[$0].drainInput(within: 2) }
+        // Input not yet written goes in first (a send's Enter trails its text): the next kelpd can't send it.
+        DispatchQueue.concurrentPerform(iterations: all.count) { all[$0].drainInput(within: 4) }
         return all.compactMap { ls in
             guard live.remove(ls.snapshot.id) != nil, let fd = ls.pty.handOver() else { return nil }
             ls.tellNow()

@@ -13,7 +13,10 @@ import os
 /// scrolled near. Limit: a page the user changes by hand is drawn again once the chat goes on, as the chat learns of a
 /// page's change with what its agent did.
 struct PageInChat: View {
-    let item: ArtifactItem, app: AppModel, open: () -> Void
+    let item: ArtifactItem
+    /// Its agent doesn't work on it, so it may be drawn (`ListedPages.view`).
+    var rests = true
+    let app: AppModel, open: () -> Void
     @Binding var sight: ListedPages.Sight
     @State private var image: NSImage?
     /// What the picture was drawn from (`look`).
@@ -68,7 +71,7 @@ struct PageInChat: View {
             isNear = $0
         }
         .task(id: look) { await makeRoom() }
-        .task(id: isNear ? look : nil) { await draw() }
+        .task(id: isNear && rests ? look : nil) { await draw() }
     }
 
     /// The picture made for here, or until then the one shown last: a page changed again is drawn further down in its
@@ -92,13 +95,16 @@ struct PageInChat: View {
 
     private func draw() async {
         let look = look, shots = app.part { ChatPageShots() }
-        guard isNear, width > 0, drawn != look else { return }
+        guard isNear, rests, width > 0, drawn != look else { return }
         do {
             if drawn != nil { try await Task.sleep(for: .milliseconds(200)) }   // the pane is being made wider: at rest
             let made = try await shots.picture(item, width: width, dark: scheme == .dark)
             guard !Task.isCancelled else { return }
             if let made { shots.shown.setObject(made, forKey: last) }
-            scroll.stays { if let made { (image, drawn) = (made, look) } else if drawn == nil { sight = .missing } }
+            scroll.stays {
+                if let made { (image, drawn) = (made, look) }
+                if sight == .empty { sight = made == nil ? .missing : .still }
+            }
         } catch { if !Task.isCancelled, drawn == nil { scroll.stays { sight = .missing } } }
     }
 }

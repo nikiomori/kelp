@@ -92,13 +92,11 @@ final class ChatModel {
     @ObservationIgnored var stepOver: String?
     var working: Bool { session?.status == .working }
 
-    /// What opens the artifact page the agent works on now. nil while it works on none.
-    var pageNow: String? { working ? session?.page?.target : nil }
-    /// What the rows of the pages it used do.
-    var pages: ListedPages? { app.extensions.all.pages }
     /// Where the pages were drawn (`drawnPages`) when the user scrolled up from the chat's end. They stay there too
     /// until the user is back: one that goes takes away its room, and the words under it would move as they are read.
     var leftPages: [String: String] = [:]
+    /// Where each page's picture stood last: it stays there while the agent works on the page.
+    @ObservationIgnored var stoodPages: [String: String] = [:]
     /// Small copies of the pictures shown (`thumbnail`).
     @ObservationIgnored var thumbnails: [ChatPicture: (image: NSImage, alone: Bool)] = [:]
     /// The pictures in its answers, and when each file was last changed.
@@ -107,6 +105,8 @@ final class ChatModel {
     /// Something on the page was opened by hand, so it grows downwards from there: what was clicked stays under the
     /// pointer. Back at its end, the page follows new words again.
     var holds = false
+    /// The user works in a page the agent made (`ListedPages.Sight.live`).
+    var isInPage = false
 
     /// The turn to scroll to, asked for from outside the page.
     var seeks: String?
@@ -234,6 +234,7 @@ final class ChatModel {
             }
         }
         sending.removeFirst(min(sending.count, new.count))
+        if sending.isEmpty { sending = read.waiting ?? [] }   // sent before, and its agent stopped before it began
         heard = asked.last?.id
     }
 
