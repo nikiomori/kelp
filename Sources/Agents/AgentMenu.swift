@@ -102,6 +102,10 @@ extension AgentMenu {
             // Copilot's has no key: the cursor goes down to it, a row at a time.
             (menu.ownWords, menu.isTyping) = ("\u{1B}[B", own.marked)
             menu.options.removeLast()
+        } else if below.contains(where: { $0.words == "shift+tab to approve with this feedback" }) {
+            // Claude Code's plan takes what to change in its last row, where the words stand in place of the row's own.
+            (menu.ownWords, menu.isTyping) = ("\(menu.options.count)", menu.options.last?.marked == true)
+            menu.options.removeLast()
         } else if menu.labels.contains(where: { $0.hasPrefix("Accept plan ") }) {
             menu.readCopilotsPlan()
         }

@@ -94,8 +94,11 @@ extension LiveSession.State {
                 detector.override(question.before, because: "the question it reported is over")
             }
         }
-        guard report.id == nil, detector.status == .working, !kept.holding else { return }
-        if report.state == "idle", Date().timeIntervalSince(stopKeyAt) < 10 {
+        // Esc at a question may end the turn too, with nothing but this to say so (Claude Code's plan).
+        let isStopped = report.state == "idle" && Date().timeIntervalSince(stopKeyAt) < 10
+        guard report.id == nil, detector.status == .working || isStopped && detector.status == .waiting, !kept.holding
+        else { return }
+        if isStopped {
             nothingAsked()
             interruptArmed = nil
             record.summary = "Stopped by you"
