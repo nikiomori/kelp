@@ -179,7 +179,7 @@ public enum AgentDatabases {
 
     /// Runs `sql` and hands each row to `row`. Returns false when the statement doesn't prepare (no such table).
     /// Only to read: closing a connection that may write puts the whole WAL into the copy first, megabytes on the disk
-    /// for each look at a bot.
+    /// for each look at a bot. An agent that has ended took its WAL away, and SQLite opens none only to read without it.
     @discardableResult
     static func query(_ db: URL, _ sql: String, _ arg: Int64? = nil, row: (OpaquePointer) -> Void) -> Bool {
         var handle: OpaquePointer?, st: OpaquePointer?
@@ -187,7 +187,9 @@ public enum AgentDatabases {
             sqlite3_finalize(st)
             sqlite3_close(handle)
         }
-        guard sqlite3_open_v2(db.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
+        let hasWAL = FileManager.default.fileExists(atPath: db.path + "-wal")
+        let flags = hasWAL ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE
+        guard sqlite3_open_v2(db.path, &handle, flags, nil) == SQLITE_OK,
             sqlite3_prepare_v2(handle, sql, -1, &st, nil) == SQLITE_OK, let st
         else { return false }
         if let arg { sqlite3_bind_int64(st, 1, arg) }
