@@ -92,7 +92,7 @@ extension ChatModel {
         guard let edit = editing, !edit.goes, !edit.draft.isEmpty else { return }
         editing?.goes = true
         defer { if editing?.turn == edit.turn { editing?.goes = false } }
-        guard let text = await written(edit.draft) else { return }
+        guard let draft = await withoutGone(edit.draft), let text = await written(draft) else { return }
         let prompt = [text, edit.rest].compactMap(\.self).joined(separator: "\n\n")
         if apart {
             guard let point = await point(of: edit), await AgentActions(app).ask(prompt, forking: id, after: point)

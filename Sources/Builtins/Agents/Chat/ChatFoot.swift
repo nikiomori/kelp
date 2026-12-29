@@ -81,6 +81,10 @@ struct ChatFoot: View {
             }
             .padding(.horizontal, Metrics.gapWide)
         }
+        if let missing = model.missing(model.draft.files) {
+            Text(verbatim: missing)
+                .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
+        }
         if let wrong = model.misspelt {
             Text("No command `/\(wrong.name)`. Did you mean `/\(wrong.meant)`? ↩ again sends it as text.")
                 .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
@@ -301,20 +305,27 @@ struct ChatField: NSViewRepresentable {
             let asksHere = draft.files.isEmpty
             if asksHere, model.catches(draft.text) { return }
             let now = handle.now, words = model.misspelt != nil, here = asksHere && model.answersHere(draft.text)
-            prompt?.value = ""
-            model.draft = ChatDraft()
-            guard !here else { return }
+            let go = { (draft: ChatDraft) in
+                prompt?.value = ""
+                model.draft = ChatDraft()
+                guard !here else { return }
+                Task {
+                    // Not taken: the banner says why, and the words are back to send again.
+                    var taken = false
+                    if let text = await model.written(draft) {
+                        taken = await model.send(
+                            text, words: words, now: now, pasted: model.pasted(in: text, of: draft))
+                    }
+                    if !taken, model.draft.isEmpty {
+                        prompt?.value = draft.text
+                        model.draft = draft
+                    }
+                }
+            }
+            if asksHere { return go(draft) }
             Task {
-                // Not taken: the banner says why, and the words are back to send again.
-                var taken = false
-                if let text = await model.written(draft) {
-                    taken = await model.send(
-                        text, words: words, now: now, pasted: model.pasted(in: text, of: draft))
-                }
-                if !taken, model.draft.isEmpty {
-                    prompt?.value = draft.text
-                    model.draft = draft
-                }
+                guard let there = await model.withoutGone(draft), model.draft == draft else { return }
+                go(there)
             }
         }
         prompt.onReturnNow = { [handle] in

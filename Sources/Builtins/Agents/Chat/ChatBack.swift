@@ -140,6 +140,9 @@ struct ChatEditBox: View {
         let shape = RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
         VStack(alignment: .leading, spacing: Metrics.inset) {
             if !edit.draft.files.isEmpty { ChatFiles(files: model.editedFiles, model: model, field: field) }
+            if let missing = model.missing(edit.draft.files) {
+                Text(verbatim: missing).font(.ui(TextSize.body)).foregroundStyle(.secondary)
+            }
             ChatEditField(model: model, handle: field, main: main, picker: picker)
             HStack(spacing: Metrics.gapWide) {
                 files

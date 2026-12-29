@@ -124,6 +124,33 @@ extension ChatField.Handle {
     }
 }
 
+// MARK: Files that are gone
+
+extension ChatModel {
+    /// The message without the files that are no longer there. nil the first time, when it only says which, and while
+    /// nothing else is in it.
+    func withoutGone(_ draft: ChatDraft) async -> ChatDraft? {
+        let files = host == nil ? draft.files : []
+        // A stat of a file on a slow volume mustn't stall the window.
+        let missing = await Task.detached { files.filter { FileManager.default.modified($0) == nil } }.value
+        var rest = draft
+        rest.files.removeAll(where: missing.contains)
+        guard missing.isEmpty || missing == gone && !rest.isEmpty else {
+            gone = missing
+            return nil
+        }
+        gone = []
+        return rest
+    }
+
+    /// Says which of `files` are no longer there, once ↩ found that out.
+    func missing(_ files: [String]) -> String? {
+        let names = gone.filter(files.contains).map { ($0 as NSString).lastPathComponent }
+        guard !names.isEmpty else { return nil }
+        return String(localized: "Can’t find \(names.formatted(.list(type: .and))). ↩ again sends the rest.")
+    }
+}
+
 // MARK: Opening
 
 extension ChatModel {

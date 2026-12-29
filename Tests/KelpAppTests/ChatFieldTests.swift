@@ -128,9 +128,9 @@ extension OneAtATime {
     /// Stopped before its first word, the agent takes the message back: it is in the field again with its file, before
     /// what was typed since, and no longer shown as sent.
     @Test func aMessageStoppedOverIsInTheFieldAgain() async throws {
-        let rig = try await AppRig(files: [:]), agent = FieldAgent(), handle = ChatField.Handle()
+        let rig = try await AppRig(files: ["queue.txt": "a"]), agent = FieldAgent(), handle = ChatField.Handle()
         defer { rig.done() }
-        let folder = rig.root.appendingPathComponent("agents")
+        let folder = rig.root.appendingPathComponent("agents"), queue = rig.repo + "/queue.txt"
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try JSONEncoder().encode(
             AgentManifest(
@@ -143,14 +143,14 @@ extension OneAtATime {
         let text = try #require(window.firstResponder as? NSTextView)
         func type(_ words: String) { text.insertText(words, replacementRange: NSRange(location: 0, length: 0)) }
         type("Fix the queue")
-        model.draft.files = ["/tmp/queue.txt"]
+        model.draft.files = [queue]
         handle.send()
-        #expect(try await waitFor(20) { agent.lines == ["/tmp/queue.txt Fix the queue"] && model.working })
+        #expect(try await waitFor(20) { agent.lines == ["\(queue) Fix the queue"] && model.working })
         #expect(model.sent == agent.lines && text.string.isEmpty && model.draft.isEmpty)
         type("and its name")
         text.doCommand(by: #selector(NSResponder.cancelOperation(_:)))   // ⎋
         #expect(try await waitFor { text.string == "Fix the queue\nand its name" })
-        #expect(model.draft == ChatDraft(text: text.string, files: ["/tmp/queue.txt"]) && model.sent.isEmpty)
+        #expect(model.draft == ChatDraft(text: text.string, files: [queue]) && model.sent.isEmpty)
     }
 
     /// What a plan is to be about is a message: the chat shows it at once, as it was typed, without the command.

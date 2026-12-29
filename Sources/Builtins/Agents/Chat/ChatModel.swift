@@ -64,7 +64,6 @@ final class ChatModel {
     var editing: ChatEdit?
     /// The menu under the field that is to open: /model or /effort was typed, or its keys pressed.
     var menu: Choice?
-    enum Choice: Int { case model, effort }
     /// ⇧⇥ chose a mode: it shows until the next letter, also where the keys that send a message stand.
     var showsMode = false
     /// What is asked beside the agent's work, on its card.
@@ -73,7 +72,8 @@ final class ChatModel {
     var goes: Int?
     /// A command that doesn't exist, just typed: the next ↩ sends it as words.
     var misspelt: Misspelt?
-    struct Misspelt: Equatable { var text: String, name: String, meant: String }
+    /// Files of a message that are no longer there: ↩ said so, and the next one sends it without them.
+    var gone: [String] = []
     @ObservationIgnored var asked: Task<SessionOffers.Offers?, Never>?
 
     init(id: String, app: AppModel) {
@@ -160,12 +160,6 @@ final class ChatModel {
     private var kind: StripCardKind? {
         guard let session, session.status == .waiting else { return nil }
         return session.asksWhole != nil && session.choices == nil ? .permission : StripCardKind.of(session)
-    }
-
-    /// What its card is set up for. An agent may ask first and say what it offers a moment later (oh-my-pi).
-    struct Card: Equatable { let question: String, questions: [SessionQuestion]? }
-    var card: Card? {
-        asks == nil ? nil : session.map { Card(question: $0.summary, questions: $0.questions) }
     }
 
     /// The agent asks something the arrows and digits answer.

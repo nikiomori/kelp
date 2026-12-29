@@ -256,3 +256,11 @@ struct AnswerRow: View {
         .accessibilityAddTraits(ticked ?? chosen ? .isSelected : [])
     }
 }
+
+extension ChatModel {
+    /// What its card is set up for. An agent may ask first and say what it offers a moment later (oh-my-pi).
+    struct Card: Equatable { let question: String, questions: [SessionQuestion]? }
+    var card: Card? {
+        asks == nil ? nil : session.map { Card(question: $0.summary, questions: $0.questions) }
+    }
+}

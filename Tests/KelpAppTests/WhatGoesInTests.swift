@@ -264,4 +264,29 @@ extension OneAtATime {
         undo.undo()
         #expect(model.draft.files == ["/a.png", "/b.txt", "/c.csv"])
     }
+
+    /// A file that is no longer there is said before the message goes, and the next ↩ sends it without that one. With
+    /// nothing else in the message it stays.
+    @Test func aFileThatIsGoneIsSaidBeforeTheMessageGoes() async throws {
+        let model = ChatModel(id: "a", app: BareApp().app), handle = ChatField.Handle(), window = field(model, handle)
+        shownWindows.append(window)
+        let text = try #require(window.firstResponder as? NSTextView), here = tmp().path, gone = here + "/gone.txt"
+        text.insertText("Look", replacementRange: NSRange(location: 0, length: 0))
+        let draft = ChatDraft(text: "Look", files: [here, gone])
+        model.draft = draft
+        handle.send()
+        #expect(try await waitFor { model.missing(model.draft.files)?.contains("gone.txt") == true })
+        #expect(model.draft == draft && text.string == "Look")
+        handle.send()
+        // There is no daemon to take it, so what was sent is in the field again.
+        #expect(try await waitFor { model.draft == ChatDraft(text: "Look", files: [here]) && text.string == "Look" })
+        #expect(model.missing(draft.files) == nil)
+
+        let alone = ChatDraft(files: [gone])
+        for _ in 0..<2 { #expect(await model.withoutGone(alone) == nil && model.missing(alone.files) != nil) }
+        model.gone = []
+        model.editing = ChatEdit(turn: "u", place: .start, draft: draft, rest: nil)
+        await model.sendEdited()
+        #expect(model.editing?.goes == false && model.missing(draft.files) != nil)
+    }
 }

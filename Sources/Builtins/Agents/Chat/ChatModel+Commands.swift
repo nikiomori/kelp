@@ -50,6 +50,9 @@ extension ChatModel {
         menu = choice
     }
 
+    enum Choice: Int { case model, effort }
+    struct Misspelt: Equatable { var text: String, name: String, meant: String }
+
     /// Stops a command that doesn't exist once, so it can be put right. True when it did.
     func catches(_ text: String) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
