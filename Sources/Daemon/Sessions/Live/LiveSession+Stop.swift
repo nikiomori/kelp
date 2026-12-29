@@ -118,7 +118,7 @@ extension LiveSession {
         let row = Log.session.attempt("reading an agent's field") {
             try Screen.beforeCursor(of: state.withLock { $0.drawn }, cols: size.cols, rows: size.rows)
         }
-        return Self.words((row ?? "").drop { $0.isWhitespace || "❯›>╰─│┃".contains($0) })
+        return Self.words((row ?? "").drop { $0.isWhitespace || "❯›>*╰─│┃".contains($0) })
     }
 
     /// Whether `row` of the field is the last of `text`, or stands for something pasted in it. The pictures a message

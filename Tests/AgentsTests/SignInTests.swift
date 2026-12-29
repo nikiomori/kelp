@@ -34,7 +34,8 @@ private let pi = """
     ("copilot", "Please use /login to sign in to use Copilot\n\n ❯", true),
     ("crush", " To start, let's choose a provider and model.\n\n > Find your fave", false),
     ("cursor", "          v2026.12.23\n\n          Press any key to log in...", false),
-    ("omp", "    Setup step 1 of 6\n    Sign in to your providers", false)
+    ("omp", "    Setup step 1 of 6\n    Sign in to your providers", false),
+    ("opencode", "      Connect an integration              esc\n\n      Search", false)
 ])
 func aSignInIsReadOffTheFirstScreen(agent: String, screen: String, hasPrompt: Bool) {
     #expect(StartupQuestion.saysSignIn(Data(screen.utf8), agent: agent))

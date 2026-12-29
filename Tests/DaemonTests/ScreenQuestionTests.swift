@@ -124,6 +124,27 @@ private let trust = """
     #expect(try await a.row()?.status == .idle)
 }
 
+/// Claude Code says of a dialog of its own only that one is open. Its title is told with the question, and one with no
+/// answers but keys is its terminal's.
+@Test func aDialogWithKeysAloneIsToldByItsTitle() async throws {
+    let dialog = """
+        ⏺ I run them now.
+
+        ────────────────────────────────────────────────────────────
+          Auto mode can't check actions in this session
+
+          You can stay in auto mode and approve each action yourself.
+
+          enter to stay in auto mode · esc to cancel
+        """
+    var claude = asker("asker", dialog, reports: blocked(AgentMenu.claudesReport, kind: "none"), ends: "never")
+    claude.hooks = .settingsFlag("--settings")
+    let a = try await Asked(claude)
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { !a.told.isEmpty })
+    #expect(a.told.first?.summary == "Auto mode can't check actions in this session" && a.told.first?.choices == nil)
+}
+
 /// Text sent in the moment a question isn't told yet isn't typed into it, where its Return would be an answer.
 @Test func textWaitsForAQuestionNotToldYet() async throws {
     let a = try await Asked(asker("asker", "ready", ends: "never"))

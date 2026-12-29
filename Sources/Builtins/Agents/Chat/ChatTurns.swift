@@ -8,6 +8,8 @@ struct TurnView: View, Equatable {
     let turn: ChatModel.Turn, model: ChatModel, code: NSColor
     /// What opens the page the agent works on now, when this is the turn it does so in.
     var page: String?
+    /// The agent still writes in it: Crush keeps its words in the conversation as they come.
+    var isOpen = false
     /// Set on the words a finished answer ends with.
     var answer: ChatAnswer?
     /// What find looks for.
@@ -23,6 +25,7 @@ struct TurnView: View, Equatable {
     nonisolated static func == (left: TurnView, right: TurnView) -> Bool {
         left.turn == right.turn && left.code == right.code && left.page == right.page && left.answer == right.answer
             && left.needle == right.needle && left.place == right.place && left.isWork == right.isWork
+            && left.isOpen == right.isOpen
     }
 
     var body: some View {
@@ -55,7 +58,7 @@ struct TurnView: View, Equatable {
                 .background(
                     Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
             case .agent:
-                let blocks = translation?.blocks ?? ChatMarkdown.blocks(turn.text)
+                let blocks = translation?.blocks ?? ChatMarkdown.blocks(turn.text, open: isOpen)
                 AnswerText(
                     turn: turn.id, blocks: blocks, code: Color(nsColor: code), needle: needle, model: model
                 )

@@ -153,6 +153,7 @@ struct ChatView: View {
                                     TurnView(
                                         turn: turn, model: model, code: model.app.themes.codeInk,
                                         page: turn.id == last ? model.pageNow : nil,
+                                        isOpen: turn.id == last && model.working && model.session?.agent == "crush",
                                         answer: answers[turn.id]?.timed(!folded.contains(ChatFold.id(of: turn.id))),
                                         needle: model.found.needle, place: edits[turn.id],
                                         isWork: part.fold?.has(turn.id) == true

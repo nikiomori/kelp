@@ -11,8 +11,8 @@ import Testing
 
 private struct Chat {
     let w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession, agent: FieldAgent
-    init(_ gives: AgentManifest.GivesBack?, keys: [String] = ["\u{1B}"]) async throws {
-        agent = FieldAgent(stops: keys.count, givesBack: gives != nil)
+    init(_ gives: AgentManifest.GivesBack?, keys: [String] = ["\u{1B}"], mark: String = ">") async throws {
+        agent = FieldAgent(stops: keys.count, givesBack: gives != nil, mark: mark)
         let manifest = AgentManifest(
             id: "asker", name: "Asker", command: "/bin/bash", args: agent.args, env: agent.env, stopKeys: keys,
             givesBack: gives)
@@ -30,10 +30,12 @@ private struct Chat {
 }
 
 /// A message the agent puts back into its field when it is stopped leaves the field, so the next one goes alone. It
-/// comes back only when the conversation is without it.
-@Test(arguments: [(.taken, "fix the queue"), (.copied, nil), (nil, nil)] as [(AgentManifest.GivesBack?, String?)])
-func theNextMessageGoesAloneAfterAStop(_ gives: AgentManifest.GivesBack?, back: String?) async throws {
-    let chat = try await Chat(gives)
+/// comes back only when the conversation is without it. "*" is Qwen Code's field when it asks nothing (YOLO).
+@Test(
+    arguments: [(.taken, ">", "fix the queue"), (.copied, ">", nil), (.copied, "*", nil), (nil, ">", nil)]
+        as [(AgentManifest.GivesBack?, String, String?)])
+func theNextMessageGoesAloneAfterAStop(_ gives: AgentManifest.GivesBack?, mark: String, back: String?) async throws {
+    let chat = try await Chat(gives, mark: mark)
     defer { chat.w.d.stop() }
     try await chat.say("fix the queue")
     let sent = Date()

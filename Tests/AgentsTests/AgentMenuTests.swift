@@ -305,3 +305,20 @@ func allowIsTheYesToThisTime(_ screen: String, allow: String?, deny: String?) th
     let menu = try #require(AgentMenu.read(screen))
     #expect(menu.option(for: "allow")?.label == allow && menu.option(for: "deny")?.label == deny)
 }
+
+/// A dialog of Claude Code's own that takes keys, not answers, is asked by its title. Under the line of its prompt only
+/// hints stand.
+@Test(arguments: [
+    ("  Auto mode can't check actions in this session\n\n  You can stay.\n\n  enter to stay · esc to cancel", false),
+    (
+        "  Auto mode can't check actions in\n  this session\n\n  You can\n  stay.\n\n  enter to stay\n  · esc to go\n",
+        false
+    ),
+    ("  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt", true), ("  ? for shortcuts\n\n  One moment", true),
+    ("", true)
+])
+func aClaudeCodeDialogIsAskedByItsTitle(under line: String, isPrompt: Bool) {
+    let menu = AgentMenu.claudes("⏺ I run them now.\n\(String(repeating: "─", count: 60))\n" + line)
+    #expect(menu?.question == (isPrompt ? nil : "Auto mode can't check actions in this session"))
+    #expect(menu?.options.isEmpty != false && AgentMenu.read(line) == nil)
+}

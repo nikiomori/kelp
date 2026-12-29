@@ -67,6 +67,8 @@ extension LiveSession.State {
     /// Whether that is Grok's plan. Grok says at once when it is answered, so no key is taken for an answer: Y copies
     /// it, Esc and ⌃C leave it there, and any other may be a letter of what is to change.
     var asksOfGroksPlan: Bool { waits && (dialog.report ?? record.summary) == AgentMenu.groksPlanReport }
+    /// Whether that is a dialog of Claude Code's own.
+    fileprivate var asksOfClaudesOwn: Bool { waits && (dialog.report ?? record.summary) == AgentMenu.claudesReport }
     /// Whether that is a sign-in: it reported one, or its screen shows it.
     var signsIn: Bool { waits && (dialog.isSignIn || dialog.menu?.isSignIn == true) }
     /// One on the screen is over at a key typed there, not before: an agent that draws on and on (Codex's logo in a
@@ -82,10 +84,10 @@ extension LiveSession.State {
     }
 
     /// Whether a question the agent reported, or its screen shows, isn't told yet. It is told once, with its answers,
-    /// which a look or two at the screen finds; after a moment it goes without them. One over by then (a sign-in the
-    /// agent says at every start, until it has read its key) isn't told at all.
+    /// which a look or two at the screen finds; after a moment, or once that finds it has none, it goes without them.
+    /// One over by then (a sign-in the agent says at every start, until it has read its key) isn't told at all.
     mutating func defers(_ status: AgentStatus) -> Bool {
-        guard status == .waiting, looksForDialog, record.choices == nil,
+        guard status == .waiting, looksForDialog, record.choices == nil, dialog.menu?.isSignIn != false,
             detector.reported || detector.source.hasPrefix("screen") || menuFollows
         else {
             dialog.since = nil
@@ -166,7 +168,10 @@ extension LiveSession.State {
             detector.override(.waiting, because: "a question on its screen")
         }
         // A report's words for it stay, since the row and its banner say them already. Some say nothing.
-        let empty = ["", ProgramStatus.ask("question"), AgentMenu.crushsReport, AgentMenu.groksPlanReport]
+        let empty = [
+            "", ProgramStatus.ask("question"), AgentMenu.crushsReport, AgentMenu.groksPlanReport,
+            AgentMenu.claudesReport
+        ]
         if empty.contains(record.summary) { dialog.report = record.summary }
         if dialog.before != nil || menusWords != nil || dialog.report != nil {
             record.summary = menu.question ?? menu.words.first ?? ProgramStatus.ask("question") ?? ""
@@ -250,11 +255,14 @@ extension LiveSession {
     }
 
     private func menu(_ drawn: Data, _ size: (cols: UInt16, rows: UInt16), _ told: [ToldAsk]?) -> AgentMenu? {
-        let start = state.withLock { $0.dialog.saysSignIn ? ($0.agent.id, $0.typedYet) : nil }
+        let (start, isClaudes) = state.withLock {
+            ($0.dialog.saysSignIn ? ($0.agent.id, $0.typedYet) : nil, $0.asksOfClaudesOwn)
+        }
         return Log.session.attempt("reading a question off the screen") {
             let screen = try Screen.text(of: drawn, cols: size.cols, rows: size.rows)
             if let told { return AgentMenu.read(screen, told: told) }
             return start.flatMap { StartupQuestion.signIn(on: screen, agent: $0, typed: $1) } ?? AgentMenu.read(screen)
+                ?? (isClaudes ? AgentMenu.claudes(screen) : nil)
         } ?? nil
     }
 
