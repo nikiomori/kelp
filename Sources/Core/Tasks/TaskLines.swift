@@ -88,9 +88,10 @@ public enum TaskLines {
     static let issueKey = HeldRegex(#/\/([A-Z][A-Z0-9]+-\d+)/#)
     static let pageLink = HeldRegex(#/\]\(([^)\s]+\.md)\)/#)
     static let tag = HeldRegex(#/(?:^|\s)#([\p{L}\p{N}_-]+)/#)
-    static let heading = HeldRegex(#/^(#{1,6})\s+(.*?)\s*#*\s*$/#)
+    // `*+` gives nothing back, so a long run of spaces inside a heading isn't tried divided in every way.
+    static let heading = HeldRegex(#/^(#{1,6})\s+(.*?)\s*+#*+\s*+$/#)
     static let goalLine = HeldRegex(#/^\s*\*\*(.+?):\*\*\s*(.*?)\s*$/#)
-    static let sectionName = HeldRegex(#/^#{2,6}\s+(.*?)\s*#*\s*$/#)
+    static let sectionName = HeldRegex(#/^#{2,6}\s+(.*?)\s*+#*+\s*+$/#)
     static let taskLine = HeldRegex(#/^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX-])\]\s?(.*)$/#)
     static let facts = HeldRegex(#/\s*<!--\s*(k:[^>]*?)\s*-->\s*$/#)
     static let sectionStart = HeldRegex(#/^#{2,6}\s/#)
