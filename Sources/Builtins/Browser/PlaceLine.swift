@@ -115,7 +115,7 @@ struct PlaceLine<Rest: View>: View {
         }
     }
 
-    private var typed: String { words.trimmingCharacters(in: .whitespaces) }
+    private var typed: String { BrowserHistory.oneLine(words) }
     private func fill() {
         if !history { list.ask(site == nil ? typed : "") }   // what a site is asked isn't for the search engine
         list.fill(rows(typed, list.suggested, site))

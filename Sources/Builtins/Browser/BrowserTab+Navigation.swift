@@ -227,7 +227,7 @@ extension BrowserTab {
     func load(_ raw: String, byItself: Bool = false) {
         guard !awaitsHostNetwork, signInCover == nil else { return }
         if let previewFile, raw == start { return loadPreview(previewFile) }
-        let typed = raw.trimmingCharacters(in: .whitespaces)
+        let typed = BrowserHistory.oneLine(raw)
         guard !typed.isEmpty, typed != "https:", !typed.hasPrefix("about:blank") else {
             guard home != nil, web.url != nil else { return showStart(true) }
             address.abortEditing()   // no address: the page stays, and so does its own
@@ -308,7 +308,7 @@ extension BrowserTab {
     @objc func go() {
         if giving.grant != nil { userTakes() }   // they go somewhere themselves, as with a click in the page
         asked.refused = []
-        let to = BrowserHistory.address(for: address.stringValue)
+        let to = BrowserHistory.address(for: BrowserHistory.oneLine(address.stringValue))
         if let home { return home.go(to, in: self) }
         load(to)
         view.window?.makeFirstResponder(web)

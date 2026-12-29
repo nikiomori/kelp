@@ -29,6 +29,16 @@ extension OneAtATime {
             #expect(tab.failed?.scheme == "https")
         }
 
+        /// Line breaks that came along with a pasted address aren't a part of it.
+        @Test(arguments: ["http://127.0.0.1:9/tide\n", "http://127.0.0.1:9/\r\ntide"])
+        func aPastedAddressOpensWithoutItsLineBreaks(pasted: String) throws {
+            let rig = try AskRig(), field = rig.tab.address
+            defer { rig.window.orderOut(nil) }
+            field.stringValue = pasted
+            rig.tab.go()
+            #expect(field.stringValue == "http://127.0.0.1:9/tide")
+        }
+
         /// What the user types while a page fails stays as they typed it, also when Kelp tries another address by itself.
         @Test(.timeLimit(minutes: 1), arguments: [true, false]) func whatIsTypedMeanwhileStays(opens: Bool) async throws
         {

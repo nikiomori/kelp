@@ -369,6 +369,17 @@ func aChatThatAsksIsAnsweredOverThePage(onCard: Bool) throws {
 func whatIsTypedIsAnAddressOrASearch(typed: String, address: String?) {
     #expect((BrowserHistory.isAddress(typed) ? BrowserWords.address(typed) : nil) == address)
 }
+@Test(arguments: [
+    ("https://a.example\n", "https://a.example"), ("\r\n https://a.example/b \r\n", "https://a.example/b"),
+    ("https://a.example/long/\r\n  way?to=1&\nx=2\n", "https://a.example/long/way?to=1&x=2"),
+    ("a.example/lo\nng", "a.example/long"), ("tide times\nmoon\n", "tide times moon"),
+    ("node.js\nreact", "node.js react"),
+    ("https://a.example/\nhttps://b.example/", "https://a.example/ https://b.example/"),   // two are no one address
+    ("https://a.example/ is down\nsince", "https://a.example/ is down since"), ("  kelp.dev ", "kelp.dev"), (" \n", "")
+])
+func whatIsPastedIsOneLine(pasted: String, line: String) {
+    #expect(BrowserHistory.oneLine(pasted) == line)
+}
 @Test(
     arguments: [
         ("node.js", true), ("main.swift", true), ("tide.photos", true), ("kelp.com", false), ("kelp.io", false),
