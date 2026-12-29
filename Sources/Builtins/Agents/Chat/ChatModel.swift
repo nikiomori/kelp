@@ -231,15 +231,18 @@ final class ChatModel {
         readAt = session?.statusAt
         if !opens { translateNew(after: before) }
         let asked = prompts
-        // Each message the file has more of is the first of those sent. Its pictures are drawn already.
         let new = asked.suffix(from: asked.lastIndex { $0.id == heard }.map { $0 + 1 } ?? 0)
         if !opens, !new.isEmpty { (past, stepOver) = (sayingAll, nil) }
-        for (turn, sent) in zip(new, sending) where turn.words == PromptBand.split(sent).words {
+        // Each message the file has more of is the one sent with its words, whose pictures are drawn already, or the
+        // first of those sent, which the agent has in other words. One it never heard stays.
+        for turn in new where !sending.isEmpty {
+            let same = sending.firstIndex { PromptBand.split($0).words == turn.words }
+            let sent = sending.remove(at: same ?? 0)
+            guard same != nil else { continue }
             for (recorded, file) in zip(ChatPicture.all(turn.steps), ChatPicture.split(sent).pictures) {
                 thumbnails[recorded] = thumbnails[file]
             }
         }
-        sending.removeFirst(min(sending.count, new.count))
         if sending.isEmpty { sending = read.waiting ?? [] }   // sent before, and its agent stopped before it began
         heard = asked.last?.id
     }

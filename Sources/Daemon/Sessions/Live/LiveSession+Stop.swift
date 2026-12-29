@@ -39,14 +39,12 @@ extension LiveSession {
             let times = st.agent.id == "omp" && !st.record.asksPermission ? 2 : 1
             return (st.agent.stopKeys.prefix(1).flatMap { Array(repeating: $0, count: times) }, looks)
         }
-        for (index, key) in keys.enumerated() {
-            if index > 0 {   // two at once are read as one key
-                sends.async { [pty] in
-                    pty.waitForWrites()
-                    Thread.sleep(forTimeInterval: 0.15)
-                }
-            }
+        for key in keys {
             userInput(Data(key.utf8))
+            sends.async { [pty] in   // what comes sooner is read as one key with it: Esc and "/" as ⌥/
+                pty.waitForWrites()
+                Thread.sleep(forTimeInterval: 0.15)
+            }
         }
         return looks
     }
@@ -120,13 +118,14 @@ extension LiveSession {
         return false
     }
 
-    /// What stands before the cursor on its row.
-    func beforeCursor() -> String {
-        guard let size = pty.size else { return "" }
+    /// The screen's rows down to the cursor, of the last what stands before it.
+    func toCursor() -> [String] {
+        guard let size = pty.size else { return [] }
         return Log.session.attempt("reading an agent's field") {
-            try Screen.beforeCursor(of: state.withLock { $0.drawn }, cols: size.cols, rows: size.rows)
-        } ?? ""
+            try Screen.toCursor(of: state.withLock { $0.drawn }, cols: size.cols, rows: size.rows)
+        } ?? []
     }
+    func beforeCursor() -> String { toCursor().last ?? "" }
 
     /// Its words, when it stands in the agent's field.
     func field() -> String { Self.field(beforeCursor()) }

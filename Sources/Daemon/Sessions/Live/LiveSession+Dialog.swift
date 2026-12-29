@@ -30,10 +30,13 @@ extension LiveSession.State {
         /// When the question came that isn't told yet (`defers`).
         var since: Date?
         /// The agent wrote, as it started, that it has no account, and its screen hasn't lost those words since.
-        /// Nothing is typed into it meanwhile. This and `held` are kept from one question to the next.
+        /// Nothing is typed into it meanwhile. This and what is `held` are kept from one question to the next.
         var saysSignIn = false
-        /// What waited to be typed, and is held over the chat's field since (`holdForSignIn`).
-        var held: [(text: String, draft: Bool, paste: Bool)] = []
+        /// What waited to be typed, and is held over the chat's field since (`holdForAnswer`), and whether for a
+        /// sign-in.
+        var held: [(text: String, draft: Bool, paste: Bool)] = [], isForSignIn = false
+        /// How often in a row a text that was typed already was kept back for a question (`keepBack`).
+        var holds = 0
 
         /// Whether `keys` pick one of its answers at once.
         func takes(_ keys: Data) -> Bool { menu?.options.contains { $0.key.map { Data($0.utf8) } == keys } == true }
@@ -223,7 +226,7 @@ extension LiveSession.State {
         let told = !kept.toldAsks.isEmpty
         if !asked { kept.toldAsks = [] }
         guard dialog.menu != nil || dialog.goal != nil || dialog.answered != nil || told || left else { return }
-        dialog = Dialog(saysSignIn: dialog.saysSignIn, held: dialog.held)
+        dialog = Dialog(saysSignIn: dialog.saysSignIn, held: dialog.held, isForSignIn: dialog.isForSignIn)
         (record.choices, record.choiceNotes, record.choiceKeys, record.choiceAt) = (nil, nil, nil, nil)
         (record.asksWhole, record.asksNote) = (nil, nil)
     }
@@ -243,7 +246,7 @@ extension LiveSession {
 
     /// Looks at the screen for a question, on every tick, or moves on to the answer picked for it.
     func readDialog() {
-        state.withLock { if $0.holdForSignIn() { emit($0.record) } }
+        state.withLock { if $0.holdForAnswer() { emit($0.record) } }
         guard let size = pty.size,
             let (drawn, told) = state.withLock({ st in st.dialogDue().map { ($0, st.menusWords) } })
         else { return }

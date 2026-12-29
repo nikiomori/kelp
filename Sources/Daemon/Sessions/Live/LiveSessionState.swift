@@ -251,7 +251,7 @@ extension LiveSession {
         var atRest: Bool {
             startedUp && pendingPrompts.isEmpty && reports.isEmpty && steering == nil && !dialogAwaited
                 && interruptArmed == nil && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil
-                && kelpQuestions.isEmpty && commandDue == nil && (record.next == nil || !turnEnded)
+                && kelpQuestions.isEmpty && commandDue == nil && (record.next == nil || !turnEnded) && !answerCame
                 && kept.asking.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
                 && (detector.status == record.status || record.status == .exited)
         }
