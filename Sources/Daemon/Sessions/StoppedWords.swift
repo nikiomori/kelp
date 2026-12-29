@@ -73,7 +73,8 @@ extension SessionConversation.Conversation {
                 keep(.did, note.words)
                 kept[kept.count - 1].note = note
             }
-            turns.insert(contentsOf: kept, at: answer.endIndex)
+            // The request that failed amid them comes after them.
+            turns.insert(contentsOf: kept, at: answer.endIndex - (answer.last?.note?.kind == .requestFailed ? 1 : 0))
         }
     }
 
