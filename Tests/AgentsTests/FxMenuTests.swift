@@ -158,9 +158,25 @@ func fxsPermissionIsRead(
     let narrow = try #require(AgentMenu.read(FxDialogs.narrow))
     #expect(narrow.labels == ["As it was", "By size"] && narrow.options.map(\.note) == menu.options.map(\.note))
     #expect(narrow.ownWords == "3" && narrow.isTyping)
-    // Where the keys leave no room to say whether it takes words, they are the terminal's.
-    let least = try #require(AgentMenu.read(FxDialogs.narrow.replacing("shift+↑↓ options · ", with: "")))
-    #expect(least.labels == narrow.labels && least.ownWords == nil)
+}
+
+/// The keys under a question say whether it takes words now, or by what they leave out. Where they have no room for
+/// that, words are the terminal's.
+@Test(
+    arguments: [
+        (72, "↑↓ options · tab questions · enter answer · esc cancel   Question 1 of 2", "3", false),
+        (72, "tab questions · enter answer · esc cancel                Question 1 of 2", "3", true),
+        (90, "shift+↑↓ options · tab questions · enter answer · esc cancel               Question 1 of 2", "3", true),
+        (70, "tab questions · enter answer · esc cancel              Question 1 of 2", nil, false),
+        (57, "enter answer · esc cancel                 Question 1 of 2", nil, false),
+        (41, "enter answer · esc cancel             1/2", nil, false),
+        (38, "↑↓ options · enter answer · esc cancel", "3", false), (38, "enter answer · esc cancel", "3", true),
+        (37, "enter answer · esc cancel", nil, false)
+    ] as [(Int, String, String?, Bool)])
+func whetherFxTakesWordsIsRead(_ width: Int, keys: String, own: String?, isTyping: Bool) throws {
+    let rule = String(repeating: "─", count: width), answers = "  Which order?\n\n    1) Old\n    2) New\n    3)"
+    let menu = try #require(AgentMenu.read("\(rule)\n\(answers)\n\(rule)\n\(keys)"))
+    #expect(menu.labels == ["Old", "New"] && menu.ownWords == own && menu.isTyping == isTyping)
 }
 
 /// Of these a part is out of sight, so they are left to the terminal.

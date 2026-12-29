@@ -191,6 +191,14 @@ private func told(_ head: String, _ sent: [String: Any]) throws -> String {
             ["user One", "did Request failed: network"]
         ),
         (
+            try all(asked("One"), [request("failed", ["failure": "network"]), interrupted("failed")]),
+            ["user One", "did Request failed: network"]
+        ),
+        (
+            try all(asked("One"), [interrupted("failed")]),
+            ["user One", "did Request failed: fx says why in its terminal"]
+        ),
+        (
             try all(asked("One"), [said("1."), item("steering", ["text": "Two"])]),
             ["user One", "agent 1.", "user Two"]
         ),

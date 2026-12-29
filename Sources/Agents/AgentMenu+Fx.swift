@@ -82,10 +82,13 @@ extension AgentMenu {
             }
         }
         menu.isForm = true
-        // The last takes words of one's own, which then stand there.
-        let own = menu.options.removeLast()
-        if keys.contains("options") {
-            (menu.ownWords, menu.isTyping) = (own.key, keys.contains("type answer") || keys.contains("shift+"))
+        // The last takes words of one's own, which then stand there. Meanwhile the keys are others, or have no room
+        // to say those of the answers, which take less of it.
+        let own = menu.options.removeLast(), counter = words(keys.components(separatedBy: "esc cancel").last ?? "")
+        let room = words(rows[end]).count - (counter.isEmpty ? 0 : counter.count + 2)
+        let more = counter.contains(/\d(\ of\ |\/)\d+$/) ? "tab questions · " : ""
+        if keys.contains("options") || "↑↓ options · \(more)enter answer · esc cancel".count <= room {
+            (menu.ownWords, menu.isTyping) = (own.key, keys.contains("shift+") || !keys.contains("options"))
         }
         menu.words = rows[(top + 1)..<first].split(whereSeparator: isBlank).map {
             $0.map(words).joined(separator: " ")

@@ -71,6 +71,8 @@ private struct FxLog {
     private var isHelper = false
     /// Where the turn begins among the lines, and what it was asked.
     private var turn = (from: 0, asked: "")
+    /// Whether the chat has why the turn failed, if it does.
+    private var isExplained = false
     /// The turn before it, when that ended with fx itself.
     private var broken: (from: Int, asked: String)?
     /// How this one goes on with it: after its lines, or with all of them again.
@@ -90,7 +92,7 @@ private struct FxLog {
             effort = (value["effort"] as? String).flatMap { $0 == "auto" ? nil : $0 }
         case .started:
             stepped()
-            (turn, goesOn) = ((out.all.count, ""), (false, false))
+            (turn, goesOn, isExplained) = ((out.all.count, ""), (false, false), false)
         case .continued: goesOn = (true, data["extends"] as? Bool == true)
         case .asked: asked(text, images(data["images"]))
         case .steered where text != Self.resumes: given(text)
@@ -113,6 +115,7 @@ private struct FxLog {
             model = data["model"] as? String ?? model
             guard data["outcome"] as? String == "failed" else { return }
             out.failed(data["failure_detail"] as? String ?? data["failure"])
+            isExplained = true
         case .cut: out.say([ChatLines.text(new(data["partial_text"] as? String ?? ""))])
         case .ended:
             broken = nil
@@ -121,7 +124,11 @@ private struct FxLog {
             broken = ["closed", "crash"].contains(entry["reason"] as? String) ? turn : nil
             while let id = out.open() { out.change(id) { _ in } }
             if entry["reason"] as? String == "cancel" { out.stopped() }
-        case .dropped: out.cut(from: turn.from)
+            // A picture that it can't send, say.
+            if entry["reason"] as? String == "failed", !isExplained { out.failed("fx says why in its terminal") }
+        case .dropped:
+            out.cut(from: turn.from)
+            isExplained = true
         case .compacted:
             let summary = data["summary"] as? String ?? ""
             out.compacted(summary.hasPrefix("fx-compactor-") ? "" : summary)   // one of its own making is for it alone
