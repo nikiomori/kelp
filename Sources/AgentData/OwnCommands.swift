@@ -12,6 +12,7 @@ public enum OwnCommands {
         /// moves. A "/" or ":" at the end is what joins the folders in it to a command's name ("/team/review"): without
         /// one, the agent doesn't look into them.
         var commands: [String] = []
+        /// A "/" at the end is for skills that lie a folder deeper too, by their kind.
         var skills: [String] = []
         /// What a skill's name follows: a word after the slash ("skill:"), or Codex's "$" in its place.
         var sign = ""
@@ -42,6 +43,8 @@ public enum OwnCommands {
             skills: [
                 ".factory/skills", ".agents/skills", ".agent/skills", "=/skills", "~/.agents/skills", "~/.agent/skills"
             ], anywhere: true),
+        "fx": .init(   // Limit: of two with one name it takes neither
+            skills: ["=/skills", ".fx/skills", ".agents/skills", "~/.agents/skills"], sign: "$", anywhere: true),
         "grok": .init(
             commands: [
                 ".grok/commands", ".agents/commands", ".claude/commands", ".cursor/commands", "=/commands",
@@ -51,6 +54,7 @@ public enum OwnCommands {
                 ".grok/skills", ".agents/skills", ".claude/skills", ".cursor/skills", "=/skills", "~/.agents/skills",
                 "~/.claude/skills", "~/.cursor/skills"
             ]),
+        "hermes": .init(skills: ["=/skills/"]),
         "kilo": .init(
             commands: ["~/.kilo", "~/.kilocode", ".kilo", ".kilocode", "~/.config/kilo"].flatMap {
                 [$0 + "/commands/", $0 + "/command/"]
@@ -58,6 +62,11 @@ public enum OwnCommands {
             skills: ["~/.kilo", "~/.kilocode", ".kilo", ".kilocode", "~/.config/kilo"].flatMap {
                 [$0 + "/skills", $0 + "/skill"]
             } + [".agents/skills", ".claude/skills", "~/.agents/skills", "~/.claude/skills"]),
+        "muse": .init(
+            skills: [
+                ".agents/skills", ".codex/skills", ".claude/skills", "~/.config/muse/skills", "~/.agents/skills",
+                "~/.claude/skills"
+            ]),
         "omp": .init(
             commands: [
                 ".omp/commands", "=/commands", ".claude/commands:", ".agent/commands", ".agents/commands",
@@ -90,10 +99,10 @@ public enum OwnCommands {
         let commands = places.commands.flatMap { place in
             files(in: folder(place), joint: place.last.flatMap { "/:".contains($0) ? String($0) : nil })
         }
+        func inside(_ folder: URL) -> [URL] { FileManager.default.items(in: folder).sorted { $0.path < $1.path } }
         let skills = places.skills.flatMap { place in
-            FileManager.default.items(in: folder(place)).sorted { $0.path < $1.path }.compactMap {
-                skill($0, places)
-            }
+            let all = inside(folder(place))
+            return (all + (place.hasSuffix("/") ? all.flatMap(inside) : [])).compactMap { skill($0, places) }
         }
         var seen: Set<String> = []
         return (commands + skills).filter { !$0.name.contains(where: \.isWhitespace) && seen.insert($0.name).inserted }
@@ -126,7 +135,9 @@ public enum OwnCommands {
     private static func skill(_ folder: URL, _ places: Places) -> SessionOffers.Command? {
         guard let text = String(contentsIfAny: folder.appendingPathComponent("SKILL.md")) else { return nil }
         let head = AddonFiles.frontmatter(text)
-        guard head["user-invocable"] != "false", head["disable-slash-command"] != "true" else { return nil }
+        // Hermes has one for a board of its own, and leaves it out elsewhere.
+        guard head["user-invocable"] != "false", head["disable-slash-command"] != "true", head["environments"] == nil
+        else { return nil }
         return .init(
             name: places.sign + (head["name"] ?? folder.lastPathComponent), about: head["description"] ?? "",
             skill: true, hint: head["argument-hint"], anywhere: places.anywhere ? true : nil)

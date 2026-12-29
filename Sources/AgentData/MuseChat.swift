@@ -200,6 +200,9 @@ private struct MuseLog {
             let sent = item["payload"] as? [String: Any]
             guard sent?["user_shell"] == nil else { return }   // it has records of its own
             ask(sent?["prompt"] as? String ?? body, images(sent?["refill_blocks"]))
+        case "goal_control" where source?["action"] as? String == "set":   // the turn it begins has no prompt
+            guard let goal = body.firstMatch(of: /<objective>([\s\S]*?)<\/objective>/)?.1 else { return }
+            out.ask("/goal " + (CFXMLCreateStringByUnescapingEntities(nil, String(goal) as CFString, nil) as String))
         case "background_task_terminal":
             func value(_ key: String) -> String? {
                 body.split(whereSeparator: \.isNewline).first { $0.hasPrefix(key) }.map {

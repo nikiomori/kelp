@@ -51,9 +51,19 @@ private func made(_ files: [(path: String, text: String)]) throws -> (cwd: Strin
             ["ship .factory/commands/ship.md", "tidy ~/.agent/skills/tidy"]
         ),
         (
+            "fx", true, ["~/.agents/skills/tidy", ".claude/skills/bake", ".fx/skills/ship", "~/.fx/skills/draw"],
+            ["$draw ~/.fx/skills/draw", "$ship .fx/skills/ship", "$tidy ~/.agents/skills/tidy"]
+        ),
+        (
             "grok", false,
             [".claude/commands/ship.md", ".grok/commands/ship.md", "~/.cursor/skills/tidy", "~/.grok/skills/tidy"],
             ["ship .grok/commands/ship.md", "tidy ~/.grok/skills/tidy"]
+        ),
+        // Those of a project it takes only from the folders named in its settings.
+        (
+            "hermes", false,
+            ["~/.hermes/skills/tidy", "~/.hermes/skills/work/ship", "~/.hermes/skills/a/b/bake", ".hermes/skills/draw"],
+            ["tidy ~/.hermes/skills/tidy", "ship ~/.hermes/skills/work/ship"]
         ),
         (
             "kilo", false,
@@ -65,6 +75,11 @@ private func made(_ files: [(path: String, text: String)]) throws -> (cwd: Strin
                 "ship ~/.kilo/command/ship.md", "team/ship .kilo/command/team/ship.md",
                 "bake .kilocode/workflows/bake.md", "tidy .claude/skills/tidy"
             ]
+        ),
+        (
+            "muse", false,
+            ["~/.config/muse/skills/tidy", ".claude/skills/tidy", ".agents/skills/work/ship", "~/.claude/skills/bake"],
+            ["tidy .claude/skills/tidy", "bake ~/.claude/skills/bake"]
         ),
         (
             "omp", true,
@@ -134,7 +149,8 @@ func anAgentsOwnCommandsAreRead(agent: String, inside: Bool, files: [String], fo
         ),
         ("skills/tidy", "Tidy", .init(name: "tidy", about: "", skill: true)),
         ("skills/tidy", "---\nuser-invocable: false\n---\n", nil),
-        ("skills/tidy", "---\ndisable-slash-command: true\n---\n", nil)
+        ("skills/tidy", "---\ndisable-slash-command: true\n---\n", nil),
+        ("skills/tidy", "---\nenvironments:\n  - kanban\n---\n", nil)
     ] as [(String, String, SessionOffers.Command?)])
 func whatACommandsFileSaysIsRead(path: String, text: String, command: SessionOffers.Command?) throws {
     let (cwd, env) = try made([(".qwen/" + path, text)])

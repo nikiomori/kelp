@@ -195,7 +195,8 @@ private struct HermesLog {
 
     private mutating func asked(_ row: HermesRow) {
         var words = row.words, files: [String] = []
-        guard !words.contains(/^\[System(?: note)?:\ /) else { return }   // of a new model, or of a turn that was cut
+        // Of a new model, of a turn that was cut, or to go on with a goal.
+        guard !words.contains(/^\[(?:System(?: note)?: |Continuing toward your standing goal)/) else { return }
         // A model that sees none is told what a picture shows, over the words. One that does is told, under them, where
         // each is.
         while let told = words.prefixMatch(of: Self.told.regex) {
@@ -212,7 +213,7 @@ private struct HermesLog {
         if let file = words.prefixMatch(of: /\[User attached file: ([^\n]+)\](?:\n|$)/) {   // it began with a path
             words = "\(file.1) \(words[file.range.upperBound...])".trimmingCharacters(in: .whitespaces)
         }
-        words = Self.skill(words) ?? words
+        words = Self.skill(words) ?? Self.command(words) ?? words
         if isHelper, out.all.isEmpty { out.begin(task: words) } else { out.ask(words, files.map(picture)) }
     }
     private static let told = HeldRegex(
@@ -237,6 +238,22 @@ private struct HermesLog {
         let end = typed.range(of: head.2 != nil ? "\n\n[Loaded as part of the " : "\n\n[Runtime note:")?.lowerBound
         return "/\(head.1) \(typed[..<(end ?? typed.endIndex)])".trimmingCharacters(in: .whitespaces)
     }
+
+    /// A command of its own as it was typed. Its message has all that Hermes tells its model to do. What was to be
+    /// planned, or done again and again, is a message as any other.
+    private static func command(_ words: String) -> String? {
+        guard let name = words.prefixMatch(of: /\[\/(init|plan|learn|loop)\b/)?.1 else { return nil }
+        let typed = words.firstMatch(of: Self.typed.regex)?.1 ?? ""
+        let isMessage = ["plan", "loop"].contains(name) && !typed.isEmpty
+        return isMessage ? String(typed) : "/\(name) \(typed)".trimmingCharacters(in: .whitespaces)
+    }
+    private static let typed = HeldRegex(
+        #/
+        \n(?:Task\ to\ plan|THE\ REQUEST|Recurring\ task|USER\ NOTES\ [^\n]*):\s
+        (?!the\ workflow\ we\ just\ went\ through\ in\ this\ conversation)
+        ([\s\S]*?)
+        (?:\n\n(?:Write\ the\ plan\ for\ an|The\ request\ is\ open-ended|Stop\ condition:|This\ is\ an\ automatic)|$)
+        /#)
 
     private mutating func said(_ row: HermesRow) {
         if row.kind != "hidden" {
