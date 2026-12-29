@@ -7,7 +7,8 @@ import SwiftUI
 /// The word at the caret that a list over the field completes: a slash command at the start of the message, after "@" a
 /// file, a symbol, a chat, the problems, the changes or a terminal, or after "#" an issue or a pull request.
 struct ChatPick: Equatable {
-    enum Kind { case command, file, item }
+    /// `skill`: a slash command or a skill in the middle of the message, for the agents that take one there.
+    enum Kind { case command, skill, file, item }
     var kind: Kind, query: String
     /// The word with its sign, in UTF-16 units.
     var range: NSRange
@@ -21,8 +22,11 @@ struct ChatPick: Equatable {
         let range = NSRange(location: start, length: caret - start), word = all.substring(with: range)
         guard let sign = word.first else { return nil }
         switch sign {
-        case "/" where start == 0 && !word.dropFirst().contains("/"):   // "/Users/me" is a path
+        case "/" where start == 0:   // with more of them, a command in a folder ("/team/review")
             return ChatPick(kind: .command, query: String(word.dropFirst()), range: range)
+        case "/" where !word.dropFirst().contains("/"):
+            return ChatPick(kind: .skill, query: String(word.dropFirst()), range: range)
+        case "$": return ChatPick(kind: .skill, query: word, range: range)   // part of the name, as Codex has it
         case "@": return ChatPick(kind: .file, query: String(word.dropFirst()), range: range)
         case "#": return ChatPick(kind: .item, query: String(word.dropFirst()), range: range)
         default: return nil
@@ -45,9 +49,9 @@ struct ChatPick: Equatable {
     static func commands(_ all: [Row], _ query: String) -> [Row] {
         guard !query.isEmpty else { return Array(all.prefix(most)) }
         let ranked = all.enumerated().compactMap { place, row -> (rank: Int, place: Int, row: Row)? in
-            let name = row.title.drop { "/$".contains($0) }.lowercased(), query = query.lowercased()
+            let name = row.title.trimmingPrefix("/").lowercased(), query = query.lowercased()
             if name.hasPrefix(query) { return (0, place, row) }
-            let words = name.split { ":-_".contains($0) }
+            let words = name.split { "/$:-_".contains($0) }
             if words.contains(where: { $0.hasPrefix(query) }) {
                 return (1, place, row)
             }
@@ -130,7 +134,8 @@ final class ChatPicker {
 
     private func rows(for pick: ChatPick) async -> [ChatPick.Row] {
         switch pick.kind {
-        case .command: return ChatPick.commands(await model.commands(), pick.query)
+        case .command, .skill:
+            return ChatPick.commands(await model.commands(anywhere: pick.kind == .skill), pick.query)
         case .file:
             if files == nil, let workspace = model.workspace {
                 var paths = model.app.latest(FilesEvent.self, workspace)?.paths ?? []
@@ -230,7 +235,7 @@ struct ChatPickList: View {
         HStack(spacing: Metrics.gapWide) {
             if let face = picker.face(row) {
                 Image(nsImage: face)
-            } else if picker.pick?.kind != .command {
+            } else if picker.pick?.kind == .file || picker.pick?.kind == .item {
                 SymbolIcon(row.symbol).foregroundStyle(.secondary).frame(width: Metrics.iconSlot)
             }
             if row.extra?.number == nil {
