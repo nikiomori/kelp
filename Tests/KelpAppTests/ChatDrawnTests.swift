@@ -453,6 +453,24 @@ extension OneAtATime {
         let now = chat.now, top = rests ? now.drawn - start.toEnd : start.top - 3 * CGFloat(moves)
         #expect(abs(now.top - top) < 1 && (chat.latest == nil) == rests, "\(start), then \(now)")
     }
+
+    /// What the user gives the agent, a message or a review, takes them to the chat's end from wherever they read, be
+    /// the end drawn or not. They follow it from there.
+    @Test(arguments: [(20, false), (140, false), (140, true)])
+    func whatIsGivenIsSeen(from message: Int, isReview: Bool) async throws {
+        let chat = try await longChat(150), model = chat.model, start = chat.now
+        model.seeks = "q\(message)"
+        #expect(try await waitFor(5) { model.onPage.contains("\(message)") && chat.latest != nil })
+        try await chat.rest()
+        if isReview {
+            model.app.given.took(CommentSend(id: "w", session: "a"))
+        } else {
+            model.app.given.took(SessionSend(id: "a", text: "Go on"))
+        }
+        #expect(try await waitFor(5) { abs(chat.now.toEnd - start.toEnd) < 1 && chat.latest == nil })
+        model.show(talk(151))
+        #expect(try await waitFor(5) { model.onPage.contains("150") && abs(chat.now.toEnd - start.toEnd) < 1 })
+    }
 }
 
 private let longAnswer = (0..<40).map { "Last \($0)" }.joined(separator: "\n\n")

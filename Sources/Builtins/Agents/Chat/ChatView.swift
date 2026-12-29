@@ -208,6 +208,7 @@ struct ChatView: View {
                     places.leaves(items, but: range)
                 }
                 .onChange(of: model.isInPage) { if !$1, !away, !model.holds { follows() } }
+                .onChange(of: model.app.given.times[model.id]) { if away || model.holds { go(to: nil) } }
                 .onChange(of: model.goes) { _, step in
                     guard let step else { return }
                     model.goes = nil
@@ -217,9 +218,7 @@ struct ChatView: View {
                     guard let turn else { return }
                     model.seeks = nil
                     // Work that is folded has its agents under the message it was done for.
-                    let part = ChatPart.all(ChatItem.all(model.turns, model.answers)).first {
-                        $0.fold?.hides(turn) == true
-                    }
+                    let part = ChatPart.all(ChatItem.all(model.turns, answers)).first { $0.fold?.hides(turn) == true }
                     go(to: part?.id ?? turn)
                 }
                 .onChange(of: model.found.steps) {

@@ -169,6 +169,19 @@ extension OneAtATime {
         #expect(model.message(of: "/plan") == nil && model.message(of: "/compact it") == nil)
     }
 
+    /// What the agent is given to hear now is counted once it is taken, for the chat to go to its end (`Given`). Words
+    /// put in its field aren't, nor is a message that waits for the turn's end.
+    @Test func whatIsGivenNowIsCounted() async throws {
+        let rig = try await AppRig(files: [:]), app = rig.app
+        defer { rig.done() }
+        let id = try await rig.client.call(SessionCreate(cwd: rig.repo, command: "/bin/cat")).id
+        #expect(await app.call(SessionSend(id: id, text: "Go on")) != nil && app.given.times == [id: 1])
+        #expect(await app.call(SessionSend(id: id, text: "Go", enter: false)) != nil && app.given.times == [id: 1])
+        #expect(await app.call(SessionNext(id: id, add: "Later")) == true && app.given.times == [id: 1])
+        let review = CommentSend(id: rig.workspace.id, session: id, text: "Look")   // a terminal takes none
+        #expect(await app.tryCall(review).error != nil && app.given.times == [id: 1])
+    }
+
     /// ↑ brings back a message with its pictures, and ↓ takes them away again. The user's own file stays.
     @Test func upBringsBackAMessageWithItsPictures() async throws {
         let model = ChatModel(id: "a", app: BareApp().app), window = field(model, ChatField.Handle())

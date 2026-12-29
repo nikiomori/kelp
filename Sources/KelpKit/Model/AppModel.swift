@@ -63,6 +63,7 @@ package final class AppModel {
     @ObservationIgnored private(set) lazy var gitState = GitFolders(app: self)
     @ObservationIgnored private(set) package lazy var uiState = UIState(app: self)
     @ObservationIgnored package let reviewComments = ReviewComments()
+    @ObservationIgnored package let given = Given()
     /// The rest of what the app is made of, each made when first used.
     @ObservationIgnored private(set) package lazy var themes = ThemeManager(app: self)
     @ObservationIgnored private(set) package lazy var availability = AgentAvailability(app: self)
@@ -550,7 +551,9 @@ package final class AppModel {
     /// A throwing `tryCall`, for a chain of calls that one `catch` turns into the panel's error state.
     package func get<M: RPCMethod>(_ method: M) async throws -> M.Result {
         guard let client else { throw RPCError.internalError(DaemonLink.noService) }
-        return try await client.call(method)
+        let result = try await client.call(method)
+        given.took(method)
+        return result
     }
     package static func message(_ error: Error) -> String {
         guard let rpc = error as? RPCError else { return error.localizedDescription }
