@@ -55,7 +55,7 @@ extension LiveSession {
     /// mark comes where `before` was then, but Claude Code ("Pasting…") and oh-my-pi ("Loading…") first say that they
     /// read it, for 0.6 s on a screenshot. One without a mark gets two seconds: what else is printed says nothing, as
     /// by an agent at work or by the face that blinks on Copilot's first page.
-    private func waitForPicture(after before: ArraySlice<String>, printedSince from: Int) {
+    private func waitForPicture(after before: [String], printedSince from: Int) {
         let start = ContinuousClock.now
         var rows = before
         repeat {
@@ -63,21 +63,17 @@ extension LiveSession {
             let now = marks(), isMarked = now != before && now == rows   // twice, so not amid a redraw
             rows = now
             guard start.duration(to: .now) > .seconds(isMarked ? 0.15 : 2) else { continue }
-            let drawn = state.withLock { $0.logSize > from ? $0.drawn : nil }
-            if let drawn, !isPasting(drawn) { return }
+            if state.withLock({ $0.logSize > from }), !shown().contains(/Pasting…|Loading…/) { return }
         } while start.duration(to: .now) < .seconds(5)
     }
 
-    /// Where the agent marks the pictures it has: in the field, before the cursor. Crush does in the row above that.
-    private func marks() -> ArraySlice<String> {
-        toCursor().suffix(state.withLock { $0.record.agent == "crush" } ? 2 : 1)
-    }
-
-    private func isPasting(_ drawn: Data) -> Bool {
-        guard let size = pty.size else { return false }
-        let screen = Log.session.attempt("reading whether a picture is there") {
-            try Screen.text(of: drawn, cols: size.cols, rows: size.rows)
-        }
-        return screen?.contains(/Pasting…|Loading…/) == true
+    /// Where the agent marks the pictures it has: in the field, before the cursor. Crush does in the row above that,
+    /// and Qwen Code in rows over the field's frame, where only its work moves anything else. Copilot's cursor stays at
+    /// the field's start once its terminal was looked at, so its marks count wherever they are.
+    private func marks() -> [String] {
+        let (agent, isAtWork) = state.withLock { ($0.record.agent, $0.record.status == .working) }
+        if agent == "copilot" { return shown().matches(of: /\[image: [^\]]*/).map { String($0.output) } }
+        let rows = toCursor()
+        return rows.suffix(agent == "crush" ? 2 : agent == "qwen" && !isAtWork ? rows.count : 1)
     }
 }
