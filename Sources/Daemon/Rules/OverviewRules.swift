@@ -17,15 +17,19 @@ struct OverviewRules {
     /// The user's own call it may make unasked: kelpd does the following, and asks them before anything lands.
     static let follows = SessionFollow.name
     /// What it may do with a tree of tasks (`TaskTree`), in any turn: nothing it adds or rewrites starts before the
-    /// user's OK, whoever's words it came from.
-    static let tree: Set<String> = [TreePut.name, TreeDrop.name, TreeAsk.name, TreeTell.name, TreeName.name]
+    /// user's OK, whoever's words it came from, and it judges only the pull request kelpd asked it about.
+    static let tree: Set<String> = [
+        TreePut.name, TreeDrop.name, TreeAsk.name, TreeTell.name, TreeName.name, TreeReview.name, TreeJudge.name
+    ]
 
-    /// It begins a tree only for what the user just asked for, so a report can't fill Needs You.
-    static let begins = TreeBegin.name
+    /// It begins a tree only for what the user just asked for, so a report can't fill Needs You, and has a draft drawn
+    /// again only when they just said what should be different. What it writes down about a project holds for all work
+    /// there from then on, so a report can't change that either.
+    static let begins: Set<String> = [TreeBegin.name, TreeRevise.name, ProjectKnow.name]
 
     /// Whether this agent, and no other, may call the user's own method `name`.
     static func opens(_ name: String) -> Bool {
-        asks.contains(name) || [follows, begins].contains(name) || tree.contains(name)
+        asks.contains(name) || name == follows || begins.contains(name) || tree.contains(name)
     }
     /// nil when its program isn't running, so nobody can tell whose turn it is.
     let rights: TurnRights?

@@ -74,11 +74,12 @@ struct NewTasks: View {
                 }
                 .font(.ui(TextSize.row)).foregroundStyle(.secondary)
             }
-            .lineLimit(1)
+            .lineLimit(1).help(task.done).accessibilityElement(children: .combine)
+            Spacer(minLength: Metrics.gapWide)
+            LandingPill(app: app, tree: tree, task: task).disabled(sending)
         }
         .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gapWide)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .help(task.done).accessibilityElement(children: .combine)
     }
 
     /// Does what the user chose, once. Refused, as when the tasks changed meanwhile, it can be chosen again.
@@ -100,6 +101,58 @@ struct NewTasks: View {
         let projects = tree.projects
         guard projects.count == 1 else { return String(localized: "in \(projects.count) projects") }
         return String(localized: "in \(app.repo(projects[0])?.name ?? "")")
+    }
+}
+
+/// How a task lands, which the user may change until it starts.
+private struct LandingPill: View {
+    let app: AppModel, tree: TaskTree, task: TreeTask
+    @State private var hovered = false
+
+    var body: some View {
+        MenuButton { menu in
+            for landing in TreeTask.Landing.allCases {
+                let item = menu.add(landing.name) { land(landing) }
+                let meaning = landing.meaning(managed: app.settings[SettingKeys.overviewMerges])
+                item.state = landing == (task.lands ?? .pull) ? .on : .off
+                if #available(macOS 14.4, *) { item.subtitle = meaning } else { item.toolTip = meaning }
+            }
+        } label: {
+            HStack(spacing: Metrics.gapTight) {
+                Text(verbatim: (task.lands ?? .pull).name)
+                Image(systemName: "chevron.down").font(.symbol(Metrics.iconTiny)).accessibilityHidden(true)
+            }
+            .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            .padding(.horizontal, Metrics.gapWide).frame(minHeight: TextSize.of(Metrics.control))
+            .background(Color(nsColor: hovered ? .fillHover : .fillRest), in: Capsule())
+        }
+        .buttonStyle(PointerButtonStyle(flush: true)).fixedSize().onHover { hovered = $0 }
+        .accessibilityLabel(String(localized: "How it lands"))
+        .accessibilityValue((task.lands ?? .pull).name)
+    }
+
+    private func land(_ landing: TreeTask.Landing) {
+        guard landing != task.lands ?? .pull else { return }
+        Task { await app.call(TreeLand(id: tree.id, task: task.id, lands: landing)) }
+    }
+}
+
+extension TreeTask.Landing {
+    var name: String {
+        switch self {
+        case .draft: String(localized: "Draft first")
+        case .pull: String(localized: "Pull request")
+        case .main: String(localized: "Straight to main")
+        }
+    }
+    /// `managed` says that the manager merges what it found right.
+    func meaning(managed: Bool) -> String {
+        switch self {
+        case .draft: String(localized: "You see it before it is built")
+        case .pull where managed: String(localized: "No draft. The manager merges it")
+        case .pull: String(localized: "No draft. You merge it")
+        case .main: String(localized: "For small things. Tests run first")
+        }
     }
 }
 
