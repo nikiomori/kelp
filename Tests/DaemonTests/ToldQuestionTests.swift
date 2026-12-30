@@ -37,8 +37,10 @@ private struct Asking {
     }
 }
 
-private func asking(_ agent: String = "fake") async throws -> Asking {
-    let w = try await world(agents: [AgentManifest(id: agent, name: "Fake", command: "/bin/zsh", args: ["-c", "cat"])])
+private func asking(_ agent: String = "fake", hooks: HookTransport? = nil) async throws -> Asking {
+    let w = try await world(agents: [
+        AgentManifest(id: agent, name: "Fake", command: "/bin/zsh", args: ["-c", "cat"], hooks: hooks)
+    ])
     let f = Asking(w: w, id: try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent)).id)
     try await f.report("working")
     return f
@@ -98,6 +100,22 @@ func aStopClosesAToldQuestion(agent: String, answer: String?) async throws {
     let second = try await f.wait()
     #expect(try await first.value == nil)
     try #require(try await f.c.call(SessionChoose(id: f.id, answer: "allow", question: "Allow echo two?")))
+    #expect(try await second.value == "allow")
+}
+
+/// One that nobody answered for ten minutes is told again, as is one that was open when Kelp was updated. It is still
+/// the only one.
+@Test(arguments: [nil, .pluginDir(env: "FAKE_DIR")] as [HookTransport?])
+func aQuestionToldAgainIsAnswered(hooks: HookTransport?) async throws {
+    let f = try await asking(hooks: hooks)
+    defer { f.w.d.stop() }
+    try await f.tell("Bash", .obj(["command": "npm test"]))
+    let first = try await f.wait()
+    f.w.d.sessions.permissions.answerPermission(f.id, nil)
+    #expect(try await first.value == nil)
+    try await f.tell("Bash", .obj(["command": "npm test"]))
+    let second = try await f.wait()
+    try #require(try await f.c.call(SessionChoose(id: f.id, answer: "allow", question: "Allow npm test?")))
     #expect(try await second.value == "allow")
 }
 

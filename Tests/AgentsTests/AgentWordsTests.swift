@@ -22,15 +22,23 @@ func aQuestionOnScreenIsWaiting(agent: String, screen: String) throws {
     #expect(d.tick(at: t0.addingTimeInterval(4)) == .waiting)
 }
 
-/// Each end of an OpenCode 2 turn, as Kelp's plugin tells it: a failed one is no finished one.
-@Test(arguments: [("succeeded", "done"), ("interrupted", "done"), ("failed", "error")])
-func openCodesTurnEndsAsItSays(event: String, hook: String) throws {
+/// Each end of an OpenCode 2 turn, as Kelp's plugin tells it: a failed one is no finished one, nor is one the person
+/// stopped or answered with a no.
+@Test(arguments: [
+    ("succeeded", "", "done"), ("interrupted", "user", "done,interrupted"), ("interrupted", "shutdown", "done"),
+    ("failed", "", "error")
+])
+func openCodesTurnEndsAsItSays(event: String, reason: String, hook: String) throws {
     let js = try #require(JSContext())
     js.evaluateScript(
         """
         var said = [], named = [], listener, process = { env: { KELP_SESSION: "s" } };
         function spawn(_, args) { said.push(args[1]);
-          return { on: (event, done) => event === "exit" && done(), stdin: { on() {}, end: (json) => named.push(JSON.parse(json).transcript_path) } }; }
+          return { on: (event, done) => event === "exit" && done(), stdin: { on() {}, end: (json) => {
+            const { transcript_path, notification_type } = JSON.parse(json);
+            named.push(transcript_path);
+            if (notification_type) said.push(notification_type);
+          } } }; }
         """)
     js.evaluateScript(
         Hooks.tuiPluginJS.replacing(/import .*;/, with: "").replacing("export default", with: "var plugin ="))
@@ -41,7 +49,7 @@ func openCodesTurnEndsAsItSays(event: String, hook: String) throws {
           data: { listen: (heard) => { listener = heard; }, session: { root: (id) => id } },
         });
         for (const type of ["started", "\(event)"])
-          listener({ details: { type: "session.execution." + type, data: { sessionID: "a" } } });
+          listener({ details: { type: "session.execution." + type, data: { sessionID: "a", reason: "\(reason)" } } });
         """)
     #expect(js.exception == nil)
     #expect(js.evaluateScript("said.join()").toString() == "working,\(hook)")
@@ -78,8 +86,10 @@ func openCodesTurnEndsAsItSays(event: String, hook: String) throws {
             == "working a,done a,working b")
 }
 
-/// A turn of Kilo's or OpenCode 1's that failed says why, once. One the person stopped is only over.
-@Test(arguments: [("APIError", "hook done StopFailure No balance"), ("MessageAbortedError", "hook done Stop")])
+/// A turn of Kilo's or OpenCode 1's that failed says why, once, and one the person stopped that it was cut short.
+@Test(arguments: [
+    ("APIError", "hook done StopFailure No balance"), ("MessageAbortedError", "hook done Stop interrupted")
+])
 func kilosFailedTurnSaysWhy(error: String, told: String) throws {
     let js = try hookedJS(Hooks.pluginJS)
     js.evaluateScript(
@@ -94,7 +104,8 @@ func kilosFailedTurnSaysWhy(error: String, told: String) throws {
         """)
     let said = js.evaluateScript(
         """
-        hooks.map(({ args, said }) => [args, said.hook_event_name, said.last_assistant_message].filter(Boolean).join(" "))
+        hooks.map(({ args, said }) =>
+          [args, said.hook_event_name, said.last_assistant_message, said.notification_type].filter(Boolean).join(" "))
         """)
     #expect(js.exception == nil)
     #expect(said?.toArray() as? [String] == ["hook working", told])

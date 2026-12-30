@@ -26,8 +26,10 @@ private struct Chat {
     }
 }
 
-private func chat() async throws -> Chat {
-    let w = try await world(agents: [AgentManifest(id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "cat"])])
+private func chat(hooks: HookTransport? = nil) async throws -> Chat {
+    let w = try await world(agents: [
+        AgentManifest(id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "cat"], hooks: hooks)
+    ])
     return Chat(w: w, id: try await w.c.call(SessionCreate(cwd: w.root.path, agent: "fake")).id)
 }
 
@@ -139,4 +141,49 @@ private func chat() async throws -> Chat {
     #expect(try await f.w.c.call(SessionNext(id: f.id, take: "two")))
     let none = try await f.row()
     #expect(none?.next == nil && none?.nextHeld == nil)
+}
+
+extension Chat {
+    /// What the user and the agent do in turn: `stop` and `send`, a `helper` started, `idle` in the terminal, and the
+    /// agent's hooks, of which `cut` is the Stop of a turn the user ended.
+    fileprivate func plays(_ steps: String) async throws {
+        let ls = try #require(w.d.sessions.existing(id))
+        for step in steps.split(separator: " ").map(String.init) {
+            switch step {
+            case "stop": _ = try await w.c.call(SessionStop(id: id))
+            case "send": _ = try await w.c.call(SessionSend(id: id, text: "words", enter: true))
+            case "idle":
+                let report = "\u{1B}]7501;state=idle\u{07}"
+                ls.state.withLock {
+                    _ = $0.readReports(report, Data(report.utf8))
+                    ls.emit($0.sync())
+                }
+            case "helper":
+                _ = try await w.c.call(SessionHook(id: id, event: "subagent", hookName: "SubagentStart", agentId: "a"))
+            case "cut":
+                let cut = JSONValue.obj(["notification_type": "interrupted"])
+                _ = try await w.c.call(SessionHook(id: id, event: "done", notification: cut, hookName: "Stop"))
+            default: _ = try await w.c.call(SessionHook(id: id, event: step))
+            }
+        }
+    }
+}
+
+/// A turn the user ended, with a stop or a no, sends nothing by itself, however that is told: OpenCode 2 rests before
+/// its plugin's Stop comes, and Kilo has only the Stop. Nor when an agent it started goes on.
+@Test(arguments: [
+    ("stop idle cut", AgentStatus.idle), ("stop cut idle", .idle), ("cut", .idle),
+    ("send stop working idle cut", .idle), ("helper stop cut", .working)
+])
+func aTurnCutShortSendsNothing(steps: String, ends: AgentStatus) async throws {
+    let f = try await chat(hooks: .settingsFlag("--settings"))
+    defer { f.w.d.stop() }
+    try await f.plays("working")
+    for words in ["one", "two"] { _ = try await f.w.c.call(SessionNext(id: f.id, add: words)) }
+    #expect(try await f.tickKeeps())
+    try await f.plays(steps)
+    #expect(try await f.tickKeeps())
+    let row = try await f.row()
+    #expect(row?.status == ends && row?.next == ["one", "two"] && row?.nextHeld == 2)
+    #expect((row?.summary == "Stopped by you") == (ends == .idle))
 }

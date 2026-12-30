@@ -195,10 +195,14 @@ func howAnAgentOfCodexWentIsInItsOwnFile(_ end: String, _ more: String, _ report
         #expect(ends.map(\.report) == [nil, over ? report : nil] && ends.map(\.failed) == [nil, over ? failed : nil])
         #expect(try ends.map(\.ended) == [at(3), over ? at(1) : nil])
         #expect(try read(atWork: [first]).last?.ended == nil)
-        // The row's agents, by the same files: this one, and one whose file isn't there.
-        let work = SubagentTranscript.codexAtWork(parent: url, known: [first, second])
-        #expect(work == (over ? [second: ""] : [first: "Check tests", second: ""]))
-        #expect(SubagentTranscript.codexAtWork(parent: url, known: []) == (over ? [:] : [first: "Check tests"]))
+        // The row's agents, by the same files: this one, and one whose file isn't there. A Codex that began after the
+        // file was written has none.
+        func atWork(known: Set<String>, since: Date = .distantPast) -> [String: String] {
+            SubagentTranscript.codexAtWork(parent: url, known: known, since: since)
+        }
+        #expect(atWork(known: [first, second]) == (over ? [second: ""] : [first: "Check tests", second: ""]))
+        #expect(atWork(known: []) == (over ? [:] : [first: "Check tests"]))
+        #expect(atWork(known: [], since: Date(timeIntervalSinceNow: 60)).isEmpty)
     }
 }
 

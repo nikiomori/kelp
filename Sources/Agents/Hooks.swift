@@ -222,6 +222,7 @@ public enum Hooks {
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
         import { readFileSync, writeFileSync } from "node:fs";
+        let refused = false;   // the person's no, which ends the turn with an idle like any other
         const children = new Map(), texts = new Set();
         \(reporter(skip: "state === last && chat === lastChat"))
         \(asking)
@@ -229,10 +230,9 @@ public enum Hooks {
         \(helpers)
         \(tuning(.kilo))
         \(tuningMessages)
-        // A turn that failed is over in its error's words, and the idle after it says no more. One the person stopped
-        // is only over.
+        // A turn that failed is over in its error's words, and the idle after it says no more.
         const failed = (error) => {
-          if (!error || error.name === "MessageAbortedError") return report("done");
+          if (!error || error.name === "MessageAbortedError") return report("done", error && cutShort);
           [last, lastChat] = ["done", chat];
           run("done", { transcript_path: chat, hook_event_name: "StopFailure",
             last_assistant_message: error.data?.message ?? error.name });
@@ -261,6 +261,7 @@ public enum Hooks {
                   id, sessionID, several, (answers) => answer("reply", { answers }), () => answer("reject"));
               }
               case "permission.replied": case "question.replied": case "question.rejected":
+                refused = p.reply === "reject" || event.type === "question.rejected";
                 return asked.has(p.requestID) ? over(p.requestID) : report("working");
             }
             if (event?.type === "session.error" || p.status?.type === "idle") ended(sessionID);
@@ -276,10 +277,10 @@ public enum Hooks {
             if (p.sessionID && event?.type?.startsWith("session.")) chat = p.sessionID;
             switch (event?.type) {
               case "session.status":
-                if (p.status?.type === "busy") report("working");
-                if (p.status?.type === "idle") report("done");   // newer versions send only this
+                if (p.status?.type === "busy") { refused = false; report("working"); }
+                if (p.status?.type === "idle") report("done", refused && cutShort);   // newer versions send only this
                 break;
-              case "session.idle": report("done"); break;
+              case "session.idle": report("done", refused && cutShort); break;
               case "session.error": failed(p.error); break;
               // A thought's pieces come the same way, so the parts that are words are kept by their id.
               case "message.part.updated": if (p.part?.type === "text") texts.add(p.part.id); break;
@@ -293,7 +294,7 @@ public enum Hooks {
     /// OpenCode 2's hooks, as a plugin of its terminal UI, because the UI's process belongs to the session. Its server
     /// may be shared by every terminal and started with the first terminal's environment. Only the session the terminal
     /// shows counts, and the agents it started (`helpers`), because the server sends every terminal's events. Their
-    /// runs go on after its own, which the end of each starts again.
+    /// runs go on after its own, which the end of each starts again. A no ends its turn as a stop does, by the "user".
     public static let tuiPluginJS = """
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
@@ -367,8 +368,8 @@ public enum Hooks {
                   const { agent, title } = made.get(id) ?? api.data.session.get(id) ?? {};
                   return started(id, agent, title);
                 }
-                case "session.execution.succeeded": case "session.execution.interrupted":
-                  if (own) report("done"); break;
+                case "session.execution.succeeded": if (own) report("done"); break;
+                case "session.execution.interrupted": if (own) report("done", d.reason === "user" && cutShort); break;
                 case "session.execution.failed": if (own) report("error"); break;
                 case "permission.asked": permission(api.data, d); break;
                 case "form.created": form(api.data, d.form); break;
