@@ -32,6 +32,7 @@ extension BrowserTab {
     nonisolated static func inGit(_ path: String) -> Bool { path.hasSuffix("/.git") || path.contains("/.git/") }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if loadsAgain() { return }
         logins.closeList()
         if home != nil {
             linkLine.show("")
@@ -334,7 +335,9 @@ extension BrowserTab {
         if leaveHanging(for: nil, fromOrigin: fromOrigin) { return }
         if let failed {
             web.load(URLRequest(url: failed))
-        } else if web.url == nil, let link = asked.link ?? URL(string: start), link.host != nil {
+        } else if web.url == nil, web.backForwardList.currentItem == nil,   // a page that quit has no address either
+            let link = asked.link ?? URL(string: start), link.host != nil
+        {
             hideUndrawn()
             asked.going = web.load(URLRequest(url: link))
         } else if fromOrigin {

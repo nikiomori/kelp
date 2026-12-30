@@ -58,7 +58,7 @@ extension OneAtATime {
             if next.isEmpty { tab.reloadPage(fromOrigin: true) } else { tab.load(address + next) }
             let title = next.isEmpty ? "Tides" : "Next"
             // The page that hung keeps its title until its process is gone.
-            #expect(
+            try #require(
                 try await waitFor {
                     tab.webProcess.map { $0 != process } == true && tab.page.title == title && !tab.web.isLoading
                 })
@@ -84,6 +84,60 @@ extension OneAtATime {
             tab.load(address + "/next")
             #expect(!tab.asked.hangs)
             #expect(try await waitFor(20) { tab.page.title == "Next" && !tab.web.isLoading })
+        }
+
+        /// WebKit would take a page that hung from its cache, to hang once more. It comes from its site, where the
+        /// fault may be put right by now, and stands in the Back list once.
+        @Test(.timeLimit(minutes: 1), arguments: [false, true]) func aPageThatHungComesFromItsSite(fromOrigin: Bool)
+            async throws
+        {
+            let state = OSAllocatedUnfairLock(initialState: (isRight: false, scripts: 0))
+            let (server, address) = try await serving {
+                let kept = "Cache-Control: max-age=600\r\n"
+                if $0.contains("GET /a.js") {
+                    state.withLock { $0.scripts += 1 }
+                    return http("window.a = 1", more: kept)
+                }
+                let own = state.withLock { $0.isRight } ? "" : "<script>setTimeout(() => { for (;;); }, 0)</script>"
+                return http(
+                    "<title>\(own.isEmpty ? "Right" : "Hangs")</title><script src=/a.js></script>\(own)", more: kept)
+            }
+            let rig = try AskRig(), tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                if let pid = tab.webProcess { kill(pid, SIGKILL) }
+                BrowserHistory.forget(address + "/")
+            }
+            tab.load(address)
+            #expect(try await waitFor { tab.page.title == "Hangs" && !tab.web.isLoading })
+            state.withLock { $0.isRight = true }
+            tab.asked.hangs = true   // as WebKit says after three seconds
+            tab.reloadPage(fromOrigin: fromOrigin)
+            try #require(try await waitFor { tab.page.title == "Right" && !tab.web.isLoading })
+            #expect(try await rig.read("String(window.a)") == "1")   // its scripts run
+            #expect(state.withLock { $0.scripts } == (fromOrigin ? 2 : 1) && !tab.web.canGoBack)
+        }
+
+        /// A page that quits comes back itself, not the address that was typed before the user went on from there.
+        @Test(.timeLimit(minutes: 1)) func aPageThatQuitsComesBackWhereItWas() async throws {
+            let (server, address) = try await serving {
+                http($0.contains("GET /two") ? "<title>Two</title>" : "<title>One</title>")
+            }
+            let rig = try AskRig(), tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                for page in ["/", "/two"] { BrowserHistory.forget(address + page) }
+            }
+            tab.load(address)
+            #expect(try await waitFor { tab.page.title == "One" && !tab.web.isLoading })
+            _ = try await tab.web.evaluateJavaScript("location.href = '/two'; 0")
+            #expect(try await waitFor { tab.page.title == "Two" && !tab.web.isLoading })
+            let process = try #require(tab.webProcess)
+            kill(process, SIGKILL)
+            #expect(try await waitFor { tab.webProcess.map { $0 != process } == true && !tab.web.isLoading })
+            #expect(tab.web.url?.path == "/two" && tab.web.backForwardList.backList.count == 1)
         }
 
         /// The answer to a form whose process ends isn't opened again as it was: that would send the form once more.

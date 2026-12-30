@@ -31,7 +31,7 @@ extension BrowserTab {
                 return asked.going = web.load(URLRequest(url: url))
             }
             // It didn't crash: this isn't one of those after which Kelp gives up.
-            (asked.hangs, asked.next, asked.fromOrigin, asked.crashes) = (false, url, fromOrigin, [])
+            (asked.hangs, asked.next, asked.anew, asked.crashes) = (false, url, url == nil ? fromOrigin : nil, [])
             kill(pid, SIGKILL)   // `webViewWebContentProcessDidTerminate` goes on
         }
         return true
@@ -40,18 +40,32 @@ extension BrowserTab {
     /// Opens the page again after its process quit.
     func comeBack() {
         asked.quit = false
-        let kept = reopening, next = asked.next, fromOrigin = asked.fromOrigin
-        (reopening, asked.next, asked.fromOrigin) = (nil, nil, false)
+        let kept = reopening, next = asked.next
+        (reopening, asked.next) = (nil, nil)
         // As it was, a page that answers a form would send the form once more: a second order, a second payment.
         if let url = next ?? (holds.posted ? page.url : nil) {
             asked.going = web.load(URLRequest(url: url))
         } else if let kept {
             web.interactionState = kept
         } else {
-            reloadPage(fromOrigin: fromOrigin)
-            // WebKit loads a page whose process ended from its cache whatever it is asked. Asked once more, it has one.
-            if fromOrigin { web.reloadFromOrigin() }
+            reloadPage()
         }
+    }
+
+    /// WebKit takes a page whose process ended from its cache, whatever it is asked, and one that hung would hang
+    /// again. So that load runs none of its scripts,
+    func isStill(_ action: WKNavigationAction) -> Bool {
+        guard action.targetFrame?.isMainFrame == true else { return false }
+        // WebKit calls it a step in the Back list. With any other they went elsewhere.
+        if action.navigationType != .backForward { asked.anew = nil }
+        return asked.anew != nil
+    }
+    /// and once it is there, the page is loaded from its site. Returns whether it is.
+    func loadsAgain() -> Bool {
+        guard let fromOrigin = asked.anew else { return false }
+        asked.anew = nil
+        if fromOrigin { web.reloadFromOrigin() } else { web.reload() }
+        return true
     }
 
     /// Esc, when the page has no use for it.

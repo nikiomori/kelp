@@ -52,6 +52,7 @@ extension BrowserTab: WKDownloadDelegate {
             asked.refused.remove(Self.appByPage)
             home?.comesToFront(self, for: action)
         }
+        if isStill(action) { preferences.allowsContentJavaScript = false }
         if action.shouldPerformDownload { downloadDecided = Date() }
         asked.usersLoad = action.isUsers
         let sends = action.request.httpMethod == "POST"
