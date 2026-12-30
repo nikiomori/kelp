@@ -13,6 +13,7 @@ struct ChatReading: Sendable {
     private var mark = Data()
     /// Whether the file has more before what was read, and how much was wanted of it.
     private var cut: Bool, limit: Int
+    private let url: URL
 
     private static let markBytes = 64
     /// The most read again for the sake of a call that nothing comes of.
@@ -40,7 +41,7 @@ struct ChatReading: Sendable {
     }
 
     private init(_ url: URL, _ handle: FileHandle, last back: Int, of size: Int, limit: Int) throws {
-        (end, cut, self.limit) = (max(0, size - back), size > back, limit)
+        (end, cut, self.limit, self.url) = (max(0, size - back), size > back, limit, url)
         if cut {   // from the first line that is whole
             var (lines, rest) = try Self.lines(of: handle, from: end, to: size)
             lines = lines.firstIndex(of: 10).map { Data(lines[($0 + 1)...]) } ?? Data()
@@ -72,7 +73,7 @@ struct ChatReading: Sendable {
 
     private mutating func read(_ lines: Data, _ rest: Data, to size: Int) {
         chat = kept
-        chat.read(lines)
+        chat.read(PastedFiles.whole(lines, of: url))
         if !chat.waits || lines.count > Self.mostWaiting { (kept, end) = (chat, size - rest.count) }
         if !rest.isEmpty { chat.read(rest + [10]) }
     }

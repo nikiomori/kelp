@@ -192,6 +192,24 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
     #expect(try #require(ChatLines.read(chat, count: 1 << 20, slim: true)).data.count < 1000)
 }
 
+/// What is pasted in more than ten lines Crush attaches as a file, but it is what the person said. The chat view leaves
+/// out the pictures' bytes, and not these.
+@Test(arguments: [false, true]) func aLongMessageToCrushIsInTheChat(slim: Bool) throws {
+    let words = (1...80).map { "\($0). the queue waits" }.joined(separator: "\n") + "\nЧто не так?"
+    func file(_ path: String) -> (type: String, data: [String: Any]) {
+        let bytes = Data(words.utf8).base64EncodedString()
+        return ("binary", ["Path": path, "MIMEType": "text/plain; charset=utf-8", "Data": bytes])
+    }
+    let db = try crush([
+        ("user", [("text", ["text": ""]), file("paste_1.txt")]),
+        ("user", [("text", ["text": "And these"]), file("paste_12.txt"), file("/p/paste_1.txt")])
+    ])
+    let chat = try #require(CrushChat.newest(since: .distantPast, in: db))
+    let read = try #require(ChatLines.read(chat, count: 1 << 20, slim: slim)).data
+    let turns = ConversationTurns.chat(inTail: read, cut: false).turns
+    #expect(turns.map(\.text) == [words, "And these\n\n" + words])
+}
+
 @Test(arguments: [
     (
         ["reason": "error", "message": "Provider Error", "details": "refused"],

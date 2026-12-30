@@ -61,6 +61,16 @@ extension LiveSession.State {
     /// Whether what is typed now goes to something the agent asks, told yet or not.
     var isBehind: Bool { !takesEnter(after: "") || isAway }
 
+    /// The agent says that it took up what was sent: its turn begins, or failed. Words that stand in its field from
+    /// then on were given back, as OpenCode does it at its provider's limit. They get no second Enter, and after a turn
+    /// that failed the next text goes in without them.
+    /// Limit: of several that were sent in that turn, the last is taken to be the one.
+    mutating func tookUp(as status: AgentStatus) {
+        guard status == .error || status == .working && record.status != .waiting else { return }
+        dialog.entered = nil
+        if status == .error { dialog.leftover = lastSent }
+    }
+
     /// Notes that a send's Enter wasn't pressed: its text is a draft for the user now, and no line went in for a hook
     /// to answer.
     mutating func enterHeld() {
@@ -110,16 +120,19 @@ extension LiveSession {
         if isHeld, inField { takeOut(text) }
     }
 
-    /// Takes out what a question left in the agent's field, before the next text goes in. Words that were in it as the
-    /// question opened are there again after the answer, and they are typed again, or the user took them back. It goes
-    /// by what the field shows now, because the agent may have dropped them. Returns false, with all as it is, once the
-    /// user typed there or presses keys: then it is theirs.
+    /// Takes out what a question left in the agent's field, or the agent gave back as its turn failed (`tookUp`),
+    /// before the next text goes in. Words that were in it as the question opened are there again a moment after the
+    /// answer, and they are typed again, or the user took them back. It goes by what the field shows now, because the
+    /// agent may have dropped them. Returns false, with all as it is, once the user typed there or presses keys: then
+    /// it's theirs.
     func takeOutLeftover() -> Bool {
-        let (leftover, inputs) = state.withLock { ($0.isBehind ? nil : $0.dialog.leftover, $0.inputs) }
+        let (leftover, inputs, isGivenBack) = state.withLock {
+            ($0.isBehind ? nil : $0.dialog.leftover, $0.inputs, $0.record.status == .error)
+        }
         guard let leftover else { return true }
         let isThere = { Self.ends(leftover, with: self.field()) }
         let isTheirs = { self.state.withLock { !$0.kept.typing.isEmpty || $0.inputs != inputs } }
-        look(atMost: 1) { _ in isThere() || isTheirs() }
+        look(atMost: isGivenBack ? 0 : 1) { _ in isThere() || isTheirs() }
         if isTheirs() { return false }
         state.withLock { $0.dialog.leftover = nil }
         if isThere() {

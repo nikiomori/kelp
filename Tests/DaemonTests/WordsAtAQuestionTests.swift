@@ -12,7 +12,7 @@ import Testing
 /// field ("at its Enter": as that comes, which it takes), and `RAN` stands on its screen once a "y", a "1" or Return
 /// went there. `keeps`: its field stays beside the question and takes the words; else it is away meanwhile, with what is
 /// in it, unless that "is dropped". A line sent is `heard`, and a Delete is `DEL`. The question is over once the file
-/// `over` is there, with what the agent says of that.
+/// `over` is there, with what the agent says of that. With a `leftover` "as its turn failed", the first line sent is.
 /// Crush and Grok say themselves what they do, and Grok reads the message a second late.
 private struct Asking {
     let w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession, told: URL, over: URL
@@ -21,7 +21,7 @@ private struct Asking {
         let script = #"""
             use IO::Select; $| = 1; system('stty raw -echo');
             my ($start, $told, $over, $ask, $keeps, $left, $late) = @ARGV;
-            my ($in, $asks, $field, $got) = (IO::Select->new(\*STDIN), 0, '', '');
+            my ($in, $asks, $field, $got, $fails) = (IO::Select->new(\*STDIN), 0, '', '', $left =~ /failed/);
             sub field { print "\e[6;1H\e[K\xE2\x80\xBA $field\e[?25h\e[?2026l" }
             sub ask {
                 $asks = 1; print $keeps ? '' : "\e[6;1H\e[K", "\e[2;1H$ask\e[?2026l";
@@ -40,6 +40,7 @@ private struct Asking {
                 elsif ($asks && !($keeps && length $field)) { print "\e[10;1HRAN" if $key =~ /[y1\r]/ }
                 elsif ($key eq "\x7f") { chop $field; print "\e[14;1HDEL" }
                 elsif ($key eq "\r" && $left =~ /Enter/ && !-e $over) { ask }
+                elsif ($key eq "\r" && $fails) { print "\e[12;1Hheard $field;\#(says("error"))"; $fails = 0 }
                 elsif ($key eq "\r") { print "\e[12;1Hheard $field;"; $field = '' }
                 else { $field .= $key }
                 $got = ''; field if !$asks || $keeps;
@@ -189,6 +190,22 @@ func aMessageWhoseEnterAQuestionTookGoesIn(asks: String) async throws {
     try chat.live.submit("And this", enter: true)
     #expect(try await waitFor(20) { try await chat.shows("heard And this;") })
     #expect(try await chat.w.c.call(SessionRead(id: chat.id)).contains("heard \(words);"))
+}
+
+/// OpenCode puts a message into its field again when its provider's limit ends the turn. It was heard: it gets no second
+/// Enter, and the next one goes in without it.
+@Test func aMessageGivenBackAsItsTurnFailedIsHeardOnce() async throws {
+    let chat = try await Asking("crush", asks: "", leftover: "as its turn failed")
+    defer { chat.w.d.stop() }
+    try chat.isOver()   // nothing is asked
+    try await chat.send(words)
+    #expect(try await waitFor(20) { try await chat.shows("\u{203A} \(words)") && chat.live.snapshot.status == .error })
+    // As if that had been a while ago.
+    chat.live.state.withLock { $0.dialog.entered?.at = Date(timeIntervalSinceNow: -2) }
+    try await chat.send("And this")
+    #expect(try await waitFor(20) { try await chat.shows("heard And this;") })
+    let all = try await chat.w.c.call(SessionRead(id: chat.id))
+    #expect(all.components(separatedBy: "heard \(words)").count == 2)
 }
 
 /// What the user types behind them there is theirs: nothing is taken out or typed until they sent or cleared it.
