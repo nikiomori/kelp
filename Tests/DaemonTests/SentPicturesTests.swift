@@ -158,13 +158,32 @@ func writePicture(to url: URL, _ type: UTType, _ size: [Int] = [6, 4], isClear: 
     #expect(CGImageDestinationFinalize(file))
 }
 
-/// What an agent prints by itself doesn't say that it has the picture: at work, or a face that blinks over its field.
-/// Its mark does, and one that shows none has two seconds to take the picture.
-@Test(arguments: [("$name ", 0.6), ("", 1.5)])
-func anAgentThatPrintsGetsAPictureBeforeTheWords(mark: String, seconds: Double) async throws {
-    let face = #"\e7\e[1;1H*\e8"#
-    let chat = try await Looks(takesPictures(says: face, seconds: seconds, shows: mark), takes: "named")
+/// The next picture goes in as the one before has its mark, not after two seconds, also where that isn't before the
+/// cursor: Qwen Code has it over its field, and Copilot's cursor may stay at the start of the field.
+@Test(arguments: [("looks", "$name "), ("qwen", #"$name\r\n\n\n\n──\r\n> "#), ("copilot", #"[image: $name]\r"#)])
+func theNextPictureComesWithTheMark(id: String, mark: String) async throws {
+    var agent = takesPictures(says: "", seconds: 0.05, shows: mark)
+    agent.id = id
+    let chat = try await Looks(agent, takes: "named", (1...5).map { "\($0).png" }), start = ContinuousClock.now
     defer { chat.w.d.stop() }
+    try await chat.send(chat.message)
+    #expect(try await waitFor(20) { try await chat.lines().last == "sent [ Look at both]" })
+    #expect(start.duration(to: .now) < .seconds(8))
+}
+
+/// What an agent prints by itself doesn't say that it has the picture: a face that blinks over its field, or the
+/// seconds Qwen Code counts there at work. Its mark does, and one that shows none has two seconds to take the picture.
+@Test(arguments: [("looks", "$name ", 0.6), ("looks", "", 1.5), ("qwen", "", 1.5)])
+func anAgentThatPrintsGetsAPictureBeforeTheWords(id: String, mark: String, seconds: Double) async throws {
+    let face = #"\e7\e[1;1H*\e8"#
+    var agent = takesPictures(says: face, seconds: seconds, shows: mark)
+    agent.id = id
+    let chat = try await Looks(agent, takes: "named")
+    defer { chat.w.d.stop() }
+    if id == "qwen" {
+        _ = try await chat.w.c.call(SessionReport(id: chat.id, state: "working"))
+        #expect(try await waitFor { chat.w.d.sessions.existing(chat.id)?.snapshot.status == .working })
+    }
     try await chat.send(chat.message)
     let shown = ["in time a.png", #"in time b\ c.png"#, "sent [ Look at both]"]
     #expect(try await waitFor(20) { try await chat.lines().suffix(3) == shown })
