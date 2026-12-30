@@ -34,8 +34,9 @@ extension LiveSession {
         var reportAsked: ReportAsked?
         /// How its turn stands by its own reports, of an agent whose reports tell a stop (`turnReported`).
         var ownTurn: OwnTurn?
-        /// The status that a question only the screen shows put aside (`Dialog.before`), for the kelpd that takes over.
-        var putAside: AgentStatus?
+        /// The status that a question only the screen shows put aside (`Dialog.before`), and the command that made the
+        /// agent ask it (`asksBack`), for the kelpd that takes over.
+        var putAside: AgentStatus?, asksFor: String?
         /// What the hooks told of the open questions whose menus come after them: which of these the menu on the screen
         /// is for, only the menu says.
         var toldAsks: [ToldAsk] = []
@@ -92,6 +93,7 @@ extension LiveSession {
             reportAsked = try container.decodeIfPresent(ReportAsked.self, forKey: .reportAsked)
             ownTurn = try container.decodeIfPresent(OwnTurn.self, forKey: .ownTurn)
             putAside = try container.decodeIfPresent(AgentStatus.self, forKey: .putAside)
+            asksFor = try container.decodeIfPresent(String.self, forKey: .asksFor)
             toldAsks = try container.decodeIfPresent([ToldAsk].self, forKey: .toldAsks) ?? kept.toldAsks
             turnEnd = try container.decodeIfPresent(TurnEnd.self, forKey: .turnEnd) ?? kept.turnEnd
             transcript = try container.decodeIfPresent(String.self, forKey: .transcript)

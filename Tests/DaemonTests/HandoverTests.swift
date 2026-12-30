@@ -45,7 +45,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "readFiles",   // the step's count of Reads starts again
         "interruptArmed",
         "goalAsked",
-        "stopKeyAt",
+        "stopKeyAt", "refusedAt",
         "steering", "answersDue", "updatedTo", "turnTree", "turnFolder", "turnResult", "turnStart", "turnDrawn",
         "inTurn",
         "turnMark", "turnEndTree",

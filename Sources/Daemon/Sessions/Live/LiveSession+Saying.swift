@@ -96,6 +96,8 @@ extension SessionHook {
         if let words {
             ls.said(words)
             watches.touched(.init(topic: .conversation, key: id), tag: "\(words.message) \(words.index)")
+        } else if let transcript {
+            ls.transcriptPath = transcript   // pi and oh-my-pi say it as a turn begins: /new goes on in another
         }
         return true
     }

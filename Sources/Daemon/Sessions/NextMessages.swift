@@ -91,14 +91,16 @@ extension LiveSession.State {
 
     /// Has typed what was held for an answer, but for what the user sent, changed or took back meanwhile.
     private mutating func giveHeld() {
+        var back: [(text: String, draft: Bool, paste: Bool)] = []
         for one in dialog.held {
             guard let held = record.nextHeld, let index = record.next?.prefix(held).firstIndex(of: one.text) else {
                 continue
             }
             record.next?.remove(at: index)
             record.nextHeld = held > 1 ? held - 1 : nil
-            pendingPrompts.append(one)
+            back.append(one)
         }
+        pendingPrompts.insert(contentsOf: back, at: 0)   // ahead of what was sent since
         dialog.held = []
         if record.next?.isEmpty == true { record.next = nil }
     }

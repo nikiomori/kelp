@@ -88,9 +88,8 @@ final class FileTab: SavableTab {
     /// The version on disk being put together with the unsaved edits (`takeIn`).
     var taking: Task<Void, Never>?
     var writing = false
-    /// Set when the tab was focused while its text was still loading, so the editor takes focus (and shows the pending
-    /// line) once the text arrives.
-    private var focusWhenLoaded = false
+    /// Asked for while the text was still loading: the editor takes them once it arrives.
+    private var late = LateKeys()
     /// Whether the tab is on screen, and the work that waits until it shows (such as the disk's newest version).
     @ObservationIgnored lazy var whenShown = WhenShown(view)
     /// The first read (tests wait for it).
@@ -177,7 +176,7 @@ final class FileTab: SavableTab {
                 following = preview
                 offerSend(in: preview)
                 box.pin(Self.frame(preview, of: filePath, in: root, inPage: inPage, app: app))
-                if focusWhenLoaded { focus() }
+                if late.come(in: view.window) { focus() }
             // The file was moved or deleted (often by an agent) after the tab opened. Say so, rather than show an empty
             // buffer that ⌘S would write.
             case .failure(let error as RPCError)
@@ -300,7 +299,7 @@ final class FileTab: SavableTab {
         } changed: { [weak self] _ in
             self?.markdown?.themeChanged()
         }
-        if focusWhenLoaded { focus() }
+        if late.come(in: view.window) { focus() } else { showPendingLine() }
         rules = FileRules(app: app, path: inside, root: root, editor: codeEditor, bar: bar)
         track(owner: self) { [app] in
             app.worktrees.map(\.path)
@@ -343,27 +342,30 @@ final class FileTab: SavableTab {
     func focus() {
         guard let editor else {
             if let following { return following.focus() }
-            if view.acceptsFirstResponder { view.window?.makeFirstResponder(view) } else { focusWhenLoaded = true }
+            if view.acceptsFirstResponder { view.window?.makeFirstResponder(view) } else { late.ask(in: view.window) }
             return
         }
         if let csv { csv.focus() } else if let svg { svg.focus() } else { editor.focus() }
-        if let line = pendingLine {
-            pendingLine = nil
-            DispatchQueue.main.async { [weak self] in
-                self?.svg?.showText()
-                self?.editor?.goTo(line: line)
-            }
+        showPendingLine()
+    }
+    /// The line the file was opened at, whoever has the keys.
+    private func showPendingLine() {
+        guard let line = pendingLine else { return }
+        pendingLine = nil
+        DispatchQueue.main.async { [weak self] in
+            self?.svg?.showText()
+            self?.editor?.goTo(line: line)
         }
     }
-    func goTo(line: Int) {
+    func goTo(line: Int, focus: Bool) {
         guard let editor else {   // the text is still loading, so go to the line once it arrives
             pendingLine = line
-            focusWhenLoaded = true
+            if focus { late.ask(in: view.window) }
             return
         }
         svg?.showText()   // a line is in the text
         editor.goTo(line: line)
-        if !inPage { editor.focus() }
+        if focus, !inPage { editor.focus() }
     }
     /// The version and text last read or written.
     var known: (stamp: FileStamp, text: String?)?

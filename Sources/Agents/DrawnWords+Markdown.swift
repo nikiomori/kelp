@@ -190,6 +190,15 @@ extension StringProtocol {
     fileprivate var isQuote: Bool { first { $0 != " " } == ">" }
     /// How many columns of the screen it takes.
     var columns: Int { utf8.allSatisfy { $0 < 0x80 } ? utf8.count : reduce(0) { $0 + ($1.isWide ? 2 : 1) } }
+    /// The part of it in these columns.
+    func cells(_ range: Range<Int>) -> String {
+        var column = 0
+        return String(
+            filter { character in
+                defer { column += character.isWide ? 2 : 1 }
+                return range.contains(column)
+            })
+    }
 }
 
 extension Character {

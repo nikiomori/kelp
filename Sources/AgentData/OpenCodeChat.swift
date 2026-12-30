@@ -85,7 +85,7 @@ public enum OpenCodeChat {
         guard let id = url.fragment, Self.url(id, in: url) != nil else { return nil }
         return AgentDatabases.copied(url) { db in
             var messages: [[[String: Any]]] = [], size = 0, whole = true, model: [String: Any]?, old = false
-            var used: Int?, window: Int?, agent: String?
+            var used: Int?, window: Int?, agent: String?, isShorter = false
             let row = { (st: OpaquePointer) in
                 guard size < count else { return whole = false }
                 let raw = [AgentDatabases.blob(st, 1), AgentDatabases.blob(st, 2)]
@@ -95,20 +95,26 @@ public enum OpenCodeChat {
                 let own = message["content"] as? [[String: Any]] ?? []
                 var blocks = own.isEmpty ? JSONL.object(parts)?["parts"] as? [[String: Any]] ?? [] : own
                 if old { (message, blocks) = asNow(message, blocks) }
+                let type = AgentDatabases.text(st, 0)
+                guard type != "compaction" else {   // the model, the agent and the size are its own
+                    let lines = shortened(message, blocks)
+                    isShorter = isShorter || lines.first?["type"] as? String == type
+                    return messages.append(lines)
+                }
                 let runs = message["model"] as? [String: Any]
                 model = model ?? runs
                 agent = agent ?? message["agent"] as? String
-                if used == nil, let tokens = tokens(message), let provider = runs?["providerID"] as? String,
+                if used == nil, !isShorter, let tokens = tokens(message), let provider = runs?["providerID"] as? String,
                     let id = runs?["id"] as? String
                 {
                     used = tokens
                     window = ModelWindows.modelsDev(provider, id, in: ModelWindows.cache(for: url, in: caches))
                 }
-                messages.append(
-                    lines(AgentDatabases.text(st, 0), message, blocks, id: AgentDatabases.text(st, 3)))
+                messages.append(lines(type, message, blocks, id: AgentDatabases.text(st, 3)))
             }
             let rows = """
-                FROM session_message m WHERE session_id = '\(id)' AND type IN ('user', 'assistant', 'synthetic')
+                FROM session_message m WHERE session_id = '\(id)'
+                AND type IN ('user', 'assistant', 'synthetic', 'compaction')
                 """
             let parts = """
                 (SELECT json_object('parts', json_group_array(json(data))) FROM
@@ -122,7 +128,7 @@ public enum OpenCodeChat {
                 AgentDatabases.query(
                     db,
                     """
-                    SELECT json_extract(data, '$.role'), data,
+                    SELECT iif(json_extract(data, '$.summary') = 1, 'compaction', json_extract(data, '$.role')), data,
                      (SELECT json_object('parts', json_group_array(json(data))) FROM
                      (SELECT data FROM part WHERE message_id = m.id ORDER BY id)), id
                     FROM message m WHERE session_id = '\(id)' ORDER BY time_created DESC, id DESC
@@ -168,8 +174,10 @@ public enum OpenCodeChat {
             let words = (error["data"] as? [String: Any])?["message"] ?? name
             message["error"] = ["type": name, "message": words]
         }
-        // What the program added to a prompt for the model is marked.
-        let said = parts.filter { $0["synthetic"] as? Bool != true && $0["ignored"] as? Bool != true }
+        // What the program added to a prompt for the model is marked. A prompt to sum up says nothing else.
+        let said = parts.filter {
+            $0["synthetic"] as? Bool != true && $0["ignored"] as? Bool != true && $0["type"] as? String != "compaction"
+        }
         if message["role"] as? String == "user" {
             message["text"] = JSONL.texts(said).joined(separator: "\n\n")
             message["woke"] = said.isEmpty ? JSONL.texts(parts) : nil
@@ -198,6 +206,14 @@ public enum OpenCodeChat {
 
     private static func date(_ of: Any?, _ key: String) -> Date? {
         ((of as? [String: Any])?[key] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
+    }
+
+    /// The summary that the conversation goes on from, or why there is none.
+    private static func shortened(_ message: [String: Any], _ blocks: [[String: Any]]) -> [[String: Any]] {
+        let words = message["summary"] as? String ?? JSONL.texts(blocks).joined(separator: "\n\n")
+        let isOver = message["status"] as? String == "completed" || date(message["time"], "completed") != nil
+        guard isOver, message["error"] == nil else { return answer(message, []) }
+        return [ChatLines.compacted(words, at: date(message["time"], "created") ?? .distantPast)]
     }
 
     private static func lines(

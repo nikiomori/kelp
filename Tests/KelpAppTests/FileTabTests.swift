@@ -44,6 +44,25 @@ extension AppOfItsOwn {
         TabWindows.kept.append(window)
     }
 
+    /// A file asked for while it is still read shows its line once it is there, and has the keys then. Who types
+    /// elsewhere by then keeps them, as the rest of the words would go into the file. So does who types while an agent
+    /// shows another line of it.
+    @Test(arguments: [false, true]) func aFileThatComesLateLeavesTheKeysToWhoTypes(elsewhere: Bool) async throws {
+        let rig = try await AppRig(files: [:])
+        defer { rig.done() }
+        let tab = FileTab(uri: TabURI.file(try file("a\nb\nc\nd\n"), line: 3), app: rig.app), field = NSTextView()
+        show(tab)
+        tab.view.addSubview(field)
+        tab.focus()
+        if elsewhere { tab.view.window?.makeFirstResponder(field) }
+        #expect(try await waitFor { tab.editor?.cursor?.line == 3 })
+        #expect(tab.view.window?.firstResponder === (elsewhere ? field : tab.editor?.textView))
+        tab.view.window?.makeFirstResponder(field)
+        tab.goTo(line: 2, focus: !elsewhere)
+        #expect(tab.editor?.cursor?.line == 2)
+        #expect(tab.view.window?.firstResponder === (elsewhere ? field : tab.editor?.textView))
+    }
+
     /// A CSV's table has no caret and no indentation, so the status bar names them only over the file's text.
     @Test func aCSVsStatusBarNamesTheCaretOnlyOverItsText() async throws {
         let rig = try await AppRig(files: [:])

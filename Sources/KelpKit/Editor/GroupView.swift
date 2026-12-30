@@ -93,8 +93,7 @@ final class GroupView: NSView {
         }
         shown = content
         guard let content else { return }
-        content.removeFromSuperview()
-        container.pin(content)
+        container.pin(content)   // out of the pane it was in, with the keys if it has them
     }
 
     /// After a switch: the tab strip settles at once and the content, with what lies over it, `delay` later.

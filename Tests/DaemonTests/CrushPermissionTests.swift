@@ -25,17 +25,22 @@ private let file = box("write", "File b.txt", "1 + # Notes")
 private let unknown = box("bash", "Path .", "make test")
 private let form =
     "  ?  Which limit?\n\n ┃ Three\n\n   Five\n\n   > Something else?\n\n  ▼ NORMAL   ↓ down • enter select"
+private let yesNo =
+    "  ?  Delete the old files?\n\n    Yes       No\n\n  ▼ NORMAL   ←/→ switch • enter confirm • y yes • n no"
 private let calls = [
     ("agent", #"{"prompt":"Make the note s"}"#), ("bash", #"{"command":"touch a.txt"}"#),
     (
         "question",
-        #"{"questions":[{"type":"single_choice","question":"Which limit?","choices":[{"label":"Three"},{"label":"Five"}]}]}"#
+        #"""
+        {"questions":[{"type":"single_choice","question":"Which limit?","choices":[{"label":"Three"},{"label":"Five"}]},
+        {"type":"yes_no","question":"Delete the old files?"}]}
+        """#
     )
 ]
 
 /// A stand-in for Crush, which reports that it asks and then shows `asks` one after the other, each at the first key
-/// for the one before. The last is followed by its field.
-private func crush(_ asks: [String]) async throws -> (Asked, LiveSession, chat: String) {
+/// for the one before. The last is followed by its field, and the report that it is at work, or what `ends` says.
+private func crush(_ asks: [String], ends: String = "working") async throws -> (Asked, LiveSession, chat: String) {
     let script = """
         stty -icanon -echo; at=0; asks=("$@"); last=$(($# - 2))
         while [ ! -e .crush/crush.db ]; do sleep 0.1; done
@@ -46,12 +51,14 @@ private func crush(_ asks: [String]) async throws -> (Asked, LiveSession, chat: 
           printf '%s' "$(printf '%s' "$k" | tr '\\033' 'E')" >> "$KEYS"
           at=$((at + 1))
           if [ $at -lt $last ]; then draw; elif [ $at -eq $last ]; then
-            printf '\\033[2J\\033[H   > Working...\\n ::: \\n\\033]7501;state=working\\007'
+            printf '\\033[2J\\033[H   > Working...\\n ::: \\n\\033]7501;state=%s\\007' "$ENDS"
           fi
         done
         """
     let chat = UUID().uuidString, own = try #require(AgentManifest.presets.first { $0.id == "crush" })
-    let env = ["KEYS": tmp().path + "-keys", "SAYS": Data(AgentMenu.crushsReport.utf8).base64EncodedString()]
+    let env = [
+        "KEYS": tmp().path + "-keys", "SAYS": Data(AgentMenu.crushsReport.utf8).base64EncodedString(), "ENDS": ends
+    ]
     let a = try await Asked(
         AgentManifest(
             id: own.id, name: own.name, command: "/bin/bash",
@@ -115,6 +122,25 @@ extension Asked {
     #expect(live.snapshot.status == .waiting && live.snapshot.choices == answers)
     _ = try await a.w.c.call(SessionStop(id: a.id))
     #expect(try await waitFor(10) { a.pressed == "aE" })
+}
+
+/// A "No" ends the turn, as one to the first does, whether the card said it or its key in the terminal: what waits is
+/// the user's to send then. It goes in after an "Allow", and after a "No" in a form, which is an answer.
+@Test(
+    arguments: [
+        (itsAgents, "Deny", true), (itsAgents, "d", true), (itsAgents, "Allow", false), (yesNo, "No", false)
+    ])
+func aNoToWhatCrushAsksRightAfterAnotherSendsNothing(_ next: String, answer: String, holds: Bool) async throws {
+    let (a, live, _) = try await crush([first, next], ends: "done")
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { live.snapshot.choices != nil })
+    #expect(try await a.answers("Allow"))
+    _ = try await a.w.c.call(SessionNext(id: a.id, add: "And this"))
+    let asks = next == yesNo ? "Delete the old files?" : "Make the note s"
+    try #require(try await waitFor(10) { live.snapshot.summary == asks && live.snapshot.choices != nil })
+    if answer == "d" { live.userInput(Data(answer.utf8)) } else { #expect(try await a.answers(answer)) }
+    #expect(try await waitFor(10) { live.snapshot.status == (holds ? .idle : .done) })
+    #expect(live.snapshot.nextHeld == (holds ? 1 : nil))
 }
 
 /// A command that Crush's file doesn't have may go on where its dialog ends. The row says that there is more and has no

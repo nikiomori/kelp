@@ -23,6 +23,9 @@ final class ChatModel {
     /// What was sent and isn't in the conversation yet, oldest first, and the user's last message there (`sent`).
     var sending: [String] = []
     @ObservationIgnored private var heard: String?
+    /// The last turn of the conversation /new was sent in: the page is empty until there is another.
+    /// Limit: also when the user goes back to that conversation in the terminal, till something is said in it.
+    @ObservationIgnored var left: String?
     /// The draft the last message was written from.
     @ObservationIgnored var lastSent: (text: String, draft: ChatDraft)?
     /// What was sent is held again: OpenBot didn't take it (`stopped` says why), or the agent has no account yet.
@@ -47,8 +50,9 @@ final class ChatModel {
     var askedElsewhere = false
     /// You are in another pane, so what works this chat is fainter (`View.control(of:)`).
     var isOther = false
-    /// Shows the agent's terminal in the chat's place.
-    @ObservationIgnored var showTerminal: () -> Void = {}
+    /// Shows the agent's terminal in the chat's place: `byHand` when its button was clicked, else because it has what
+    /// the chat can't show.
+    @ObservationIgnored var showTerminal: (_ byHand: Bool) -> Void = { _ in }
     /// The field under the chat, which is told what comes into the draft from elsewhere. It isn't set from the draft
     /// as that changes: that may be heard of only as the next letter is typed, and would take it away.
     @ObservationIgnored weak var field: ChatField.Handle?
@@ -70,7 +74,6 @@ final class ChatModel {
     var editing: ChatEdit?
     /// The menu under the field that is to open: /model or /effort was typed, or its keys pressed.
     var menu: Choice?
-    enum Choice: Int { case model, effort }
     /// ⇧⇥ chose a mode: it shows until the next letter, also where the keys that send a message stand.
     var showsMode = false
     /// What is asked beside the agent's work, on its card.
@@ -79,7 +82,8 @@ final class ChatModel {
     var goes: Int?
     /// A command that doesn't exist, just typed: the next ↩ sends it as words.
     var misspelt: Misspelt?
-    struct Misspelt: Equatable { var text: String, name: String, meant: String }
+    /// Files of a message that are no longer there: ↩ said so, and the next one sends it without them.
+    var gone: [String] = []
     @ObservationIgnored var asked: Task<SessionOffers.Offers?, Never>?
 
     init(id: String, app: AppModel) {
@@ -167,17 +171,6 @@ final class ChatModel {
         return session.asksWhole != nil && session.choices == nil ? .permission : StripCardKind.of(session)
     }
 
-    /// What its card is set up for. An agent may ask first and say what it offers a moment later (oh-my-pi), and ask
-    /// the next in the same words (`id`).
-    struct Card: Equatable { let question: String, questions: [SessionQuestion]?, choices: [String]?, id: String? }
-    var card: Card? {
-        asks == nil
-            ? nil
-            : session.map {
-                Card(question: $0.summary, questions: $0.questions, choices: $0.choices, id: $0.questionId)
-            }
-    }
-
     /// The agent asks something the arrows and digits answer.
     var waitsForAnswer: Bool { if case .choices? = asks { true } else { sheet != nil } }
     /// The agent asks something that words answer too, or only they do (an empty list of answers).
@@ -238,7 +231,7 @@ final class ChatModel {
 
     func show(_ read: SessionConversation.Conversation) {
         let before = turns.last, opens = conversation == nil && !loaded
-        conversation = read.after(conversation)
+        conversation = read.after(conversation, left: left)
         readAt = session?.statusAt
         if !opens { translateNew(after: before) }
         let asked = prompts
@@ -383,7 +376,7 @@ final class ChatModel {
         Task {
             guard await app.call(SessionChoose(answer, to: session, whole: session.asksWhole)) != true else { return }
             armed = asked
-            if isArmed { showTerminal() }   // its menu can't be read, or no hook waits any more: the terminal has it
+            if isArmed { showTerminal(false) }   // its menu can't be read, or no hook waits now: the terminal has it
         }
     }
 
@@ -393,7 +386,7 @@ final class ChatModel {
         guard sheet.isLast, let answers = sheet.answers else { return self.sheet?.forward() ?? () }
         Task {
             // No hook waits for them any more: the terminal has the dialog.
-            if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal() }
+            if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal(false) }
         }
     }
 }

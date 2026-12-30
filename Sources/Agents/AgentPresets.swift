@@ -197,7 +197,7 @@ extension AgentManifest {
             resumeIdFlag: "--resume",
             install: "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash", update: "hermes update",
             about: "Nous Research’s self-improving agent", color: "#408CD9", site: "hermes-agent.nousresearch.com",
-            stopKeys: ctrlC, pictures: .first),
+            stopKeys: ctrlC, pictures: .named),
         .init(
             id: "copilot", name: "GitHub Copilot", command: "copilot", modelFlag: "--model", resumeArgs: ["--continue"],
             resumeIdFlag: "--resume",

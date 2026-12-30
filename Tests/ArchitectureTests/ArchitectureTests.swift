@@ -182,7 +182,11 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // stands beside each of them.
     // +1: the database card gives its link its place itself, and an override is `package` as its class is.
     // +3: how often the user gave each agent something to hear (`AppModel.given`), which takes its chat to the end.
-    #expect(declared == 784, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: what a chat's message takes of a drag (`toAMessage`), and pasted words without their signs for pictures.
+    // +2: a step of ⌘Z that isn't typing (`onUndo`, a file taken off a message), and words put after those typed.
+    // +6: the keys go to what asked for them before it was there, unless someone types elsewhere by then (`LateKeys`),
+    // a file goes to its line without them, and a click on the prompt's grey words is one in its text.
+    #expect(declared == 794, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -727,8 +731,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             3, "whether an account's folder, Kelp's own, holds its login and is there to reveal"
         ),
         "Builtins/Agents/Session/PathPreview.swift": (3, "a path a terminal printed is a file, before it's a link"),
+        "Builtins/Agents/Session/Dropped.swift": (4, "what is dropped or pasted into a chat and is no file yet, saved"),
         "Builtins/Agents/Session/HostDrop.swift": (
-            3, "a file from this Mac dropped or pasted for a host's session, and a pasted image or long text, saved"
+            2, "whether a file for a host's session is on this Mac, and a long text pasted, saved"
         ),
         "Builtins/Agents/Chat/ChatPictures.swift": (
             6, "a picture sent, shown, or one from a chat, for Quick Look, copied, or saved where the user picked"

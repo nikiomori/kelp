@@ -1,3 +1,4 @@
+import Agents
 import Core
 import Foundation
 
@@ -16,6 +17,14 @@ enum HostPasting {
             + "for n in \(names.joined(separator: " ")); do t=\"$p/$n\"; [ -e \"$t\" ] || break; done\n"
             + #"[ -e "$t" ] && { echo "paste is full of $n" >&2; exit 1; }"# + "\n"
             + #"cat > "$t" && printf %s "$t""#
+    }
+
+    /// The files to copy there for `agent`, which reads them itself: of a picture it doesn't take, a copy it does. A
+    /// terminal gets every file as it is.
+    static func files(_ paths: [String], for agent: String?) -> [String] {
+        guard Session.isAgent(agent) else { return paths }
+        let limits = PictureLimits.of(agent)
+        return paths.map { SentPictures.isOne($0) ? PictureCopy.fit($0, limits) ?? $0 : $0 }
     }
 
     /// Copies each file to the host and returns the paths there. It never dials: without the host's shared connection
@@ -43,11 +52,12 @@ enum HostPasting {
 
 extension HostPaste: Handled {
     func handle(_ processes: SessionProcesses) throws -> [String] {
-        guard let wid = try processes.store.session(sessionId)?.worktreeId, let (_, remote) = processes.remote(wid)
+        guard let session = try processes.store.session(sessionId), let wid = session.worktreeId,
+            let (_, remote) = processes.remote(wid)
         else {
             throw RPCError.invalidParams("This session isn't on a host.")
         }
-        return try HostPasting.copy(paths, to: remote)
+        return try HostPasting.copy(HostPasting.files(paths, for: session.agent), to: remote)
     }
 }
 

@@ -57,16 +57,6 @@ extension LiveSession.State {
     mutating func programEnded() {
         if let drawn = dialog.program, drawn <= dialog.read { dialog.program = nil }
     }
-
-    /// Whether `state`, which Crush reports as its turn ends and as its terminal gets the focus, changes nothing yet:
-    /// what only its screen shows stands until that ends it. Nothing waits for a program any more then.
-    mutating func restsBehindDialog(_ state: String) -> Bool {
-        guard record.agent == "crush", let before = dialog.before, ["idle", "done", "error"].contains(state),
-            dialog.menu?.isProgram != true
-        else { return false }
-        if before == .working { dialog.before = state == "error" ? .error : .done }
-        return true
-    }
 }
 
 extension LiveSession {

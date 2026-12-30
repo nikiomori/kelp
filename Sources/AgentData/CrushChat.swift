@@ -56,10 +56,9 @@ public enum CrushChat {
         let sent = withAgents ? "OR session_id IN (SELECT id FROM sessions WHERE parent_session_id = '\(id)')" : ""
         return AgentDatabases.copied(url) { db in
             var messages: [[[String: Any]]] = [], size = 0, whole = true, model: String?
-            // A summary is what the model goes on from after /compact: the person sees the chat go on.
             let sql = """
-                SELECT role, json_object('parts', json(parts)), created_at, model FROM messages
-                WHERE (session_id = '\(id)' \(sent)) AND is_summary_message = 0 ORDER BY created_at DESC, rowid DESC
+                SELECT role, json_object('parts', json(parts)), created_at, model, is_summary_message FROM messages
+                WHERE session_id = '\(id)' \(sent) ORDER BY created_at DESC, rowid DESC
                 """
             AgentDatabases.query(db, sql) { st in
                 guard size < count else { return whole = false }
@@ -70,14 +69,26 @@ public enum CrushChat {
                 }
                 let named = AgentDatabases.text(st, 3)
                 if model == nil, !named.isEmpty { model = named }
-                messages.append(
-                    lines(
-                        AgentDatabases.text(st, 0), blocks,
-                        at: Date(timeIntervalSince1970: TimeInterval(AgentDatabases.int(st, 2)))))
+                // An answer is there from its first word on. When it was done is said at its end.
+                let ended = blocks.last { $0.0 == "finish" }?.1["time"] as? Double ?? 0
+                let at = Date(timeIntervalSince1970: max(TimeInterval(AgentDatabases.int(st, 2)), ended))
+                let role = AgentDatabases.text(st, 0)
+                let isSummary = AgentDatabases.int(st, 4) != 0
+                messages.append(isSummary ? shortened(blocks, at: at) : lines(role, blocks, at: at))
             }
             let setup = ChatLines.setup(model: model, effort: nil)
             return (ChatLines.data(messages.reversed().flatMap { $0 } + setup), whole)
         }
+    }
+
+    /// The summary that the conversation goes on from, or why there is none. Crush adds to it what it stands for.
+    private static func shortened(_ blocks: [(type: String, data: [String: Any])], at: Date) -> [[String: Any]] {
+        let ends = blocks.filter { $0.type == "finish" }, words = blocks.first { $0.type == "text" }?.data["text"]
+        guard let why = ends.last?.data["reason"] as? String, !["error", "content_filter", "canceled"].contains(why)
+        else { return lines("assistant", ends, at: at) }
+        return [
+            ChatLines.compacted((words as? String)?.components(separatedBy: "\n\n<compaction_info ").first, at: at)
+        ]
     }
 
     private static func lines(
@@ -87,6 +98,8 @@ public enum CrushChat {
             return blocks.filter { $0.type == "tool_result" }.compactMap { result($0.data) }
                 .map { ChatLines.message($0, at: at) }
         }
+        // Crush summed up amid the turn, and gives itself the turn's message once more, in words of its own.
+        if role == "user", (blocks.first?.data["text"] as? String)?.hasPrefix(goingOn) == true { return [] }
         let content = blocks.compactMap { type, data -> [String: Any]? in
             switch type {
             case "text":
@@ -151,6 +164,7 @@ public enum CrushChat {
         words.contains("<!-- CRUSH_PLAN_") ? words.replacing(planMark.regex, with: "") : words
     }
 
+    private static let goingOn = "The previous session was interrupted because it got too long, the initial user "
     private static let planMark = HeldRegex(/(?m)^[ `]*<!-- CRUSH_PLAN_(?:START|READY) -->[ `]*(?:\n|$)/)
     private static let exit = HeldRegex(/\n*(?:exit status \d+\n+)?Exit code \d+\s*$/)
 }

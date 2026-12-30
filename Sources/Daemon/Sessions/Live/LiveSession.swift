@@ -322,7 +322,7 @@ final class LiveSession: Sendable {
             let settled = st.settled(quiet: quiet, size: pty.size)
             // Not once the session is let go, because a session being handed over takes what waits along with it
             // (`handedOver`).
-            if let prompt = st.pendingPrompts.first, settled, !st.letGo, st.readyForText(submits: !prompt.draft) {
+            if let prompt = st.pendingPrompts.first, settled, !st.letGo, st.takes(draft: prompt.draft) {
                 st.pendingPrompts.removeFirst()
                 type(prompt.text, enter: !prompt.draft, paste: prompt.paste, &st)   // queued here, under the lock: nothing sent meanwhile gets ahead
             }

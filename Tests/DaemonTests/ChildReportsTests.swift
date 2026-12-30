@@ -446,10 +446,16 @@ private func loneAgent() async throws -> (w: World, s: Session) {
     let w = try await world(agents: [agent])
     defer { w.d.stop() }
     let id = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "omp")).id
-    let steps = try await w.c.call(SessionSubagentSteps(id: id))
-    #expect(steps.mapValues(\.step.detail) == ["Finder": "a.swift"])
-    #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "Old"))?.steps.map(\.tool) == ["Read"])
-    #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "../chat")) == nil)
+    for isTold in [false, true] {   // its extension names the file as a turn begins
+        if isTold {
+            let turn = SessionHook(id: id, event: "saying", transcript: file.path, hookName: "UserPromptSubmit")
+            _ = try await w.c.call(turn)
+        }
+        let steps = try await w.c.call(SessionSubagentSteps(id: id))
+        #expect(steps.mapValues(\.step.detail) == ["Finder": "a.swift"])
+        #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "Old"))?.steps.map(\.tool) == ["Read"])
+        #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "../chat")) == nil)
+    }
 }
 
 /// Where an agent worked is read from its transcript and its subagents' beside it: files named from the project's root,

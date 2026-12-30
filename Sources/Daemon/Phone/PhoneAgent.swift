@@ -14,7 +14,8 @@ enum PhoneAgent {
     /// Returns the page's record for the session. `name` is the agent's name from its manifest, `project` is the
     /// project's name, and `workspace` is the workspace's `Worktree.displayName`.
     static func from(
-        _ session: Session, name: String, project: String, projectId: String? = nil, workspace: String
+        _ session: Session, name: String, project: String, projectId: String? = nil, workspace: String,
+        takesMessages: Bool = false
     ) -> [String: JSONValue] {
         let follow = session.followAsks ? session.follow : nil
         let waiting = session.status == .waiting || follow != nil
@@ -38,6 +39,7 @@ enum PhoneAgent {
         } else if !session.asksInWords {
             ask["elsewhere"] = true
         }
+        if takesMessages { ask["takesMessages"] = .bool(true) }   // what is typed is no answer to it
         return [
             "id": .string(session.id), "title": .string(session.displayTitle),
             "agent": .string(session.agent ?? ""), "agentName": .string(name),

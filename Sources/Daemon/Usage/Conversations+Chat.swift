@@ -18,11 +18,20 @@ extension Conversations {
             }
         }
         let pages = ChatPages(roots: [session.cwd] + [session.workDir].compactMap { $0 })
-        guard let file = chatFile(of: session, live: live),
-            let chat = chats.chat(in: file, limit: limit, page: pages.page)
-        else { return nil }
-        guard session.agent == Session.codexAgent else { return chat }
-        return SubagentTranscript.codexEnds(chat, parent: file, atWork: Set((session.subagents ?? [:]).keys))
+        func read(_ file: URL?) -> SessionConversation.Conversation? {
+            guard let file, let chat = chats.chat(in: file, limit: limit, page: pages.page) else { return nil }
+            guard session.agent == Session.codexAgent else { return chat }
+            return SubagentTranscript.codexEnds(chat, parent: file, atWork: Set((session.subagents ?? [:]).keys))
+        }
+        let chat = read(chatFile(of: session, live: live))
+        guard chat?.turns.isEmpty != false, hasOneBefore(session, live) else { return chat }
+        return read(chatFile(of: session, live: nil)) ?? chat
+    }
+
+    /// Whether the conversation of `session`'s agent, when there is nothing in it, is one it began since its last turn
+    /// (/clear). Till something is said there the one before is the chat's, which a wake opens too.
+    func hasOneBefore(_ session: Session, _ live: LiveSession?) -> Bool {
+        live.map { $0.turnStarted == nil } == true && Self.named(session) != nil
     }
 
     /// Something that changes whenever the end of a conversation on a host does.
@@ -58,8 +67,9 @@ private final class ChatPages {
 final class ChatFile: Sendable {
     private let reader: WorkReader
     private var conversations: Conversations { reader.usage.conversations }
-    private let found = OSAllocatedUnfairLock<(file: URL?, status: AgentStatus, pid: Int32, at: Date)?>(
-        initialState: nil)
+    private let found = OSAllocatedUnfairLock<
+        (file: URL?, status: AgentStatus, pid: Int32, told: String?, at: Date)?
+    >(initialState: nil)
 
     init(_ reader: WorkReader) { self.reader = reader }
 
@@ -122,14 +132,16 @@ final class ChatFile: Sendable {
     }
 
     func file(of session: Session, _ live: LiveSession) -> URL? {
-        if session.agent != Session.claudeAgent, let known = found.withLock({ $0 }), known.pid == session.pid,
-            known.file != nil || known.status == session.status,
+        let told = live.transcriptPath
+        // Grok notes which it has open.
+        if ![Session.claudeAgent, "grok"].contains(session.agent), let known = found.withLock({ $0 }),
+            known.pid == session.pid, known.told == told, known.file != nil || known.status == session.status,
             known.at.timeIntervalSinceNow > (known.file == nil ? -2 : -10)
         {
             return known.file
         }
         let file = conversations.chatFile(of: session, live: live)
-        found.withLock { $0 = (file, session.status, session.pid, Date()) }
+        found.withLock { $0 = (file, session.status, session.pid, told, Date()) }
         return file
     }
 }

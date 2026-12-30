@@ -9,13 +9,13 @@ import WorkbenchKit
 /// The files that go with the message, as small tiles over its words: a picture as itself, another file by its name.
 struct ChatFiles: View {
     @Binding var files: [String]
-    let model: ChatModel
+    let model: ChatModel, field: ChatField.Handle
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Metrics.gapWide) {
                 ForEach(files, id: \.self) { path in
-                    ChatFileTile(path: path, model: model) { files.removeAll { $0 == path } }
+                    ChatFileTile(path: path, model: model) { field.move(path, in: $files) }
                 }
             }
         }
@@ -109,6 +109,54 @@ struct ChatFileTile: View {
             }
         }.value
         return small.map { NSImage(cgImage: $0, size: .zero) }
+    }
+}
+
+// MARK: Taking a file off
+
+extension ChatField.Handle {
+    /// Takes a file off the message, or puts it back at `place`: ⌘Z and ⇧⌘Z go between the two.
+    func move(_ file: String, to place: Int? = nil, in files: Binding<[String]>) {
+        let was = files.wrappedValue.firstIndex(of: file)
+        if let was { files.wrappedValue.remove(at: was) }
+        if let place { files.wrappedValue.insert(file, at: min(place, files.wrappedValue.count)) }
+        prompt?.onUndo { [weak self] in self?.move(file, to: was, in: files) }
+    }
+
+    /// ⌫ before the first letter takes the last file off. Held down, it only takes words.
+    func takesOff(_ command: Selector, _ files: Binding<[String]>) -> Bool {
+        guard command == #selector(NSResponder.deleteBackward(_:)), prompt?.caret == 0, !Builtins.held(),
+            let last = files.wrappedValue.last
+        else { return false }
+        move(last, in: files)
+        return true
+    }
+}
+
+// MARK: Files that are gone
+
+extension ChatModel {
+    /// The message without the files that are no longer there. nil the first time, when it only says which, and while
+    /// nothing else is in it.
+    func withoutGone(_ draft: ChatDraft) async -> ChatDraft? {
+        let files = host == nil ? draft.files : []
+        // A stat of a file on a slow volume mustn't stall the window.
+        let missing = await Task.detached { files.filter { FileManager.default.modified($0) == nil } }.value
+        var rest = draft
+        rest.files.removeAll(where: missing.contains)
+        guard missing.isEmpty || missing == gone && !rest.isEmpty else {
+            gone = missing
+            return nil
+        }
+        gone = []
+        return rest
+    }
+
+    /// Says which of `files` are no longer there, once ↩ found that out.
+    func missing(_ files: [String]) -> String? {
+        let names = gone.filter(files.contains).map { ($0 as NSString).lastPathComponent }
+        guard !names.isEmpty else { return nil }
+        return String(localized: "Can’t find \(names.formatted(.list(type: .and))). ↩ again sends the rest.")
     }
 }
 
