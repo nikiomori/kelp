@@ -78,7 +78,7 @@ extension OneAtATime {
 }
 
 /// An editor area in a window on screen, since a window never shown gets no sheet.
-@MainActor private func shownArea(_ rig: AppRig) -> (EditorArea, NSWindow) {
+@MainActor func shownArea(_ rig: AppRig) -> (EditorArea, NSWindow) {
     _ = NSApplication.shared
     rig.app.extensions.reload()   // the Agents built-in closes a session's tab
     let area = EditorArea(app: rig.app, workspaceId: rig.workspace.id)
@@ -94,7 +94,7 @@ extension OneAtATime {
 
 /// An agent session in the middle of a turn, as the daemon sees it: a stand-in agent whose program is a `sleep`, so
 /// holding it types into nothing, told by its hook that it works.
-@MainActor private func workingAgent(_ rig: AppRig) async throws -> Session {
+@MainActor func workingAgent(_ rig: AppRig) async throws -> Session {
     let agents = rig.root.appendingPathComponent("agents")
     try FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
     let standIn = AgentManifest(id: "standin", name: "Stand-in", command: "/bin/sleep", args: ["30"])

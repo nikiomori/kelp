@@ -98,6 +98,26 @@ extension OneAtATime {
         #expect(strip.buttons.first?.item?.title == "Three")   // on screen: as it changes
     }
 
+    /// An agent's step leaves its tab as it was, as the card under the pointer says it. A new state doesn't.
+    @Test func anAgentsStepLeavesItsTabAlone() async throws {
+        let rig = try await AppRig(files: [:])
+        defer { rig.done() }
+        let (area, window) = shownArea(rig)
+        defer { window.orderOut(nil) }
+        let agent = try await workingAgent(rig)
+        area.open(TabURI.session(agent.id))
+        let button = try #require(area.groupViews.values.first?.strip.buttons.first)
+        let at = try #require(rig.app.sessions.firstIndex { $0.id == agent.id })
+        try await settle()
+        button.toolTip = "probe"
+        rig.app.sessions[at].summary = "Running the tests"
+        try await settle()
+        #expect(button.toolTip == "probe")
+        rig.app.sessions[at].status = .waiting
+        try await settle()
+        #expect(button.toolTip == nil && button.item?.badge?.status == .waiting)
+    }
+
     /// A session's news asks again for the heights of its own rows only; the others keep theirs.
     @Test func anAgentsNewsMeasuresOnlyItsRows() throws {
         var a = Session(
