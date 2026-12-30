@@ -2,9 +2,10 @@ import Agents
 import Core
 import Foundation
 
-// What Crush doesn't tell. It reports a permission, its form and a sign-in, but not what it asks once its turn is over,
-// nor a dialog of its own over its field ("/compact" opens two), nor that it waits for the user of a program it opened
-// in a terminal. What is typed then would answer the one and be words for the others.
+// What Crush doesn't tell. It reports a permission, its form and a sign-in, but not one that comes right after another,
+// nor what it asks once its turn is over, nor a dialog of its own over its field ("/compact" opens two), nor that it
+// waits for the user of a program it opened in a terminal. What is typed then would answer the one and be words for the
+// others.
 
 extension LiveSession.State {
     /// Whether what Crush asks, if it asks anything, is something it doesn't tell (`AgentMenu.crushs(untold:)`). While
@@ -55,16 +56,6 @@ extension LiveSession.State {
     /// No program is on the screen that was read last.
     mutating func programEnded() {
         if let drawn = dialog.program, drawn <= dialog.read { dialog.program = nil }
-    }
-
-    /// Whether `state`, which Crush reports as its turn ends and as its terminal gets the focus, changes nothing yet:
-    /// what only its screen shows stands until that ends it. Nothing waits for a program any more then.
-    mutating func restsBehindDialog(_ state: String) -> Bool {
-        guard record.agent == "crush", let before = dialog.before, ["idle", "done", "error"].contains(state),
-            dialog.menu?.isProgram != true
-        else { return false }
-        if before == .working { dialog.before = state == "error" ? .error : .done }
-        return true
     }
 }
 

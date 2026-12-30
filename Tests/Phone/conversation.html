@@ -476,6 +476,9 @@ async function run() {
   check(chosen[1]?.whole === 'touch a &&\nls', 'The answer should say which command it is for');
   chosen[1].resolve({ ok: false });
   await settle();
+  event({ ...asking, agentName: 'Claude Code', ask: { kind: 'question', text: 'Drop goal?', choices: ['Yes', 'No'], takesMessages: true } });
+  check(document.querySelectorAll('#a-choices button').length === 2 && field.placeholder === (ru ? 'Сообщение для Claude Code' : 'Message Claude Code'),
+    'What a command brought up is answered by its answers alone');
   event({ ...asking, ask: { kind: 'question', text: 'CSV or JSON?' } });
   check(document.getElementById('a-about').hidden && document.getElementById('a-about-note').hidden, 'A question without a command should show none');
   check(document.getElementById('a-choices').hidden && field.placeholder === (ru ? 'Ответить' : 'Answer'),

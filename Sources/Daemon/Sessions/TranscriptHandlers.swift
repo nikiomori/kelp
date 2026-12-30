@@ -129,6 +129,7 @@ extension SessionConversation: Handled {
             }
             chat?.setup = setup
         }
+        if live?.state.withLock(\.asksForCommand) == true { chat?.asksFirst = true }
         guard starting, live?.asksTheUser == true else { return chat }
         // With its answers known it is asked in the chat, under what was said before.
         if live?.snapshot.choices != nil, var chat {

@@ -67,9 +67,10 @@ extension ChatModel {
         if await !send(text, now: true) { giveBack(text) }
     }
     /// Leaves the changed message in the field under the chat, which is back before it.
-    private func giveBack(_ text: String) {
+    func giveBack(_ text: String) {
         editing = nil
-        draft.putBack(ChatDraft(sent: text))
+        let message = ChatDraft(sent: text)
+        if let field { field.putBack(message, self) } else { draft.putBack(message) }
     }
 
     /// Stops the agent's turn, or closes its question, and says whether it rests.

@@ -5,8 +5,9 @@ import Foundation
 // The Enter after a text: when it is pressed, and what becomes of the text when a question came up that would take it
 // for an answer, usually "Yes".
 
-/// A text that was given to `LiveSession.type`: whose words it is, and what in it isn't the user's own (`wrote`).
-struct TypedText { let said: OwedInput, from: TypedFrom, notOwn: [String]? }
+/// A text that was given to `LiveSession.type`: whose words it is, what in it isn't the user's own (`wrote`), all of it
+/// as it is typed, and whether the field was empty before.
+struct TypedText { let said: OwedInput, from: TypedFrom, notOwn: [String]?, text: String, wasEmpty: Bool }
 
 extension LiveSession.State {
     /// Whether nothing came up on screen since a send's `text` went in. A dialog that opens in those moments would take
@@ -74,7 +75,9 @@ extension LiveSession.State {
     mutating func hold(_ text: String, of typed: TypedText, isNext: Bool) {
         let said = typed.said
         kept.unheard.removeAll { $0.text == said.text }
-        (kept.boxEmpty, lineSentUp) = (false, nil)
+        // What was typed of it is taken out of the field again, but for a picture.
+        kept.boxEmpty = kept.boxEmpty && typed.wasEmpty && text == typed.text
+        lineSentUp = nil
         if said.draft { kept.draftWaiting = false }
         trail.add("a question is open, or the user types: what was sent waits")
         switch typed.from {
@@ -126,7 +129,7 @@ extension LiveSession {
         return true
     }
 
-    private func takeOut(_ text: String) { pty.write(Data(repeating: 0x7F, count: text.utf16.count)) }
+    func takeOut(_ text: String) { pty.write(Data(repeating: 0x7F, count: text.utf16.count)) }
 
     /// Presses Enter once more for a message that is still in the agent's field: the agent made a line break of the
     /// first, a question that opened just then took it, or the agent wasn't up yet. A second later, once it has printed
@@ -157,11 +160,13 @@ extension LiveSession {
     /// which takes the Enter. What they draw meanwhile (a logo that blinks) says nothing, so with `row`, all that stood
     /// before the cursor in their field, Enter waits until the text has stood there for a moment, 3 s at the most. One
     /// that takes a text as soon as it shows it gets Enter then (`isQuick`).
-    /// Limit: any other gets it after 0.3 s, read or not. Six of them, held still for a second, lost nothing by it.
+    /// Limit: any other gets it after 0.3 s, read or not, but for a first command (`State.shows`). Six of them, held
+    /// still for a second, lost nothing by it.
     func waitForText(_ text: String, in row: String?, isQuick: Bool) {
         var last = row, since = ContinuousClock.now
+        let isFirst = state.withLock { $0.shows(text) }
         look { isTime in
-            guard let row else { return isTime }
+            guard let row else { return isTime && (!isFirst || Self.ends(text, with: field())) }
             let now = beforeCursor()
             if now != last { (last, since) = (now, .now) }
             let isText = Self.ends(text, with: Self.field(now))
@@ -178,7 +183,12 @@ extension LiveSession {
     /// it opened just then prints what it gets, but the list that a command opens is what takes its Enter.
     func isInField(_ text: String, over row: String, since size: Int) -> Bool? {
         if !State.isCommand(text), overCrushsField() != nil { return false }
-        let isThere = { Self.ends(text, with: self.field()) }
+        let isThere = {
+            let row = self.beforeCursor()
+            guard Self.ends(text, with: Self.field(row)) else { return false }
+            if let mark = Self.mark(before: text, in: row) { self.state.withLock { $0.know(field: mark) } }
+            return true
+        }
         if isThere() { return true }
         guard state.withLock({ $0.isAway || $0.wasAway(since: size) }) else { return nil }
         var back: ContinuousClock.Instant?

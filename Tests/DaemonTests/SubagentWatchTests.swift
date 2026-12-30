@@ -32,14 +32,15 @@ private struct Chat {
     func ends(_ status: AgentStatus = .done) async throws -> Bool { try await waitFor(20) { row.status == status } }
 }
 
-/// Its end comes with the last subagent's, unless that wakes the agent.
-@Test(arguments: [false, true]) func aTurnGoesOnWhileItsSubagentsWork(woken: Bool) async throws {
+/// Its end comes with the last subagent's, unless that wakes the agent. A turn the user cut short isn't done then.
+@Test(arguments: [(false, false), (true, false), (false, true)])
+func aTurnGoesOnWhileItsSubagentsWork(woken: Bool, isCut: Bool) async throws {
     let chat = try await Chat()
     defer { chat.w.d.stop() }
     try await chat.hook("subagent", "SubagentStart", by: "a", task: "Look at the tests")
     try await chat.hook("subagent", "SubagentStart", by: "b")
-    try await chat.hook("done", "Stop")
-    #expect(chat.row.status == .working && chat.row.answered == true && chat.row.unread)
+    try await chat.hook("done", "Stop", asks: isCut ? .obj(["notification_type": "interrupted"]) : nil)
+    #expect(chat.row.status == .working && chat.row.answered == true && chat.row.unread != isCut)
     #expect(chat.row.runningSubagents.map(\.task) == ["Look at the tests", nil])
     #expect(chat.row.runningSubagents.map(\.kind) == ["", ""])   // "default" is Codex's word for no kind
     try await chat.hook("subagent", "SubagentStop", by: "a")
@@ -48,7 +49,41 @@ private struct Chat {
     #expect(chat.row.status == .working && chat.live.subagentsDone != nil)
     if woken { try await chat.hook("working", "UserPromptSubmit") }
     #expect(chat.live.holds != woken && chat.row.answered == (woken ? nil : true))
-    if !woken { #expect(try await chat.ends()) }
+    if !woken { #expect(try await chat.ends(isCut ? .idle : .done)) }
+    #expect((chat.row.summary == "Stopped by you") == isCut)
+}
+
+/// Claude Code says that it works as long as an agent it started does, also after a stop. Its conversation tells that
+/// one, and has the older ones too. What waited stays then, and still does as the end of its agent wakes it.
+@Test(arguments: [("stop", 1.0, true), ("stop", -1, false), ("working", 1, false)])
+func aStopBesideItsAgentIsReadInItsConversation(first: String, noted: TimeInterval, isCut: Bool) async throws {
+    let chat = try await Chat("claude"), file = chat.w.root.appendingPathComponent("chat.jsonl")
+    defer { chat.w.d.stop() }
+    try await chat.hook("working", "UserPromptSubmit", file: file)
+    try await chat.hook("subagent", "SubagentStart", by: "a")
+    let tests = AgentCommand(id: "t", command: "make test", started: Date())
+    _ = try await chat.w.c.call(SessionHook(id: chat.id, event: "command", command: tests))
+    for words in ["one", "two"] { _ = try await chat.w.c.call(SessionNext(id: chat.id, add: words)) }
+    _ = try await chat.w.c.call(SessionStop(id: chat.id))
+    // What is sent at once after a stop begins a turn of its own.
+    if first == "working" {
+        try await chat.hook("working", "UserPromptSubmit", at: ProcessInfo.processInfo.systemUptime)
+    }
+    let at = Date(timeIntervalSinceNow: noted).formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+    let note = #"{"type":"text","text":"[Request interrupted by user for tool use]"}"#
+    let lines = [
+        #"{"type":"user","timestamp":"\#(at)","message":{"role":"user","content":[\#(note)]}}"#,
+        #"{"type":"last-prompt","lastPrompt":"Look at the tests"}"#
+    ]
+    try Data(lines.joined(separator: "\n").utf8).write(to: file)
+    chat.live.tick()
+    #expect(chat.row.status == .working && chat.row.answeredAtWork == isCut && !chat.row.unread)
+    #expect(chat.row.nextHeld == (isCut ? 2 : nil) && chat.live.commands.last?.outcome == (isCut ? .stopped : nil))
+    guard isCut else { return }
+    try await chat.hook("subagent", "SubagentStop", by: "a")
+    try await chat.hook("working", "UserPromptSubmit")
+    try await chat.hook("done", "Stop")
+    #expect(chat.row.status == .done && chat.row.next == ["one", "two"] && chat.row.nextHeld == 2)
 }
 
 private let make = JSONValue.obj([

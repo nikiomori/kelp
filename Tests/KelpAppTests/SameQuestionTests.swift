@@ -85,6 +85,30 @@ extension OneAtATime {
         try await goAway(here)
     }
 
+    /// The next question of a chat may read like the one its card shows. Its answers arm again, and a click meant for
+    /// the one before, on Deny too, isn't an answer to it.
+    @Test func theNextQuestionInTheSameWordsArmsTheCardAgain() async throws {
+        let rig = BareApp()
+        _ = NSApplication.shared
+        let app = rig.app, here = AnswerHere(app)
+        var asks = chat("a", asks: "Allow npm test?", in: rig.workspace.id)
+        asks.questionId = "1"
+        app.sessions = [asks]
+        #expect(here.open(asks, at: .pane(.zero)))
+        let card = try #require(here.card)
+        try await waitFor { card.allow?.isEnabled == true }
+        asks.questionId = "2"
+        app.upsert(asks)
+        try await waitFor { card.members.first?.questionId == "2" }
+        #expect(card.allow?.isEnabled == false)
+        card.answer("deny")
+        #expect(here.card === card)
+        try await waitFor { card.allow?.isEnabled == true }
+        card.answer("deny")
+        #expect(here.card == nil)
+        try await goAway(here)
+    }
+
     /// A chat that asks the same while the card is up joins its list, and Allow All arms again, so no chat is allowed
     /// unseen. One answered elsewhere leaves. One by One gives each chat its own card again.
     @Test func aChatThatAsksTheSameJoinsTheCardUpAndArmsItAgain() async throws {

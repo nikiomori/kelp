@@ -185,9 +185,9 @@ func stoppedWordsGoUnderTheirPrompt(_ file: [(SessionConversation.Role, Double, 
 /// Why a turn failed stands under its prompt too, once: most agents' files have it, as a line or in their own words.
 @Test func whyATurnFailedGoesUnderItsPrompt() {
     let at = { Date(timeIntervalSince1970: $0) }
-    func shown(_ answer: String?, note: ChatNotice? = nil, text: String = "") -> [String] {
+    func shown(_ answer: String?, _ then: Double = 109, note: ChatNotice? = nil, text: String = "") -> [String] {
         var turns = [SessionConversation.Turn(id: "a", role: .user, text: "Fix it", at: at(100))]
-        if let answer { turns.append(.init(id: "b", role: note == nil ? .agent : .did, text: answer, at: at(109))) }
+        if let answer { turns.append(.init(id: "b", role: note == nil ? .agent : .did, text: answer, at: at(then))) }
         if let note { turns[1].note = note }
         turns.append(.init(id: "c", role: .user, text: "Go on", at: at(120)))
         var chat = SessionConversation.Conversation(turns: turns, more: false, known: true)
@@ -198,4 +198,6 @@ func stoppedWordsGoUnderTheirPrompt(_ file: [(SessionConversation.Role, Double, 
     #expect(shown(nil, text: "Now the") == ["Now the", "Request failed: 401 No balance"])
     #expect(shown("API Error: 401 No balance") == ["API Error: 401 No balance"])
     #expect(shown("Request failed: No money", note: .init(.requestFailed, "No money")) == ["Request failed: No money"])
+    // It went on by itself.
+    #expect(shown("It works now.", 112) == ["Request failed: 401 No balance", "It works now."])
 }

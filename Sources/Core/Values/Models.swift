@@ -175,7 +175,7 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var answered: Bool?
     /// The answers of the one question it waits on, picked by label in `session.choose` (none: only words answer it),
     /// what each means ("" if unsaid) and its digit in the agent's own menu ("" for none, nil for 1, 2, 3). nil else.
-    public var choices: [String]?, choiceNotes: [String]?, choiceKeys: [String]?, choiceAt: Int?   // marked at first
+    public var choices: [String]?, choiceNotes: [String]?, choiceKeys: [String]?, choiceAt: Int?   // marked (-1: none)
     /// What a dialog of several questions, or one that takes several answers, asks: `session.answer` answers it whole.
     public var questions: [SessionQuestion]?
     /// Messages held until the agent's turn ends (`session.next`), in the order they go in.
@@ -187,8 +187,8 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var allowsForSession: String?
     /// The whole command a permission asks to run, when `summary` has only its first line.
     public var asksWhole: String?
-    /// What else its dialog says, for an agent whose question is read off its screen.
-    public var asksNote: String?
+    /// What else its dialog says, read off its screen, and which question it is, as the next may have the same words.
+    public var asksNote: String?, questionId: String?
     /// True while the program waits for a password (its terminal reads without echo, as sudo, ssh and `read -s` do):
     /// the app types there in Secure Keyboard Entry and shows a lock. nil otherwise, and once the line is sent.
     public var passwordPrompt: Bool?

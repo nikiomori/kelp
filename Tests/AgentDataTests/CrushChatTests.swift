@@ -6,7 +6,9 @@ import Testing
 
 // Crush's conversations, read as the chat view reads them.
 
-private func crush(_ messages: [(role: String, parts: [(type: String, data: [String: Any])])]) throws -> URL {
+private typealias Message = (role: String, parts: [(type: String, data: [String: Any])])
+/// A database with a chat's messages, and with those of an agent it sent.
+private func crush(_ messages: [Message], ofItsAgent: [Message] = []) throws -> URL {
     func json(_ value: Any) throws -> String {
         let data = try JSONSerialization.data(withJSONObject: value, options: .withoutEscapingSlashes)
         return "'" + String(decoding: data, as: UTF8.self).replacing("'", with: "''") + "'"
@@ -19,11 +21,11 @@ private func crush(_ messages: [(role: String, parts: [(type: String, data: [Str
         INSERT INTO messages VALUES ('\(crushID)', 'assistant', '[]', 'glm-5', 1, 1);
 
         """
-    for (index, message) in messages.enumerated() {
+    let all = messages.map { (crushID, $0) } + ofItsAgent.map { ("m$$call", $0) }
+    for (index, (chat, message)) in all.enumerated() {
         let parts = try json(message.parts.map { ["type": $0.type, "data": $0.data] })
         let model = message.role == "assistant" ? "'glm-5'" : "NULL"
-        sql +=
-            "INSERT INTO messages VALUES ('\(crushID)', '\(message.role)', \(parts), \(model), \(1000 + index), 0);\n"
+        sql += "INSERT INTO messages VALUES ('\(chat)', '\(message.role)', \(parts), \(model), \(1000 + index), 0);\n"
     }
     return try chatDatabase("p/.crush/crush.db", sql)
 }
@@ -45,7 +47,7 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
     let old = (1...9).map { "line \($0)\n" }.joined(), new = old.replacing("line 5", with: "line five")
     let edit = try JSONSerialization.data(withJSONObject: ["old_content": old, "new_content": new])
     let db = try crush([
-        ("user", [("text", ["text": "Fix it"]), ("finish", ["reason": "stop"])]),
+        ("user", [("text", ["text": "Fix it"]), ("finish", ["reason": "stop", "time": 0])]),
         (
             "assistant",
             [
@@ -65,7 +67,7 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
                 gave("c", "write", "", #"{"diff":"--- a/b.swift\n+++ b/b.swift\n@@ -0,0 +1,2 @@\n+one\n+two\n"}"#)
             ]
         ),
-        ("assistant", [("text", ["text": "Done."]), ("finish", ["reason": "end_turn"])])
+        ("assistant", [("text", ["text": "Done."]), ("finish", ["reason": "end_turn", "time": 1060])])
     ])
     let chat = try #require(CrushChat.newest(since: Date(timeIntervalSince1970: 4000), in: db))
     #expect(chat.fragment == crushID)
@@ -76,6 +78,7 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
     let read = try crushTurns(chat), run = read.turns[2]
     #expect(read.turns.map(\.role) == [.user, .agent, .did, .agent] && read.setup?.model == "glm-5")
     #expect(read.turns[1].thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Write"])
+    #expect([0, 3].map { read.turns[$0].at?.timeIntervalSince1970 } == [1000, 1060])   // the answer's as it ended
     #expect(run.steps?.map(\.failed) == [true, nil, nil])
     #expect(
         run.files == [.init(path: "/p/a.swift", added: 1, removed: 1), .init(path: "/p/b.swift", added: 2, removed: 0)])
@@ -83,6 +86,15 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
     let lines = [" line 2", " line 3", " line 4", "-line 5", "+line five", " line 6", " line 7", " line 8"]
     #expect(StepResult.read("b", picture: nil, in: chat)?.lines == lines)
     #expect(ChatLines.read(chat, count: 10)?.whole == false)
+}
+
+/// Crush sums up when its context is full, and then goes on with a message of its own, which nobody sent.
+@Test func aCrushChatThatGotTooLongGoesOn() throws {
+    let own = "The previous session was interrupted because it got too long, the initial user request was: `Fix it`"
+    let said = [("user", "Fix it"), ("user", own), ("assistant", "Done."), ("user", "Why \"\(own)\"?")]
+    let db = try crush(said.map { ($0.0, [("text", ["text": $0.1])]) })
+    let read = try crushTurns(try #require(CrushChat.newest(since: .distantPast, in: db)))
+    #expect(read.turns.map(\.text) == ["Fix it", "Done.", said[3].1])
 }
 
 /// What Crush asks is in its file before it is on the screen, and nothing is asked once an answer is there.
@@ -95,7 +107,6 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
           {"type":"multi_choice","question":"Which parts?","choices":[{"label":"The cause"},{"label":"The fix"}]},
           {"type":"free_text","question":"What is it called?"}]}
         """#
-    typealias Message = (role: String, parts: [(type: String, data: [String: Any])])
     let asks: [Message] = [("user", [("text", ["text": "Go"])]), ("assistant", [called("q", "question", sent)])]
     let answer: Message = ("tool", [gave("q", "question", "Q1: Which limit?\nUser provided: Seven")])
     func open(_ messages: [Message]) throws -> [(question: SessionQuestion, about: String)] {
@@ -114,6 +125,20 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
         ])
     #expect(read.map(\.about) == ["The server takes three.", "", "", ""])
     #expect(try open(asks + [answer]).isEmpty)
+}
+
+/// An agent of Crush's asks in the chat's own terminal, so what it calls is open there too. Its steps aren't the chat's.
+@Test func whatCrushsAgentCallsIsOpenInTheChat() throws {
+    let own = [called("a", "agent", #"{"prompt":"Go"}"#), called("b", "bash", #"{"command":"touch a.txt"}"#)]
+    let ran: [Message] = [
+        ("assistant", [called("r", "bash", #"{"command":"ls"}"#)]), ("tool", [gave("r", "bash", "a.txt")]),
+        ("assistant", [called("s", "bash", #"{"command":"touch s.txt"}"#)])
+    ]
+    let db = try crush([("user", [("text", ["text": "Go"])]), ("assistant", own)], ofItsAgent: ran)
+    let chat = try #require(CrushChat.newest(since: .distantPast, in: db))
+    #expect(OpenCall.commands(in: chat) == [nil, "touch a.txt", "touch s.txt"])
+    let steps = try crushTurns(chat).turns.flatMap { $0.steps ?? [] }
+    #expect(steps.filter { $0.tool == "Bash" }.map(\.detail) == ["touch a.txt"])
 }
 
 /// What was answered in Crush's form is under its questions, as its last page has it. Those of a form given up were

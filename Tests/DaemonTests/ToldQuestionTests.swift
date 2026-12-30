@@ -26,11 +26,11 @@ private struct Asking {
     }
     /// Kelp's hook, waiting for the answer to what was told last.
     func wait() async throws -> Task<String?, Error> {
-        let before = w.d.sessions.permissions.waits.withLock { $0[id]?.token }
+        let before = w.d.sessions.permissions.waits.withLock { $0[id]?.last?.token }
         let task = Task { try await c.call(SessionPermissionWait(id: id)) }
         #expect(
             try await waitFor(5) {
-                let now = w.d.sessions.permissions.waits.withLock { $0[id]?.token }
+                let now = w.d.sessions.permissions.waits.withLock { $0[id]?.last?.token }
                 return now != nil && now != before
             })
         return task

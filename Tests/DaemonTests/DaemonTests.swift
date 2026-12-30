@@ -110,6 +110,14 @@ func firstWorkspace(_ w: World) async throws -> Worktree {
     try #require(try await w.c.call("worktree.list", as: [Worktree].self).first { $0.repoId == w.repo.id })
 }
 
+extension PermissionWaits {
+    /// Answers the hook that waits longest, whatever it asked. Returns whether one waited.
+    @discardableResult
+    func answerPermission(_ id: String, _ answer: String?) -> Bool {
+        waits.withLock { $0[id]?.first }.map { answerPermission(id, answer, to: $0.question) } ?? false
+    }
+}
+
 /// The change the user is asked about in `worktree`, once it's listed: the agent's row shows the question a moment
 /// before (`Databases.answered`).
 func askedRun(_ w: World, _ worktree: String) async throws -> DatabaseRun {

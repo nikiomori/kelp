@@ -275,13 +275,14 @@ func aSendThatLooksLikeAMenuIsStillSent(text: String) async throws {
     #expect(event["method"]?.string == CIEvent.name && event["params"]?["error"]?.string?.isEmpty == false)
 }
 
-/// A banner answers the question it showed. Its session asks something else by now, or several things (the summary is the
-/// newest, the screen the oldest): nothing is pressed, and the caller shows the agent.
+/// A banner answers the question it showed. Its session asks something else by now, or several things, and nothing says
+/// which of them is on its screen: nothing is pressed, and the caller shows the agent.
 @Test func aBannerAnswersOnlyTheQuestionItShowed() async throws {
     let script =
         #"stty -icanon -echo; printf 'Do you want to proceed?\n\xe2\x9d\xaf 1. Yes\n  2. No\n'; IFS= read -rsn1 k; [[ -z "$k" ]] && echo ALLOWED; sleep 30"#
     let p = try daemon(agents: [
-        AgentManifest(id: "menu", name: "Menu", command: "/bin/bash", args: ["-c", script])
+        AgentManifest(
+            id: "menu", name: "Menu", command: "/bin/bash", args: ["-c", script], hooks: .settingsFlag("--settings"))
     ])
     defer { p.d.stop() }
     let s = try await p.c.call(SessionCreate(cwd: p.root.path, agent: "menu"))
@@ -294,7 +295,7 @@ func aSendThatLooksLikeAMenuIsStillSent(text: String) async throws {
     #expect(try await p.c.call(SessionChoose(id: s.id, answer: "allow", question: "Allow rm -rf build?")) == false)
     #expect(ls.state.withLock { $0.steering == nil })   // nothing set to press it later either
     #expect(!(try await screen()).contains("ALLOWED"))
-    ls.state.withLock { $0.kept.asking["a subagent"] = nil }
+    ls.tool("PostToolBatch", agent: "a subagent")
     #expect(try await p.c.call(SessionChoose(id: s.id, answer: "allow", question: "Allow rm -rf build?")))
     #expect(try await waitFor(5) { try await screen().contains("ALLOWED") })
 }

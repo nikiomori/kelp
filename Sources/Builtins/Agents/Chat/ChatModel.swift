@@ -23,13 +23,17 @@ final class ChatModel {
     /// What was sent and isn't in the conversation yet, oldest first, and the user's last message there (`sent`).
     var sending: [String] = []
     @ObservationIgnored private var heard: String?
+    /// The last turn of the conversation /new was sent in: the page is empty until there is another.
+    /// Limit: also when the user goes back to that conversation in the terminal, till something is said in it.
+    @ObservationIgnored var left: String?
     /// The draft the last message was written from.
     @ObservationIgnored var lastSent: (text: String, draft: ChatDraft)?
     /// What was sent is held again: OpenBot didn't take it (`stopped` says why), or the agent has no account yet.
     func cameBack(_ text: String) -> Bool { session?.next?.contains(text) == true }
-    /// The question whose answers take clicks: a new one's do only after a moment, so a click or ↩ meant for something
-    /// else can't answer it.
-    private(set) var armed: String?
+    /// The card whose answers take clicks: a new one's do only after a moment, so a click or ↩ meant for something else
+    /// can't answer it. `answered`: when one was answered here.
+    private(set) var armed: Card?
+    @ObservationIgnored private var answered = Date.distantPast
     /// The answer the arrows went to, or the one whose number was typed.
     var moved: Int?
     /// The answer ↩ picks while the field is empty.
@@ -45,6 +49,9 @@ final class ChatModel {
     var isOther = false
     /// Shows the agent's terminal in the chat's place.
     @ObservationIgnored var showTerminal: () -> Void = {}
+    /// The field under the chat, which is told what comes into the draft from elsewhere. It isn't set from the draft
+    /// as that changes: that may be heard of only as the next letter is typed, and would take it away.
+    @ObservationIgnored weak var field: ChatField.Handle?
 
     /// What is typed and not sent, kept half a second after it last changed.
     var draft: ChatDraft {
@@ -182,8 +189,7 @@ final class ChatModel {
     /// The step nothing came of yet, as the conversation has it: what an agent does that has no hooks to say so.
     /// Agents it started have rows.
     var stepNow: SessionConversation.Step? {
-        guard working, let last = turns.last(where: { $0.note == nil }) else { return nil }
-        return last.steps?.first { $0.waits == true && $0.helpers == nil }
+        working ? last?.steps?.first { $0.waits == true && $0.helpers == nil } : nil
     }
 
     // MARK: Reading
@@ -221,7 +227,7 @@ final class ChatModel {
 
     func show(_ read: SessionConversation.Conversation) {
         let before = turns.last, opens = conversation == nil && !loaded
-        conversation = read.after(conversation)
+        conversation = read.after(conversation, left: left)
         readAt = session?.statusAt
         if !opens { translateNew(after: before) }
         let asked = prompts
@@ -304,9 +310,9 @@ final class ChatModel {
         if let said { sending.append(said) }
         switch isBot ? nil : asks {   // kelpd takes what is said to a bot as its answer
         case .permission?:
-            let no = SessionChoose(
-                id: id, answer: "deny", question: session?.summary, whole: session?.asksWhole)
-            if await app.call(no) != true { await stop() }
+            var no = session.map { SessionChoose("deny", to: $0, whole: $0.asksWhole) }
+            no?.wordsFollow = true
+            if let no, await app.call(no) != true { await stop() }
         case .choices?, .look?:   // before the start ⎋ quits the agent
             // What it had for its next step goes in ahead of the words that stopped it.
             if !waitsToStart, let back = await stop() { _ = await deliver(back.message(to: nil), command: false) }
@@ -337,36 +343,36 @@ final class ChatModel {
     func arm(_ question: String?) async {
         (armed, moved) = (nil, nil)
         sheet = question != nil && asks == .look ? session?.questions.map(ChatSheet.init) : nil
-        guard let question else { return }
-        if await passed(StripCard.armAfter) { armed = question }
+        guard question != nil else { return }
+        let card = card
+        if await passed(StripCard.armAfter) { armed = card }
     }
     /// Waits, and says whether the wait was let run out.
     func passed(_ wait: Duration) async -> Bool {
         do { try await Task.sleep(for: wait) } catch { return false }
         return true
     }
-    var isArmed: Bool { armed != nil && armed == session?.summary }
+    var isArmed: Bool { armed != nil && armed == card }
 
     func answer(_ action: String) {
-        guard let session, action == "deny" || isArmed else { return }
-        if let whole = session.asksWhole {
-            Task {
-                let choice = SessionChoose(id: id, answer: action, question: session.summary, whole: whole)
-                if await app.call(choice) != true { showTerminal() }
-            }
-            return
-        }
-        Notifications.answer(app, id, action, question: session.summary)
+        guard isArmed || action == "deny" && Date().timeIntervalSince(answered) > StripCard.arming else { return }
+        give(action)
     }
 
     func pick(_ index: Int?) {
         guard case .choices(let labels)? = asks, let index, labels.indices.contains(index), isArmed else { return }
-        let question = session?.summary, whole = session?.asksWhole
+        give(labels[index])
+    }
+
+    /// Answers the card, once: the second click of two isn't for what is asked next.
+    private func give(_ answer: String) {
+        guard let session else { return }
+        let asked = card
+        (armed, answered) = (nil, Date())
         Task {
-            // The question is gone, or its menu can't be read: the terminal has it.
-            if await app.call(SessionChoose(id: id, answer: labels[index], question: question, whole: whole)) != true {
-                showTerminal()
-            }
+            guard await app.call(SessionChoose(answer, to: session, whole: session.asksWhole)) != true else { return }
+            armed = asked
+            if isArmed { showTerminal() }   // its menu can't be read, or no hook waits any more: the terminal has it
         }
     }
 

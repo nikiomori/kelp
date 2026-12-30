@@ -18,6 +18,23 @@ import Testing
     #expect(!Hooks.shownWhole(ask("echo " + String(repeating: "x", count: 200))))
 }
 
+/// What a dialog shows only a part of says that there is more, and nothing answers it but its terminal. Nor does anything
+/// answer Crush's report, which says no word of what is asked.
+@Test(arguments: [
+    ("Write it down", "touch a.txt &&", "Allow touch a.txt && …?"),
+    ("Allow Create Issue?", nil, "Allow Create Issue …?"),
+    (nil, nil, nil), (AgentMenu.crushsReport, "", AgentMenu.crushsReport)
+])
+func whatIsCutShortIsItsTerminals(_ question: String?, command: String?, says: String?) {
+    let options = [AgentMenu.Option(label: "Allow", key: "a"), .init(label: "Deny", key: "d")]
+    let short = AgentMenu(options: options, question: question, command: command, isCut: true).cutShort
+    if question != AgentMenu.crushsReport {
+        #expect(short.question == says && short.isTerminals && short.command == nil)
+    }
+    let row = Session(cwd: "/", command: "crush", status: .waiting, summary: says ?? "")
+    #expect(!row.asksPermission)
+}
+
 /// A tool Kelp has no words for is asked about in the agent's own, and shown whole only when they are one line.
 @Test(arguments: [
     ("Path: a.txt", "Allow eval: Path: a.txt?"), ("Language: python\nCode:", "Allow eval: Language: python …?"),

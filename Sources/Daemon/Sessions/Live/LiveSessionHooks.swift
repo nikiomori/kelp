@@ -9,8 +9,8 @@ extension LiveSession {
     /// `says` means the hook says what the status is. A tool's hook doesn't, and it runs side by side with
     /// AskUserQuestion's own hook for the same event. When the tool's hook was taken for the latest, it dropped that
     /// one, and the row kept asking.
-    /// `asks` means it tells of a permission dialog. Several can be open at once, and one's hook heard first doesn't
-    /// make another's old: with that one dropped, its menu was taken for the first one's. Nor does what the chat's own
+    /// `asks` means it tells of a dialog, or that one is open. Several can be, and one's hook heard first doesn't make
+    /// another's old: with that one dropped, its menu was taken for the first one's. Nor does what the chat's own
     /// agent said since make the question of a subagent (`helper`) old, which goes on beside it.
     func newest(_ at: TimeInterval?, says: Bool, asks: Bool = false, by helper: String? = nil) -> Bool {
         state.withLock { st in
@@ -40,14 +40,14 @@ extension LiveSession {
         at: TimeInterval? = nil, permission: JSONValue? = nil
     ) {
         state.withLock { st in
-            if let at, at < (asker == nil ? st.newestHook : st.newestSaid), !st.isAtWork(asker) { return }
+            if let at, at < (asker == nil && !question ? st.newestHook : st.newestSaid), !st.isAtWork(asker) { return }
             if event == .working, !answered, st.goesOnBesideQuestion(goal: goal) { return emit(st.record) }
             let said = st.record.summary, awaited = st.record.awaiting, offered = st.record.choices
             let allowed = st.record.allowsForSession, over = st.record.answered
             st.hook(
                 event, trigger: trigger, message: message, asker: asker, question: question, answered: answered,
                 goal: goal, choices: choices, notes: notes, questions: questions, allows: allows, whole: whole,
-                asks: st.toldAsk(permission))
+                asks: permission.flatMap(ToldAsk.init), at: at)
             let changed =
                 event == .waiting || st.record.summary != said || st.record.awaiting != awaited
                 || st.record.choices != offered || st.record.allowsForSession != allowed
@@ -55,7 +55,6 @@ extension LiveSession {
             // A question told only once its menu is read (`defers`) isn't half told before that.
             let snapshot = st.sync() ?? (changed && st.dialog.since == nil ? st.record : nil)
             if event == .waiting, asker != nil {
-                st.permissionHookAt = at
                 st.approval = permission.flatMap { ApprovalSource.hook($0, agent: st.record.agent) }
             }
             emit(snapshot)
@@ -81,6 +80,7 @@ extension LiveSession {
             guard let index = st.kelpQuestions.firstIndex(where: { $0.id == id }) else { return }
             let question = st.kelpQuestions.remove(at: index).text
             if st.kelpQuestions.isEmpty, st.record.summary == question { st.record.summary = "" }
+            st.front?.says.put(on: &st.record)
             emit(st.sync() ?? st.record)
         }
     }
@@ -135,16 +135,16 @@ extension LiveSession {
 
     /// Handles Stop: the session is done, or still working while the agent goes on by itself (TurnEnd); the record says
     /// what it works toward and what runs in the background. `failure` means an API error ended the turn, with what it
-    /// said; `passes` is a failure that goes on later (`retry`); `serving` are the background commands that listen on a
-    /// port (`serving(_:)`); `asks` means its last words ask the user something (`TurnEnd.asks`), so the turn is over
-    /// even while work it started goes on, which wakes the agent all the same; `run` is what it said of the routine's
-    /// run this is, whose failure is the turn's and whose quiet end is no news, and `says` the words its row and banner
-    /// show. Returns the verdict and the hook's
-    /// time, which `release` checks.
+    /// said; `passes` is a failure that goes on later (`retry`); `cutShort` means the user ended the turn, so what
+    /// waits for its end is theirs to send (`holdNext`), also while the agents it started go on; `serving` are the
+    /// background commands that listen on a port (`serving(_:)`); `asks` means its last words ask the user something
+    /// (`TurnEnd.asks`), so the turn is over even while work it started goes on, which wakes the agent all the same;
+    /// `run` is what it said of the routine's run this is, whose failure is the turn's and whose quiet end is no news,
+    /// and `says` the words its row and banner show. Returns the verdict and the hook's time, which `release` checks.
     func stop(
         _ tasks: [JSONValue], crons: [JSONValue] = [], goal: GoalStatus?, serving: Set<String> = [],
-        failure: String? = nil, passes: Bool = false, asks: Bool = false, run: RunVerdict? = nil,
-        says: String? = nil, at: TimeInterval? = nil
+        failure: String? = nil, passes: Bool = false, cutShort: Bool = false, asks: Bool = false,
+        run: RunVerdict? = nil, says: String? = nil, at: TimeInterval? = nil
     )
         -> (TurnEnd.Verdict, Date)?
     {
@@ -160,8 +160,9 @@ extension LiveSession {
             case .goal, .done: st.kept.askedAtWork = false   // a goal's check goes on by itself, with no answer
             }
             // A subagent that goes on still asks what it asked.
-            let asked = verdict == .done ? [:] : st.kept.asking.filter { st.isAtWork($0.key) }
-            if asked.isEmpty { st.nothingAsked() } else { st.kept.asking = asked }
+            _ = st.over(allOf: st.kept.asking.keys.filter { verdict == .done || !st.isAtWork($0) })
+            let asked = st.kept.open
+            if asked.isEmpty { st.nothingAsked() }
             if st.kept.askedAtWork, asked.isEmpty { verdict = .done }
             st.compactionOver()
             st.endCommands(at: now)
@@ -174,16 +175,19 @@ extension LiveSession {
             case .command, .working: st.record.answered = failure == nil && asked.isEmpty ? true : nil
             case .goal, .done: st.record.answered = nil
             }
-            if st.record.answered == true { st.record.unread = true }
+            if st.record.answered == true, !cutShort { st.record.unread = true }
             if case .goal(let goalText) = verdict {
                 st.record.goal = goalText
             } else if goal?.met != false {
                 st.record.goal = nil
             }
-            if asked.isEmpty { st.detector.hook(verdict != .done ? .working : failure == nil ? .done : .error) }
+            if !st.asksOne { st.detector.hook(verdict != .done ? .working : failure == nil ? .done : .error) }
             if verdict == .done, let words = failure ?? says, !words.isEmpty { st.record.summary = words }
             if verdict == .done, failure == nil { st.retries = 0 }   // it ended well: the count starts again
             if verdict == .done, failure != nil, passes { retry(now: now, &st) }
+            st.kept.cut = cutShort
+            if cutShort { st.record.nextHeld = st.record.next?.count }
+            if cutShort, verdict == .done { st.stoppedByUser() }
             emit(st.sync() ?? st.record)
             return (verdict, now)
         }
@@ -211,6 +215,10 @@ extension LiveSession {
             st.record.subagents = running.isEmpty ? nil : running
             if kind == nil { st.record.subagentTasks?[id] = nil }
             if st.record.subagentTasks?.isEmpty == true { st.record.subagentTasks = nil }
+            if kind == nil, st.kept.asking[id] != nil {   // it asks nothing more
+                st.tool("PostToolBatch", agent: id)
+                emit(st.sync() ?? st.record)
+            }
             return true
         }
     }
@@ -218,8 +226,6 @@ extension LiveSession {
     /// A side thread of the agent's own, which has no type, ended. While the row says it compacts, that was the one
     /// writing the summary. Returns whether the record changed.
     func sideThreadEnded() -> Bool { state.withLock { $0.compactionOver() } }
-
-    static let commandLimit = 100
 
     /// Records that a tool started or ended, or a batch of them did (`kelp hook command`), through `State.tool`.
     /// `step` is what a starting tool does, `plan` the agent's whole plan when the tool is its plan tool.
@@ -231,31 +237,6 @@ extension LiveSession {
             if agent == nil, let last = st.saying.indices.last { st.saying[last].isWhole = true }
             let stepped = st.tool(hook, agent: agent, step: step, plan: plan, asks: st.toldAsk(asks))
             emit(st.sync() ?? (stepped ? st.record : nil))
-        }
-    }
-
-    /// Adds a command the shell tool started or ended (`kelp hook command`) to the session's list; the row says the one
-    /// running. Returns the record when what it runs changed. `agent` is the subagent whose tool it is.
-    func ran(_ command: AgentCommand, by agent: String? = nil) -> Session? {
-        state.withLock { st in
-            if let agent, !agent.isEmpty { st.commandAgents[command.id] = agent }
-            if let index = st.commands.lastIndex(where: { $0.id == command.id }) {
-                let started = st.commands[index].started   // the end keeps the start it was told of
-                st.commands[index] = command
-                st.commands[index].started = min(started, command.started)
-            } else {
-                st.commands.append(command)
-                if st.commands.count > Self.commandLimit {
-                    st.commands.removeFirst(st.commands.count - Self.commandLimit)
-                    let kept = Set(st.commands.map(\.id))
-                    st.commandAgents = st.commandAgents.filter { kept.contains($0.key) }
-                }
-            }
-            _ = st.newCommands()
-            if command.outcome == .background { st.kept.turnEnd.started(command.id, command: command.command) }
-            let moved = command.outcome == .background && st.sentToBackground(command.command)
-            let shown = st.showRunning()
-            return moved || shown ? st.record : nil
         }
     }
 
@@ -354,7 +335,11 @@ extension LiveSession {
             st.kept.holding = false
             st.record.goal = nil
             st.record.awaiting = nil
-            st.detector.override(.done, because: "what the last Stop was held for is over")
+            if st.kept.cut {
+                st.stoppedByUser()
+            } else {
+                st.detector.override(.done, because: "what the last Stop was held for is over")
+            }
             emit(st.sync())
         }
     }

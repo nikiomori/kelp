@@ -92,8 +92,9 @@ extension LiveSession {
         var kelpQuestion: String? { kelpQuestions.first?.text }
         var askedWords: String?   // the agent's own question, as the row says it (`wordQuestion`)
         /// Rotates when a terminal permission is reported, including a repeat of the same question.
-        var menuID = UUID() { didSet { permissionHookAt = nil } }
-        var permissionHookAt: TimeInterval?
+        var menuID = UUID()
+        /// Until when the agent's report may still name the question that comes next (`askNext`).
+        var namesNextBy = Date.distantPast
         var approval: ApprovalSource?
         /// The /goal set by the prompt that started this turn: its first Stop comes before a check is written.
         var goalAsked: String?
@@ -150,12 +151,6 @@ extension LiveSession {
         /// What was sent while this turn ran (marks sent with Send Now): at its end, the pages they were about hand
         /// their marks back as the turn's own prompt's do.
         var turnSent: [String] = []
-
-        /// A line sent with Return.
-        mutating func sent(_ text: String) {
-            (lastSent, lastSentAt) = (text, Date())
-            if inTurn { turnSent.append(text) }
-        }
 
         init(record: Session, manifest: AgentManifest, logSize: Int, callbacks: Callbacks, trail: StatusTrail) {
             self.record = record
@@ -254,13 +249,23 @@ extension LiveSession {
                 && (!showsState || logSize == shown.read)
                 && interruptArmed == nil && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil
                 && kelpQuestions.isEmpty && commandDue == nil && (record.next == nil || !turnEnded) && !answerCame
-                && kept.asking.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
+                && kept.open.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
                 && (detector.status == record.status || record.status == .exited) && dialog.entered == nil
         }
 
-        /// Copies the detector's status into the record and returns the record when it changed. Ended is final, so a
-        /// hook or a keystroke that arrives after the exit doesn't bring the session back.
+        /// Copies the detector's status into the record, and which question it asks (`Session.questionId`), and returns
+        /// the record when it changed.
         mutating func sync() -> Session? {
+            let changed = settle()
+            let asks = record.status == .waiting ? (kelpQuestions.first?.id ?? menuID).uuidString : nil
+            guard asks != record.questionId else { return changed }
+            record.questionId = asks
+            return record
+        }
+
+        /// Ended is final, so a hook or a keystroke that arrives after the exit doesn't bring the session back.
+        private mutating func settle() -> Session? {
+            dropsOwnAnswers()
             record.subagentsAsk(kept.asking.keys)
             let status = kelpQuestion == nil || detector.status == .exited ? detector.status : .waiting
             var said = wordQuestion()
@@ -270,10 +275,7 @@ extension LiveSession {
             // says "working" again ends the guess, and a hooked row read off the screen becomes one.
             let src = detector.source, wasGuess = record.guessed == true
             let guessed = ["screen", "no hook", "no sign of life"].contains(where: src.hasPrefix) ? true : nil
-            if record.status != .exited, guessed != record.guessed {
-                record.guessed = guessed
-                said = true
-            }
+            if record.status != .exited, guessed != record.guessed { (record.guessed, said) = (guessed, true) }
             guard status != record.status, record.status != .exited, !defers(status) else { return said ? record : nil }
             trail.add("\(record.status.rawValue) → \(status.rawValue)  \(detector.source)")
             if status == .waiting { menuID = UUID() } else { approval = nil }
@@ -296,6 +298,7 @@ extension LiveSession {
             } else {
                 (record.limitHit, record.continueAt) = (nil, nil)   // it moved on
             }
+            holdNext()
             return record
         }
 
@@ -310,90 +313,6 @@ extension LiveSession {
             guard quiet != record.quietSince else { return false }
             record.quietSince = quiet
             return true
-        }
-
-        /// Adds the user's keys to `typing`. Returns the first line of 8 characters or more they send (once), which
-        /// names the session.
-        mutating func noteTyping(_ data: Data) -> String? {
-            let text = String(decoding: data, as: UTF8.self)
-            // A stop puts nothing in the box, so it doesn't count as filling it; otherwise a report waiting for an
-            // empty box would wait for the next Return. Nor does Crush's Tab, which takes the keys to its chat.
-            if !LiveSession.isStopKey(data), record.agent != "crush" || text != "\t" { kept.boxEmpty = false }
-            if kept.pasting || text.contains("\u{1B}[200~") || text.contains("\u{1B}[201~") { return notePaste(text) }
-            if let kitty = LiveSession.kittyKey(text) {
-                switch (kitty.key, kitty.mods) {
-                case (13, 0): return sendLine()   // Return (⇧Return is a new line in the box)
-                case (99, 4), (117, 4): kept.typing = ""   // ⌃C, ⌃U
-                case (119, 4), (127, 2): dropWord()   // ⌃W, ⌥⌫
-                default: break
-                }
-                return nil
-            }
-            if text == "\u{1B}\u{7F}" {
-                dropWord()
-                return nil
-            }   // ⌥⌫
-            if text.hasPrefix("\u{1B}") { return nil }   // arrows, function keys
-            var sent: String?
-            for ch in text {
-                switch ch {
-                case "\r", "\n", "\r\n": sent = sendLine() ?? sent
-                case "\u{03}", "\u{15}": kept.typing = ""   // ⌃C, ⌃U: the line is dropped
-                case "\u{7F}", "\u{08}": if !kept.typing.isEmpty { kept.typing.removeLast() }
-                case "\u{17}": dropWord()   // ⌃W
-                default:
-                    if !ch.isASCII || ch.isLetter || ch.isNumber || ch.isPunctuation || ch.isSymbol || ch == " " {
-                        kept.typing.append(ch)
-                    }
-                }
-            }
-            return sent
-        }
-
-        /// Keys with a paste in them, or in the middle of one: the paste's newlines are text, not Return, and keys
-        /// before and after it are typed as usual. A long paste comes in pieces, its end in a later one than its start
-        /// (and with what was typed next), so the paste is followed across them; an end without its start is dropped.
-        private mutating func notePaste(_ text: String) -> String? {
-            let start = "\u{1B}[200~", end = "\u{1B}[201~"
-            var rest = Substring(text), sent: String?
-            while !rest.isEmpty {
-                if kept.pasting {
-                    let stop = rest.range(of: end)
-                    kept.typing += rest[..<(stop?.lowerBound ?? rest.endIndex)].replacingOccurrences(
-                        of: "\r", with: "\n")
-                    guard let stop else { break }
-                    kept.pasting = false
-                    rest = rest[stop.upperBound...]
-                } else if let from = rest.range(of: start) {
-                    sent = typed(rest[..<from.lowerBound]) ?? sent
-                    kept.pasting = true
-                    rest = rest[from.upperBound...]
-                } else {
-                    return typed(rest) ?? sent
-                }
-            }
-            return sent
-        }
-
-        private mutating func typed(_ keys: Substring) -> String? {
-            let keys = keys.replacingOccurrences(of: "\u{1B}[201~", with: "")
-            return keys.isEmpty ? nil : noteTyping(Data(keys.utf8))
-        }
-
-        /// Return sends the line. Returns it when it names the chat.
-        private mutating func sendLine() -> String? {
-            let line = kept.typing.trimmingCharacters(in: .whitespacesAndNewlines)
-            (kept.typing, kept.boxEmpty) = ("", true)
-            if !line.isEmpty {
-                expectHook(after: line)
-                sent(line)
-            }
-            return firstPrompt(line)
-        }
-
-        private mutating func dropWord() {
-            while kept.typing.last == " " { kept.typing.removeLast() }
-            while let last = kept.typing.last, last != " " { kept.typing.removeLast() }
         }
     }
 }

@@ -51,8 +51,9 @@ import WorkbenchKit
     shown.words = "localhost:5173"
     #expect(try await waitFor { pane.corner != nil })
     let corner = try #require(pane.corner)
-    #expect(corner.superview === pane && !corner.isHidden)
-    #expect(pane.subviews.filter { [pane.ghostty, corner, card].contains($0) } == [pane.ghostty, corner, card])
+    #expect(corner.superview === pane && !corner.isHidden && card.superview === pane.foot)
+    let stands = [pane.ghostty, corner, pane.foot]
+    #expect(pane.subviews.filter { stands.contains($0) } == stands)
     shown.words = "localhost:5174"
     await mainActorTurns()
     #expect(pane.corner === corner)

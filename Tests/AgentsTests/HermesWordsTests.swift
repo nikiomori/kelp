@@ -9,10 +9,11 @@ private let bar = style(gold, String(repeating: "─", count: 40))
 private func said(_ rows: [String]) -> [String] {
     [bar, style("1m\u{1B}[" + gold, "☤ Hermes")] + rows.map { $0.isEmpty ? "" : style(cream, $0) }
 }
-/// `rows` over its field.
-private func screen(_ rows: [String]) -> String {
+/// `rows` over its field, and `dock` between them.
+private func screen(_ rows: [String], dock: [String] = []) -> String {
     let line = style(grey, String(repeating: "─", count: 60))
-    return (rows + ["", line, "☤ ❯ type to redirect this turn", line, " ☤ stand-in · 1s"]).joined(separator: "\r\n")
+    let field = [line, "☤ ❯ type to redirect this turn", line, " ☤ stand-in · 1s"]
+    return (rows + [""] + dock + field).joined(separator: "\r\n")
 }
 /// What stands over a message: the user's own, and a step.
 private let before = [
@@ -111,6 +112,20 @@ func whatHermesPrintsIsReadAsMarkdown(rows: [String], text: String) {
     #expect(see(all.dropFirst(2).map { $0.isEmpty ? "" : style(cream, $0) }) == [text])
     #expect(see(all.dropFirst(3).map { $0.isEmpty ? "" : style(cream, $0) } + [bar, "", "─ 2.7s · 2:23 PM"]) == [text])
     #expect(see([bar, "", "─ 2.7s · 2:23 PM", ""] + before + said(["Another one."])) == [text, "Another one."])
+}
+
+/// What it has at work beside its turn is said over the field, also before it said a word itself.
+@Test func whatHermesHasAtWorkIsNoMessage() {
+    let ground = "m\u{1B}[48;5;234"
+    let dock = [
+        style("1m\u{1B}[38;5;94" + ground, " Subagents · 2 live · Ctrl+T expand · Ctrl+R collapse"),
+        style("38;5;250" + ground, " ● Count the sources · 3s · running")
+    ]
+    var words = DrawnWords("hermes")
+    words.read(screen(before + said([]), dock: dock), columns: 60)
+    #expect(words.texts.isEmpty)
+    words.read(screen(before + said(["They are at work."]), dock: dock), columns: 60)
+    #expect(words.texts == ["They are at work."])
 }
 
 /// At a stop it says that under its name, and only then the words that it had ready.

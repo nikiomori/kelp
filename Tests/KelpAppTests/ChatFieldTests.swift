@@ -589,13 +589,14 @@ extension OneAtATime {
 
     /// One the chat offers leaves no line there, as setting Codex's plan mode, and has no screen either. Qwen Code's
     /// /init asks before it replaces a QWEN.md. One that needs words opens a menu without them, which shows at once,
-    /// whatever else the agent does.
+    /// whatever else the agent does. /new empties the page, but Codex asks first where the new conversation runs.
     @Test(arguments: [
         ("codex", "plan", false, false), ("codex", "status", false, true), ("qwen", "compress", false, false),
         ("qwen", "init", false, true), ("grok", "plan", false, false), ("codex", "review", true, true),
         ("codex", "review the last commit", false, false), ("opencode", "goal", false, true),
         ("opencode", "users goal", false, false), ("kilo", "users goal", false, false),
-        ("codex", "users goal", false, true)
+        ("codex", "users goal", false, true), ("grok", "new", false, false), ("qwen", "clear", false, false),
+        ("grok", "new look at it", false, true), ("codex", "new", false, true)
     ])
     func aCommandOfferedInTheChatStaysThere(agent: String, name: String, works: Bool, shows: Bool) async {
         let (app, model, _, _) = claudeField()

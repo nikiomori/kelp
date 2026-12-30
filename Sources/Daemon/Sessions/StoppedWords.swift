@@ -75,8 +75,10 @@ extension SessionConversation.Conversation {
                 keep(.did, note.words)
                 kept[kept.count - 1].note = note
             }
-            // The request that failed amid them comes after them.
-            turns.insert(contentsOf: kept, at: answer.endIndex - (answer.last?.note?.kind == .requestFailed ? 1 : 0))
+            // Before what came later: Kilo Code goes on by itself once it has made a full conversation shorter. The
+            // request that failed amid them comes after them.
+            let end = answer.firstIndex { ($0.at ?? one.at) > one.at } ?? answer.endIndex
+            turns.insert(contentsOf: kept, at: end - (answer[..<end].last?.note?.kind == .requestFailed ? 1 : 0))
         }
     }
 

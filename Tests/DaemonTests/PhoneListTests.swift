@@ -8,9 +8,9 @@ import Testing
 /// An agent that offers This Session tells the phone what it would allow; its plan goes with each step's state.
 @Test func aPhoneSeesThisSessionAndThePlan() throws {
     var s = Session(cwd: "/", command: "claude", agent: "claude", status: .waiting, summary: "Allow Bash: npm test?")
-    s.allowsForSession = "npm test commands"
+    (s.allowsForSession, s.questionId) = ("npm test commands", UUID().uuidString)
     s.plan = SessionPlan([.init("Read the test", .done), .init("Fix the retry", .now), .init("Run it", .todo)])
-    let agent = PhoneAgent.from(s, name: "", project: "", workspace: "", questionId: UUID())
+    let agent = PhoneAgent.from(s, name: "", project: "", workspace: "")
     #expect(agent["ask"]?["session"]?.string == "npm test commands")
     #expect(
         agent["plan"]
@@ -20,17 +20,20 @@ import Testing
             ]))
     s.allowsForSession = nil
     s.plan = nil
-    let plain = PhoneAgent.from(s, name: "", project: "", workspace: "", questionId: UUID())
+    let plain = PhoneAgent.from(s, name: "", project: "", workspace: "")
     #expect(plain["ask"]?["session"] == nil && plain["plan"] == .null)
 }
 
-/// A question read off the agent's screen goes with the command it is about, whole, and what else the agent says.
+/// A question read off the agent's screen goes with the command it is about, whole, and what else the agent says. One
+/// that a command brought up says that what is typed is a message.
 @Test func aPhoneSeesTheCommandAQuestionIsAbout() {
     var s = Session(cwd: "/", command: "grok", agent: "grok", status: .waiting, summary: "Write notes")
     (s.choices, s.asksWhole, s.asksNote) = (["Yes", "No"], "touch a &&\nls", "Not reviewed")
     let ask = PhoneAgent.from(s, name: "", project: "", workspace: "")["ask"]
     #expect(ask?["whole"]?.string == "touch a &&\nls" && ask?["note"]?.string == "Not reviewed")
-    #expect(ask?["choices"] == .array(["Yes", "No"]))
+    #expect(ask?["choices"] == .array(["Yes", "No"]) && ask?["takesMessages"] == nil)
+    let told = PhoneAgent.from(s, name: "", project: "", workspace: "", takesMessages: true)["ask"]
+    #expect(told?["takesMessages"]?.bool == true)
 }
 
 /// This Session from the phone: refused while the agent offers none, and with an offer it picks the agent's answer

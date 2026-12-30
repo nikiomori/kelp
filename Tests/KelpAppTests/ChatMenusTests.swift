@@ -1,3 +1,4 @@
+import AppKit
 import Core
 import Foundation
 import Testing
@@ -15,6 +16,7 @@ extension OneAtATime {
     /// OpenCode and Kilo take a change as they run (`ChatSetup.takes`), and say what they run with by the names in their
     /// terminal. A new model keeps the effort if it has it too. What Kelp's plugin lists is read each time.
     @Test func anAgentThatTakesAChangeHasItsOwnMenus() async {
+        _ = NSApplication.shared   // the banner of a pick that fails: Kelp's service is away
         let app = BareApp().app, model = ChatModel(id: "a", app: app)
         app.sessions = [session("opencode")]
         func runs(_ setup: ChatSetup, takes: Bool = true) {
@@ -35,7 +37,8 @@ extension OneAtATime {
         #expect(await model.offers() == offers)
         runs(ChatSetup(model: "Alpha", mode: .plan))
         #expect(model.canChoose)
-        #expect(await model.offers() == .init())   // Kelp's service is away
+        model.asked = Task { offers }
+        #expect(await model.offers() == .init())   // asked anew
 
         var line: ChatSetupLine { ChatSetupLine(model: model, setup: model.setup ?? ChatSetup()) }
         func said(_ rows: [ChoiceMenu.Row]) -> [String] { rows.map { $0.title + ($0.now ? " Now" : "") } }

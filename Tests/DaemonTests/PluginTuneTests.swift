@@ -122,7 +122,7 @@ extension Screen {
         #expect(setup.mode == .plan && setup.next?.model == "Beta" && setup.next?.mode == nil)
     }
 
-    /// The screen is newer than the record, unless a message came since it was read.
+    /// The screen is newer than the record, unless a message came since it was read. Then it is read again.
     @Test(.timeLimit(minutes: 1)) func whatTheScreenSaidStandsTillAMessageComes() async throws {
         let (ls, files, _) = try await plugged("opencode", before: "My Reviewer · Alpha X")
         defer { _ = ls.discard() }
@@ -136,6 +136,12 @@ extension Screen {
         #expect(ls.setup(files, read, said: .distantPast) == shown)
         let since = try #require(ls.setup(files, read, said: Date() + 1))
         #expect(since.model == "Beta" && since.mode == .plan && since.modeName == nil)
+        // A message makes it look again, also long after the last key or pick.
+        let offers = ls.logURL.deletingPathExtension().appendingPathExtension("offers")
+        try FileManager.default.setAttributes([.modificationDate: Date() - 9], ofItemAtPath: offers.path)
+        ls.state.withLock { $0.ring = Data("  ┃  Build  · Alpha X\r\n  ╹▀▀▀".utf8) }
+        let next = try #require(ls.setup(files, read, said: Date()))
+        #expect(next.model == "Alpha" && next.mode == .manual)
     }
 
     /// Kelp's files are named to an agent that reads them, and to no other. The window hears of each change, a chat that
@@ -147,7 +153,11 @@ extension Screen {
             let setup = try await w.c.call(SessionConversation(id: id))?.setup
             return [setup?.model, setup?.effort, setup?.mode?.rawValue]
         }
-        #expect(try await waitFor(30) { try await runs() == ["Alpha", "high", "manual"] })
+        #expect(
+            try await waitFor(30) {
+                guard w.d.sessions.existing(id)?.startedUp == true else { return false }
+                return try await runs() == ["Alpha", "high", "manual"]
+            })
         let offers = try await w.c.call(SessionOffers(id: id))
         #expect(offers.models.map(\.name) == ["Alpha", "Beta"] && offers.modes == [.manual, .plan])
         let heard = OSAllocatedUnfairLock<String?>(initialState: nil)
@@ -170,8 +180,8 @@ extension Screen {
         let history = w.root.appendingPathComponent("history")
         let slept = try #require(try w.d.store.session(id)), files = try #require(TuningFiles(slept, in: history))
         #expect(files.pick?.choice.mode == .manual && files.offers != nil)
-        _ = try await w.c.call(SessionKill(id: id))
-        #expect(try await waitFor(10) { files.pick == nil && files.offers == nil })
+        w.d.sessions.discard(slept)
+        #expect(files.pick == nil && files.offers == nil)
     }
 
     /// A chat taken back to before its first message starts anew, with what it ran with. Its next message waits until

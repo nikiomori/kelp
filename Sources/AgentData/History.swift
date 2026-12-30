@@ -27,6 +27,17 @@ public enum ClaudeHistory {
         return nil
     }
 
+    /// Whether the user stopped the conversation's turn at `since` or later. Claude Code notes that there as it
+    /// happens.
+    public static func stopped(transcript url: URL, since: Date) -> Bool {
+        for line in JSONL.lines(Data(tail: 65_536, of: url) ?? Data()).reversed() {
+            guard let entry = JSONL.object(line), let at = JSONL.date(entry["timestamp"]) else { continue }
+            guard at >= since else { return false }
+            if JSONL.isStop((entry["message"] as? [String: Any])?["content"]) { return true }
+        }
+        return false
+    }
+
     /// Sessions under `root/<encoded-cwd>/<sessionId>.jsonl`, newest first. Subagent transcripts (deeper) are skipped.
     public static func sessions(root: URL = defaultRoot) -> [AgentSessionInfo] {
         let fm = FileManager.default

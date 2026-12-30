@@ -91,13 +91,16 @@ extension LiveSession {
             if st.saysItself {
                 // An answer to a question or a permission menu means the agent works again (Claude Code sends no hook
                 // for that).
-                if st.waits || st.asked, Self.answersMenu(keys) || st.menuFollows && st.dialog.takes(keys) {
+                if st.waits && !st.isUsers || st.asked,
+                    Self.answersMenu(keys) || st.menuFollows && st.dialog.takes(keys)
+                {
                     st.interruptArmed = (Date(), "")
                     if st.answeredOne() { st.detector.override(.working, because: "an answer typed in the terminal") }
                 }
             } else if st.waits, !st.asked, !ofPlan,   // one a hook told has its end told too
                 !(st.isAway && st.detector.reported),
-                st.record.agent != "crush",   // so has Crush's, whose form stays open at Esc, or its screen ends it
+                // So has Crush's, whose form stays open at Esc, or its screen ends it, as it does what the user opened.
+                st.record.agent != "crush", !st.isUsers,
                 Self.answersMenu(keys) || Self.isStopKey(keys) || Self.saysYesOrNo(keys)
             {
                 st.detector.answered()
@@ -136,5 +139,89 @@ extension LiveSession.State {
         guard !sawFirstPrompt, line.count >= 8, !Self.isCommand(line) else { return nil }
         sawFirstPrompt = true
         return line
+    }
+
+    /// Adds the user's keys to `typing`. Returns the first line of 8 characters or more they send (once), which
+    /// names the session.
+    mutating func noteTyping(_ data: Data) -> String? {
+        let text = String(decoding: data, as: UTF8.self)
+        // A stop puts nothing in the box, so it doesn't count as filling it; otherwise a report waiting for an
+        // empty box would wait for the next Return. Nor does Crush's Tab, which takes the keys to its chat.
+        if !LiveSession.isStopKey(data), record.agent != "crush" || text != "\t" { kept.boxEmpty = false }
+        if kept.pasting || text.contains("\u{1B}[200~") || text.contains("\u{1B}[201~") { return notePaste(text) }
+        if let kitty = LiveSession.kittyKey(text) {
+            switch (kitty.key, kitty.mods) {
+            case (13, 0): return sendLine()   // Return (⇧Return is a new line in the box)
+            case (99, 4), (117, 4): kept.typing = ""   // ⌃C, ⌃U
+            case (119, 4), (127, 2): dropWord()   // ⌃W, ⌥⌫
+            default: break
+            }
+            return nil
+        }
+        if text == "\u{1B}\u{7F}" {
+            dropWord()
+            return nil
+        }   // ⌥⌫
+        if text.hasPrefix("\u{1B}") { return nil }   // arrows, function keys
+        var sent: String?
+        for ch in text {
+            switch ch {
+            case "\r", "\n", "\r\n": sent = sendLine() ?? sent
+            case "\u{03}", "\u{15}": kept.typing = ""   // ⌃C, ⌃U: the line is dropped
+            case "\u{7F}", "\u{08}": if !kept.typing.isEmpty { kept.typing.removeLast() }
+            case "\u{17}": dropWord()   // ⌃W
+            default:
+                if !ch.isASCII || ch.isLetter || ch.isNumber || ch.isPunctuation || ch.isSymbol || ch == " " {
+                    kept.typing.append(ch)
+                }
+            }
+        }
+        return sent
+    }
+
+    /// Keys with a paste in them, or in the middle of one: the paste's newlines are text, not Return, and keys
+    /// before and after it are typed as usual. A long paste comes in pieces, its end in a later one than its start
+    /// (and with what was typed next), so the paste is followed across them; an end without its start is dropped.
+    private mutating func notePaste(_ text: String) -> String? {
+        let start = "\u{1B}[200~", end = "\u{1B}[201~"
+        var rest = Substring(text), sent: String?
+        while !rest.isEmpty {
+            if kept.pasting {
+                let stop = rest.range(of: end)
+                kept.typing += rest[..<(stop?.lowerBound ?? rest.endIndex)].replacingOccurrences(
+                    of: "\r", with: "\n")
+                guard let stop else { break }
+                kept.pasting = false
+                rest = rest[stop.upperBound...]
+            } else if let from = rest.range(of: start) {
+                sent = typed(rest[..<from.lowerBound]) ?? sent
+                kept.pasting = true
+                rest = rest[from.upperBound...]
+            } else {
+                return typed(rest) ?? sent
+            }
+        }
+        return sent
+    }
+
+    private mutating func typed(_ keys: Substring) -> String? {
+        let keys = keys.replacingOccurrences(of: "\u{1B}[201~", with: "")
+        return keys.isEmpty ? nil : noteTyping(Data(keys.utf8))
+    }
+
+    /// Return sends the line. Returns it when it names the chat.
+    private mutating func sendLine() -> String? {
+        let line = kept.typing.trimmingCharacters(in: .whitespacesAndNewlines)
+        (kept.typing, kept.boxEmpty) = ("", true)
+        if !line.isEmpty {
+            expectHook(after: line)
+            sent(line, isTyped: true)
+        }
+        return firstPrompt(line)
+    }
+
+    private mutating func dropWord() {
+        while kept.typing.last == " " { kept.typing.removeLast() }
+        while let last = kept.typing.last, last != " " { kept.typing.removeLast() }
     }
 }

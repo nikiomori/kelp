@@ -1,3 +1,4 @@
+import Agents
 import Core
 import Foundation
 import GRDB
@@ -27,9 +28,16 @@ extension LiveSession.State {
     /// failure was told to by what was typed last.
     var owed: [OwedInput] {
         let id = record.id
-        return (record.exitCode == 0 ? [] : kept.unheard)
+        return (record.exitCode == 0 ? [] : kept.unheard) + (begunAnew.map { [OwedInput(session: id, text: $0)] } ?? [])
             + pendingPrompts.map { OwedInput(session: id, text: $0.text, draft: $0.draft, paste: $0.paste) }
             + reports.map { OwedInput(session: id, text: $0, report: true) }
+    }
+
+    /// The /new that was sent last, with no turn since. The agent starts again in the conversation before that one,
+    /// which is all Kelp knows of until something is said, so it is sent again.
+    private var begunAnew: String? {
+        guard lastSentAt > max(lastInputAt ?? .distantPast, turnStart ?? .distantPast) else { return nil }
+        return AgentManifest.beginsAnew(lastSent, in: record.agent) ? lastSent : nil
     }
 
     /// Called as a turn ends: the agent had what was typed. It had nothing if it only came up, which shows as a turn
