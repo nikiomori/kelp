@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Prints where the program that just ended crashed, by macOS's report: names of functions, no paths. macOS writes it
-some seconds after the crash; an older one is another program's. A program ended by signal 9 leaves none, but when macOS
-ended it for its memory, a report of that names it.
-Usage: scripts/crash-report.py SIGNAL [FOLDER of the reports]"""
+some seconds after the crash; an older one is another program's. A program that crashed in the same place before gets no
+new report: macOS marks the older one anew. Signal 9 ends a trap in WebKit, or it is macOS, for memory: with no crash to
+read, its report of that names the program.
+Usage: scripts/crash-report.py SIGNAL [FOLDER of the reports [SECONDS to wait]]"""
 import json
 import os
 import re
@@ -12,7 +13,7 @@ import time
 since = time.time() - 5
 signal = int(sys.argv[1])
 reports = "/Library/Logs/DiagnosticReports"
-crashes, memory = sys.argv[2:] * 2 or [os.path.expanduser("~") + reports, reports]
+crashes, memory = sys.argv[2:3] * 2 or [os.path.expanduser("~") + reports, reports]
 
 
 def newest(folder, part):
@@ -31,11 +32,13 @@ def newest(folder, part):
 
 
 report = None
-for _ in range(20):
-    report = newest(crashes, "threads") or (newest(memory, "processes") if signal == 9 else None)
+for _ in range(int((sys.argv[3:] or [60])[0])):   # one came 20 s after the crash
+    report = newest(crashes, "threads")
     if report:
         break
     time.sleep(1)
+if not report and signal == 9:
+    report = newest(memory, "processes")
 if not report:
     sys.exit("no crash report")
 if "threads" not in report:

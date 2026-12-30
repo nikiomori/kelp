@@ -82,15 +82,17 @@ func wholeRunFailsARunThatEndedBeforeItsSummary(printed: [String], status: Int32
     #expect(process.terminationStatus == exits)
 }
 
-/// `scripts/crash-report.py` says where a program crashed, by the report of that moment: functions, never a path.
-@Test func aCrashIsReadFromItsReport() throws {
+/// `scripts/crash-report.py` says where a program crashed, by the report of that moment: functions, never a path. A trap
+/// in WebKit ends the program with signal 9, as macOS does for memory.
+@Test(arguments: [("SIGTRAP", SIGTRAP), ("SIGKILL", SIGKILL)])
+func aCrashIsReadFromItsReport(kind: String, signal: Int32) throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     func write(_ name: String, _ symbol: String) throws {
         let report = """
             {"app_name":"tides"}
-            {"procName":"tides","faultingThread":1,"exception":{"type":"EXC_BREAKPOINT","signal":"SIGTRAP"},
+            {"procName":"tides","faultingThread":1,"exception":{"type":"EXC_BREAKPOINT","signal":"\(kind)"},
             "asi":{"libswiftCore.dylib":["Tides/Chart.swift:7: Fatal error in /Users/ada/tides/Chart.swift"]},
             "usedImages":[{"name":"Tides","path":"/Users/ada/tides/Tides"}],
             "threads":[{"frames":[{"imageIndex":0,"symbol":"main"}]},
@@ -105,17 +107,17 @@ func wholeRunFailsARunThatEndedBeforeItsSummary(printed: [String], status: Int32
     try Data("half".utf8).write(to: folder.appendingPathComponent("unfinished.ips"))
     try write("now.ips", "Chart.draw()")
     try Data(memoryReport.utf8).write(to: folder.appendingPathComponent("JetsamEvent-now.ips"))   // another's
-    let printed = try crashReport(signal: SIGTRAP, in: folder)
+    let printed = try crashReport(signal: signal, in: folder)
     for part in [
-        "tides EXC_BREAKPOINT SIGTRAP", "Fatal error in Chart.swift", "thread 1 crashed\n    Tides Chart.draw()"
+        "tides EXC_BREAKPOINT \(kind)", "Fatal error in Chart.swift", "thread 1 crashed\n    Tides Chart.draw()"
     ] {
         #expect(printed.contains(part), "\(printed)")
     }
     #expect(!printed.contains("ada") && !printed.contains("anOldCrash") && !printed.contains("memory"))
 }
 
-/// A run ended by signal 9 leaves no crash report. When macOS did it for memory, the script says so, by macOS's report
-/// of that: whom it ended, why, and what held the most.
+/// When macOS ended a run for its memory there is no crash to read. The script says so, by macOS's report of that: whom
+/// it ended, why, and what held the most.
 @Test func aRunEndedForItsMemoryIsNamed() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -143,7 +145,7 @@ private func crashReport(signal: Int32, in folder: URL) throws -> String {
     let process = Process(), out = Pipe()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
     process.arguments = [
-        "python3", root.appendingPathComponent("scripts/crash-report.py").path, "\(signal)", folder.path
+        "python3", root.appendingPathComponent("scripts/crash-report.py").path, "\(signal)", folder.path, "1"
     ]
     process.standardOutput = out
     try process.run()
