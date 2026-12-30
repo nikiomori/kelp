@@ -92,15 +92,16 @@ private struct Chat {
 }
 
 /// A tool that starts at once tells that Codex works before Codex reports it, and any hook may come while that is
-/// looked into. Neither hides what it works toward.
+/// looked into. Neither hides what it works toward, nor leaves on the row that the turn before was stopped.
 @Test(arguments: [true, false]) func aToolsHookHidesNoGoal(comesFirst: Bool) async throws {
     let w = try Chat.kelp(), chat = try await Chat(w)
     defer { w.d.stop() }
+    try chat.live.state.withLock { $0.stoppedByUser() }
     try chat.codex.goal("Uploads survive")
     try chat.codex.turn("task_started")
     if !comesFirst { try chat.reports("working", byItself: false) }
     try await chat.hook("command", "PreToolUse")
-    #expect(try chat.row.status == .working && chat.row.goal == nil)
+    #expect(try chat.row.status == .working && chat.row.goal == nil && chat.row.summary.isEmpty)
     if comesFirst {
         try chat.reports("working")
     } else {
@@ -184,7 +185,6 @@ func aTurnOfCodexsEndsWithNoStop(command: String, report: String, written: Strin
     #expect(try chat.row.status == .working && chat.live.holds)
 }
 
-/// The window reads a chat again when its goal changed. The chat's file doesn't say that it got stuck.
 /// Once the plan's limit has reset, a goal that it stopped goes on with Codex's own command for that. Codex would
 /// answer a "continue", and leave the goal where it is.
 @Test(arguments: [("usage_limited", "/goal resume"), ("paused", "continue")])
@@ -200,6 +200,7 @@ func whatTheLimitStoppedGoesOn(status: String, typed: String) async throws {
     #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: chat.id)).contains(typed) })
 }
 
+/// The window reads a chat again when its goal changed. The chat's file doesn't say that it got stuck.
 @Test func aChatIsReadAgainWhenItsGoalChanged() throws {
     let codex = try StandInCodex(), before = ChatFile.version(of: codex.chat)
     try codex.goal("Uploads survive", "blocked")

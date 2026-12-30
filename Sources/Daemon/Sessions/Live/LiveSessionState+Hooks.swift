@@ -242,6 +242,7 @@ extension LiveSession.State {
                 stepped = true
             }
             if [.done, .idle, .error].contains(detector.status) {
+                record.summary = ""   // the words are the last turn's
                 detector.override(.working, because: "a tool started after its turn ended")
             }
             return stepped
