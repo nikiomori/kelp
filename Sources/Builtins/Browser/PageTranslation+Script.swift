@@ -93,6 +93,7 @@ extension PageTranslation {
         });
         addEventListener('scroll', later, { capture: true, passive: true });
         addEventListener('resize', later);
+        addEventListener('pagehide', () => kelpWords.stop());   // Back would show it translated, as its own words
         const page = () => globalThis.kelpRead?.box ?? document.body;   // the article, in the reading view
         globalThis.kelpWords = {
             get into() { return on ? into : null; },

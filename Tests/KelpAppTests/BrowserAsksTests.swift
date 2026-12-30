@@ -87,8 +87,15 @@ extension OneAtATime {
                 window.said = ''; navigator.mediaDevices.getUserMedia({ video: true })
                     .then(s => { window.stream = s; said = 'seen' }, e => { said = e.name }); 0
                 """
+            /// What the page hears before it asks.
+            func looksUp(_ name: String = "camera") async throws -> String? {
+                try await tab.web.callAsyncJavaScript(
+                    "return (await navigator.permissions.query({ name })).state", arguments: ["name": name],
+                    contentWorld: .page) as? String
+            }
             try await go("zoom")
             #expect(button.isHidden)
+            #expect(try await looksUp() == "prompt")
             _ = try await tab.web.evaluateJavaScript(asks)
             #expect(try await rig.answer(false).contains { $0.hasSuffix("wants to use the camera") })
             #expect(try await waitFor { try await rig.read("said") == "NotAllowedError" })
@@ -99,6 +106,8 @@ extension OneAtATime {
             _ = try await tab.web.evaluateJavaScript(asks)
             #expect(try await waitFor { try await rig.read("said") == "NotAllowedError" })
             #expect(rig.window.attachedSheet == nil)
+            #expect(try await looksUp() == "denied")
+            #expect(try await looksUp("microphone") == "prompt")
 
             try await go()
             let host = try #require(tab.page.url?.host)
@@ -108,6 +117,8 @@ extension OneAtATime {
             #expect(try await waitFor { !button.isHidden && button.contentTintColor == .systemRed })
             #expect(
                 SiteList.capture.has("camera \(host)", rig.app) && !SiteList.capture.has("microphone \(host)", rig.app))
+            #expect(try await looksUp() == "granted")
+            #expect(try await looksUp("geolocation") == "prompt")
             _ = try await tab.web.evaluateJavaScript(asks)   // the second time it isn't asked
             #expect(try await waitFor { try await rig.read("said") == "seen" })
 
@@ -382,12 +393,14 @@ extension OneAtATime {
             let (free, address) = try await serving { _ in "" }   // a port nobody has
             free.cancel()
             let port = try #require(URL(string: address)?.port)
-            let server = try openssl("s_server -accept \(port) -cert c.pem -key k.pem -www")
+            let serves = "s_server -accept \(port) -cert c.pem -key k.pem -www"
+            var server = try openssl(serves)
             defer { server.terminate() }
             let rig = try AskRig()
             defer { rig.window.orderOut(nil) }
             #expect(
                 try await waitFor {
+                    if !server.isRunning { server = try openssl(serves) }   // the port wasn't free yet
                     if rig.tab.web.isLoading { return false }
                     if try await rig.read("document.body.innerText").contains("can’t be checked") { return true }
                     rig.tab.load("https://localhost:\(port)/")   // until the server listens
@@ -420,6 +433,15 @@ extension OneAtATime {
             try #require(rig.tab.ways(out: trouble).last).go()
             #expect(try await waitFor { try await rig.read("document.body.innerText").contains("s_server") })
             #expect(rig.tab.failed == nil && rig.tab.page.url?.port == port)
+
+            // Its files come too.
+            rig.app.settings.set(SettingKeys.downloads, folder.appendingPathComponent("down").path)
+            rig.tab.asked.usersLoad = true
+            let file = URLRequest(url: try #require(URL(string: "https://localhost:\(port)/tide")))
+            // At once, as a page's own download has it: the certificate is asked about before an `await` is over.
+            rig.tab.web.startDownload(using: file) { $0.delegate = rig.tab }
+            _ = try await waitFor { Downloads.of(rig.app).items.first.map { $0.state != .coming } == true }
+            #expect(Downloads.of(rig.app).items.first?.state == .done)
         }
 
         /// Held or right-clicked, Back lists the pages behind it, the nearest first, and goes to the one picked.

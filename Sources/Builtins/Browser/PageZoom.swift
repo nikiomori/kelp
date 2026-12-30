@@ -37,9 +37,9 @@ extension BrowserTab {
     var ownHost: String? { page.url.flatMap { SiteIcons.site($0.absoluteString) } }
 
     func zoom(_ way: Int) {
-        guard let site = ownHost else { return NSSound.beep() }
+        guard web.url != nil else { return NSSound.beep() }
         let next = PageZoom.next(web.pageZoom, way)
-        if isPrivate { return web.pageZoom = next }
+        guard let site = ownHost, !isPrivate else { return web.pageZoom = next }   // a file has no site to keep it for
         PageZoom.kept[site] = next == 1 ? nil : next
         zoomAsKept()
     }
@@ -50,12 +50,5 @@ extension BrowserTab {
         guard !agent, !isPrivate, let site = ownHost else { return }
         let kept = PageZoom.kept[site] ?? 1
         if web.pageZoom != kept { web.pageZoom = kept }
-    }
-
-    func printPage() {
-        guard let window = view.window else { return NSSound.beep() }
-        let job = web.printOperation(with: .shared)
-        job.view?.frame = web.bounds   // WebKit prints blank sheets from a view with no size
-        job.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
     }
 }
