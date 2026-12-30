@@ -19,7 +19,8 @@ extension LiveSession {
 }
 
 extension SessionConversation.Conversation {
-    /// Puts what the user allowed or denied after the step that asked for it.
+    /// Puts what the user allowed or denied over the run of tools it was asked in. Some agents write the call down only
+    /// once it is allowed: that run comes next.
     mutating func add(_ answered: [LiveSession.Kept.Permission]) {
         for one in answered {
             guard let index = turns.lastIndex(where: { ($0.at ?? .distantFuture) <= one.at }) else { continue }
@@ -30,7 +31,8 @@ extension SessionConversation.Conversation {
                 one.denied ? .denied : .allowed, lines.first.map { lines.count > 1 ? $0 + " …" : String($0) },
                 more: lines.count > 1 ? one.what : nil)
             turn.text = turn.note?.words ?? ""
-            turns.insert(turn, at: index + 1)
+            let isRun = turns[index].role == .did && turns[index].note == nil
+            turns.insert(turn, at: isRun ? index : index + 1)
         }
     }
 }

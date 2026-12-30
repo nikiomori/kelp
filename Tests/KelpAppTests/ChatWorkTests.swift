@@ -30,6 +30,12 @@ private func say(_ id: String, over: Bool? = nil) -> Turn {
     return turn
 }
 
+private func allowed(_ id: String) -> Turn {
+    var turn = Turn(id: id, role: .did, text: id, at: at(1))
+    turn.note = ChatNotice(.allowed, "Allow make?")
+    return turn
+}
+
 /// The words keep the middle of the pane while the work fits at their right, then move left for it, and in a narrower
 /// pane stand in the middle again with the work over them.
 @Test(
@@ -112,6 +118,8 @@ func thePartsOfWhatIsDrawn(
         ([ask("q"), say("w"), did("d")], false, "q, w, work w"),
         ([ask("q"), say("w"), did("d"), say("v")], false, "q, w, work w, v"),
         ([ask("q"), did("d"), say("w")], false, "q, work d, w"),
+        ([ask("q"), allowed("n"), did("d")], false, "q, n, work d"),
+        ([ask("q"), say("w"), allowed("n"), did("d"), say("v")], false, "q, w, n, work w, v"),
         ([ask("q"), say("w"), did("d"), say("a")], true, "q, work a, a")
     ] as [([SessionConversation.Turn], Bool, String)])
 func theLineOfWorkMovesNoWords(turns: [SessionConversation.Turn], over: Bool, order: String) {

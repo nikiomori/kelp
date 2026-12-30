@@ -56,20 +56,23 @@ private func asks(_ id: String, _ tool: String, _ input: [String: JSONValue]) ->
     #expect(try await waitFor(5) { try await c.call(SessionRead(id: id)).contains("ESCAPED") })
 }
 
-/// Each line stands after the step that asked, and one older than what was read is left out.
-@Test func whatWasAllowedStandsAfterItsStep() {
+/// Each line stands over the work it was asked in, or over what comes next where the agent writes a call down only once
+/// it is allowed. One older than what was read is left out.
+@Test func whatWasAllowedStandsOverIt() {
     func at(_ second: Double) -> Date { Date(timeIntervalSince1970: second) }
     var chat = SessionConversation.Conversation(
         turns: [
             .init(id: "a", role: .user, text: "Go", at: at(10)), .init(id: "b", role: .did, text: "Ran 1", at: at(20)),
-            .init(id: "c", role: .agent, text: "Done", at: at(40))
+            .init(id: "c", role: .agent, text: "Done", at: at(40)),
+            .init(id: "d", role: .did, text: "Ran 1", at: at(60))
         ], more: false, known: true)
     chat.add([
         .init(at: at(5), what: "Allow ls?", denied: false), .init(at: at(25), what: "Allow make?", denied: true),
-        .init(at: at(26), what: "a\nb", denied: false)
+        .init(at: at(26), what: "a\nb", denied: false), .init(at: at(50), what: "Allow rm?", denied: false)
     ])
     #expect(
         chat.turns.map(\.note) == [
-            nil, nil, ChatNotice(.denied, "Allow make?"), ChatNotice(.allowed, "a …", more: "a\nb"), nil
+            nil, ChatNotice(.denied, "Allow make?"), ChatNotice(.allowed, "a …", more: "a\nb"), nil, nil,
+            ChatNotice(.allowed, "Allow rm?"), nil
         ])
 }
