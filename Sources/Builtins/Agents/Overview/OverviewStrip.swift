@@ -52,6 +52,11 @@ struct OverviewStrip: View {
             let count = tree.tasks.count { $0.state != .dropped }
             return (String(localized: "Made \(count) tasks from what you wrote"), tree.changed)
         }
+        if case .draft(_, let task)? = stage.desk.needs.last(where: { if case .draft = $0 { true } else { false } }) {
+            let agent = app.catalog.name(
+                app.chat(of: task)?.agent ?? task.agent ?? app.settings[SettingKeys.defaultAgent])
+            return (String(localized: "\(agent)’s draft of “\(task.title)” is ready for you"), task.draft?.made)
+        }
         let does = chat.shownStatus == .working ? chat.running ?? chat.stepWords : nil
         let words = does ?? (chat.summary.isEmpty ? chat.statusWords : chat.summary)
         return (words.split(whereSeparator: \.isNewline).first.map(String.init) ?? "", chat.since)

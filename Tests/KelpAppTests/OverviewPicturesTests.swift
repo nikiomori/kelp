@@ -2,6 +2,7 @@ import AppKit
 import Core
 import DesignKit
 import SwiftUI
+import TestSupport
 import Testing
 
 @testable import BuiltinAgents
@@ -11,7 +12,9 @@ import Testing
 private final class WindowInUse: NSWindow { override var isKeyWindow: Bool { true } }
 
 /// Writes a picture of the page where KELP_SHOT says, and nothing without it.
-@MainActor func picture(_ name: String, _ page: some View, width: CGFloat = 1044, height: CGFloat = 760) throws {
+@MainActor func picture(
+    _ name: String, _ page: some View, width: CGFloat = 1044, height: CGFloat = 760
+) async throws {
     let knobs = ProcessInfo.processInfo.environment
     guard let dir = knobs["KELP_SHOT"] else { return }
     let dark = knobs["KELP_SHOT_DARK"] != nil
@@ -22,7 +25,8 @@ private final class WindowInUse: NSWindow { override var isKeyWindow: Bool { tru
     let window = WindowInUse(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
     window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     window.contentView = view
-    RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+    let end = Date().addingTimeInterval(0.6)
+    try await waitFor { Date() >= end }   // what it shows from files loads meanwhile
     view.layoutSubtreeIfNeeded()
     let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
     view.cacheDisplay(in: view.bounds, to: rep)
@@ -42,7 +46,7 @@ private final class WindowInUse: NSWindow { override var isKeyWindow: Bool { tru
 
 /// With KELP_SHOT set, pictures of the page in each of its states (`picture`).
 @MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["KELP_SHOT"] != nil))
-func thePageInPictures() throws {
+func thePageInPictures() async throws {
     let (app, model) = madeUpGoals()
     app.land(
         RoutinesEvent(
@@ -52,26 +56,26 @@ func thePageInPictures() throws {
                     every: .daily, enabled: true, chore: .overview, allProjects: true)
             ], runs: []))
     let place = OverviewPlace()
-    func shoot(_ name: String, typed: String = "", width: CGFloat = 1044, height: CGFloat = 760) throws {
+    func shoot(_ name: String, typed: String = "", width: CGFloat = 1044, height: CGFloat = 760) async throws {
         let field = OverviewField()   // one for each picture: the page before takes its own along when it goes
         field.text = typed
         let page = OverviewView(app: app, model: model, place: place, field: field)
-        try picture(name, page, width: width, height: height)
+        try await picture(name, page, width: width, height: height)
     }
     func show(_ id: String) throws {
         let needs = OverviewNeed.all(app)
         place.show(try #require(needs.first { $0.id == id }))
     }
-    try shoot("plan")
-    try shoot("plan-narrow", width: 700, height: 1500)
+    try await shoot("plan")
+    try await shoot("plan-narrow", width: 700, height: 1500)
     place.drafts["harbour"] = .init(words: "", out: ["heights"], picked: [1: app.trees[0].questions[0].choices[1]])
-    try shoot("plan-typed", typed: "What is the wind doing in tide?")
+    try await shoot("plan-typed", typed: "What is the wind doing in tide?")
     for id in ["ask", "merge", "night"] {
         try show(id)
-        try shoot(id)
+        try await shoot(id)
     }
     place.show(.goal("stations"))
-    try shoot("goal-long")
+    try await shoot("goal-long")
     changeGoal(app, "harbour") { tree in
         (tree.state, tree.questions[0].answer) = (.running, "Made up")
         for i in tree.tasks.indices { tree.tasks[i].allowed = true }
@@ -81,17 +85,17 @@ func thePageInPictures() throws {
         (tree.tasks[3].state, tree.tasks[3].chat) = (.working, "names")
     }
     place.show(.goal("harbour"))
-    try shoot("goal")
+    try await shoot("goal")
     changeGoal(app, "harbour") { tree in
         for i in tree.tasks.indices { (tree.tasks[i].state, tree.tasks[i].number) = (.merged, 141 + i) }
         (tree.state, tree.changed) = (.done, Date())
         tree.told = "It opens on your own station, without a network too, and shows tomorrow."
     }
-    try shoot("finished")
+    try await shoot("finished")
     changeGoal(app, "harbour") { tree in
         (tree.state, tree.tasks, tree.title, tree.asked) = (.draft, [], nil, Date())
     }
-    try shoot("planning")
+    try await shoot("planning")
     app.sessions.removeAll { ["ask", "merge"].contains($0.id) }
     app.land(TreesEvent(trees: [app.trees[1]]))
     place.show(.helpers)
@@ -102,13 +106,13 @@ func thePageInPictures() throws {
     ] {
         app.settings.apply([SettingKeys.overviewLoad.key: .bool(now.most != nil)])
         app.land(AgentPlacesEvent(places: [now]))
-        try shoot(name)
+        try await shoot(name)
     }
     place.show(.desk)
-    try shoot("quiet")
+    try await shoot("quiet")
     app.settings.apply([SettingKeys.overviewTalk.key: .string("off")])
     (app.sessions, model.history) = ([], [:])
     app.land(TreesEvent(trees: []))
     app.land(RoutinesEvent(routines: [], runs: []))
-    try shoot("first")
+    try await shoot("first")
 }

@@ -8930,6 +8930,118 @@
         ],
         "type" : "object"
       },
+      "TreeDraft" : {
+        "description" : "What an agent drew for the user to look at before it builds anything.",
+        "properties" : {
+          "made" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "number" : {
+            "description" : "The first draft of a task is 1.",
+            "type" : "integer"
+          },
+          "options" : {
+            "description" : "The ways to choose from, the one the agent would take first.",
+            "items" : {
+              "$ref" : "#/components/schemas/TreeDraft.Option"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "description" : "A file that shows the whole of it.",
+            "type" : "string"
+          },
+          "parts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TreeDraft.Part"
+            },
+            "type" : "array"
+          },
+          "views" : {
+            "description" : "Pictures only to look at. One with no name is the draft itself.",
+            "items" : {
+              "$ref" : "#/components/schemas/TreeDraft.Option"
+            },
+            "type" : "array"
+          },
+          "words" : {
+            "description" : "What the user is asked, in a line. From the second draft on, what is different.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "made",
+          "number",
+          "options",
+          "parts",
+          "views",
+          "words"
+        ],
+        "type" : "object"
+      },
+      "TreeDraft.Option" : {
+        "description" : "One way to do it.",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "picture" : {
+            "description" : "The file of its picture.",
+            "type" : "string"
+          },
+          "why" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "name"
+        ],
+        "type" : "object"
+      },
+      "TreeDraft.Part" : {
+        "description" : "Something the user can have or leave out, whichever way they pick.",
+        "properties" : {
+          "isOn" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "isOn",
+          "name"
+        ],
+        "type" : "object"
+      },
+      "TreeDraftOK" : {
+        "description" : "The user's OK for a draft, as they picked it.",
+        "properties" : {
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "draft" : {
+            "type" : "integer"
+          },
+          "option" : {
+            "type" : "string"
+          },
+          "parts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TreeDraft.Part"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "at",
+          "draft",
+          "parts"
+        ],
+        "type" : "object"
+      },
       "TreeQuestion" : {
         "description" : "Something only the user knows. The tasks it `holds` wait for the answer, and the rest goes on.",
         "properties" : {
@@ -8963,6 +9075,38 @@
         ],
         "type" : "object"
       },
+      "TreeTalk" : {
+        "description" : "What was said about a draft: by the user, or by the manager as it passed that on.",
+        "properties" : {
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "draft" : {
+            "type" : "integer"
+          },
+          "who" : {
+            "$ref" : "#/components/schemas/TreeTalk.Who"
+          },
+          "words" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "at",
+          "draft",
+          "who",
+          "words"
+        ],
+        "type" : "object"
+      },
+      "TreeTalk.Who" : {
+        "enum" : [
+          "user",
+          "manager"
+        ],
+        "type" : "string"
+      },
       "TreeTask" : {
         "description" : "One task of a tree: what one agent does in one go, on a branch of its own.",
         "properties" : {
@@ -8974,15 +9118,34 @@
             "description" : "Whether the user's OK covers it, as it is now.",
             "type" : "boolean"
           },
+          "approved" : {
+            "$ref" : "#/components/schemas/TreeDraftOK"
+          },
           "chat" : {
             "type" : "string"
           },
           "done" : {
             "type" : "string"
           },
+          "drafts" : {
+            "description" : "What its agent drew, the newest last, what was said about that, and the user's OK for one of them.",
+            "items" : {
+              "$ref" : "#/components/schemas/TreeDraft"
+            },
+            "type" : "array"
+          },
+          "handed" : {
+            "description" : "When its agent was last given something to do. Its turn from before that says nothing of it.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
           "id" : {
             "description" : "A short word for it (\"dial\"), one of a kind in its tree.",
             "type" : "string"
+          },
+          "lands" : {
+            "$ref" : "#/components/schemas/TreeTask.Landing",
+            "description" : "nil is `pull`, as every task was before there were drafts."
           },
           "needs" : {
             "description" : "The tasks it builds on, which have to be merged first.",
@@ -9004,6 +9167,12 @@
           },
           "state" : {
             "$ref" : "#/components/schemas/TreeTask.State"
+          },
+          "talk" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TreeTalk"
+            },
+            "type" : "array"
           },
           "title" : {
             "description" : "`words` is all its agent is told, and `done` what a person can see once it's done.",
@@ -9027,10 +9196,19 @@
         ],
         "type" : "object"
       },
+      "TreeTask.Landing" : {
+        "description" : "How its work gets to the user.",
+        "enum" : [
+          "draft",
+          "pull"
+        ],
+        "type" : "string"
+      },
       "TreeTask.State" : {
         "enum" : [
           "planned",
           "working",
+          "drafted",
           "ready",
           "merged",
           "stuck",
@@ -21256,6 +21434,57 @@
       }
     },
     {
+      "description" : "The user's OK for draft `draft` of a task: its agent builds that, with the `option` picked and the `parts` that are on. Refused when there is a newer draft.",
+      "name" : "tree.approve",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "draft",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "option",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "parts",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
       "description" : "Asks the user something only they know. The tasks it `holds` wait for the answer.",
       "name" : "tree.ask",
       "paramStructure" : "by-name",
@@ -21364,6 +21593,40 @@
       }
     },
     {
+      "description" : "Says how the work of a task that hasn't started will land (`TreeTask.lands`): the user's pick beside it.",
+      "name" : "tree.land",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "lands",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/TreeTask.Landing"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
       "description" : "The trees that aren't over, and those over in the last two weeks, the newest first.",
       "name" : "tree.list",
       "paramStructure" : "by-name",
@@ -21448,7 +21711,7 @@
       }
     },
     {
-      "description" : "Adds a task, or rewrites the one of that id while it hasn't started: a field left out stays as it is. Either way it waits for the user's OK. `repoId` is the project it is in, when that isn't the tree's.",
+      "description" : "Adds a task, or rewrites the one of that id while it hasn't started: a field left out stays as it is. Either way it waits for the user's OK. `repoId` is the project it is in, when that isn't the tree's, and `lands` whether the user sees a draft first.",
       "name" : "tree.put",
       "paramStructure" : "by-name",
       "params" : [
@@ -21471,6 +21734,13 @@
           "required" : true,
           "schema" : {
             "type" : "string"
+          }
+        },
+        {
+          "name" : "lands",
+          "required" : false,
+          "schema" : {
+            "$ref" : "#/components/schemas/TreeTask.Landing"
           }
         },
         {
@@ -21520,7 +21790,41 @@
       }
     },
     {
-      "description" : "Gives a tree's agent the user's words about it: what to add or change. With no words it plans anew what hasn't started.",
+      "description" : "Has a task's agent draw it again, with what the user wants to be different.",
+      "name" : "tree.revise",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Gives a tree's agent the user's words about it: what to add or change. With no words it plans anew what hasn't started. With a `task` they are about that one's draft.",
       "name" : "tree.say",
       "paramStructure" : "by-name",
       "params" : [
@@ -21532,7 +21836,41 @@
           }
         },
         {
+          "name" : "task",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
           "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Shows the user the draft of the task that `session` works on. Kelp keeps copies of its pictures and its page.",
+      "name" : "tree.show",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "draft",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/TreeDraft"
+          }
+        },
+        {
+          "name" : "session",
           "required" : true,
           "schema" : {
             "type" : "string"

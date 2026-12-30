@@ -41,12 +41,14 @@ public struct TreeBegin: RPCMethod {
 }
 
 /// Gives a tree's agent the user's words about it: what to add or change. With no words it plans anew what hasn't
-/// started.
+/// started. With a `task` they are about that one's draft.
 public struct TreeSay: RPCMethod {
     public static let name = "tree.say"
     public typealias Result = TaskTree
-    public var id: String, words: String
-    public init(id: String, words: String) { (self.id, self.words) = (id, words) }
+    public var id: String, words: String, task: String?
+    public init(id: String, words: String, task: String? = nil) {
+        (self.id, self.words, self.task) = (id, words, task)
+    }
 }
 
 /// Gives a tree its short name (`TaskTree.title`).
@@ -89,18 +91,20 @@ public struct TreeAnswer: RPCMethod {
 }
 
 /// Adds a task, or rewrites the one of that id while it hasn't started: a field left out stays as it is. Either way it
-/// waits for the user's OK. `repoId` is the project it is in, when that isn't the tree's.
+/// waits for the user's OK. `repoId` is the project it is in, when that isn't the tree's, and `lands` whether the user
+/// sees a draft first.
 public struct TreePut: RPCMethod {
     public static let name = "tree.put"
     public typealias Result = TaskTree
     public var id: String, task: String
     public var title: String?, words: String?, done: String?, needs: [String]?, agent: String?, repoId: String?
+    public var lands: TreeTask.Landing?
     public init(
         id: String, task: String, title: String? = nil, words: String? = nil, done: String? = nil,
-        needs: [String]? = nil, agent: String? = nil, repoId: String? = nil
+        needs: [String]? = nil, agent: String? = nil, repoId: String? = nil, lands: TreeTask.Landing? = nil
     ) {
         (self.id, self.task, self.title, self.words) = (id, task, title, words)
-        (self.done, self.needs, self.agent, self.repoId) = (done, needs, agent, repoId)
+        (self.done, self.needs, self.agent, self.repoId, self.lands) = (done, needs, agent, repoId, lands)
     }
 }
 
@@ -136,4 +140,41 @@ public struct AgentPlacesEvent: RPCEvent, Equatable {
     public static let name = "event.agentPlaces"
     public var places: [AgentPlaces]
     public init(places: [AgentPlaces]) { self.places = places }
+}
+
+/// Says how the work of a task that hasn't started will land (`TreeTask.lands`): the user's pick beside it.
+public struct TreeLand: RPCMethod {
+    public static let name = "tree.land"
+    public typealias Result = TaskTree
+    public var id: String, task: String, lands: TreeTask.Landing
+    public init(id: String, task: String, lands: TreeTask.Landing) {
+        (self.id, self.task, self.lands) = (id, task, lands)
+    }
+}
+
+/// Shows the user the draft of the task that `session` works on. Kelp keeps copies of its pictures and its page.
+public struct TreeShow: RPCMethod {
+    public static let name = "tree.show"
+    public typealias Result = TaskTree
+    public var session: String, draft: TreeDraft
+    public init(session: String, draft: TreeDraft) { (self.session, self.draft) = (session, draft) }
+}
+
+/// Has a task's agent draw it again, with what the user wants to be different.
+public struct TreeRevise: RPCMethod {
+    public static let name = "tree.revise"
+    public typealias Result = TaskTree
+    public var id: String, task: String, words: String
+    public init(id: String, task: String, words: String) { (self.id, self.task, self.words) = (id, task, words) }
+}
+
+/// The user's OK for draft `draft` of a task: its agent builds that, with the `option` picked and the `parts` that are
+/// on. Refused when there is a newer draft.
+public struct TreeApprove: RPCMethod {
+    public static let name = "tree.approve"
+    public typealias Result = TaskTree
+    public var id: String, task: String, draft: Int, option: String?, parts: [String]
+    public init(id: String, task: String, draft: Int, option: String? = nil, parts: [String] = []) {
+        (self.id, self.task, self.draft, self.option, self.parts) = (id, task, draft, option, parts)
+    }
 }

@@ -13,6 +13,10 @@ extension Trees {
         let ask: @Sendable (String) throws -> Void
         /// Gives Agents Overview's agent news to read, as it is given another agent's report.
         let wake: @Sendable (String) throws -> Void
+        /// Gives a task's agent something to do, once it is at its prompt (`Sessions.hand`).
+        var hand: @Sendable (String, _ chat: String) -> Void = { _, _ in }
+        /// Where Kelp keeps the drafts' files.
+        var drafts = FileManager.default.temporaryDirectory.appendingPathComponent("drafts")
         /// Changes a chat's record, running or not (`Sessions.edit`).
         var edit: @Sendable (String, @escaping @Sendable (inout Session) -> Void) throws -> Void = { _, _ in }
         /// Puts a merged task's workspace away unless it has to stay (`Workspaces.tidyBranch`), then does the rest.
@@ -47,6 +51,8 @@ extension Trees {
                     guard let sessions, sessions.settings[SettingKeys.overviewTalk] != "off" else { return }
                     _ = try OverviewChat(root: root).remind(words, sessions)
                 },
+                hand: { [weak sessions] in sessions?.hand($0, to: $1) },
+                drafts: root.appendingPathComponent("drafts"),
                 edit: { [weak sessions] in try sessions?.edit($0, $1) },
                 close: { [weak workspaces] id, pr, then in
                     workspaces?.headQueue.async { [weak workspaces] in
@@ -130,6 +136,7 @@ extension TreeSay: Handled {
         guard let tree = try trees.store.tree(id), !tree.state.isOver else {
             throw RPCError.refused("That goal is over: begin a new one.")
         }
+        if let task { return try say(about: task, trees) }
         let words = words.allSatisfy(\.isWhitespace) ? "Plan again what hasn't started." : words
         // Without its name: the agent gave it that, and here it would read as the user's own words.
         try trees.hands.ask("\(words)\n\nThis is about the task tree \(tree.id.prefix(8)).")
@@ -196,12 +203,14 @@ extension TreePut: Handled {
                     (now.title, now.words) = (title ?? now.title, words ?? now.words)
                     (now.done, now.needs) = (done ?? now.done, needs ?? now.needs)
                     (now.agent, now.repoId) = (agent ?? now.agent, repoId ?? now.repoId)
+                    now.lands = lands ?? now.lands
                 }
             }
-            try tree.add(
-                .init(
-                    id: task, title: title ?? "", words: words ?? "", done: done ?? "", needs: needs ?? [],
-                    agent: agent, repoId: repoId))
+            var new = TreeTask(
+                id: task, title: title ?? "", words: words ?? "", done: done ?? "", needs: needs ?? [],
+                agent: agent, repoId: repoId)
+            new.lands = lands
+            try tree.add(new)
         }
     }
 }
@@ -227,6 +236,7 @@ extension TreeTell: Handled {
 extension Methods {
     static let treeMethods: [any Answered.Type] = [
         TreeList.self, TreeNew.self, TreeAllow.self, TreeTurn.self, TreeAnswer.self, TreePut.self, TreeDrop.self,
-        TreeAsk.self, TreeTell.self, TreeSay.self, TreeName.self, TreeBegin.self, SessionKeep.self
+        TreeAsk.self, TreeTell.self, TreeSay.self, TreeName.self, TreeBegin.self, SessionKeep.self,
+        TreeLand.self, TreeShow.self, TreeRevise.self, TreeApprove.self
     ]
 }

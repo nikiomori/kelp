@@ -79,8 +79,11 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   `answer` and `say` are the user's alone. Work the user writes about in the chat becomes a tree too, which the agent
   begins itself (`tree.begin`, only in a turn of the user's). Its tasks may be in several projects, and one whose tasks
   build on nothing is a list (`TaskTree.isList`): the chat shows it whole at its end (`NewTasks`), to start now or to
-  keep for later (`later`), and once started each task is an ordinary chat rather than part of a goal. Nothing is merged
-  by itself. `event.trees` carries all of them after each change, and Agents Overview's window draws them
+  keep for later (`later`), and once started each task is an ordinary chat rather than part of a goal. A task that
+  lands with a draft (`TreeTask.Landing`) is drawn first: its agent shows a `TreeDraft` (`tree.show`), whose files kelpd
+  copies into `drafts/`, and rests as `drafted`. What the user says about it goes to Overview's agent, which has it
+  drawn again (`tree.revise`, only in a turn of the user's), and only `tree.approve`, the user's alone, has it built.
+  Nothing is merged by itself. `event.trees` carries all of them after each change, and Agents Overview's window draws them
   (`OverviewStage`). What Overview is to come back to is a routine of its own (`Routine.Chore.overview`,
   `Routines+Overview.swift`), planned with `kelp routine add` in a turn of the user's and asked about when it repeats.
   At its time the one chat is told it as it is told a report, so it only reads and tells; the run follows that turn, and

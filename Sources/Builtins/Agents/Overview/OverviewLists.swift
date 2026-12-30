@@ -184,6 +184,7 @@ struct NeedRow: View {
         switch need {
         case .goal(let tree, _) where need.isNewTasks: NewTasks.title(tree)
         case .goal(let tree, _): tree.name
+        case .draft(_, let task): task.title
         case .chat(let chat): chat.role == .overview ? String(localized: "Agents Overview") : chat.displayTitle
         }
     }
@@ -195,6 +196,9 @@ struct NeedRow: View {
         case .goal(_, .changed(let count)): String(localized: "Plan, \(count) changed")
         case .goal(_, .answer): String(localized: "Answer")
         case .goal(_, .stuck): String(localized: "Stuck")
+        case .draft(_, let task) where (task.draft?.number ?? 1) > 1:
+            String(localized: "Draft \(task.draft?.number ?? 1)")
+        case .draft: String(localized: "Draft")
         case .chat(let chat) where chat.stoppedAtLimit: String(localized: "Limit")
         case .chat(let chat) where chat.followAsks && chat.follow?.state == .ready: String(localized: "Merge")
         case .chat(let chat) where chat.followAsks: String(localized: "Pull request")
@@ -258,7 +262,8 @@ struct GoalRow: View {
     }
     static func colors(_ tasks: [TreeTask]) -> [Color] {
         let order: [(TreeTask.State, Color)] = [
-            (.merged, .textGreen), (.ready, .needsYou), (.stuck, .textRed), (.working, Color(nsColor: .textBlue)),
+            (.merged, .textGreen), (.ready, .needsYou), (.drafted, .needsYou), (.stuck, .textRed),
+            (.working, Color(nsColor: .textBlue)),
             (.planned, Color(nsColor: .tertiaryLabelColor))
         ]
         return order.flatMap { state, color in Array(repeating: color, count: tasks.count { $0.state == state }) }

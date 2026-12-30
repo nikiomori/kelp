@@ -30,6 +30,7 @@ extension TaskTree {
         try check(task)
         (task.state, task.allowed) = (.planned, false)
         (task.worktreeId, task.chat, task.number, task.note) = (nil, nil, nil, nil)
+        (task.drafts, task.talk, task.approved, task.handed) = (nil, nil, nil, nil)
         tasks[at] = task
         revision += 1
     }
@@ -108,10 +109,10 @@ extension TaskTree {
         (state, changed) = (.done, Date())
     }
 
-    private func open() throws {
+    func open() throws {
         guard !state.isOver else { throw RPCError.refused("That goal is over: begin a new one.") }
     }
-    private func index(_ id: String) throws -> Int {
+    func index(_ id: String) throws -> Int {
         guard let at = tasks.firstIndex(where: { $0.id == id }) else {
             throw RPCError.invalidParams("There is no task “\(id)”.")
         }

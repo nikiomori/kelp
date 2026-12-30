@@ -154,7 +154,7 @@ private let dayChats = [
 /// Each chat has one place: it asks or failed, it finished today, or it is at work. Kelp's own chat asks here too, and
 /// a chat that only stood by finished nothing.
 /// With KELP_SHOT set it writes pictures of the pages, in the dark with KELP_SHOT_DARK.
-@MainActor @Test func theStageGivesEachChatOnePlace() throws {
+@MainActor @Test func theStageGivesEachChatOnePlace() async throws {
     let (app, model) = madeUpDay()
     app.sessions.append(
         Session(
@@ -199,7 +199,7 @@ private let dayChats = [
 
     model.work = madeUpWork()
     for page in [OverviewPlace.Page.desk, .today, .week] {
-        try picture("day-\(page)", OverviewView(app: app, model: model, place: OverviewPlace(page)))
+        try await picture("day-\(page)", OverviewView(app: app, model: model, place: OverviewPlace(page)))
     }
 }
 

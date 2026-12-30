@@ -43,7 +43,11 @@ struct OverviewDesk {
             Set(shown.flatMap(\.tasks).filter(such).compactMap { app.chat(of: $0)?.id })
         }
         let atTasks = chats { $0.state == .working }, tasks = chats { $0.state != .dropped }
-        let rest = cards.filter { ![.waiting, .error].contains($0.session.shownStatus) }
+        // One that drew a draft hasn't finished: it is under Needs You, or the manager is at the user's words.
+        let drawn = Set(trees.flatMap(\.tasks).filter { $0.state == .drafted }.compactMap { app.chat(of: $0)?.id })
+        let rest = cards.filter {
+            ![.waiting, .error].contains($0.session.shownStatus) && !drawn.contains($0.session.id)
+        }
         func works(_ s: Session) -> Bool {
             s.shownStatus == .working || s.limitHit != nil && s.continueAt != nil || s.followed
         }

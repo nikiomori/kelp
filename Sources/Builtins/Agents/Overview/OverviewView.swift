@@ -138,6 +138,7 @@ struct OverviewStage: View {
             Group {
                 switch need {
                 case .goal(let tree, let ask): GoalAsks(stage: stage, need: need, tree: tree, ask: ask)
+                case .draft(let tree, let task): DraftAsks(stage: stage, need: need, tree: tree, task: task)
                 case .chat(let chat) where chat.stoppedAtLimit: ChatAtLimit(stage: stage, need: need, session: chat)
                 case .chat(let chat):
                     if chat.followAsks, let follow = chat.follow {

@@ -228,6 +228,70 @@ extension OneAtATime {
         #expect(try await waitFor { try rig.daemon.store.tree(id)?.state == .running })
     }
 
+    /// A task that lands with a draft is looked at before it is built. What the user says about it goes to the manager,
+    /// and ↩ on the next draft has that one built, as it is picked there.
+    @Test func aDraftIsChangedAndThenBuilt() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let page = try await GoalPage(rig), client = rig.client, store = rig.daemon.store
+        let id = try await client.call(TreeBegin(repoId: rig.project.id, title: "Share", words: "Share a station")).id
+        let ready = try await client.call(
+            TreePut(id: id, task: "share", title: "Share", words: "Draw it.", done: "It is shared.", lands: .draft))
+        _ = try await client.call(TreeAllow(id: id, revision: ready.revision))
+        func task() throws -> TreeTask { try #require(try store.tree(id)?["share"]) }
+        #expect(try await waitFor(20) { try task().chat != nil })
+        let chat = try #require(try task().chat), need = "\(id)/share"
+        func show(_ words: String) async throws {
+            let draft = TreeDraft(
+                words: words, options: [.init(name: "At the top"), .init(name: "Under the card")],
+                parts: [.init(name: "Also as a picture", isOn: true), .init(name: "Copy the times", isOn: false)])
+            _ = try await client.call(TreeShow(session: chat, draft: draft))
+            #expect(try await waitFor(10) { page.needs == [need] && page.find(words) != nil })
+        }
+        try await show("Where should it be?")
+        #expect(page.find("drew a draft") != nil && page.find("Not Needed") != nil)
+
+        func fields(_ view: NSView) -> [NSTextField] {
+            (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields)
+        }
+        let field = try #require(fields(page.tab.view).first { $0.placeholderString == "What should be different?" })
+        page.main.window?.makeFirstResponder(field)
+        let editor = try #require(page.main.window?.firstResponder as? NSTextView)
+        editor.insertText("Beside the name", replacementRange: editor.selectedRange())
+        #expect(
+            try await waitFor {
+                editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+                return try task().talk?.last?.words == "Beside the name"
+            })
+        let manager = try #require(try store.overviewSession())
+        #expect(
+            try await waitFor(10) {
+                try await client.call(SessionRead(id: manager.id)).contains("This is about draft 1 of “share”")
+            })
+        #expect(try await waitFor { page.needs.isEmpty })
+
+        _ = try await client.call(TreeRevise(id: id, task: "share", words: "Put it beside the name."))
+        #expect(try task().state == .working)
+        try await show("It is beside the name now")
+        #expect(page.find("draft 2") != nil && page.find("Put it beside the name.") != nil)
+        try await page.press("Under the card")
+        try await page.press("Copy the times")
+        page.tab.focus()
+        #expect(
+            try await waitFor {
+                try page.pressReturn()
+                return try task().approved != nil
+            })
+        let ok = try #require(try task().approved)
+        #expect(ok.draft == 2 && ok.option == "Under the card" && ok.parts.allSatisfy(\.isOn))
+        #expect(try await waitFor { page.needs.isEmpty })
+        #expect(
+            try await waitFor(10) {
+                _ = try await client.call(SessionHook(id: chat, event: "done"))   // it reads on once its turn is over
+                return try await client.call(SessionRead(id: chat)).contains("The user said OK to draft 2")
+            })
+    }
+
     /// One OK does all of it: the task clicked out goes, the answer picked is given, and the rest may start. The goal
     /// is then on the stage at work, and waits for the user no more.
     @Test func startGivesTheOKForWhatIsLeftIn() async throws {

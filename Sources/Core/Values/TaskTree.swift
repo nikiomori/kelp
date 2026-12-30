@@ -122,6 +122,8 @@ public struct TaskTree: Codable, Sendable, Equatable, Identifiable {
 public struct TreeTask: Codable, Sendable, Equatable, Identifiable {
     public enum State: String, Codable, Sendable, CaseIterable {
         case planned, working
+        /// Its draft waits for the user (`TreeDraft`).
+        case drafted
         /// Its pull request waits for the user to merge it.
         case ready
         case merged
@@ -130,6 +132,13 @@ public struct TreeTask: Codable, Sendable, Equatable, Identifiable {
         /// Taken out of the tree.
         case dropped
         public var isOver: Bool { self == .merged || self == .dropped }
+    }
+    /// How its work gets to the user.
+    public enum Landing: String, Codable, Sendable, CaseIterable {
+        /// They look at a draft before anything is built.
+        case draft
+        /// It is built at once and comes as a pull request.
+        case pull
     }
     /// A short word for it ("dial"), one of a kind in its tree.
     public var id: String
@@ -145,6 +154,12 @@ public struct TreeTask: Codable, Sendable, Equatable, Identifiable {
     /// Whether the user's OK covers it, as it is now.
     public var allowed = false
     public var worktreeId: String?, chat: String?, number: Int?
+    /// nil is `pull`, as every task was before there were drafts.
+    public var lands: Landing?
+    /// What its agent drew, the newest last, what was said about that, and the user's OK for one of them.
+    public var drafts: [TreeDraft]?, talk: [TreeTalk]?, approved: TreeDraftOK?
+    /// When its agent was last given something to do. Its turn from before that says nothing of it.
+    public var handed: Date?
     /// Why it is stuck.
     public var note: String?
 
@@ -177,10 +192,12 @@ extension TaskTree {
             let lacks = lacks(task).map(\.id)
             if task.state == .planned, !lacks.isEmpty { line += "  (after \(lacks.joined(separator: ", ")))" }
             if task.state == .planned, !task.allowed { line += "  (waits for the user's OK)" }
+            if task.isDrawn { line += task.draft.map { "  (draft \($0.number))" } ?? "  (draft first)" }
             if let repo = task.repoId, repo != repoId { line += "  in \(repo.prefix(8))" }
             if let number = task.number { line += "  #\(number)" }
             if let chat = task.chat { line += "  chat \(chat.prefix(8))" }
             lines += [line, "    words: \(task.words)", "    done: \(task.done)"]
+            if let ok = task.approved { lines.append("    the user said OK to: \(ok.asText)") }
             if let note = task.note { lines.append("    why: \(note)") }
         }
         if tasks.isEmpty { lines.append("no tasks yet") }

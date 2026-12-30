@@ -340,6 +340,8 @@ func aTaskMergedAtOnceIsMerged(onGitHub: String, made: String, state: TreeTask.S
     }
     let asked = try await r.c.call(
         TreeAsk(id: id, text: "Dark blue or black?", choices: ["Dark blue", "Black"], holds: ["night"]))
+    let drawn = try await r.c.call(TreeLand(id: id, task: "dial", lands: .draft))
+    #expect(drawn["dial"]?.lands == .draft && drawn["night"]?.lands == nil && drawn.revision == asked.revision)
     // With the OK, in one step, one task goes out and one question gets its answer.
     _ = try await r.c.call(TreePut(id: id, task: "sound", title: "Sound", words: "Play it.", done: "It rings."))
     let more = try await r.c.call(TreeAsk(id: id, text: "Seconds too?"))
@@ -365,8 +367,9 @@ func aTaskMergedAtOnceIsMerged(onGitHub: String, made: String, state: TreeTask.S
     await #expect(throws: RPCError.self) { try await r.c.call(TreeTurn(id: id, state: .running)) }
 }
 
-/// Agents Overview's agent changes a tree in any turn, as nothing of it starts without the user's OK, and begins one
-/// only when the user has just written. The OK, the answers and the end are the user's, and other agents only read.
+/// Agents Overview's agent changes a tree in any turn, as nothing of it starts without the user's OK. It begins one, and
+/// has a draft drawn again, only when the user has just written. The OKs, the answers and the end are the user's. Other
+/// agents only read, but for the draft of their own task.
 @Test func theTreesOKIsTheUsersAlone() async throws {
     let r = try await world(agents: [fake])
     defer { r.d.stop() }
@@ -384,17 +387,24 @@ func aTaskMergedAtOnceIsMerged(onGitHub: String, made: String, state: TreeTask.S
     let theUsers: [any Answered] = [
         TreeNew(repoId: r.repo.id, words: "More"), TreeAllow(id: "t", revision: 1),
         TreeTurn(id: "t", state: .running), TreeAnswer(id: "t", question: 1, words: "Yes"),
-        TreeSay(id: "t", words: "Bigger")
+        TreeSay(id: "t", words: "Bigger"), TreeLand(id: "t", task: "dial", lands: .pull),
+        TreeApprove(id: "t", task: "dial", draft: 1)
     ]
-    let begin = TreeBegin(repoId: r.repo.id, title: "Two things", words: "Do both")
+    let onTheirWord: [any Answered] = [
+        TreeBegin(repoId: r.repo.id, title: "Two things", words: "Do both"),
+        TreeRevise(id: "t", task: "dial", words: "Smaller")
+    ]
+    let draft = TreeDraft(words: "This?", options: [.init(name: "A")])
     let live = try #require(r.d.sessions.existing(overview.id))
     for users in [true, false] {
         live.state.withLock { users ? $0.kept.turnRights.userSent() : $0.kept.turnRights.reportSent() }
         #expect(changes.filter { !may($0, overview.id) }.map { type(of: $0).name } == [])
         #expect(theUsers.filter { may($0, overview.id) }.map { type(of: $0).name } == [])
-        #expect(may(begin, overview.id) == users)
+        #expect(onTheirWord.filter { may($0, overview.id) }.count == (users ? onTheirWord.count : 0))
     }
-    #expect((changes + theUsers + [begin]).filter { may($0, other.id) }.map { type(of: $0).name } == [])
+    #expect(may(TreeShow(session: other.id, draft: draft), other.id))   // its own, which the task is looked up by
+    #expect(!may(TreeShow(session: other.id, draft: draft), overview.id))
+    #expect((changes + theUsers + onTheirWord).filter { may($0, other.id) }.map { type(of: $0).name } == [])
     #expect(may(TreeList(), other.id) && may(TreeList(), overview.id))
 }
 

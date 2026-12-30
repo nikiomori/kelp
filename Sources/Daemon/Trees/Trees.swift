@@ -265,7 +265,10 @@ extension TreeTask {
         guard chat.limitHit == nil else { return .nothing }
         switch chat.status {
         case .idle, .working, .waiting: return .nothing
-        case .done, .paused: return .ended
+        case .done, .paused:
+            // It hasn't begun what it was given last, or is only ending the turn before that.
+            if let handed, chat.turnAt ?? .distantPast < handed { return .nothing }
+            return isDrawn ? .stuck("Its agent ended without showing a draft.") : .ended
         case .error, .exited: return .stuck("Its agent stopped before it had a pull request.")
         }
     }

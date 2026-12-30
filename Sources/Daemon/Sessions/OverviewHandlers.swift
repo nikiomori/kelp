@@ -103,6 +103,11 @@ struct OverviewChat {
           task in another project, `--agent` for one another agent is better at. Ask what only the user knows, and only
           if it changes what gets built: `kelp tree ask <id> "Dark blue or black?" --choice "Dark blue: as the icon is"
           --choice "Black: saves the most power" --holds night`. After the colon stands what a choice means.
+        - `--lands draft` has the user see a draft of a task before anything is built. Give it to what people will see
+          (screens, wording) and to what is hard to take back, and `--lands pull` to the rest. What the user says about
+          a draft comes to you, with its number. Tell its agent in your words what is to be different: `kelp tree
+          revise <id> <task> "Put it under the title, and leave the picture out."` Then say in a line that you did. The
+          OK is the user's.
         - Then say in two or three sentences what you made of their words, and end your turn. Under that Kelp shows them
           the tasks, to start now or to keep for later. What they want changed they write here: `kelp tree put` rewrites
           a task. Only when they tell you to start at once, without looking, is `kelp session new` for their work.

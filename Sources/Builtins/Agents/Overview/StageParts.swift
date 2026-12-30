@@ -101,6 +101,8 @@ struct StageHead: View {
     let app: AppModel
     var agent: String?
     let words: String
+    /// Other ways out of it, before those to its chat.
+    var more: [(words: String, go: () -> Void)] = []
     /// Opens the chat it is about.
     var chat: (() -> Void)?
     var notNow: (() -> Void)?
@@ -115,6 +117,7 @@ struct StageHead: View {
             Text(verbatim: words).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: Metrics.gapWide)
             Group {
+                ForEach(more, id: \.words) { way in Button(way.words, action: way.go) }
                 if let chat { Button("Chat", action: chat) }
                 if let notNow { Button("Not Now", action: notNow) }
                 if let back { Button(back.words, action: back.go) }

@@ -174,6 +174,7 @@ extension TreeDrawing.Look {
         switch task.state {
         case .merged, .dropped: self.init(words: String(localized: "Merged") + number, edge: .textGreen)
         case .ready: self.init(words: String(localized: "You merge it") + number, edge: .needsYou)
+        case .drafted: self.init(words: String(localized: "Its draft is ready for you"), edge: .needsYou)
         case .working where chat.map { [.waiting, .error].contains($0.shownStatus) } == true:
             self.init(words: String(localized: "Needs you") + number, edge: .needsYou)
         case .working: self.init(words: Self.does(chat), edge: Color(nsColor: .textBlue))
