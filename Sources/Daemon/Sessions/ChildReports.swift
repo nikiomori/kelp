@@ -299,10 +299,10 @@ extension Sessions {
                 $0.madeBy = $0.madeBy == old ? new : $0.madeBy == typedOld ? typedNew : $0.madeBy
             }
         }
-        if let was = try store.session(old), was.next != nil || was.follow != nil {
+        if let was = try store.session(old) {
             try edit(new) {
                 if was.next != nil { ($0.next, $0.nextHeld) = (was.next, was.nextHeld) }
-                $0.follow = was.follow
+                ($0.follow, $0.landed, $0.userWrote) = (was.follow, was.landed, was.userWrote)
             }
         }
         existing(new)?.giveBack(try store.takeOwed(old) + (existing(old)?.takeOwed() ?? []))

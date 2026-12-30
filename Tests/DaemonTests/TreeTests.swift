@@ -35,14 +35,14 @@ private func managerReads(_ words: String, _ r: World) async throws -> Bool {
 }
 
 /// What `gh` answers in `folder`, for one of its commands ("pr-view").
-private func says(_ what: String, _ answer: String, in folder: String) throws {
+func says(_ what: String, _ answer: String, in folder: String) throws {
     let says = URL(fileURLWithPath: folder).appendingPathComponent(".gh-says")
     try FileManager.default.createDirectory(at: says, withIntermediateDirectories: true)
     try answer.write(to: says.appendingPathComponent(what), atomically: true, encoding: .utf8)
 }
-private func pull(_ state: String, made: String = "2100-01-01T00:00:00Z") -> String {
+func pull(_ state: String, made: String = "2100-01-01T00:00:00Z", head: String = "abc") -> String {
     """
-    {"author":{"login":"ada"},"headRefName":"split","headRefOid":"abc","isDraft":false,"number":12,
+    {"author":{"login":"ada"},"headRefName":"split","headRefOid":"\(head)","isDraft":false,"number":12,
     "state":"\(state)","title":"Split","url":"https://github.com/o/r/pull/12","body":"","baseRefName":"main",
     "mergeStateStatus":"CLEAN","statusCheckRollup":[],"createdAt":"\(made)"}
     """

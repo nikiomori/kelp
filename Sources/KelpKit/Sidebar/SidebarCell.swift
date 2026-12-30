@@ -83,6 +83,14 @@ final class SidebarCell: NSTableCellView {
         mark.isHidden = true
         return mark
     }()
+    /// A green tick on a finished chat, whose goal's task is in the base branch (`showFinished`).
+    lazy var finishedMark: NSImageView = {
+        let mark = NSImageView(image: .symbol("checkmark"))
+        mark.symbolConfiguration = .chrome(Metrics.iconSmall)
+        mark.contentTintColor = .textGreen
+        mark.isHidden = true
+        return mark
+    }()
     /// Shown on a project whose folder is gone: "Folder missing" in orange, because it waits for you, on the grey plate
     /// of a worded button, because words without one don't read as a button. A click asks where the folder went.
     lazy var locate: PointerButton = {
@@ -228,7 +236,8 @@ final class SidebarCell: NSTableCellView {
             action.toolTip = String(localized: "Close Chat")
             // A chat on its own branch shows that branch's marks, as a screen on a branch does.
             layout(row: [
-                slot, title, detail, muted, chip, family, markButton, changes, pr, ci, trailing, profileMark, sharedMark
+                slot, title, detail, muted, chip, family, markButton, changes, pr, ci, trailing, finishedMark,
+                profileMark, sharedMark
             ])
         case .files: layoutFiles()
         case .older: layoutOlder()
@@ -407,6 +416,7 @@ final class SidebarCell: NSTableCellView {
             showChip(session)
             showProfile(session)
             showShared(session)
+            showFinished(session)
             if let group = app.worktree(node.aloneIn) {
                 showGroupLine(group, onBranch: group.path != app.repo(group.repoId)?.path)
             } else {
