@@ -35,6 +35,22 @@ import Testing
     #expect(missing == [], "add to Resources/Localizable.xcstrings")
 }
 
+/// The German texts say Sie to the user, and call an agent's turn a Runde.
+@Test func theGermanTextsSpeakInOneVoice() throws {
+    let file = root.appendingPathComponent("Resources/Localizable.xcstrings")
+    let json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+    func values(_ part: Any?) -> [String] {   // one, or a plural's forms
+        guard let part = part as? [String: Any] else { return [] }
+        return (part["value"] as? String).map { [$0] } ?? part.values.flatMap(values)
+    }
+    let texts = try #require(json["strings"] as? [String: [String: Any]]).values.flatMap {
+        values(($0["localizations"] as? [String: Any])?["de"])
+    }
+    let wrong = #/\b(?:[Dd]u|[Dd]ich|[Dd]ir|[Dd]eine?[mnrs]?|Zug|Antworte|Melde|Sag|Stoppe|Wähle)\b/#
+    #expect(texts.count > 3000, "\(texts.count): the texts weren't found")
+    #expect(texts.filter { $0.contains(wrong) } == [])
+}
+
 /// A literal's words up to its closing quote, each value in it a "\0"; nil when it isn't closed on its line.
 private func phrase(_ text: Substring) -> String? {
     var out = "", rest = text

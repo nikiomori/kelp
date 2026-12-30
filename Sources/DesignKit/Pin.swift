@@ -64,6 +64,11 @@ extension NSStackView {
         stack.spacing = spacing
         return stack
     }
+
+    /// How wide the views it shows are side by side, whatever room it has.
+    public var lineWidth: CGFloat {
+        views.filter { !$0.isHidden }.reduce(-spacing) { $0 + $1.fittingSize.width + spacing }
+    }
 }
 
 @MainActor

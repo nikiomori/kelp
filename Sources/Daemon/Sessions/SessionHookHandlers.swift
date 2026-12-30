@@ -15,9 +15,8 @@ extension SessionHook: Handled {
             return Done()
         }
         if heardWords(ls, sessions.watches) { return Done() }
-        if let transcript, !transcript.isEmpty {
-            ls.transcriptPath = transcript
-            if sessions.setup.follow(ls, transcript: transcript) { sessions.publish(ls) }
+        if let transcript, !transcript.isEmpty, sessions.setup.follow(ls, transcript: transcript) {
+            sessions.publish(ls)
         }
         // Before the status its report goes out on.
         if let reply, ls.snapshot.parent != nil || ls.snapshot.origin != nil { sessions.reports.said(reply, by: id) }

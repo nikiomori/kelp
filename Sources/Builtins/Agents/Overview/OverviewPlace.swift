@@ -11,6 +11,8 @@ final class OverviewPlace {
     enum Page: Hashable {
         /// The question of the moment (`stop`).
         case desk
+        /// The chat with the agent that manages the goals.
+        case chat
         case goal(String)
         case today, week
     }
@@ -21,9 +23,6 @@ final class OverviewPlace {
         var out: Set<String> = [], picked: [Int: String] = [:]
     }
     var drafts: [String: Draft] = [:]
-    /// What is typed under "What needs doing?", and the project picked for it.
-    var words = ""
-    var project: String?
     private(set) var page: Page
     /// The question on the stage, and which it was in the list, so the one that takes its place comes next.
     private(set) var chosen: String?
@@ -34,6 +33,10 @@ final class OverviewPlace {
     private(set) var steps = 0
     /// Whether the user is in the field of a goal's page, with words there or not yet.
     @ObservationIgnored var isTyping = false
+
+    /// The manager's chat while it is on the stage, and whether it takes the keyboard as it comes there.
+    @ObservationIgnored weak var pane: ManagerPane?
+    @ObservationIgnored var wantsChat = false
 
     init(_ page: Page = .desk) { self.page = page }
 
@@ -132,8 +135,15 @@ final class OverviewPageHost: NSHostingView<AnyView> {
         super.keyDown(with: event)
     }
     /// In a field ↩ is the field's, and in the chat beside the page it is that chat's. Held down it answers nothing.
+    /// While the manager's chat is on the stage it starts the new tasks by that field's rule.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.isReturn, event.isARepeat || window?.firstResponder !== self { return false }
+        if event.isReturn, let pane = place.pane, pane.window != nil, let chat = pane.session.pane.chat?.model,
+            chat.asks == nil, !chat.newTasks.isEmpty
+        {
+            chat.startNewTasks()
+            return true
+        }
         return super.performKeyEquivalent(with: event)
     }
 }

@@ -5,7 +5,7 @@ import KelpKit
 import SwiftUI
 
 /// The page's foot: the agent that manages the goals, what it said last and when, and Pause, which holds every goal. A
-/// click on its words opens its chat beside the page, and one on its logo the menu of who it is.
+/// click on its words puts its chat on the stage, and one on its logo opens the menu of who it is.
 struct OverviewStrip: View {
     let stage: Stage
     private var app: AppModel { stage.app }
@@ -47,6 +47,10 @@ struct OverviewStrip: View {
         }
         guard let chat = app.workbench.overviewChat else {
             return (String(localized: "Write what needs doing, and it splits it into tasks."), nil)
+        }
+        if case .goal(let tree, _)? = stage.desk.needs.last(where: \.isNewTasks) {
+            let count = tree.tasks.count { $0.state != .dropped }
+            return (String(localized: "Made \(count) tasks from what you wrote"), tree.changed)
         }
         let does = chat.shownStatus == .working ? chat.running ?? chat.stepWords : nil
         let words = does ?? (chat.summary.isEmpty ? chat.statusWords : chat.summary)

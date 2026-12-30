@@ -4,57 +4,14 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// "What needs doing?": what is typed becomes a goal in a project, which Agents Overview's agent plans. A question can
-/// be just asked instead.
+/// "What needs doing?" over the lists. What is typed goes to the agent that manages the goals, as in the chat with it.
 struct NewGoal: View {
-    let app: AppModel, place: OverviewPlace, field: OverviewField
-
+    let field: OverviewField
     var body: some View {
-        VStack(spacing: Metrics.gapWide) {
-            Host(field: field).fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, Metrics.inset).frame(minHeight: TextSize.of(Metrics.rowMenu))
-                .groupCard().fieldBox()
-            if !place.words.allSatisfy(\.isWhitespace) { typed }
-        }
+        Host(field: field).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, Metrics.inset).frame(minHeight: TextSize.of(Metrics.rowMenu))
+            .groupCard().fieldBox()
     }
-
-    private var typed: some View {
-        HStack(spacing: Metrics.gapWide) {
-            let projects = Self.projects(app)
-            Picker(
-                String(localized: "Project"),
-                selection: Binding {
-                    place.project(among: projects, last: Self.last(app))
-                } set: {
-                    place.project = $0
-                }
-            ) {
-                ForEach(projects) { Text(verbatim: app.projectName($0.id) ?? $0.name).tag(String?.some($0.id)) }
-            }
-            .labelsHidden()
-            Spacer(minLength: 0)
-            if Self.asks(place.words) { OtherButton(String(localized: "Just Ask")) { field.onAsk?(field.text) } }
-            Button {
-                field.submit()
-            } label: {
-                HStack(spacing: Metrics.gap) {
-                    Text("Start")
-                    Image(systemName: "return").font(.symbol(Metrics.iconTiny)).opacity(Metrics.tabDim)
-                        .accessibilityHidden(true)
-                }
-            }
-            .controlSize(.large).fixedSize().disabled(projects.isEmpty)
-        }
-    }
-
-    /// Whether the words are a question, which may want only an answer.
-    static func asks(_ words: String) -> Bool {
-        words.trimmingCharacters(in: .whitespacesAndNewlines).last.map { "?？".contains($0) } ?? false
-    }
-
-    static func projects(_ app: AppModel) -> [Repo] { app.repos.sorted { $0.name.lowercased() < $1.name.lowercased() } }
-    /// The project the user was in last.
-    static func last(_ app: AppModel) -> String? { app.worktree(app.workbench.workspaceId)?.repoId }
 
     private struct Host: NSViewRepresentable {
         let field: OverviewField
@@ -63,18 +20,7 @@ struct NewGoal: View {
     }
 }
 
-extension OverviewPlace {
-    /// The project the words are for: the one picked, one they name, or the one the user was in last.
-    func project(among projects: [Repo], last: String?) -> String? {
-        if let project, projects.contains(where: { $0.id == project }) { return project }
-        let said = words.lowercased().split { !$0.isLetter && !$0.isNumber && !"-_.".contains($0) }.map(String.init)
-        // The longest name wins, so "tide-api" is not taken for "tide".
-        let named = projects.filter { said.contains($0.name.lowercased()) }.max { $0.name.count < $1.name.count }
-        return named?.id ?? projects.first { $0.id == last }?.id ?? projects.first?.id
-    }
-}
-
-/// Where what needs doing is typed. ↩ starts it.
+/// Where what needs doing is typed. ↩ sends it.
 @MainActor
 final class OverviewField: NSView, NSTextFieldDelegate {
     private let input = NSTextField()
@@ -82,13 +28,10 @@ final class OverviewField: NSView, NSTextFieldDelegate {
     /// Where it was typed in when it was taken out of its place. In a narrow page another question on the stage draws
     /// the lists anew, this field with them, and the typing goes on.
     private var typed: NSRange?
-    var onType: ((String) -> Void)?, onStart: ((String) -> Void)?, onAsk: ((String) -> Void)?
+    var onSend: ((String) -> Void)?
     var text: String {
         get { input.stringValue }
-        set {
-            input.stringValue = newValue
-            onType?(newValue)
-        }
+        set { input.stringValue = newValue }
     }
     /// True while what was typed is being handed over.
     var sending = false { didSet { input.isEditable = !sending } }
@@ -122,7 +65,9 @@ final class OverviewField: NSView, NSTextFieldDelegate {
     }
     override func viewWillMove(toSuperview place: NSView?) {
         super.viewWillMove(toSuperview: place)
-        if let editor = input.currentEditor() { typed = editor.selectedRange }
+        guard let editor = input.currentEditor() else { return }
+        typed = editor.selectedRange
+        input.validateEditing()   // the words are only its editor's until then, and that stays behind
     }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -138,12 +83,11 @@ final class OverviewField: NSView, NSTextFieldDelegate {
     /// Whether it has the keyboard, in the window's field editor.
     var isTyping: Bool { input.currentEditor() != nil }
 
-    func submit() { if !text.allSatisfy(\.isWhitespace) { onStart?(text) } }
+    func submit() { if !text.allSatisfy(\.isWhitespace) { onSend?(text) } }
 
     /// A click anywhere on the line types in it.
     override func mouseDown(with event: NSEvent) { focus() }
 
-    func controlTextDidChange(_ notification: Notification) { onType?(text) }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
         guard command == #selector(NSResponder.insertNewline(_:)) else { return false }
         submit()

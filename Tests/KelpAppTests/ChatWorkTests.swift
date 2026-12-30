@@ -195,6 +195,32 @@ extension OneAtATime {
         #expect(abs(tall(1300, 9) - tall(1300, 5) - 4 * row) < 2)
     }
 
+    /// In a narrow pane what was done takes a second line before a word of it is cut.
+    @Test func whatWasDoneIsWhole() {
+        var failed = Step(tool: "Bash", detail: "make")
+        failed.failed = true
+        let turns = [ask("q"), did("d", [Step(tool: "Read", detail: "a.ts"), Step(tool: "Bash", detail: "ls"), failed])]
+        let model = chat(.working), part = ChatPart.all(ChatItem.all(turns, [:]))[0]
+        func tall(_ pane: CGFloat) -> CGFloat {
+            let place = ChatPlacing(pane)
+            return height(
+                ChatPartView(part: part, model: model, code: .labelColor, place: place) { turn in
+                    Text(verbatim: turn.text).frame(height: 40)
+                }, place.column)
+        }
+        #expect(tall(220) > tall(500))
+    }
+    /// So does the line of a run of tools that stands by itself.
+    @Test func whatARunOfToolsDidIsWhole() {
+        var turn = did("d", [Step(tool: "Bash", detail: "make")])
+        turn.text = "Searched for 1 pattern, read 1 file, edited 5 files, ran 1 command"
+        let model = chat(.idle)
+        func tall(_ width: CGFloat) -> CGFloat {
+            height(TurnView(turn: turn, model: model, code: .labelColor), width)
+        }
+        #expect(tall(260) > tall(600))
+    }
+
     /// A file's change shows under the message in a wide pane and under the file's row in a narrow one, and stays open
     /// between the two.
     @Test func aFilesChangeShowsInTheColumn() {

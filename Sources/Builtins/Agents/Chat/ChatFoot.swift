@@ -35,9 +35,8 @@ struct ChatFoot: View {
         }
         .padding(.bottom, Metrics.chatInset)
         .task(id: model.session?.status) { await model.readComments() }
-        .onChange(of: model.editing) { before, now in
-            if before != nil, now == nil { field.focus() }
-        }
+        // The box is left, or its message sent: what is typed on is for here.
+        .onChange(of: model.editing == nil || model.sendsEdit) { if $1 { field.focus() } }
         .onAppear { model.app.reviewComments.fields[model.id] = model.session?.worktreeId }
         .onDisappear { model.app.reviewComments.fields[model.id] = nil }
     }
@@ -66,11 +65,14 @@ struct ChatFoot: View {
     }
     @ViewBuilder private var told: some View {
         if let asks = model.asks, let session = model.session {
-            let card = AskCard(model: model, session: session, kind: asks)
-            // One too long for the pane scrolls, so the field under it is always there.
+            // In a low pane a long command and the lines of a change give way first, so the buttons under them stay in
+            // sight. What is still too long scrolls, so the field is always there.
             ViewThatFits(in: .vertical) {
-                card
-                ScrollView { card }
+                ForEach([2, 3, 6], id: \.self) { part in
+                    AskCard(model: model, session: session, kind: asks, part: part)
+                        .fixedSize(horizontal: false, vertical: true)   // or a long answer is pressed to one line
+                }
+                ScrollView { AskCard(model: model, session: session, kind: asks, part: 6) }
             }
         }
         if !model.comments.isEmpty || !model.draft.files.isEmpty {
@@ -135,7 +137,7 @@ struct ChatFoot: View {
 
     /// Sends, or stops the agent while it works and nothing is typed. Stop and words ready to go are never fainter.
     private var button: some View {
-        let empty = model.draft.isEmpty && model.comments.isEmpty,
+        let empty = model.sendsEdit || model.draft.isEmpty && model.comments.isEmpty,
             stops = model.working && model.draft.isEmpty && !model.isBot
         return Button {
             if stops { Task { if let back = await model.stop() { field.putBack(back, model) } } } else { field.send() }
@@ -205,11 +207,19 @@ struct ChatField: NSViewRepresentable {
             prompt.value = [prompt.value, quote].filter { !$0.isEmpty }.joined(separator: "\n\n") + "\n\n"
             prompt.focus()
         }
-        /// Puts a message taken back before what is typed. A field that isn't on screen starts with it later.
+        /// Puts a message taken back before what is typed, as if typed there: ⌘Z still knows the rest. A field that
+        /// isn't on screen starts with it later.
         func putBack(_ message: ChatDraft, _ model: ChatModel) {
+            let typed = model.draft.text
             model.draft.putBack(message)
-            prompt?.value = model.draft.text
-            prompt?.focus()
+            guard let prompt else { return }
+            if typed.isEmpty {
+                prompt.value = model.draft.text   // typed there, a number would mark an answer
+            } else {
+                prompt.replace(
+                    NSRange(location: 0, length: 0), with: String(model.draft.text.dropLast(typed.count)))
+            }
+            prompt.focus()
         }
         /// The field it is for, and the list over it.
         func hold(_ prompt: StartPrompt, _ list: ChatPicker) {
@@ -273,6 +283,7 @@ struct ChatField: NSViewRepresentable {
         let prompt = StartPrompt(
             placeholder: placeholder, accessibilityLabel: String(localized: "Message"), size: TextSize.reading)
         handle.hold(prompt, picker)
+        model.field = handle
         prompt.value = model.draft.text
         prompt.takesPages(model, { [model] in model.draft.name($0) }) { [model, handle] board in
             if handle.paste?(board) == true { return true }
@@ -288,9 +299,11 @@ struct ChatField: NSViewRepresentable {
             picker.typed(text, caret: prompt.caret)
         }
         prompt.onReturn = { [weak prompt, model, handle] _ in
+            guard !model.sendsEdit else { return }
             let draft = model.draft
             guard !model.returnAnswers else {
                 if !draft.isEmpty, model.isArmed { prompt?.value = "" }
+                model.startNewTasks()
                 return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion()
             }
             // A "/" alone opens the agent's own list, whose first command would take the ↩.
@@ -301,6 +314,7 @@ struct ChatField: NSViewRepresentable {
             prompt?.value = ""
             model.draft = ChatDraft()
             guard !here else { return }
+            model.tasksCame = nil
             Task {
                 // Not taken: the banner says why, and the words are back to send again.
                 var taken = false
@@ -325,7 +339,7 @@ struct ChatField: NSViewRepresentable {
             if picker.isOpen, Self.steer(picker, command, handle) { return true }
             switch command {
             case #selector(NSResponder.cancelOperation(_:)) where model.editing != nil:
-                model.editing = nil
+                model.leaveEdit()
                 return true
             case #selector(NSResponder.cancelOperation(_:)) where model.working || model.asks != nil:
                 Task { if let back = await model.stop() { handle.putBack(back, model) } }

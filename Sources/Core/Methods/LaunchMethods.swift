@@ -100,7 +100,7 @@ public struct SessionRestart: RPCMethod, LaunchOptions {
 }
 
 /// Starts a new chat beside this one, in the same folder, from a copy of its conversation; this chat goes on as it was.
-/// Only Claude Code and Codex fork a conversation (`--fork-session`, `codex fork`), so other agents are refused.
+/// The agent's own program makes the copy, so an agent that has no way to is refused.
 public struct SessionFork: RPCMethod {
     public static let name = "session.fork"
     public typealias Result = Session
@@ -132,7 +132,7 @@ public struct SessionForkPoints: RPCMethod {
     public typealias Result = [Point]
     public var id: String
     public init(id: String) { self.id = id }
-    /// A finished turn: the prompt that started it, and when it was sent.
+    /// A finished turn: the prompt that started it, and when that was sent, or the last message Codex took into it.
     public struct Point: Codable, Sendable, Equatable, Identifiable {
         public var id: String, prompt: String, at: Date?
         public init(id: String, prompt: String, at: Date?) {

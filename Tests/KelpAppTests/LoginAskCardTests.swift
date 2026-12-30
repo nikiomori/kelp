@@ -35,27 +35,20 @@ import Testing
 
 /// An agent's first question makes the cards that lie hidden over its pane. The pane beside another keeps its width, in
 /// the terminal and in the chat, and the two still share what the window gives them.
-@MainActor @Test(arguments: [false, true]) func anAgentsQuestionLeavesItsPaneAsWideAsItWas(chat: Bool) async throws {
+@MainActor @Test(arguments: [(false, 500), (true, 500), (false, 320), (true, 320)] as [(Bool, CGFloat)])
+func anAgentsQuestionLeavesItsPaneAsWideAsItWas(chat: Bool, width: CGFloat) async throws {
     _ = testHome
     let app = AppModel()
     var s = Session(id: "ask\(chat)", worktreeId: "w", cwd: "/", command: "claude", agent: "claude", status: .working)
     app.upsert(s)
     let pane = PaneView(session: s, app: app)
-    let split = EqualizingSplitView(frame: NSRect(x: 0, y: 0, width: 1001, height: 600))
-    (split.isVertical, split.dividerStyle) = (true, .thin)
-    let window = NSWindow(contentRect: split.frame, styleMask: [.titled], backing: .buffered, defer: true)
-    window.contentView = split
-    for half in [pane, NSView()] {
-        half.frame.size = NSSize(width: 500, height: 600)
-        split.addArrangedSubview(half)
-    }
     if chat { pane.showChat(true) }
-    window.layoutIfNeeded()
+    let window = halves(pane, width)
     (s.status, s.summary) = (.waiting, "Allow editing Sources/App.swift?")
     app.upsert(s)
     #expect(try await waitFor { pane.askCard != nil })
     window.layoutIfNeeded()
-    #expect(pane.frame.width == 500)
+    #expect(pane.frame.width == width)
     window.setContentSize(NSSize(width: 801, height: 600))
     window.layoutIfNeeded()
     #expect(pane.frame.width == 400)
@@ -139,4 +132,48 @@ import Testing
     #expect(try await waitFor { connected == 1 })
     click(shown(NSButton.self)[0])
     #expect(stopped == 1)
+}
+
+/// A made-up question about a login in the user's password manager.
+@MainActor private func loginAsk(_ kind: PasswordAsk.Kind, _ users: [String] = []) -> LoginAsks.Ask {
+    LoginAsks.Ask(
+        kind, site: "shop.example", manager: "Bitwarden", users: users, unlock: { _ in nil }, connect: { false },
+        stopOffering: {})
+}
+
+/// The login card leaves its pane its width and cuts no button, whatever it asks and however the pane is dragged: where
+/// their line is too short they stand one under another. An address can be of any length, so it is cut instead.
+@MainActor @Test(arguments: PasswordAsk.Kind.allCases)
+func theLoginCardKeepsToItsPane(kind: PasswordAsk.Kind) throws {
+    let app = BareApp().app, session = Session(id: "s1", worktreeId: "w", cwd: "/", command: "claude", agent: "claude")
+    let pane = PaneView(session: session, app: app), card = LoginAskCard(app: app, session: "s1")
+    let users = ["sam", "the.whole.name.of.somebody@mail.department.company.example"]
+    pane.overlay(card)
+    let window = halves(pane, 900), ask = loginAsk(kind, users)
+    card.show(ask.question, ask)
+    for width in [900, 560, 420, 320, 420, 560, 900] as [CGFloat] {
+        drag(window, to: width)
+        let shown = card.allSubviews(of: NSButton.self).filter { !$0.isHiddenOrHasHiddenAncestor }
+        let accounts = shown.filter { users.contains($0.title) }, buttons = shown.filter { !accounts.contains($0) }
+        #expect(pane.frame.width == width)
+        #expect(shown.allSatisfy { $0.convert($0.bounds, to: card).maxX < card.frame.width }, "\(width)")
+        #expect(buttons.allSatisfy { $0.frame.width >= $0.intrinsicContentSize.width }, "\(width)")
+        #expect(Set(buttons.map(\.frame.minY)).count == (kind == .offer && width == 320 ? 3 : 1), "\(width)")
+        #expect(accounts.count == (kind == .pick ? 2 : 0) && accounts.allSatisfy { $0.toolTip == $0.title })
+    }
+}
+
+/// A card asked something else while it stands arranges its buttons anew, though it stays as tall.
+@MainActor @Test func theLoginCardArrangesItsNextButtonsToo() {
+    let pane = NSView(), card = LoginAskCard(app: BareApp().app, session: "s1")
+    pane.pin(card)   // as tall as its pane, whatever it asks
+    let window = halves(pane, 320)
+    for kind in [PasswordAsk.Kind.login, .offer] {
+        let ask = loginAsk(kind)
+        card.show(ask.question, ask)
+        window.layoutIfNeeded()
+        let shown = card.allSubviews(of: NSButton.self).filter { !$0.isHiddenOrHasHiddenAncestor }
+        #expect(shown.count == (kind == .offer ? 3 : 2))
+        #expect(shown.allSatisfy { $0.convert($0.bounds, to: card).maxX < 320 }, "\(kind)")
+    }
 }

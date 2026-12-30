@@ -48,6 +48,19 @@ private let patch = "*** Begin Patch\n*** Update File: a.swift\n@@\n-old\n+new\n
     #expect(read("gone") == nil)
 }
 
+/// It tells its command whole, with all its lines, before anything came of it too.
+@Test func aStepTellsItsWholeCommand() throws {
+    let script = "cat > notes.txt <<'EOF'\n" + String(repeating: "a line of the notes\n", count: 300) + "EOF\nmake test"
+    let call: [String: Any] = ["type": "tool_use", "id": "a", "name": "Bash", "input": ["command": script]]
+    let file = try data([
+        ["type": "assistant", "message": ["content": [call]]], claude("a", "ok"),
+        codex("function_call", "b", ["name": "shell", "arguments": #"{"command":["bash","-lc","make a\nmake b"]}"#])
+    ])
+    let done = StepResult.read("a", picture: nil, inTail: file), runs = StepResult.read("b", picture: nil, inTail: file)
+    #expect(done?.command == script && done?.text == "ok")
+    #expect(runs?.command == "make a\nmake b" && runs?.text == nil)
+}
+
 /// A step from long ago is found past what one read takes, and a very long output keeps its start and end.
 @Test func anOldStepsLongOutputIsFound() throws {
     let long = "first" + String(repeating: "x", count: SessionStepResult.longest) + "last"

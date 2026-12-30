@@ -232,14 +232,14 @@ struct ChatStopped: View {
     let model: ChatModel, reason: String, session: Session
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
+        WordsRow {
             VStack(alignment: .leading, spacing: Metrics.lineGap) {
                 Text(verbatim: reason).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 if let next = LimitStop.rowLine(session) {
                     Text(verbatim: next.word + " " + next.text).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                 }
             }
-            Spacer(minLength: 0)
+        } end: {
             if session.status == .exited {   // the bar under the chat has Restart
                 Button(String(localized: "Show Terminal")) { model.showTerminal() }.fixedSize()
             } else if session.agent == Session.claudeAgent, Self.wantsLogin(reason) {

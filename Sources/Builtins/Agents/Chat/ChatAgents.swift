@@ -161,7 +161,7 @@ struct ChatAgentRow: View {
                 Group {
                     if helper.task.isEmpty { Text(verbatim: helper.kindName) } else { ChatSaid(helper.task, model) }
                 }
-                .font(.ui(TextSize.body, weight: .medium)).lineLimit(1)
+                .font(.ui(TextSize.body, weight: .medium)).lineLimit(open ? nil : 1)
                 Spacer(minLength: 0)
                 ChatHelperTime(helper: helper, state: state)
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).foregroundStyle(.secondary)

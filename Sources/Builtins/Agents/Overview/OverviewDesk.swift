@@ -10,6 +10,11 @@ struct OverviewDesk {
     let needs: [OverviewNeed]
     /// The goals at work or being planned, and the chats at work that are at no goal's task.
     let goals: [TaskTree], singles: [OverviewCard]
+    /// Tasks said OK to that no agent has begun yet, by name. Those that build on nothing stand by themselves, so their
+    /// chats are among the `singles`.
+    let next: [TreeTask]
+    /// The goals the user keeps for later.
+    let kept: [TaskTree]
     /// The goals whose last task was merged today, and the chats that finished today.
     let ended: [TaskTree], finished: [OverviewCard]
     /// The goals whose agent is still at their tasks.
@@ -20,16 +25,20 @@ struct OverviewDesk {
         needs = OverviewNeed.all(app, now: now)
         let planned = Set(trees.filter { $0.isPlanned(in: manager, now: now) }.map(\.id))
         self.planned = planned
+        kept = trees.filter { $0.state == .later }
+        next = trees.filter { $0.isList && !$0.state.isOver }.flatMap(\.tasks).filter {
+            $0.allowed && ($0.state == .planned || $0.state == .working && $0.chat == nil)
+        }
         // One that waits for the user and has nobody at work stands under Needs You alone.
         goals = trees.filter { tree in
-            !tree.state.isOver
+            !tree.state.isOver && tree.state != .later && (!tree.isList || tree.state == .draft)
                 && (planned.contains(tree.id) || tree.asks(in: manager, now: now) == nil
                     || tree.tasks.contains { $0.state == .working })
         }
-        ended = trees.filter { $0.state == .done && ($0.changed ?? $0.made) >= since }
+        ended = trees.filter { $0.state == .done && !$0.isList && ($0.changed ?? $0.made) >= since }
         // One that asks or failed is among the needs, and a task's chat under its goal: at work while the task is, done
         // with it. One whose task was taken out, or whose goal ended on another day, is on its own.
-        let shown = trees.filter { !$0.state.isOver } + ended
+        let shown = trees.filter { !$0.state.isOver && !$0.isList } + ended
         func chats(_ such: (TreeTask) -> Bool) -> Set<String> {
             Set(shown.flatMap(\.tasks).filter(such).compactMap { app.chat(of: $0)?.id })
         }
@@ -50,7 +59,7 @@ struct OverviewDesk {
 
     /// How many agents are at work, one planning a goal too.
     var atWork: Int {
-        singles.count + planned.count + goals.reduce(0) { $0 + $1.tasks.count { $0.state == .working } }
+        singles.count + next.count + planned.count + goals.reduce(0) { $0 + $1.tasks.count { $0.state == .working } }
     }
 }
 
