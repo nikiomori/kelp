@@ -1,14 +1,12 @@
 import Core
 import Foundation
+import TestSupport
 import Testing
 
 @testable import KelpApp
 @testable import KelpKit
 
-@MainActor private func updates() throws -> Updates {
-    let suite = "updates-\(UUID().uuidString)"
-    return Updates(defaults: try #require(UserDefaults(suiteName: suite)))
-}
+@MainActor private func updates() throws -> Updates { Updates(defaults: try #require(preferences())) }
 
 /// A download offers itself once it's on disk, and the click is what installs it.
 @MainActor @Test func aReadyUpdateInstallsOnTheClick() async throws {
