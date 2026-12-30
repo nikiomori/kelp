@@ -46,6 +46,9 @@ final class ChatModel {
     var isOther = false
     /// Shows the agent's terminal in the chat's place.
     @ObservationIgnored var showTerminal: () -> Void = {}
+    /// The field under the chat, which is told what comes into the draft from elsewhere. It isn't set from the draft
+    /// as that changes: that may be heard of only as the next letter is typed, and would take it away.
+    @ObservationIgnored weak var field: ChatField.Handle?
 
     /// What is typed and not sent, kept half a second after it last changed.
     var draft: ChatDraft {

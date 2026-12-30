@@ -37,7 +37,6 @@ struct ChatFoot: View {
         .task(id: model.session?.status) { await model.readComments() }
         // The box is left, or its message sent: what is typed on is for here.
         .onChange(of: model.editing == nil || model.sendsEdit) { if $1 { field.focus() } }
-        .onChange(of: model.draft.text) { field.show(model.draft) }
         .onAppear { model.app.reviewComments.fields[model.id] = model.session?.worktreeId }
         .onDisappear { model.app.reviewComments.fields[model.id] = nil }
     }
@@ -208,14 +207,20 @@ struct ChatField: NSViewRepresentable {
             prompt.value = [prompt.value, quote].filter { !$0.isEmpty }.joined(separator: "\n\n") + "\n\n"
             prompt.focus()
         }
-        /// Puts a message taken back before what is typed. A field that isn't on screen starts with it later.
+        /// Puts a message taken back before what is typed, as if typed there: ⌘Z still knows the rest. A field that
+        /// isn't on screen starts with it later.
         func putBack(_ message: ChatDraft, _ model: ChatModel) {
+            let typed = model.draft.text
             model.draft.putBack(message)
-            prompt?.value = model.draft.text
-            prompt?.focus()
+            guard let prompt else { return }
+            if typed.isEmpty {
+                prompt.value = model.draft.text   // typed there, a number would mark an answer
+            } else {
+                prompt.replace(
+                    NSRange(location: 0, length: 0), with: String(model.draft.text.dropLast(typed.count)))
+            }
+            prompt.focus()
         }
-        /// Shows words that came into the draft from elsewhere: a changed message that couldn't be sent.
-        func show(_ draft: ChatDraft) { if let prompt, prompt.value != draft.text { prompt.value = draft.text } }
         /// The field it is for, and the list over it.
         func hold(_ prompt: StartPrompt, _ list: ChatPicker) {
             (self.prompt, self.list) = (prompt, list)
@@ -278,6 +283,7 @@ struct ChatField: NSViewRepresentable {
         let prompt = StartPrompt(
             placeholder: placeholder, accessibilityLabel: String(localized: "Message"), size: TextSize.reading)
         handle.hold(prompt, picker)
+        model.field = handle
         prompt.value = model.draft.text
         prompt.takesPages(model, { [model] in model.draft.name($0) }) { [model, handle] board in
             if handle.paste?(board) == true { return true }
