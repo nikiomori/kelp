@@ -126,8 +126,9 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
     ]
     let db = try crush([("user", [("text", ["text": "Go"])]), ("assistant", own)], ofItsAgent: ran)
     let chat = try #require(CrushChat.newest(since: .distantPast, in: db))
-    #expect(OpenCall.commands(in: chat) == ["touch a.txt", "touch s.txt"])
-    #expect(try crushTurns(chat).turns.flatMap { $0.steps ?? [] }.map(\.tool) == ["agent", "bash"])
+    #expect(OpenCall.commands(in: chat) == [nil, "touch a.txt", "touch s.txt"])
+    let steps = try crushTurns(chat).turns.flatMap { $0.steps ?? [] }
+    #expect(steps.filter { $0.tool == "Bash" }.map(\.detail) == ["touch a.txt"])
 }
 
 /// What was answered in Crush's form is under its questions, as its last page has it. Those of a form given up were
