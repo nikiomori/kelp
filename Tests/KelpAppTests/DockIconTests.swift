@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import TestSupport
 import Testing
 
 @testable import BuiltinAgents
@@ -89,9 +90,7 @@ func aLongDockMenuRowIsCutWithItsWholeTextInItsTooltip(letters: Int, cut: Bool) 
 }
 
 @MainActor @Test func theChosenIconIsKeptForTheNextLaunch() throws {
-    let name = "kelp-app-icon-\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: name))
-    defer { defaults.removePersistentDomain(forName: name) }
+    let defaults = try #require(preferences())
     #expect(AppIcon.last(in: defaults) == .black)
     AppIcon.forest.keep(in: defaults)
     #expect(AppIcon.last(in: defaults) == .forest)
