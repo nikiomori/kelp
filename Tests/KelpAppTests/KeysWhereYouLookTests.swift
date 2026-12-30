@@ -196,6 +196,19 @@ func aFollowedFileLeavesYourChatInSight(yours: String) async throws {
     #expect(desk.window.firstResponder === desk.list)
 }
 
+/// At a web page nobody in the panes has the keys, and a chat that comes or ends then takes none: what is typed is the
+/// page's.
+@MainActor @Test(arguments: Change.allCases)
+private func whatComesByItselfTakesNoKeysFromAPage(_ change: Change) async throws {
+    let desk = try await Desk("session:a", "session:b page:y", "page:x", TabURI.file("/tmp/kelp-none/a.txt"))
+    defer { desk.done() }
+    desk.app.workbench.webHasKeys = true
+    desk.window.makeFirstResponder(nil)
+    try change.happen(on: desk)
+    await mainQueueTurns()
+    #expect(desk.window.keysAreFree)
+}
+
 /// Until what was put on the main queue before now has run, and what that put there.
 @MainActor private func mainQueueTurns() async {
     for _ in 0..<8 { await withCheckedContinuation { turn in DispatchQueue.main.async { turn.resume() } } }
