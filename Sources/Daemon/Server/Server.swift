@@ -126,7 +126,10 @@ extension Daemon {
     /// (`Handled.replied`).
     private func answerInOrder(_ handler: any Handled.Type, _ req: Request, _ client: Connection) {
         let reply = replying(to: req, on: client), params = req.params ?? .null
-        if handler.answerLater(params, in: self, conn: client.id, reply: reply) { return }
+        let isTaken = Sessions.$asker.withValue(callers.caller(client.id).origin) {
+            handler.answerLater(params, in: self, conn: client.id, reply: reply)
+        }
+        if isTaken { return }
         let answered = Swift.Result { try answerNow(handler, params, conn: client.id) }
         reply(answered)
         if case .success = answered { handler.replied(in: self) }
@@ -213,7 +216,7 @@ extension Daemon {
             // reply's payload can carry a Return). If the chunk were dropped and the attach went on, what the agent
             // types around the question would join into one line.
             guard held, ls.asksSomething else {
-                ls.userInput(chunk)
+                ls.userInput(chunk, byUser: !held)
                 return true
             }
             client.send(Data("\r\nkelp: That session asks a question, the user's to answer.\r\n".utf8))

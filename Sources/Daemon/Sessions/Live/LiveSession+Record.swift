@@ -38,6 +38,9 @@ extension LiveSession {
         }
     }
 
+    /// Notes that the user wrote in the chat (`Session.userWrote`).
+    func userWrote() { state.withLock { st in if st.userWrote() { emit(st.record) } } }
+
     /// Records the page the agent works on (nil when its turn ends). Returns the record when that changed: a second
     /// step on the same page in the same way only moves its time, which nobody shows.
     func works(on page: SessionPage?) -> Session? {

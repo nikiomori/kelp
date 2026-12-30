@@ -6751,6 +6751,10 @@
             "description" : "The Kelp profile (`Profile`, Settings › Profiles) the session runs under: its project's when it started, so a project moved to another profile keeps its running sessions on the old one until they end. nil means the default profile.",
             "type" : "string"
           },
+          "landed" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
           "lastReport" : {
             "$ref" : "#/components/schemas/AgentStatus",
             "description" : "The done or failed its program reported last itself (OSC 7501, `kelp report`), which its mark keeps once it has ended. nil while it runs, and when its last state was neither or came from an agent's hooks."
@@ -6904,6 +6908,9 @@
             "$ref" : "#/components/schemas/TypedAgent"
           },
           "unread" : {
+            "type" : "boolean"
+          },
+          "userWrote" : {
             "type" : "boolean"
           },
           "was" : {
@@ -19239,6 +19246,27 @@
           "required" : false,
           "schema" : {
             "$ref" : "#/components/schemas/SessionHook.Words"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Keeps a chat open whose goal's task is merged: it no longer says that it is finished, and never closes by itself.",
+      "name" : "session.keep",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
           }
         }
       ],

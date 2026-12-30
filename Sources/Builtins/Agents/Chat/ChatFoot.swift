@@ -26,6 +26,7 @@ struct ChatFoot: View {
                     .font(.ui(TextSize.body)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.chatGap)
             }
+            ChatFinished(model: model)
             box
                 .overlay(alignment: .top) {
                     // Its foot over the field's top. The guide is read off the outermost view, so not off the `if`'s.

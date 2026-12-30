@@ -228,6 +228,7 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// or a wake reaches the same server. They are stored and shown as the command line is: not for secrets.
     public var env: [String: String]?
     public var typed: TypedAgent?   // Set while an agent the user typed into this terminal runs (`TypedAgent`).
+    public var landed: Date?, userWrote: Bool?   // When its goal's task was merged, and if it stays (`FinishedChat`).
     /// The session whose program asked for this one (`session.create` from inside a session, `--outlive` too). The
     /// daemon sets it from the caller's process, never from what the caller sent, so an agent may act on what it
     /// started and nothing more.

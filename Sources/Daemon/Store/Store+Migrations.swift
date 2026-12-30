@@ -356,6 +356,7 @@ extension Store {
             try db.alter(table: "session") { t in t.add(column: "typed", .text) }
         }
         Self.addLater(to: &migrator)
+        Self.addLatest(to: &migrator)
         return migrator
     }
 }
