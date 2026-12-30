@@ -162,6 +162,25 @@ private func whatComesByItselfLeavesTheKeysAlone(_ change: Change, finding: Bool
     #expect(text.hasMarkedText() && text.selectedRange().location == 5)
 }
 
+/// A group whose only chat left shows its start page however often it is drawn, under the name the group has by then.
+/// The page comes by itself too, and leaves the keys to who types.
+@MainActor @Test func anEmptiedGroupShowsItsStartPage() async throws {
+    let desk = try await Desk("session:a")
+    defer { desk.done() }
+    desk.app.worktrees = [Worktree(id: "w", repoId: "r", branch: "main", path: "/tmp", note: "Fix the queue")]
+    desk.window.makeFirstResponder(desk.list)
+    desk.area.drop(try desk.tab("session:a"))
+    desk.area.render()
+    let page = try #require(desk.area.view.subviews.first as? StartView)
+    #expect(desk.area.view.subviews == [page])
+    func says(_ name: String) -> Bool { page.allSubviews(of: NSTextField.self).contains { $0.stringValue == name } }
+    #expect(says("Fix the queue"))
+    desk.app.worktrees[0].note = "Workspace 2"
+    #expect(try await waitFor { says(desk.app.worktrees[0].displayName) } && !says("Fix the queue"))
+    await mainQueueTurns()
+    #expect(desk.window.firstResponder === desk.list)
+}
+
 /// Until what was put on the main queue before now has run, and what that put there.
 @MainActor private func mainQueueTurns() async {
     for _ in 0..<8 { await withCheckedContinuation { turn in DispatchQueue.main.async { turn.resume() } } }

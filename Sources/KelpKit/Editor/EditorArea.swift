@@ -226,7 +226,7 @@ final class EditorArea: NSViewController {
         if let shownPanes, let panes, shownPanes != panes, view.window != nil { view.crossfade(Motion.base) }
         shownPanes = panes
         guard let root = shape, !layout.paneTabs.isEmpty else {
-            view.subviews.forEach { $0.removeFromSuperview() }
+            for left in view.subviews where left !== start { left.removeFromSuperview() }
             shownRoot = nil
             showStart()
             return

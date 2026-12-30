@@ -66,6 +66,30 @@ import os
     #expect(screens[moved...].allSatisfy { $0 == workspace.id })
 }
 
+/// A group with the name of a chat is a new group again once its last chat has moved out, since the name went along. It
+/// keeps one that is its own, and one with a chat left keeps any.
+@Test(
+    arguments: [
+        ("Fix the queue", ["Fix the queue"], 1, true), ("Fix the queue", ["Fix the queue", "Write the tests"], 2, true),
+        ("Fix the queue", ["Fix the queue", "Write the tests"], 1, false), ("Mine", ["Fix the queue"], 1, false),
+        ("", [""], 1, false)   // a branch's, called by it
+    ] as [(String, [String], Int, Bool)])
+func aGroupLeftByItsChatIsANewGroup(name: String, chats: [String], leave: Int, isNew: Bool) async throws {
+    let (d, c, _, repo) = try await world()
+    defer { d.stop() }
+    let group = try await c.call(WorkspaceCreate(repoId: repo.id))
+    let other = try await c.call(WorkspaceCreate(repoId: repo.id))
+    _ = try await c.call(WorktreeNote(id: group.id, note: name))
+    let made = try chats.map {
+        try d.store.save(
+            Session(
+                worktreeId: group.id, cwd: repo.path, command: "claude", agent: "claude", status: .paused, title: $0))
+    }
+    for chat in made.prefix(leave) { _ = try await c.call(SessionMove(id: chat.id, worktreeId: other.id)) }
+    let left = try #require(try await c.call(WorktreeList(repoId: repo.id)).first { $0.id == group.id })
+    #expect(left.isUnnamed == isNew && (isNew || left.note == name))
+}
+
 /// New Chat on Branch asks for no name: the first prompt gives one to the group and the branch, in any language.
 /// The branch takes the prefix set for branches.
 @Test func theFirstPromptNamesAChatsGroupAndBranch() async throws {
