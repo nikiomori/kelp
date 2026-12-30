@@ -115,15 +115,20 @@ extension OneAtATime {
             #expect(tab.failed?.host == "else.example")
         }
 
-        /// A page can't tell this Mac by its screen or its drawing, unless the site's card says Off. The page loads
-        /// again to get it.
+        /// A page can't tell this Mac by its screen, its drawing or a sound it makes unheard, unless the site's card
+        /// says Off. The page loads again to get it.
         @Test(.timeLimit(minutes: 1)) func theCardTurnsTheProtectionOff() async throws {
+            // Drawn in memory: a virtual Mac, as GitHub's, may lose what is drawn with the graphics chip.
             let (server, address) = try await serving { _ in
                 http(
                     """
-                    <title>Tides</title><script>const c = document.createElement('canvas'), g = c.getContext('2d');
+                    <title>Tides</title><script>const c = document.createElement('canvas');
+                    const g = c.getContext('2d', { willReadFrequently: true });
                     g.font = '18px serif'; g.fillText('Tides 123', 5, 20); g.fillRect(3, 3, 40, 9);
-                    window.drawn = c.toDataURL(); window.size = screen.width + 'x' + screen.height</script>
+                    const s = new OfflineAudioContext(1, 5000, 44100), o = s.createOscillator();
+                    o.connect(s.destination); o.start(); s.startRendering().then(heard => { window.look =
+                        [screen.width + 'x' + screen.height, heard.getChannelData(0).join(), c.toDataURL()] });
+                    </script>
                     """)
             }
             let rig = try AskRig(), tab = rig.tab, site = try #require(URL(string: address)?.port)
@@ -133,23 +138,25 @@ extension OneAtATime {
                 SiteList.tracking.set("http://localhost:\(site)", false, rig.app)
                 BrowserHistory.forget(address + "/")
             }
+            func look() async throws -> [String] {
+                #expect(try await waitFor { try await rig.read("!window.mark && window.look ? 'new' : ''") == "new" })
+                return try #require(await tab.web.evaluateJavaScript("window.look") as? [String])
+            }
             tab.load(address)
             #expect(try await waitFor { tab.page.title == "Tides" && !tab.web.isLoading })
             #expect(tab.rules == [.tracking, .sound] && tab.follows(.tracking) && !tab.follows(.sound))
-            func look() async throws -> [String] { [try await rig.read("size"), try await rig.read("drawn")] }
             var looks = [try await look()]
             for on in [false, true] {
                 _ = try await tab.web.evaluateJavaScript("window.mark = 'old'; 0")
                 tab.set(.tracking, on)
                 #expect(tab.follows(.tracking) == on)
-                #expect(try await waitFor { try await rig.read("window.mark ?? window.drawn ? 'new' : ''") == "new" })
-                #expect(try await waitFor { try await rig.read("window.mark ?? ''").isEmpty && !tab.web.isLoading })
                 looks.append(try await look())
             }
             let screen = try #require(rig.window.screen ?? NSScreen.main).frame.size
             #expect(looks[1][0] == "\(Int(screen.width))x\(Int(screen.height))")
             #expect(looks[0][0] != looks[1][0] && looks[0][0] == looks[2][0])
-            #expect(looks[0][1] != looks[1][1] && looks[2][1] != looks[1][1])
+            #expect(looks[0][1] != looks[1][1] && looks[2][1] != looks[1][1], "the sound is the same")
+            #expect(looks[0][2] != looks[1][2] && looks[2][2] != looks[1][2], "the drawing is the same: \(looks[1][2])")
         }
 
         /// Sound waits for a click, also when the page starts it later, unless the site's card says On. A silent film
