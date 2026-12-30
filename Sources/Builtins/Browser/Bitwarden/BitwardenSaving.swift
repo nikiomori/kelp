@@ -70,6 +70,7 @@ extension Bitwarden {
                         style: .error)
                 }
                 used()
+                if moved, saved?.contains(one.login) == false { saved?.append(one.login) }
                 await book.change(store) {
                     if moved {
                         try await $0.moved(one.login, with: one.password)

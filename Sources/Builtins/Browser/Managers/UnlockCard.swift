@@ -42,11 +42,12 @@ struct UnlockField: View {
     }
 }
 
-/// Asks for the master password of a closed password manager, under the login field whose list offered to unlock it.
+/// Asks for the master password of a closed password manager: under the login field whose list offered to unlock it, or
+/// over the Passwords tab.
 struct UnlockCard: View {
     let manager: any LoginSource
-    /// The site to sign in to, as the user knows it.
-    let site: String
+    /// The site to sign in to, as the user knows it; nil in the Passwords tab.
+    var site: String?
     /// Whether the manager is open now, or the user put it off.
     let done: (Bool) -> Void
     @State private var password = UnlockPassword()
@@ -57,7 +58,7 @@ struct UnlockCard: View {
                 Image(systemName: LoginSources.symbol(manager.name)).foregroundStyle(Color(nsColor: .themeAccent))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                    Text("Unlock \(manager.name) to sign in to \(site)?", comment: "A password manager, then a site")
+                    title
                         .font(.ui(TextSize.row, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
                     if let account = manager.account {
                         Text(verbatim: account).font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
@@ -67,7 +68,7 @@ struct UnlockCard: View {
             UnlockField(password: password, takesKeys: true, submit: unlock)
             HStack(spacing: Metrics.gapWide) {
                 Spacer(minLength: 0)
-                Button("Not Now") { done(false) }
+                Button("Not Now") { done(false) }.keyboardShortcut(.cancelAction)
                 Button(String(localized: "Unlock (manager)", defaultValue: "Unlock"), action: unlock)
                     .buttonStyle(.borderedProminent).disabled(!password.isReady)
             }
@@ -75,6 +76,11 @@ struct UnlockCard: View {
         .padding(Metrics.inset)
         .frame(width: Metrics.cardWidth)
         .keptFromAgents()
+    }
+
+    private var title: Text {
+        guard let site else { return Text("Unlock \(manager.name)", comment: "A password manager") }
+        return Text("Unlock \(manager.name) to sign in to \(site)?", comment: "A password manager, then a site")
     }
 
     private func unlock() { password.unlock(manager) { done(true) } }

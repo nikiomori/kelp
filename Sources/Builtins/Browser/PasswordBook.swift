@@ -2,6 +2,7 @@ import AppKit
 import Core
 import KelpKit
 import LocalAuthentication
+import os
 
 /// What the places that show passwords share (the Passwords tab, Settings › Browser, a page's fill): a change made in
 /// one is read again by the others. It holds no password.
@@ -27,11 +28,31 @@ final class PasswordBook {
 
     /// The password of `login` to show or copy, once the Mac's owner said it's them; nil when they didn't.
     func reveal(_ login: BrowserPasswords.Login, in store: UUID?) async -> String? {
-        guard await unlock(String(localized: "show the password for \(login.host)")) else { return nil }
-        do { return try await BrowserPasswords(store: store).password(for: login) } catch {
-            Banner.show(String(localized: "Couldn’t read the password from your Keychain."), style: .error)
-            return nil
+        await reveal(login) {
+            try await BrowserPasswords(store: store).password(for: login)
+        } orSay: {
+            String(localized: "Couldn’t read the password from your Keychain.")
         }
+    }
+
+    /// The same for a password that is in the user's `manager`.
+    func reveal(_ login: BrowserPasswords.Login, from manager: String, _ app: AppModel) async -> String? {
+        await reveal(login) {
+            try await LoginSources.password(for: login, in: manager, app)
+        } orSay: {
+            String(localized: "Couldn’t read the password from \(manager).")
+        }
+    }
+
+    private func reveal(
+        _ login: BrowserPasswords.Login, _ read: () async throws -> String?, orSay failure: () -> String
+    ) async -> String? {
+        guard await unlock(String(localized: "show the password for \(login.host)")) else { return nil }
+        do { if let password = try await read() { return password } } catch {
+            Logger.kelp("browser").error("reading a password: \(error)")
+        }
+        Banner.show(failure(), style: .error)
+        return nil
     }
 
     /// Writes all passwords of `store` to the file `choose` gives, once the Mac's owner said it's them. Returns whether

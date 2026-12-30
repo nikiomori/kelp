@@ -186,8 +186,10 @@ private func entry(_ site: String, _ user: String, _ rule: BrowserPasswords.Rule
 /// An agent may ask for the window's picture. The Passwords tab is painted over in it, also just after it went.
 @MainActor @Test func thePasswordsTabIsPaintedOverInTheWindowsPicture() throws {
     let tab = passwordsTab(uri: "passwords:", workspace: nil, app: AppModel())
+    // Not deferred: those all have the number -1, and what another test's window just had there would count here too.
     let window = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false
+    )
     let content = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
     window.contentView = content
     #expect(PrivateView.places(in: window).isEmpty)
