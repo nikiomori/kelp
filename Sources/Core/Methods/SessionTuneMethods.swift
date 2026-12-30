@@ -165,9 +165,8 @@ public struct SessionGoBack: InternalMethod {
     }
 }
 
-/// Asks about a chat beside its work: a copy of its conversation answers, without tools (those besides Claude Code may
-/// read files), and the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents
-/// that fork, on this Mac.
+/// Asks about a chat beside its work: a copy of its conversation answers, without tools, and the chat never hears of
+/// it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this Mac.
 public struct SessionAside: InternalMethod {
     public static let name = "session.aside"
     public struct Answer: Codable, Sendable, Equatable {
