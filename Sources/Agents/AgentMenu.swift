@@ -165,6 +165,7 @@ extension AgentMenu {
         } else if menu.question?.hasPrefix("Would you like to ") == true {   // not an answer that ends in "(b)"
             menu.options = menu.options.map(\.withoutItsKey)
         }
+        menu.readTrust()
         let labels = menu.labels
         guard labels.count != 1, Set(labels).count == labels.count else { return nil }
         return (menu, rows[..<first].map(\.words).joined(separator: "\n"))
@@ -211,7 +212,7 @@ extension AgentMenu {
         var isNote: Bool { words.hasPrefix("Note (optional): ") }
         /// Says what the keys do.
         var isHint: Bool {
-            words.contains(/^(←|↑|↓|\W*[Uu]se arrow|[Ee]nter\b|[Ee]sc\b|Tab\b)|↑\/↓|(?i:enter to select)/)
+            words.contains(/^(←|↑|↓|\W*[Uu]se arrow|[Ee]nter\b|[Ee]sc\b|Tab\b|tab to\b)|↑\/↓|(?i:enter to select)/)
         }
 
         /// The row as one of a menu's answers. `at` is where its number, key or words begin.
@@ -388,7 +389,8 @@ extension AgentMenu {
             question = String(said[asked][...mark])
             said[asked] = said[asked][mark...].dropFirst().trimmingCharacters(in: .whitespaces)
         }
-        words = said
+        // A link's name says nothing where its address isn't.
+        words = said.map { $0.replacing(/\ *\bLearn more$/, with: "") }.filter { !$0.isEmpty }
         // A line that goes on in the next row ends in "·".
         let lines = code.reduce(into: "") { $0 += $1.hasSuffix("·") ? $1.dropLast() + " " : $1 + "\n" }
         command = code.isEmpty ? nil : lines.trimmingCharacters(in: .whitespacesAndNewlines)

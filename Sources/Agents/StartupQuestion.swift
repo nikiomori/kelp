@@ -22,6 +22,15 @@ public enum StartupQuestion {
         asked?.firstMatch(in: screen, range: NSRange(screen.startIndex..., in: screen)) != nil
     }
 
+    /// The trust question by one name. Each agent words it in its own way, and what it reports of it in another.
+    public static let trust = "Trust this folder?"
+    /// `asked`, or that name if it is the trust question.
+    public static func named(_ asked: String) -> String {
+        let isTrust =
+            /(?i)(do you )?trust (the (contents|files) (of|in) )?(this|project) (folder|directory|project|workspace)\??/
+        return asked.wholeMatch(of: isTrust) == nil ? asked : trust
+    }
+
     /// Whether a numbered menu with its cursor is on screen. The input box's own "❯" is followed by text, not "1.", and
     /// once a menu
     /// is answered the newer cursor is the input box's.
@@ -67,5 +76,15 @@ public enum StartupQuestion {
         let frame = CharacterSet.whitespaces.union(.init(charactersIn: "│┃║"))
         let isShown = screen.split(separator: "\n").contains { $0.trimmingCharacters(in: frame).hasPrefix(words) }
         return isShown ? AgentMenu(options: [], question: notSignedIn, isSignIn: true) : nil
+    }
+}
+
+extension AgentMenu {
+    /// The trust question by its one name. Codex's other answer names a place that only its terminal has, "Back to
+    /// Agent Command Center": here it is the no that it stands for.
+    mutating func readTrust() {
+        guard question.map(StartupQuestion.named) == StartupQuestion.trust else { return }
+        question = StartupQuestion.trust
+        for at in options.indices where options[at].label.hasPrefix("Back to ") { options[at].label = "Don't trust" }
     }
 }
