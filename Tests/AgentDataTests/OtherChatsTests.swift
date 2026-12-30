@@ -385,14 +385,15 @@ private func counted(_ what: String, _ sent: Int) -> [String: Any] {
             ("assistant", [["text": "Done."]])
         ]
         url = try chatScratch("projects/-p/chats/id.jsonl")
-        try ChatLines.data(
-            lines.enumerated().map { index, line in
-                [
-                    "type": line.type, "promptId": "id########\(index)", "timestamp": day + "0\(index).000Z",
-                    "message": ["parts": line.parts]
-                ]
-            }
-        ).write(to: url)
+        var entries = lines.enumerated().map { index, line -> [String: Any] in
+            [
+                "type": line.type, "promptId": "id########\(index)", "timestamp": day + "0\(index).000Z",
+                "message": ["parts": line.parts]
+            ]
+        }
+        let paused: [String: Any] = ["type": "system", "subtype": "goal_state", "timestamp": day + "02.500Z"]
+        entries.insert(paused, at: 3)   // a stop does that to a goal
+        try ChatLines.data(entries).write(to: url)
     }
     let turns = try readChat(url).turns.map { ($0.role == .did ? "…" : $0.text) + ($0.over == false ? " ×" : "") }
     #expect(turns == ["One", "I look.", "… ×", "Two ×", "Three", "Done."])

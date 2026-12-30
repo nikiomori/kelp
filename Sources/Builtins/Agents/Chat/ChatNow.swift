@@ -4,12 +4,12 @@ import KelpKit
 import SwiftUI
 
 extension ChatModel {
-    /// The agent's goal and plan: as the conversation's file has them, else the plan its hooks tell.
+    /// The agent's goal and plan, each as the conversation's file has it, else as its hooks tell.
     var aims: ChatAims? {
         guard let session, session.status != .exited else { return nil }
-        if let aims = conversation?.aims { return aims }
-        let plan = session.shownPlan.flatMap { $0.finished ? nil : [ChatAims.Phase(items: $0.items)] } ?? []
-        let goal = session.goal.map { ChatAims.Goal($0) }
+        let read = conversation?.aims, steps = session.shownPlan.flatMap { $0.finished ? nil : $0.items }
+        let plan = read.flatMap { $0.plan.isEmpty ? nil : $0.plan } ?? steps.map { [ChatAims.Phase(items: $0)] } ?? []
+        let goal = read?.goal ?? session.goal.map { ChatAims.Goal($0) }
         return plan.isEmpty && goal == nil ? nil : ChatAims(plan: plan, goal: goal)
     }
 

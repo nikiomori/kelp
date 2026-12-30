@@ -19,6 +19,7 @@ private let start = Date(timeIntervalSince1970: 1_000_000)
     return (ChatModel(id: "a", app: app), app)
 }
 
+/// So does its goal, and one that has only one of them leaves the other to the hooks.
 @Test @MainActor func theFilesPlanComesBeforeTheHooks() {
     let (model, app) = chat {
         $0.plan = SessionPlan([.init("Run", .now)])
@@ -29,7 +30,10 @@ private let start = Date(timeIntervalSince1970: 1_000_000)
     var read = SessionConversation.Conversation(turns: [], more: false, known: true)
     read.aims = told
     model.show(read)
-    #expect(model.aims == told)
+    #expect(model.aims == ChatAims(plan: told.plan, goal: .init("Tests pass")))
+    read.aims = ChatAims(goal: .init("Docs read well"))
+    model.show(read)
+    #expect(model.aims == ChatAims(plan: [.init(items: [.init("Run", .now)])], goal: .init("Docs read well")))
     app.sessions[0].status = .exited
     #expect(model.aims == nil)
 }

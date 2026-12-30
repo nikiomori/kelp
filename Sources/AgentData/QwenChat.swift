@@ -17,8 +17,8 @@ enum QwenChat {
             case "user" where [nil, "mid_turn_user_message"].contains(entry["subtype"] as? String):
                 let id = entry["promptId"] as? String   // one sent while it worked has none
                 // It doesn't note that it was stopped, but a turn that wasn't ends with its words.
-                if id != nil, let last = out.last?["message"] as? [String: Any], last["role"] as? String != "assistant"
-                {
+                let last = out.last { $0["message"] != nil }?["message"] as? [String: Any]
+                if id != nil, let last, last["role"] as? String != "assistant" {
                     out.append(ChatLines.stopped(at: at))
                 }
                 out.append(ChatLines.message(["role": "user", "content": asked(parts)], at: at, id: id))
@@ -33,6 +33,15 @@ enum QwenChat {
                 used = after as? Int ?? used
                 out.append(
                     ChatLines.compacted(summary(payload?["compressedHistory"]), from: before, to: after, at: at))
+            case "system" where entry["subtype"] as? String == "goal_state":
+                let told = entry["systemPayload"] as? [String: Any], cause = told?["cause"] as? String ?? ""
+                let goal = (told?["snapshot"] as? [String: Any])?["goal"] as? [String: Any]
+                let words = goal?["objective"] as? String, worked = goal?["activeTimeMs"] as? Double ?? 0
+                if let words, ["create", "replace", "resume"].contains(cause) {
+                    out.append(ChatLines.goal(typed: cause == "resume" ? cause : words, at: at))
+                }
+                out.append(
+                    ChatLines.goal(words, goal?["status"], seconds: worked / 1000, tokens: goal?["tokensUsed"], at: at))
             case "system" where entry["subtype"] as? String == "file_history_snapshot":
                 let snapshots = (entry["systemPayload"] as? [String: Any])?["snapshots"] as? [[String: Any]] ?? []
                 kept.formUnion(snapshots.compactMap { $0["promptId"] as? String })

@@ -129,10 +129,10 @@ struct ChatAimsReader: Sendable {
             goal = nil
             return
         }
-        let worked = (set["timeUsedSeconds"] as? NSNumber)?.doubleValue ?? 0
+        let worked = (set["timeUsedSeconds"] as? NSNumber)?.doubleValue
         let paused = mode == "goal_paused" || set["status"] as? String == "paused"
         goal = .init(
-            text, since: paused ? nil : at?.addingTimeInterval(-worked), paused: paused ? worked : nil,
+            text, since: paused ? nil : at?.addingTimeInterval(-(worked ?? 0)), paused: paused ? worked : nil,
             tokens: (set["tokensUsed"] as? Int).flatMap { $0 > 0 ? $0 : nil })
     }
 
