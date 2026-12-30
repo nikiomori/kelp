@@ -147,7 +147,8 @@ private func heardWords() throws -> JSContext {
 }
 
 /// The words of an answer go on to the chat as they come: numbered within their message, and those that come while a
-/// run is on its way together in the next. A thought's, a subagent's and those of another chat stay out.
+/// run is on its way together in the next. A thought's, a subagent's and those of another chat stay out, and those of
+/// the summary that the conversation goes on from.
 @Test(arguments: [true, false])
 func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
     let js = try heardWords()
@@ -174,10 +175,12 @@ func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
               const send = (type, properties) => plugin.event({ event: { type, properties } });
               send("session.created", { info: { id: "child", parentID: "a" } });
               const piece = (type) => (sessionID, id, delta) => {
-                send("message.part.updated", { sessionID, part: { id: id + " 0", type } });
+                send("message.part.updated", { sessionID, part: { id: id + " 0", messageID: id, type } });
                 send("message.part.delta", { sessionID, partID: id + " 0", field: "text", delta });
               };
               text = piece("text"); thought = piece("reasoning");
+              send("message.updated", { sessionID: "a", info: { id: "s", role: "assistant", summary: true } });
+              text("a", "s", "It was about");
             });
             var text, thought;
             """)

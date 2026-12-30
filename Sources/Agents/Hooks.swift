@@ -216,13 +216,13 @@ public enum Hooks {
     /// "offline" is still work: it goes on by itself once there is a network (`FailingRequest` tells it). What it asks
     /// goes to Kelp whole, and Kelp's answer back (`questions`). A subagent's session (one with a parent) says nothing
     /// of the turn: it is one of the `helpers`, and asks in the chat's terminal. The `kelp hook` runs happen one after
-    /// another, so they arrive in order.
+    /// another, so they arrive in order. The summary that a conversation goes on from is no answer.
     /// Limit: Kelp's Stop doesn't end Kilo's agents in the background, which only its own list of them does.
     public static let pluginJS = """
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
         import { readFileSync, writeFileSync } from "node:fs";
-        const children = new Map(), texts = new Set();
+        const children = new Map(), texts = new Set(), summaries = new Set();
         \(reporter(skip: "state === last && chat === lastChat"))
         \(asking)
         \(questions)
@@ -265,6 +265,7 @@ public enum Hooks {
             }
             if (event?.type === "session.error" || p.status?.type === "idle") ended(sessionID);
             if (p.info?.parentID) children.set(p.info.id, p.info);
+            if (p.info?.summary === true) summaries.add(p.info.id); else if (summaries.has(p.part?.messageID)) return;
             const child = children.get(p.sessionID ?? p.info?.id);
             if (child) {
               // Its title is "Look at the tests (@general subagent)".
