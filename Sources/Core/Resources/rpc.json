@@ -327,6 +327,51 @@
         ],
         "type" : "object"
       },
+      "AgentPlaces" : {
+        "description" : "How many of the tasks' agents may work at once on one machine, whatever goals they are for, and how many do. A chat the user started takes no place: it counts through the load it makes.",
+        "properties" : {
+          "host" : {
+            "description" : "The server, or nil for this Mac.",
+            "type" : "string"
+          },
+          "isBusy" : {
+            "description" : "Whether the machine has all the work it gets through. Then no second one starts.",
+            "type" : "boolean"
+          },
+          "most" : {
+            "description" : "The most at once, or nil while Kelp doesn't decide it (`SettingKeys.overviewLoad`).",
+            "type" : "integer"
+          },
+          "waiting" : {
+            "description" : "The tasks that could start, were there a place.",
+            "type" : "integer"
+          },
+          "working" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "isBusy",
+          "waiting",
+          "working"
+        ],
+        "type" : "object"
+      },
+      "AgentPlacesEvent" : {
+        "description" : "How many of the tasks' agents work on this Mac, and on each server that has some, and how many may at once. Sent to whoever watches `agentPlaces`.",
+        "properties" : {
+          "places" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgentPlaces"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "places"
+        ],
+        "type" : "object"
+      },
       "AgentSessionInfo" : {
         "description" : "One resumable conversation of a CLI coding agent, read from its on-disk transcript (AgentData reads them).",
         "properties" : {
@@ -10138,7 +10183,8 @@
           "prs",
           "issues",
           "tasks",
-          "work"
+          "work",
+          "agentPlaces"
         ],
         "type" : "string"
       },
@@ -22513,6 +22559,13 @@
       "name" : "event.agentDatabases",
       "params" : {
         "$ref" : "#/components/schemas/AgentDatabasesEvent"
+      }
+    },
+    {
+      "description" : "How many of the tasks' agents work on this Mac, and on each server that has some, and how many may at once. Sent to whoever watches `agentPlaces`.",
+      "name" : "event.agentPlaces",
+      "params" : {
+        "$ref" : "#/components/schemas/AgentPlacesEvent"
       }
     },
     {

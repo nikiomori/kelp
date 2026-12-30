@@ -28,6 +28,9 @@ public enum SettingKeys {
     /// it's closed. The offer's ✕ and the row's menu change them, so neither has a row in Settings.
     public static let overviewOffer = Setting("overview.offer", true)
     public static let overviewRow = Setting("overview.row", true)
+    /// Whether Kelp decides how many of the tasks' agents run at once, by this Mac's load (`AgentPlaces`). Off, each
+    /// starts as soon as nothing else holds it. Its switch is on Agents Overview's page of helpers.
+    public static let overviewLoad = Setting("overview.load", true)
     public static let accounts = Setting<[JSONValue]>("accounts.profiles", [])
     /// The Kelp profiles (`Profile`, Settings › Profiles), each a set of the accounts above with a commit identity, a
     /// GitHub login and variables. The default profile is there even when it isn't listed.

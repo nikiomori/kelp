@@ -20,7 +20,7 @@ final class Trees: Sendable {
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
     let hands: Hands
-    private let forges: Forges
+    let forges: Forges
     /// Takes the reading and the telling one at a time, so the window is never left with an older list.
     private let telling = NSLock()
     var store: Store { forges.store }
@@ -64,7 +64,9 @@ final class Trees: Sendable {
         }
         guard due else { return }
         Task { [self] in
-            for tree in forges.store.look("the task trees", { try $0.trees() }) ?? [] where !tree.state.isOver {
+            // The oldest first, so a goal begun later doesn't take the places an earlier one waits for.
+            for tree in (forges.store.look("the task trees", { try $0.trees() }) ?? []).reversed()
+            where !tree.state.isOver {
                 await look(tree.id, following: follows)
             }
             state.withLock { $0.looking = false }
@@ -158,7 +160,7 @@ final class Trees: Sendable {
     /// since.
     private func startNext(in id: String) async {
         guard let tree = forges.store.look("the tree \(id)", { try $0.tree(id) }) else { return }
-        for (project, tasks) in Dictionary(grouping: tree.startable, by: tree.project) {
+        for (project, tasks) in Dictionary(grouping: placed(tree), by: tree.project) {
             await start(tasks, of: tree, in: project)
         }
     }
@@ -230,7 +232,7 @@ final class Trees: Sendable {
         tell("The user answered “\(question.text)”: \(question.answer ?? "")", of: tree)
     }
 
-    private func project(_ id: String) -> Repo? { forges.store.look("the project \(id)", { try $0.repo(id) }) }
+    func project(_ id: String) -> Repo? { forges.store.look("the project \(id)", { try $0.repo(id) }) }
 
     /// A task's chat as it is now. A restart goes on in a new one, which knows the old one's id.
     func chat(_ id: String) -> Session? {

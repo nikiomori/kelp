@@ -17,6 +17,8 @@ extension Trees {
         var edit: @Sendable (String, @escaping @Sendable (inout Session) -> Void) throws -> Void = { _, _ in }
         /// Puts a merged task's workspace away unless it has to stay (`Workspaces.tidyBranch`), then does the rest.
         var close: @Sendable (String, GitHub.PullRequest, @escaping @Sendable () -> Void) -> Void = { _, _, _ in }
+        /// The most agents at once on this Mac (nil: no limit), and whether it has all the work it gets through.
+        var mac: @Sendable () -> (most: Int?, isBusy: Bool) = { (nil, false) }
     }
 
     convenience init(_ forges: Forges, _ sessions: Sessions, _ workspaces: Workspaces) {
@@ -51,6 +53,11 @@ extension Trees {
                         workspaces?.tidyBranch(id, merged: pr, finished: true)
                         then()
                     }
+                },
+                mac: { [weak sessions] in
+                    guard sessions?.settings[SettingKeys.overviewLoad] == true else { return (nil, false) }
+                    let cores = ProcessInfo.processInfo.activeProcessorCount
+                    return (AgentPlaces.most(cores: cores), ThisMacLoad.isBusy)
                 }))
     }
 }

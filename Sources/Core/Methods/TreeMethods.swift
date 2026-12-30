@@ -129,3 +129,11 @@ public struct TreeTell: RPCMethod {
     public var id: String, words: String
     public init(id: String, words: String) { (self.id, self.words) = (id, words) }
 }
+
+/// How many of the tasks' agents work on this Mac, and on each server that has some, and how many may at once. Sent to
+/// whoever watches `agentPlaces`.
+public struct AgentPlacesEvent: RPCEvent, Equatable {
+    public static let name = "event.agentPlaces"
+    public var places: [AgentPlaces]
+    public init(places: [AgentPlaces]) { self.places = places }
+}

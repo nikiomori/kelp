@@ -5,7 +5,7 @@ import KelpKit
 import SwiftUI
 
 /// The menu of the manager's logo at the page's foot: where Agents Overview can be talked to, who answers, and what
-/// they should know.
+/// they should know, and what looks after the tasks beside them.
 @MainActor
 enum OverviewMenu {
     /// The choices of `SettingKeys.overviewTalk`, in order, with their names.
@@ -17,7 +17,7 @@ enum OverviewMenu {
     }
 
     /// Who answers and the notes are asked about only while it can be talked to, as in Settings.
-    static func make(_ app: AppModel) -> NSMenu {
+    static func make(_ app: AppModel, helpers: @escaping @MainActor () -> Void = {}) -> NSMenu {
         let menu = NSMenu(), talk = app.settings[SettingKeys.overviewTalk]
         menu.addItem(.sectionHeader(title: String(localized: "Talk to Agents Overview")))
         for (value, name) in talks {
@@ -27,6 +27,7 @@ enum OverviewMenu {
         if talk != "off" {
             addAnswers(menu, app)
         }
+        menu.add(String(localized: "Helpers"), helpers)
         menu.add(String(localized: "Settings…")) {
             app.extensions.run(
                 "workbench.openSettings",
@@ -70,9 +71,13 @@ enum OverviewMenu {
     /// The logo of who answers, which opens the menu.
     struct Button: NSViewRepresentable {
         let app: AppModel
+        /// Puts the page of helpers on the stage.
+        let helpers: @MainActor () -> Void
         func makeNSView(context: Context) -> IconButton {
             let more = IconButton(nil, tip: String(localized: "More Actions")) {}
-            more.onClick = { [weak more, app] in more?.popUpMenuBelow(OverviewMenu.make(app)) }
+            more.onClick = { [weak more, app, helpers] in
+                more?.popUpMenuBelow(OverviewMenu.make(app, helpers: helpers))
+            }
             return more
         }
         func updateNSView(_ view: IconButton, context: Context) {
