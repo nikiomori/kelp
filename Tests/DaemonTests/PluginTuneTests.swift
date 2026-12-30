@@ -155,7 +155,8 @@ extension Screen {
         }
         #expect(
             try await waitFor(30) {
-                try await w.d.sessions.existing(id)?.startedUp == true && runs() == ["Alpha", "high", "manual"]
+                guard w.d.sessions.existing(id)?.startedUp == true else { return false }
+                return try await runs() == ["Alpha", "high", "manual"]
             })
         let offers = try await w.c.call(SessionOffers(id: id))
         #expect(offers.models.map(\.name) == ["Alpha", "Beta"] && offers.modes == [.manual, .plan])
