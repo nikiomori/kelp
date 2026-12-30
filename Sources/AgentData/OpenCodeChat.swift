@@ -283,6 +283,9 @@ public enum OpenCodeChat {
             } else {
                 out.append(ChatLines.failed(error["message"], at: at))
             }
+        } else if message["finish"] as? String == "stop" {
+            // An agent that it started may wake it once more: what it says then is an answer of its own.
+            out.append(ChatLines.message(["role": "assistant", "content": [], "stopReason": "stop"], at: at))
         }
         return out
     }
