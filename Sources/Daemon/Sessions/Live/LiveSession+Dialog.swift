@@ -35,7 +35,8 @@ extension LiveSession.State {
         /// What waited to be typed, and is held over the chat's field since (`holdForAnswer`), and whether for a
         /// sign-in.
         var held: [(text: String, draft: Bool, paste: Bool)] = [], isForSignIn = false
-        /// The words that were in the agent's field as a question opened before their Enter (`takeOutLeftover`).
+        /// The words that were in the agent's field as a question opened before their Enter, or that it may have given
+        /// back (`takeOutLeftover`).
         var leftover: String?
         /// The message whose Enter was pressed last, and when, until the field was looked at since (`enterAgain`).
         var entered: (text: String, at: Date)?

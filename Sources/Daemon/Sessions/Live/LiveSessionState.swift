@@ -276,6 +276,7 @@ extension LiveSession {
             let src = detector.source, wasGuess = record.guessed == true
             let guessed = ["screen", "no hook", "no sign of life"].contains(where: src.hasPrefix) ? true : nil
             if record.status != .exited, guessed != record.guessed { (record.guessed, said) = (guessed, true) }
+            if guessed == nil, wasGuess || status != record.status { tookUp(as: status) }
             guard status != record.status, record.status != .exited, !defers(status) else { return said ? record : nil }
             trail.add("\(record.status.rawValue) → \(status.rawValue)  \(detector.source)")
             if status == .waiting { menuID = UUID() } else { approval = nil }
