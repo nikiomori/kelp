@@ -144,13 +144,14 @@ public enum ChatLines {
         return out
     }
 
+    /// A file's lines: none comes after its last newline.
+    static func lines(_ text: String) -> [Substring] {
+        let all = text.split(separator: "\n", omittingEmptySubsequences: false)
+        return all.last?.isEmpty == true ? all.dropLast() : all
+    }
+
     /// The lines that differ between two versions of a file, each with three lines around it, as pi has them.
     static func numbered(from old: String, to new: String) -> [String] {
-        func lines(_ text: String) -> [Substring] {
-            var all = text.split(separator: "\n", omittingEmptySubsequences: false)
-            if all.last?.isEmpty == true { all.removeLast() }   // after the last newline
-            return all
-        }
         let before = lines(old), after = lines(new)
         var gone = IndexSet(), came = IndexSet()
         for change in after.difference(from: before) {
@@ -338,10 +339,7 @@ enum GrokChat {
 
     /// The lines that differ, as pi has them: a sign, a number and the line.
     static func changed(from old: String, to new: String) -> [String] {
-        func lines(_ text: String) -> [Substring] {
-            text.isEmpty ? [] : text.split(separator: "\n", omittingEmptySubsequences: false)
-        }
-        var before = lines(old)[...], after = lines(new)[...], out: [String] = []
+        var before = ChatLines.lines(old)[...], after = ChatLines.lines(new)[...], out: [String] = []
         while let first = before.first, first == after.first {
             before.removeFirst()
             after.removeFirst()

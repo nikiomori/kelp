@@ -135,7 +135,7 @@ private var mainEntries: [[String: Any]] {
         result("t1", at(8)),
         prompt("Now push", at(10)),
         use("n1", "Write", ["file_path": "/p/NEW.md"], at(10, 1)),
-        result("n1", at(10, 2), detail: ["type": "create", "content": "a\nb\nc"])
+        result("n1", at(10, 2), detail: ["type": "create", "content": "a\nb\nc\n"])
     ]
 }
 private var subEntries: [[String: Any]] {

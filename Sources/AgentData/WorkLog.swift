@@ -31,6 +31,8 @@ public struct WorkLog: Sendable {
         /// Codex's patch text.
         public var patch: String?
         public var failed = false, added = 0, removed = 0
+        /// The lines of a file it writes that looks new (`WorkLog+Pi`).
+        var fresh: Int?
         /// When its result came back.
         public var done: Date?
         /// A failed command's exit code, when its result says one.
@@ -182,7 +184,7 @@ public struct WorkLog: Sendable {
                 if line.hasPrefix("+") { call.added += 1 } else if line.hasPrefix("-") { call.removed += 1 }
             }
         } else if detail["type"] as? String == "create", let text = detail["content"] as? String {
-            call.added = text.split(separator: "\n", omittingEmptySubsequences: false).count
+            call.added = ChatLines.lines(text).count
         }
     }
 

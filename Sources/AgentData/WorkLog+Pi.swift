@@ -37,6 +37,7 @@ extension WorkLog {
                     }
                 }
                 if name == "task" { call.helpers = Self.piHelpers(args, of: call) }
+                if name == "write" { call.fresh = fresh(args) }
                 add(call)
             }
         case "toolResult":
@@ -46,12 +47,26 @@ extension WorkLog {
                 call.done = at
                 call.pictures = Self.pictures(content)
                 call.failed = message["isError"] as? Bool == true
-                for line in Self.piDiff(message) {
+                let lines = Self.piDiff(message)
+                for line in lines {
                     if line.hasPrefix("+") { call.added += 1 } else if line.hasPrefix("-") { call.removed += 1 }
                 }
+                // OpenCode says "Created file" of a new one, and this of one that was there.
+                let wasThere = JSONL.texts(content).first?.hasPrefix("Wrote file") == true
+                if lines.isEmpty, !call.failed, !wasThere { call.added = call.fresh ?? 0 }
             }
         default: break
         }
+    }
+
+    /// How many lines the file a call writes whole has, if it looks new. Pi, oh-my-pi and OpenCode don't say what
+    /// changed in one.
+    /// Limit: one that was there counts as new when the chat did nothing with it before.
+    private func fresh(_ args: [String: Any]) -> Int? {
+        guard let path = args["path"] as? String, let text = args["content"] as? String,
+            !calls.contains(where: { $0.path.map { path.hasSuffix($0) || $0.hasSuffix(path) } == true })
+        else { return nil }
+        return ChatLines.lines(text).count
     }
 
     // "+ 121 text" (pi) or "+121|text" (oh-my-pi)
