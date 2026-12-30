@@ -325,7 +325,11 @@ private let script = #"""
     my $home = $ENV{BITWARDENCLI_APPDATA_DIR};
     sub note { open(my $f, '>>', "$home/heard"); print $f "@_\n"; close $f; }
     sub kept { open(my $f, '<', "$home/$_[0].json") or return []; local $/; return decode_json(<$f>); }
-    sub keep { open(my $f, '>', "$home/$_[0].json"); print $f encode_json($_[1]); close $f; }
+    # Beside, then renamed: a test that reads meanwhile finds it whole.
+    sub keep {
+        open(my $f, '>', "$home/$_[0].new"); print $f encode_json($_[1]); close $f;
+        rename("$home/$_[0].new", "$home/$_[0].json");
+    }
     sub fail { print STDERR "\n\e[2K$_[0]\n"; exit 1; }
     sub ask { print STDERR "? $_[0] \e[37D\e[37C"; my $said = <STDIN>; chomp $said; return $said; }
     if ($ARGV[0] eq 'hang') { note('hang', $$); print STDERR "working"; sleep 60; }
