@@ -39,6 +39,7 @@ test('a dialog of several questions is kept whole, or not at all', () => {
 test('what waits for the turn is a list of words, empty where the Mac names none', () => {
   assert.deepEqual(agentFrom({ next: ['go on', 1] }).next, ['go on']);
   assert.deepEqual(agentFrom({}).next, []);
+  assert.deepEqual([{ held: 1 }, { held: '1' }, {}].map(raw => agentFrom(raw).held), [1, 0, 0]);
 });
 
 test("a terminal's rules and boxes don't wrap into lines of their own", () => {

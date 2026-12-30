@@ -62,8 +62,9 @@ enum PhoneAgent {
             "plan": session.plan.map { plan in
                 .array(plan.items.map { .object(["text": .string($0.text), "state": .string($0.state.rawValue)]) })
             } ?? .null,
-            // What was sent while it works and waits for its turn to end, oldest first.
-            "next": .array((session.next ?? []).map(JSONValue.string))
+            // What was sent while it works and waits for its turn to end, oldest first. The first `held` of them are
+            // the user's to send: no turn's end does (`Session.nextHeld`).
+            "next": .array((session.next ?? []).map(JSONValue.string)), "held": .int(session.nextHeld ?? 0)
         ]
     }
 
