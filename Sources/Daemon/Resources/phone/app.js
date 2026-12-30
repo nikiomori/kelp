@@ -1,5 +1,6 @@
 import * as kelp from './js/api.js';
 import { webLink } from './js/links.js';
+import * as inRussian from './js/russian.js';
 
 // An iPhone keeps a Home Screen app's data apart from Safari's: pairing in Safari pairs Safari alone.
 // An iPad's Safari names itself a Mac: it has a touch screen, which a Mac hasn't.
@@ -47,11 +48,15 @@ const EN = {
   notNow: 'Not Now',
   changed: 'The question changed. Check it and answer again.',
   // What a permission asks, as the Mac's card titles it, from Kelp's question ("Allow rm -rf node_modules?",
-  // "Allow editing App.swift?"). A tool's bare name keeps the question as it is.
+  // "Allow editing App.swift?"). A tool's bare name stays in it.
   allowTo: {
     run: 'Allow this command?', delete: 'Allow deleting?', edit: 'Allow editing?', write: 'Allow writing?',
-    read: 'Allow reading?', fetch: 'Allow fetching?', search: 'Allow a web search?',
+    read: 'Allow reading?', fetch: 'Allow fetching?', search: 'Allow a web search?', change: 'Allow this change?',
+    routine: 'Allow this routine?', machine: 'Make this machine?', plan: 'Start with this plan?',
   },
+  allowTool: tool => `Allow ${tool}?`,
+  // What the Mac says by itself, in English: a whole sentence of its own, and a line of a conversation.
+  sentence: text => text, note: text => text,
   merge: 'Merge', runAgain: 'Run Again', stop: 'Stop', archive: 'Archive',
   mergeThis: checks => `Merge this pull request? ${checks ? `${checks[0]} of ${checks[1]} checks passed.` : 'No checks.'}`,
   rerunThis: 'Run the failed checks again?',
@@ -115,7 +120,8 @@ const EN = {
   sessionHint: words => `This Session allows ${words} until this chat ends.`,
   // Two chats or more of a project asking the same: one card answers them all.
   verbs: { run: 'run', edit: 'edit', write: 'write', read: 'read', fetch: 'open', search: 'search the web for', use: 'use', merge: 'merge',
-    rerun: 'run again', stop: 'stop', archive: 'archive' },
+    rerun: 'run again', stop: 'stop', archive: 'archive', change: 'change', routine: 'make the routine', machine: 'make the machine',
+    plan: 'start with the plan' },
   same: (n, verb) => `${n} chats ask to ${verb}`,
   nChats: n => (n === 1 ? '1 chat' : `${n} chats`),
   wantsTo: (verb, what) => `wants to ${verb} ${what}`,
@@ -190,8 +196,11 @@ const RU = {
   changed: 'Вопрос изменился. Посмотрите его и ответьте ещё раз.',
   allowTo: {
     run: 'Разрешить эту команду?', delete: 'Разрешить удаление?', edit: 'Разрешить правку?', write: 'Разрешить запись?',
-    read: 'Разрешить чтение?', fetch: 'Разрешить загрузку?', search: 'Разрешить поиск в сети?',
+    read: 'Разрешить чтение?', fetch: 'Разрешить загрузку?', search: 'Разрешить поиск в сети?', change: 'Разрешить это изменение?',
+    routine: 'Разрешить эту рутину?', machine: 'Создать эту машину?', plan: 'Начать по этому плану?',
   },
+  allowTool: tool => `Разрешить ${tool}?`,
+  sentence: inRussian.sentence, note: inRussian.note,
   merge: 'Влить', runAgain: 'Запустить снова', stop: 'Остановить', archive: 'В архив',
   mergeThis: checks => `Влить этот пул-реквест? ${checks ? `Проверок прошло: ${checks[0]} из ${checks[1]}.` : 'Проверок нет.'}`,
   rerunThis: 'Запустить упавшие проверки снова?',
@@ -249,15 +258,16 @@ const RU = {
   outOfReach: 'Нет связи. Пробую ещё раз…',
   failedLead: 'Ошибка:',
   limitLead: 'Лимит:',
-  limitShort: (kind, resets) => kind + (resets ? `, сбросится ${resets}` : ''),
-  limitWord: kind => `Упёрся в лимит: ${kind}`,
+  limitShort: (kind, resets) => inRussian.limit(kind) + (resets ? `, сбросится ${resets}` : ''),
+  limitWord: kind => `Упёрся в лимит: ${inRussian.limit(kind)}`,
   counts: { waiting: n => (one(n) ? 'ждёт вас' : 'ждут вас'), working: n => (one(n) ? 'работает' : 'работают') },
   windows: { 18000: '5ч', 86400: 'день', 604800: 'нед', 2592000: 'мес' },
   chats: 'Чаты',
   session: 'На этот чат',
-  sessionHint: words => `«На этот чат» разрешает ${words} до конца этого чата.`,
+  sessionHint: words => `«На этот чат» разрешает ${inRussian.allowance(words)} до конца этого чата.`,
   verbs: { run: 'выполнить', edit: 'изменить', write: 'записать', read: 'прочитать', fetch: 'открыть', search: 'найти в интернете', use: 'использовать', merge: 'влить',
-    rerun: 'запустить снова', stop: 'остановить', archive: 'убрать в архив' },
+    rerun: 'запустить снова', stop: 'остановить', archive: 'убрать в архив', change: 'изменить', routine: 'завести рутину', machine: 'создать машину',
+    plan: 'начать по плану' },
   same: (n, verb) => `${n} ${few(n) ? 'чата' : 'чатов'} хотят ${verb}`,
   nChats: n => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'чат' : few(n) ? 'чата' : 'чатов'}`,
   wantsTo: (verb, what) => `хочет ${verb} ${what}`,
@@ -269,7 +279,7 @@ const RU = {
   notStarted: 'Mac не запустил агента.',
   addTask: 'В задачи', taskAdded: 'Записано во «Входящие».', openTasks: 'Задачи', runTask: name => `Сделать с ${name}`,
   taskStates: { working: 'работает', waiting: 'спрашивает', done: 'на проверку', idle: 'на проверку', error: 'упал', paused: 'пауза' },
-  limit: (kind, resets) => `Упёрся в лимит: ${kind}.` + (resets ? ` Сбросится ${resets}.` : ''),
+  limit: (kind, resets) => `Упёрся в лимит: ${inRussian.limit(kind)}.` + (resets ? ` Сбросится ${resets}.` : ''),
   continues: time => ` Продолжит в ${time}.`,
   ended: 'Этот агент завершён.',
   unreadable: 'Kelp не может показать переписку этого агента.',
@@ -301,6 +311,7 @@ const RU = {
 const russian = /^ru\b/i.test(navigator.language ?? '');
 const S = russian ? RU : EN;
 document.documentElement.lang = russian ? 'ru' : 'en';
+kelp.on.words = S.sentence;
 
 // A chat's state, said as Kelp's sidebar says it, by its name's ink: it asks (orange), it failed (red), it finished and
 // you haven't looked (bold), it works (a light passes over it), it rests (grey). Anything else is plain.
@@ -384,11 +395,10 @@ const planOf = a => (Array.isArray(a?.plan) && a.plan.length && a.status === 'wo
 
 const VERBS = {
   deleting: 'delete', editing: 'edit', writing: 'write', reading: 'read', fetching: 'fetch',
-  'searching the web for': 'search',
+  'searching the web for': 'search', changing: 'change', 'a routine,': 'routine', 'making a machine,': 'machine',
 };
 /** A permission as [the Mac card's title, on what (the command whole, so you see what you allow), the verb]. A tool's
-    bare name ("Bash", "github: create_issue") keeps its question as the title, with nothing under it. Null if
-    unread. */
+    bare name ("Bash", "github: create_issue") stays in the title, with nothing under it. Null if unread. */
 function permit(ask) {
   const body = ask?.kind === 'permission' && ask.text.match(/^Allow (.+)\?$/s)?.[1];
   if (!body) return null;
@@ -407,8 +417,13 @@ function permit(ask) {
   const archive = body.match(/^archiving a workspace in (.+?): (.+) · (\d+) chats?$/s);
   if (archive) return [S.archiveThis, `${archive[2]} · ${S.nChats(+archive[3])}\n${archive[1]}`, 'archive'];
   const verb = Object.keys(VERBS).find(v => body.startsWith(v + ' '));
-  if (verb) return [S.allowTo[VERBS[verb]], body.slice(verb.length + 1).replace(/^“(.*)”$/s, '$1'), VERBS[verb]];
-  if (/^[\w-]+(: [\w-]+)?$/.test(body)) return [ask.text, null, 'use'];
+  if (verb) {
+    const what = body.slice(verb.length + 1).replace(/^“(.*)”$/s, '$1');
+    return [S.allowTo[VERBS[verb]], verb === 'changing' ? S.sentence(what) : what, VERBS[verb]];
+  }
+  if (body === 'starting with this plan') return [S.allowTo.plan, null, 'plan'];
+  if (/^\d+ statements (?:changing \d+ rows? )?in /.test(body)) return [S.allowTo.change, S.sentence(body), 'change'];
+  if (/^[\w-]+(: [\w-]+)?$/.test(body)) return [S.allowTool(body), null, 'use'];
   return [S.allowTo.run, body, 'run'];
 }
 /** The word on the button that lets the agent go on. */
@@ -971,7 +986,7 @@ function answerButton(agent, answer, label, cls = '') {
 function lineOf(a) {
   const asked = permit(a.ask), plan = planOf(a);
   const what = asked ? asked[0]
-    : a.ask ? a.ask.text
+    : a.ask ? S.sentence(a.ask.text)
     : a.limit ? `${S.limitLead} ${S.limitShort(a.limit.kind, a.limit.resets)}`
     : a.status === 'error' ? a.summary
     : plan ? planLine(plan) : null;
@@ -1567,7 +1582,7 @@ async function readPanel() {
   const reading = mine.reading = new AbortController();
   try {
     const { rows, all, error, empty, refresh } = await kelp.panel(mine.project, mine.id, reading.signal);
-    mine.error = error ?? '';
+    mine.error = S.sentence(error ?? '');
     // A failed refresh leaves the rows that were there, under a line that says why.
     if (!error) Object.assign(mine, { rows, all, empty });
     mine.refresh = refresh;
@@ -1646,7 +1661,7 @@ function askAction(row, action) {
     let failure = '';
     try {
       const { error, running } = await kelp.runInPanel(mine.project, mine.id, action, row.item);
-      failure = error ?? '';
+      failure = S.sentence(error ?? '');
       mine.note = running ? S.stillRunning : '';
     } catch (error) { failure = error.message || S.failed(mac); }
     if (panel !== mine) return;
@@ -1878,9 +1893,9 @@ const STEPS = {
 };
 /** What a step did, else its tool's name; a connector's as the Mac names it ("github: create_issue"). */
 const stepWord = tool => S.stepWords[STEPS[tool.toLowerCase()]] ?? tool.replace(/^mcp__/, '').replaceAll('__', ': ');
-/** A run of steps in the page's own language; the Mac's line, in English, where it didn't count them. */
+/** A run of steps in the page's own language, or the line that a note of the Mac's is. */
 function didWords({ text, deeds }) {
-  if (!deeds?.length || !deeds.every(deed => S.deeds[deed.kind])) return String(text ?? '');
+  if (!deeds?.length || !deeds.every(deed => S.deeds[deed.kind])) return S.note(String(text ?? ''));
   const line = deeds.map(({ kind, count, names }) => S.deeds[kind](count, names?.join(', '))).join(', ');
   return line[0].toUpperCase() + line.slice(1);
 }
@@ -1921,10 +1936,10 @@ function overviewTalk(turns, chats) {
 function doing(a) {
   const asked = permit(a.ask), plan = planOf(a);
   return asked?.[1] ? S.wantsTo(S.verbs[asked[2]], asked[1])
-    : a.ask ? a.ask.text
+    : a.ask ? asked?.[0] ?? S.sentence(a.ask.text)
     : a.limit ? S.limitWord(a.limit.kind)
     : a.status === 'error' ? a.summary || S.status.error
-    : a.status === 'working' ? (plan ? planLine(plan) : a.running || a.summary || S.status.working)
+    : a.status === 'working' ? (plan ? planLine(plan) : a.running || S.sentence(a.summary) || S.status.working)
     : S.status[a.status];
 }
 /** Draws each of those rows as its chat is now; one whose chat is gone goes. */
@@ -2032,7 +2047,7 @@ function renderAgent() {
   // A permission: what it would do, whole, with Allow and Deny. A question: its answers, or your own words.
   const asked = permit(a?.ask), question = calls && a.ask.kind === 'question';
   $('a-ask').hidden = !calls || question;
-  set($('a-ask-lead'), asked ? asked[0] : a?.ask?.text ?? '');
+  set($('a-ask-lead'), asked ? asked[0] : S.sentence(a?.ask?.text ?? ''));
   set($('a-ask-text'), asked?.[1] ?? '');
   $('a-ask-text').hidden = !asked?.[1];
   $('a-ask-buttons').hidden = a?.ask?.kind !== 'permission';
@@ -2090,7 +2105,7 @@ function renderAgent() {
 }
 
 /** What the agent says as it asks, in the reader's language once the Mac has all of it. Its own words go back. */
-const told = words => open?.translate?.on && open.translate.told?.[words] || words;
+const told = words => open?.translate?.on && open.translate.told?.[words] || S.sentence(words);
 /** An answer's words, and whether its agent marks it as the one it would pick ("Redis (Recommended)"). */
 function answerOf(label) {
   const words = label.replace(/\s*\(recommended\)\s*$/i, '');
@@ -2230,7 +2245,7 @@ function renderPhotos() {
 function renderLive(a) {
   const plan = planOf(a), box = $('a-live');
   $('a-run').hidden = !a;
-  if (a) set($('a-run').firstChild, a.running || a.summary || S.status.working);
+  if (a) set($('a-run').firstChild, a.running || S.sentence(a.summary) || S.status.working);
   tick();
   box.hidden = !plan;
   if (!plan) return;

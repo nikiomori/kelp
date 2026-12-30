@@ -44,8 +44,8 @@ export function agentFrom(raw) {
 /** lastReply as DOM nodes. Plain text reads fine through the Markdown parser; swap it here if a format flag arrives. */
 export const replyNodes = text => markdown(text ?? '');
 
-/** Set by the page: what to do when the Mac says this device is not paired. */
-export const on = { unpaired() {} };
+/** Set by the page: what to do when the Mac says this device is not paired, and how to put why it refused. */
+export const on = { unpaired() {}, words: why => why };
 
 // ---- the envelope
 // Everything to the Mac goes as POST /api/call {mac, device, box}. AES-256-GCM seals the pairing call with the
@@ -95,7 +95,7 @@ async function request(phone, method, path, body, signal) {
   } catch {
     throw { status: 0, message: '', reached };
   }
-  if (status >= 400) throw { status: status >= 500 ? 0 : status, message: data?.error ?? '', reached };
+  if (status >= 400) throw { status: status >= 500 ? 0 : status, message: on.words(data?.error ?? ''), reached };
   return data ?? null;
 }
 
