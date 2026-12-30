@@ -157,7 +157,7 @@ public struct RemoteHost: Codable, Sendable, Equatable {
             + options.flatMap { [";", "set-option", "-t", "=" + name + ":"] + $0 }
         let missed =
             "s=$(tmux show-options -qv -t \(ShellQuote.word("=" + name + ":")) \(Self.statusOption) 2>/dev/null); "
-            + #"[ -z "$s" ] || printf '\033]7501;%s\007' "$s"; "#
+            + #"[ -z "$s" ] || printf '\033]7501;%s:again=1\007' "$s"; "#
         let cd = "cd \(Self.cdArg(path))"
         // When this attaches to a session that still runs, the environment file that waited for a start isn't needed,
         // so it is removed.

@@ -25,7 +25,7 @@ extension LiveSession {
         /// batch when the first is answered.
         var open: [OpenAsk] = [], front: UUID?, named: OpenAsk.Named?
         /// The questions that the hooks of an agent on a host reported, by their words. Of several at once nobody says
-        /// which is on its screen.
+        /// which is on its screen. "" is one that may be open and that nobody named (`State.hostAsks`).
         var hostAsks: [String] = []
         /// Whether AskUserQuestion is open. A key answers one of its questions, and only its PostToolUse says that was
         /// the last.

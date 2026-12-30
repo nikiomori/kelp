@@ -12,6 +12,7 @@ extension LiveSession.State {
         // can say "working", and the agent says it between two dialogs.
         if ["blocked", "working"].contains(report.state), self.asked { return }
         if restsBehindDialog(report.state) { return }
+        let open = kept.hostAsks
         if dialog.isSignIn, ["idle", "working", "done"].contains(report.state) { signedIn() }
         dialogOver()
         dialog.isSignIn = report.state == "blocked" && report.kind == "auth"
@@ -43,9 +44,11 @@ extension LiveSession.State {
             }
         let said = report.state == "error" ? report.msg.map(ProviderError.words) : report.msg
         let question = asked.map(Hooks.permissionAsk)
-        kept.hostAsks = question.map { ask in kept.hostAsks.filter { $0 != ask } + [ask] } ?? []
+        kept.hostAsks = hostAsks(open, after: report, asking: question)
         let isOne = kept.hostAsks.count < 2
-        let msg = said ?? failed ?? (isOne ? question : whoAsks(kept.hostAsks)) ?? ProgramStatus.ask(report.kind)
+        let msg =
+            said ?? failed ?? (isOne ? question : whoAsks(kept.hostAsks.filter { !$0.isEmpty }))
+            ?? ProgramStatus.ask(report.kind)
         if let msg, !msg.isEmpty { record.summary = msg } else if fresh { record.summary = "" }
         if let app = report.app { record.reportedBy = app } else if report.state == "clear" { record.reportedBy = nil }
         if report.state != "blocked" || asked != nil {
