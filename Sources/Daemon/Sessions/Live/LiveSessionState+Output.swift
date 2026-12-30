@@ -194,8 +194,12 @@ extension LiveSession.State {
     /// records for other things too: Claude Code for a command in the background, Codex for a dialog at start,
     /// OpenCode for the conversation itself. fx's socket (`herdr`) doesn't tell, so its records do.
     /// A clear takes the records under its id along ("a1/b2" under "a1"), and one with no id takes them all.
-    private mutating func subagentReported(_ report: ProgramStatus.Report) {
-        var running = record.subagents ?? [:], tasks = record.subagentTasks ?? [:]
+    private mutating func subagentReported(_ said: ProgramStatus.Report) {
+        var report = said, running = record.subagents ?? [:], tasks = record.subagentTasks ?? [:]
+        // Grok says its agent's id without the dashes, under the number of the chat it is of. Its files have the id.
+        if let id = said.id?.wholeMatch(of: /s\d+\/(\w{8})(\w{4})(\w{4})(\w{4})(\w{12})/) {
+            report.id = [id.1, id.2, id.3, id.4, id.5].joined(separator: "-")
+        }
         if let id = report.id, report.state == "working" || report.state == "blocked" {
             if running[id] == nil, !hooked || agent.hooks == .herdr { running[id] = "" }
             if let title = report.title { tasks[id] = title }

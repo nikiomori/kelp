@@ -11,7 +11,7 @@ public struct SubagentStep: Codable, Sendable, Equatable {
 }
 
 /// Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of
-/// its subagents: only Claude Code, Codex, oh-my-pi, OpenCode, Kilo, Muse Code, fx and Hermes do.
+/// its subagents: only Claude Code, Codex, Grok, oh-my-pi, OpenCode, Kilo, Muse Code, fx and Hermes do.
 public struct SessionSubagentSteps: InternalMethod {
     public static let name = "session.subagentSteps"
     public struct Last: Codable, Sendable, Equatable {

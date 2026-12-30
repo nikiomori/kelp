@@ -141,7 +141,8 @@ extension Conversations {
             return nil
         }
         return switch session.agent {
-        case let agent where Self.keepsHelpers.contains(agent): SubagentTranscript.helperFile(parent: parent, id: id)
+        case let agent where Self.keepsHelpers.contains(agent) || agent == "grok":
+            SubagentTranscript.helperFile(parent: parent, id: id)
         case "opencode", "kilo": OpenCodeChat.helper(id, of: parent)
         case Session.codexAgent: SubagentTranscript.codexFile(parent: parent, id: id)
         default: SubagentTranscript.file(parent: parent, id: id)

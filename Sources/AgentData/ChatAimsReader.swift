@@ -114,7 +114,7 @@ struct ChatAimsReader: Sendable {
             let tasks = phase["tasks"] as? [[String: Any]] ?? []
             return .init(
                 name: phase["name"] as? String,
-                items: tasks.filter { $0["status"] as? String != "abandoned" }
+                items: tasks.filter { !["abandoned", "cancelled"].contains($0["status"] as? String) }
                     .compactMap { Self.item($0["content"], $0["status"]) })
         }
     }

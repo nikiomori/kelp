@@ -33,6 +33,28 @@ import Testing
     #expect(Conversations.grokTailScript(session(["grok", "--", "--resume", id])) == nil)
 }
 
+/// What an agent of Grok's did is in a chat of its own, in the folder of where that one works.
+@Test func anAgentOfGroksIsReadFromItsOwnChat() async throws {
+    let w = try daemon(agents: [AgentManifest(id: "grok", name: "Grok", command: "/bin/cat")])
+    defer { w.d.stop() }
+    let agent = UUID().uuidString.lowercased(), sessions = w.root.appendingPathComponent("sessions")
+    let files = ["%2Fp/\(UUID())", "%2Ftree/\(agent)"].map { sessions.appendingPathComponent($0 + "/updates.jsonl") }
+    for file in files {
+        try Paths.ensure(file.deletingLastPathComponent())
+        let step = """
+            {"method":"session/update","params":{"_meta":{"agentTimestampMs":1797947321000},"update":{\
+            "sessionUpdate":"tool_call","toolCallId":"a","_meta":{"x.ai/tool":{"name":"run_terminal_command"}},\
+            "rawInput":{"command":"\(file == files[0] ? "ls" : "swift test")"}}}}
+
+            """
+        try Data(step.utf8).write(to: file)
+    }
+    let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "grok")).id
+    _ = try await w.c.call(SessionHook(id: id, event: "working", transcript: files[0].path))
+    let journal = try await w.c.call(SessionSubagentJournal(id: id, subagent: agent))
+    #expect(journal?.steps.map(\.detail) == ["swift test"])
+}
+
 /// A chat with nothing said in it is looked at every other second: its agent's files aren't listed for that.
 @Test func aChatWithoutAConversationListsNoFiles() {
     let session = Session(cwd: "/no such/p", command: "codex", agent: "codex", argv: ["codex"])

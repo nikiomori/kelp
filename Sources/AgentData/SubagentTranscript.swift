@@ -4,8 +4,9 @@ import os
 
 /// Reads what an agent keeps of a subagent beside its parent's conversation. Claude Code's is
 /// `<conversation>/subagents/agent-<id>.jsonl`, and a `.meta.json` with the subagent's kind and task; oh-my-pi's is
-/// `<conversation>/<id>.jsonl`, Muse's `subagent/<id>/session.jsonl`, and fx's a chat among the others. OpenCode's,
-/// Kilo's and Hermes' is a chat of its own in the same database, and Codex's one in a file of its own (`CodexHelpers`).
+/// `<conversation>/<id>.jsonl`, Muse's `subagent/<id>/session.jsonl`, and Grok's and fx's a chat among the others.
+/// OpenCode's, Kilo's and Hermes' is a chat of its own in the same database, and Codex's one in a file of its own
+/// (`CodexHelpers`).
 /// Thinking and what tools printed are left out, because the steps and the final report say enough.
 public enum SubagentTranscript {
     /// Returns the subagent's transcript, found from the parent's transcript or from a sibling subagent's transcript,
@@ -20,8 +21,13 @@ public enum SubagentTranscript {
         return subagents.appendingPathComponent("agent-\(id).jsonl")
     }
 
-    /// The same for oh-my-pi, whose subagents are named ("QueueReader", "QueueReader.Tests"), and for Muse and fx.
+    /// The same for Grok, Muse, fx and oh-my-pi, whose subagents are named ("QueueReader", "QueueReader.Tests").
     public static func helperFile(parent: URL, id: String) -> URL? {
+        if UsageFormat.grok.reads(parent) {
+            // One with a folder of its own to work in has its chat with that folder's.
+            let chats = parent.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            return UUID(uuidString: id).flatMap { PiHistory.grokFile(id: $0.uuidString, root: chats) }
+        }
         if parent.lastPathComponent == MuseChat.file { return MuseChat.helper(id, of: parent) }
         if parent.lastPathComponent == FxChat.file { return FxChat.helper(id, of: parent) }
         if parent.lastPathComponent == HermesChat.file { return HermesChat.url(id, in: parent) }
@@ -110,6 +116,7 @@ public enum SubagentTranscript {
             lastText = reply.text ?? lastText
         }
         journal.report = journal.report ?? lastText
+        journal.task = journal.task ?? WorkLog.firstLine(journal.told)   // Grok's says no more
         return journal
     }
 

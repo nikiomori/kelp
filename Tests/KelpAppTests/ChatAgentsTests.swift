@@ -67,7 +67,9 @@ private func helper(_ id: String, ended: Bool = false, failed: Bool = false, at:
 }
 
 /// A click on an agent at work opens what it did, where its program keeps that.
-@Test(arguments: [("claude", true), ("opencode", true), ("kilo", true), ("codex", true), ("qwen", false)])
+@Test(arguments: [
+    ("claude", true), ("opencode", true), ("kilo", true), ("codex", true), ("grok", true), ("qwen", false)
+])
 @MainActor func aRowOpensWhatItsAgentDid(program: String, opens: Bool) {
     let (_, app) = chat(program, [])
     let run = Subagent(id: "a1", kind: "reviewer", task: "Review it", started: start)
