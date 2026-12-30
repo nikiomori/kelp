@@ -76,7 +76,8 @@ private let copy = "11111111-2222-4333-8444-555555555555"
     for session in [chat, fork] { _ = try await c.call(SessionKill(id: session.id)) }
 }
 
-/// Codex cuts the copy itself (`thread/fork`), and the fork opens that thread.
+/// Codex cuts the copy itself (`thread/fork`), and the fork opens that thread. What it was writing as it was stopped
+/// isn't in there: the chat's row has that.
 @Test func aCodexForkGoesOnFromAnEarlierTurn() async throws {
     let dir = tmp(), asked = dir.appendingPathComponent("asked")
     let codex = try standIn(
@@ -116,7 +117,9 @@ private let copy = "11111111-2222-4333-8444-555555555555"
         to: folder.appendingPathComponent("rollout-\(stamp.string(from: now))-\(thread).jsonl"), atomically: true,
         encoding: .utf8)
     #expect(try await c.call(SessionForkPoints(id: chat.id)).map(\.id) == ["t1"])
+    try d.store.keep([.init(began: now, at: now, text: "I read the")], for: chat.id)
     let fork = try await c.call(SessionFork(id: chat.id, after: "t1"))
+    #expect(try d.store.stoppedWords(of: fork.id).map(\.text) == ["I read the"])
     let line = try String(contentsOf: asked, encoding: .utf8)
     #expect(line.contains(thread) && line.contains(#""lastTurnId":"t1""#))
     #expect(fork.argv.suffix(2) == ["resume", copy])
@@ -141,10 +144,11 @@ func aClaudeCommandNamesNoConversationAfresh(argv: [String], fresh: [String]) th
     let (d, c, _) = try daemon(agents: [claude])
     defer { d.stop() }
     let chat = try await c.call(SessionCreate(cwd: tmp().path, agent: "claude", title: "Uploads"))
+    try d.store.keep([.init(began: Date(), at: Date(), text: "I read the")], for: chat.id)
     let fork = try await c.call(SessionFork(id: chat.id, fromStart: true, prompt: "Look, don't change"))
     let ids = [chat, fork].map { $0.argv.last }
     #expect(fork.argv.dropLast() == chat.argv.dropLast() && ids[0] != ids[1], "its own conversation")
-    #expect(fork.title != "Uploads (fork)")
+    #expect(try fork.title != "Uploads (fork)" && d.store.stoppedWords(of: fork.id).isEmpty)
     #expect(
         try await waitFor(30) {
             FileManager.default.contents(atPath: typed.path).map { String(decoding: $0, as: UTF8.self) }?
