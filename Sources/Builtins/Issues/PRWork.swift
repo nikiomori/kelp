@@ -57,11 +57,11 @@ struct PRWork {
             guard let wt = await folder() else { return }
             let range = "origin/\(base)...HEAD"
             let vars = [
-                "scope": String(localized: "pull request #\(pr.number)’s changes since \(base)"),
+                "scope": String(localized: "pull request #\(String(pr.number))’s changes since \(base)"),
                 "command": "git diff " + ShellQuote.word(range)
             ]
             guard let prompt = await app.call(RecipeRender(id: wt.id, name: "reviewWith", vars: vars)) else { return }
-            let title = String(localized: "Review: #\(pr.number)")
+            let title = String(localized: "Review: #\(String(pr.number))")
             await start(prompt, in: wt, draft: false, title: title, role: .reviewer)
             app.workbench.open(TabURI.diff(wt.id, source: .branch), split: .right, workspace: wt.id, focus: false)
         }
@@ -73,7 +73,7 @@ struct PRWork {
             guard let wt = await folder() else { return }
             let checks = await app.call(GitHubChecks(repoId: repoId, pr: pr.number)) ?? []
             guard let check = checks.first(where: { $0.bucket == "fail" }) else {
-                Banner.show(String(localized: "No failing check on #\(pr.number) now."))
+                Banner.show(String(localized: "No failing check on #\(String(pr.number)) now."))
                 return
             }
             var log: String?
@@ -87,7 +87,7 @@ struct PRWork {
         Task {
             guard let comments = await app.call(GitHubReviewComments(repoId: repoId, pr: pr.number)) else { return }
             guard !comments.isEmpty else {
-                Banner.show(String(localized: "No review comments on #\(pr.number)."))
+                Banner.show(String(localized: "No review comments on #\(String(pr.number))."))
                 return
             }
             guard let wt = await folder() else { return }

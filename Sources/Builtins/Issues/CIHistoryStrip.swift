@@ -43,7 +43,7 @@ final class CIHistoryStrip: NSView {
         marks.setViews(shown, in: .leading)
         whole =
             history.lastGreen.map { green in
-                green.number.map { String(localized: "passed on #\($0)") }
+                green.number.map { String(localized: "passed on #\(String($0))") }
                     ?? String(localized: "passed \(CIRunLook.ago(green.began)) ago")
             } ?? (history.greenInARow > 1 ? String(localized: "\(history.greenInARow) passed in a row") : "")
         short = history.lastGreen?.number.map { "#\($0)" }

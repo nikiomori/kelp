@@ -46,7 +46,7 @@ extension ResultGrid {
     func openValue(row: Int, column: Int) {
         guard columns.indices.contains(column), row >= 0, row < count else { return NSSound.beep() }
         let now = value(row: row, column: column), shown = now.map { JSONText.pretty($0) ?? $0 } ?? ""
-        let name = String(localized: "\(columns[column]) of Row \(row + 1)")
+        let name = String(localized: "\(columns[column]) of Row \(String(row + 1))")
         let deleted = row < rows.count && edits.deleted.contains(row)
         Task {
             guard let text = await Self.valueSheet(name, shown, editable: editable && !deleted), text != shown else {

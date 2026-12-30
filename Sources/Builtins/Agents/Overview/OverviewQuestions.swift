@@ -230,7 +230,7 @@ struct ChatToMerge: View {
         Task {
             guard let workspace = session.worktreeId,
                 await confirm(
-                    String(localized: "Merge #\(follow.number)?"),
+                    String(localized: "Merge #\(String(follow.number))?"),
                     detail: String(localized: "“\(follow.title)” goes into \(follow.base) as one commit."),
                     action: String(localized: "Merge"))
             else { return }

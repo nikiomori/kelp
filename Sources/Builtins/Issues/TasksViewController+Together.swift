@@ -48,7 +48,7 @@ extension TasksViewController {
     /// Why a pull request stayed out, and that its agent takes it on once the others are in (`JointMerges.wentIn`).
     func note(_ part: JointMerge.Part) -> String {
         let why =
-            part.clash.map { String(localized: "Left out: it changes the same lines as #\($0)") }
+            part.clash.map { String(localized: "Left out: it changes the same lines as #\(String($0))") }
             ?? String(localized: "Left out: it conflicts with the others")
         guard case .pr(let pr)? = rows.first(where: { Self.number($0) == part.number }), !chats(on: pr).isEmpty else {
             return why
@@ -103,9 +103,9 @@ final class MergeAllSheet: NSObject {
     }
 
     private static func note(_ pr: GitHub.PullRequest, reviewed: Bool) -> String {
-        guard reviewed else { return String(localized: "#\(pr.number) · by \(pr.author), not approved yet") }
+        guard reviewed else { return String(localized: "#\(String(pr.number)) · by \(pr.author), not approved yet") }
         return pr.checks.passed == 0
-            ? String(localized: "#\(pr.number) · no tests")
+            ? String(localized: "#\(String(pr.number)) · no tests")
             : "#\(pr.number) · " + String(localized: "\(pr.checks.passed) tests passed")
     }
 
