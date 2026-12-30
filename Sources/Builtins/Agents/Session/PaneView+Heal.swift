@@ -11,7 +11,7 @@ import KelpKit
 /// What the tries say of the host (`Workbench.unreachable`) is what the panes follow, for all its chats at once.
 extension PaneView {
     /// A pane's tries since its host dropped.
-    struct Heal {
+    @MainActor struct Heal {
         /// The wake or the network's return it follows (`HostHeal.round`).
         var round = 0
         /// The tries made since the host dropped, which set the pause before the next.
@@ -25,6 +25,8 @@ extension PaneView {
         var reason: String?
         /// The drop the tries are for, by its record's time.
         var lost: Date?
+        /// Until a terminal that attached should have woken its session (`HostHeal.patience`).
+        let answers = Debounce()
     }
 
     /// A pane on a host follows the rounds. Nothing listens for a wake before such a pane is made.
@@ -49,6 +51,10 @@ extension PaneView {
     /// Called as the pane settles: a terminal on screen whose host dropped waits for its next try.
     func healIfDue(_ session: Session?, shown: Bool) {
         let rounds = HostHeal.of(app)
+        // An attach that ends at once says nothing (libghostty tells of it only after a key press): look again then.
+        if attached, session?.connectionLost == true {
+            heal.answers.after(rounds.patience + attachedAt.timeIntervalSinceNow) { [weak self] in self?.settle() }
+        }
         guard let session, window != nil, host(session) != nil,
             session.connectionLost && !attached || app.workbench.isUnreachable(session)
         else { return stopHealing() }
@@ -103,6 +109,13 @@ extension PaneView {
     func reconnect(_ session: Session) {
         if let host = host(session) { app.workbench.unreachable.remove(host) }
         reattach(session)
+    }
+
+    /// Whether the terminal of a session whose host dropped shows nothing any more: it attached before the drop, or it
+    /// did since and would have woken the session by now.
+    func isCutOff(_ session: Session) -> Bool {
+        session.statusAt ?? .distantPast > attachedAt
+            || attachedAt.timeIntervalSinceNow <= -HostHeal.of(app).patience
     }
 
     /// Whether the pane reconnects by itself now: its first try waits for its turn, a try asks ssh, or one attached
