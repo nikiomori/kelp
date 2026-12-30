@@ -4,7 +4,7 @@ import Foundation
 
 // A dialog of the agent's own that the user left open over its field ("/config", "/model"). No agent tells of it. What
 // is typed then is lost in it, and the Return may change a setting. The field is known by what stands before the cursor
-// in it ("❯"), as it was when a message last stood there.
+// in it ("❯"), as it was when a message last stood there, and a menu with numbers by those.
 // Limit: not known until this kelpd has sent the agent something, nor in tmux on a host. It is typed as ever then.
 
 /// A dialog that may be open: what to call it, by the command sent last, since when it could be, and whether the field
@@ -12,14 +12,16 @@ import Foundation
 struct LeftOpen { let name: String, since: Date, overEmpty: Bool }
 
 extension LiveSession.State {
-    /// nil while there can't be one that an Esc is safe for: the agent works, or Kelp only guesses that it doesn't.
+    /// nil while there can't be one that an Esc is safe for: the agent works, or Kelp only guesses that it doesn't. A
+    /// menu with nothing typed or sent since the turn ended is the agent's question.
     var leftOpen: LeftOpen? {
-        guard restsForNow, record.guessed != true, readsDialogs, dialog.mark != nil, kept.typing.isEmpty else {
-            return nil
-        }
+        let rests = record.statusAt ?? .distantPast
+        guard restsForNow, record.guessed != true, readsDialogs, kept.typing.isEmpty,
+            menuOpen() ? max(lastInputAt ?? .distantPast, lastSentAt) > rests : dialog.mark != nil
+        else { return nil }
         return LeftOpen(
             name: Self.isCommand(lastSent) ? lastSent : ProgramStatus.ask("question") ?? "",
-            since: max(lastSentAt, record.statusAt ?? .distantPast), overEmpty: kept.boxEmpty)
+            since: max(lastSentAt, rests), overEmpty: kept.boxEmpty)
     }
     /// Whether the Return after `text` waits until that stands in the field, which is known by it from then on. A
     /// command fits in one row, and what is sent after it needs the mark. Crush's field is known without one.
@@ -35,18 +37,19 @@ extension LiveSession {
     /// text waits for that. When the Esc changed nothing there is no dialog.
     func fieldTakes(_ left: LeftOpen?) -> Bool {
         let (isCrush, isOpen) = state.withLock { ($0.record.agent == "crush", $0.dialog.own != nil) }
-        if isCrush { return crushTakes() }
+        let isFree = { self.state.withLock { !$0.isBehind } }
+        if isCrush { return isFree() && crushTakes() }
         if isOpen { return false }
-        guard let left, !isAtField(left) else { return true }
+        guard let left, !isAtField(left) else { return isFree() }
         // Some draw elsewhere for a moment, and what was sent last has 3 s to begin a turn.
         let wait = max(1, 3 - Date().timeIntervalSince(left.since))
         look(atMost: wait) { _ in isAtField(left) || !state.withLock(\.isAtRest) }
-        guard !isAtField(left), state.withLock(\.isAtRest) else { return true }
+        guard !isAtField(left), state.withLock(\.isAtRest) else { return isFree() }
         let shown = toCursor().suffix(8)
         pty.write(Data([0x1B]))
-        if look({ _ in isAtField(left) }) { return !state.withLock(\.isBehind) }
-        let rows = toCursor().suffix(8)
-        guard rows != shown, rows.last?.contains(/^[\s│┃]*[❯›>*!]\s*$/) == false else { return true }
+        if look({ _ in isAtField(left) }) { return isFree() }
+        let rows = toCursor().suffix(8), isMenu = state.withLock { $0.menuOpen() }
+        guard isMenu || rows != shown && rows.last?.contains(/^[\s│┃]*[❯›>*!]\s*$/) == false else { return true }
         state.withLock { state in
             state.dialog.own = left
             state.trail.add("a dialog of the agent's own is over its field: what was sent waits")
@@ -64,7 +67,9 @@ extension LiveSession {
 
     /// Whether the cursor is in the agent's field, as far as that can be told.
     private func isAtField(_ left: LeftOpen) -> Bool {
-        guard let mark = state.withLock(\.dialog.mark) else { return true }
+        let (mark, isMenu) = state.withLock { ($0.dialog.mark, $0.menuOpen()) }
+        if isMenu { return false }
+        guard let mark else { return true }
         let rows = toCursor()
         return rows.isEmpty || Self.isField(rows, after: mark, isEmpty: left.overEmpty)
     }

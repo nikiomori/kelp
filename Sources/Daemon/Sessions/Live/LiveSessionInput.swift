@@ -60,15 +60,21 @@ extension LiveSession.State {
     /// answered, and no unread draft is in the input box. For text that's sent (`submits`), the user must also have
     /// nothing typed and unsent, because the Enter would send their half line. A resting agent about to be opened again
     /// (`ChatReopening`) doesn't get it: it's for the one that comes. What waited for an answer goes in first.
-    func readyForText(submits: Bool) -> Bool {
+    func readyForText(submits: Bool, closes: Bool = false) -> Bool {
         let opensAgain = record.due != nil && [.done, .idle, .error].contains(record.status)
-        return !kept.draftWaiting && !(submits && (opensAgain || !kept.typing.isEmpty)) && !answerCame && atPrompt
+        return !kept.draftWaiting && !(submits && (opensAgain || !kept.typing.isEmpty)) && !answerCame
+            && (atPrompt || closes && leftOpen != nil)
     }
+    /// The same for what the user sends. A message goes in over a menu that they left open too: it closes that
+    /// (`fieldTakes`).
+    func takes(draft: Bool) -> Bool { readyForText(submits: !draft, closes: !draft) }
 
     /// Whether the agent's prompt is what takes keys, with something typed in it or not.
-    var atPrompt: Bool {
+    var atPrompt: Bool { atPromptOrMenu && !menuOpen() }
+    /// The same, or a menu with numbers is over it, which nothing told.
+    var atPromptOrMenu: Bool {
         steering == nil && !dialog.isClosing && !dialog.saysSignIn && !tuning && answersDue == 0 && !asks
-            && !trustQuestionOpen() && !menuOpen() && !isAway
+            && !trustQuestionOpen() && !isAway
     }
 
     /// Whether the agent takes `text` as soon as it shows it: Claude Code, but for a command or an "@" file, whose list
@@ -194,7 +200,7 @@ extension LiveSession {
             if enter, state.sentLine() { emit(state.record) }   // `kelp wait --for prompt` waits from here
             if callbacks.say != nil
                 || state.startedUp && state.pendingPrompts.isEmpty && !state.beginsTurn
-                    && state.readyForText(submits: enter)
+                    && state.takes(draft: !enter)
             {
                 type(text, enter: enter, paste: false, &state)
             } else {

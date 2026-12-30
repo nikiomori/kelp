@@ -10,10 +10,10 @@ import Testing
 
 /// A stand-in for an agent that says "working" and "done" itself, unless it is `silent` or has hooks for that. A line
 /// sent from its field, behind `mark`, is `heard`. "/config" opens a dialog that swallows what is typed, and Return
-/// there changes a setting (`SET`). Esc closes it, the second one when it `stays` after the first. An `odd` one has
-/// another mark from then on instead, and no use for Esc; nor has one that shows a `hint` at it. A `late` one begins a
-/// turn with it, a second later. A `busy` one shows late what is typed. Its keys are written down: "E" for Esc, "R" for
-/// Return, "P" for a paste.
+/// there changes a setting (`SET`). In one with `numbers` it is a menu. Esc closes it, the second one when it `stays`
+/// after the first. An `odd` one has another mark from then on instead, and no use for Esc; nor has one that shows a
+/// `hint` at it. A `late` one begins a turn with it, a second later. A `busy` one shows late what is typed. Its keys are
+/// written down: "E" for Esc, "R" for Return, "P" for a paste.
 private func agent(_ mark: String, _ kind: String = "", hooked: Bool = false) async throws -> (Asked, LiveSession) {
     let script = #"""
         use IO::Select; $| = 1; system('stty raw -echo');
@@ -22,13 +22,16 @@ private func agent(_ mark: String, _ kind: String = "", hooked: Bool = false) as
         sub says { print "\e]7501;state=$_[0]:app=pi\a" if $kind ne 'silent' }
         sub press { open(my $f, '>>', $ENV{KEYS}); print $f $_[0]; close $f }
         sub field { $at = 'field'; print "\e[12;1H\e[J$mark$field" }
-        sub dialog { $at = $_[0]; print "\e[12;1H\e[J  Settings\r\n\r\n  $at: " }
+        sub dialog {
+            $at = $_[0]; print "\e[12;1H\e[J  Settings\r\n\r\n";
+            print $kind =~ /numbers/ ? "${mark}1. $at: On\r\n  2. Off\e[14;3H" : "  $at: ";
+        }
         sub put {
             if ($at ne 'field') { return }
             if ($kind eq 'busy' && $field eq '') { select(undef, undef, undef, 0.8) }
             $field .= $_[0]; field;
         }
-        says('idle'); print "\e[?2004h"; field;
+        says('idle'); print "\e[?2004h\e[1;1HPi"; field;
         while (sysread(STDIN, my $key, 1)) {
             if ($key eq "\e" && $in->can_read(0.1)) {
                 my $all = ''; $all .= $key while $all !~ /^\[A|\e\[201~$/ && sysread(STDIN, $key, 1);
@@ -38,7 +41,7 @@ private func agent(_ mark: String, _ kind: String = "", hooked: Bool = false) as
                 press('E');
                 if ($kind eq 'hint') { print "\e7\e[11;1HEsc again to clear\e8" }
                 if ($at eq 'field') { next }
-                if ($at eq 'search' && $kind eq 'stays') { dialog('list') } else { field }
+                if ($at eq 'search' && $kind =~ /stays/) { dialog('list') } else { field }
             } elsif ($key eq "\r") {
                 press('R');
                 if ($at ne 'field') { print "\e[2;1HSET"; next }
@@ -100,13 +103,17 @@ extension Asked {
 }
 
 /// A message closes it with one Esc and goes in, once. Pi has nothing before its field, and another agent's mark
-/// changes with its mode. Opened in the terminal it is the same, also after a question.
-@Test(arguments: [("\u{276F} ", false), ("  \u{2502} * ", false), ("", false), ("\u{276F} ", true)])
-func aDialogOfTheAgentsOwnIsClosedForAMessage(mark: String, inTerminal: Bool) async throws {
-    let (a, live) = try await agent(mark)
+/// changes with its mode. Opened in the terminal it is the same, also after a question. A menu is known by its numbers,
+/// whatever is known of the field.
+@Test(arguments: [
+    ("\u{276F} ", "", false), ("  \u{2502} * ", "", false), ("", "", false), ("\u{276F} ", "", true),
+    ("\u{276F} ", "numbers", false), ("\u{276F} ", "numbers", true)
+])
+func aDialogOfTheAgentsOwnIsClosedForAMessage(mark: String, kind: String, inTerminal: Bool) async throws {
+    let (a, live) = try await agent(mark, kind)
     defer { a.w.d.stop() }
     if inTerminal {
-        try await a.meets()
+        if kind.isEmpty { try await a.meets() }
         live.state.withLock { state in
             state.dialog.before = .done
             state.dialogOver()
@@ -119,7 +126,7 @@ func aDialogOfTheAgentsOwnIsClosedForAMessage(mark: String, inTerminal: Bool) as
     try await a.send(next)
     #expect(try await waitFor(20) { try await a.heard().last == next })
     #expect(try await a.shows("SET") == false)
-    #expect(a.pressed?.hasSuffix("PRREPR") == true, "\(a.pressed ?? "")")
+    #expect(a.pressed?.hasSuffix("REPR") == true && a.escapes == 1, "\(a.pressed ?? "")")
 }
 
 /// The command itself is enough to know the field by, also when the agent shows it late.
@@ -160,14 +167,29 @@ func aDialogThatStaysIsTheUsersToClose(byAMessage: Bool, hooked: Bool) async thr
 }
 
 /// Two messages sent one right after the other wait both.
-@Test func theSecondMessageWaitsForTheDialogToo() async throws {
-    let (a, live) = try await agent("\u{276F} ", "stays")
+@Test(arguments: ["stays", "stays, numbers"])
+func theSecondMessageWaitsForTheDialogToo(kind: String) async throws {
+    let (a, live) = try await agent("\u{276F} ", kind)
     defer { a.w.d.stop() }
     try await a.opensDialog()
     try await a.send(next)
     try await a.send("And then")
     #expect(try await waitFor(20) { live.snapshot.next == [next, "And then"] })
     #expect(a.escapes == 1)
+}
+
+/// A menu with nothing typed or sent since the turn ended is the agent's question, which no message closes. One that the
+/// user left open keeps the agent from being opened again, and what they didn't just send waits for them to close it.
+@Test func onlyAMessageClosesAMenuAndOnlyTheUsersOwn() async throws {
+    let (a, live) = try await agent("\u{276F} ", "numbers")
+    defer { a.w.d.stop() }
+    try await a.opensDialog()
+    live.state.withLock { state in
+        #expect(state.takes(draft: false) && !state.takes(draft: true) && !state.readyForText(submits: true))
+        #expect(!state.rests)
+        state.record.statusAt = Date()
+        #expect(!state.takes(draft: false))
+    }
 }
 
 /// While the user types in the dialog it stays. What isn't to be sent goes where they type.

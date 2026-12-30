@@ -222,11 +222,11 @@ struct ChatReopening {
 
 extension LiveSession.State {
     /// Whether the agent rests at its prompt, with nothing on its way to it.
-    var rests: Bool { restsForNow && inputsInFlight == 0 }
-    /// The same when something may be on its way.
+    var rests: Bool { restsForNow && !menuOpen() && inputsInFlight == 0 }
+    /// The same when something may be on its way, or a menu of its own is open.
     var restsForNow: Bool {
         [.done, .idle, .error].contains(record.status) && startedUp && !onTrial && !letGo && lineSentUp == nil
-            && atPrompt
+            && atPromptOrMenu
     }
 
     /// Whether the last line sent has begun its turn, or had the time to: an agent says so a moment later, and some

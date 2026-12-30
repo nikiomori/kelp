@@ -25,7 +25,7 @@ extension LiveSession {
     /// `sends`.
     func give(_ text: String, isSaid: Bool, over left: LeftOpen?) -> (rest: String, isHeld: Bool) {
         guard let agent = state.withLock({ $0.record.isAgent ? $0.agent : nil }) else { return (text, false) }
-        if isSaid, state.withLock(\.isBehind) || !fieldTakes(left) { return (text, true) }
+        if isSaid, !fieldTakes(left) { return (text, true) }
         let sent = agent.pictures.map { _ in SentPictures(text) }
         var given = 0, isHeld = false
         for file in (sent?.files ?? []).prefix(agent.pictures == .first ? 1 : .max) where !isHeld {
