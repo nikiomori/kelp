@@ -51,7 +51,7 @@ private struct HeardMenus {
         case "k":
             s.interruptArmed = (Date(), "")
             if s.answeredOne() { s.detector.override(.working) }
-        case "t": s.dialog.since = .distantPast
+        case "t": s.dialog.since = s.dialog.since.map { _ in .distantPast }
         case "w", "i": reports(step == "w" ? "working" : "idle")
         case "K": s.kelpQuestions.append(("Change the database?", UUID()))
         case "q":

@@ -200,7 +200,7 @@ extension LiveSession.State {
             // A new dialog comes with PermissionRequest (`asker`) or a status change (`sync`).
             if asker != nil, !stays { menuID = UUID() }
             if question { kept.questionOpen = true }
-            if let asks {
+            if let asks, menusName {
                 tells(asks)   // its words come with its menu, or once there is none (`saysUnseen`)
                 if !stays, unseen?.id == ask?.id { tellsAnother() }
             } else if let message, !message.isEmpty {

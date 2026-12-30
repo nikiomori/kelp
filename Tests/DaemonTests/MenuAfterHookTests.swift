@@ -306,8 +306,7 @@ func aNoInItsMenuEndsTheTurnAndAYesDoesnt(
     let chat = try #require(a.w.d.sessions.existing(a.id))
     try await a.hears("PermissionRequest", "waiting", command(one.0, one.1), at: 2, by: "helper")
     try await a.hears("PermissionRequest", "waiting", command(two.0, two.1), at: 3, by: "another")
-    chat.state.withLock { $0.dialog.since = .distantPast }
-    chat.tick()
+    #expect(chat.state.withLock { $0.dialog.since } == nil)   // nothing is about to be told
     #expect(try await a.row()?.status == .working && a.told.isEmpty)
     chat.write(Data("\r".utf8))
     try await a.hears(
