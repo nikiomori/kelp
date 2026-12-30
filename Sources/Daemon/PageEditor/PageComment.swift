@@ -17,14 +17,15 @@ extension PageNews {
     }
 
     /// The comments in `source` (the editor's `WakeSource`), each with the number of its thread on the page. None when
-    /// it isn't the user who left them. Of most comments it only says which of the `threads` it is.
+    /// it isn't the user who left them. Of most comments it only says which of the `threads` it is; a number
+    /// that none of them has is nobody's.
     static func comments(
         in source: JSONValue?, threads known: [Int: JSONValue]
     ) -> [(comment: PageComment, thread: Int?)] {
         guard let source, source["from"]?["kind"]?.string == "owner" else { return [] }
         func read(_ part: JSONValue, _ place: String?, _ words: String?) -> (comment: PageComment, thread: Int?)? {
             guard let words = words?.visible, !words.isEmpty else { return nil }
-            let thread = part["n"]?.int
+            let thread = part["n"]?.int.flatMap { known[$0] == nil ? nil : $0 }
             return (
                 PageComment(
                     id: UUID().uuidString, words: words, place: (place ?? "").visible.plainLine,

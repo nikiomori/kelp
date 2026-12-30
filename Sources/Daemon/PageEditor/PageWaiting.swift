@@ -48,15 +48,16 @@ struct PageWaiting {
         return true
     }
 
-    /// The comment's picture in a file no board can change after the user has seen it. nil for a file that isn't the
-    /// editor's.
+    /// The comment's picture, drawn anew into a file no board can change: what the user sees is all there is in it. nil
+    /// for a file that isn't the editor's, or isn't a picture.
     private func kept(_ comment: PageComment) throws -> String? {
         guard let path = comment.picture, Paths.inside(path, copy.page.path),
-            let data = Artifacts.small(path, limit: 16 << 20)
+            Artifacts.small(path, limit: 16 << 20) != nil, let drawn = PictureCopy.make(of: path)
         else { return nil }
-        let file = pictures.appendingPathComponent(comment.id + ".png")
+        let copy = URL(fileURLWithPath: drawn)
+        let file = pictures.appendingPathComponent(comment.id + "." + copy.pathExtension)
         try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
-        try data.write(to: file)
+        try FileManager.default.moveItem(at: copy, to: file)
         return file.path
     }
 

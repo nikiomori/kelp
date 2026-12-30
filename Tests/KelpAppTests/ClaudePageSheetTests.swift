@@ -114,6 +114,47 @@ import WebKit
         _ = await tab.close()
     }
 
+    /// Kelp's buttons in the editor's bar answer the user's press, and no code that finds them there.
+    @Test func onlyTheUserPressesTheBarsButtons() async throws {
+        let file = tmp().appendingPathComponent("page.html")
+        try """
+        <style>body { margin: 0 } header { display: flex }</style>
+        <header aria-label="Top bar"><div>Plan</div><div></div></header><iframe name="open-artifacts-shell"></iframe>
+        """.write(to: file, atomically: true, encoding: .utf8)
+        var said: [ClaudePageEditorView.Said] = []
+        let editor = ClaudePageEditorView(.init(view: "v", address: file.absoluteString, news: .init()), height: 32) {
+            said.append($0)
+        }
+        let web = editor.web, buttons = "[...document.querySelectorAll('.kelp-right button')]"
+        web.frame = NSRect(x: 0, y: 0, width: 900, height: 400)
+        let window = NSWindow(contentRect: web.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(web)
+        var facts = ClaudePageFacts(kind: "Design", place: "On claude.ai", agent: "Codex", hasChat: true)
+        (facts.changes, facts.newer) = (2, true)
+        editor.show(facts, icon: nil, in: web)
+        try await waitFor { said == [.ready] }
+
+        _ = try await web.evaluateJavaScript("\(buttons).forEach(b => b.click()); 0")
+        let middles = try await web.evaluateJavaScript(
+            "\(buttons).map(b => b.getBoundingClientRect()).map(r => [r.x + r.width / 2, r.y + r.height / 2])")
+        #expect(said == [.ready])
+        for middle in try #require(middles as? [[Double]]) {
+            func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                try #require(
+                    NSEvent.mouseEvent(
+                        with: type, location: web.convert(NSPoint(x: middle[0], y: middle[1]), to: nil),
+                        modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            }
+            web.mouseDown(with: try event(.leftMouseDown))
+            web.mouseUp(with: try event(.leftMouseUp))
+        }
+        try? await waitFor { said.count > 4 }
+        #expect(said == [.ready, .newer, .send, .chat, .more])
+        window.contentView = nil
+    }
+
     /// A page opens a link once the user clicks it. By itself it can open nothing: an address can carry words away.
     @Test func aPageOpensNoLinkByItself() async throws {
         let file = tmp().appendingPathComponent("page.html")

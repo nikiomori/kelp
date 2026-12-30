@@ -364,8 +364,6 @@ import WebKit
                 == ["Design", "Newer on claude.ai", "Show It", "Send 2 Changes…"] + comments
                 + ["Claude Code", "More Actions"])
         try await waitFor { heard.said == ["here", "ready"] }
-        _ = try await run("for (const b of document.querySelectorAll('.kelp-right button')) b.click()")
-        try await waitFor { heard.said == ["here", "ready", "newer", "send", "chat", "more"] }
 
         // In a narrow pane words show whole or not at all.
         web.setFrameSize(NSSize(width: 300, height: 400))

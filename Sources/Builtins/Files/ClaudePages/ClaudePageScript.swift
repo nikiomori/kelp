@@ -5,7 +5,8 @@ import EditorKit
 
 /// The page editor's own bar in Kelp's look. Of what the editor puts there only its comment button and that button's
 /// menu stay, because an ordinary page has no other way to comment; Kelp's words and buttons stand around them. It runs
-/// in a world of its own beside the editor's page, so nothing on that page can press Kelp's buttons.
+/// in a world of its own beside the editor's page, whose code can't call it. The page's code could still find Kelp's
+/// buttons in the bar, so they answer only a press of the user's.
 ///
 /// Limit: it knows the bar by its markup, so it is looked at again for each new version of the editor
 /// (`PageEditorTool.package`).
@@ -54,7 +55,7 @@ enum ClaudePageScript {
           const kind = el('b', ''), place = el('i', ''); left.append(kind, place);
           const button = (what, main) => {
             const b = el('button', main ? 'kelp-main' : 'kelp-plate');
-            b.type = 'button'; b.addEventListener('click', () => post(what)); return b;
+            b.type = 'button'; b.addEventListener('click', e => { if (e.isTrusted) post(what) }); return b;
           };
           const show = button('newer'), send = button('send', true), chat = button('chat'), more = button('more');
           more.className = 'kelp-more';

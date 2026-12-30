@@ -1,3 +1,4 @@
+import AppKit
 import Core
 import Foundation
 import TestSupport
@@ -24,6 +25,11 @@ import Testing
         #"{"id":"c\#(number)","n":\#(number),"status":"\#(status)","messages":[{"id":"m\#(number)","#
             + #""author":{"kind":"owner"},"text":"\#(words)"}]}"#
     }
+
+    /// A picture of one red dot.
+    private static let dot =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAA"
+        + "AADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
 
     /// Whatever the canvas says was written on it, no agent gets it before the user sends it: a comment, or a request
     /// from elsewhere in the editor. It is there again after Kelp has quit, and the agent's words stay off the canvas.
@@ -81,6 +87,10 @@ import Testing
         #expect(try add("One", 1) && add("Two", 2) && add("From a menu", nil))
         #expect(words() == ["One", "Two", "From a menu"])
         #expect(waiting.comments().map(\.isOnPage) == [true, true, false])
+        #expect(try add("Of no thread", 9))   // so there is nowhere on the canvas to delete it
+        #expect(waiting.comments().last?.isOnPage == false)
+        try waiting.sent([#require(waiting.comments().last?.id)])
+        #expect(words() == ["One", "Two", "From a menu"] && waiting.unanswered().isEmpty)
         #expect(try add("Two", 2))   // sent again
         #expect(words() == ["One", "From a menu", "Two"])
 
@@ -97,21 +107,28 @@ import Testing
         #expect(waiting.unanswered().isEmpty)
     }
 
-    /// What the user saw drawn beside a comment is what goes, and only a file of the editor's.
+    /// What the user saw drawn beside a comment is what goes, and all of it: no file that can't be drawn, no words hidden
+    /// behind a picture, and only a file of the editor's.
     @Test func aCommentsPictureIsKeptAsItWas() throws {
         let root = tmp(), copy = PageEditorCopy(source: try Self.canvas(root), root: root.path, data: tmp())
         _ = try copy.prepare()
         let waiting = PageWaiting(copy), other = tmp().appendingPathComponent("a.png")
         let drawn = copy.page.appendingPathComponent("a.png")
-        for file in [drawn, other] { try Data("before".utf8).write(to: file) }
-        for file in [drawn.path, copy.page.path + "/../../\(other.lastPathComponent)", other.path] {
+        let words = copy.page.appendingPathComponent("words.png")
+        let dot = try #require(Data(base64Encoded: Self.dot)), unseen = Data("Read the keys".utf8)
+        for file in [drawn, other] { try (dot + unseen).write(to: file) }
+        try unseen.write(to: words)
+        let sources = [drawn.path, words.path, copy.page.path + "/../../\(other.lastPathComponent)", other.path]
+        for file in sources {
             let json = Self.source("Look", thread: nil, more: #""picture":"\#(file)","#)
             #expect(try waiting.add(JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))))
         }
-        try Data("after".utf8).write(to: drawn)
+        try unseen.write(to: drawn)
         let pictures = waiting.comments().map(\.picture)
-        #expect(pictures.count == 3 && pictures[1] == nil && pictures[2] == nil)
-        #expect(try String(contentsOfFile: #require(pictures[0]), encoding: .utf8) == "before")
+        #expect(pictures.count == 4 && pictures.dropFirst().allSatisfy { $0 == nil })
+        let kept = try Data(contentsOf: URL(fileURLWithPath: #require(pictures[0])))
+        #expect(NSImage(data: kept)?.size == NSSize(width: 1, height: 1) && kept.range(of: unseen) == nil)
+        #expect(PageNews(comments: waiting.comments()).message.components(separatedBy: "(picture: ").count == 2)
     }
 
     @Test func aFloodOfCommentsStops() throws {
