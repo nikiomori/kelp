@@ -51,8 +51,8 @@ extension LiveSession.State {
     /// woken by what it started. It may never rest for long in between, so the message goes in amid what it does now,
     /// or, to Hermes, whose turn that would end, before it goes on. One that was added since waits for the next end,
     /// and so does one that something else was sent before.
-    /// Limit: Hermes first asks its model whether the goal is met. If that takes less than half a second, nobody sees it
-    /// rest, and the message waits for the next end.
+    /// Limit: Hermes first asks its model whether the goal is met. If that takes less than half a second, it isn't seen
+    /// to rest, and the message waits for the next end.
     var nextIsDue: Bool {
         nextDue != nil && nextDue == firstNext && (showsState ? turnEnded : record.status == .working && !turnEnded)
     }
