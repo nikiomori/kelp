@@ -3378,7 +3378,8 @@
             "type" : "array"
           },
           "problem" : {
-            "$ref" : "#/components/schemas/ArchiveProblem"
+            "$ref" : "#/components/schemas/ArchiveProblem",
+            "description" : "What kept the archive from being listed, or from being listed whole."
           }
         },
         "required" : [
@@ -6660,7 +6661,6 @@
             "type" : "integer"
           },
           "choiceKeys" : {
-            "description" : "The digit the agent's own menu has beside each of them (\"\" for none). nil where they are 1, 2, 3.",
             "items" : {
               "type" : "string"
             },
@@ -6673,7 +6673,7 @@
             "type" : "array"
           },
           "choices" : {
-            "description" : "The answers of the question it waits on (an AskUserQuestion of one question, one answer), each picked by label in `session.choose`, and what each means (\"\" if unsaid). nil for any other wait, and once the agent goes on.",
+            "description" : "The answers of the one question it waits on, picked by label in `session.choose` (none: only words answer it), what each means (\"\" if unsaid) and its digit in the agent's own menu (\"\" for none, nil for 1, 2, 3). nil else.",
             "items" : {
               "type" : "string"
             },
@@ -6770,7 +6770,7 @@
             "type" : "array"
           },
           "nextHeld" : {
-            "description" : "How many of them, from the first, wait for the user to send them: their turn was stopped, or failed.",
+            "description" : "How many of them, from the first, wait for the user to send them: their turn was stopped, failed, or left the chat.",
             "type" : "integer"
           },
           "origin" : {
@@ -19929,7 +19929,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Stops an agent's turn, or closes what it asks, with its own keys. Some agents take a message back for it that they had not begun to answer. With `takes` its words are the answer, and nowhere else; else the chat still shows it.",
+      "description" : "Stops an agent's turn, or closes what it asks, with its own keys. Some agents take a message back for it that they had not begun to answer. With `takes` its words are the answer, and nowhere else; else the chat still shows it. Several come in the order they were sent, each on lines of its own.",
       "name" : "session.stop",
       "paramStructure" : "by-name",
       "params" : [
