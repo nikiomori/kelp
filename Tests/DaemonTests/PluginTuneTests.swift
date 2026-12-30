@@ -170,8 +170,8 @@ extension Screen {
         let history = w.root.appendingPathComponent("history")
         let slept = try #require(try w.d.store.session(id)), files = try #require(TuningFiles(slept, in: history))
         #expect(files.pick?.choice.mode == .manual && files.offers != nil)
-        _ = try await w.c.call(SessionKill(id: id))
-        #expect(try await waitFor(10) { files.pick == nil && files.offers == nil })
+        w.d.sessions.discard(slept)
+        #expect(files.pick == nil && files.offers == nil)
     }
 
     /// A chat taken back to before its first message starts anew, with what it ran with. Its next message waits until
