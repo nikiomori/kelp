@@ -13,18 +13,18 @@ extension ChatModel {
         else { return nil }
         let changed = left(from: turn.id).files
         // Mid-turn nothing can be put back yet. Sending stops the agent first.
-        if working || asks != nil { return changed == 0 ? nil : .init(turn: mark.id, count: changed) }
+        if working || asks != nil { return changed.isEmpty ? nil : .init(turn: mark.id, paths: changed) }
         let (plan, why) = await app.tryCall(SessionTurnUndo(id: id, turn: mark.id))
-        guard let plan else { return changed == 0 ? nil : .init(turn: mark.id, count: changed, why: why) }
+        guard let plan else { return changed.isEmpty ? nil : .init(turn: mark.id, paths: changed, why: why) }
         let databases = (plan.databases ?? []).count { $0.cannot == nil }
         guard !plan.files.isEmpty || databases > 0 else { return nil }
-        return .init(turn: mark.id, count: plan.files.count, databases: databases)
+        return .init(turn: mark.id, paths: plan.files, databases: databases)
     }
 
     /// What leaves the chat with the message `turn`: the answers after it, and the files the agent changed since.
-    func left(from turn: String) -> (answers: Int, files: Int) {
+    func left(from turn: String) -> (answers: Int, files: [String]) {
         let gone = turns.drop { $0.id != turn }, answers = answers
-        return (gone.count { answers[$0.id] != nil }, Set(gone.flatMap { $0.files ?? [] }.map(\.path)).count)
+        return (gone.count { answers[$0.id] != nil }, Set(gone.flatMap { $0.files ?? [] }.map(\.path)).sorted())
     }
 
     /// Takes the chat back to before the edited message and sends it as it is now. When the chat can't go back, neither
@@ -104,13 +104,17 @@ extension ChatEdit {
         }
     }
 
-    /// "Put 3 files back too".
+    /// "Put 3 files back too", and one by its name.
     static func words(_ files: Files) -> String {
         guard files.why == nil else { return String(localized: "The files stay as they are.") }
-        if files.databases == 0 { return String(localized: "Put \(files.count) files back too") }
-        return files.count == 0
-            ? String(localized: "Put the database back too")
-            : String(localized: "Put \(files.count) files and the database back too")
+        let count = files.paths.count
+        guard files.databases == 0 else {
+            return count == 0
+                ? String(localized: "Put the database back too")
+                : String(localized: "Put \(count) files and the database back too")
+        }
+        guard count == 1 else { return String(localized: "Put \(count) files back too") }
+        return String(localized: "Put \((files.paths[0] as NSString).lastPathComponent) back too")
     }
 }
 
@@ -137,7 +141,7 @@ struct ChatEditBox: View {
             }
             ChatEditField(model: model, handle: field, picker: picker)
             Group {
-                if edit.sends != nil || edit.files != nil {
+                if goesBack || edit.files != nil {
                     WordsRow {
                         files
                     } end: {
@@ -171,8 +175,11 @@ struct ChatEditBox: View {
         }
     }
 
+    /// Sent here. A new chat says itself that it starts (`AgentActions.ask`).
+    private var goesBack: Bool { edit.sends != nil && !edit.apart }
+
     @ViewBuilder private var files: some View {
-        if edit.sends != nil {
+        if goesBack {
             Text("Going back…").font(.ui(TextSize.row)).foregroundStyle(.secondary)
         } else if let files = edit.files {
             if let why = files.why {

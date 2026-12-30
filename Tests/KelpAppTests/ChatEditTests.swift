@@ -261,7 +261,7 @@ extension OneAtATime {
         #expect(try await waitFor { !model.working })
         await model.refresh()
         await model.edit(try #require(model.turns.first), at: .start)
-        #expect(model.editing?.files?.count == 1)
+        #expect(model.editing?.files?.paths == ["queue.txt"])
         if !can { FileManager.default.createFile(atPath: commits, contents: nil) }
         model.editing?.draft.text = "Fix it twice"
         await model.sendEdited()
@@ -453,6 +453,16 @@ extension OneAtATime {
         #expect(try await waitFor(10) { model.onPage.contains("a3") })
         #expect(place() == before)
     }
+}
+
+/// One file that can go back is named.
+@Test(
+    arguments: [
+        (["/p/src/Queue.swift"], 0, "Put Queue.swift back too"), (["a", "b"], 0, "Put 2 files back too"),
+        (["a"], 1, "Put 1 files and the database back too"), ([], 1, "Put the database back too")
+    ] as [([String], Int, String)])
+func whatGoesBackWithTheMessageIsNamed(paths: [String], databases: Int, words: String) {
+    #expect(ChatEdit.words(.init(turn: "t", paths: paths, databases: databases)) == words)
 }
 
 @Test(arguments: [

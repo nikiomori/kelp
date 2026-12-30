@@ -16,12 +16,12 @@ struct ChatEdit: Equatable {
     /// The files that can be put back as they were before the message, and whether they are to be.
     var files: Files?, putsBack = true
     /// What it is being sent as: the agent makes the copy, which takes a moment. Once the chat is back before the
-    /// message, that stands at its end (`ChatModel.sent`).
-    var sends: String?
+    /// message, that stands at its end (`ChatModel.sent`). With `apart` it goes to a new chat, and this one stays.
+    var sends: String?, apart = false
 
     /// `turn` is the one its undo starts from (`SessionTurns.Mark.id`). `why` says why they can't go back.
     struct Files: Equatable {
-        var turn: String, count: Int, databases = 0
+        var turn: String, paths: [String], databases = 0
         var why: String?
     }
 
@@ -107,6 +107,7 @@ extension ChatModel {
     func sendEdited(apart: Bool = false) async {
         guard let edit = editing, edit.sends == nil, !edit.draft.isEmpty else { return }
         editing?.sends = edit.draft.text
+        editing?.apart = apart
         defer { if editing?.turn == edit.turn { editing?.sends = nil } }
         guard let text = await written(edit.draft) else { return }
         let prompt = [text, edit.rest].compactMap(\.self).joined(separator: "\n\n")

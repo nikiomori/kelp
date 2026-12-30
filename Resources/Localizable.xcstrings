@@ -32203,6 +32203,40 @@
         }
       }
     },
+    "The agent reads it at its next step, without stopping": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент прочтёт его на следующем шаге, не останавливаясь"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Agent liest sie beim nächsten Schritt, ohne anzuhalten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El agente lo lee en su siguiente paso, sin detenerse"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントは止まらず、次のステップで読みます"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体会在下一步读到它，不会停下"
+          }
+        }
+      }
+    },
     "Leaves the chat when you send": {
       "localizations": {
         "ru": {
@@ -32435,6 +32469,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "同时恢复 %lld 个文件"
+          }
+        }
+      }
+    },
+    "Put %@ back too": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть и %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch %@ zurücksetzen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devolver también %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@も戻す"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同时恢复 %@"
           }
         }
       }

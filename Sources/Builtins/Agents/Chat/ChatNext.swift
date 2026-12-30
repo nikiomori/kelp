@@ -52,7 +52,10 @@ struct ChatNext: View {
                 Button(String(localized: "Send Now")) { Task { await model.sendNow(text) } }
                     // The style alone doesn't show that it's off.
                     .disabled(isOff).foregroundStyle(isOff ? .tertiary : .primary)
-                    .help(asks ? String(localized: "\(agent) waits for your answer first") : "")
+                    .help(
+                        asks
+                            ? String(localized: "\(agent) waits for your answer first")
+                            : String(localized: "The agent reads it at its next step, without stopping"))
                 Button {
                     Task { await model.takeBack(text) }
                 } label: {

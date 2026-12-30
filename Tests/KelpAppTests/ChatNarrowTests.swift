@@ -64,7 +64,7 @@ extension OneAtATime {
             func box(_ width: CGFloat, files: Int?) -> Drawn {
                 let model = chat()
                 var edit = ChatEdit(turn: "q", place: .start, draft: ChatDraft(text: "Do it"), rest: nil)
-                edit.files = files.map { .init(turn: "q", count: $0) }
+                edit.files = files.map { .init(turn: "q", paths: (0..<$0).map { "\($0).ts" }) }
                 model.editing = edit
                 return Drawn(ChatEditBox(model: model, edit: edit), width)
             }
