@@ -327,6 +327,51 @@
         ],
         "type" : "object"
       },
+      "AgentPlaces" : {
+        "description" : "How many of the tasks' agents may work at once on one machine, whatever goals they are for, and how many do. A chat the user started takes no place: it counts through the load it makes.",
+        "properties" : {
+          "host" : {
+            "description" : "The server, or nil for this Mac.",
+            "type" : "string"
+          },
+          "isBusy" : {
+            "description" : "Whether the machine has all the work it gets through. Then no second one starts.",
+            "type" : "boolean"
+          },
+          "most" : {
+            "description" : "The most at once, or nil while Kelp doesn't decide it (`SettingKeys.overviewLoad`).",
+            "type" : "integer"
+          },
+          "waiting" : {
+            "description" : "The tasks that could start, were there a place.",
+            "type" : "integer"
+          },
+          "working" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "isBusy",
+          "waiting",
+          "working"
+        ],
+        "type" : "object"
+      },
+      "AgentPlacesEvent" : {
+        "description" : "How many of the tasks' agents work on this Mac, and on each server that has some, and how many may at once. Sent to whoever watches `agentPlaces`.",
+        "properties" : {
+          "places" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgentPlaces"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "places"
+        ],
+        "type" : "object"
+      },
       "AgentSessionInfo" : {
         "description" : "One resumable conversation of a CLI coding agent, read from its on-disk transcript (AgentData reads them).",
         "properties" : {
@@ -3962,6 +4007,10 @@
           },
           "pending" : {
             "type" : "integer"
+          },
+          "took" : {
+            "description" : "How long they took together, in seconds, once the last one ended.",
+            "type" : "number"
           }
         },
         "required" : [
@@ -5395,6 +5444,10 @@
           "base" : {
             "type" : "string"
           },
+          "byManager" : {
+            "description" : "Whether the manager of the tasks merges it, so the user isn't asked to (`TreeCheck`).",
+            "type" : "boolean"
+          },
           "checks" : {
             "type" : "integer"
           },
@@ -5794,6 +5847,25 @@
           "stderr",
           "stdout",
           "timedOut"
+        ],
+        "type" : "object"
+      },
+      "ProjectPage.Result" : {
+        "properties" : {
+          "changed" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "path",
+          "text"
         ],
         "type" : "object"
       },
@@ -8900,6 +8972,258 @@
         ],
         "type" : "object"
       },
+      "TreeBuilt" : {
+        "description" : "What a task's pull request changes, and when it was opened.",
+        "properties" : {
+          "added" : {
+            "type" : "integer"
+          },
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "files" : {
+            "type" : "integer"
+          },
+          "removed" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "added",
+          "files",
+          "removed"
+        ],
+        "type" : "object"
+      },
+      "TreeCheck" : {
+        "description" : "The manager's look at a task's pull request, and how far its merge is.",
+        "properties" : {
+          "after" : {
+            "description" : "The pull request that goes in before it, because both change the same lines.",
+            "type" : "integer"
+          },
+          "asked" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "back" : {
+            "description" : "When it went back as of this commit.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "ends" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "head" : {
+            "description" : "The commit it looks at. No other one is merged on its word.",
+            "type" : "string"
+          },
+          "isUsers" : {
+            "description" : "Whether the user merges this commit after all.",
+            "type" : "boolean"
+          },
+          "joint" : {
+            "description" : "The joint pull request it goes in with, and when that one's checks should be through.",
+            "type" : "integer"
+          },
+          "passed" : {
+            "description" : "How many of its checks passed, and how long they took, in seconds.",
+            "type" : "integer"
+          },
+          "took" : {
+            "type" : "number"
+          },
+          "tries" : {
+            "description" : "How often the work went back: on the manager's word, or because its checks failed together with others'.",
+            "type" : "integer"
+          },
+          "unread" : {
+            "description" : "The parts of the change it hasn't looked at yet, nil before it looked at any. It can't be right while there are some.",
+            "items" : {
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "words" : {
+            "description" : "What it saw, once it found it right, and when. From then on the pull request stands in line.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "asked",
+          "head",
+          "isUsers",
+          "passed",
+          "tries"
+        ],
+        "type" : "object"
+      },
+      "TreeDraft" : {
+        "description" : "What an agent drew for the user to look at before it builds anything.",
+        "properties" : {
+          "made" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "number" : {
+            "description" : "The first draft of a task is 1.",
+            "type" : "integer"
+          },
+          "options" : {
+            "description" : "The ways to choose from, the one the agent would take first.",
+            "items" : {
+              "$ref" : "#/components/schemas/TreeDraft.Option"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "description" : "A file that shows the whole of it.",
+            "type" : "string"
+          },
+          "parts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TreeDraft.Part"
+            },
+            "type" : "array"
+          },
+          "views" : {
+            "description" : "Pictures only to look at. One with no name is the draft itself.",
+            "items" : {
+              "$ref" : "#/components/schemas/TreeDraft.Option"
+            },
+            "type" : "array"
+          },
+          "words" : {
+            "description" : "What the user is asked, in a line. From the second draft on, what is different.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "made",
+          "number",
+          "options",
+          "parts",
+          "views",
+          "words"
+        ],
+        "type" : "object"
+      },
+      "TreeDraft.Option" : {
+        "description" : "One way to do it.",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "picture" : {
+            "description" : "The file of its picture.",
+            "type" : "string"
+          },
+          "why" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "name"
+        ],
+        "type" : "object"
+      },
+      "TreeDraft.Part" : {
+        "description" : "Something the user can have or leave out, whichever way they pick.",
+        "properties" : {
+          "isOn" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "isOn",
+          "name"
+        ],
+        "type" : "object"
+      },
+      "TreeDraftOK" : {
+        "description" : "The user's OK for a draft, as they picked it.",
+        "properties" : {
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "draft" : {
+            "type" : "integer"
+          },
+          "option" : {
+            "type" : "string"
+          },
+          "parts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TreeDraft.Part"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "at",
+          "draft",
+          "parts"
+        ],
+        "type" : "object"
+      },
+      "TreeMain.Result" : {
+        "properties" : {
+          "base" : {
+            "description" : "The base branch, and the commit that is in it (`isIn`) or is to be tested. It is nil when `conflicts` has the files that both changed, for the chat to resolve.",
+            "type" : "string"
+          },
+          "commit" : {
+            "type" : "string"
+          },
+          "conflicts" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "isIn" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "base",
+          "conflicts",
+          "isIn"
+        ],
+        "type" : "object"
+      },
+      "TreeProof" : {
+        "description" : "How a task's work looks: pictures from before and after, and a video of it in use, each where there is one.",
+        "properties" : {
+          "after" : {
+            "type" : "string"
+          },
+          "before" : {
+            "type" : "string"
+          },
+          "made" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "video" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "made"
+        ],
+        "type" : "object"
+      },
       "TreeQuestion" : {
         "description" : "Something only the user knows. The tasks it `holds` wait for the answer, and the rest goes on.",
         "properties" : {
@@ -8911,6 +9235,10 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "connects" : {
+            "description" : "The server this asks to connect to, for Kelp's own question (`TaskTree.askToConnect`).",
+            "type" : "string"
           },
           "holds" : {
             "items" : {
@@ -8933,6 +9261,38 @@
         ],
         "type" : "object"
       },
+      "TreeTalk" : {
+        "description" : "What was said about a draft: by the user, or by the manager as it passed that on.",
+        "properties" : {
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "draft" : {
+            "type" : "integer"
+          },
+          "who" : {
+            "$ref" : "#/components/schemas/TreeTalk.Who"
+          },
+          "words" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "at",
+          "draft",
+          "who",
+          "words"
+        ],
+        "type" : "object"
+      },
+      "TreeTalk.Who" : {
+        "enum" : [
+          "user",
+          "manager"
+        ],
+        "type" : "string"
+      },
       "TreeTask" : {
         "description" : "One task of a tree: what one agent does in one go, on a branch of its own.",
         "properties" : {
@@ -8944,15 +9304,45 @@
             "description" : "Whether the user's OK covers it, as it is now.",
             "type" : "boolean"
           },
+          "approved" : {
+            "$ref" : "#/components/schemas/TreeDraftOK"
+          },
+          "built" : {
+            "$ref" : "#/components/schemas/TreeBuilt",
+            "description" : "What its pull request changes, how that looks, and the manager's look at it."
+          },
           "chat" : {
             "type" : "string"
+          },
+          "check" : {
+            "$ref" : "#/components/schemas/TreeCheck"
           },
           "done" : {
             "type" : "string"
           },
+          "drafts" : {
+            "description" : "What its agent drew, the newest last, what was said about that, and the user's OK for one of them.",
+            "items" : {
+              "$ref" : "#/components/schemas/TreeDraft"
+            },
+            "type" : "array"
+          },
+          "handed" : {
+            "description" : "When its agent was last given something to do. Its turn from before that says nothing of it.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
           "id" : {
             "description" : "A short word for it (\"dial\"), one of a kind in its tree.",
             "type" : "string"
+          },
+          "landed" : {
+            "description" : "The commit that went into the base branch, for one that lands there by itself.",
+            "type" : "string"
+          },
+          "lands" : {
+            "$ref" : "#/components/schemas/TreeTask.Landing",
+            "description" : "nil is `pull`, as every task was before there were drafts."
           },
           "needs" : {
             "description" : "The tasks it builds on, which have to be merged first.",
@@ -8968,12 +9358,21 @@
           "number" : {
             "type" : "integer"
           },
+          "proof" : {
+            "$ref" : "#/components/schemas/TreeProof"
+          },
           "repoId" : {
             "description" : "The project it is in, or nil for its tree's.",
             "type" : "string"
           },
           "state" : {
             "$ref" : "#/components/schemas/TreeTask.State"
+          },
+          "talk" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TreeTalk"
+            },
+            "type" : "array"
           },
           "title" : {
             "description" : "`words` is all its agent is told, and `done` what a person can see once it's done.",
@@ -8997,10 +9396,21 @@
         ],
         "type" : "object"
       },
+      "TreeTask.Landing" : {
+        "description" : "How its work gets to the user.",
+        "enum" : [
+          "draft",
+          "pull",
+          "main"
+        ],
+        "type" : "string"
+      },
       "TreeTask.State" : {
         "enum" : [
           "planned",
           "working",
+          "drafted",
+          "merging",
           "ready",
           "merged",
           "stuck",
@@ -10153,7 +10563,8 @@
           "prs",
           "issues",
           "tasks",
-          "work"
+          "work",
+          "agentPlaces"
         ],
         "type" : "string"
       },
@@ -16725,6 +17136,60 @@
       "x-internal" : true
     },
     {
+      "description" : "Writes on that page. What the manager found out takes the place of what stood in its part, and `told`, what the user said about the project, is added to what they said before. With nothing to write, the file is made if it isn't there.",
+      "name" : "overview.know",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "lands",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "places",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "repoId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "told",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "what",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/ProjectPage.Result"
+        }
+      }
+    },
+    {
       "description" : "Returns the file where the user writes what Agents Overview's agent should know (\"reviews go to Codex\"), made if it isn't there.",
       "name" : "overview.notes",
       "paramStructure" : "by-name",
@@ -16738,6 +17203,26 @@
         }
       },
       "x-internal" : true
+    },
+    {
+      "description" : "Returns what the manager knows about a project (`ProjectNotes`), with the file it is in. `changed` is nil while nobody has written anything there.",
+      "name" : "overview.page",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "repoId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/ProjectPage.Result"
+        }
+      }
     },
     {
       "description" : "Sends what the user typed to the chat Agents Overview talks through, started if none runs, and returns that chat. It is refused while the user hasn't turned the talking on (`SettingKeys.overviewTalk`), and to agents.",
@@ -21240,6 +21725,57 @@
       }
     },
     {
+      "description" : "The user's OK for draft `draft` of a task: its agent builds that, with the `option` picked and the `parts` that are on. Refused when there is a newer draft.",
+      "name" : "tree.approve",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "draft",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "option",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "parts",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
       "description" : "Asks the user something only they know. The tasks it `holds` wait for the answer.",
       "name" : "tree.ask",
       "paramStructure" : "by-name",
@@ -21348,6 +21884,88 @@
       }
     },
     {
+      "description" : "The manager's word on a task's pull request as of `commit`: `right`, and Kelp merges it, or `words` go to its agent as what has to change.",
+      "name" : "tree.judge",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "commit",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "right",
+          "required" : true,
+          "schema" : {
+            "type" : "boolean"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Says how the work of a task that hasn't started will land (`TreeTask.lands`): the user's pick beside it.",
+      "name" : "tree.land",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "lands",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/TreeTask.Landing"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
       "description" : "The trees that aren't over, and those over in the last two weeks, the newest first.",
       "name" : "tree.list",
       "paramStructure" : "by-name",
@@ -21367,6 +21985,33 @@
             "$ref" : "#/components/schemas/TaskTree"
           },
           "type" : "array"
+        }
+      }
+    },
+    {
+      "description" : "Puts the work of the task that `session` does into the project's base branch, for a task that lands there by itself (`TreeTask.Landing.main`). Each call takes in what the base got since and names the commit to test. The call that says this one was `tested` pushes it.",
+      "name" : "tree.main",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "session",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "tested",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TreeMain.Result"
         }
       }
     },
@@ -21432,7 +22077,34 @@
       }
     },
     {
-      "description" : "Adds a task, or rewrites the one of that id while it hasn't started: a field left out stays as it is. Either way it waits for the user's OK. `repoId` is the project it is in, when that isn't the tree's.",
+      "description" : "Shows how the work of the task that `session` does looks, before and after. Kelp keeps copies of the files, and the ones from an earlier call go.",
+      "name" : "tree.prove",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "proof",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/TreeProof"
+          }
+        },
+        {
+          "name" : "session",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Adds a task, or rewrites the one of that id while it hasn't started: a field left out stays as it is. Either way it waits for the user's OK. `repoId` is the project it is in, when that isn't the tree's, and `lands` whether the user sees a draft first.",
       "name" : "tree.put",
       "paramStructure" : "by-name",
       "params" : [
@@ -21455,6 +22127,13 @@
           "required" : true,
           "schema" : {
             "type" : "string"
+          }
+        },
+        {
+          "name" : "lands",
+          "required" : false,
+          "schema" : {
+            "$ref" : "#/components/schemas/TreeTask.Landing"
           }
         },
         {
@@ -21504,7 +22183,75 @@
       }
     },
     {
-      "description" : "Gives a tree's agent the user's words about it: what to add or change. With no words it plans anew what hasn't started.",
+      "description" : "Everything there is to judge a task's pull request by, as text: what was asked for, the draft the user said OK to, the pull request's own words, and what it changes as of the commit the manager was asked about. A large change comes in parts, and the text names the next one.",
+      "name" : "tree.review",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "part",
+          "required" : false,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "string"
+        }
+      }
+    },
+    {
+      "description" : "Has a task's agent draw it again, with what the user wants to be different.",
+      "name" : "tree.revise",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Gives a tree's agent the user's words about it: what to add or change. With no words it plans anew what hasn't started. With a `task` they are about that one's draft.",
       "name" : "tree.say",
       "paramStructure" : "by-name",
       "params" : [
@@ -21516,7 +22263,41 @@
           }
         },
         {
+          "name" : "task",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
           "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Shows the user the draft of the task that `session` works on. Kelp keeps copies of its pictures and its page.",
+      "name" : "tree.show",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "draft",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/TreeDraft"
+          }
+        },
+        {
+          "name" : "session",
           "required" : true,
           "schema" : {
             "type" : "string"
@@ -22543,6 +23324,13 @@
       "name" : "event.agentDatabases",
       "params" : {
         "$ref" : "#/components/schemas/AgentDatabasesEvent"
+      }
+    },
+    {
+      "description" : "How many of the tasks' agents work on this Mac, and on each server that has some, and how many may at once. Sent to whoever watches `agentPlaces`.",
+      "name" : "event.agentPlaces",
+      "params" : {
+        "$ref" : "#/components/schemas/AgentPlacesEvent"
       }
     },
     {

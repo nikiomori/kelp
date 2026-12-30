@@ -8,6 +8,8 @@ import SwiftUI
 /// agents may do with it.
 struct PasswordDetail: View {
     let app: AppModel, store: UUID?, entry: BrowserPasswords.Entry
+    /// Asks for the master password of the manager that has it.
+    let unlock: () -> Void
     private var book: PasswordBook { app.part { PasswordBook() } }
     @State private var shown: String?
     private static let tile: CGFloat = 34
@@ -27,17 +29,20 @@ struct PasswordDetail: View {
             DetailLine("Password") {
                 password
             } actions: {
-                if entry.manager == nil {
+                if isLocked {
+                    Button("Unlock…", action: unlock)
+                } else {
                     Button(shown == nil ? "Show" : "Hide") { toggle() }.help(Text(verbatim: Self.asksOwner))
                         .accessibilityLabel(shown == nil ? Text("Show the password") : Text("Hide the password"))
                     Button("Copy") { copy() }.help(Text(verbatim: Self.asksOwner))
                         .accessibilityLabel(Text("Copy the password"))
                 }
             }
+            AgentsLine(app: app, store: store, entries: [entry])
+            if entry.manager != nil || !LoginSources.connected(app).isEmpty { keptIn }
             if let purpose = entry.purpose {
                 DetailLine("For") { Text(verbatim: purpose).textSelection(.enabled) }
             }
-            AgentsLine(app: app, store: store, entries: [entry])
             if let maker = entry.maker {
                 DetailLine("Made by") { Text(verbatim: who(maker, entry.made)) }
             }
@@ -46,11 +51,31 @@ struct PasswordDetail: View {
             }
         }
         .onDisappear { shown = nil }
+        .onChange(of: isLocked) { shown = nil }
+    }
+
+    private var manager: (any LoginSource)? { LoginSources.connected(app).first { $0.name == entry.manager } }
+    /// Whether its manager is closed, and opens with a password typed in Kelp. One that asks the user itself does so as
+    /// they show the password.
+    private var isLocked: Bool { manager.map { !$0.isOpen && !$0.asksItself } ?? false }
+
+    private var keptIn: some View {
+        DetailLine("Kept in") {
+            HStack(spacing: Metrics.gap) {
+                if let name = entry.manager { ManagerMark(name: name) }
+                Text(verbatim: entry.manager ?? "Kelp")
+            }
+        } actions: {
+            if let name = entry.manager, let home = manager?.home {
+                Button("Open") { NSWorkspace.shared.openApplication(at: home, configuration: .init()) }
+                    .accessibilityLabel(Text("Open \(name)"))
+            }
+        }
     }
 
     @ViewBuilder private var password: some View {
-        if let manager = entry.manager {
-            Text("In \(manager)")
+        if let name = entry.manager, isLocked {
+            Text("In \(name), which is locked").foregroundStyle(.secondary)
         } else if let shown {
             Text(verbatim: shown).font(.ui(TextSize.row).monospaced()).textSelection(.enabled)
         } else if let manager = entry.waits {
@@ -96,12 +121,17 @@ struct PasswordDetail: View {
 
     private func toggle() {
         guard shown == nil else { return shown = nil }
-        Task { shown = await book.reveal(entry.login, in: store) }
+        Task { shown = await reveal() }
+    }
+
+    private func reveal() async -> String? {
+        guard let manager = entry.manager else { return await book.reveal(entry.login, in: store) }
+        return await book.reveal(entry.login, from: manager, app)
     }
 
     private func copy() {
         Task {
-            if let password = await book.reveal(entry.login, in: store) { PasswordBook.copySecret(password) }
+            if let password = await reveal() { PasswordBook.copySecret(password) }
         }
     }
 }
@@ -126,7 +156,12 @@ private struct AgentsLine: View {
         let rules = Set(entries.map(\.rule)), logins = Set(entries.map(\.login))
         DetailLine("Agents") {
             RuleMenu(rule: rules.count == 1 ? rules.first : nil, name: \.choice) { rule in
-                Task { await app.part { PasswordBook() }.change(store) { try await $0.set(rule, for: logins) } }
+                let managers = Dictionary(entries.compactMap { one in one.manager.map { (one.login, $0) } }) { $1 }
+                Task {
+                    await app.part { PasswordBook() }.change(store) {
+                        try await $0.set(rule, for: logins, in: managers)
+                    }
+                }
             }
         }
     }

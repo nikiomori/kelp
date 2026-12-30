@@ -22,6 +22,7 @@ final class SessionSetup: Sendable {
     /// Whether this Codex takes Kelp's hooks (`CodexHooks`), once per binary.
     let codexHooks = CodexHookCheck()
     let openCode2 = OpenCode2()
+    let writingPages = OSAllocatedUnfairLock()   // held for each change of the manager's pages (`ProjectPages`)
     /// `kelp browser` for agents on a host (HostBrowser.swift), with the ports brought from hosts it shares.
     let hostBrowser: HostBrowser
     /// The Kelp profiles: which project is whose, and what their sessions get in their environment.

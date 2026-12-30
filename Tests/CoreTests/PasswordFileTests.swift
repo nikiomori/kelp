@@ -121,7 +121,10 @@ func aFileWithoutPasswordsSaysSo(text: String, error: PasswordFile.Unreadable) {
         try await vault.set(.use, for: [ada])
         let found = try await vault.unsaved(rows)
         #expect(found.new.count == 3 && found.differing == 1)
-        #expect(try await vault.add(rows) == 3)
+        #expect(try await vault.add(Array(rows.prefix(2)), for: "Bitwarden") == 1)
+        let waiting = try await vault.waiting(for: "Bitwarden")
+        #expect(waiting.map(\.login.username) == ["ben"] && waiting.allSatisfy(\.imported))
+        #expect(try await vault.add(rows) == 2)
         #expect(try await vault.add(rows) == 0)
         #expect(try await vault.password(for: ada) == "mine")
         let new = try await vault.entries().filter { $0.login != ada }

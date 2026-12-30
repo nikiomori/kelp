@@ -102,8 +102,8 @@ private var tomorrow: Date { Date().addingTimeInterval(86400) }
 @Test(arguments: ["CronCreate", "RemoteTrigger", "ScheduleWakeup"])
 func overviewHasNoScheduleButKelps(tool: String) throws {
     let claude = AgentManifest(id: Session.claudeAgent, name: "Claude Code", command: "claude")
-    let flag = "--disallowedTools="
-    let denied = try #require(OverviewChat.flags(claude).first { $0.hasPrefix(flag) }).dropFirst(flag.count)
+    let flag = "--disallowedTools=", kelp = OverviewChat(root: URL(fileURLWithPath: "/home/.kelp"))
+    let denied = try #require(kelp.flags(claude).first { $0.hasPrefix(flag) }).dropFirst(flag.count)
     #expect(denied.split(separator: ",").contains(Substring(tool)))
 }
 
