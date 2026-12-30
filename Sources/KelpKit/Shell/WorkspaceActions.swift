@@ -185,7 +185,8 @@ package struct WorkspaceActions {
         app.workbench.closedGroups.append(group)
         Banner.show(
             words, action: (String(localized: "Undo"), { WorkspaceActions(app).reopen(group) }),
-            gone: { WorkspaceActions(app).removeWhenOver(group) })
+            gone: { WorkspaceActions(app).removeWhenOver(group) },
+            while: { app.workbench.closedGroups.contains(group) })
     }
 
     /// The banner's words for a closed group: "Closed “fix-login” and its 3 tabs. Its agent is paused."

@@ -125,7 +125,9 @@ final class SessionTab: SwitchingTab {
                 : program != nil || session.customCommand != nil
                     ? String(localized: "Closed “\(name)”. It runs on for a minute.")
                     : String(localized: "Closed “\(name)”.")
-        Banner.show(text, action: (String(localized: "Undo"), { app.workbench.undoClose(session: sid) }))
+        Banner.show(
+            text, action: (String(localized: "Undo"), { app.workbench.undoClose(session: sid) }),
+            while: { app.workbench.areClosed([TabURI.session(sid)]) })
         return true
     }
 }

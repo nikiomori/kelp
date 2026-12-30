@@ -177,7 +177,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: the steps ⌘Z takes back in a field for words to an agent, which go with it (`StartPrompt.undoManager`).
     // +1: the database card gives its link its place itself, and an override is `package` as its class is.
     // +3: how often the user gave each agent something to hear (`AppModel.given`), which takes its chat to the end.
-    #expect(declared == 778, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: whether a closed tab can still come back (`Workbench.areClosed`): its banner's Undo goes once it can't.
+    #expect(declared == 779, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
