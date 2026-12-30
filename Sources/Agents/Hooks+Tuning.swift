@@ -36,7 +36,8 @@ extension Hooks {
             const [models, providers, all] = await Promise.all([client.model, client.provider, client.agent].map(list));
             agents = all.filter((one) => !one.hidden);
             offer(models.filter((one) => one.enabled !== false && one.status !== "deprecated").map((one) => ({
-              id: `${one.providerID}/${one.id}`, name: one.name, efforts: (one.variants ?? []).map(({ id }) => id),
+              id: `${one.providerID}/${one.id}`, name: one.name ?? one.id,
+              efforts: (one.variants ?? []).map(({ id }) => id),
               provider: providers.find(({ id }) => id === one.providerID)?.name,
             })), agents.map(({ id }) => id));
           };
@@ -105,7 +106,7 @@ extension Hooks {
             const { providers } = (await client.config.providers()).data, agents = (await client.app.agents()).data;
             offer(providers.flatMap(({ id, name: provider, models }) => Object.entries(models)
               .filter(([, one]) => one.status !== "deprecated").map(([model, { name, variants }]) => (
-                { id: `${id}/${model}`, name, provider, efforts: Object.keys(variants ?? {}) }))),
+                { id: `${id}/${model}`, name: name ?? model, provider, efforts: Object.keys(variants ?? {}) }))),
               agents.filter((one) => !one.hidden).map(({ name }) => name));
           };
           offers().catch(() => {});

@@ -66,10 +66,15 @@ extension SidebarController {
     /// row in the list: an agent's own row, its parent's row, and the rows above it, since the workspace and project
     /// sum up their agents.
     func sessionsChanged(_ now: [Session]) {
-        // Not through a table of them all by id: made for each news, it took longer than the rows.
-        let changed = now.difference(from: shownBefore).insertions.compactMap { change in
-            if case .insert(_, let session, _) = change { session } else { nil }
-        }
+        // Not through a table of them all by id: made for each news, it took longer than the rows. Nor by their
+        // `difference` while none came or went, as that copies each of them.
+        let before = shownBefore
+        let changed =
+            now.count == before.count
+            ? now.indices.filter { now[$0] != before[$0] }.map { now[$0] }
+            : now.difference(from: before).insertions.compactMap { change in
+                if case .insert(_, let session, _) = change { session } else { nil }
+            }
         shownBefore = now
         guard !changed.isEmpty else { return }
         // A row's second line (what the agent asks) opens and closes the row, and the rows and cards below follow at

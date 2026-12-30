@@ -425,7 +425,7 @@ extension OneAtATime {
 
     // A sheet goes on the process's front window: one at a time.
     /// Remove asks first, naming the task, as every removal does: Cancel keeps the line on its page, Remove takes it.
-    @Test func removingATaskAsksFirst() async throws {
+    @Test(.timeLimit(minutes: 1)) func removingATaskAsksFirst() async throws {
         let rig = try await AppRig()
         defer { rig.done() }
         let added = try await rig.client.call(
@@ -440,8 +440,8 @@ extension OneAtATime {
         defer { window.orderOut(nil) }
         func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
         for confirmed in [false, true] {
+            let asking = windowAsking()
             let removing = Task { await TaskActions.remove(rig.app, [row]) }
-            let asking = { NSApp.windows.first { $0.attachedSheet != nil } }
             #expect(try await waitFor(10) { asking() != nil })
             let parent = try #require(asking()), sheet = try #require(parent.attachedSheet)
             let words = all(try #require(sheet.contentView)).compactMap { ($0 as? NSTextField)?.stringValue }

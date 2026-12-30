@@ -26,6 +26,7 @@ struct ChatFoot: View {
                     .font(.ui(TextSize.body)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.chatGap)
             }
+            ChatFinished(model: model)
             box
                 .overlay(alignment: .top) {
                     // Its foot over the field's top. The guide is read off the outermost view, so not off the `if`'s.
@@ -188,6 +189,8 @@ struct ChatField: NSViewRepresentable {
         fileprivate(set) weak var prompt: StartPrompt?
         fileprivate(set) weak var list: ChatPicker?
         private var late = LateKeys()
+        /// Where the caret was as the field went with the keyboard: its program ended or its host dropped.
+        fileprivate var left: Int?
         /// The chat, which is in the window before its field is.
         weak var chat: NSView?
         /// Takes files and images pasted into the field.
@@ -240,7 +243,14 @@ struct ChatField: NSViewRepresentable {
             (self.prompt, self.list) = (prompt, list)
             prompt.onFocus = { [weak self] in self?.hasKeys = $0 }
             prompt.onWindow = { [weak self, weak prompt] in
-                if self?.late.come(in: prompt?.window) == true { prompt?.focus() }
+                guard let self, let prompt, let window = prompt.window else { return }
+                if late.come(in: window) {
+                    prompt.focus()
+                } else if let left, window.keysAreFree {   // nothing else took the keyboard since
+                    prompt.focus()
+                    prompt.caret = left
+                }
+                left = nil
             }
         }
         func send() { if let prompt { prompt.onReturn?(prompt.value) } }
@@ -264,6 +274,7 @@ struct ChatField: NSViewRepresentable {
 
     /// Goes back through the messages sent.
     @MainActor final class Coordinator {
+        fileprivate weak var handle: Handle?
         private var history = ChatHistory()
         /// The pictures of the message shown, among the files that go with what is typed.
         private var files: [String] = []
@@ -291,6 +302,12 @@ struct ChatField: NSViewRepresentable {
         }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
+
+    /// The field goes. AppKit takes the keyboard from it right after this, without a word to it.
+    static func dismantleNSView(_ prompt: StartPrompt, coordinator: Coordinator) {
+        guard let keys = prompt.window?.firstResponder as? NSView, keys.isDescendant(of: prompt) else { return }
+        coordinator.handle?.left = prompt.caret
+    }
 
     func makeNSView(context: Context) -> StartPrompt {
         let prompt = StartPrompt(
@@ -350,6 +367,7 @@ struct ChatField: NSViewRepresentable {
             handle.now = false
         }
         let coordinator = context.coordinator
+        coordinator.handle = handle
         prompt.onCommand = { [weak prompt, model, picker, handle] command in
             guard let prompt else { return false }
             if picker.isOpen, Self.steer(picker, command, handle) { return true }

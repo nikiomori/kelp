@@ -21,7 +21,10 @@ extension SessionNext: Handled {
                 }
                 held.withLock { $0 = index != nil }
             }
-            if let add { next.append(add) }
+            if let add {
+                next.append(add)
+                session.userWrote = true
+            }
             session.next = next.isEmpty ? nil : next
         }
         return held.withLock(\.self)
@@ -141,6 +144,7 @@ extension SessionAnswer: Handled {
         if ls.snapshot.questions == nil, answers.count == 1, let own = answers[ls.snapshot.summary]?.first {
             guard try ls.say(own, to: ls.snapshot.summary) else { return false }
             ls.state.withLock { ls.emit($0.record) }
+            ls.userWrote()
             return true
         }
         guard let asked = ls.snapshot.questions,
@@ -152,6 +156,9 @@ extension SessionAnswer: Handled {
                 ls.snapshot.summary, take: { permissions.answerPermission(id, answer, to: $0?.id) }) != nil
         else { return false }
         ls.state.withLock { ls.emit($0.record) }
+        // An answer picked by its label isn't writing.
+        let picked = asked.flatMap { $0.options.map(\.label) }
+        if !answers.values.joined().allSatisfy(picked.contains) { ls.userWrote() }
         return true
     }
 }

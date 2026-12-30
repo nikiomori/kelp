@@ -94,7 +94,7 @@ extension SessionWrite: SessionInput {
     static let agents = AgentAccess.acts
     static var inOrder: Bool { true }   // keystrokes
     var fence: Fence { Fence(actsOn: id, typesInto: id) }
-    func apply(to session: LiveSession) throws -> Done {
+    func apply(to session: LiveSession, byUser: Bool) throws -> Done {
         let data: Data
         if let base64, let decoded = Data(base64Encoded: base64) {
             data = decoded
@@ -105,7 +105,7 @@ extension SessionWrite: SessionInput {
         }
         // Keystrokes count as the user's typing; text goes to the program as it is.
         if base64 != nil {
-            session.userInput(data)
+            session.userInput(data, byUser: byUser)
         } else if !data.isEmpty {
             // A raw reply (for instance from the phone) takes precedence over a pending delegated answer too.
             session.state.withLock { state in
@@ -125,18 +125,16 @@ extension SessionSend: SessionInput {
     /// refused, not queued (`typesInto`), because `submit` holds text back only for a question an agent said, and the
     /// send's Enter would answer this one.
     var fence: Fence {
-        Fence(
-            actsOn: id,
-            notForAgents: pasted.map { _ in Self.onlyTheirs },
-            typesInto: id)
+        Fence(actsOn: id, notForAgents: pasted.map { _ in Self.onlyTheirs }, typesInto: id)
     }
     static let onlyTheirs = "Only the user's own words are sent as theirs: leave out `pasted`."
-    func apply(to session: LiveSession) throws -> Done {
+    func apply(to session: LiveSession, byUser: Bool) throws -> Done {
         if let pasted { session.wrote(text, pasted: pasted) }
         // Typed now, or once the program is ready for it: started, with no question open, no unread draft in its box
         // and no text ahead (`LiveSession.submit`). A paused one wakes on its lane, not the reader's (`SessionInput`).
         try session.submit(text, enter: enter != false)
         if enter != false { session.named(by: text) }
+        if byUser, enter != false, text != Session.goOnText { session.userWrote() }
         return Done()
     }
 }

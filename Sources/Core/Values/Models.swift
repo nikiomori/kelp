@@ -229,12 +229,12 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// or a wake reaches the same server. They are stored and shown as the command line is: not for secrets.
     public var env: [String: String]?
     public var typed: TypedAgent?   // Set while an agent the user typed into this terminal runs (`TypedAgent`).
+    public var landed: Date?, userWrote: Bool?   // When its goal's task was merged, and if it stays (`FinishedChat`).
     /// The session whose program asked for this one (`session.create` from inside a session, `--outlive` too). The
     /// daemon sets it from the caller's process, never from what the caller sent, so an agent may act on what it
     /// started and nothing more.
     public var origin: String?
-    /// Whether Claude Code got Kelp's browser skill, and why ("on · Vite in package.json"). nil for agents without
-    /// skills.
+    /// Whether Claude Code got Kelp's browser skill, and why ("on · Vite in package.json"). nil for other agents.
     public var browser: String?
     /// Set when the session is working but nothing has been heard from it for minutes (no hook, or no output for an
     /// agent without hooks). The sidebar then says "quiet 34m", not a working ring. nil while news keeps coming.

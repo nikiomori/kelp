@@ -435,8 +435,9 @@ final class EditorArea: NSViewController {
         group.show(visible?.view)
         noteShown(model.selectedTab?.id)
         // The pane you're in needs no edge to be found by: what it asks is in front of you.
-        group.attention = !group.strip.focused && callsFor(model.selectedTab) ? visible?.badge?.attention : nil
-        group.breathing = visible?.badge?.status == .waiting
+        let badge = visible?.badge
+        group.attention = !group.strip.focused && callsFor(model.selectedTab) ? badge?.attention : nil
+        group.breathing = badge?.status == .waiting
         showEdited()
     }
 

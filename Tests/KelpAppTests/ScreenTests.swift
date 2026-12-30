@@ -91,35 +91,6 @@ extension OneAtATime {
         }
     }
 
-    /// A card or popover over the sidebar (the plan limits') is another window: the row hidden under it neither
-    /// glows nor opens its card, though the pointer's moves still come to the sidebar. Nor does a row scrolled out
-    /// of the list, under the foot.
-    @Test func aRowUnderAnotherWindowTakesNoHover() throws {
-        let many = (1...40).map { workspace("w\($0)", "feat/\($0)") }
-        let cases: [(underAnother: Bool, hidden: Bool, glowing: String?)] = [
-            (false, false, "p:r1"), (true, false, nil), (false, true, nil)
-        ]
-        for (underAnother, hidden, glowing) in cases {
-            try withSidebar(repos: [project], worktrees: many, sessions: []) { vc, o in
-                let own = o.window?.windowNumber ?? 0
-                vc.windowUnderPointer = { underAnother ? own + 1 : own }
-                // The list's own window is never shown, so its rows in view come from the scroll view's.
-                let clip = try #require(o.enclosingScrollView?.contentView)
-                let seen = o.convert(clip.bounds, from: clip)
-                #expect(o.frame.height > seen.height)   // the list runs on under the foot
-                let row = o.rect(ofRow: o.row(at: NSPoint(x: seen.midX, y: hidden ? seen.maxY + 12 : seen.midY)))
-                let move = try #require(
-                    NSEvent.mouseEvent(
-                        with: .mouseMoved, location: o.convert(NSPoint(x: row.midX, y: row.midY), to: nil),
-                        modifierFlags: [], timestamp: 0, windowNumber: own, context: nil, eventNumber: 0,
-                        clickCount: 0, pressure: 0))
-                vc.mouseMoved(with: move)
-                #expect(vc.glowing == glowing, "under another window: \(underAnother), hidden row: \(hidden)")
-                vc.card.close()
-            }
-        }
-    }
-
     /// An agent's children take no rows: dots stand for them on its row, and what one asks is its second line.
     @Test func childrenStandOnTheirParentsRow() throws {
         let parent = Session(

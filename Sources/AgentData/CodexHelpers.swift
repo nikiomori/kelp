@@ -52,7 +52,7 @@ extension WorkLog {
             }
             if let done { change(done.id) { $0.helpers[0].report = Self.firstLine(String(text[words.upperBound...])) } }
         } else if text.hasPrefix("<subagent_notification>"), let start = text.firstIndex(of: "{"),
-            let end = text.lastIndex(of: "}"), let told = JSONL.object(Data(text[start...end].utf8)),
+            let end = text.lastIndex(of: "}"), start < end, let told = JSONL.object(Data(text[start...end].utf8)),
             let id = told["agent_path"] as? String
         {
             let status = told["status"] as? [String: Any]   // else a word, such as "shutdown"

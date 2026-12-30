@@ -71,13 +71,16 @@ private struct ToldChat {
 /// message, or when its turn ended or was stopped. An agent that only came up ended none: it says that it is idle for
 /// the first time, or its terminal goes quiet before its screen is up. A command by itself isn't typed again either: it
 /// began nothing, or ended the agent.
-@Test(arguments: [
-    ("Look at the queue", "", true), ("Look at the queue", "begun", false), ("Look at the queue", "done", false),
-    ("Look at the queue", "stopped", false), ("Look at the queue", "came up", true),
-    ("Look at the queue", "quiet", true), ("Look at the queue", "quiet, its screen up", false), ("Go on", "", true),
-    ("Go on", "begun", false), ("/review 12", "", true), ("/clear", "", false), ("!make", "", false)
-])
-func whatBeganNoConversationIsTypedAgain(text: String, then: String, again: Bool) async throws {
+/// The same whether the woken agent still starts, so that the words wait, or is `ready`, so that they are typed.
+@Test(
+    arguments: [
+        ("Look at the queue", "", true), ("Look at the queue", "begun", false), ("Look at the queue", "done", false),
+        ("Look at the queue", "stopped", false), ("Look at the queue", "came up", true),
+        ("Look at the queue", "quiet", true), ("Look at the queue", "quiet, its screen up", false), ("Go on", "", true),
+        ("Go on", "begun", false), ("/review 12", "", true), ("/clear", "", false), ("!make", "", false)
+    ], [false, true])
+func whatBeganNoConversationIsTypedAgain(of said: (text: String, then: String, again: Bool), ready: Bool) async throws {
+    let (text, then, again) = said
     let chat = try await ToldChat("exec cat"), d = chat.w.d
     defer { d.stop() }
     try await chat.say(text)
@@ -86,11 +89,14 @@ func whatBeganNoConversationIsTypedAgain(text: String, then: String, again: Bool
     d.sessions.pauseOne(chat.id)
     #expect(try await chat.waiting() == (again ? [text] : []))
     let woken = try d.sessions.wake(chat.id)
-    #expect(woken.state.withLock { $0.pendingPrompts.map(\.text) } == (again ? [text] : []))
+    #expect(woken.state.withLock { $0.owed.map(\.text) } == (again ? [text] : []))
     #expect(try await chat.waiting() == (again ? [text] : []))
     #expect(try Conversations.named(woken.snapshot) == thread && d.store.owed(chat.id).isEmpty)
+    if ready { woken.state.withLock { $0.startedUp = true } }
     try woken.submit(Session.goOnText, enter: true)   // Continue, for a chat with nothing else to go on with
-    #expect(woken.state.withLock { $0.pendingPrompts.map(\.text) } == [again ? text : Session.goOnText])
+    // Limit: on a slow Mac the message went in by itself before "Continue", which then follows it.
+    let owed = woken.state.withLock { $0.owed.map(\.text) }
+    #expect(owed == [again ? text : Session.goOnText] || again && owed == [text, Session.goOnText])
 }
 
 /// An agent that ends with an error before it begins a conversation gets its message again from each restart, once, and

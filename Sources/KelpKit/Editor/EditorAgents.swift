@@ -16,6 +16,13 @@ extension Workbench {
 /// How the editor area follows the sessions: it opens tabs for sessions started elsewhere, removes tabs of sessions
 /// that ended, and puts a restarted session in its old tab.
 extension EditorArea {
+    /// The sessions whose news can change what's here: the workspace's, and those the tabs are of or came from. Dozens
+    /// of agents may be at work elsewhere.
+    func followed(_ sessions: [Session]) -> [Session] {
+        let named = Set(layout.allTabs.flatMap { [TabURI.body($0.uri)] + ($0.by ?? []) })
+        return sessions.filter { $0.worktreeId == workspaceId || named.contains($0.id) }
+    }
+
     /// Runs when the daemon's state changed. Sessions started elsewhere (CLI, agents, scripts) get a tab, and the tabs
     /// of deleted sessions go.
     func reconcile() {

@@ -40,7 +40,10 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         }
     }
     /// Where the caret is, in UTF-16 units; the end of what is selected.
-    package var caret: Int { NSMaxRange(text.selectedRange()) }
+    package var caret: Int {
+        get { NSMaxRange(text.selectedRange()) }
+        set { text.setSelectedRange(NSRange(location: min(newValue, (text.string as NSString).length), length: 0)) }
+    }
     /// Puts `words` in the place of `range`, as if typed there, so ⌘Z takes them back.
     package func replace(_ range: NSRange, with words: String) { text.insertText(words, replacementRange: range) }
     /// Has ⌘Z call `undo`, in its turn among what is typed, until the text is set from outside.

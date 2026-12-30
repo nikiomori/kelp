@@ -49,17 +49,29 @@ struct OverviewDesk {
         }
         singles = rest.filter { works($0.session) && !atTasks.contains($0.session.id) }
         // Not looked at yet first, then the latest. A chat that only stood by today, neither working nor with news,
-        // isn't one that finished.
+        // isn't one that finished. A task's chat that was put away has no row elsewhere, so it is here to bring back.
         finished = rest.filter {
             !works($0.session) && !tasks.contains($0.session.id) && ($0.worked || $0.session.shownStatus == .done)
+                || Self.isPutAway($0.session, app)
         }.sorted {
-            ($0.session.isNews ? 1 : 0, $0.session.since) > ($1.session.isNews ? 1 : 0, $1.session.since)
+            ($0.session.isNews ? 1 : 0, $0.since) > ($1.session.isNews ? 1 : 0, $1.since)
         }
     }
 
     /// How many agents are at work, one planning a goal too.
     var atWork: Int {
         singles.count + next.count + planned.count + goals.reduce(0) { $0 + $1.tasks.count { $0.state == .working } }
+    }
+
+    /// Whether a finished chat of a goal's task was put away with its workspace.
+    static func isPutAway(_ chat: Session, _ app: AppModel) -> Bool {
+        chat.landed != nil && chat.worktreeId != nil && app.worktree(chat.worktreeId)?.archived != false
+    }
+
+    /// Opens a goal's chat, with its workspace brought back first when it was put away.
+    static func open(_ chat: Session, _ app: AppModel) async {
+        if isPutAway(chat, app), let id = chat.worktreeId, await app.call(WorktreeUnarchive(id: id)) == nil { return }
+        app.workbench.focus(session: chat.id)
     }
 }
 

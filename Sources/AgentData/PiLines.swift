@@ -47,10 +47,11 @@ struct PiLines {
         all[place]["message"] = ["role": "assistant", "content": blocks]
     }
 
-    /// Takes back what was said from the line at `place` on.
+    /// Takes back what was said from the line at `place` on. A call before it whose end was after it is open again.
     mutating func cut(from place: Int) {
         all.removeSubrange(min(place, all.count)...)
         calls = calls.filter { $0.value.line < place }
+        for (id, call) in calls where call.result.map({ $0 >= place }) == true { calls[id]?.result = nil }
     }
 
     // MARK: Calls

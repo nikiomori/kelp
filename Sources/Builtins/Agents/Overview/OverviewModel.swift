@@ -18,6 +18,8 @@ struct OverviewCard: Identifiable {
     /// Whether its agent worked today.
     var worked: Bool
     var id: String { session.id }
+    /// When it finished, or its status changed last.
+    var since: Date { max(session.since, session.landed ?? .distantPast) }
     var added: Int { turn?.files.reduce(0) { $0 + $1.added } ?? 0 }
     var removed: Int { turn?.files.reduce(0) { $0 + $1.removed } ?? 0 }
 }
@@ -59,7 +61,7 @@ final class OverviewModel {
         app.sessions.filter { session in
             session.isChat && session.isAgent && session.parent == nil && session.role != .overview
                 && ([.working, .waiting, .error].contains(session.status)
-                    || (session.since) >= start
+                    || (session.since) >= start || session.landed ?? .distantPast >= start
                     || history[session.id]?.contains { $0.at >= start } == true)
         }
     }
@@ -69,12 +71,22 @@ final class OverviewModel {
         chats(since: today).map(card).sorted { $0.session.since < $1.session.since }
     }
 
+    /// The project a chat is in. The app lists no archived workspaces once it is started again, so a finished chat's is
+    /// its task's.
+    private func repoId(of s: Session) -> String? {
+        if let place = app.worktree(s.worktreeId) { return place.repoId }
+        guard s.landed != nil else { return nil }
+        return app.trees.lazy.compactMap { tree in
+            tree.tasks.first { $0.worktreeId == s.worktreeId }.map(tree.project)
+        }.first
+    }
+
     func card(_ s: Session) -> OverviewCard {
         let folder = s.branchFolder != nil ? s.branchKey : app.gitKey(s.worktreeId)
         let git = app.latest(GitEvent.self, folder), pr = app.latest(PREvent.self, folder)?.pr
         let turn = turns[s.id], dirty = Set((git?.changes ?? []).map(\.path))
         let files = turn?.files.map(\.path) ?? []
-        let project = app.repo(app.worktree(s.worktreeId)?.repoId)?.name ?? String(localized: "Chats")
+        let project = app.repo(repoId(of: s))?.name ?? String(localized: "Chats")
         return OverviewCard(
             session: s, project: project, folder: folder, branch: git?.branches?.current, pr: pr, turn: turn,
             uncommitted: Set(files).intersection(dirty),

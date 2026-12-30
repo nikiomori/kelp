@@ -283,7 +283,7 @@ extension OneAtATime {
 @MainActor @Test(.timeLimit(minutes: 1)) func aPageThatGetsNoProcessDoesntTakeTheAppDown() async throws {
     _ = testHome
     let app = AppModel(), web = WebWithoutProcess(frame: .zero, configuration: WKWebViewConfiguration())
-    BrowserTab.opened["about:blank#none"] = (web, PageConditions(), false)
+    BrowserTab.opened["about:blank#none"] = (web, PageConditions(), nil)
     let tab = BrowserTab(uri: "about:blank#none", app: app)
     #expect(tab.web === web)
     _ = web.reload()

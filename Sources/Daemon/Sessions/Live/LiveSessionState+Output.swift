@@ -151,6 +151,13 @@ extension LiveSession.State {
         return true
     }
 
+    /// Notes that the user wrote in the chat (`Session.userWrote`). Returns whether that changed the record.
+    mutating func userWrote() -> Bool {
+        guard record.userWrote != true else { return false }
+        record.userWrote = true
+        return true
+    }
+
     /// Names a terminal after what runs in it (`shellName`), unless it was named by hand. Returns whether that changed
     /// its name.
     @discardableResult

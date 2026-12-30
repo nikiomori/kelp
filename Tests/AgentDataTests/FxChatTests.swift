@@ -252,6 +252,12 @@ private func told(_ head: String, _ sent: [String: Any]) throws -> String {
                 [said("1."), item("superseded"), interrupted("failed")], asked("One"), [said("1."), said("2.")]),
             ["user Zero", "agent 0.", "user One", "agent 1.\n\n2."]
         ),
+        // Dropped amid a step.
+        (
+            try all(
+                asked("One"), [item("assistant_running", ["text": "1"]), item("superseded"), said("1.")]),
+            ["agent 1."]
+        ),
         // Refused with words of the user's.
         (
             try all(
@@ -280,6 +286,18 @@ private func told(_ head: String, _ sent: [String: Any]) throws -> String {
 func whatFxWritesDownIsSaid(records: [String], turns: [String]) throws {
     let chat = try readChat(fx(records))
     #expect(chat.turns.map { "\($0.role.rawValue) \($0.text)" + ($0.note?.more.map { ": " + $0 } ?? "") } == turns)
+}
+
+/// What comes of a call after its end was taken back stands at the end, once.
+@Test func aCallWhoseEndWasTakenBackIsOpenAgain() {
+    var out = PiLines()
+    out.call("a", "shell", [:])
+    out.ask("Go on")
+    out.change("a") { $0.words = "1" }
+    out.cut(from: 1)
+    #expect(out.open() == "a")
+    out.change("a") { $0.words = "2" }
+    #expect(out.all.count == 2 && out.open() == nil)
 }
 
 @Test func whatFxAsksIsSaid() throws {
