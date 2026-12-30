@@ -194,8 +194,7 @@ final class ChatModel {
     /// The step nothing came of yet, as the conversation has it: what an agent does that has no hooks to say so.
     /// Agents it started have rows.
     var stepNow: SessionConversation.Step? {
-        guard working, let last = turns.last(where: { $0.note == nil }) else { return nil }
-        return last.steps?.first { $0.waits == true && $0.helpers == nil }
+        working ? last?.steps?.first { $0.waits == true && $0.helpers == nil } : nil
     }
 
     // MARK: Reading
