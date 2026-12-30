@@ -132,19 +132,19 @@ final class PRFollows: Sendable {
         await look(id)
     }
 
-    /// Follows the chat's pull request, or gives the number of one that was merged before anybody followed it.
-    func startUnlessMerged(_ id: String) async throws -> Int? {
+    /// Follows the chat's pull request, or gives the one that was merged before anybody followed it.
+    func startUnlessMerged(_ id: String) async throws -> GitHub.PullRequest? {
         do {
             try await start(id)
             return nil
         } catch let refused as RPCError {
-            guard let number = try await merged(by: id) else { throw refused }
-            return number
+            guard let pr = try await merged(by: id) else { throw refused }
+            return pr
         }
     }
 
     /// A pull request from before the chat's folder was made is other work's, on a branch of the same name.
-    private func merged(by id: String) async throws -> Int? {
+    private func merged(by id: String) async throws -> GitHub.PullRequest? {
         guard let chat = record(id) else { return nil }
         let place = try place(of: chat)
         let found = try await forges.offloads.run { [forges] in
@@ -153,7 +153,7 @@ final class PRFollows: Sendable {
         guard let found, found.state == "MERGED", let made = found.createdAt.flatMap(CIRuns.date),
             made >= place.createdAt.addingTimeInterval(-60)   // GitHub's clock isn't the Mac's
         else { return nil }
-        return found.number
+        return found
     }
 
     func stop(_ id: String) {

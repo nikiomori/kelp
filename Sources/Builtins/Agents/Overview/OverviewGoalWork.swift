@@ -101,7 +101,7 @@ struct GoalWork: View {
 
     /// Opens a task's chat, where it has one.
     static func open(_ task: TreeTask, _ app: AppModel) -> (() -> Void)? {
-        app.chat(of: task).map { chat in { app.workbench.focus(session: chat.id) } }
+        app.chat(of: task).map { chat in { Task { await OverviewDesk.open(chat, app) } } }
     }
 
     // MARK: Finished

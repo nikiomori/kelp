@@ -76,20 +76,27 @@ private func chat() async throws -> Chat {
 }
 
 /// A chat started again goes on with its followed pull request, and with what a stopped turn left for the user to send
-/// still theirs to send.
+/// still theirs to send. It stays one the user wrote in, and one whose task is merged.
 @Test func aRestartKeepsTheFollowedPullRequestAndWhatIsHeld() async throws {
     let f = try await chat()
     defer { f.w.d.stop() }
     let follow = PRFollow(number: 7, title: "Fix it", url: "https://example.com/pull/7", base: "main", project: "atlas")
-    try f.w.d.sessions.edit(f.id) { ($0.next, $0.nextHeld, $0.follow) = (["one", "two"], 2, follow) }
+    let landed = Date(timeIntervalSince1970: 1_800_000_000)
+    try f.w.d.sessions.edit(f.id) {
+        ($0.next, $0.nextHeld, $0.follow) = (["one", "two"], 2, follow)
+        ($0.landed, $0.userWrote) = (landed, true)
+    }
     let again = try await f.w.c.call(SessionRestart(id: f.id))
     let row = try await f.w.c.call(SessionList()).first { $0.id == again.id }
     #expect(row?.next == ["one", "two"] && row?.nextHeld == 2)
     #expect(row?.follow?.id == follow.id)
+    #expect(row?.landed == landed && row?.userWrote == true)
 }
 
-/// Several questions are answered whole through the hook that waits for them, and only while it waits.
-@Test func severalQuestionsAreAnsweredThroughTheirHook() async throws {
+/// Several questions are answered whole through the hook that waits for them, and only while it waits. An answer in the
+/// user's own words is writing in the chat, and one they picked isn't.
+@Test(arguments: [("No", nil), ("Not yet", true)] as [(String, Bool?)])
+func severalQuestionsAreAnsweredThroughTheirHook(second: String, wrote: Bool?) async throws {
     let f = try await chat()
     defer { f.w.d.stop() }
     let c = f.w.c, id = f.id
@@ -106,13 +113,14 @@ private func chat() async throws -> Chat {
             ])
         ]))
     #expect(try await waitFor { try await f.row()?.questions?.map(\.question) == ["A?", "B?"] })
-    let answers = ["A?": ["Yes"], "B?": ["No"]]
+    let answers = ["A?": ["Yes"], "B?": [second]]
     #expect(try await !c.call(SessionAnswer(id: id, answers: answers)))   // nothing waits for them yet
     let waiting = Task { try await c.call(SessionPermissionWait(id: id)) }
     #expect(try await waitFor(5) { f.w.d.sessions.permissions.waits.withLock { $0[id] != nil } })
     #expect(try await !c.call(SessionAnswer(id: id, answers: ["A?": ["Yes"]])))   // one is missing
     #expect(try await c.call(SessionAnswer(id: id, answers: answers)))
-    #expect(try await waiting.value == #"{"A?":"Yes","B?":"No"}"#)
+    #expect(try await waiting.value == #"{"A?":"Yes","B?":"\#(second)"}"#)
+    #expect(try await f.row()?.userWrote == wrote)
     _ = try await c.call("session.hook", .obj(["id": .string(id), "event": "working"]))
     #expect(try await waitFor { try await f.row()?.questions == nil })
 }

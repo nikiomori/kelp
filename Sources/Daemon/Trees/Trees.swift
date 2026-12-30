@@ -7,16 +7,6 @@ import os
 /// merged, sees its pull request through (`PRFollows`), and wakes Agents Overview's agent only for what takes judgement
 /// (a task that is stuck, the end). In between no model runs. It never merges: the user does.
 final class Trees: Sendable {
-    /// What it needs of the sessions and the workspaces.
-    struct Hands: Sendable {
-        let live: SessionTable
-        /// Starts an agent on the task in a branch of its own.
-        let start: @Sendable (Repo, TaskTree, TreeTask) throws -> Session
-        /// Gives Agents Overview's agent what the user wants, as their own message.
-        let ask: @Sendable (String) throws -> Void
-        /// Gives Agents Overview's agent news to read, as it is given another agent's report.
-        let wake: @Sendable (String) throws -> Void
-    }
     static let every: TimeInterval = 15
     /// A stuck task is looked at less often: its own chat may finish it after all, once the user helped there.
     static let everyStuck: TimeInterval = 120
@@ -130,8 +120,9 @@ final class Trees: Sendable {
         case .ended:
             let theirs = chat(id)?.id ?? id
             do {
-                if let number = try await follows.startUnlessMerged(theirs) {
-                    return { ($0.state, $0.number, $0.note) = (.merged, number, nil) }
+                if let pr = try await follows.startUnlessMerged(theirs) {
+                    finish(task, pr)
+                    return { ($0.state, $0.number, $0.note) = (.merged, pr.number, nil) }
                 }
             } catch let error as RPCError {
                 return { ($0.state, $0.note) = (.stuck, error.message) }
@@ -149,7 +140,9 @@ final class Trees: Sendable {
                     try GitHub.pullRequestView(cwd: repo.path, number: number).pr
                 }
                 switch pr.state {
-                case "MERGED": return { ($0.state, $0.note) = (.merged, nil) }
+                case "MERGED":
+                    finish(task, pr)
+                    return { ($0.state, $0.note) = (.merged, nil) }
                 case "CLOSED": return { ($0.state, $0.note) = (.stuck, "#\(number) was closed without a merge.") }
                 default: return { ($0.state, $0.note) = (.ready, nil) }   // the user ended the following: it's theirs
                 }
@@ -240,7 +233,7 @@ final class Trees: Sendable {
     private func project(_ id: String) -> Repo? { forges.store.look("the project \(id)", { try $0.repo(id) }) }
 
     /// A task's chat as it is now. A restart goes on in a new one, which knows the old one's id.
-    private func chat(_ id: String) -> Session? {
+    func chat(_ id: String) -> Session? {
         if let live = hands.live[id]?.snapshot, live.status != .exited { return live }
         let all = forges.store.look("the chat \(id)") { try $0.sessions() } ?? []
         let kept = all.last { $0.status != .exited && $0.goes(by: id) } ?? all.first { $0.id == id }

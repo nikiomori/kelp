@@ -62,16 +62,18 @@ final class SessionLanes: Sendable {
 /// meanwhile.
 protocol SessionInput: Handled where Service == Sessions {
     var id: String { get }
-    func apply(to session: LiveSession) throws -> Result
+    /// `byUser` says that the user sent it, not an agent.
+    func apply(to session: LiveSession, byUser: Bool) throws -> Result
 }
 
 extension SessionInput {
     /// Called off the reader thread (another handler, a test). Applies the input here, in order with the session's
     /// other input.
     func handle(_ sessions: Sessions) throws -> Result {
-        if let result = try now(sessions) { return result }
+        let byUser = Self.byUser(sessions)
+        if let result = try now(sessions, byUser) { return result }
         try sessions.mustWake(id)
-        return try sessions.lanes.runHere(id) { try sessions.withInput(id) { try apply(to: $0) } }
+        return try sessions.lanes.runHere(id) { try sessions.withInput(id) { try apply(to: $0, byUser: byUser) } }
     }
 
     /// Runs on the connection's reader thread. `done` gets the reply's result, now or later from the lane, so this
@@ -85,7 +87,8 @@ extension SessionInput {
         do {
             let method = try decoded(params)
             try allowed(method)
-            if let result = try method.now(sessions) {
+            let byUser = byUser(sessions)   // the lane's thread doesn't know who asks
+            if let result = try method.now(sessions, byUser) {
                 done(.success(try JSONEncoder().encode(result)))
                 return true
             }
@@ -99,7 +102,8 @@ extension SessionInput {
                 done(
                     Swift.Result {
                         try allowed(method)
-                        return try JSONEncoder().encode(sessions.withInput(method.id) { try method.apply(to: $0) })
+                        return try JSONEncoder().encode(
+                            sessions.withInput(method.id) { try method.apply(to: $0, byUser: byUser) })
                     })
             }
         } catch { done(.failure(error)) }
@@ -108,8 +112,10 @@ extension SessionInput {
 
     /// Applies the input right away when nothing waits on its lane and the session runs. Returns nil when it has to
     /// wait.
-    private func now(_ sessions: Sessions) throws -> Result? {
+    private func now(_ sessions: Sessions, _ byUser: Bool) throws -> Result? {
         guard sessions.lanes.isClear(id), let ls = sessions.existing(id) else { return nil }
-        return try ls.input({ try apply(to: ls) })
+        return try ls.input({ try apply(to: ls, byUser: byUser) })
     }
+
+    private static func byUser(_ sessions: Sessions) -> Bool { sessions.store.agent(origin: Sessions.asker) == nil }
 }

@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 extension Store {
-    /// The migrations since `session.plan`, which run after those in Store+Migrations.swift. A new one goes at the end.
+    /// The migrations since `session.plan`, which run after those in Store+Migrations.swift.
     static func addLater(to migrator: inout DatabaseMigrator) {
         migrator.registerMigration("session.plan") { db in   // the plan its agent keeps (`Session.plan`)
             try db.alter(table: "session") { t in t.add(column: "plan", .text) }
@@ -71,6 +71,10 @@ extension Store {
         migrator.registerMigration("session.chosen") { db in   // `Session.chosen`
             try db.alter(table: "session") { t in t.add(column: "chosen", .text) }
         }
+    }
+
+    /// The migrations since `jointMerge`, which run after those above. A new one goes at the end.
+    static func addLatest(to migrator: inout DatabaseMigrator) {
         migrator.registerMigration("jointMerge") { db in   // a project's pull requests going in together (`JointMerge`)
             try db.create(table: "jointMerge") { t in
                 t.primaryKey("repoId", .text)
@@ -117,6 +121,14 @@ extension Store {
         }
         migrator.registerMigration("session.choiceAt") { db in   // `Session.choiceAt`
             try db.alter(table: "session") { t in t.add(column: "choiceAt", .integer) }
+        }
+        migrator.registerMigration("session.landed") { db in   // `Session.landed` and `userWrote`
+            try db.alter(table: "session") { t in
+                t.add(column: "landed", .datetime)
+                t.add(column: "userWrote", .boolean)
+            }
+            // Nobody knows what was written in the chats there are, so none of them closes by itself.
+            try db.execute(sql: "UPDATE session SET userWrote = 1 WHERE status <> 'exited'")
         }
     }
 }
