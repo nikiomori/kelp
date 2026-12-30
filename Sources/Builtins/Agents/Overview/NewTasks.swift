@@ -141,12 +141,14 @@ extension TreeTask.Landing {
         switch self {
         case .draft: String(localized: "Draft first")
         case .pull: String(localized: "Pull request")
+        case .main: String(localized: "Straight to main")
         }
     }
     var meaning: String {
         switch self {
         case .draft: String(localized: "You see it before it is built")
         case .pull: String(localized: "No draft. You merge it")
+        case .main: String(localized: "For small things. Tests run first")
         }
     }
 }

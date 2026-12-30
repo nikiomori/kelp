@@ -107,10 +107,7 @@ final class PRFollows: Sendable {
         }
         let place = try place(of: chat), forges = forges
         let (pr, base) = try await forges.offloads.run { () -> (GitHub.PullRequest?, String) in
-            guard forges.forge(place.path) == .github else {
-                throw RPCError.invalidParams("Kelp follows pull requests on GitHub only.")
-            }
-            let found = try GitHub.pullRequest(cwd: place.path, branch: forges.checkedOut(place))
+            let found = try Self.pullRequest(of: place, forges)
             return (found, try forges.store.repo(place.repoId)?.baseBranch ?? "main")
         }
         guard let pr, pr.state == "OPEN" else {
@@ -147,13 +144,22 @@ final class PRFollows: Sendable {
     private func merged(by id: String) async throws -> GitHub.PullRequest? {
         guard let chat = record(id) else { return nil }
         let place = try place(of: chat)
-        let found = try await forges.offloads.run { [forges] in
-            try GitHub.pullRequest(cwd: place.path, branch: forges.checkedOut(place))
-        }
+        let found = try await forges.offloads.run { [forges] in try Self.pullRequest(of: place, forges) }
         guard let found, found.state == "MERGED", let made = found.createdAt.flatMap(CIRuns.date),
             made >= place.createdAt.addingTimeInterval(-60)   // GitHub's clock isn't the Mac's
         else { return nil }
         return found
+    }
+
+    /// The pull request of the branch checked out in `place`. Where there is no GitHub to ask it is refused, so nobody
+    /// takes that for a lost connection and waits for it.
+    private static func pullRequest(of place: Worktree, _ forges: Forges) throws -> GitHub.PullRequest? {
+        guard forges.forge(place.path) == .github else {
+            throw RPCError.invalidParams("Kelp follows pull requests on GitHub only.")
+        }
+        do {
+            return try GitHub.pullRequest(cwd: place.path, branch: forges.checkedOut(place))
+        } catch let error as ForgeError where error.hasNoGitHub { throw RPCError.invalidParams(error.description) }
     }
 
     func stop(_ id: String) {

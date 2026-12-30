@@ -51,6 +51,18 @@ func variables(_ pairs: [String]) -> [String: String] {
 }
 func has(_ name: String) -> Bool { args.take(name) }
 
+/// Runs a program in this terminal and returns how it ended, 0 for well. This doesn't use `Process`, because it starts
+/// a process group of its own, which can't read this terminal and isn't stopped with this command.
+func runHere(_ words: [String]) -> Int32 {
+    let argv = words.map { strdup($0) } + [nil]
+    defer { argv.forEach { free($0) } }
+    var pid: pid_t = 0, status: Int32 = 0
+    let failed = posix_spawnp(&pid, words[0], nil, nil, argv, environ)
+    guard failed == 0 else { return failed }
+    while waitpid(pid, &status, 0) == -1 { guard errno == EINTR else { return -1 } }
+    return status
+}
+
 /// Returns the daemon binary beside this binary, wherever it was started from. argv[0] is a bare "kelp" when it came
 /// off the PATH (Homebrew's link), so the path is resolved instead.
 func daemonBinary() -> String {

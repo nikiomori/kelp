@@ -404,6 +404,7 @@ func aTaskMergedAtOnceIsMerged(onGitHub: String, made: String, state: TreeTask.S
     }
     #expect(may(TreeShow(session: other.id, draft: draft), other.id))   // its own, which the task is looked up by
     #expect(!may(TreeShow(session: other.id, draft: draft), overview.id))
+    #expect(may(TreeMain(session: other.id), other.id) && !may(TreeMain(session: other.id), overview.id))
     #expect((changes + theUsers + onTheirWord).filter { may($0, other.id) }.map { type(of: $0).name } == [])
     #expect(may(TreeList(), other.id) && may(TreeList(), overview.id))
 }

@@ -9042,6 +9042,32 @@
         ],
         "type" : "object"
       },
+      "TreeMain.Result" : {
+        "properties" : {
+          "base" : {
+            "description" : "The base branch, and the commit that is in it (`isIn`) or is to be tested. It is nil when `conflicts` has the files that both changed, for the chat to resolve.",
+            "type" : "string"
+          },
+          "commit" : {
+            "type" : "string"
+          },
+          "conflicts" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "isIn" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "base",
+          "conflicts",
+          "isIn"
+        ],
+        "type" : "object"
+      },
       "TreeQuestion" : {
         "description" : "Something only the user knows. The tasks it `holds` wait for the answer, and the rest goes on.",
         "properties" : {
@@ -9143,6 +9169,10 @@
             "description" : "A short word for it (\"dial\"), one of a kind in its tree.",
             "type" : "string"
           },
+          "landed" : {
+            "description" : "The commit that went into the base branch, for one that lands there by itself.",
+            "type" : "string"
+          },
           "lands" : {
             "$ref" : "#/components/schemas/TreeTask.Landing",
             "description" : "nil is `pull`, as every task was before there were drafts."
@@ -9200,7 +9230,8 @@
         "description" : "How its work gets to the user.",
         "enum" : [
           "draft",
-          "pull"
+          "pull",
+          "main"
         ],
         "type" : "string"
       },
@@ -21646,6 +21677,33 @@
             "$ref" : "#/components/schemas/TaskTree"
           },
           "type" : "array"
+        }
+      }
+    },
+    {
+      "description" : "Puts the work of the task that `session` does into the project's base branch, for a task that lands there by itself (`TreeTask.Landing.main`). Each call takes in what the base got since and names the commit to test. The call that says this one was `tested` pushes it.",
+      "name" : "tree.main",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "session",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "tested",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TreeMain.Result"
         }
       }
     },

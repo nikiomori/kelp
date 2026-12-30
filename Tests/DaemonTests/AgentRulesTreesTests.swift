@@ -5,15 +5,17 @@ import Testing
 
 // The agent rules' table (`whoMayDoWhat`), for the chats that work on a goal's tasks.
 
-/// A task's chat shows its own work, and nobody shows another's.
-@Test func whoMayShowATasksWork() throws {
+/// A task's chat shows its own work and puts that in, never another's.
+@Test func whoMayDoWhatWithATask() throws {
     let r = try RuleRecords()
     defer { r.d.stop() }
     let mine = try r.session { $0.agent = "claude" }, theirs = try r.session { $0.agent = "claude" }
     let draft = TreeDraft(words: "This?", options: [.init(name: "A")])
     let table: [(Caller, any Answered, Bool, String)] = [
         (.session(mine.id), TreeShow(session: mine.id, draft: draft), true, "it shows its task's draft"),
-        (.session(mine.id), TreeShow(session: theirs.id, draft: draft), false, "but not another's")
+        (.session(mine.id), TreeShow(session: theirs.id, draft: draft), false, "but not another's"),
+        (.session(mine.id), TreeMain(session: mine.id), true, "it puts its own task in main"),
+        (.session(mine.id), TreeMain(session: theirs.id), false, "but not another's")
     ]
     try expectRows(r.d, table)
 }

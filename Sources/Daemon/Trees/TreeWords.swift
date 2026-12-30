@@ -33,7 +33,7 @@ extension TaskTree {
 
             It is done when: \(task.done)
             \(answers.joined())\(approved)
-            \(part) \(task.isDrawn ? TreeTask.draws : TreeTask.opens)
+            \(part) \(task.isDrawn ? TreeTask.draws : task.lands == .main ? TreeTask.goesIn : TreeTask.opens)
             """
     }
 }
@@ -42,6 +42,14 @@ extension TreeTask {
     static let opens = """
         Once it works, commit, push this branch and open a pull request, not a draft. Don't merge it: the user does. \
         End with two lines: what works now, and how you saw it. If you can't do it, say why and open no pull request.
+        """
+    static let goesIn = """
+        This one is small and goes straight to main, so open no pull request. Once it works, commit it, and then run
+        kelp tree main "<the command that tests what you changed>"
+        It takes in what main got since, runs your command in this folder and pushes what passed: give it the time \
+        the tests need. When it stops, put right what it says and run it again. Where the project has no tests for \
+        this, or main can't be pushed to, push your branch and open a pull request instead, not a draft. End with two \
+        lines: what works now, and how you saw it. If you can't do it, say why and leave main as it is.
         """
     static let draws = """
         The user looks at a draft first, so change no code yet. Draw what people will see, in two or three ways that \

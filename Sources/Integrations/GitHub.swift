@@ -14,11 +14,16 @@ public struct ForgeError: Error, CustomStringConvertible, Sendable {
         ForgeError(tool: tool, args: args, status: -1, stderr: "\(tool) CLI not found (brew install \(tool))")
     }
 
+    private static let noTool = "Install GitHub CLI to see pull requests and issues: brew install gh"
+    /// Whether there is no GitHub to ask: the project isn't there, or gh isn't installed. Asking once more won't help,
+    /// as it does after a lost connection.
+    public var hasNoGitHub: Bool { [GitHub.noRemote, Self.noTool].contains(description) }
+
     /// What the user can act on, not the command line.
     public var description: String {
         let message = stderr.lowercased()
         if message.contains("not found (brew install gh)") {
-            return "Install GitHub CLI to see pull requests and issues: brew install gh"
+            return Self.noTool
         }
         if message.contains("no git remotes") || message.contains("known github host") { return GitHub.noRemote }
         if message.contains("gh auth login") || message.contains("not logged in") {

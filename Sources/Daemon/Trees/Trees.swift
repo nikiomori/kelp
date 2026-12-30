@@ -5,7 +5,8 @@ import os
 
 /// Works through the trees of tasks the user said OK to (`TaskTree`): it starts each task once what it builds on is
 /// merged, sees its pull request through (`PRFollows`), and wakes Agents Overview's agent only for what takes judgement
-/// (a task that is stuck, the end). In between no model runs. It never merges: the user does.
+/// (a task that is stuck, the end). In between no model runs. It never merges: the user does, but for a task they let
+/// go straight to main (`TreeMain`).
 final class Trees: Sendable {
     static let every: TimeInterval = 15
     /// A stuck task is looked at less often: its own chat may finish it after all, once the user helped there.
@@ -119,6 +120,9 @@ final class Trees: Sendable {
         case .nothing: return nil
         case .stuck(let why): return { ($0.state, $0.note) = (.stuck, why) }
         case .followed(let number, let asks): return { $0.follow(number, asks: asks) }
+        case .landed:
+            finish(task)
+            return { ($0.state, $0.note) = (.merged, nil) }
         case .ended:
             let theirs = chat(id)?.id ?? id
             do {
@@ -127,7 +131,8 @@ final class Trees: Sendable {
                     return { ($0.state, $0.number, $0.note) = (.merged, pr.number, nil) }
                 }
             } catch let error as RPCError {
-                return { ($0.state, $0.note) = (.stuck, error.message) }
+                let why = task.lands == .main ? "Its agent ended, and its work isn't in main." : error.message
+                return { ($0.state, $0.note) = (.stuck, why) }
             } catch {   // offline, signed out: the next look tries again
                 Log.rpc.notice("following \(task.id): \(error)")
             }
@@ -251,6 +256,8 @@ extension TreeTask {
         /// Its turn is over, so its pull request should be there.
         case ended
         case followed(Int, asks: Bool)
+        /// Its work is in the base branch, and its agent is through.
+        case landed
         /// It had a pull request, which nobody follows any more: merged, closed, or left to the user.
         case unfollowed(Int)
         case stuck(String)
@@ -259,6 +266,7 @@ extension TreeTask {
         (state, number, note) = (asks ? .ready : .working, pr, nil)
     }
     func seen(_ chat: Session?) -> Seen {
+        if landed != nil { return chat?.status.isAtWork == true ? .nothing : .landed }
         if let follow = chat?.follow { return .followed(follow.number, asks: follow.state.asks) }
         if let number { return .unfollowed(number) }
         guard let chat else { return .stuck("Its chat is gone.") }

@@ -245,7 +245,8 @@ let usage = """
                                            <n> is the number `show` ends with: an OK covers only what you read
       tree begin "<name>" --words "<what the user wrote>" [--repo id]   a goal it makes tasks for itself
       tree put <id> <task> [--title "…"] [--words "…"] [--done "…"] [--needs a,b] [--agent id] [--repo id]
-                           [--lands draft|pull]   draft: you look at a draft before anything is built
+                           [--lands draft|pull|main]   draft: you look at a draft before anything is built;
+                                           main: pushed to main once its tests pass, with no pull request
       tree drop <id> <task> | ask <id> "…" [--choice "…"]… [--holds a,b] | tell <id> "…" | name <id> "…"
                                            from `begin` on for Agents Overview's agent, or you
       tree say <id> "…" [--task t]         your words about a goal to its agent: what to add or change, or about the
@@ -255,6 +256,8 @@ let usage = """
       tree draft "…" [--option "Name: why"]… [--view "…"]… [--picture f]… [--part "…"]… [--part-off "…"]… [--page f]
                                            from a task's own chat: shows you its draft, a picture for each option and
                                            then for each view
+      tree main "<command that tests it>"  from the chat of a task that lands in main: takes in what main got since,
+                                           runs the command here and pushes what passed
       client create <name> [--repo <id|name>]… [--approvals]
                                            let a background program start agents in these projects (default: this one).
                                            --approvals also lets it answer one-time tool permissions in any OMP, Codex

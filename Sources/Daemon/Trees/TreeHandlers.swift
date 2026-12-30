@@ -20,7 +20,7 @@ extension Trees {
         /// Changes a chat's record, running or not (`Sessions.edit`).
         var edit: @Sendable (String, @escaping @Sendable (inout Session) -> Void) throws -> Void = { _, _ in }
         /// Puts a merged task's workspace away unless it has to stay (`Workspaces.tidyBranch`), then does the rest.
-        var close: @Sendable (String, GitHub.PullRequest, @escaping @Sendable () -> Void) -> Void = { _, _, _ in }
+        var close: @Sendable (String, GitHub.PullRequest?, @escaping @Sendable () -> Void) -> Void = { _, _, _ in }
         /// The most agents at once on this Mac (nil: no limit), and whether it has all the work it gets through.
         var mac: @Sendable () -> (most: Int?, isBusy: Bool) = { (nil, false) }
     }
@@ -237,6 +237,6 @@ extension Methods {
     static let treeMethods: [any Answered.Type] = [
         TreeList.self, TreeNew.self, TreeAllow.self, TreeTurn.self, TreeAnswer.self, TreePut.self, TreeDrop.self,
         TreeAsk.self, TreeTell.self, TreeSay.self, TreeName.self, TreeBegin.self, SessionKeep.self,
-        TreeLand.self, TreeShow.self, TreeRevise.self, TreeApprove.self
+        TreeLand.self, TreeShow.self, TreeRevise.self, TreeApprove.self, TreeMain.self
     ]
 }

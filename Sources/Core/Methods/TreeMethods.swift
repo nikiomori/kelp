@@ -178,3 +178,21 @@ public struct TreeApprove: RPCMethod {
         (self.id, self.task, self.draft, self.option, self.parts) = (id, task, draft, option, parts)
     }
 }
+
+/// Puts the work of the task that `session` does into the project's base branch, for a task that lands there by itself
+/// (`TreeTask.Landing.main`). Each call takes in what the base got since and names the commit to test. The call that
+/// says this one was `tested` pushes it.
+public struct TreeMain: RPCMethod {
+    public static let name = "tree.main"
+    public static var timeout: TimeInterval? { 900 }   // a push runs the project's own hooks
+    public struct Result: Codable, Sendable, Equatable {
+        /// The base branch, and the commit that is in it (`isIn`) or is to be tested. It is nil when `conflicts` has
+        /// the files that both changed, for the chat to resolve.
+        public var base: String, commit: String?, isIn: Bool, conflicts: [String]
+        public init(base: String, commit: String? = nil, isIn: Bool = false, conflicts: [String] = []) {
+            (self.base, self.commit, self.isIn, self.conflicts) = (base, commit, isIn, conflicts)
+        }
+    }
+    public var session: String, tested: String?
+    public init(session: String, tested: String? = nil) { (self.session, self.tested) = (session, tested) }
+}

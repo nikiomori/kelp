@@ -83,7 +83,9 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   lands with a draft (`TreeTask.Landing`) is drawn first: its agent shows a `TreeDraft` (`tree.show`), whose files kelpd
   copies into `drafts/`, and rests as `drafted`. What the user says about it goes to Overview's agent, which has it
   drawn again (`tree.revise`, only in a turn of the user's), and only `tree.approve`, the user's alone, has it built.
-  Nothing is merged by itself. `event.trees` carries all of them after each change, and Agents Overview's window draws them
+  A task that lands in `main` has its agent run `kelp tree main "<tests>"`: kelpd takes the base into the task's branch and
+  names the commit (`tree.main`, `Git.land`), the tests run as the agent's own command, and that commit is pushed, never
+  through the user's checkout. Nothing else is merged by itself. `event.trees` carries all of them after each change, and Agents Overview's window draws them
   (`OverviewStage`). What Overview is to come back to is a routine of its own (`Routine.Chore.overview`,
   `Routines+Overview.swift`), planned with `kelp routine add` in a turn of the user's and asked about when it repeats.
   At its time the one chat is told it as it is told a report, so it only reads and tells; the run follows that turn, and

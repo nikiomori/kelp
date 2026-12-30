@@ -139,6 +139,8 @@ public struct TreeTask: Codable, Sendable, Equatable, Identifiable {
         case draft
         /// It is built at once and comes as a pull request.
         case pull
+        /// It goes into the project's base branch once its tests pass, and nobody looks at it before (`tree.main`).
+        case main
     }
     /// A short word for it ("dial"), one of a kind in its tree.
     public var id: String
@@ -158,6 +160,8 @@ public struct TreeTask: Codable, Sendable, Equatable, Identifiable {
     public var lands: Landing?
     /// What its agent drew, the newest last, what was said about that, and the user's OK for one of them.
     public var drafts: [TreeDraft]?, talk: [TreeTalk]?, approved: TreeDraftOK?
+    /// The commit that went into the base branch, for one that lands there by itself.
+    public var landed: String?
     /// When its agent was last given something to do. Its turn from before that says nothing of it.
     public var handed: Date?
     /// Why it is stuck.
@@ -193,6 +197,9 @@ extension TaskTree {
             if task.state == .planned, !lacks.isEmpty { line += "  (after \(lacks.joined(separator: ", ")))" }
             if task.state == .planned, !task.allowed { line += "  (waits for the user's OK)" }
             if task.isDrawn { line += task.draft.map { "  (draft \($0.number))" } ?? "  (draft first)" }
+            if task.lands == .main {
+                line += task.landed.map { "  (in main: \($0.prefix(10)))" } ?? "  (straight to main)"
+            }
             if let repo = task.repoId, repo != repoId { line += "  in \(repo.prefix(8))" }
             if let number = task.number { line += "  #\(number)" }
             if let chat = task.chat { line += "  chat \(chat.prefix(8))" }

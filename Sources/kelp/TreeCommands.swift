@@ -2,7 +2,8 @@ import Core
 import Foundation
 
 extension Main {
-    /// Runs `tree new|begin|list|show|ok|pause|resume|stop|answer|say|put|drop|ask|tell|name|draft|revise|approve`.
+    /// Runs `tree new|begin|list|show|ok|pause|resume|stop|answer|say|put|drop|ask|tell|name|draft|main|revise` and
+    /// `tree approve`.
     static func trees(_ sub: String?, _ client: RPCClient) async throws {
         func next(_ what: String) -> String {
             guard let word = args.first, !word.hasPrefix("-") else { fail("tree \(sub ?? ""): \(what) required") }
@@ -71,6 +72,7 @@ extension Main {
                 fail("tree draft: only from a chat of Kelp's")
             }
             print(try await client.call(TreeShow(session: session, draft: draft(next("what to look at")))).asText)
+        case "main": try await land(testing: next("the command that tests it"), client)
         case "revise":
             let id = try await tree().id, task = next("the task")
             let words = next("what is to be different")
@@ -83,6 +85,32 @@ extension Main {
             print(try await client.call(approve).asText)
         default: misuse("tree", sub)
         }
+    }
+
+    /// Has the work of this chat's task tested together with what the base branch got since, and pushed there. The
+    /// tests run as this command's own child, so the agent sees them and is allowed no more than it was.
+    private static func land(testing command: String, _ client: RPCClient) async throws {
+        guard let session = ProcessInfo.processInfo.environment["KELP_SESSION"] else {
+            fail("tree main: only from a chat of Kelp's")
+        }
+        var tested: String?
+        for _ in 0..<5 {
+            let now = try await client.call(TreeMain(session: session, tested: tested))
+            guard let commit = now.commit else {
+                fail(
+                    "\(now.base) changed the same lines. Resolve \(now.conflicts.joined(separator: ", ")), commit, and "
+                        + "run this again.")
+            }
+            if now.isIn { return print("It is in \(now.base) and pushed: \(commit.prefix(10))") }
+            guard passes(command) else { fail("The tests didn't pass, so nothing went into \(now.base).") }
+            tested = commit
+        }
+        fail("Other work got in first each time. Run this again.")
+    }
+    /// Runs `command` in a shell. One that fails before a pipe (`swift test | tail`) fails too.
+    static func passes(_ command: String) -> Bool {
+        fflush(stdout)
+        return runHere(["/bin/bash", "-o", "pipefail", "-c", command]) == 0
     }
 
     private static func landing(_ word: String) -> TreeTask.Landing {

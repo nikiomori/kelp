@@ -85,7 +85,9 @@ private func draft(_ words: String = "Where should it be?") -> TreeDraft {
 
 /// The pill beside a task names the way it lands, and a task from before there were drafts comes as a pull request.
 @Test(
-    arguments: [(nil, "Pull request"), (.pull, "Pull request"), (.draft, "Draft first")]
+    arguments: [
+        (nil, "Pull request"), (.pull, "Pull request"), (.draft, "Draft first"), (.main, "Straight to main")
+    ]
         as [(TreeTask.Landing?, String)])
 func howATaskLandsIsNamed(lands: TreeTask.Landing?, name: String) {
     #expect((lands ?? .pull).name == name)
@@ -123,6 +125,6 @@ func theDraftsInPictures() async throws {
     let (app, _) = madeUpGoals()
     var tree = madeTree(
         "two", "Two things", .draft, [madeTask("share", "Share a station"), madeTask("typo", "Fix the typo")])
-    tree.tasks[0].lands = .draft
+    (tree.tasks[0].lands, tree.tasks[1].lands) = (.draft, .main)
     try await picture("block", NewTasks(app: app, tree: tree).padding(), width: 620, height: 260)
 }

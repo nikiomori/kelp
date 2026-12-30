@@ -40,7 +40,7 @@ extension Trees {
     }
 
     /// The task that chat `session` works on, and its goal.
-    fileprivate func task(of session: String) throws -> (tree: TaskTree, task: TreeTask)? {
+    func task(of session: String) throws -> (tree: TaskTree, task: TreeTask)? {
         for tree in try store.trees() where !tree.state.isOver {
             for task in tree.tasks where task.chat.flatMap(chat)?.id == session { return (tree, task) }
         }
