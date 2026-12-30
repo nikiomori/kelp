@@ -30,7 +30,7 @@ private let everything = "Yes, and don't ask again for anything (always-approve 
 private let groks = ["Always allow: git tag", "Yes, proceed", "No, reject", "Never allow: git tag", everything]
 private let groksEdit = ["Yes, allow edits in uploads/ and memory for this session", "Yes", "No, reject", everything]
 private let copilots = [
-    "Yes", "Yes, and don't ask again for `touch` in this repo (/private/tmp/kproj/uploads)",
+    "Yes", "Yes, and don't ask again for touch in this repo (/private/tmp/kproj/uploads)",
     "No, and tell Copilot what to do differently"
 ]
 private let crushs = ["Allow", "Allow touch for Session", "Deny"]
