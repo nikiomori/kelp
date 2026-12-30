@@ -62,6 +62,19 @@ final class PageStates {
             }
         }
     }
+    /// Forgets the tabs written down since `start`.
+    func forget(since start: Date) {
+        let folder = folder
+        writes.async {
+            for name in FileManager.default.subpaths(atPath: folder.path) ?? [] {
+                Logger.kelp("browser").attempt("forgetting where a tab was") {
+                    let file = folder.appendingPathComponent(name)
+                    let written = try file.resourceValues(forKeys: [.contentModificationDateKey])
+                    if written.contentModificationDate ?? .now >= start { try FileManager.default.removeItem(at: file) }
+                }
+            }
+        }
+    }
     /// Waits for what is being written.
     func finish() { writes.sync {} }
 

@@ -30,17 +30,22 @@ func theEnginesAnswerIsRead(answer: String, words: [String]) {
     #expect(SearchSuggestions.words(in: Data(answer.utf8), for: "Wha") == words)
 }
 
-/// The first letters of a site go to it: to its tab when it is open, else to its address.
+/// The first letters of a site go to it: to its tab when it is open, else to its address. A whole address goes nowhere
+/// else, though one that begins with it was visited.
 @Test(arguments: [
     ("you", "youtube.com", nil), ("wik", nil, "w"), ("Loc", "localhost:8104", nil), ("tide times", nil, nil),
-    ("nowhere", nil, nil), ("y", nil, nil)
+    ("nowhere", nil, nil), ("y", nil, nil), ("harb", "harbour.example", nil), ("harbour.example/o/R", nil, nil),
+    ("https://harbour.example/o/R", nil, nil), ("https://harbour.ex", nil, nil)
 ])
 func theFirstLettersGoToTheSite(typed: String, address: String?, tab: String?) {
     let tabs = [
         PlaceTabs.Page(id: "p", address: "https://www.youtube.com/watch?v=1"),
         PlaceTabs.Page(id: "w", address: "https://wikipedia.org/")
     ]
-    let visited = ["https://www.youtube.com/watch?v=1", "http://localhost:8104/plans", "https://wikipedia.org/"]
+    let visited = [
+        "https://www.youtube.com/watch?v=1", "http://localhost:8104/plans", "https://wikipedia.org/",
+        "https://harbour.example/o/r/pull/5"
+    ]
     let row = BrowserPlace.top(typed, tabs: tabs, visited: visited)
     #expect(row == (address.map { .search($0) } ?? tabs.first { $0.id == tab }.map { .tab($0) }))
 }

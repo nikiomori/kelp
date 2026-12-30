@@ -144,6 +144,17 @@ extension OneAtATime {
             #expect(place.tabs.pages.count == 1 && place.frontPage === tab)
         }
 
+        /// Return right after the last letter goes by it, though the list hasn't had the time to follow.
+        @Test(.timeLimit(minutes: 1)) func returnIsForAllThatIsTyped() async throws {
+            let (rig, tab, line) = try await empty()
+            defer { rig.end() }
+            try type("localhost:1/ti", in: tab)
+            #expect(try await waitFor { line.rows.first == .search("localhost:1/ti") })
+            try type("localhost:1/tide", in: tab)
+            typed(in: tab)?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            #expect(try await waitFor(20) { tab.failed?.path == "/tide" })
+        }
+
         /// The arrows go through the list and Esc empties the line, which brings the sites back.
         @Test(.timeLimit(minutes: 1)) func itsKeysWork() async throws {
             let (rig, tab, line) = try await empty(), window = rig.halves.window

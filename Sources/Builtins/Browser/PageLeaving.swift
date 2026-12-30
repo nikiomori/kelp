@@ -16,8 +16,12 @@ final class PageLeaving {
     fileprivate(set) var asks = false
     /// Whether the user was asked the last time.
     fileprivate var asked = false
+    /// The page is asked for Kelp alone, as a tab goes to sleep: one that would ask the user stays.
+    fileprivate var quietly: Task<Bool, Never>?
     fileprivate var said: CheckedContinuation<Bool, Never>?
     fileprivate let clock = Debounce()
+    /// When the page last heard that it stays.
+    fileprivate var stayed = Date.distantPast
 
     /// Returns whether anyone waited for it.
     @discardableResult func answer(_ goes: Bool) -> Bool {
@@ -32,6 +36,22 @@ final class PageLeaving {
 extension BrowserTab {
     /// Asks the page whether it may close, and the user if it says that something on it isn't saved.
     func mayLeave() async -> Bool {
+        _ = await asked.leaving.quietly?.value
+        return await asksToLeave()
+    }
+
+    /// Whether the page has nothing to lose, as it says itself: one that sends a file, or holds a drawing, asks.
+    func losesNothing() async -> Bool {
+        let leaving = asked.leaving
+        if asked.quit { return true }   // its process is gone, and asking would start another
+        guard leaving.quietly == nil else { return false }
+        let says = Task { await asksToLeave() }
+        leaving.quietly = says
+        defer { leaving.quietly = nil }
+        return await says.value
+    }
+
+    private func asksToLeave() async -> Bool {
         let leaving = asked.leaving
         if leaving.agreed || agent || web.url == nil || !web.responds(to: PageLeaving.ask) { return true }
         guard !leaving.decides, !leaving.asks else { return false }   // its question is up already
@@ -42,8 +62,29 @@ extension BrowserTab {
             // First something small to answer: WebKit closes a page that says nothing within 50 ms, and one that is out
             // of sight takes longer to wake.
             web.evaluateJavaScript("0", in: nil, in: Self.world) { [weak self] _ in self?.tryToClose() }
-            leaving.clock.after(3) { leaving.answer(true) }   // it hangs, and can't be asked
+            leaving.clock.after(3) { [weak self] in self?.hangs() }
         }
+    }
+
+    /// The page says nothing, and can't be asked whether what was typed on it is saved.
+    private func hangs() {
+        let leaving = asked.leaving
+        guard !holds.typed.isEmpty else { return _ = leaving.answer(true) }
+        guard leaving.quietly == nil else { return _ = leaving.answer(false) }
+        Task { leaving.answer(await askUser()) }
+    }
+
+    /// WebKit closes the page. It also says so when it had no answer within 50 ms, as on a busy Mac: then the page's
+    /// question is on its way still, and comes before the page does anything else. After a no the page has as long to
+    /// say that it heard it, and is closed too if that takes more.
+    /// Returns whether it was asked by Kelp.
+    func closes() -> Bool {
+        guard asked.leaving.said != nil else { return Date().timeIntervalSince(asked.leaving.stayed) < 3 }
+        web.evaluateJavaScript("0", in: nil, in: Self.world) { [weak self] _ in
+            guard self?.asked.leaving.asks == false else { return }
+            self?.asked.leaving.answer(true)
+        }
+        return true
     }
 
     /// Limit: what was typed on a page that an agent opened goes with the agent's chat, without a question.
@@ -51,7 +92,9 @@ extension BrowserTab {
 
     /// Without a question the page says so at once, or in `webViewDidClose`.
     private func tryToClose() {
-        guard asked.leaving.said != nil, let method = web.method(for: PageLeaving.ask) else { return }
+        guard asked.leaving.said != nil, !asked.leaving.asks, let method = web.method(for: PageLeaving.ask) else {
+            return   // or the user is asked already, as it said nothing for so long
+        }
         typealias Ask = @convention(c) (NSObject, Selector) -> Bool
         if unsafeBitCast(method, to: Ask.self)(web, PageLeaving.ask) { asked.leaving.answer(true) }
     }
@@ -66,10 +109,30 @@ extension BrowserTab {
         let leaving = asked.leaving
         leaving.clock.cancel()
         if leaving.agreed { return answer(true) }
+        if leaving.quietly != nil || leaving.asks {
+            leaving.stayed = Date()
+            answer(false)
+            if !leaving.asks { leaving.answer(false) }
+            return
+        }
         if agent || agentAnswers {
             noteDialog("the page asked before it was left → left")
             return answer(true)
         }
+        Task {
+            let goes = await askUser()
+            if !goes { leaving.stayed = Date() }
+            answer(goes)
+            // If it goes, `webViewDidClose` comes, once its other frames were asked too, or never if it hangs now.
+            if goes { leaving.clock.after(3) { leaving.answer(true) } }
+            guard !goes, !leaving.answer(false) else { return }
+            // WebKit goes on giving out the address it stayed for, as loading, until the page tells its own again.
+            web.evaluateJavaScript("history.replaceState(history.state, '')", in: nil, in: Self.world)
+        }
+    }
+
+    private func askUser() async -> Bool {
+        let leaving = asked.leaving
         // What is open in a locked space isn't told.
         let question =
             isShut ? String(localized: "Leave this page?") : String(localized: "Leave “\(ownTitle)”?")
@@ -80,15 +143,8 @@ extension BrowserTab {
         // One out of sight, behind another tab or as an agent has it, asks on the main window.
         let window = [park == nil ? web.window : nil, app.workbench.mainWindow].compactMap(\.self).first(
             where: \.isVisible)
-        Task {
-            let goes = await runSheet(alert, on: window) == .alertFirstButtonReturn
-            leaving.asks = false
-            answer(goes)
-            // If it goes, `webViewDidClose` comes, once its other frames were asked too.
-            guard !goes, !leaving.answer(false) else { return }
-            // WebKit goes on giving out the address it stayed for, as loading, until the page tells its own again.
-            web.evaluateJavaScript("history.replaceState(history.state, '')", in: nil, in: Self.world)
-        }
+        defer { leaving.asks = false }
+        return await runSheet(alert, on: window) == .alertFirstButtonReturn
     }
 }
 
