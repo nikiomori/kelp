@@ -164,6 +164,27 @@ extension OneAtATime {
         #expect(text.performKeyEquivalent(with: key) && sent.count == 2)
     }
 
+    /// ↩ and ⌘↩ held down send nothing more, also where the first press only ended a word: the field is empty by then,
+    /// and in an empty one they answer.
+    @Test(arguments: [NSEvent.ModifierFlags(), .command]) func aHeldReturnSendsNothingMore(mods: NSEvent.ModifierFlags)
+        throws
+    {
+        let (prompt, text) = try field("Translate "), key = try returnKey(mods), held = try returnKey(mods, held: true)
+        var sent: [String] = []
+        prompt.onReturn = { sent.append($0) }
+        prompt.onReturnNow = { sent.append(prompt.value) }
+        func press(_ key: NSEvent) { if !text.performKeyEquivalent(with: key) { text.keyDown(with: key) } }
+        compose("にほn", in: text)
+        press(held)
+        text.insertText("日本", replacementRange: NSRange(location: NSNotFound, length: 0))   // the first press ended it
+        text.keyDown(with: held)   // and the input method lets the rest go
+        press(held)
+        #expect(sent.isEmpty)
+        press(key)
+        press(held)
+        #expect(sent == ["Translate 日本"])
+    }
+
     /// In the middle of an item its rest goes to the new one; before its mark there is no list to go on with.
     @Test(arguments: [(3, "- o\n- ne\n- two"), (2, "- \n- one\n- two"), (0, "\n- one\n- two")])
     func aNewLineInsideAnItemSplitsIt(caret: Int, then: String) throws {
@@ -293,6 +314,7 @@ extension OneAtATime {
         press(#selector(NSResponder.scrollPageUp(_:)))
         #expect(abs(try page().below - 2 * step) < 2)
         try await hears(63, stays: true)
+        #expect(!model.endInSight)   // so ↩ starts none of the new tasks that stand there
         let top = try page().seen.minY
         press(#selector(NSResponder.scrollPageDown(_:)))
         #expect(abs(try page().seen.minY - top - step) < 2)
@@ -311,6 +333,7 @@ extension OneAtATime {
         model.holds = true   // a step was opened in sight of the end
         press(#selector(NSResponder.scrollToEndOfDocument(_:)))
         try await hears(66, stays: false)
+        #expect(model.endInSight)
         // Page Up goes up in the very moment more is said, too.
         let end = try page().seen.minY
         press(#selector(NSResponder.scrollPageUp(_:)))
@@ -373,11 +396,11 @@ extension OneAtATime {
             replacementRange: NSRange(location: NSNotFound, length: 0))
     }
 
-    private func returnKey(_ mods: NSEvent.ModifierFlags) throws -> NSEvent {
+    private func returnKey(_ mods: NSEvent.ModifierFlags, held: Bool = false) throws -> NSEvent {
         try #require(
             NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: 0, context: nil,
-                characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+                characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: held, keyCode: 36))
     }
 
     private func session(_ agent: String) -> Session {

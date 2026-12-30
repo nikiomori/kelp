@@ -66,6 +66,7 @@ struct ChatView: View {
     @ViewBuilder private func content(_ place: ChatPlacing) -> some View {
         if !model.asksFirst,
             !model.turns.isEmpty || !model.sent.isEmpty || model.asks != nil || model.neverSent
+                || !model.newTasks.isEmpty
         {
             conversation(place)
         } else if let ended = model.ended {
@@ -207,6 +208,7 @@ struct ChatView: View {
                     model.awaits(drawn.ahead(in: items))
                     places.leaves(items, but: range)
                 }
+                .onChange(of: away, initial: true) { model.endInSight = !$1 }
                 .onChange(of: model.isInPage) { if !$1, !away, !model.holds { follows() } }
                 .onChange(of: model.app.given.times[model.id]) { if away || model.holds { go(to: nil) } }
                 .onChange(of: model.goes) { _, step in
@@ -340,6 +342,12 @@ private struct ChatEnd: View {
         } else if model.startsSoon {
             Color.clear.frame(height: ChatLive.height)
         }
+        let new = model.newTasks
+        ForEach(new) { tree in
+            NewTasks(app: model.app, tree: tree, isLast: tree.id == new.last?.id)
+                .padding(.horizontal, Metrics.chatGap)
+        }
+        .onChange(of: new.last.map { "\($0.id) \($0.revision)" }, initial: true) { model.tasksCame = Date() }
     }
 }
 

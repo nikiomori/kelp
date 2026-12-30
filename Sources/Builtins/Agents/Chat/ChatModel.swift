@@ -30,6 +30,9 @@ final class ChatModel {
     /// The question whose answers take clicks: a new one's do only after a moment, so a click or ↩ meant for something
     /// else can't answer it.
     private(set) var armed: String?
+    /// When the newest tasks came up (`startNewTasks`), nil once the user wrote something since.
+    @ObservationIgnored var tasksCame: Date?
+    @ObservationIgnored var endInSight = true   // the chat's end, where they stand
     /// The answer the arrows went to, or the one whose number was typed.
     var moved: Int?
     /// The answer ↩ picks while the field is empty.
