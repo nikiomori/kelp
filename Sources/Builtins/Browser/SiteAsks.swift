@@ -174,10 +174,6 @@ extension WKSecurityOrigin {
 }
 
 extension WKNavigationAction {
-    /// Whether the user's click or key led to it. WebKit has no public word for it; without its own it counts as so.
-    var isUsers: Bool {
-        !responds(to: Selector(("_isUserInitiated"))) || value(forKey: "_isUserInitiated") as? Bool != false
-    }
     /// Whether a site sent the user on from the address they asked for. Limit: WebKit's answer isn't public. Without
     /// it, none did.
     var isRedirect: Bool {

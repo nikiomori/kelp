@@ -14,7 +14,8 @@ enum ClaudePageScript {
     /// Runs in every frame of the page: says when one has loaded. And a comment is for the chat, so the editor's "Send
     /// to" box under a new comment or a reply starts ticked, where the editor would only keep the comment on the page.
     /// Once the user has unticked it, or removed the agent's name with Backspace, it stays as they left it. And the dot
-    /// for a page that was just changed doesn't blink.
+    /// for a page that was just changed doesn't blink. A canvas doesn't say that a comment was sent, which the editor
+    /// says once Kelp has it: there it waits for the user (in the languages the editor has).
     static let frames = """
         (() => {
           addEventListener('load', () => webkit.messageHandlers.kelpPage.postMessage('frame'));
@@ -33,6 +34,15 @@ enum ClaudePageScript {
           on('keydown', (b, e) => {
             if (e.key === 'Backspace' && at(e).selectionEnd === 0 && b.matches('[data-checked]')) theirs.add(b);
           });
+          if (!location.hostname.startsWith('design.')) return;
+          const sent = /^(Sent to|Enviado|已发送给|已發送至)|(に送信済み|전송됨)$/;
+          new MutationObserver(() => {
+            for (const note of document.querySelectorAll('[data-toast]:not([data-kelp-seen])')) {
+              note.toggleAttribute('data-kelp-seen', true);
+              const said = note.querySelector('[data-toast-body]')?.firstElementChild?.textContent ?? '';
+              if (sent.test(said)) note.style.display = 'none';
+            }
+          }).observe(document, { childList: true, subtree: true });
         })();
         """
     static let source = """

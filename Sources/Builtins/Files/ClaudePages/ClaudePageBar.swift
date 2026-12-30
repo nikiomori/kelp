@@ -13,8 +13,8 @@ struct ClaudePageFacts: Equatable {
     var kind = "", place = "", agent = "", agentTip = ""
     var editor = Editor.unknown
     var canvas = false
-    /// The user's unsent changes, and whether an agent has published the page since.
-    var changes = 0, newer = false
+    /// What waits on a canvas for the user to send it, and whether an agent has published the page since.
+    var comments = 0, changes = 0, newer = false
     /// Whether there is a chat to go to.
     var hasChat = false
 
@@ -27,7 +27,18 @@ struct ClaudePageFacts: Equatable {
     static func megabytes(_ count: Int) -> String {
         bytes(Int((Double(count) / 1_000_000).rounded()) * 1_000_000, file: true)
     }
-    var sendTitle: String? { changes > 0 ? String(localized: "Send \(changes) Changes") : nil }
+    /// What goes is shown before it does.
+    var sendTitle: String? {
+        switch (comments, changes) {
+        case (0, 0): nil
+        case (0, _): String(localized: "Send \(changes) Changes…")
+        case (_, 0): String(localized: "Send \(comments) Comments…")
+        default: String(localized: "Send All…")
+        }
+    }
+    mutating func count(_ news: PageNews) {
+        (comments, changes, newer) = (news.comments.count, news.changes.count, news.newer)
+    }
 }
 
 /// The bar over a claude.ai page while it is only read: the page's kind, where it is, the button that fetches the

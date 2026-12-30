@@ -225,3 +225,10 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
 
     private static func sansFragment(_ url: URL) -> String { url.absoluteString.components(separatedBy: "#")[0] }
 }
+
+extension WKNavigationAction {
+    /// Whether the user's click or key led to it. WebKit has no public word for it; without its own it counts as so.
+    package var isUsers: Bool {
+        !responds(to: Selector(("_isUserInitiated"))) || value(forKey: "_isUserInitiated") as? Bool != false
+    }
+}

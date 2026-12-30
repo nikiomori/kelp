@@ -176,7 +176,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: when a paste is more than words (`StartPrompt.isMuch`), one rule for the start page and a chat's field.
     // +1: the steps ⌘Z takes back in a field for words to an agent, which go with it (`StartPrompt.undoManager`).
     // +2: when a previewed page has come whole (`PreviewLinks.onShown`), so its tab doesn't flash white before that.
-    #expect(declared == 776, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: whether a link was the user's own click (`WKNavigationAction.isUsers`), for the browser and a claude.ai page.
+    #expect(declared == 777, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

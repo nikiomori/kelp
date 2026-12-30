@@ -70,4 +70,20 @@ extension String {
                     }
                 }))
     }
+
+    /// The text without what nobody can see in it, for words the user reads before an agent gets them: control
+    /// characters (a tab and a new line stay), the marks that turn the text's direction, and characters without a shape
+    /// (zero-width spaces, tags, variation selectors). What joins letters and emoji stays.
+    public var visible: String {
+        String(
+            String.UnicodeScalarView(
+                unicodeScalars.filter { scalar in
+                    switch scalar.value {
+                    case 0x09, 0x0A, 0x200C, 0x200D, 0xFE0F: true
+                    default:
+                        scalar.properties.generalCategory != .control
+                            && !scalar.properties.isDefaultIgnorableCodePoint
+                    }
+                }))
+    }
 }

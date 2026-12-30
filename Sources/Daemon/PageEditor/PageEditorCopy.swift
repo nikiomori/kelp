@@ -8,20 +8,24 @@ import Foundation
 /// sent or put aside.
 struct PageEditorCopy {
     let source: URL, work: URL, root: String
+    /// Whether the page is a canvas of boards. The two canvases sent as one plain page open as that page.
+    let isCanvas: Bool
 
-    /// `source` is an artifact's folder, and `data` holds every page's copy.
+    /// `source` is an artifact's folder, and `data` holds every page's copy. The editor opens a folder as what it was
+    /// the first time, so an artifact that turns from a canvas into a page, or back, gets another one.
     init(source: URL, root: String, data: URL) {
         self.source = source
         self.root = root
-        let name = SHA256.hash(data: Data(source.path.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+        isCanvas = Artifacts.fileStat(source.appendingPathComponent("canvas.json").path) != nil
+        let kind = isCanvas ? "canvas" : "page"
+        let name = SHA256.hash(data: Data("\(kind) \(source.path)".utf8)).prefix(12).map { String(format: "%02x", $0) }
+            .joined()
         work = data.appendingPathComponent("pages").appendingPathComponent(name)
     }
 
     var id: String { work.lastPathComponent }
     /// Whether changes put aside for a newer version still wait to be sent.
     var hasAside: Bool { Artifacts.fileStat(aside.path) != nil }
-    /// Whether the page is a canvas of boards. The two canvases sent as one plain page open as that page.
-    var isCanvas: Bool { Artifacts.fileStat(source.appendingPathComponent("canvas.json").path) != nil }
     /// The folder the editor opens, and in it the page's files. The editor keeps its own (comments, history) beside.
     var page: URL { work.appendingPathComponent("page") }
     private var files: URL { isCanvas ? page.appendingPathComponent("project") : page }
@@ -42,9 +46,9 @@ struct PageEditorCopy {
     }
 
     /// What the user changed and hasn't sent, the changes put aside first.
-    func changes() throws -> [String] {
+    func changes() throws -> [PageChange] {
         guard isCanvas, FileManager.default.fileExists(atPath: base.path) else { return [] }
-        return (read([String].self, aside) ?? []) + (try PageChanges.between(base, files))
+        return (read([PageChange].self, aside) ?? []) + (try PageChanges.between(base, files))
     }
 
     /// The changes went to an agent: from here on only what is changed after them counts.
@@ -60,7 +64,7 @@ struct PageEditorCopy {
         guard isCanvas else { return }
         let mine = work.appendingPathComponent("mine-\(UUID().uuidString.prefix(8))")
         try FileManager.default.copyItem(at: files, to: mine)
-        let changes = (read([String].self, aside) ?? []) + (try PageChanges.between(base, mine))
+        let changes = (read([PageChange].self, aside) ?? []) + (try PageChanges.between(base, mine))
         try JSONEncoder().encode(changes).write(to: aside, options: .atomic)
         let now = try latest()
         try put(now, now.mapValues { SHA256.hash(data: $0).description }, before: nil)

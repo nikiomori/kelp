@@ -11,7 +11,8 @@ import os
 /// protocol (Python, run as Node would run the real one) and a download from a file.
 @Suite struct PageEditorTests {
     /// Answers as the editor does, says once a page is greeted that it was saved and commented, and notes its
-    /// environment and what it was asked. Told to stop its server, it ends the process a test named as one.
+    /// environment, what it was asked and what it was answered. A test can put another comment in `comment.json`. Told to
+    /// stop its server, it ends the process a test named as one.
     static let standIn = """
         import json, os, signal, sys, time
         home = os.environ["OPEN_ARTIFACTS_HOME"]
@@ -28,7 +29,9 @@ import os
         session = None
         for line in sys.stdin:
             m = json.loads(line)
-            if "method" not in m: continue
+            if "method" not in m:
+                heard.write("answer " + json.dumps(m) + "\\n"); heard.flush()
+                continue
             p = m.get("params") or {}
             heard.write(m["method"] + " " + json.dumps(p) + "\\n"); heard.flush()
             answer = {}
@@ -37,10 +40,10 @@ import os
                 session = p["session"]
                 if p["title"] == "Slow": time.sleep(0.5)
             if m["method"] == "tools.call":
-                answer = {"content": [{"type": "text", "text": "open-artifacts://artifact/art_1 is yours"}]}
+                answer = {"url": "open-artifacts://artifact/art_1"}
             if (p.get("arguments") or {}).get("action") == "read":
-                answer = {"threads": [{"id": "kept"}, {"id": "sent", "agent": {"status": "delivered"}},
-                    {"id": "answered", "agent": {"status": "replied"}}]}
+                answer = {"threads": [{"id": "kept", "n": 1}, {"id": "sent", "n": 2, "agent": {"status": "delivered"}},
+                    {"id": "answered", "n": 3, "agent": {"status": "replied"}}]}
             if m["method"] == "view.open": answer = {"view": "v1 " + name, "embed_url": "http://127.0.0.1:1/a/art_1?oa_view=t"}
             say({"id": m["id"], "result": answer})
             if m["method"] == "shell.command":
@@ -48,9 +51,11 @@ import os
                     {"view": "v1 " + name, "event": {"openArtifacts": "saved", "state": "saving"}}})
                 say({"id": "d2", "method": "shell.event", "params":
                     {"view": "v1 " + name, "event": {"openArtifacts": "saved", "state": "saved"}}})
-                say({"id": "d3", "method": "wake.deliver", "params": {"session": session, "text": "use its own tools",
-                    "source": {"from": {"kind": "owner"}, "threads": [], "requests":
-                        [{"label": "Comment: The title", "text": "Make it blue (and more)", "userText": "Make it blue"}]}}})
+                source = {"from": {"kind": "owner"}, "threads": [], "requests":
+                    [{"label": "Comment: The title", "text": "Make it blue (and more)", "userText": "Make it blue"}]}
+                if os.path.exists(home + "/comment.json"): source = json.load(open(home + "/comment.json"))
+                say({"id": "d3", "method": "wake.deliver", "params":
+                    {"session": session, "text": "use its own tools", "source": source}})
         """
     static let python = "/usr/bin/python3"
 
@@ -83,6 +88,13 @@ import os
         var tool = PageEditorTool(home: home, package: piece)
         tool.systemNode = { python }
         return PageEditor(home: home, tool: tool, offloads: Slots(4)) { heard.tell($0) }
+    }
+
+    /// Has the stand-in in `home` tell of this as left on a page, in place of its comment. By default it's nothing.
+    static func leave(_ source: String = #"{"from":{"kind":"owner"}}"#, in home: URL) throws {
+        let own = home.appendingPathComponent("data/home/editor")
+        try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+        try Data(source.utf8).write(to: own.appendingPathComponent("comment.json"))
     }
 
     /// The artifact's folder of a page published on claude.ai, with these files beside it.
@@ -129,6 +141,7 @@ import os
         let home = tmp(), heard = Heard(), piece = try await Self.packed()
         let editor = Self.editor(home, piece, heard)
         try await editor.get()
+        try Self.leave(in: home)
         let folder = try Self.page(tmp(), "<p>one</p>", type: "design", others: ["canvas.json": Self.boards]).path
         let request = PageEditorOpen(folder: folder, agent: "Codex", dark: true)
         _ = try await editor.open(request)
@@ -164,8 +177,8 @@ import os
         #expect(!heard.kinds(folder).contains(.ended))   // Kelp ended it
 
         try await editor.get()
-        let again = try await editor.open(request).changes
-        #expect(again.count == 1 && again.message.hasSuffix("to:\nmine"))
+        let again = try await editor.open(request).news
+        #expect(again.changes.count == 1 && again.message.hasSuffix("to:\nmine"))
         editor.stop()
     }
 
@@ -189,8 +202,8 @@ import os
         try await editor.get()
         let folder = try Self.page(tmp(), "<p>one</p>", type: "page")
         let open = try await editor.open(.init(folder: folder.path, agent: "Claude Code", dark: true))
-        #expect(open.view == "v1 Claude Code" && open.address.hasSuffix("?oa_view=t") && open.changes == .init())
-        try await waitFor { heard.kinds(folder.path) == [.saved, .comment] }
+        #expect(open.view == "v1 Claude Code" && open.address.hasSuffix("?oa_view=t") && open.news.isEmpty)
+        try await waitFor { heard.kinds(folder.path) == [.waits, .comment] }
         let comment = heard.events.withLock { $0.compactMap { ($0 as? PageEditorEvent)?.text } }
         #expect(comment.count == 1 && comment.first?.contains("1. On “The title”: Make it blue\n") == true)
 
@@ -289,7 +302,8 @@ import os
         #expect(try copy.prepare())   // a newer version waits
         #expect(try text() == "<p>mine</p>")
         let mine = try copy.changes()
-        #expect(mine == ["project/Main.dc.html, line 1, from:\n<p>two</p>\nto:\n<p>mine</p>"])
+        #expect(
+            mine == [.init(file: "project/Main.dc.html", part: "line 1", words: "from:\n<p>two</p>\nto:\n<p>mine</p>")])
 
         try copy.showNewer()
         #expect(try text() == "<p>three</p>")
@@ -304,30 +318,31 @@ import os
         let home = tmp(), root = tmp(), editor = Self.editor(home, try await Self.packed(), Heard())
         try await editor.get()
         let others = ["canvas.json": Self.boards]
+        try Self.leave(in: home)
         let folder = try Self.page(root, "<p>one</p>", type: "design", others: others).path
-        #expect(try await PageEditorOpen(folder: folder, agent: "Codex", dark: true).handle(editor).changes == .init())
+        #expect(try await PageEditorOpen(folder: folder, agent: "Codex", dark: true).handle(editor).news.isEmpty)
         let pages = home.appendingPathComponent("data/pages")
         let file = try #require(PageChanges.files(in: pages).first { $0.hasSuffix("page/project/Main.dc.html") })
         try Data("<p>mine</p>".utf8).write(to: pages.appendingPathComponent(file))
         let mine = try await PageEditorChanges(folder: folder).handle(editor)
-        #expect(mine.count == 1 && !mine.newer)
+        #expect(mine.changes.count == 1 && !mine.newer)
         #expect(mine.message.contains("“Plan” (https://claude.ai/artifact/abc)"))
-        #expect(mine.message.hasSuffix("1. project/Main.dc.html, line 1, from:\n<p>one</p>\nto:\n<p>mine</p>"))
+        #expect(mine.message.hasSuffix("1. project/Main.dc.html, line 1: from:\n<p>one</p>\nto:\n<p>mine</p>"))
         #expect(!mine.message.contains("newer version"))
 
         _ = try Self.page(root, "<p>two</p>", type: "design", others: others)
         let older = try await PageEditorChanges(folder: folder).handle(editor)
-        #expect(older.count == 1 && older.newer && older.message.contains("newer version"))
+        #expect(older.changes.count == 1 && older.newer && older.message.contains("newer version"))
         _ = try await PageEditorShowNewer(folder: folder).handle(editor)
         let aside = try await PageEditorChanges(folder: folder).handle(editor)
-        #expect(aside.count == 1 && !aside.newer && aside.message.contains("newer version"))
-        // Changed after the message was made: the agent wasn't told of that, so nothing counts as sent.
+        #expect(aside.changes.count == 1 && !aside.newer && aside.message.contains("newer version"))
+        // Changed after the user read the changes: the agent wasn't told of that, so nothing counts as sent.
         try Data("<p>two, mine</p>".utf8).write(to: pages.appendingPathComponent(file))
-        _ = try await PageEditorSent(folder: folder, message: aside.message).handle(editor)
+        _ = try await PageEditorSent(folder: folder, changes: aside.changes).handle(editor)
         let all = try await PageEditorChanges(folder: folder).handle(editor)
-        #expect(all.count == 2)
-        _ = try await PageEditorSent(folder: folder, message: all.message).handle(editor)
-        #expect(try await PageEditorChanges(folder: folder).handle(editor) == .init())
+        #expect(all.changes.count == 2)
+        _ = try await PageEditorSent(folder: folder, changes: all.changes).handle(editor)
+        #expect(try await PageEditorChanges(folder: folder).handle(editor).isEmpty)
         editor.stop()
     }
 
@@ -380,12 +395,12 @@ import os
         (
             "A.dc.html", "a\nb\nc\nd\n", "a\nB\nc\nd\ne\n",
             [
-                "project/A.dc.html, line 2, from:\nb\nto:\nB", "project/A.dc.html, line 5, from:\n\nto:\ne"
+                "project/A.dc.html, line 2: from:\nb\nto:\nB", "project/A.dc.html, line 5: from:\n\nto:\ne"
             ]
         ),
         (
             "A.dc.html", #"<img src="_blob/a1">"#, #"<img src="_blob/a1" alt="">"#,
-            ["project/A.dc.html, line 1, from:\n<img src=\"/_blob/a1\">\nto:\n<img src=\"/_blob/a1\" alt=\"\">"]
+            ["project/A.dc.html, line 1: from:\n<img src=\"/_blob/a1\">\nto:\n<img src=\"/_blob/a1\" alt=\"\">"]
         ),
         ("A.dc.html", "same", "same", [])
     ])
@@ -393,24 +408,30 @@ import os
         let (before, after) = (tmp(), tmp())
         try Data(old.utf8).write(to: before.appendingPathComponent(file))
         try Data(new.utf8).write(to: after.appendingPathComponent(file))
-        #expect(try PageChanges.between(before, after) == told)
+        #expect(try PageChanges.between(before, after).map(\.line) == told)
     }
 
     @Test func aCommentIsToldByItsPlaceItsWordsAndItsPicture() throws {
         let record = ArtifactRecord(
             type: "page", title: "Plan", created: Date(), url: "https://claude.ai/artifact/abc")
-        func told(_ json: String) throws -> String? {
-            PageComment.message(try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)), record)
+        func told(_ json: String) throws -> String {
+            let source = try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))
+            let thread = #"{"messages":[{"text":"Bold"},{"text":"Red"},{"author":{"kind":"agent"},"text":"Done"}]}"#
+            let threads = [7: try JSONDecoder().decode(JSONValue.self, from: Data(thread.utf8))]
+            return PageNews(record, comments: PageNews.comments(in: source, threads: threads).map(\.comment)).message
         }
         let both = try told(
             #"{"from":{"kind":"owner"},"threads":[{"where":"Total","text":"Wrong sum","picture":"/tmp/a.png"}],"#
                 + #""requests":[{"label":"Comment: The title","text":"Shorter (read it with …)","userText":"Shorter"}]}"#
         )
-        #expect(both?.contains("“Plan” (https://claude.ai/artifact/abc)") == true)
-        #expect(both?.contains("1. On “Total”: Wrong sum (picture: /tmp/a.png)") == true)
-        #expect(both?.contains("2. On “The title”: Shorter\n") == true)
-        #expect(try told(#"{"from":{"kind":"collaborator"},"threads":[{"where":"a","text":"b"}]}"#) == nil)
-        #expect(try told(#"{"from":{"kind":"owner"},"threads":[],"requests":[]}"#) == nil)
+        #expect(both.contains("“Plan” (https://claude.ai/artifact/abc)"))
+        #expect(both.contains("1. On “Total”: Wrong sum (picture: /tmp/a.png)"))
+        #expect(both.contains("2. On “The title”: Shorter\n"))
+        // The editor says only which comment it is.
+        let named = #"{"label":"Comment: Total","text":"A thread was sent to you. Read it","n":7}"#
+        #expect(try told(#"{"from":{"kind":"owner"},"requests":[\#(named)]}"#).contains("1. On “Total”: Red\n"))
+        #expect(try told(#"{"from":{"kind":"collaborator"},"threads":[{"where":"a","text":"b"}]}"#).isEmpty)
+        #expect(try told(#"{"from":{"kind":"owner"},"threads":[],"requests":[]}"#).isEmpty)
     }
 
     /// A page that keeps data on claude.ai works only there. One that only lets the site reload it works from a copy.
@@ -438,6 +459,6 @@ import os
     @Test func aLongLineIsToldByThePartThatChanged() throws {
         let long = String(repeating: "x", count: 5000)
         let told = try #require(PageChanges.lines(long + "one" + long, long + "two" + long).first)
-        #expect(told.contains("one") && told.contains("two") && told.count < 700)
+        #expect(told.words.contains("one") && told.words.contains("two") && told.words.count < 700)
     }
 }

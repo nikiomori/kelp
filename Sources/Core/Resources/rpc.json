@@ -5511,24 +5511,53 @@
         ],
         "type" : "object"
       },
-      "PageEditorChanges.Result" : {
+      "PageChange" : {
+        "description" : "A change by hand to a canvas: the file, what in it (a board of canvas.json, a line of a text), and the change.",
         "properties" : {
-          "count" : {
-            "description" : "How many changes there are, and the message that asks an agent to put them on claude.ai.",
-            "type" : "integer"
-          },
-          "message" : {
+          "file" : {
             "type" : "string"
           },
-          "newer" : {
-            "description" : "True when an agent has published the page again since the copy with these changes was made. That version waits until the changes are sent or the user asks to see it (`PageEditorShowNewer`).",
-            "type" : "boolean"
+          "part" : {
+            "type" : "string"
+          },
+          "words" : {
+            "type" : "string"
           }
         },
         "required" : [
-          "count",
-          "message",
-          "newer"
+          "file",
+          "part",
+          "words"
+        ],
+        "type" : "object"
+      },
+      "PageComment" : {
+        "description" : "A comment left on a page in the page editor.",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "isOnPage" : {
+            "description" : "Whether it stands on the page, where it can be deleted. A request typed elsewhere in the editor doesn't.",
+            "type" : "boolean"
+          },
+          "picture" : {
+            "description" : "The file with what was drawn on the page beside the words.",
+            "type" : "string"
+          },
+          "place" : {
+            "type" : "string"
+          },
+          "words" : {
+            "description" : "The words, and what on the page they are about (\"\" for the page as a whole).",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "isOnPage",
+          "place",
+          "words"
         ],
         "type" : "object"
       },
@@ -5548,7 +5577,7 @@
         "type" : "object"
       },
       "PageEditorEvent" : {
-        "description" : "What the user did in an open page: left a comment (`comment`, the message for its agent), or changed the canvas. `ended` says the editor stopped by itself, and its pages have to be opened again.",
+        "description" : "What happened in an open page: the user left a comment on an ordinary one (`comment`, with the message for its agent), or a canvas has something new to send (`waits`). `ended` says the editor stopped by itself, and its pages have to be opened again.",
         "properties" : {
           "folder" : {
             "type" : "string"
@@ -5569,19 +5598,19 @@
       "PageEditorEvent.Kind" : {
         "enum" : [
           "comment",
-          "saved",
+          "waits",
           "ended"
         ],
         "type" : "string"
       },
       "PageEditorOpen.Result" : {
-        "description" : "A page open in the editor: its id, the address a web view loads (once, within two minutes), and what the user changed by hand and hasn't sent.",
+        "description" : "A page open in the editor: its id, the address a web view loads (once, within two minutes), and what waits on it to be sent.",
         "properties" : {
           "address" : {
             "type" : "string"
           },
-          "changes" : {
-            "$ref" : "#/components/schemas/PageEditorChanges.Result"
+          "news" : {
+            "$ref" : "#/components/schemas/PageNews"
           },
           "view" : {
             "type" : "string"
@@ -5589,7 +5618,7 @@
         },
         "required" : [
           "address",
-          "changes",
+          "news",
           "view"
         ],
         "type" : "object"
@@ -5607,6 +5636,47 @@
         "required" : [
           "done",
           "total"
+        ],
+        "type" : "object"
+      },
+      "PageNews" : {
+        "description" : "What was left on a page from claude.ai for an agent: comments, and on a canvas changes by hand. What the user reads before a canvas's go and what the agent gets are both made of it.",
+        "properties" : {
+          "changes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PageChange"
+            },
+            "type" : "array"
+          },
+          "comments" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PageComment"
+            },
+            "type" : "array"
+          },
+          "isBehind" : {
+            "description" : "Whether the changes are to a version older than the site's.",
+            "type" : "boolean"
+          },
+          "newer" : {
+            "description" : "True when an agent has published the page again since the copy with the changes was made. That version waits until they are sent or the user asks to see it (`PageEditorShowNewer`).",
+            "type" : "boolean"
+          },
+          "title" : {
+            "description" : "The page's name, and its address on claude.ai (\"\" for one that isn't there).",
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "changes",
+          "comments",
+          "isBehind",
+          "newer",
+          "title",
+          "url"
         ],
         "type" : "object"
       },
@@ -16844,7 +16914,7 @@
       }
     },
     {
-      "description" : "Puts `text`, what the chat's agent said last, under each comment on the open page in `folder` that was sent to it and has no answer. Until then the page says beside the comment that the agent is working.",
+      "description" : "Puts `text`, what the chat's agent said last, under each comment on the open page in `folder` that was sent to it and has no answer, or without it that the answer is in the chat. A canvas always gets the latter: the code of its boards can read what stands on it.",
       "name" : "pageEditor.answer",
       "paramStructure" : "by-name",
       "params" : [
@@ -16857,7 +16927,7 @@
         },
         {
           "name" : "text",
-          "required" : true,
+          "required" : false,
           "schema" : {
             "type" : "string"
           }
@@ -16872,7 +16942,7 @@
       "x-internal" : true
     },
     {
-      "description" : "What the user changed by hand on the page in `folder` and hasn't sent.",
+      "description" : "What waits on the page in `folder` for the user to send it: on a canvas the comments and the changes by hand. An ordinary page's comments go to its agent as they are left (`PageEditorEvent`).",
       "name" : "pageEditor.changes",
       "paramStructure" : "by-name",
       "params" : [
@@ -16887,7 +16957,7 @@
       "result" : {
         "name" : "result",
         "schema" : {
-          "$ref" : "#/components/schemas/PageEditorChanges.Result"
+          "$ref" : "#/components/schemas/PageNews"
         }
       },
       "x-internal" : true
@@ -17022,19 +17092,32 @@
       "x-internal" : true
     },
     {
-      "description" : "The changes told in `message` went to an agent: the page's next version replaces the copy they were made in. With anything changed since, they all stay unsent, so nothing the agent wasn't told of is replaced.",
+      "description" : "These changes and the comments with these ids went to an agent, or the user doesn't want them sent: they wait no more. The page's next version replaces the copy the changes were made in. With anything changed since, all changes stay unsent, so nothing the agent wasn't told of is replaced.",
       "name" : "pageEditor.sent",
       "paramStructure" : "by-name",
       "params" : [
         {
-          "name" : "folder",
+          "name" : "changes",
           "required" : true,
           "schema" : {
-            "type" : "string"
+            "items" : {
+              "$ref" : "#/components/schemas/PageChange"
+            },
+            "type" : "array"
           }
         },
         {
-          "name" : "message",
+          "name" : "comments",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "folder",
           "required" : true,
           "schema" : {
             "type" : "string"
@@ -22924,7 +23007,7 @@
       }
     },
     {
-      "description" : "What the user did in an open page: left a comment (`comment`, the message for its agent), or changed the canvas. `ended` says the editor stopped by itself, and its pages have to be opened again.",
+      "description" : "What happened in an open page: the user left a comment on an ordinary one (`comment`, with the message for its agent), or a canvas has something new to send (`waits`). `ended` says the editor stopped by itself, and its pages have to be opened again.",
       "name" : "event.pageEditor",
       "params" : {
         "$ref" : "#/components/schemas/PageEditorEvent"

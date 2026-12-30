@@ -11,8 +11,8 @@ final class PageEditor: Sendable {
         /// By the agent's name: the editor calls an agent what its bridge says, so each agent with a page open has one.
         var bridges: [String: Task<PageEditorBridge, Error>] = [:]
         var getting: Task<Void, Error>?
-        /// The open views, with the artifact's folder each shows and the agent it names.
-        var views: [String: (folder: String, agent: String)] = [:]
+        /// The open views, with the artifact's folder each shows, its page's id, and the agent it names.
+        var views: [String: (folder: String, page: String, agent: String)] = [:]
         /// How many views of each agent's pages are about to open.
         var opening: [String: Int] = [:]
         /// Each page opened, by its copy's id, which is the editor's name for its chat.
@@ -25,8 +25,8 @@ final class PageEditor: Sendable {
         }
     }
     private struct Page {
-        /// The artifact's folder, and its record when it was opened.
-        var folder: String, record: ArtifactRecord
+        /// The artifact's folder, the copy the editor has of it, and its record when it was opened.
+        var folder: String, copy: PageEditorCopy, record: ArtifactRecord
         /// The page as the editor calls it, and its agent, for calls of the editor's tools.
         var url: String, caller: JSONValue
     }
@@ -95,9 +95,9 @@ final class PageEditor: Sendable {
     func open(_ page: PageEditorOpen) async throws -> PageEditorOpen.Result {
         state.withLock { $0.opening[page.agent, default: 0] += 1 }
         defer { leave(page.agent) { $0.opening[page.agent, default: 0] -= 1 } }
-        let (copy, record, changes) = try await copied(page.folder) { copy, record in
+        let (copy, record, news) = try await copied(page.folder) { copy, record in
             let newer = try copy.prepare()
-            return (copy, record, try Self.told(copy, record, newer: newer))
+            return (copy, record, try Self.news(copy, record, newer: newer))
         }
         let bridge = try await running(page.agent)
         let caller: [String: JSONValue] = ["session": .string(copy.id), "workspace": .string(copy.page.path)]
@@ -110,9 +110,7 @@ final class PageEditor: Sendable {
                 "name": "Artifact", "caller": .object(caller),
                 "arguments": .obj(["action": "adopt", "folder": .string(copy.page.path), "type_url": .string(type)])
             ]))
-        let words = String(decoding: try JSONEncoder().encode(adopted), as: UTF8.self)
-            .replacingOccurrences(of: "\\/", with: "/")
-        guard let url = words.firstMatch(of: /open-artifacts:\/\/artifact\/\w+/).map({ String($0.output) }) else {
+        guard let url = adopted["url"]?.string else {
             throw RPCError.internalError(String(localized: "The page editor couldn’t open this page."))
         }
         let opened = try await bridge.call("view.open", .obj(["url": .string(url)]))
@@ -120,11 +118,12 @@ final class PageEditor: Sendable {
             throw RPCError.internalError(String(localized: "The page editor couldn’t open this page."))
         }
         state.withLock { state in
-            state.views[view] = (page.folder, page.agent)
-            state.pages[copy.id] = Page(folder: page.folder, record: record, url: url, caller: .object(caller))
+            state.views[view] = (page.folder, copy.id, page.agent)
+            state.pages[copy.id] = Page(
+                folder: page.folder, copy: copy, record: record, url: url, caller: .object(caller))
         }
         try await look(view, dark: page.dark)
-        return .init(view: view, address: address, changes: changes)
+        return .init(view: view, address: address, news: news)
     }
 
     /// Tells the page who takes its comments, and Kelp's appearance.
@@ -139,23 +138,32 @@ final class PageEditor: Sendable {
     }
     private static let name = "kelp"
 
-    /// Answers the comments that were sent to the page's agent and have no answer.
-    func answer(_ folder: String, _ text: String) async throws {
+    /// Answers the comments that were sent to the page's agent and have no answer: with `text`, or that the answer is
+    /// in the chat. A canvas gets only the latter: its boards' code reads the comments, and has the network.
+    func answer(_ folder: String, _ text: String?) async throws {
         let open = state.withLock { state in
-            (state.views.values.first { $0.folder == folder }?.agent, state.pages.values.first { $0.folder == folder })
+            state.views.values.first { $0.folder == folder }.flatMap { view in
+                state.pages[view.page].map { (view.agent, $0) }
+            }
         }
-        guard case (let agent?, let page?) = open else { return }
+        guard let (agent, page) = open else { return }
+        let copy = page.copy, seeChat = String(localized: "See the chat.")
+        let sent = copy.isCanvas ? try await onCopies { PageWaiting(copy).unanswered() } : nil
+        guard sent?.isEmpty != true else { return }
+        let words = copy.isCanvas ? seeChat : text ?? seeChat
         let bridge = try await running(agent)
         func comments(_ arguments: [String: JSONValue]) async throws -> JSONValue {
             let all = JSONValue.object(arguments.merging(["url": .string(page.url)]) { $1 })
             return try await bridge.call(
                 "tools.call", .obj(["name": "ArtifactComments", "caller": page.caller, "arguments": all]))
         }
-        for thread in try await comments(["action": "read"])["threads"]?.array ?? []
-        where thread["agent"]?["status"]?.string == "delivered" {
-            guard let id = thread["id"] else { continue }
-            _ = try await comments(["action": "reply", "thread_id": id, "text": .string(text)])
+        for thread in try await comments(["action": "read"])["threads"]?.array ?? [] {
+            let waits =
+                sent.map { $0.contains(thread["n"]?.int ?? 0) } ?? (thread["agent"]?["status"]?.string == "delivered")
+            guard waits, let id = thread["id"] else { continue }
+            _ = try await comments(["action": "reply", "thread_id": id, "text": .string(words)])
         }
+        if let sent { try await onCopies { try PageWaiting(copy).answered(sent) } }
     }
 
     func close(_ view: String) {
@@ -192,13 +200,13 @@ final class PageEditor: Sendable {
         _ = ended.wait(timeout: .now() + 2)
     }
 
-    func changes(_ folder: String) async throws -> PageEditorChanges.Result {
-        try await copied(folder) { copy, record in try Self.told(copy, record, newer: try copy.prepare()) }
+    func changes(_ folder: String) async throws -> PageNews {
+        try await copied(folder) { copy, record in try Self.news(copy, record, newer: try copy.prepare()) }
     }
-    func sent(_ folder: String, _ message: String) async throws {
-        try await copied(folder) { copy, record in
-            guard try Self.told(copy, record, newer: try copy.prepare()).message == message else { return }
-            try copy.sent()
+    func sent(_ folder: String, _ changes: [PageChange], _ comments: [String]) async throws {
+        try await copied(folder) { copy, _ in
+            if !comments.isEmpty { try PageWaiting(copy).sent(Set(comments)) }
+            if !changes.isEmpty, try copy.changes() == changes { try copy.sent() }
         }
     }
     func showNewer(_ folder: String) async throws { try await copied(folder) { copy, _ in try copy.showNewer() } }
@@ -207,33 +215,24 @@ final class PageEditor: Sendable {
     private func copied<T: Sendable>(
         _ folder: String, _ body: @escaping @Sendable (PageEditorCopy, ArtifactRecord) throws -> T
     ) async throws -> T {
-        let data = data
-        return try await withCheckedThrowingContinuation { continuation in
-            copying.async {
-                continuation.resume(
-                    with: Result {
-                        let place = try Artifacts.servicePage(in: folder)
-                        return try body(
-                            PageEditorCopy(source: place.folder, root: place.root, data: data), place.record)
-                    })
-            }
+        try await onCopies { [data] in
+            let place = try Artifacts.servicePage(in: folder)
+            return try body(PageEditorCopy(source: place.folder, root: place.root, data: data), place.record)
+        }
+    }
+    private func onCopies<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            copying.async { continuation.resume(with: Result(catching: body)) }
         }
     }
 
-    private static func told(
-        _ copy: PageEditorCopy, _ record: ArtifactRecord, newer: Bool
-    ) throws -> PageEditorChanges.Result {
-        let changes = try copy.changes()
-        guard !changes.isEmpty else { return .init(newer: newer) }
-        let first =
-            "I changed the canvas “\(record.title)” (\(record.url ?? "")) by hand, in Kelp's copy of it. Put these "
-            + "changes on claude.ai with your artifact tools, and leave everything else on it as it is."
+    /// What waits on a canvas for the user to send it.
+    private static func news(_ copy: PageEditorCopy, _ record: ArtifactRecord, newer: Bool) throws -> PageNews {
+        guard copy.isCanvas else { return PageNews(record, newer: newer) }
         // Aside or waiting, the user's changes are to an older version than the site's.
-        let older =
-            newer || copy.hasAside
-            ? " It has a newer version than the one I changed: read what is there now, and put my changes into it." : ""
-        let list = changes.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n\n")
-        return .init(count: changes.count, message: first + older + "\n\n" + list, newer: newer)
+        return PageNews(
+            record, comments: PageWaiting(copy).comments(), changes: try copy.changes(), newer: newer,
+            isBehind: newer || copy.hasAside)
     }
 
     /// The bridge for the pages of `agent`, started unless it runs.
@@ -294,20 +293,36 @@ final class PageEditor: Sendable {
     private func asked(_ method: String, _ params: JSONValue) -> JSONValue {
         switch method {
         case "wake.deliver":
-            guard let page = params["session"]?.string.flatMap({ id in state.withLock { $0.pages[id] } }),
-                let text = PageComment.message(params["source"], page.record)
-            else { return .obj(["status": "failed"]) }   // it stays in the editor's inbox
-            tell(PageEditorEvent(folder: page.folder, kind: .comment, text: text))
-            return .obj(["status": "delivered"])
+            let page = params["session"]?.string.flatMap { id in state.withLock { $0.pages[id] } }
+            return .obj(["status": .string(page.map { take(params["source"], on: $0) } ?? "failed")])
         case "shell.event":
             if params["event"]?["openArtifacts"]?.string == "saved", params["event"]?["state"]?.string == "saved",
                 let folder = params["view"]?.string.flatMap({ view in state.withLock { $0.views[view]?.folder } })
             {
-                tell(PageEditorEvent(folder: folder, kind: .saved))
+                tell(PageEditorEvent(folder: folder, kind: .waits))
             }
             return .obj(["ok": true])
         default: return .obj(["opened": true])
         }
+    }
+
+    /// Takes the comments in `source`, and returns what became of them in the editor's words. An ordinary page's go to
+    /// its agent now, and a canvas's wait for the user (`PageWaiting`). `held` and `failed` ones stay in the editor's
+    /// inbox, and it says under them that they wait for the agent.
+    private func take(_ source: JSONValue?, on page: Page) -> String {
+        if page.copy.isCanvas {
+            let waits = copying.sync {
+                Log.rpc.attempt("keeping a comment on a canvas") { try PageWaiting(page.copy).add(source) }
+            }
+            guard waits == true else { return "failed" }
+            tell(PageEditorEvent(folder: page.folder, kind: .waits))
+            return "held"
+        }
+        let comments = copying.sync { PageNews.comments(in: source, threads: page.copy.threads() ?? [:]) }
+        let news = PageNews(page.record, comments: comments.map(\.comment))
+        guard !news.isEmpty else { return "failed" }
+        tell(PageEditorEvent(folder: page.folder, kind: .comment, text: news.message))
+        return "delivered"
     }
 
     /// The bridge of `agent` has ended. With pages still open it wasn't Kelp that ended it, and their tabs hear of it.
@@ -320,64 +335,4 @@ final class PageEditor: Sendable {
         }
         for folder in folders { tell(PageEditorEvent(folder: folder, kind: .ended)) }
     }
-}
-
-extension PageEditorCheck: AsyncHandled {
-    func handle(_ editor: PageEditor) async throws -> Result { try await editor.check() }
-}
-extension PageEditorGet: AsyncHandled {
-    func handle(_ editor: PageEditor) async throws -> Done {
-        try await editor.get()
-        return Done()
-    }
-}
-extension PageEditorRemove: AsyncHandled {
-    func handle(_ editor: PageEditor) async throws -> Done {
-        try await editor.remove()
-        return Done()
-    }
-}
-extension PageEditorOpen: AsyncHandled {
-    func handle(_ editor: PageEditor) async throws -> Result { try await editor.open(self) }
-}
-extension PageEditorLook: AsyncHandled {
-    func handle(_ editor: PageEditor) async throws -> Done {
-        try await editor.look(view, dark: dark)
-        return Done()
-    }
-}
-extension PageEditorAnswer: AsyncHandled {
-    func handle(_ editor: PageEditor) async throws -> Done {
-        try await editor.answer(folder, text)
-        return Done()
-    }
-}
-extension PageEditorClose: AsyncHandled {
-    func handle(_ editor: PageEditor) async throws -> Done {
-        editor.close(view)
-        return Done()
-    }
-}
-extension PageEditorChanges: AsyncHandled {
-    func handle(_ editor: PageEditor) async throws -> Result { try await editor.changes(folder) }
-}
-extension PageEditorSent: AsyncHandled {
-    func handle(_ editor: PageEditor) async throws -> Done {
-        try await editor.sent(folder, message)
-        return Done()
-    }
-}
-extension PageEditorShowNewer: AsyncHandled {
-    func handle(_ editor: PageEditor) async throws -> Done {
-        try await editor.showNewer(folder)
-        return Done()
-    }
-}
-
-extension Methods {
-    static let pageEditorMethods: [any Answered.Type] = [
-        PageEditorCheck.self, PageEditorGet.self, PageEditorRemove.self, PageEditorOpen.self, PageEditorLook.self,
-        PageEditorAnswer.self, PageEditorClose.self, PageEditorChanges.self, PageEditorSent.self,
-        PageEditorShowNewer.self
-    ]
 }

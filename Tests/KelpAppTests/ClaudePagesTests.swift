@@ -64,6 +64,20 @@ import WebKit
         #expect(facts.getTitle == title)
     }
 
+    /// What waits on a canvas goes by one button, whose dots say that Kelp asks first.
+    @Test(
+        arguments: [
+            (0, 0, nil), (2, 0, "Send 2 Comments…"), (0, 2, "Send 2 Changes…"), (3, 1, "Send All…")
+        ] as [(Int, Int, String?)])
+    func theButtonSaysWhatWaits(comments: Int, changes: Int, title: String?) {
+        var facts = ClaudePageFacts()
+        facts.count(
+            .init(
+                comments: Array(repeating: .init(id: "a", words: "b"), count: comments),
+                changes: Array(repeating: .init(file: "a", words: "b"), count: changes)))
+        #expect(facts.sendTitle == title)
+    }
+
     /// The buttons on show in the bar, left to right.
     private func shown(_ bar: ClaudePageBar) -> [String] {
         bar.view.stack.arrangedSubviews.filter { !$0.isHidden }.compactMap { part in
@@ -173,6 +187,28 @@ import WebKit
         #expect(blinks as? String == "none")
     }
 
+    /// A comment on a canvas waits in Kelp, so the editor's word that it was sent doesn't show there. Its other notices
+    /// do, and an ordinary page's comment is sent.
+    @Test(arguments: [("design", ["Couldn't save"]), ("page", ["Sent to Codex", "Couldn't save"])])
+    func aCanvasDoesntSayThatACommentWasSent(type: String, shown: [String]) async throws {
+        let setup = WKWebViewConfiguration.pooled(), heard = Heard(), world = WKContentWorld.world(name: "kelp")
+        setup.userContentController.add(heard, contentWorld: world, name: ClaudePageScript.handler)
+        setup.userContentController.addUserScript(
+            WKUserScript(
+                source: ClaudePageScript.frames, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world))
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), configuration: setup)
+        web.loadHTMLString("<div id=notes></div>", baseURL: URL(string: "http://\(type).type.localhost/"))
+        try await waitFor { heard.said == ["frame"] }
+        let seen = try await web.callAsyncJavaScript(
+            """
+            for (const words of ['Sent to Codex', "Couldn't save"]) document.querySelector('#notes').insertAdjacentHTML(
+              'beforeend', `<div data-toast style="display:flex"><i></i><div data-toast-body><p>${words}</p></div></div>`);
+            await new Promise(done => setTimeout(done));
+            return [...document.querySelectorAll('[data-toast]')].filter(e => e.checkVisibility()).map(e => e.innerText);
+            """, arguments: [:], in: nil, contentWorld: .page)
+        #expect(seen as? [String] == shown)
+    }
+
     /// The editor takes the copy's place only when its page is up and the frames in it have loaded, so nothing blinks. What
     /// the bar shows may be told before the page has loaded.
     @Test func theEditorIsShownOnceItsPageIsUp() async throws {
@@ -181,7 +217,7 @@ import WebKit
             .write(to: file, atomically: true, encoding: .utf8)
         var said: [ClaudePageEditorView.Said] = []
         let page = PageEditorOpen.Result(
-            view: "v", address: file.absoluteString, changes: .init(count: 0, message: "", newer: false))
+            view: "v", address: file.absoluteString, news: .init())
         let editor = ClaudePageEditorView(page, height: 32) { said.append($0) }
         editor.show(ClaudePageFacts(kind: "Design"), icon: nil, in: editor.web)
         func run(_ script: String) async throws -> Any? {
@@ -224,7 +260,7 @@ import WebKit
             contentRect: .init(x: 0, y: 0, width: 600, height: 400), styleMask: [], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = tab.view
-        tab.bring(.init(view: "v", address: file.absoluteString, changes: .init(count: 0, message: "", newer: false)))
+        tab.bring(.init(view: "v", address: file.absoluteString, news: .init()))
         let web = try #require(tab.view.subviews.first { $0.alphaValue == 0 } as? WKWebView)
         web.addSubview(stays)
         stays.moves = 0
@@ -264,7 +300,7 @@ import WebKit
         let page = tmp().appendingPathComponent("page.html")
         try (Self.theirBar + "<iframe name='open-artifacts-shell'></iframe>")
             .write(to: page, atomically: true, encoding: .utf8)
-        tab.bring(.init(view: "v", address: page.absoluteString, changes: .init(count: 2, message: "", newer: false)))
+        tab.bring(.init(view: "v", address: page.absoluteString, news: .init()))
         try await waitFor { copy.superview == nil }
         let editor = try #require(tab.view.subviews.first as? WKWebView)
 
@@ -325,7 +361,7 @@ import WebKit
         (facts.changes, facts.newer) = (2, true)
         #expect(
             try await texts()
-                == ["Design", "Newer on claude.ai", "Show It", "Send 2 Changes"] + comments
+                == ["Design", "Newer on claude.ai", "Show It", "Send 2 Changes…"] + comments
                 + ["Claude Code", "More Actions"])
         try await waitFor { heard.said == ["here", "ready"] }
         _ = try await run("for (const b of document.querySelectorAll('.kelp-right button')) b.click()")

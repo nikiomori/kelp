@@ -8,7 +8,8 @@ import WorkbenchKit
 
 /// A page from claude.ai in a tab. It can be read at once, from the copy Kelp keeps, with the page's own code off. Once
 /// the page editor is on this Mac it takes the copy's place, with comments on any page and changes by hand on a canvas.
-/// Comments and changes go to a chat, whose agent changes the page on claude.ai.
+/// Comments and changes go to a chat, whose agent changes the page on claude.ai. A canvas's boards run as part of the
+/// editor, so what is left on one goes only once the user has read it (`ClaudePageSheet`).
 @MainActor @Observable
 final class ClaudePageTab: NSObject, TabContent {
     let uri: String, folder: String
@@ -25,7 +26,10 @@ final class ClaudePageTab: NSObject, TabContent {
     /// The editor's next view, until it is ready to take the place of what is on screen.
     @ObservationIgnored private var coming: ClaudePageEditorView?
     @ObservationIgnored private(set) var facts = ClaudePageFacts()
-    /// Comments no agent has taken yet: they go with the next one.
+    /// Asks before what waits on a canvas goes to an agent, and returns what the user sends.
+    @ObservationIgnored var ask: (ClaudePageSheet) async -> PageNews? = { await $0.run() }
+    @ObservationIgnored private var isAsking = false
+    /// An ordinary page's comments that no agent has taken yet: they go with the next one.
     @ObservationIgnored private var untaken: [String] = []
     /// The turn of the chat that works on the page's comments.
     @ObservationIgnored private var turn: CommentTurn?
@@ -132,7 +136,8 @@ final class ClaudePageTab: NSObject, TabContent {
         opening?.cancel()
         coming?.close(app)
         coming = nil
-        (facts.editor, facts.changes, facts.newer) = (.unknown, 0, false)
+        facts.editor = .unknown
+        facts.count(PageNews())
         show()
         guard editor != nil, parts.superview == nil else { return }
         reading.setValue(false, forKey: "drawsBackground")
@@ -185,7 +190,7 @@ final class ClaudePageTab: NSObject, TabContent {
                 return
             }
             guard !Task.isCancelled else { return app.notify { PageEditorClose(view: page.view) } }
-            (facts.changes, facts.newer) = (page.changes.count, page.changes.newer)
+            facts.count(page.news)
             bring(page)
             followEarlier()
         }
@@ -221,27 +226,27 @@ final class ClaudePageTab: NSObject, TabContent {
                 guard await app.call(PageEditorShowNewer(folder: folder)) != nil else { return }
                 open()
             }
-        case .send: Task { await sendChanges() }
+        case .send: Task { await sendWaiting() }
         }
     }
 
-    /// The user left a comment, changed the canvas, or lost the editor.
+    /// An ordinary page has a comment for its agent, a canvas has something new to send, or the editor is lost.
     func hear(_ event: PageEditorEvent) {
         switch event.kind {
         case .comment:
             if let text = event.text { Task { await send(text) } }
-        case .saved: Task { await followChanges(reopening: false) }
+        case .waits: Task { await followChanges(reopening: false) }
         case .ended: open()
         }
     }
 
-    /// Counts the user's unsent changes. With `reopening` the page was published again, and is opened again unless it
-    /// waits for them.
+    /// Counts what waits to be sent. With `reopening` the page was published again, and is opened again unless it
+    /// waits for the user's changes.
     private func followChanges(reopening: Bool) async {
-        guard let changes = await app.quiet(PageEditorChanges(folder: folder)) else { return }
-        (facts.changes, facts.newer) = (changes.count, changes.newer)
+        guard let news = await app.quiet(PageEditorChanges(folder: folder)) else { return }
+        facts.count(news)
         show()
-        if reopening, !changes.newer { open() }
+        if reopening, !news.newer { open() }
     }
 
     // MARK: The chat
@@ -266,18 +271,17 @@ final class ClaudePageTab: NSObject, TabContent {
         return await actions.pickAgent()
     }
 
-    /// Sends `text` to the chat that takes it, and returns that chat.
-    private func deliver(_ text: String) async -> Session? {
-        guard let agent = await taker(), await app.call(SessionSend(id: agent.id, text: text, enter: true)) != nil
-        else { return nil }
+    /// Sends `text` to `agent`, and returns whether it went.
+    private func deliver(_ text: String, to agent: Session) async -> Bool {
+        guard await app.call(SessionSend(id: agent.id, text: text, enter: true)) != nil else { return false }
         app.workbench.showBeside(session: agent.id, of: uri)   // the page stays where it is
-        return agent
+        return true
     }
 
     private func send(_ comment: String) async {
         untaken.append(comment)
         let all = untaken
-        guard let agent = await deliver(all.joined(separator: "\n\n")) else { return }
+        guard let agent = await taker(), await deliver(all.joined(separator: "\n\n"), to: agent) else { return }
         untaken.removeFirst(all.count)
         turn = CommentTurn(chat: agent.id)
         followTurn()
@@ -290,28 +294,44 @@ final class ClaudePageTab: NSObject, TabContent {
         turn = nil
         Task {
             let told = await app.quiet(SessionConversation(id: chat, limit: 1)) ?? nil
-            answer(told.flatMap(CommentTurn.lastWords) ?? "")
+            answer(told.flatMap(CommentTurn.lastWords))
         }
     }
 
     /// The page may have comments sent before it was opened, with the chat's turn on them still on, or over.
     private func followEarlier() {
         guard turn == nil, untaken.isEmpty else { return }
-        guard let author, CommentTurn.isOn(author.status) else { return answer("") }
+        guard let author, CommentTurn.isOn(author.status) else { return answer(nil) }
         turn = CommentTurn(chat: author.id)
         followTurn()
     }
-    private func answer(_ said: String) {
-        let text = said.isEmpty ? String(localized: "See the chat.") : said
-        app.notify { [folder] in PageEditorAnswer(folder: folder, text: text) }
+    /// kelpd gives a canvas no more than that the answer is in the chat.
+    private func answer(_ said: String?) {
+        app.notify { [folder] in PageEditorAnswer(folder: folder, text: said) }
     }
 
-    private func sendChanges() async {
-        guard let changes = await app.call(PageEditorChanges(folder: folder)), changes.count > 0,
-            await deliver(changes.message) != nil,
-            await app.call(PageEditorSent(folder: folder, message: changes.message)) != nil
-        else { return }
-        await followChanges(reopening: changes.newer)
+    /// Shows the user what waits on the canvas, and sends what they leave in, in the words they read.
+    func sendWaiting() async {
+        guard !isAsking else { return }
+        isAsking = true
+        defer { isAsking = false }
+        guard let news = await app.call(PageEditorChanges(folder: folder)) else { return }
+        facts.count(news)
+        show()
+        guard !news.isEmpty, let agent = await taker() else { return }
+        let sheet = ClaudePageSheet(news, agent: app.catalog.name(agent.agent)), picked = await ask(sheet)
+        var gone = PageEditorSent(folder: folder, comments: sheet.removed), went = false
+        if let picked, await deliver(picked.message, to: agent) {
+            went = true
+            gone.changes = picked.changes
+            gone.comments += picked.comments.map(\.id)
+        }
+        _ = await app.call(gone)
+        if went, picked?.comments.isEmpty == false {
+            turn = CommentTurn(chat: agent.id)
+            followTurn()
+        }
+        await followChanges(reopening: went && news.newer)
     }
 
     // MARK: The bar
@@ -355,31 +375,5 @@ final class ClaudePageTab: NSObject, TabContent {
             app.notify { PageEditorLook(view: shown.id, dark: dark) }
         }
         show()
-    }
-}
-
-/// A chat's turn on the comments it was sent. It begins when the chat starts to work, which may be a while after the
-/// comments went, and ends when it stops.
-struct CommentTurn {
-    let chat: String
-    private var began = false
-
-    init(chat: String) { self.chat = chat }
-
-    /// What the turn ended with, short enough for a comment: its first paragraph, within the editor's 4 KB. nil when
-    /// the agent said nothing after the comments.
-    static func lastWords(_ told: SessionConversation.Conversation) -> String? {
-        guard let last = told.turns.last, last.role == .agent else { return nil }
-        let first = last.text.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n\n")[0]
-        return String(first.prefix(1000))
-    }
-
-    /// Whether a chat with this status is in a turn, which it may have stopped to ask in.
-    static func isOn(_ status: AgentStatus) -> Bool { status == .working || status == .waiting }
-
-    /// Takes the chat's status now, and returns whether the turn is over.
-    mutating func ends(at status: AgentStatus) -> Bool {
-        if Self.isOn(status) { began = true }
-        return status == .exited || began && !Self.isOn(status)
     }
 }

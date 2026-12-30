@@ -48,14 +48,14 @@ public struct PageEditorProgress: RPCEvent {
 /// that takes its comments.
 public struct PageEditorOpen: InternalMethod {
     public static let name = "pageEditor.open"
-    /// A page open in the editor: its id, the address a web view loads (once, within two minutes), and what the user
-    /// changed by hand and hasn't sent.
+    /// A page open in the editor: its id, the address a web view loads (once, within two minutes), and what waits on it
+    /// to be sent.
     public struct Result: Codable, Equatable, Sendable {
-        public var view: String, address: String, changes: PageEditorChanges.Result
-        public init(view: String, address: String, changes: PageEditorChanges.Result) {
+        public var view: String, address: String, news: PageNews
+        public init(view: String, address: String, news: PageNews) {
             self.view = view
             self.address = address
-            self.changes = changes
+            self.news = news
         }
     }
     public var folder: String, agent: String, dark: Bool
@@ -78,12 +78,13 @@ public struct PageEditorLook: InternalMethod {
 }
 
 /// Puts `text`, what the chat's agent said last, under each comment on the open page in `folder` that was sent to it
-/// and has no answer. Until then the page says beside the comment that the agent is working.
+/// and has no answer, or without it that the answer is in the chat. A canvas always gets the latter: the code of its
+/// boards can read what stands on it.
 public struct PageEditorAnswer: InternalMethod {
     public static let name = "pageEditor.answer"
     public typealias Result = Done
-    public var folder: String, text: String
-    public init(folder: String, text: String) {
+    public var folder: String, text: String?
+    public init(folder: String, text: String?) {
         self.folder = folder
         self.text = text
     }
@@ -97,34 +98,26 @@ public struct PageEditorClose: InternalMethod {
     public init(view: String) { self.view = view }
 }
 
-/// What the user changed by hand on the page in `folder` and hasn't sent.
+/// What waits on the page in `folder` for the user to send it: on a canvas the comments and the changes by hand. An
+/// ordinary page's comments go to its agent as they are left (`PageEditorEvent`).
 public struct PageEditorChanges: InternalMethod {
     public static let name = "pageEditor.changes"
-    public struct Result: Codable, Equatable, Sendable {
-        /// How many changes there are, and the message that asks an agent to put them on claude.ai.
-        public var count: Int, message: String
-        /// True when an agent has published the page again since the copy with these changes was made. That version
-        /// waits until the changes are sent or the user asks to see it (`PageEditorShowNewer`).
-        public var newer: Bool
-        public init(count: Int = 0, message: String = "", newer: Bool = false) {
-            self.count = count
-            self.message = message
-            self.newer = newer
-        }
-    }
+    public typealias Result = PageNews
     public var folder: String
     public init(folder: String) { self.folder = folder }
 }
 
-/// The changes told in `message` went to an agent: the page's next version replaces the copy they were made in. With
-/// anything changed since, they all stay unsent, so nothing the agent wasn't told of is replaced.
+/// These changes and the comments with these ids went to an agent, or the user doesn't want them sent: they wait no
+/// more. The page's next version replaces the copy the changes were made in. With anything changed since, all changes
+/// stay unsent, so nothing the agent wasn't told of is replaced.
 public struct PageEditorSent: InternalMethod {
     public static let name = "pageEditor.sent"
     public typealias Result = Done
-    public var folder: String, message: String
-    public init(folder: String, message: String) {
+    public var folder: String, changes: [PageChange], comments: [String]
+    public init(folder: String, changes: [PageChange] = [], comments: [String] = []) {
         self.folder = folder
-        self.message = message
+        self.changes = changes
+        self.comments = comments
     }
 }
 
@@ -136,11 +129,12 @@ public struct PageEditorShowNewer: InternalMethod {
     public init(folder: String) { self.folder = folder }
 }
 
-/// What the user did in an open page: left a comment (`comment`, the message for its agent), or changed the canvas.
-/// `ended` says the editor stopped by itself, and its pages have to be opened again.
+/// What happened in an open page: the user left a comment on an ordinary one (`comment`, with the message for its
+/// agent), or a canvas has something new to send (`waits`). `ended` says the editor stopped by itself, and its pages
+/// have to be opened again.
 public struct PageEditorEvent: RPCEvent {
     public static let name = "event.pageEditor"
-    public enum Kind: String, Codable, CaseIterable, Sendable { case comment, saved, ended }
+    public enum Kind: String, Codable, CaseIterable, Sendable { case comment, waits, ended }
     public var folder: String, kind: Kind, text: String?
     public init(folder: String, kind: Kind, text: String? = nil) {
         self.folder = folder

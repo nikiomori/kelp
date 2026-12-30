@@ -18,6 +18,8 @@ final class ClaudePageEditorView: NSObject, WKScriptMessageHandler, WKNavigation
     /// Waits for the frames that load after the page is up (a canvas's boards, white until then), before it is shown.
     private var settling: Task<Void, any Error>?
     private var isUp = false, waits = 0
+    /// Opens a link of the page's outside Kelp.
+    var openLink: @MainActor (URL) -> Void = PreviewLinks.openOutside
 
     init(_ page: PageEditorOpen.Result, height: CGFloat, heard: @escaping (Said) -> Void) {
         id = page.view
@@ -82,18 +84,19 @@ final class ClaudePageEditorView: NSObject, WKScriptMessageHandler, WKNavigation
         }
     }
 
-    /// The view stays on its page. A link in the page opens as one in any page Kelp shows does.
+    /// The view stays on its page. A link in the page opens as one in any page Kelp shows does, once the user clicks
+    /// it: the page's own code runs here, and opens nothing by itself.
     func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url, action.targetFrame?.isMainFrame != false else { return .allow }
         if let here = web.url ?? action.request.url, url.host == here.host, url.port == here.port { return .allow }
-        PreviewLinks.openOutside(url)
+        if action.isUsers { openLink(url) }
         return .cancel
     }
     func webView(
         _: WKWebView, createWebViewWith _: WKWebViewConfiguration, for action: WKNavigationAction,
         windowFeatures _: WKWindowFeatures
     ) -> WKWebView? {
-        if let url = action.request.url { PreviewLinks.openOutside(url) }
+        if let url = action.request.url, action.isUsers { openLink(url) }
         return nil
     }
 }

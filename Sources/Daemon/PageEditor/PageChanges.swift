@@ -1,8 +1,8 @@
 import Core
 import Foundation
 
-/// What the user changed by hand on a canvas, one line or more each, as an agent is told: a board's numbers in
-/// canvas.json by name, a text by the lines it is in, a new file by where it is.
+/// What was changed by hand on a canvas, as an agent is told: a board's numbers in canvas.json by name, a text by the
+/// lines it is in, a new file by where it is.
 enum PageChanges {
     /// The files in `folder` by their path in it, hidden ones left out.
     static func files(in folder: URL) -> [String] {
@@ -17,19 +17,22 @@ enum PageChanges {
     }
 
     /// The changes from the files in `old` to those in `new`, both a canvas's.
-    static func between(_ old: URL, _ new: URL) throws -> [String] {
-        try Set(files(in: old) + files(in: new)).sorted().flatMap { path -> [String] in
-            let name = "project/" + path, from = old.appendingPathComponent(path), to = new.appendingPathComponent(path)
-            guard Artifacts.fileStat(to.path) != nil else { return ["\(name): removed"] }
-            guard Artifacts.fileStat(from.path) != nil else { return ["\(name): a new file, \(to.path)"] }
+    static func between(_ old: URL, _ new: URL) throws -> [PageChange] {
+        try Set(files(in: old) + files(in: new)).sorted().flatMap { path -> [PageChange] in
+            let from = old.appendingPathComponent(path), to = new.appendingPathComponent(path)
+            func told(_ words: String, _ part: String = "") -> PageChange {
+                .init(file: "project/" + path.visible.plainLine, part: part.visible.plainLine, words: words.visible)
+            }
+            guard Artifacts.fileStat(to.path) != nil else { return [told("removed")] }
+            guard Artifacts.fileStat(from.path) != nil else { return [told("a new file, \(to.path)")] }
             let (before, after) = (try Data(contentsOf: from), try Data(contentsOf: to))
             guard before != after else { return [] }
             if path.hasSuffix(".json"), let was = json(before), let now = json(after) {
-                return values(was, now).map { "\(name), \($0)" }
+                return values(was, now).map { told($0.words, $0.part) }
             }
             guard let was = String(data: before, encoding: .utf8), let now = String(data: after, encoding: .utf8)
-            else { return ["\(name): replaced by \(to.path)"] }
-            return lines(was, now).map { "\(name), \($0)" }
+            else { return [told("replaced by \(to.path)")] }
+            return lines(was, now).map { told($0.words, $0.part) }
         }
     }
 
@@ -37,9 +40,9 @@ enum PageChanges {
         Log.rpc.attempt("reading a canvas as JSON") { try JSONDecoder().decode(JSONValue.self, from: data) }
     }
 
-    /// The values that differ, a line for each thing they belong to: what a canvas lists (a board, a group) is two
+    /// The values that differ, together for each thing they belong to: what a canvas lists (a board, a group) is two
     /// names deep. The editor lays the file out anew when it saves, so its text says nothing.
-    static func values(_ old: JSONValue, _ new: JSONValue) -> [String] {
+    static func values(_ old: JSONValue, _ new: JSONValue) -> [(part: String, words: String)] {
         var found: [(owner: String, change: String)] = []
         func look(_ old: JSONValue?, _ new: JSONValue?, _ path: [String]) {
             guard old != new else { return }
@@ -57,7 +60,7 @@ enum PageChanges {
             if byOwner[owner] == nil { order.append(owner) }
             byOwner[owner, default: []].append(change)
         }
-        return order.map { "\($0): \((byOwner[$0] ?? []).joined(separator: ", "))" }
+        return order.map { ($0, (byOwner[$0] ?? []).joined(separator: ", ")) }
     }
 
     private static func text(_ value: JSONValue) -> String {
@@ -68,7 +71,7 @@ enum PageChanges {
     }
 
     /// The lines that differ, neighbours together, as they were and as they are.
-    static func lines(_ old: String, _ new: String) -> [String] {
+    static func lines(_ old: String, _ new: String) -> [(part: String, words: String)] {
         let was = old.components(separatedBy: "\n"), now = new.components(separatedBy: "\n")
         var gone: Set<Int> = [], come: Set<Int> = []
         for change in now.difference(from: was) {
@@ -77,7 +80,7 @@ enum PageChanges {
             case .insert(let at, _, _): come.insert(at)
             }
         }
-        var found: [String] = [], i = 0, j = 0
+        var found: [(part: String, words: String)] = [], i = 0, j = 0
         while i < was.count || j < now.count {
             let start = i
             var before: [String] = [], after: [String] = []
@@ -96,10 +99,12 @@ enum PageChanges {
                 continue
             }
             let (a, b) = narrowed(before.joined(separator: "\n"), after.joined(separator: "\n"))
-            found.append("line \(start + 1), from:\n\(a)\nto:\n\(b)")
+            found.append(("line \(start + 1)", "from:\n\(a)\nto:\n\(b)"))
         }
         // The page links its uploads from the site's root; the editor's copy has them beside it.
-        return found.map { $0.replacing(/(["'(=\s])(?:\.\.\/)*_blob\//) { "\($0.output.1)/_blob/" } }
+        return found.map { part, words in
+            (part, words.replacing(/(["'(=\s])(?:\.\.\/)*_blob\//) { "\($0.output.1)/_blob/" })
+        }
     }
 
     /// Of a long line only the part that differs, with a little around it to find it by.
