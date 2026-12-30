@@ -15,6 +15,7 @@ extension LiveSession.State {
         if dialog.isSignIn, ["idle", "working", "done"].contains(report.state) { signedIn() }
         dialogOver()
         dialog.isSignIn = report.state == "blocked" && report.kind == "auth"
+        dialog.isOwnQuestion = report.kind == "question"
         if report.state == "blocked" {
             menuID = UUID()
             approval = ApprovalSource.report(report, agent: record.agent)
@@ -24,10 +25,11 @@ extension LiveSession.State {
         }
         if report.state == "working", ![.working, .waiting].contains(detector.status) { kept.turnRights.began() }
         let worked = detector.status == .working && record.tmux == nil
-        detector.program(report.state, cutShort: stopsNow, by: report.app)
+        let state = report.state == "done" && refusesNow ? "idle" : report.state   // it finished nothing
+        detector.program(state, cutShort: stopsNow, by: report.app)
         lastHookAt = Date()
         // A new turn has to clear what the last one left. Hooks on a host say nothing of a turn but its state.
-        let fresh = report.state == "idle" || report.state == "clear" || (report.state == "working" && !worked)
+        let fresh = state == "idle" || state == "clear" || (state == "working" && !worked)
         // A host's dialog says what it asks, as a hook here would: Allow / Deny, or its answers, where it's shown. A
         // turn that failed there says why.
         let failed =
