@@ -160,58 +160,6 @@ public enum Hooks {
         #"t=$(readlink /proc/$PPID/fd/0 2>/dev/null)||t=/dev/$(ps -o tty= -p $PPID|tr -d ' ');"#
         + #"printf '\033]7501;%s\007' "$r">"$t""#
 
-    /// Notifications that ask the user nothing, by Claude Code's `notification_type`. They are the "waiting for your
-    /// input" that it repeats a minute after a turn ends (Qwen Code too), a login that went through, a background agent
-    /// that finished, a push Claude sent, computer use starting or ending, a resume after a plan limit, a refusal
-    /// fallback, a keychain that failed, a plugin's notification, and an MCP server's question that was answered or
-    /// declined. Any other type, or none, is a permission or a question.
-    static let informational: Set<String> = [
-        "idle_prompt", "auth_success", "agent_completed", "push_notification", "computer_use_enter",
-        "computer_use_exit",
-        "quota_auto_resume_fired", "quota_auto_resume_stale", "quota_auto_resume_disabled", "model_refusal_fallback",
-        "auth_storage_failure", "plugin_notification", "elicitation_complete", "elicitation_response"
-    ]
-    public static func isInformational(_ payload: JSONValue) -> Bool {
-        payload["notification_type"]?.string.map(informational.contains) == true || atPrompt(payload)
-    }
-
-    /// The agent says it has been sitting at its prompt.
-    public static func atPrompt(_ payload: JSONValue) -> Bool {
-        payload["notification_type"]?.string == "idle_prompt"
-            || payload["message"]?.string?.hasPrefix("Claude is waiting for your input") == true
-    }
-
-    /// Returns what a StopFailure says ended the turn (an overloaded API, a lost login). It becomes the row's error,
-    /// unless it's a plan limit. Qwen Code has it in brackets. Claude Code's stays as its conversation has it.
-    public static func failure(_ payload: JSONValue) -> String? {
-        guard payload["notification_type"]?.string == "stop_failure" else { return nil }
-        let words = payload["message"]?.string ?? ""
-        return words.hasPrefix("[") ? ProviderError.words(words) : words
-    }
-
-    /// Whether a StopFailure passes by itself: the API overloaded or failing, or a dropped connection. A login, a bill
-    /// or a request the API refused doesn't pass, and a "continue" only repeats it. The agent has already retried for a
-    /// while by then.
-    public static func passes(_ payload: JSONValue) -> Bool {
-        guard payload["notification_type"]?.string == "stop_failure" else { return false }
-        switch payload["error"]?.string {
-        case "overloaded", "server_error", "rate_limit": return true
-        case "unknown":
-            let text = payload["message"]?.string?.lowercased() ?? ""
-            return text.contains("connection") || text.contains("timed out")
-        default: return false
-        }
-    }
-
-    /// Returns the plan limit that a StopFailure says ended the turn. Only a StopFailure counts, because the same words
-    /// in a reply or a file stop nothing.
-    public static func limitHit(_ payload: JSONValue) -> LimitScreens.Reading? {
-        guard payload["notification_type"]?.string == "stop_failure", let text = payload["message"]?.string else {
-            return nil
-        }
-        return LimitScreens.parse(text).first { $0.percent >= 100 }
-    }
-
     /// The Kilo Code and OpenCode plugin (`HookTransport.pluginDir`): busy means working, and idle means done. Kilo's
     /// "offline" is still work: it goes on by itself once there is a network (`FailingRequest` tells it). What it asks
     /// goes to Kelp whole, and Kelp's answer back (`questions`). A subagent's session (one with a parent) says nothing
@@ -222,6 +170,7 @@ public enum Hooks {
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
         import { readFileSync, writeFileSync } from "node:fs";
+        let refused = false;   // the person's no, which ends the turn with an idle like any other
         const children = new Map(), texts = new Set(), summaries = new Set();
         \(reporter(skip: "state === last && chat === lastChat"))
         \(asking)
@@ -229,10 +178,9 @@ public enum Hooks {
         \(helpers)
         \(tuning(.kilo))
         \(tuningMessages)
-        // A turn that failed is over in its error's words, and the idle after it says no more. One the person stopped
-        // is only over.
+        // A turn that failed is over in its error's words, and the idle after it says no more.
         const failed = (error) => {
-          if (!error || error.name === "MessageAbortedError") return report("done");
+          if (!error || error.name === "MessageAbortedError") return report("done", error && cutShort);
           [last, lastChat] = ["done", chat];
           run("done", { transcript_path: chat, hook_event_name: "StopFailure",
             last_assistant_message: error.data?.message ?? error.name });
@@ -261,6 +209,7 @@ public enum Hooks {
                   id, sessionID, several, (answers) => answer("reply", { answers }), () => answer("reject"));
               }
               case "permission.replied": case "question.replied": case "question.rejected":
+                refused = p.reply === "reject" || event.type === "question.rejected";
                 return asked.has(p.requestID) ? over(p.requestID) : report("working");
             }
             if (event?.type === "session.error" || p.status?.type === "idle") ended(sessionID);
@@ -277,10 +226,10 @@ public enum Hooks {
             if (p.sessionID && event?.type?.startsWith("session.")) chat = p.sessionID;
             switch (event?.type) {
               case "session.status":
-                if (p.status?.type === "busy") report("working");
-                if (p.status?.type === "idle") report("done");   // newer versions send only this
+                if (p.status?.type === "busy") { refused = false; report("working"); }
+                if (p.status?.type === "idle") report("done", refused && cutShort);   // newer versions send only this
                 break;
-              case "session.idle": report("done"); break;
+              case "session.idle": report("done", refused && cutShort); break;
               case "session.error": failed(p.error); break;
               // A thought's pieces come the same way, so the parts that are words are kept by their id.
               case "message.part.updated": if (p.part?.type === "text") texts.add(p.part.id); break;
@@ -294,7 +243,7 @@ public enum Hooks {
     /// OpenCode 2's hooks, as a plugin of its terminal UI, because the UI's process belongs to the session. Its server
     /// may be shared by every terminal and started with the first terminal's environment. Only the session the terminal
     /// shows counts, and the agents it started (`helpers`), because the server sends every terminal's events. Their
-    /// runs go on after its own, which the end of each starts again.
+    /// runs go on after its own, which the end of each starts again. A no ends its turn as a stop does, by the "user".
     public static let tuiPluginJS = """
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
@@ -368,8 +317,8 @@ public enum Hooks {
                   const { agent, title } = made.get(id) ?? api.data.session.get(id) ?? {};
                   return started(id, agent, title);
                 }
-                case "session.execution.succeeded": case "session.execution.interrupted":
-                  if (own) report("done"); break;
+                case "session.execution.succeeded": if (own) report("done"); break;
+                case "session.execution.interrupted": if (own) report("done", d.reason === "user" && cutShort); break;
                 case "session.execution.failed": if (own) report("error"); break;
                 case "permission.asked": permission(api.data, d); break;
                 case "form.created": form(api.data, d.form); break;

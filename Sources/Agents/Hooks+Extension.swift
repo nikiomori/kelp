@@ -73,12 +73,13 @@ extension Hooks {
     static func reporter(skip: String) -> String {
         """
         let last, chat, lastChat, queue = Promise.resolve();
-        const report = (state) => {
+        const cutShort = { notification_type: "interrupted" };
+        const report = (state, more) => {
           if (\(skip)) return;
           last = state;
           lastChat = chat;
           const end = state === "done" && { hook_event_name: "Stop", last_assistant_message: spoken };
-          run(state, { transcript_path: chat, ...end });
+          run(state, { transcript_path: chat, ...end, ...more });
           if (end) spoken = "";
         };
         const run = (state, said) => queue = queue.then(() => new Promise((done) => {

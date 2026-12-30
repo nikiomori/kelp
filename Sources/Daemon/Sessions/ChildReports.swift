@@ -301,7 +301,7 @@ extension Sessions {
         }
         if let was = try store.session(old), was.next != nil || was.follow != nil {
             try edit(new) {
-                if was.next != nil { ($0.next, $0.nextHeld) = (was.next, was.nextHeld) }
+                if was.next != nil { ($0.next, $0.nextHeld) = (was.next, was.next?.count) }   // its turn is over
                 $0.follow = was.follow
             }
         }

@@ -166,16 +166,35 @@ extension LiveSession {
     /// begins with stand as marks before its words ("[Image #1] Look"). oh-my-pi's marks are a sign with a number, by
     /// its symbols: emoji, a Nerd Font's, or letters.
     static func ends(_ text: String, with row: String) -> Bool {
-        !row.isEmpty
+        let row = MusePath.unmarked(row)
+        return !row.isEmpty
             && (words(text).hasSuffix(row.replacing(/^((\[Image #?\d+\]|(📷|\u{F03E}|img) #\d+) ?)+/, with: ""))
                 || row.contains(/\[(Pasted|Paste|Image)\b[^\]]*\]$|(^|\ )(📷|📄|\u{F03E}|\u{F15C}|img|txt) #\d+$/))
     }
     private static func words(_ text: some StringProtocol) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
+
+    /// What an agent prints once its turn was cut short: Claude Code's "Interrupted · What should Claude do instead?"
+    /// (for Esc on its question, which ends the turn with no hook, "Declined to answer Claude's questions"), Codex's
+    /// "■ Conversation interrupted - tell the model what to do differently." Words placed one by one come with odd spacing.
+    static let stoppedMarkers = [
+        "Interrupted", "What should Claude do instead", "tell Claude what to do",
+        "declined to answer questions", "Declined to answer Claude", "Conversation interrupted",
+        "tell the model what to do"
+    ]
+    static func printedStopped(_ seen: String) -> Bool {
+        let flat = seen.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return stoppedMarkers.contains(where: flat.contains)
+    }
 }
 
 extension LiveSession.State {
+    /// Whether an idle the agent reports now is the stop the user asked for. What was sent since is another turn's, and
+    /// a stop pressed before the agent took a message up is still that message's.
+    /// Limit: a line typed by hand in the agent's terminal isn't known as sent, so its turn may read as stopped.
+    var stopsNow: Bool { stopKeyAt > lastSentAt && Date().timeIntervalSince(stopKeyAt) < 10 }
+
     /// Whether the turn is over and only its subagents go on, which no key of the agent's ends. Esc would take Codex
     /// back into what was said, and Kilo's keys do nothing.
     /// Limit: a Stop amid a turn of Codex's leaves them at work too, and the row says so.

@@ -26,8 +26,10 @@ private struct Chat {
     }
 }
 
-private func chat() async throws -> Chat {
-    let w = try await world(agents: [AgentManifest(id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "cat"])])
+private func chat(hooks: HookTransport? = nil) async throws -> Chat {
+    let w = try await world(agents: [
+        AgentManifest(id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "cat"], hooks: hooks)
+    ])
     return Chat(w: w, id: try await w.c.call(SessionCreate(cwd: w.root.path, agent: "fake")).id)
 }
 
@@ -75,13 +77,12 @@ private func chat() async throws -> Chat {
     #expect(try await f.w.c.call(SessionList()).first { $0.id == again.id }?.next == ["two"])
 }
 
-/// A chat started again goes on with its followed pull request, and with what a stopped turn left for the user to send
-/// still theirs to send.
+/// A chat started again goes on with its followed pull request, and what waited in it is the user's to send.
 @Test func aRestartKeepsTheFollowedPullRequestAndWhatIsHeld() async throws {
     let f = try await chat()
     defer { f.w.d.stop() }
     let follow = PRFollow(number: 7, title: "Fix it", url: "https://example.com/pull/7", base: "main", project: "atlas")
-    try f.w.d.sessions.edit(f.id) { ($0.next, $0.nextHeld, $0.follow) = (["one", "two"], 2, follow) }
+    try f.w.d.sessions.edit(f.id) { ($0.next, $0.follow) = (["one", "two"], follow) }
     let again = try await f.w.c.call(SessionRestart(id: f.id))
     let row = try await f.w.c.call(SessionList()).first { $0.id == again.id }
     #expect(row?.next == ["one", "two"] && row?.nextHeld == 2)
@@ -122,12 +123,13 @@ private func chat() async throws -> Chat {
 @Test func aStopHoldsWhatWaits() async throws {
     let f = try await chat()
     defer { f.w.d.stop() }
-    let ls = try #require(f.w.d.sessions.existing(f.id))
+    try await f.plays("send")
+    #expect(try await waitFor(10) { try await f.screen().contains("words") })
     try await f.say("working")
     for words in ["one", "two"] { _ = try await f.w.c.call(SessionNext(id: f.id, add: words)) }
-    ls.state.withLock { $0.detector.override(.idle) }
-    #expect(try await f.tickKeeps())
-    #expect(try await waitFor(10) { try await f.row()?.nextHeld == 2 })
+    try await f.plays("stop")
+    try await f.say("idle")
+    #expect(try await f.row()?.nextHeld == 2)
     try await f.say("working")
     _ = try await f.w.c.call(SessionNext(id: f.id, add: "three"))
     try await f.say("done")
@@ -139,4 +141,83 @@ private func chat() async throws -> Chat {
     #expect(try await f.w.c.call(SessionNext(id: f.id, take: "two")))
     let none = try await f.row()
     #expect(none?.next == nil && none?.nextHeld == nil)
+}
+
+extension Chat {
+    /// What the user and the agent do in turn: `stop` and `send`, a `helper` started, `idle` in the terminal, and the
+    /// agent's hooks, of which `cut` is the Stop of a turn the user ended, and an error or a `limit` that of a failed
+    /// one.
+    fileprivate func plays(_ steps: String) async throws {
+        let ls = try #require(w.d.sessions.existing(id))
+        for step in steps.split(separator: " ").map(String.init) {
+            switch step {
+            case "stop": _ = try await w.c.call(SessionStop(id: id))
+            case "send": _ = try await w.c.call(SessionSend(id: id, text: "words", enter: true))
+            case "idle":
+                let report = "\u{1B}]7501;state=idle\u{07}"
+                ls.state.withLock {
+                    _ = $0.readReports(report, Data(report.utf8))
+                    ls.emit($0.sync())
+                }
+            case "helper":
+                _ = try await w.c.call(SessionHook(id: id, event: "subagent", hookName: "SubagentStart", agentId: "a"))
+            case "cut":
+                let cut = JSONValue.obj(["notification_type": "interrupted"])
+                _ = try await w.c.call(SessionHook(id: id, event: "done", notification: cut, hookName: "Stop"))
+            case "authentication_failed", "overloaded", "limit":
+                let words = step == "limit" ? "You've hit your 5-hour limit · resets 3:40pm (Europe/Helsinki)" : step
+                let why = JSONValue.obj([
+                    "notification_type": "stop_failure", "error": .string(step), "message": .string(words)
+                ])
+                _ = try await w.c.call(SessionHook(id: id, event: "done", notification: why, hookName: "StopFailure"))
+            case "compacting":
+                var hook = SessionHook(id: id, event: step)
+                hook.trigger = "manual"
+                _ = try await w.c.call(hook)
+            default: _ = try await w.c.call(SessionHook(id: id, event: step))
+            }
+        }
+    }
+}
+
+/// A turn the user ended, with a stop or a no, sends nothing by itself, however that is told: most agents only rest,
+/// OpenCode 2 rests before its plugin's Stop comes, and Kilo has only the Stop. Nor when an agent it started goes on.
+@Test(arguments: [
+    ("stop idle", AgentStatus.idle), ("stop idle cut", .idle), ("stop cut idle", .idle), ("cut", .idle),
+    ("send stop working idle cut", .idle), ("helper stop cut", .working)
+])
+func aTurnCutShortSendsNothing(steps: String, ends: AgentStatus) async throws {
+    let f = try await chat(hooks: .settingsFlag("--settings"))
+    defer { f.w.d.stop() }
+    try await f.plays("working")
+    for words in ["one", "two"] { _ = try await f.w.c.call(SessionNext(id: f.id, add: words)) }
+    #expect(try await f.tickKeeps())
+    try await f.plays(steps)
+    #expect(try await f.tickKeeps())
+    let row = try await f.row()
+    #expect(row?.status == ends && row?.next == ["one", "two"] && row?.nextHeld == 2)
+    #expect((row?.summary == "Stopped by you") == (ends == .idle))
+}
+
+/// What waits is the user's to send after a turn that failed. It goes in once a turn that Kelp goes on with ends (an
+/// error that passes), or the first one after a limit, and as soon as a /compact is over.
+@Test(
+    arguments: [
+        ("authentication_failed", "working done", 2),
+        ("overloaded", "working done", nil),
+        ("limit", "working done", nil),
+        ("compacting compacted", "", nil)
+    ] as [(String, String, Int?)])
+func aTurnThatGoesOnSendsWhatWaited(ends: String, goesOn: String, held: Int?) async throws {
+    let f = try await chat(hooks: .settingsFlag("--settings"))
+    defer { f.w.d.stop() }
+    try await f.plays("working")
+    for words in ["first", "second"] { _ = try await f.w.c.call(SessionNext(id: f.id, add: words)) }
+    try await f.plays(ends)
+    // With no turn to wait for they go in at once, one after the other.
+    if !goesOn.isEmpty { #expect(try await f.tickKeeps()) }
+    #expect(try await f.row()?.nextHeld == held)
+    try await f.plays(goesOn)
+    _ = try await f.tickKeeps()
+    #expect(try await waitFor(10) { try await f.screen().contains("first") == (held == nil) })
 }

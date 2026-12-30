@@ -28,6 +28,10 @@ public enum HookTransport: Sendable, Equatable {
         }
     }
 
+    /// Whether Kelp's plugin says what the agent asks (`Hooks.asking`): the one dialog on its screen, and that again
+    /// after ten minutes or an update of Kelp. Claude Code's hooks tell of each dialog that is open, once.
+    public var tellsOneDialog: Bool { if case .pluginDir = self { true } else { false } }
+
     /// The environment variable that the transport is set through, if any.
     public var env: String? {
         switch self {

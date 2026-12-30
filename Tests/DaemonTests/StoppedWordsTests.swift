@@ -157,6 +157,7 @@ private let failed = SessionConversation.Role.did
         ),
         // The chat went back to before their prompt, or that isn't read.
         ([(user, 60, "Before"), (wrote, 65, "Done."), (user, 120, "Fix that")], ["Before", "Done.", "Fix that"]),
+        ([(user, 96, "Before"), (wrote, 98, "Done."), (user, 120, "Fix that")], ["Before", "Done.", "Fix that"]),
         ([(wrote, 118, "Done."), (user, 120, "Go on")], ["Done.", "Go on"])
     ] as [([(SessionConversation.Role, Double, String)], [String])])
 func stoppedWordsGoUnderTheirPrompt(_ file: [(SessionConversation.Role, Double, String)], _ shown: [String]) {
@@ -165,10 +166,20 @@ func stoppedWordsGoUnderTheirPrompt(_ file: [(SessionConversation.Role, Double, 
     for index in turns.indices where turns[index].role == failed {
         turns[index].note = ChatNotice(.requestFailed, turns[index].text)
     }
+    for index in turns.indices where turns[index].text == "Done." { turns[index].over = true }
     var chat = SessionConversation.Conversation(turns: turns, more: false, known: true)
     chat.add([.init(began: at(100), at: at(110), text: "Now the *queue*")])
     #expect(chat.turns.map(\.text) == shown)
     #expect(chat.turns.allSatisfy { ($0.over == false) == ($0.text == "Now the *queue*") })
+}
+
+/// Two turns stopped within seconds of each other, and the chat went back to before the second.
+@Test func whatWasWrittenAfterAPromptThatLeftStaysAway() {
+    let at = { Date(timeIntervalSince1970: $0) }
+    var chat = SessionConversation.Conversation(
+        turns: [.init(id: "a", role: .user, text: "Fix it", at: at(96))], more: false, known: true)
+    chat.add([.init(began: at(96), at: at(98), text: "I look"), .init(began: at(100), at: at(110), text: "Now the")])
+    #expect(chat.turns.map(\.text) == ["Fix it", "I look"])
 }
 
 /// Why a turn failed stands under its prompt too, once: most agents' files have it, as a line or in their own words.

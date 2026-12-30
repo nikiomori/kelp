@@ -24,7 +24,7 @@ extension LiveSession.State {
         }
         if report.state == "working", ![.working, .waiting].contains(detector.status) { kept.turnRights.began() }
         let worked = detector.status == .working && record.tmux == nil
-        detector.program(report.state, cutShort: Date().timeIntervalSince(stopKeyAt) < 10, by: report.app)
+        detector.program(report.state, cutShort: stopsNow, by: report.app)
         lastHookAt = Date()
         // A new turn has to clear what the last one left. Hooks on a host say nothing of a turn but its state.
         let fresh = report.state == "idle" || report.state == "clear" || (report.state == "working" && !worked)
@@ -99,8 +99,7 @@ extension LiveSession.State {
         }
         // Esc at a question may end the turn too, with nothing but this to say so (Claude Code's plan).
         let isStopped =
-            report.state == "idle"
-            && (Date().timeIntervalSince(stopKeyAt) < 10 || kept.ownTurn == .cut && interruptArmed != nil)
+            report.state == "idle" && (stopsNow || kept.ownTurn == .cut && interruptArmed != nil)
         guard report.id == nil, detector.status == .working || isStopped && detector.status == .waiting, !kept.holding
         else { return }
         if isStopped {
@@ -160,14 +159,15 @@ extension LiveSession.State {
         case .compacted:
             told = nil   // the summary may not name them
             compactionOver()
-            if compactManual { detector.override(.idle, because: "/compact finished") }   // back at the prompt; an auto one carries on
+            if compactManual { detector.override(.idle, because: Self.compacted) }   // back at the prompt; an auto one carries on
             compactManual = false
         case .waiting:
             // A new dialog comes with PermissionRequest (`asker`) or a status change (`sync`). Claude Code's
             // Notification about the same open dialog, six seconds on, keeps the question the phone shows.
             if asker != nil, !stays { menuID = UUID() }
-            // An agent that reports itself tells the one dialog on its screen (`Hooks.extensionJS`).
-            if let asker { kept.asking[asker] = hooked ? kept.asking[asker, default: 0] + 1 : 1 }
+            // What Kelp's own script in the agent tells is the one dialog on its screen, maybe told again.
+            let tellsOne = agent.hooks?.tellsOneDialog != false
+            if let asker { kept.asking[asker] = tellsOne ? 1 : kept.asking[asker, default: 0] + 1 }
             if question { kept.questionOpen = true }
             if let asks {
                 tells(asks)
@@ -354,44 +354,5 @@ extension LiveSession.State {
     mutating func heard(at now: Date = Date()) {
         lastHookAt = now
         lastLifeUp = ProcessInfo.processInfo.systemUptime
-    }
-
-    /// One more change to its commands, for the watchers (`Watches.touched`).
-    mutating func newCommands() -> Int {
-        commandChanges += 1
-        return commandChanges
-    }
-
-    /// Sets the row's running command: the last one started that hasn't ended (one moved to the background has ended).
-    /// Returns whether that changed.
-    mutating func showRunning() -> Bool {
-        let now = commands.last { $0.outcome == nil }?.command
-        guard now != record.running else { return false }
-        record.running = now
-        return true
-    }
-
-    /// Adds a command the agent sent to the background mid-turn to the record now, not only at the next Stop, so asking
-    /// meanwhile still shows it runs. The agent isn't waiting for it yet; it works on, and only a Stop says it waits.
-    /// Returns whether the record changed.
-    mutating func sentToBackground(_ command: String) -> Bool {
-        guard record.background?.contains(command) != true else { return false }
-        record.background = (record.background ?? []) + [command]
-        return true
-    }
-
-    /// Ends the open commands, because the turn or the program ended: a command whose end wasn't told (a denied
-    /// permission, an interrupt) runs no more. The commands in the background outlive a turn, but not the program
-    /// (`withBackground`), which takes its shells with it.
-    mutating func endCommands(at now: Date, withBackground: Bool = false) {
-        let open = commands.indices.filter {
-            commands[$0].outcome == nil || (withBackground && commands[$0].outcome == .background)
-        }
-        for index in open {
-            commands[index].outcome = .stopped
-            commands[index].ended = now
-        }
-        if !open.isEmpty { _ = newCommands() }
-        _ = showRunning()
     }
 }
