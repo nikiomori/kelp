@@ -150,11 +150,12 @@ extension BrowserPlace {
         return known + more.prefix(Self.mostRows - known.count)
     }
     private static let mostRows = 12
-    /// The site the first letters are of, as other browsers go there: its tab if it's open, else its address.
+    /// The site the first letters are of, as other browsers go there: its tab if it's open, else its address. An
+    /// address with more than its site's name in it is gone to as it is: a longer one gone to before is another page.
     nonisolated static func top(
         _ typed: String, tabs: [PlaceTabs.Page], visited: [String]
     ) -> AddressSuggestions.Row? {
-        guard let rest = BrowserHistory.completion(typed, in: visited) else { return nil }
+        guard !typed.contains("/"), let rest = BrowserHistory.completion(typed, in: visited) else { return nil }
         let site = typed.lowercased() + rest
         let open = tabs.first { [site, site + "/"].contains(BrowserHistory.bare($0.address).lowercased()) }
         return open.map { .tab($0) } ?? .search(site)
@@ -162,10 +163,7 @@ extension BrowserPlace {
     /// The pages visited, newest first, or those with every word typed.
     func historyRows(_ typed: String) -> [AddressSuggestions.Row] {
         let visited = BrowserHistory.urls, titles = BrowserHistory.titles
-        let found =
-            typed.isEmpty
-            ? Array(BrowserHistory.distinct(visited, titles: titles).prefix(200))
-            : BrowserHistory.matches(typed, in: visited, titles: titles, most: 200)
-        return found.map { .visited($0, title: titles[$0] ?? "") }
+        let found = Array(BrowserHistory.having(typed, in: visited, titles: titles))
+        return BrowserHistory.distinct(found, titles: titles).prefix(200).map { .visited($0, title: titles[$0] ?? "") }
     }
 }

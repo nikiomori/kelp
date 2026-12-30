@@ -46,7 +46,13 @@ import WorkbenchKit
     /// Which of the tabs are built, after `minutes` more.
     func awake(after minutes: Double) -> [Bool] {
         sleep.check(now: Date().addingTimeInterval(minutes * 60))
-        return tabs.indices.map { tab($0) != nil }
+        return areAwake
+    }
+    var areAwake: [Bool] { tabs.indices.map { tab($0) != nil } }
+    /// Whether those are, once the pages have been asked.
+    func awake(after minutes: Double, _ want: [Bool]) async throws -> Bool {
+        sleep.check(now: Date().addingTimeInterval(minutes * 60))
+        return try await waitFor { areAwake == want }
     }
     func done() {
         main.window?.orderOut(nil)
@@ -81,7 +87,7 @@ extension OneAtATime {
             old = one
         }
         #expect(pages.awake(after: 4) == [true, true, true, true])
-        #expect(pages.awake(after: 6) == [false, true, true, true])
+        #expect(try await pages.awake(after: 6, [false, true, true, true]))
         #expect(try await waitFor { old == nil && kill(process, 0) != 0 })
         let look = try #require(pages.app.workbench.pageLooks[id])
         #expect(look.asleep && look.title == "One.html" && look.weight == nil)
@@ -134,6 +140,33 @@ extension OneAtATime {
         #expect(try await waitFor { pages.tabs.indices.map { pages.tab($0) != nil } == [false, false, true] })
     }
 
+    /// Tabs opened behind that nobody looked at yet sleep too, but for the last two and one that still loads.
+    @Test(.timeLimit(minutes: 1)) func tabsOpenedBehindSleep() async throws {
+        let (server, address) = try await serving(slow: "GET /slow") {
+            $0.contains("GET /slow") ? "" : http("<title>Tide</title>")
+        }
+        let rig = try AskRig(), place = rig.place, paths = ["/slow", "/one", "/two", "/three"]
+        defer {
+            server.cancel()
+            rig.window.orderOut(nil)
+            for path in paths { BrowserHistory.forget(address + path) }
+        }
+        let ids = paths.compactMap { place.open(address + $0, from: rig.tab, inFront: false).flatMap(place.id) }
+        #expect(
+            try await waitFor {
+                ids.dropFirst().allSatisfy {
+                    place.tabs[$0]?.title == "Tide" && place.live[$0]?.web.isLoading == false
+                }
+            })
+        func awake(after minutes: Double) -> [Bool] {
+            PageSleep.of(rig.app).check(now: Date().addingTimeInterval(minutes * 60))
+            return ids.map { place.live[$0] != nil }
+        }
+        #expect(awake(after: 4) == [true, true, true, true])
+        #expect(try await waitFor { awake(after: 6) == [true, false, true, true] })   // each is asked first
+        #expect(place.tabs[ids[1]]?.title == "Tide" && place.loaded.contains(ids[1]))   // it opens as it was
+    }
+
     /// Never is never, and a page that has something to lose stays, whatever the time.
     @Test func aPageWithSomethingToLoseStaysAwake() async throws {
         let pages = try await Pages(["One", "Two", "Three", "Four"])
@@ -153,7 +186,7 @@ extension OneAtATime {
         tab.watch()   // an agent has it
         #expect(pages.awake(after: 60)[0])
         tab.drive = nil
-        #expect(pages.awake(after: 120) == [false, true, true, true])
+        #expect(try await pages.awake(after: 120, [false, true, true, true]))
     }
 
     /// Typed text keeps a page awake until it is sent or taken out.
@@ -169,6 +202,25 @@ extension OneAtATime {
         #expect(await !tab.holdsText(in: tab.holds.typed[0]))
         #expect(pages.awake(after: 60)[0])   // its page is asked first
         #expect(try await waitFor { pages.tab(0) == nil })
+    }
+
+    /// A page that would ask before it is left, as one that sends a file does, stays awake without a question.
+    @Test func aPageThatWouldAskStaysAwake() async throws {
+        let pages = try await Pages(["One", "Two", "Three", "Four"])
+        defer { pages.done() }
+        let tab = try await pages.loaded(0)
+        // WebKit asks only a page the user did something on. The text is gone again.
+        _ = try await run(typing + "; document.querySelector('textarea').value = ''", tab)
+        #expect(try await waitFor { !tab.holds.typed.isEmpty })
+        _ = try await tab.web.evaluateJavaScript("onbeforeunload = e => e.preventDefault(); 0")
+        #expect(await !tab.losesNothing())
+        #expect(pages.awake(after: 60)[0])
+        for _ in 1...3 { _ = try await run("return 0", tab) }   // it has said by then that its text is gone
+        #expect(try await waitFor { !tab.asked.leaving.decides })
+        #expect(pages.areAwake[0] && pages.main.window?.attachedSheet == nil)
+
+        _ = try await tab.web.evaluateJavaScript("onbeforeunload = null; 0")
+        #expect(try await pages.awake(after: 120, [false, true, true, true]))
     }
 
     /// The page in front of a group off screen sleeps too. Nothing that redraws the hidden group wakes it; showing the

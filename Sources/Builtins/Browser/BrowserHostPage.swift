@@ -33,6 +33,9 @@ extension BrowserTab {
         content.add(rules)
         await connect()
         store.proxyConfigurations = [socks]
+        // A call's data goes round a proxy, straight from this Mac, so there are none.
+        // Limit: WebKit's switch for them isn't public. Without it they go so as before.
+        WebFlags.set("PeerConnectionEnabled", false, on: web.configuration.preferences)
         hostChip.title = host
         hostChip.toolTip = String(
             localized: "An agent on \(host) drives this page: localhost is \(host)’s, and the page loads through it")

@@ -40,6 +40,13 @@ import WorkbenchKit
     for closed in ["http://localhost:3002/", "http://127.0.0.1:8888/", "http://app.localhost:3001/"] {
         #expect(try await failure(closed).contains("content blocker"), "\(closed)")
     }
+    // A call would go round the proxy, straight from this Mac. An agent's page here can still make one.
+    let here = BrowserTab(uri: TabURI.agentPage("about:blank", session: "here"), app: app)
+    for (page, calls) in [(tab, "undefined"), (here, "function")] {
+        page.web.loadHTMLString("<title>Call</title>", baseURL: URL(string: "https://talk.example"))
+        #expect(try await waitFor { page.web.title == "Call" && !page.web.isLoading })
+        #expect(try await page.web.evaluateJavaScript("typeof RTCPeerConnection") as? String == calls)
+    }
     // Nothing listens on the forwarded port in the test, so the load reaches the port and finds nobody.
     #expect(try await !failure("http://localhost:3001/").contains("content blocker"))
 }

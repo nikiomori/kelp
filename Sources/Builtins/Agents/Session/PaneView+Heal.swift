@@ -8,6 +8,7 @@ import KelpKit
 /// first asks ssh whether the host answers (`HostHeal.ask`). When it doesn't, the terminal stays as it is, and the bar
 /// names the host and ssh's reason and counts down to the next try, with Reconnect. When it does, the terminal attaches
 /// again, as Reconnect does. A pane out of sight doesn't try: it attaches once when it is shown, as it always has.
+/// What the tries say of the host (`Workbench.unreachable`) is what the panes follow, for all its chats at once.
 extension PaneView {
     /// A pane's tries since its host dropped.
     struct Heal {
@@ -42,13 +43,16 @@ extension PaneView {
         AgentCatalog.host(app.worktree(session.worktreeId))
     }
 
+    /// Whether a terminal asks before it attaches (`healIfDue`): its host is known not to answer.
+    func asksFirst(_ session: Session) -> Bool { session.connectionLost && app.workbench.isUnreachable(session) }
+
     /// Called as the pane settles: a terminal on screen whose host dropped waits for its next try.
-    func healIfDue(_ session: Session?) {
+    func healIfDue(_ session: Session?, shown: Bool) {
         let rounds = HostHeal.of(app)
-        guard let session, session.connectionLost, !attached, window != nil, host(session) != nil else {
-            return stopHealing()
-        }
-        if heal.round != rounds.round {   // the Mac woke or the network came back: a try soon
+        guard let session, window != nil, host(session) != nil,
+            session.connectionLost && !attached || app.workbench.isUnreachable(session)
+        else { return stopHealing() }
+        if shown || heal.round != rounds.round {   // or the Mac woke, or the network came back: a try soon
             stopHealing()
             (heal.round, heal.tries) = (rounds.round, 0)
         }
@@ -82,13 +86,23 @@ extension PaneView {
         (heal.asking, heal.tries) = (true, heal.tries + 1)
         settle()
         let answer = await HostHeal.of(app).ask(host)
+        if answer?.connected == true { app.workbench.unreachable.remove(host) }
         try Task.checkCancellation()   // shown no more, or the host came back meanwhile
+        // One try that failed says little: right after a wake the network is still on its way.
+        if answer?.connected == false, heal.tries > 1 { app.workbench.unreachable.insert(host) }
         (heal.due, heal.asking) = (nil, false)
         heal.reason = answer?.error.map(Self.sshWords)
         if answer?.connected == true, let now = app.session(sessionId), now.connectionLost, !attached, window != nil {
             reattach(now)
         }
         settle()
+    }
+
+    /// Reconnect on the bar attaches without asking first, the way in to a host that wants a password. The host counts
+    /// as reached until the tries say otherwise.
+    func reconnect(_ session: Session) {
+        if let host = host(session) { app.workbench.unreachable.remove(host) }
+        reattach(session)
     }
 
     /// Whether the pane reconnects by itself now: its first try waits for its turn, a try asks ssh, or one attached

@@ -50,6 +50,20 @@ extension OneAtATime {
             #expect(rig.place.tabs.pages.map(\.id) == tabs.pages.map(\.id) && !rig.app.workbench.inPlace)
         }
 
+        /// While its film fills the screen, in a window of WebKit's, ⌘W is still for the small window, not for a tab.
+        @Test func aFilmThatFillsTheScreenIsTheSmallWindows() throws {
+            final class Screen: NSWindow { override var isKeyWindow: Bool { true } }
+            let (rig, _) = try rig()
+            defer { end(rig) }
+            rig.app.workbench.open(fromApp: "about:blank#film")
+            let window = try #require(rig.place.small.first)
+            #expect(rig.place.smallWithKeys == nil)
+            let screen = Screen(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+            screen.isReleasedWhenClosed = false
+            screen.contentView?.addSubview(window.page.web)
+            #expect(rig.place.smallWithKeys === window)
+        }
+
         /// The tab is the window's page as it is, and never among the private ones.
         @Test func aSmallWindowsPageBecomesATab() throws {
             let (rig, _) = try rig()
