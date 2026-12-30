@@ -72,11 +72,30 @@ extension Main {
                 fail("tree draft: only from a chat of Kelp's")
             }
             print(try await client.call(TreeShow(session: session, draft: draft(next("what to look at")))).asText)
+        case "prove":
+            guard let session = ProcessInfo.processInfo.environment["KELP_SESSION"] else {
+                fail("tree prove: only from a chat of Kelp's")
+            }
+            func file(_ name: String) -> String? {
+                flag(name).map { URL(fileURLWithPath: $0).standardizedFileURL.path }
+            }
+            let proof = TreeProof(before: file("--before"), after: file("--after"), video: file("--video"))
+            _ = try await client.call(TreeProve(session: session, proof: proof))
         case "main": try await land(testing: next("the command that tests it"), client)
         case "revise":
             let id = try await tree().id, task = next("the task")
             let words = next("what is to be different")
             print(try await client.call(TreeRevise(id: id, task: task, words: words)).asText)
+        case "review":
+            let id = try await tree().id
+            print(try await client.call(TreeReview(id: id, task: next("the task"))))
+        case "judge":
+            let id = try await tree().id, task = next("the task"), commit = next("the commit you looked at")
+            let word = next("right or wrong")
+            guard ["right", "wrong"].contains(word) else { fail("tree judge: right or wrong") }
+            let words = next(word == "right" ? "what you saw" : "what has to change")
+            let judge = TreeJudge(id: id, task: task, commit: commit, right: word == "right", words: words)
+            print(try await client.call(judge).asText)
         case "approve":
             let id = try await tree().id, task = next("the task")
             guard let number = Int(next("the draft's number")) else { fail("tree approve: the draft's number") }

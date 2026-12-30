@@ -31,6 +31,7 @@ extension TaskTree {
         (task.state, task.allowed) = (.planned, false)
         (task.worktreeId, task.chat, task.number, task.note) = (nil, nil, nil, nil)
         (task.drafts, task.talk, task.approved, task.handed, task.landed) = (nil, nil, nil, nil, nil)
+        (task.built, task.proof, task.check) = (nil, nil, nil)
         tasks[at] = task
         revision += 1
     }

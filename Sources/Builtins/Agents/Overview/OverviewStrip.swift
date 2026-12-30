@@ -58,8 +58,24 @@ struct OverviewStrip: View {
             return (String(localized: "\(agent)’s draft of “\(task.title)” is ready for you"), task.draft?.made)
         }
         let does = chat.shownStatus == .working ? chat.running ?? chat.stepWords : nil
+        if does == nil, let last = lastChecked { return last }
         let words = does ?? (chat.summary.isEmpty ? chat.statusWords : chat.summary)
         return (words.split(whereSeparator: \.isNewline).first.map(String.init) ?? "", chat.since)
+    }
+
+    /// What the manager found right last, while that waits for its merge.
+    private var lastChecked: (words: String, time: Date?)? {
+        let all = stage.desk.lines.flatMap { line in (line.now + line.next).map { (line, $0) } }
+        guard
+            let (line, one) = all.max(by: {
+                $0.1.task.check?.at ?? $0.1.tree.made < $1.1.task.check?.at ?? $1.1.tree.made
+            }),
+            let number = one.task.number
+        else { return nil }
+        let words =
+            line.holds(one).map { String(localized: "#\(number) waits, it changes the same file as #\($0)") }
+            ?? String(localized: "Checked #\(number) and put it in line")
+        return (words, one.task.check?.at)
     }
 
     private func turn() {

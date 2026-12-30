@@ -73,7 +73,7 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   reviewers write never goes to the chat by itself. A bigger goal is a task tree (`TaskTree`, `tree.*`, `kelp tree`),
   which Overview's agent splits up and kelpd keeps and works through (`Trees`, every 15 s and after each change): it starts
   a task in a worktree of its own once what it needs is merged and there is a place for it, has its pull request
-  followed, and wakes the agent only for a stuck task, an answer and the end. The places are counted over every goal,
+  followed, and wakes the agent only for a stuck task, an answer, a pull request to look at and the end. The places are counted over every goal,
   a third of this Mac's cores, and while the Mac is busy only one task runs (`AgentPlaces`, `overview.load`). No task starts without the user's OK, which covers the
   tasks as they were at one `revision`; so the agent may change a tree in any turn, and `tree.new`, `allow`, `turn`,
   `answer` and `say` are the user's alone. Work the user writes about in the chat becomes a tree too, which the agent
@@ -85,8 +85,13 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   drawn again (`tree.revise`, only in a turn of the user's), and only `tree.approve`, the user's alone, has it built.
   A task that lands in `main` has its agent run `kelp tree main "<tests>"`: kelpd takes the base into the task's branch and
   names the commit (`tree.main`, `Git.land`), the tests run as the agent's own command, and that commit is pushed, never
-  through the user's checkout. Nothing else is merged by itself. `event.trees` carries all of them after each change, and Agents Overview's window draws them
-  (`OverviewStage`). What Overview is to come back to is a routine of its own (`Routine.Chore.overview`,
+  through the user's checkout. A task's pull request that could go in is the manager's to look at first
+  (`overview.merges`, on by default): Overview's agent reads what was asked for beside what changed (`tree.review`) and
+  says of that one commit that it is right or what is wrong (`tree.judge`). kelpd merges what is right, those of a
+  project together where they can (`JointMerges`) and else the oldest first (`Trees.merge`), and hands the rest back to
+  the task's agent, three times at most. Then, or when the manager says nothing for half an hour, the user is asked. A
+  task's agent may show how its work looks (`tree.prove`). `event.trees` carries all of them after each change, and
+  Agents Overview's window draws them (`OverviewStage`). What Overview is to come back to is a routine of its own (`Routine.Chore.overview`,
   `Routines+Overview.swift`), planned with `kelp routine add` in a turn of the user's and asked about when it repeats.
   At its time the one chat is told it as it is told a report, so it only reads and tells; the run follows that turn, and
   a time waits while the chat is busy or can't be talked to. Overview's Today and 7 Days say what was merged, how long

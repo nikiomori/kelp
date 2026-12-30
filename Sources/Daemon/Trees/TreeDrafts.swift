@@ -4,9 +4,13 @@ import Foundation
 /// Drafts of tasks (`TreeDraft`): the agent shows one, the user says OK or what should be different, and the manager
 /// passes that on.
 extension Trees {
-    /// Keeps the files of a draft, which are gone from where the agent made them once its workspace is. Those of goals
-    /// that no list has any more go.
-    fileprivate func keep(_ draft: TreeDraft, of task: TreeTask, in tree: TaskTree) throws -> TreeDraft {
+    private static let pictures: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic"]
+
+    /// Makes a place for files an agent shows, which are gone from where it made them once its workspace is, and
+    /// returns what copies one there. Those of goals that no list has any more go.
+    private func keeper(of tree: TaskTree) throws -> (_ path: String, _ name: String, _ kinds: Set<String>) throws ->
+        String
+    {
         let files = FileManager.default, listed = Set(try store.trees().map(\.id))
         try files.createDirectory(at: hands.drafts, withIntermediateDirectories: true)
         for old in try files.contentsOfDirectory(atPath: hands.drafts.path) where !listed.contains(old) {
@@ -16,7 +20,7 @@ extension Trees {
         }
         let folder = hands.drafts.appendingPathComponent(tree.id).appendingPathComponent(UUID().uuidString)
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
-        func kept(_ path: String, as name: String, _ kinds: Set<String>) throws -> String {
+        return { path, name, kinds in
             let kind = URL(fileURLWithPath: path).pathExtension.lowercased()
             guard kinds.contains(kind), let data = Artifacts.small(path, limit: 16 << 20) else {
                 throw RPCError.invalidParams(
@@ -26,17 +30,28 @@ extension Trees {
             try data.write(to: to)
             return to.path
         }
+    }
+
+    fileprivate func keep(_ draft: TreeDraft, in tree: TaskTree) throws -> TreeDraft {
+        let kept = try keeper(of: tree)
         var draft = draft
-        let pictures: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic"]
         for (list, name) in [(\TreeDraft.options, "option"), (\.views, "view")] {
             for at in draft[keyPath: list].indices {
                 draft[keyPath: list][at].picture = try draft[keyPath: list][at].picture.map {
-                    try kept($0, as: "\(name)-\(at + 1)", pictures)
+                    try kept($0, "\(name)-\(at + 1)", Self.pictures)
                 }
             }
         }
-        draft.page = try draft.page.map { try kept($0, as: "page", ["html", "htm", "md", "pdf", "png", "svg", "txt"]) }
+        draft.page = try draft.page.map { try kept($0, "page", ["html", "htm", "md", "pdf", "png", "svg", "txt"]) }
         return draft
+    }
+
+    fileprivate func keep(_ proof: TreeProof, in tree: TaskTree) throws -> TreeProof {
+        let kept = try keeper(of: tree)
+        return TreeProof(
+            before: try proof.before.map { try kept($0, "before", Self.pictures) },
+            after: try proof.after.map { try kept($0, "after", Self.pictures) },
+            video: try proof.video.map { try kept($0, "video", ["mp4", "mov", "m4v"]) })
     }
 
     /// The task that chat `session` works on, and its goal.
@@ -58,8 +73,24 @@ extension TreeShow: Handled {
         }
         var trial = tree
         try trial.show(draft, of: task.id)   // nothing is copied for a draft that is refused
-        let kept = try trees.keep(draft, of: task, in: tree)
+        let kept = try trees.keep(draft, in: tree)
         return try trees.change(tree.id) { try $0.show(kept, of: task.id) }
+    }
+}
+
+extension TreeProve: Handled {
+    static let agents = AgentAccess.acts
+    var fence: Fence { Fence(reportsFor: session) }
+    func handle(_ follows: PRFollows) throws -> TaskTree { try handle(follows.trees) }
+    func handle(_ trees: Trees) throws -> TaskTree {
+        guard let (tree, task) = try trees.task(of: session) else {
+            throw RPCError.refused("This chat works on no task of a goal.")
+        }
+        guard proof.before != nil || proof.after != nil || proof.video != nil else {
+            throw RPCError.invalidParams("Give a picture or a video.")
+        }
+        let kept = try trees.keep(proof, in: tree)
+        return try trees.change(tree.id) { $0.move(task.id) { $0.proof = kept } }
     }
 }
 

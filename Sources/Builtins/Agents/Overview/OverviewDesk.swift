@@ -19,10 +19,13 @@ struct OverviewDesk {
     let ended: [TaskTree], finished: [OverviewCard]
     /// The goals whose agent is still at their tasks.
     let planned: Set<String>
+    /// What the manager found right, project by project.
+    let lines: [MergeLine]
 
     init(_ cards: [OverviewCard], app: AppModel, since: Date, now: Date = Date()) {
         let manager = app.workbench.overviewChat, trees = app.trees.filter { $0.state != .stopped }
         needs = OverviewNeed.all(app, now: now)
+        lines = MergeLine.all(app)
         let planned = Set(trees.filter { $0.isPlanned(in: manager, now: now) }.map(\.id))
         self.planned = planned
         kept = trees.filter { $0.state == .later }
@@ -33,7 +36,7 @@ struct OverviewDesk {
         goals = trees.filter { tree in
             !tree.state.isOver && tree.state != .later && (!tree.isList || tree.state == .draft)
                 && (planned.contains(tree.id) || tree.asks(in: manager, now: now) == nil
-                    || tree.tasks.contains { $0.state == .working })
+                    || tree.tasks.contains(where: \.isAtWork))
         }
         ended = trees.filter { $0.state == .done && !$0.isList && ($0.changed ?? $0.made) >= since }
         // One that asks or failed is among the needs, and a task's chat under its goal: at work while the task is, done
@@ -42,14 +45,18 @@ struct OverviewDesk {
         func chats(_ such: (TreeTask) -> Bool) -> Set<String> {
             Set(shown.flatMap(\.tasks).filter(such).compactMap { app.chat(of: $0)?.id })
         }
-        let atTasks = chats { $0.state == .working }, tasks = chats { $0.state != .dropped }
+        let atTasks = chats(\.isAtWork), tasks = chats { $0.state != .dropped }
         // One that drew a draft hasn't finished: it is under Needs You, or the manager is at the user's words.
         let drawn = Set(trees.flatMap(\.tasks).filter { $0.state == .drafted }.compactMap { app.chat(of: $0)?.id })
         let rest = cards.filter {
             ![.waiting, .error].contains($0.session.shownStatus) && !drawn.contains($0.session.id)
         }
+        // A task that stands by itself is at work until it is merged, also between its chat's turns.
+        let alone = Set(
+            trees.filter { $0.isList && !$0.state.isOver }.flatMap(\.tasks).filter(\.isAtWork)
+                .compactMap { app.chat(of: $0)?.id })
         func works(_ s: Session) -> Bool {
-            s.shownStatus == .working || s.limitHit != nil && s.continueAt != nil || s.followed
+            s.shownStatus == .working || s.limitHit != nil && s.continueAt != nil || s.followed || alone.contains(s.id)
         }
         singles = rest.filter { works($0.session) && !atTasks.contains($0.session.id) }
         // Not looked at yet first, then the latest. A chat that only stood by today, neither working nor with news,
@@ -64,7 +71,7 @@ struct OverviewDesk {
 
     /// How many agents are at work, one planning a goal too.
     var atWork: Int {
-        singles.count + next.count + planned.count + goals.reduce(0) { $0 + $1.tasks.count { $0.state == .working } }
+        singles.count + next.count + planned.count + goals.reduce(0) { $0 + $1.tasks.count(where: \.isAtWork) }
     }
 
     /// Whether a finished chat of a goal's task was put away with its workspace.

@@ -5,8 +5,8 @@ import Foundation
 /// The folder Agents Overview's chat runs in, in Kelp's home: Kelp's guide for it, which the agent reads as its
 /// folder's instructions, and the user's own notes.
 struct OverviewChat {
-    let folder: URL
-    init(root: URL) { folder = Paths.overview(in: root) }
+    let folder: URL, drafts: URL
+    init(root: URL) { (folder, drafts) = (Paths.overview(in: root), Paths.drafts(in: root)) }
 
     var notes: URL { folder.appendingPathComponent("notes.md") }
 
@@ -31,11 +31,11 @@ struct OverviewChat {
     /// command the agent asks the user. It edits no files itself and keeps no schedules of its own: Kelp neither asks
     /// about what they plan nor shows it under Later, and some run in the cloud.
     /// Limit: an agent not named here asks as the user set it up.
-    static func flags(_ manifest: AgentManifest) -> [String] {
+    func flags(_ manifest: AgentManifest) -> [String] {
         switch manifest.id {
         case Session.claudeAgent:
             [
-                "--allowedTools=Bash(kelp:*)",
+                "--allowedTools=Bash(kelp:*),Read(/\(drafts.path)/**)",
                 "--disallowedTools=Edit,Write,NotebookEdit,CronCreate,RemoteTrigger,ScheduleWakeup"
             ]
         case "grok":
@@ -113,7 +113,9 @@ struct OverviewChat {
           the tasks, to start now or to keep for later. What they want changed they write here: `kelp tree put` rewrites
           a task. Only when they tell you to start at once, without looking, is `kelp session new` for their work.
         - From then on Kelp starts each task once what it needs is merged, and sees its pull request through. You are
-          told, with `status="news"`, only what takes judgement: a task that is stuck, an answer, the end. `kelp tree
+          told, with `status="news"`, only what takes judgement: a task that is stuck, an answer, a pull request to look
+          at, the end. That look is the last one before it is in main, so read the change and not only what its agent
+          says of it, and don't let through what nobody asked for. `kelp tree
           put` on a stuck task begins it anew with better words, and `kelp tree drop <id> <task>` takes one out. What
           you add or rewrite waits for their OK, so tell them why: `kelp tree tell <id> "…"`, a line or two that stand
           over the tasks. At the end the same command says what they have now.
@@ -197,7 +199,7 @@ extension OverviewChat {
     private func start(_ launch: Sessions.Launch, _ sessions: Sessions) throws -> Session {
         try prepare()
         var manifest = try sessions.setup.manifest(sessions.settings[SettingKeys.overviewAgent], command: nil)
-        manifest.args += Self.flags(manifest)
+        manifest.args += flags(manifest)
         var launch = launch
         (launch.title, launch.role) = ("Overview", .overview)
         return try sessions.spawn(cwd: folder.path, manifest: manifest, worktreeId: nil, launch)

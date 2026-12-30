@@ -32,6 +32,26 @@ private func d(_ s: String) -> Data { Data(s.utf8) }
     #expect(prs[1].reviewDecision == nil && prs[1].isDraft && prs[1].checks == .init() && prs[1].mergeState == "DRAFT")
 }
 
+/// How long the checks took counts the runs that count, once all of them ended.
+@Test(arguments: [("COMPLETED", 180.0), ("IN_PROGRESS", nil)] as [(String, TimeInterval?)])
+func howLongTheChecksTook(_ status: String, _ took: TimeInterval?) throws {
+    func check(_ name: String, _ from: String, _ to: String, _ status: String = "COMPLETED") -> String {
+        """
+        {"conclusion":"SUCCESS","name":"\(name)","startedAt":"2026-10-15T\(from)Z","completedAt":"2026-10-15T\(to)Z",\
+        "status":"\(status)","workflowName":"CI"}
+        """
+    }
+    let checks = [
+        check("test", "04:00:00", "04:30:00"), check("test", "05:00:00", "05:02:00"),
+        check("lint", "05:01:00", "05:03:00", status)
+    ]
+    let json = """
+        [{"author":{"login":"ada"},"headRefName":"x","isDraft":false,"number":7,"state":"OPEN","title":"X","url":"u",
+        "statusCheckRollup":[\(checks.joined(separator: ","))]}]
+        """
+    #expect(try GitHub.parsePullRequests(d(json)).first?.checks.took == took)
+}
+
 @Test func parsePRViewKeepsConversationInOrder() throws {
     let json = """
         {"author":{"login":"ada"},"headRefName":"fix/x","isDraft":false,"number":49,"state":"OPEN","title":"Fix",

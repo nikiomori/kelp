@@ -4,7 +4,8 @@ import Integrations
 import os
 
 /// Sees chats' pull requests through to their merge (`PRFollow`). It runs here in the daemon, because Kelp's window can
-/// be closed, and asks GitHub itself, so waiting costs no tokens. It never merges: the user does (`GitHubPRMerge`).
+/// be closed, and asks GitHub itself, so waiting costs no tokens. It never merges: the user does (`GitHubPRMerge`),
+/// or the tasks' manager has it done (`Trees.merge`).
 /// Those the user sent in together go in by themselves (`joints`).
 final class PRFollows: Sendable {
     /// What it needs of the sessions.
@@ -94,14 +95,14 @@ final class PRFollows: Sendable {
             }
         }
         guard follow != before else { return }
-        let asks = follow.state.asks && follow.state != before.state
+        let asks = follow.asks && follow.state != before.state
         guard keep(follow, over: before, on: id, news: asks) else { return }
         if let text { chats.hand(id, text) }
         if asks, let now = record(id) { chats.asks(now) }
     }
 
-    /// Starts following the pull request of the chat's branch.
-    func start(_ id: String) async throws {
+    /// Starts following the pull request of the chat's branch, which the manager merges or the user.
+    func start(_ id: String, byManager: Bool = false) async throws {
         guard let chat = record(id), chat.isAgent, chat.status != .exited, chat.role != .overview else {
             throw RPCError.invalidParams("Only an agent's chat can see its pull request through.")
         }
@@ -122,7 +123,7 @@ final class PRFollows: Sendable {
         }
         let project = try forges.store.repo(place.repoId)?.name ?? ""
         var follow = PRFollow(number: pr.number, title: pr.title, url: pr.url, base: base, project: project)
-        (follow.passed, follow.head) = (pr.checks.passed, pr.headRefOid)
+        (follow.passed, follow.head, follow.byManager) = (pr.checks.passed, pr.headRefOid, byManager ? true : nil)
         follow.checks = pr.checks.passed + pr.checks.failed + pr.checks.pending
         try chats.edit(id) { [follow] in $0.follow = follow }
         state.withLock { $0.ids = ($0.ids ?? []).union([id]) }
@@ -130,9 +131,9 @@ final class PRFollows: Sendable {
     }
 
     /// Follows the chat's pull request, or gives the one that was merged before anybody followed it.
-    func startUnlessMerged(_ id: String) async throws -> GitHub.PullRequest? {
+    func startUnlessMerged(_ id: String, byManager: Bool = false) async throws -> GitHub.PullRequest? {
         do {
-            try await start(id)
+            try await start(id, byManager: byManager)
             return nil
         } catch let refused as RPCError {
             guard let pr = try await merged(by: id) else { throw refused }
@@ -162,6 +163,18 @@ final class PRFollows: Sendable {
         } catch let error as ForgeError where error.hasNoGitHub { throw RPCError.invalidParams(error.description) }
     }
 
+    /// Leaves the merge to the manager, or to the user, who is asked for it then.
+    func give(_ id: String, toManager: Bool) {
+        guard let was = record(id), let follow = was.follow, (follow.byManager ?? false) != toManager else { return }
+        Log.session.attempt("changing who merges the pull request of \(id)") {
+            try chats.edit(id) {
+                $0.follow?.byManager = toManager ? true : nil
+                if !toManager, $0.followAsks { $0.unread = true }
+            }
+        }
+        if let now = record(id), now.followAsks, !was.followAsks { chats.asks(now) }
+    }
+
     func stop(_ id: String) {
         state.withLock { _ = $0.ids?.remove(id) }
         Log.session.attempt("ending the following of \(id)") { try chats.edit(id) { $0.follow = nil } }
@@ -186,7 +199,9 @@ final class PRFollows: Sendable {
         Log.session.attempt("saving the following of \(id)") {
             try chats.edit(id) { session in
                 guard session.follow?.id == before.id else { return }
+                let byManager = session.follow?.byManager   // changed meanwhile (`give`)
                 session.follow = follow
+                session.follow?.byManager = byManager
                 if news { session.unread = true }
                 kept.withLock { $0 = true }
             }

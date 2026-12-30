@@ -59,7 +59,7 @@ struct OverviewView: View {
             case .desk: need?.id
             case .chat: desk.needs.first(where: \.isNewTasks)?.id
             case .goal(let id): id
-            case .today, .week, .helpers: nil
+            case .task, .merges, .today, .week, .helpers: nil
             }
         var stage = Stage(
             app: app, model: model, place: place, answers: answers, desk: desk, costs: model.costs(with: cards),
@@ -115,6 +115,15 @@ struct OverviewStage: View {
             } else {
                 question   // it is gone: stopped, or over for two weeks
             }
+        case .task(let id, let task):
+            if let tree = stage.app.trees.first(where: { $0.id == id && $0.state != .stopped }), let task = tree[task],
+                task.state != .dropped
+            {
+                TaskStage(stage: stage, tree: tree, task: task).id("\(id)/\(task.id)")
+            } else {
+                question
+            }
+        case .merges: MergeStage(stage: stage)
         case .today, .week: OverviewDays(stage: stage)
         case .helpers: OverviewHelpers(stage: stage)
         case .chat:

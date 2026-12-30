@@ -241,7 +241,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// Called per `event.session` as it arrives, so a status that changes back within a moment still gets a banner.
     func statusChanged(_ session: Session, _ old: Session?) {
         let away = app.arrangement.isParked(session.id) || app.isChore(session)
-        if session.followAsks, session.follow?.state != old?.follow?.state { return followAsks(session) }
+        if Self.followAsksAnew(session, after: old) { return followAsks(session) }
         guard Self.banners(session, after: old, away: away) else { return }
         sayInSight(session)
         let turn = NotifyRule.turn(session, after: old)

@@ -17,8 +17,10 @@ struct OverviewRules {
     /// The user's own call it may make unasked: kelpd does the following, and asks them before anything lands.
     static let follows = SessionFollow.name
     /// What it may do with a tree of tasks (`TaskTree`), in any turn: nothing it adds or rewrites starts before the
-    /// user's OK, whoever's words it came from.
-    static let tree: Set<String> = [TreePut.name, TreeDrop.name, TreeAsk.name, TreeTell.name, TreeName.name]
+    /// user's OK, whoever's words it came from, and it judges only the pull request kelpd asked it about.
+    static let tree: Set<String> = [
+        TreePut.name, TreeDrop.name, TreeAsk.name, TreeTell.name, TreeName.name, TreeReview.name, TreeJudge.name
+    ]
 
     /// It begins a tree only for what the user just asked for, so a report can't fill Needs You, and has a draft drawn
     /// again only when they just said what should be different.

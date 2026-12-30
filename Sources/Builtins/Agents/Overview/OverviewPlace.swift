@@ -14,6 +14,10 @@ final class OverviewPlace {
         /// The chat with the agent that manages the goals.
         case chat
         case goal(String)
+        /// A task's whole way (`TaskStage`), by its goal and its own id.
+        case task(String, String)
+        /// What goes into the projects, and in which order.
+        case merges
         case today, week
         /// What looks after the tasks beside the manager.
         case helpers
@@ -62,10 +66,13 @@ final class OverviewPlace {
         return true
     }
 
-    /// Leaves the page of a goal that is gone, or whose answer wasn't taken, for the question. The user didn't ask for
-    /// that, so it takes no keyboard.
+    /// Leaves the page of a goal that is gone, or whose answer wasn't taken, and that of its task, for the question.
+    /// The user didn't ask for that, so it takes no keyboard.
     func leave(_ goals: some Sequence<String>) {
-        if case .goal(let id) = page, goals.contains(id) { page = .desk }
+        switch page {
+        case .goal(let id), .task(let id, _): if goals.contains(id) { page = .desk }
+        default: break
+        }
     }
 
     /// A plan the user waits for on its page is a question once it is whole. While they write something there, or are

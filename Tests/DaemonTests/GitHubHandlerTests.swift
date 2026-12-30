@@ -71,8 +71,9 @@ private func ghLog() -> [String] {
     ((try? String(contentsOfFile: fakeGh.log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
 }
 /// What gh was asked in `r`'s folders (its repository and its workspaces), not another test's.
-func calls(_ r: World) -> [String] {
-    let mine = [r.repo.path, r.root.path].compactMap { path in
+func calls(_ r: World) -> [String] { calls(in: [r.repo.path, r.root.path]) }
+func calls(in folders: [String]) -> [String] {
+    let mine = folders.compactMap { path in
         realpath(path, nil).map { real in
             defer { free(real) }
             return String(cString: real) + "/"

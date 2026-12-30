@@ -64,7 +64,12 @@ struct OverviewLists: View {
                         .font(.ui(TextSize.caption).monospacedDigit())
                         .padding(.horizontal, Metrics.gap).frame(minHeight: TextSize.of(Metrics.row))
                     }
-                    ForEach(desk.singles) { AtWorkRow(name: $0.session.displayTitle, session: $0.session, app: app) }
+                    ForEach(desk.singles) { card in
+                        AtWorkRow(
+                            name: card.session.displayTitle, session: card.session, app: app,
+                            merge: stage.merge(card.session)
+                        )
+                    }
                     ForEach(desk.next) {
                         AtWorkRow(name: $0.title, session: nil, app: app, waits: $0.state == .planned)
                     }
@@ -82,9 +87,10 @@ struct OverviewLists: View {
     }
 
     private func goal(_ tree: TaskTree) -> some View {
-        GoalRow(tree: tree, app: app, planned: desk.planned.contains(tree.id), selected: tree.id == shown) {
-            [place = stage.place] in place.show(.goal(tree.id))
-        }
+        GoalRow(
+            tree: tree, app: app, planned: desk.planned.contains(tree.id), selected: tree.id == shown,
+            merge: { stage.merge(app.chat(of: $0)) }
+        ) { [place = stage.place] in place.show(.goal(tree.id)) }
     }
 
     private var later: some View {
@@ -214,7 +220,9 @@ struct GoalRow: View {
     let tree: TaskTree, app: AppModel
     /// Whether its agent is still at its tasks.
     let planned: Bool
-    let selected: Bool, show: () -> Void
+    let selected: Bool
+    var merge: (TreeTask) -> AtWorkRow.Merge? = { _ in nil }
+    let show: () -> Void
     private var tasks: [TreeTask] { tree.tasks.filter { $0.state != .dropped } }
 
     var body: some View {
@@ -231,8 +239,8 @@ struct GoalRow: View {
                 }
             }
             if !tree.state.isOver {
-                ForEach(tasks.filter { $0.state == .working }) { task in
-                    AtWorkRow(name: task.title, session: app.chat(of: task), app: app)
+                ForEach(tasks.filter(\.isAtWork)) { task in
+                    AtWorkRow(name: task.title, session: app.chat(of: task), app: app, merge: merge(task))
                 }
             }
         }
@@ -263,7 +271,7 @@ struct GoalRow: View {
     static func colors(_ tasks: [TreeTask]) -> [Color] {
         let order: [(TreeTask.State, Color)] = [
             (.merged, .textGreen), (.ready, .needsYou), (.drafted, .needsYou), (.stuck, .textRed),
-            (.working, Color(nsColor: .textBlue)),
+            (.merging, Color(nsColor: .textBlue)), (.working, Color(nsColor: .textBlue)),
             (.planned, Color(nsColor: .tertiaryLabelColor))
         ]
         return order.flatMap { state, color in Array(repeating: color, count: tasks.count { $0.state == state }) }
@@ -273,13 +281,16 @@ struct GoalRow: View {
 /// A chat at work: its name, and what it does now in blue, or in orange that it needs the user. A click opens it, and a
 /// right-click ends its following or its waiting for a limit.
 struct AtWorkRow: View {
+    typealias Merge = (words: String, show: () -> Void)
     let name: String, session: Session?, app: AppModel
     /// Whether it is a task that waits for its turn.
     var waits = false
+    /// Where its pull request is with the manager. A click shows that then, not the chat.
+    var merge: Merge?
 
     var body: some View {
         Button {
-            if let session { app.workbench.focus(session: session.id) }
+            if let merge, !asks { merge.show() } else if let session { app.workbench.focus(session: session.id) }
         } label: {
             HStack(spacing: Metrics.gapWide) {
                 Text(verbatim: name).font(.ui(TextSize.row)).layoutPriority(1)
@@ -311,6 +322,7 @@ struct AtWorkRow: View {
     private var asks: Bool { session.map { [.waiting, .error].contains($0.shownStatus) } == true }
     private var does: String {
         if asks { return String(localized: "Needs you") }
+        if let merge { return merge.words }
         if waits { return String(localized: "Starts next") }
         if let session, let at = LimitStop.continues(session) {
             return String(localized: "Continues at \(LimitStop.clock(at))")

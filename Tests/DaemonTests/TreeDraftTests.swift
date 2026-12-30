@@ -83,7 +83,7 @@ private struct Drawing {
     #expect(
         last.hasPrefix(
             "\(r.chat): The user said OK to draft 2, “In the menu”. It is in \(kept.options[1].picture ?? "-")"))
-    #expect(last.contains("open a pull request"))
+    #expect(last.contains("open the pull request as a draft"))
     #expect(try r.task().state == .working)
 }
 
@@ -107,6 +107,26 @@ private struct Drawing {
         #expect(throws: RPCError.self) { try TreeShow(session: r.chat, draft: odd).handle(r.trees) }
     }
     #expect(try r.task().drafts?.count == 1)
+}
+
+/// The pictures and the video of a task's work are kept the same way, and only from its own chat.
+@Test func aTasksWorkIsShownFromCopies() throws {
+    let r = try Drawing()
+    let proof = TreeProof(before: try r.file("old.png", "old"), after: nil, video: try r.file("share.mp4", "film"))
+    _ = try TreeProve(session: r.chat, proof: proof).handle(r.trees)
+    for path in [proof.before, proof.video] { try FileManager.default.removeItem(atPath: path ?? "") }
+    let kept = try #require(try r.task().proof)
+    #expect(
+        try [kept.before, kept.video].map { try String(contentsOfFile: $0 ?? "", encoding: .utf8) } == ["old", "film"])
+    #expect(kept.after == nil && kept.video?.hasSuffix("/video.mp4") == true)
+    let other = try r.d.store.save(Session(cwd: "/", command: "fake", agent: "fake", status: .working))
+    for (session, odd) in [
+        (r.chat, TreeProof()), (r.chat, TreeProof(video: try r.file("run.sh"))),
+        (other.id, TreeProof(after: try r.file("new.png")))
+    ] {
+        #expect(throws: RPCError.self) { try TreeProve(session: session, proof: odd).handle(r.trees) }
+    }
+    #expect(try r.task().proof == kept)
 }
 
 /// Only the task's own chat shows its draft.
@@ -138,7 +158,7 @@ private struct Drawing {
     #expect(task.state == .planned && task.chat == nil && tree.startable == [task])
     #expect(r.told.withLock { $0 }.isEmpty)
     let prompt = tree.prompt(for: task)
-    #expect(prompt.contains("The user said OK to draft 1, “At the top”.") && prompt.contains("open a pull request"))
+    #expect(prompt.contains("The user said OK to draft 1, “At the top”.") && prompt.contains("open the pull request as a draft"))
     #expect(!prompt.contains("change no code yet"))
 }
 
@@ -164,9 +184,9 @@ func aTurnFromBeforeTheAnswerSaysNothing(status: AgentStatus, handed after: Doub
     var tree = TaskTree(repoId: "r", words: "Share")
     try tree.add(.init(id: "share", title: "Share", words: "Draw it.", done: "It is shared."))
     let task = try #require(tree["share"])
-    #expect(tree.prompt(for: task).contains("open a pull request") && !tree.prompt(for: task).contains("tree draft"))
+    #expect(tree.prompt(for: task).contains("open the pull request as a draft") && !tree.prompt(for: task).contains("tree draft"))
     try tree.land("share", .draft)
     let drawn = try #require(tree["share"])
     #expect(tree.prompt(for: drawn).contains("change no code yet"))
-    #expect(!tree.prompt(for: drawn).contains("open a pull request"))
+    #expect(!tree.prompt(for: drawn).contains("open the pull request as a draft"))
 }

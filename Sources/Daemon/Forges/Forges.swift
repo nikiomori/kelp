@@ -102,6 +102,12 @@ final class Forges: Sendable {
     }
 
     /// Moves the linked Linear issue to a kind of workflow state. It quietly does nothing without a key or a link.
+    /// The workspace's pull request is merged: its issue is done too, and the window looks again.
+    func wentIn(_ workspace: Worktree) async {
+        await moveLinear(workspace, to: .done)
+        await moveJira(workspace, toName: "done", category: "done")
+        notify(ChangedEvent.worktree)
+    }
     func moveLinear(_ worktree: Worktree, to kind: LinearClient.StateKind) async {
         guard !worktree.linearIssueId.isEmpty, let client = await client("Linear", linearClient) else { return }
         do {

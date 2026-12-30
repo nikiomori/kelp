@@ -253,6 +253,9 @@ let usage = """
                                            draft of a task
       tree approve <id> <task> <n> [--option "…"] [--part "…"]…   your OK for its draft <n>: what is built
       tree revise <id> <task> "…"          has a task's draft drawn again (Agents Overview's agent, or you)
+      tree prove [--before f] [--after f] [--video f]   from a task's chat: how its work looks now
+      tree review <id> <task>              what a task's pull request is judged by: what was asked for, and its change
+      tree judge <id> <task> <commit> right|wrong "…"   Agents Overview's agent has it merged, or sends it back
       tree draft "…" [--option "Name: why"]… [--view "…"]… [--picture f]… [--part "…"]… [--part-off "…"]… [--page f]
                                            from a task's own chat: shows you its draft, a picture for each option and
                                            then for each view

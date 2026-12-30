@@ -113,8 +113,9 @@ private struct LandingPill: View {
         MenuButton { menu in
             for landing in TreeTask.Landing.allCases {
                 let item = menu.add(landing.name) { land(landing) }
+                let meaning = landing.meaning(managed: app.settings[SettingKeys.overviewMerges])
                 item.state = landing == (task.lands ?? .pull) ? .on : .off
-                if #available(macOS 14.4, *) { item.subtitle = landing.meaning } else { item.toolTip = landing.meaning }
+                if #available(macOS 14.4, *) { item.subtitle = meaning } else { item.toolTip = meaning }
             }
         } label: {
             HStack(spacing: Metrics.gapTight) {
@@ -144,9 +145,11 @@ extension TreeTask.Landing {
         case .main: String(localized: "Straight to main")
         }
     }
-    var meaning: String {
+    /// `managed` says that the manager merges what it found right.
+    func meaning(managed: Bool) -> String {
         switch self {
         case .draft: String(localized: "You see it before it is built")
+        case .pull where managed: String(localized: "No draft. The manager merges it")
         case .pull: String(localized: "No draft. You merge it")
         case .main: String(localized: "For small things. Tests run first")
         }

@@ -208,6 +208,11 @@ extension GitHub {
         }
     }
 
+    /// Closes a pull request without merging it, and deletes its branch.
+    public static func closePR(cwd: String, number: Int) throws {
+        try gh(["pr", "close", String(number), "--delete-branch"], cwd: cwd)
+    }
+
     public static func projects(cwd: String) throws -> [Project] {
         let owner = try parseOwner(gh(["repo", "view", "--json", "owner"], cwd: cwd))
         return try parseProjects(gh(["project", "list", "--owner", owner, "--format", "json"], cwd: cwd))

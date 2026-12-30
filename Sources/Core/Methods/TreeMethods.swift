@@ -179,6 +179,35 @@ public struct TreeApprove: RPCMethod {
     }
 }
 
+/// Shows how the work of the task that `session` does looks, before and after. Kelp keeps copies of the files, and the
+/// ones from an earlier call go.
+public struct TreeProve: RPCMethod {
+    public static let name = "tree.prove"
+    public typealias Result = TaskTree
+    public var session: String, proof: TreeProof
+    public init(session: String, proof: TreeProof) { (self.session, self.proof) = (session, proof) }
+}
+
+/// Everything there is to judge a task's pull request by, as text: what was asked for, the draft the user said OK to,
+/// the pull request's own words, and what it changes as of the commit the manager was asked about.
+public struct TreeReview: RPCMethod {
+    public static let name = "tree.review"
+    public typealias Result = String
+    public var id: String, task: String
+    public init(id: String, task: String) { (self.id, self.task) = (id, task) }
+}
+
+/// The manager's word on a task's pull request as of `commit`: `right`, and Kelp merges it, or `words` go to its agent
+/// as what has to change.
+public struct TreeJudge: RPCMethod {
+    public static let name = "tree.judge"
+    public typealias Result = TaskTree
+    public var id: String, task: String, commit: String, right: Bool, words: String
+    public init(id: String, task: String, commit: String, right: Bool, words: String) {
+        (self.id, self.task, self.commit, self.right, self.words) = (id, task, commit, right, words)
+    }
+}
+
 /// Puts the work of the task that `session` does into the project's base branch, for a task that lands there by itself
 /// (`TreeTask.Landing.main`). Each call takes in what the base got since and names the commit to test. The call that
 /// says this one was `tested` pushes it.

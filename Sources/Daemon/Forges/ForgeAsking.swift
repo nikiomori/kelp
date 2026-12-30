@@ -69,9 +69,7 @@ extension GitHubPRMerge: AsyncHandled {
                 try GitHub.mergePR(cwd: workspace.path, number: number, method: mergeMethod, head: head)
             }
         }
-        await forges.moveLinear(workspace, to: .done)
-        await forges.moveJira(workspace, toName: "done", category: "done")
-        forges.notify(ChangedEvent.worktree)
+        await forges.wentIn(workspace)
         return Done()
     }
 }

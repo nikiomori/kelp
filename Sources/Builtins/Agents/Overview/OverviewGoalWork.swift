@@ -78,7 +78,8 @@ struct GoalWork: View {
             StageWords(words: Self.words(tree, dollars: stage.dollars(tree)))
             TreeDrawing(
                 tasks: tree.tasks.filter { $0.state != .dropped }, app: app, wide: stage.wide,
-                look: { .init($0, in: tree, chat: app.chat(of: $0)) }, click: { Self.open($0, app) },
+                look: { .init($0, in: tree, chat: app.chat(of: $0), lines: stage.desk.lines) },
+                click: { Self.open($0, app) },
                 hint: { _ in String(localized: "Click a task to open its chat.") })
         } foot: {
             StageField(hint: String(localized: "Add something, or change it"), words: words, send: send)
@@ -90,7 +91,7 @@ struct GoalWork: View {
     /// "1 of 5 merged, 2 at work, $1.90 so far."
     static func words(_ tree: TaskTree, dollars: Double) -> String {
         let tasks = tree.tasks.filter { $0.state != .dropped }
-        let merged = tasks.count { $0.state == .merged }, works = tasks.count { $0.state == .working }
+        let merged = tasks.count { $0.state == .merged }, works = tasks.count(where: \.isAtWork)
         let parts =
             [String(localized: "\(merged) of \(tasks.count) merged")]
             + (works > 0 ? [String(localized: "\(works) at work")] : [])
@@ -168,11 +169,12 @@ struct GoalWork: View {
 }
 
 extension TreeDrawing.Look {
-    /// Where a task stands: merged, the user's to merge, at work, stuck, or after what it builds on.
-    @MainActor init(_ task: TreeTask, in tree: TaskTree, chat: Session?) {
+    /// Where a task stands: merged, the manager's or the user's to merge, at work, stuck, or after what it builds on.
+    @MainActor init(_ task: TreeTask, in tree: TaskTree, chat: Session?, lines: [MergeLine] = []) {
         let number = task.number.map { ", #\($0)" } ?? ""
         switch task.state {
         case .merged, .dropped: self.init(words: String(localized: "Merged") + number, edge: .textGreen)
+        case .merging: self.init(words: task.merging(in: lines) + number, edge: Color(nsColor: .textBlue))
         case .ready: self.init(words: String(localized: "You merge it") + number, edge: .needsYou)
         case .drafted: self.init(words: String(localized: "Its draft is ready for you"), edge: .needsYou)
         case .working where chat.map { [.waiting, .error].contains($0.shownStatus) } == true:

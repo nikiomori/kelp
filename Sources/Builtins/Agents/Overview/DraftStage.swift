@@ -266,8 +266,8 @@ private struct DraftEdge: View {
     }
 }
 
-/// A picture of a draft, whole, from the copy Kelp keeps.
-private struct DraftPicture: View {
+/// A picture an agent made, whole, from the copy Kelp keeps.
+struct DraftPicture: View {
     let path: String
     @State private var image: NSImage?
     @State private var isMissing = false

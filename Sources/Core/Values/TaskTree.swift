@@ -124,6 +124,8 @@ public struct TreeTask: Codable, Sendable, Equatable, Identifiable {
         case planned, working
         /// Its draft waits for the user (`TreeDraft`).
         case drafted
+        /// Its pull request is with the manager, who looks at it and has it merged (`TreeCheck`).
+        case merging
         /// Its pull request waits for the user to merge it.
         case ready
         case merged
@@ -162,6 +164,8 @@ public struct TreeTask: Codable, Sendable, Equatable, Identifiable {
     public var drafts: [TreeDraft]?, talk: [TreeTalk]?, approved: TreeDraftOK?
     /// The commit that went into the base branch, for one that lands there by itself.
     public var landed: String?
+    /// What its pull request changes, how that looks, and the manager's look at it.
+    public var built: TreeBuilt?, proof: TreeProof?, check: TreeCheck?
     /// When its agent was last given something to do. Its turn from before that says nothing of it.
     public var handed: Date?
     /// Why it is stuck.
@@ -205,6 +209,7 @@ extension TaskTree {
             if let chat = task.chat { line += "  chat \(chat.prefix(8))" }
             lines += [line, "    words: \(task.words)", "    done: \(task.done)"]
             if let ok = task.approved { lines.append("    the user said OK to: \(ok.asText)") }
+            if let said = task.check?.words { lines.append("    you found it right: \(said)") }
             if let note = task.note { lines.append("    why: \(note)") }
         }
         if tasks.isEmpty { lines.append("no tasks yet") }
