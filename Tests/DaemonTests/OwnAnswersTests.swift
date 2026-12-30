@@ -75,8 +75,8 @@ func theQuestionOnTheScreenHasTheAgentsAnswers(at: Int, keys: String, then next:
     let card = try #require(try await chat.row())
     #expect(card.summary == "Allow touch a.txt?" && card.asksWhole == nil)
     #expect(try await chat.choose(own[at], on: card))
+    #expect(chat.told["touch a.txt"] == "none")
     #expect(try await waitFor(15) { chat.pressed == "RET;" + keys })
-    #expect(try await waitFor(10) { chat.told["touch a.txt"] == "none" })
     try #require(try await waitFor(10) { try await chat.row()?.summary == says })
     if at == 0 {
         try #require(try await waitFor(15) { try await chat.row()?.choices == own })
@@ -86,7 +86,7 @@ func theQuestionOnTheScreenHasTheAgentsAnswers(at: Int, keys: String, then next:
         chat.live.state.withLock { ($0.namesNextBy, $0.dialog.answered) = (.distantPast, nil) }
         chat.live.tick()
         #expect(try await chat.row()?.status == (at == 1 ? .working : .idle))
-        #expect(chat.told["touch b.txt"] == (at == 1 ? nil : "none"))
+        #expect(try await waitFor(10) { chat.told["touch b.txt"] == (at == 1 ? nil : "none") })
     }
     let noted = chat.live.state.withLock(\.kept.permissions)
     #expect(noted.map(\.what) == ["Allow touch a.txt?"] && noted.map(\.denied) == [at == 2])

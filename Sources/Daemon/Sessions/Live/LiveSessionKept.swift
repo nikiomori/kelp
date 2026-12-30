@@ -24,6 +24,9 @@ extension LiveSession {
         /// dialog on its screen (`OpenAsk`). Claude Code sends no hook for an answer, and none for the next dialog of a
         /// batch when the first is answered.
         var open: [OpenAsk] = [], front: UUID?, named: OpenAsk.Named?
+        /// The questions that the hooks of an agent on a host reported, by their words. Of several at once nobody says
+        /// which is on its screen.
+        var hostAsks: [String] = []
         /// Whether AskUserQuestion is open. A key answers one of its questions, and only its PostToolUse says that was
         /// the last.
         var questionOpen = false
@@ -84,6 +87,7 @@ extension LiveSession {
             open = try container.decodeIfPresent([OpenAsk].self, forKey: .open) ?? Self.counted(from: decoder)
             front = try container.decodeIfPresent(UUID.self, forKey: .front) ?? (open.count == 1 ? open[0].id : nil)
             named = try container.decodeIfPresent(OpenAsk.Named.self, forKey: .named)
+            hostAsks = try container.decodeIfPresent([String].self, forKey: .hostAsks) ?? kept.hostAsks
             questionOpen = try container.decodeIfPresent(Bool.self, forKey: .questionOpen) ?? kept.questionOpen
             reportAsked = try container.decodeIfPresent(ReportAsked.self, forKey: .reportAsked)
             ownTurn = try container.decodeIfPresent(OwnTurn.self, forKey: .ownTurn)

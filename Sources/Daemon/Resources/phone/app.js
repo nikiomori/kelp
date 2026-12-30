@@ -860,6 +860,7 @@ async function answering(agent, send) {
 async function send(text, fromField) {
   const id = open?.id, pictures = fromField ? photos.get(id) ?? [] : [];
   if (!id || !(text.trim() || pictures.length) || sending) return;
+  const asked = agents.get(id)?.ask?.id;   // before the pictures go up
   sending = { id, clearDraft: fromField };
   $('send-error').textContent = '';
   renderAgent();
@@ -868,7 +869,7 @@ async function send(text, fromField) {
     const names = pictures.map(picture => picture.name).join(' ').trim();
     // The pictures first, as the Mac's chat sends them, but after a slash command.
     const message = !names ? text : text.startsWith('/') ? `${text} ${names}` : `${names} ${text}`.trim();
-    if (message.trim()) await kelp.reply(id, message);
+    if (message.trim()) await kelp.reply(id, message, asked);
     sentAt = performance.now();
     for (const picture of pictures) URL.revokeObjectURL(picture.address);
     photos.delete(id);

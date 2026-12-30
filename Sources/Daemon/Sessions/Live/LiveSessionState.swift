@@ -96,6 +96,8 @@ extension LiveSession {
         /// Until when the agent's report may still name the question that comes next (`askNext`).
         var namesNextBy = Date.distantPast
         var approval: ApprovalSource?
+        /// What agents it started ask, each until a notice says that its dialog is there (`dialogCame`).
+        var noticesDue: [OpenAsk] = []
         /// The /goal set by the prompt that started this turn: its first Stop comes before a check is written.
         var goalAsked: String?
         /// When Esc or ⌃C was pressed while the agent worked. An idle it reports in the seconds after is that stop, not
@@ -220,7 +222,8 @@ extension LiveSession {
         mutating func releaseStale(at up: TimeInterval = ProcessInfo.processInfo.systemUptime) {
             let limit: TimeInterval = kept.holding || record.subagents != nil ? 1800 : 180
             let status = detector.status
-            guard saysItself, status == .working || status == .waiting, up - lastLifeUp > limit else { return }
+            guard saysItself, status == .working || status == .waiting && !onlyHelpersAsk, up - lastLifeUp > limit
+            else { return }
             lastLifeUp = up   // looked at; the next look comes as long after
             if menuOpen() {
                 if status == .working {
@@ -262,9 +265,9 @@ extension LiveSession {
         /// Copies the detector's status into the record, and which question it asks (`Session.questionId`), and returns
         /// the record when it changed.
         mutating func sync() -> Session? {
-            let changed = settle()
+            let changed = settle(), isUnseen = saysUnseen()
             let asks = record.status == .waiting ? (kelpQuestions.first?.id ?? menuID).uuidString : nil
-            guard asks != record.questionId else { return changed }
+            guard asks != record.questionId || isUnseen else { return changed }
             record.questionId = asks
             return record
         }
