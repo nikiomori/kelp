@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 extension Store {
-    /// The migrations since `session.plan`, which run after those in Store+Migrations.swift. A new one goes at the end.
+    /// The migrations since `session.plan`, which run after those in Store+Migrations.swift.
     static func addLater(to migrator: inout DatabaseMigrator) {
         migrator.registerMigration("session.plan") { db in   // the plan its agent keeps (`Session.plan`)
             try db.alter(table: "session") { t in t.add(column: "plan", .text) }
@@ -50,6 +50,11 @@ extension Store {
                 t.add(column: "allProjects", .boolean)
             }
         }
+        addSinceBranchMaker(to: &migrator)
+    }
+
+    /// The last ones. A new one goes at the end.
+    private static func addSinceBranchMaker(to migrator: inout DatabaseMigrator) {
         migrator.registerMigration("branchMaker") { db in   // the agent each branch was made by (`BranchMaker`)
             try db.create(table: "branchMaker") { t in
                 t.column("repoId", .text).notNull().references("repo", onDelete: .cascade)
