@@ -151,7 +151,7 @@ private func json(_ text: String) throws -> JSONValue {
     s.running = "swift build"
     let questionId = try #require(UUID(uuidString: "915D0701-9BDA-45E6-9F04-FF5DB37F3508"))
     s.progress = 37
-    s.next = ["Then the docs"]
+    (s.next, s.nextHeld) = (["Then the docs", "And the news"], 1)
     #expect(PhoneAgent.shown(s))
     #expect(
         JSONValue.object(
@@ -165,7 +165,7 @@ private func json(_ text: String) throws -> JSONValue {
                  "summary":"Allow Bash: swift test --filter SyncTests?",
                  "ask":{"kind":"permission","text":"Allow Bash: swift test --filter SyncTests?","id":"915D0701-9BDA-45E6-9F04-FF5DB37F3508"},
                  "running":"swift build","progress":37,"limit":null,"continueAt":null,"plan":null,"role":null,"origin":null,
-                 "next":["Then the docs"]}
+                 "next":["Then the docs","And the news"],"held":1}
                 """#)))
     // A question cut short is answered where it shows whole, and one that asks no permission by text.
     s.summary = "Allow Bash: swift test --filter…?"
