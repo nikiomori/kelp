@@ -28,6 +28,8 @@ public enum ConversationTurns {
         /// The calls of a run of tools, where they were asked for, and what its line counts. While the agent asks for
         /// the last of them, that one hasn't run (`askingDeeds`).
         public var steps: [SessionConversation.Step]?, deeds: [ChatDeed]?, askingDeeds: [ChatDeed]?
+        /// What the line says where no tools ran.
+        public var note: ChatNotice?
         public init(role: Role, text: String, at: String? = nil, steps: [SessionConversation.Step]? = nil) {
             self.role = role
             self.text = text
@@ -56,6 +58,7 @@ public enum ConversationTurns {
                 let made = source.calls.compactMap { calls[$0] }.map(step)
                 reader.turns[index].steps = made.isEmpty ? nil : made
                 (reader.turns[index].deeds, reader.turns[index].askingDeeds) = (source.deeds, source.askingDeeds)
+                reader.turns[index].note = source.note
             }
         }
         return fitting(reader.turns.filter { !$0.text.isEmpty }, limit: limit)

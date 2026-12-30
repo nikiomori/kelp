@@ -35,6 +35,8 @@ final class StripCard {
     weak var counter: NSTextField?
     var counted: [NSView] = []
     var arm: Task<Void, Never>?
+    /// The agent's words on the card, each with what shows it: they come in the reader's language while it is up.
+    var words: [(asked: String, show: (String) -> Void)] = []
     /// Allow, or a group's Allow All, which takes clicks once armed.
     weak var allow: NSButton?
     /// This Session, when the card offers it (`forSession`), which also takes clicks once armed.
@@ -92,6 +94,13 @@ final class StripCard {
         self.step = step
         self.heads = heads
         self.quiet = quiet
+        defer {
+            track(owner: self, now: false) {
+                AskTold.of(app).said(by: s)
+            } changed: { [weak self] in
+                self?.tell($0)
+            }
+        }
         guard heads == nil else {
             content = build(armed: false)
             return
@@ -143,19 +152,33 @@ final class StripCard {
         let joined = !Set(now.map(\.id)).isSubset(of: members.map(\.id))
         members = now
         arm?.cancel()
-        (counter, counted) = (nil, [])
+        (counter, counted, words) = (nil, [], [])
         guard let panel else {
             content = build(armed: !joined)
             return
         }
-        let content = FloatingCard.ground(build(armed: !joined), radius: Metrics.radiusXL)
-        panel.contentView = content
+        panel.contentView = FloatingCard.ground(build(armed: !joined), radius: Metrics.radiusXL)
+        fit()
+    }
+    /// Gives the card the size of what it says now, from the edge it hangs from.
+    private func fit() {
+        guard let panel, let content = panel.contentView else { return onResize?() ?? () }
         content.layoutSubtreeIfNeeded()
         var frame = panel.frame
         let size = content.fittingSize
         if hangs { frame.origin.y = frame.maxY - size.height }
         frame.size = size
         panel.setFrame(frame, display: true)
+    }
+
+    /// Shows `text`, the agent's own, by `show`: in the language the chat is read in, once that is there.
+    func says(_ text: String, _ show: @escaping (String) -> Void) {
+        words.append((text, show))
+        show(AskTold.answer(text, AskTold.of(app).said(by: shown)))
+    }
+    private func tell(_ said: [String: String]) {
+        for (asked, show) in words { show(AskTold.answer(asked, said)) }
+        fit()
     }
 
     /// Says that this is question `index` of `count`, without building the card again. With one question, the count and
@@ -207,7 +230,7 @@ final class StripCard {
         let id = session, app = app, asked = question, command = app.session(id)?.asksWhole
         let choice = SessionChoose(id: id, answer: label, question: asked, whole: command.flatMap(Self.whole))
         Task {
-            if await app.call(choice) != true {
+            if await !Self.choose(app, choice) {
                 NSApp.activate()
                 app.workbench.focus(session: id)
             }

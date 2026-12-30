@@ -24,6 +24,7 @@ extension Builtins {
         let addons: LiveAddons = app.part { LiveAddons() }   // the one the panel on screen was built with
         // A chat that asks is answered where the user is. The card is made the first time it's needed.
         app.workbench.answerHere = { session, place in app.part { AnswerHere(app) }.open(session, at: place) }
+        app.asks = { AskTold.of(app).line($0) }
         app.workbench.takeDrop = { chat, dropped in
             // A paused agent's pane, made for this, would wake it.
             let pane = SessionTab.of(chat, in: app, makes: app.session(chat)?.status != .paused)?.pane
@@ -119,7 +120,7 @@ extension Builtins {
             // the offers to continue the agents Kelp's going down cut short and to update those with a newer version.
             launched: [
                 { AgentStrip.of(app).start() }, { ContextRings.start(app) }, { InterruptedAgents.start(app) },
-                { UpdateNotices.start(app) }
+                { UpdateNotices.start(app) }, { AskTold.of(app).start() }
             ],
             dockMenu: [{ AgentStrip.of(app).dockItems($0) }],
             dockUsage: { LimitWatch.dockFace(app) },

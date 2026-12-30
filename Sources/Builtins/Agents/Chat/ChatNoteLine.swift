@@ -21,7 +21,7 @@ struct ChatNoteLine: View {
                 .buttonStyle(PointerButtonStyle(flush: true))
                 .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
             }
-            if open, let more = note.more {
+            if open, let more = told.more {
                 Group { if isWritten { ChatSaid(more, model) } else { Text(verbatim: more) } }
                     .font(.ui(TextSize.row)).foregroundStyle(.secondary).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true).padding(.leading, Metrics.inset)
@@ -30,6 +30,16 @@ struct ChatNoteLine: View {
         .onChange(of: note.text, initial: true) {
             if isWritten, let text = note.text { model.sees([.text(AttributedString(text), heading: nil)]) }
         }
+        .onChange(of: model.translates ? note.askWords : nil, initial: true) { _, asks in
+            AskTold.of(model.app).make([asks].compactMap(\.self))
+        }
+    }
+
+    /// The note with what the agent asked in the language the chat is read in.
+    private var told: ChatNotice {
+        guard let asks = note.askWords else { return note }
+        let said = AskTold.of(model.app).said([asks], in: model.id)
+        return note.told(said, recommended: String(localized: "Recommended"))
     }
 
     /// Its words are written to be read, so the chat's switch translates them. A command or a file's name isn't.
@@ -55,6 +65,7 @@ struct ChatNoteLine: View {
     private var text: Text {
         switch note.kind {
         case .answered:
+            let note = told
             let answer = Text(verbatim: note.answer ?? "").fontWeight(.medium).foregroundStyle(.primary)
             return Text("\(Text(verbatim: note.text ?? "")) \(answer)")
         case .allowed, .denied:

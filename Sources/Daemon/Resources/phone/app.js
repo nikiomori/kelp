@@ -2048,9 +2048,9 @@ function renderAgent() {
   const sheet = question && a.ask.questions ? sheetOf(a) : null;
   renderSheet(sheet && a, sheet, off);
   $('a-question').hidden = !question || !!sheet;
-  set($('a-question'), question ? a.ask.text : '');
+  set($('a-question'), question ? told(a.ask.text) : '');
   // The command it asks about, whole, and what else the agent says of it.
-  for (const [id, words] of [['a-about', a?.ask?.whole], ['a-about-note', a?.ask?.note]]) {
+  for (const [id, words] of [['a-about', a?.ask?.whole], ['a-about-note', told(a?.ask?.note)]]) {
     $(id).hidden = !question || !words;
     set($(id), question && words || '');
   }
@@ -2089,20 +2089,26 @@ function renderAgent() {
   if (followTurns) body.scrollTop = body.scrollHeight;
 }
 
+/** What the agent says as it asks, in the reader's language once the Mac has all of it. Its own words go back. */
+const told = words => open?.translate?.on && open.translate.told?.[words] || words;
+/** An answer's words, and whether its agent marks it as the one it would pick ("Redis (Recommended)"). */
+function answerOf(label) {
+  const words = label.replace(/\s*\(recommended\)\s*$/i, '');
+  return { words: told(words), recommended: words !== label };
+}
 /** A question's answers as rows, numbered as in the agent's own menu, each with what it means; typing still answers.
-    An agent marks the one it would pick in its label ("Redis (Recommended)"): the mark stands apart, and the label goes
-    back whole. */
+    The mark of the one its agent would pick stands apart, and the label goes back whole. */
 function renderChoices(a, off) {
   const box = $('a-choices'), choices = a?.ask.choices ?? [], note = a && notes.get(a.id);
   const notesOf = a?.ask.notes ?? [], keys = a?.ask.keys;
-  const sig = JSON.stringify([a?.id, a?.ask.text, choices, notesOf, keys, off, note]);
+  const sig = JSON.stringify([a?.id, a?.ask.text, choices, notesOf, keys, off, note, open?.translate?.told]);
   box.hidden = !choices.length;
   if (box.sig === sig) return;
   box.sig = sig;
   box.replaceChildren(...choices.map((label, i) => {
-    const words = label.replace(/\s*\(recommended\)$/i, ''), button = answerButton(a, label, '');
-    button.append(...[el('b', '', keys?.[i] ?? String(i + 1)), el('span', '', words), words !== label && el('i', '', S.recommended),
-      notesOf[i] && el('small', '', notesOf[i])].filter(Boolean));
+    const { words, recommended } = answerOf(label), button = answerButton(a, label, '');
+    button.append(...[el('b', '', keys?.[i] ?? String(i + 1)), el('span', '', words), recommended && el('i', '', S.recommended),
+      notesOf[i] && el('small', '', told(notesOf[i]))].filter(Boolean));
     return button;
   }), ...(note ? [el('p', 'note', note)] : []));
 }
@@ -2135,7 +2141,7 @@ function sayInSheet(a, words) {
 function renderSheet(a, sheet, off) {
   const box = $('a-sheet'), note = a && notes.get(a.id);
   box.hidden = !a;
-  const sig = a ? JSON.stringify([a.id, sheet.key, sheet.at, [...sheet.given[sheet.at].ticked], sheet.given[sheet.at].own, off, note]) : '';
+  const sig = a ? JSON.stringify([a.id, sheet.key, sheet.at, [...sheet.given[sheet.at].ticked], sheet.given[sheet.at].own, off, note, open?.translate?.told]) : '';
   if (box.sig === sig) return;
   box.sig = sig;
   if (!a) return box.replaceChildren();
@@ -2149,7 +2155,7 @@ function renderSheet(a, sheet, off) {
     return node;
   };
   const options = el('fieldset', '',
-    el('legend', '', questions.length > 1 && el('span', 'quiet', S.ofQuestions(sheet.at + 1, questions.length)), question.question),
+    el('legend', '', questions.length > 1 && el('span', 'quiet', S.ofQuestions(sheet.at + 1, questions.length)), told(question.question)),
     ...question.options.map((option, i) => {
       const input = el('input');
       input.type = question.several ? 'checkbox' : 'radio';
@@ -2163,7 +2169,9 @@ function renderSheet(a, sheet, off) {
         if (input.checked) given.ticked.add(i); else given.ticked.delete(i);
         renderAgent();
       };
-      return el('label', '', input, el('span', '', option.label, option.about && el('small', '', option.about)));
+      const { words, recommended } = answerOf(option.label);
+      return el('label', '', input,
+        el('span', '', recommended ? `${words} (${S.recommended})` : words, option.about && el('small', '', told(option.about))));
     }),
     given.own && el('p', 'own', given.own));
   box.replaceChildren(options, el('div', 'answer',

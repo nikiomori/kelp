@@ -298,6 +298,7 @@ extension ChatModel {
         let refused = error is CancellationError || (error as? CocoaError)?.code == .userCancelled
         guard let turn = wanted.turn else {
             if refused { translate(all: false) } else if error == nil { translateAll() } else { stopTranslating() }
+            if error == nil { AskTold.of(app).again() }
             return
         }
         guard error != nil else { return await translate(turn) }

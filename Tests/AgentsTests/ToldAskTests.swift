@@ -557,3 +557,14 @@ func returnIsNeverALastingYes(_ labels: [String], marked: Int?, taken: String?) 
     }
     #expect(try !ends("PostToolUse", "read_file") && ends("PostToolUseFailure", "run_shell_command"))
 }
+
+/// A long question is cut in its row. In another language it is cut anew, and goes by what the row says now.
+@Test func aRowsQuestionIsCutInAnotherLanguageToo() {
+    let question = "Which " + String(repeating: "long ", count: 40) + "way?"
+    let told = "Какой " + String(repeating: "длинный ", count: 40) + "путь?"
+    var session = Session(cwd: "/p", command: "claude", agent: "claude", status: .waiting)
+    (session.questions, session.summary) = ([.init(question: question, options: [])], Hooks.asked(question))
+    let said = session.asks(in: [question: told])
+    #expect(said == [question: told, session.summary: String(told.prefix(125)) + "…"])
+    #expect(session.asks(in: [:]).isEmpty)
+}

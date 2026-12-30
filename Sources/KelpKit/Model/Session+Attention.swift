@@ -127,15 +127,17 @@ extension Session {
     /// Returns a row's second line. It is what the row's own agent asks, or else what one of its children asks, under
     /// that child's name. `children` holds the agents it started and the ones they started (`AppModel.children(of:)`).
     /// `back` is why a parked agent came back (`Arrangement.parkedBack`), shown when nothing more urgent is. `plans`
-    /// gives the words for a plan limit that stopped an agent (`Contributions.plans`).
+    /// gives the words for a plan limit that stopped an agent (`Contributions.plans`), and `asks` a question in the
+    /// reader's language (`AppModel.asks`).
     @MainActor func rowLine(
-        mode: String, children: [Session], back: String? = nil, plans: PlanWords? = nil
+        mode: String, children: [Session], back: String? = nil, plans: PlanWords? = nil,
+        asks: (Session) -> String? = { _ in nil }
     ) -> (prefix: (String, NSColor)?, text: String)? {
-        let own = askLine(mode: mode, plans: plans)
+        let own = askLine(mode: mode, plans: plans, asks: asks)
         guard own?.prefix == nil else { return own }
         if let back { return ((String(localized: "Back:"), .secondaryLabelColor), back) }
         for child in children {
-            if let line = child.askLine(mode: mode, plans: plans), let color = line.prefix?.1 {
+            if let line = child.askLine(mode: mode, plans: plans, asks: asks), let color = line.prefix?.1 {
                 return ((child.displayTitle + ":", color), line.text)
             }
         }
@@ -150,14 +152,16 @@ extension Session {
     /// as "Asks: may I run npm test?" or "Failed: rate limit until 14:00". With `always`, every agent says what it is
     /// working on: how far through its plan (`planWords`), else the step its tool takes when its hooks say
     /// (`stepWords`), else its status.
-    @MainActor func askLine(mode: String, plans: PlanWords? = nil) -> (prefix: (String, NSColor)?, text: String)? {
+    @MainActor func askLine(
+        mode: String, plans: PlanWords? = nil, asks: (Session) -> String? = { _ in nil }
+    ) -> (prefix: (String, NSColor)?, text: String)? {
         let st = shownStatus
         let text = summary.isEmpty ? (st == .working ? planWords ?? stepWords : nil) ?? statusWords : summary
         if mode != "never", let limit = plans?.rowLine(self) { return ((limit.word, .textOrange), limit.text) }
         switch (mode, st) {
         case ("never", _): return nil
         case (_, .waiting) where followAsks: return ((String(localized: "Asks:"), .textOrange), followWords ?? text)
-        case (_, .waiting): return ((String(localized: "Asks:"), .textOrange), text)
+        case (_, .waiting): return ((String(localized: "Asks:"), .textOrange), asks(self) ?? text)
         case (_, .error): return ((String(localized: "Failed:"), .textRed), text)
         case ("always", _): return (nil, text)
         default: return nil

@@ -90,7 +90,7 @@ enum StripModel {
 
     static func items(
         _ sessions: [Session], workspaces: [(id: String, name: String, repo: String?)], now: Date = Date(),
-        keepsRead: Bool = true
+        keepsRead: Bool = true, asks: (Session) -> String? = { _ in nil }
     ) -> [StripItem] {
         let byWorkspace = Dictionary(grouping: sessions) { $0.place }   // once, not a scan per workspace
         return workspaces.compactMap { workspace in
@@ -102,7 +102,7 @@ enum StripModel {
             }
             .sorted { rank($0) < rank($1) }
             guard let (lead, worst) = own.first else { return nil }
-            let says = lead.followWords ?? (lead.summary.isEmpty ? nil : lead.summary)
+            let says = lead.followWords ?? asks(lead) ?? (lead.summary.isEmpty ? nil : lead.summary)
             let busy = own.count { $0.1 == .working }
             let words =
                 switch worst {
