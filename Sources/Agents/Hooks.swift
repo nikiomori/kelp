@@ -295,6 +295,13 @@ public enum Hooks {
               if (/^session\\.execution\\.(succeeded|interrupted|failed)$/.test(event?.type)) {
                 ended(d.sessionID);
                 stopped(d.sessionID);
+                // A "No" to one of several ends the turn, and OpenCode leaves the next dialog on its screen, dead,
+                // where it takes the user's next message. Its server knows which are still open.
+                const { permission } = api.data.session;
+                if (permission?.list?.(d.sessionID)?.length) {
+                  permission.invalidate(d.sessionID);
+                  permission.sync(d.sessionID).catch(() => {});
+                }
               }
               const id = d.form?.sessionID ?? d.sessionID;
               if (route?.type !== "session" || !id) return;

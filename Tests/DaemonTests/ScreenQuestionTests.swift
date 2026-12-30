@@ -10,7 +10,7 @@ import os
 
 /// An agent that draws `screen`, notes each key it gets, draws `then` after the first that isn't `ends`, and says it is
 /// `after` once `ends` is one of them.
-private func asker(
+func asker(
     _ id: String, _ screen: String, reports: String = "", then: String = "", ends: String, after: String = "working"
 ) -> AgentManifest {
     let script = """
@@ -51,7 +51,7 @@ struct Asked {
     var pressed: String? { FileManager.default.contents(atPath: keys).map { String(decoding: $0, as: UTF8.self) } }
 }
 
-private func blocked(_ message: String, kind: String = "permission") -> String {
+func blocked(_ message: String, kind: String = "permission") -> String {
     "\u{1B}]7501;state=blocked:kind=\(kind):app=grok:msg=\(Data(message.utf8).base64EncodedString())\u{07}"
 }
 private let command = """
@@ -769,9 +769,10 @@ func whatCantBeShownWholeIsLeftToTheTerminal(_ report: String, screen: String) a
     arguments: [
         ("mkdir a &&", true, ["sleep 9", "mkdir a && ls"], "mkdir a && ls"), ("mkdir a &&", true, ["sleep 9"], nil),
         ("mkdir a", false, ["sleep 9", "mkdir  a"], "mkdir  a"), ("mkdir a", false, [], "mkdir a"),
-        (nil, false, ["mkdir a"], "mkdir a"), (nil, false, ["sleep 9", "ls"], nil), (nil, false, [], nil)
-    ] as [(String?, Bool, [String], String?)])
-func aCommandIsShownWhole(_ shown: String?, isCut: Bool, open: [String], whole: String?) {
+        (nil, false, ["mkdir a"], "mkdir a"), (nil, false, ["sleep 9", "ls"], nil), (nil, false, [], nil),
+        (nil, false, ["mkdir a", nil], nil), ("mkdir a", false, [nil, "mkdir  a"], "mkdir  a")
+    ] as [(String?, Bool, [String?], String?)])
+func aCommandIsShownWhole(_ shown: String?, isCut: Bool, open: [String?], whole: String?) {
     let menu = AgentMenu(options: [.init(label: "Yes")], command: shown, isCut: isCut)
     #expect(LiveSession.whole(menu, open) == whole)
     // What only the terminal answers isn't about the command that runs meanwhile.
