@@ -109,6 +109,8 @@ final class ChatModel {
     @ObservationIgnored var thumbnails: [ChatPicture: (image: NSImage, alone: Bool)] = [:]
     /// The pictures in its answers, and when each file was last changed.
     @ObservationIgnored var shown: [URL: (image: NSImage, changed: Date?)] = [:]
+    /// Shows files in Quick Look, the one at the number first.
+    @ObservationIgnored var quickLook: ([URL], Int) -> Void = { PathQuickLook.show($0, at: $1) }
 
     /// Something on the page was opened by hand, so it grows downwards from there: what was clicked stays under the
     /// pointer. Back at its end, the page follows new words again.
