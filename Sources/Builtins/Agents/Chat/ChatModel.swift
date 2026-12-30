@@ -145,6 +145,8 @@ final class ChatModel {
     var lastOver: String?
     /// The turns Kelp has the files from before, newest first, as the last one left them (`readTurns`).
     var turnsKept: [SessionTurns.Mark] = []
+    /// The commands the agent left running (`WatchTopic.running`).
+    var leftRunning: [ChatCommand] { app.latest(RunningEvent.self, id)?.commands ?? [] }
 
     /// The messages shown in another language, by their turn (`ChatTranslation`).
     var translations: [String: ChatTranslation] = [:]

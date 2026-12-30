@@ -35,6 +35,7 @@ struct ChatFoot: View {
                 }
         }
         .padding(.bottom, Metrics.chatInset)
+        .modifier(ChatFollowsRunning(model: model))
         .task(id: model.session?.status) { await model.readComments() }
         // The box is left, or its message sent: what is typed on is for here.
         .onChange(of: model.editing == nil || model.sendsEdit) { if $1 { field.focus() } }

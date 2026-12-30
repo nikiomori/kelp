@@ -150,5 +150,7 @@ protocol ExtensionPart: Decodable {
 }
 
 extension Methods {
-    static let processMethods: [any Answered.Type] = [ProcessRefreshPath.self, ProcessWhich.self, ProcessRun.self]
+    static let processMethods: [any Answered.Type] = [
+        ProcessRefreshPath.self, ProcessWhich.self, ProcessRun.self, SessionRunningStop.self
+    ]
 }

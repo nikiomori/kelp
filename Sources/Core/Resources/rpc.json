@@ -6557,6 +6557,58 @@
         ],
         "type" : "object"
       },
+      "RunningEvent" : {
+        "description" : "The commands the agent sent to the background that still run (`Session.background`), oldest first (`WatchTopic.running`). Those of a remote project aren't known here.",
+        "properties" : {
+          "commands" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RunningEvent.Command"
+            },
+            "type" : "array"
+          },
+          "session" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "commands",
+          "session"
+        ],
+        "type" : "object"
+      },
+      "RunningEvent.Command" : {
+        "properties" : {
+          "command" : {
+            "type" : "string"
+          },
+          "pid" : {
+            "description" : "The shell that runs it.",
+            "type" : "integer"
+          },
+          "ports" : {
+            "description" : "The ports it listens on, it or what it started.",
+            "items" : {
+              "$ref" : "#/components/schemas/PortsList.Port"
+            },
+            "type" : "array"
+          },
+          "printed" : {
+            "description" : "The last lines it printed, when they go to a file.",
+            "type" : "string"
+          },
+          "since" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          }
+        },
+        "required" : [
+          "command",
+          "pid",
+          "ports",
+          "since"
+        ],
+        "type" : "object"
+      },
       "ScriptsList.Result" : {
         "properties" : {
           "digest" : {
@@ -10237,6 +10289,7 @@
           "context",
           "limits",
           "commands",
+          "running",
           "subagents",
           "conversation",
           "edits",
@@ -20001,6 +20054,34 @@
       }
     },
     {
+      "description" : "Ends one of them (`pid`) with all it started. To the agent it is as if the command had ended.",
+      "name" : "session.runningStop",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "pid",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Sends `text`, then Enter a beat later (unless `enter` is false), so a TUI takes it as a submit.",
       "name" : "session.send",
       "paramStructure" : "by-name",
@@ -22903,6 +22984,13 @@
       "name" : "event.routines",
       "params" : {
         "$ref" : "#/components/schemas/RoutinesEvent"
+      }
+    },
+    {
+      "description" : "The commands the agent sent to the background that still run (`Session.background`), oldest first (`WatchTopic.running`). Those of a remote project aren't known here.",
+      "name" : "event.running",
+      "params" : {
+        "$ref" : "#/components/schemas/RunningEvent"
       }
     },
     {
