@@ -214,7 +214,8 @@ func aTurnThatGoesOnSendsWhatWaited(ends: String, goesOn: String, held: Int?) as
     try await f.plays("working")
     for words in ["first", "second"] { _ = try await f.w.c.call(SessionNext(id: f.id, add: words)) }
     try await f.plays(ends)
-    #expect(try await f.tickKeeps())
+    // With no turn to wait for they go in at once, one after the other.
+    if !goesOn.isEmpty { #expect(try await f.tickKeeps()) }
     #expect(try await f.row()?.nextHeld == held)
     try await f.plays(goesOn)
     _ = try await f.tickKeeps()
