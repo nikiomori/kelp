@@ -25,6 +25,45 @@ struct Dropped {
         self.words = words.isEmpty ? nil : words
     }
 
+    /// Takes what is dropped on a message: its files, and its words or a link's address. False when there is neither.
+    @MainActor static func take(
+        _ pb: NSPasteboard, inTerminal: Bool, files put: @escaping @MainActor ([String]) -> Void,
+        words insert: (String) -> Void, failed: @escaping @MainActor () -> Void
+    ) -> Bool {
+        if receive(pb, put, failed) { return true }
+        let given = Dropped(pb, inTerminal: inTerminal)
+        put(given.files)
+        // A link says its address, not its words.
+        let words = given.files.isEmpty ? NSURL(from: pb)?.absoluteString ?? given.words : given.words
+        if let words { insert(words) }
+        return !given.files.isEmpty || words != nil
+    }
+
+    /// Takes the files that a program writes only once they are dropped (Photos, Mail): each goes in when it is there.
+    /// A browser promises a file too, beside the picture itself.
+    /// Limit: nothing shows meanwhile, and a photo that is only in iCloud takes a while.
+    @MainActor private static func receive(
+        _ pb: NSPasteboard, _ put: @escaping @MainActor ([String]) -> Void, _ failed: @escaping @MainActor () -> Void
+    ) -> Bool {
+        guard pb.availableType(from: [.fileURL, .URL]) == nil,
+            let promised = pb.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver],
+            !promised.isEmpty, let folder = Self.folder()
+        else { return false }
+        PaneView.receive(promised, folder) { if let file = $0 { put([file.path]) } else { failed() } }
+        return true
+    }
+
+    /// Takes the files or the image pasted into a chat's field; false for words, which the field takes itself.
+    @MainActor static func paste(_ pb: NSPasteboard, _ put: ([String]) -> Void) -> Bool {
+        if let long = HostDrop.savedText(pb) {
+            put([long])
+            return true
+        }
+        let given = Dropped(pb, inTerminal: false)
+        put(given.files)
+        return !given.files.isEmpty && given.words == nil
+    }
+
     /// The picture there, saved as it is: a photo weighs ten times as much as a PNG, and kelpd makes the copy for an
     /// agent that doesn't read its kind. macOS offers a TIFF of any picture, so that comes last.
     private static func picture(_ pb: NSPasteboard, _ inTerminal: Bool) -> String? {

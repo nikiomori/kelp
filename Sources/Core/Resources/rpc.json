@@ -18708,6 +18708,14 @@
           }
         },
         {
+          "description" : "The permission mode it starts in, over the agent's own options. An agent without that mode starts as it would.",
+          "name" : "mode",
+          "required" : false,
+          "schema" : {
+            "$ref" : "#/components/schemas/ChatSetup.Mode"
+          }
+        },
+        {
           "name" : "model",
           "required" : false,
           "schema" : {

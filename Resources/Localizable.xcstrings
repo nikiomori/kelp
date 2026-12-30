@@ -90723,40 +90723,6 @@
         }
       }
     },
-    "First task for %@": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Первая задача для %@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erste Aufgabe für %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Primera tarea para %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@の最初のタスク"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 的第一个任务"
-          }
-        }
-      }
-    },
     "Installed": {
       "localizations": {
         "ru": {
@@ -131995,40 +131961,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "## 快捷键"
-          }
-        }
-      }
-    },
-    "What should %@ do? ↩ starts it": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Что поручить %@? ↩ — запустить"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Was soll %@ tun? ↩ startet"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Qué debe hacer %@? ↩ lo inicia"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@に何を頼みますか？↩で開始"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "要 %@ 做什么？按 ↩ 开始"
           }
         }
       }

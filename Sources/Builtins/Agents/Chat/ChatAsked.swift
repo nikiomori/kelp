@@ -87,7 +87,9 @@ extension ChatModel {
         let message =
             session?.role == .overview
             ? String(localized: "Write to the manager")
-            : String(localized: "Message \(app.catalog.name(session?.agent))")
+            : beginning != nil
+                ? String(localized: "What should \(app.catalog.name(session?.agent)) do?")
+                : String(localized: "Message \(app.catalog.name(session?.agent))")
         return switch asks {
         case .permission? where asksPlan, .choices? where asksPlan: String(localized: "Or say what to change")
         case .choices? where waitsToStart, .look? where waitsToStart: message   // it waits for the answer

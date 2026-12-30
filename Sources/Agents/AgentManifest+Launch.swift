@@ -7,7 +7,9 @@ extension AgentManifest {
     public var commandLine: [String] { [command] + args }
 
     /// Full argv for a launch with the chosen options.
-    public func argv(model: String? = nil, effort: String? = nil, resume: Bool = false) -> [String] {
+    public func argv(
+        model: String? = nil, effort: String? = nil, mode: ChatSetup.Mode? = nil, resume: Bool = false
+    ) -> [String] {
         var launch = commandLine
         if let model, !model.isEmpty, let flag = modelFlag {
             // A bare invocation opens a chat too, but these CLIs take --model on its subcommand, not at the root.
@@ -16,12 +18,28 @@ extension AgentManifest {
                 if id == "goose" { launch.append("session") }
                 if id == "kiro" { launch.append("chat") }
             }
-            launch += [flag, model]
+            launch = AgentTuning.without(AgentTuning.modelFlags, launch) + [flag, model]
         }
-        if let effort, let extra = effortArgs[effort] { launch += extra }
+        let extra = effort.flatMap { effortArgs[$0] }
+        if let extra { launch += extra }
+        // The mode, and the effort of one whose preset has no options for it, go in the place of those the user's own
+        // options have: Codex and Grok don't start with an option given twice.
+        if let tuning = AgentTuning(agent: id) {
+            let level = extra == nil && effort.map(tuning.efforts.contains) == true ? effort : nil
+            if level != nil || mode != nil {
+                launch = tuning.argv(launch, conversation: nil, .init(effort: level, mode: mode))
+            }
+        } else if id == Session.claudeAgent, let mode, Self.claudeStarts.contains(mode) {
+            let word = mode == .manual ? "default" : mode.rawValue
+            launch = AgentTuning.without(Self.claudeModes, launch) + ["--permission-mode", word]
+        }
         if resume { launch += resumeArgs }
         return launch
     }
+
+    /// The modes Claude Code is started in. One that asks for nothing is for the user's own options to say.
+    public static let claudeStarts: [ChatSetup.Mode] = [.manual, .acceptEdits, .plan, .auto]
+    private static let claudeModes = ["--permission-mode": true, "--dangerously-skip-permissions": false]
 
     /// True when `argv` already names the conversation to continue.
     public func resumes(_ argv: [String]) -> Bool {

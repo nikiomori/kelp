@@ -91,7 +91,10 @@ struct ChatDraft: Equatable {
     @MainActor func keep(_ id: String, in app: AppModel) {
         guard self != Self.kept(id, in: app) else { return }
         var all: [String: JSONValue] = [:]
-        if case .object(let kept)? = app.uiState[Self.key] { all = kept.filter { app.session($0.key) != nil } }
+        if case .object(let kept)? = app.uiState[Self.key] {
+            // What is typed on an empty workspace's page is kept by the workspace (`ChatStart`).
+            all = kept.filter { app.session($0.key) != nil || app.worktree($0.key) != nil }
+        }
         let extras = extras.map { extra in
             JSONValue.object([
                 "word": .string(extra.word), "terminal": extra.terminal.map(JSONValue.string) ?? .null,

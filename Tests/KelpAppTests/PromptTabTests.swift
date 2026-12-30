@@ -73,26 +73,17 @@ extension OneAtATime {
     }
 }
 
-/// The empty workspace's field says what of a first message was pasted, as the message has it: without the space round
-/// it, and without the signs that stand for pictures in words from Notes. Of a text set from outside, a draft kept,
-/// that isn't known.
+/// The signs that stand for pictures in words from Notes stay out of what is pasted.
 @MainActor
-@Test func theFieldTellsWhatWasPastedIntoIt() throws {
+@Test func aPasteLeavesTheSignsOfPicturesOut() throws {
     let field = StartPrompt(placeholder: "", accessibilityLabel: "")
     let views = field.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSTextView }
     let text = try #require(views.first)
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }
-    for words in ["a \u{FFFC} few \u{FFFC}words, ", "1\n2\n3\n4\n"] {
-        board.clearContents()
-        board.setString(words, forType: .string)
-        #expect(text.readSelection(from: board, type: .string))
-    }
-    #expect(field.value == "a few words, 1\n2\n3\n4\n" && field.pasted == ["1\n2\n3\n4"])
-    field.value = "from a draft"
-    #expect(field.pasted == nil)
-    field.value = ""
-    #expect(field.pasted == [])
+    board.setString("a \u{FFFC} few \u{FFFC}words", forType: .string)
+    #expect(text.readSelection(from: board, type: .string))
+    #expect(field.value == "a few words")
 }
 
 /// A step of ⌘Z that isn't typing (a file taken off a message) ends with its text, as those of typing do: the message

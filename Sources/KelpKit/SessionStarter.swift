@@ -26,6 +26,10 @@ package struct SessionStarter {
         (create.env, create.args, create.pasted) = (env, args, pasted)
         createSession(create, split: split, focus: focus, created: created)
     }
+    /// Starts what the empty workspace's page asks for, and returns whether it did.
+    func start(_ order: StartOrder) async -> Bool {
+        await opened(ready(order.create(in: workspaceId), split: nil, focus: true), split: nil)
+    }
     /// Opens a terminal (⌘T, "+"), in the folder of the focused terminal's shell (`terminalHere`).
     package func newTerminal(split: SplitDirection? = nil, focus: Bool = true) {
         createSession(terminalHere, split: split, focus: focus)
@@ -98,17 +102,29 @@ package struct SessionStarter {
         _ create: SessionCreate, split: SplitDirection?, focus: Bool = true, beside pane: String? = nil,
         created: ((Session) -> Void)? = nil
     ) {
+        let create = ready(create, split: split, focus: focus)
+        Task { await opened(create, split: split, focus: focus, beside: pane, created: created) }
+    }
+
+    /// Returns `create` with its size and its profile, and brings the chats in sight, where it will show.
+    private func ready(_ create: SessionCreate, split: SplitDirection?, focus: Bool) -> SessionCreate {
         var create = sized(create, split: split)
-        let app = app
         if create.kelpProfile == nil { create.kelpProfile = app.arrangement.chatProfile(in: create.worktreeId) }
         if focus { app.workbench.showChats(of: workspaceId) }
-        Task {
-            guard let session = await app.call(create) else { return }
-            app.upsert(session)
-            created?(session)
-            let uri = TabURI.session(session.id)
-            if let pane { area.open(uri, split: split, beside: pane) } else { show(uri, split: split, focus: focus) }
-        }
+        return create
+    }
+
+    /// Starts the session and shows its tab. False when it didn't start.
+    @discardableResult private func opened(
+        _ create: SessionCreate, split: SplitDirection?, focus: Bool = true, beside pane: String? = nil,
+        created: ((Session) -> Void)? = nil
+    ) async -> Bool {
+        guard let session = await app.call(create) else { return false }
+        app.upsert(session)
+        created?(session)
+        let uri = TabURI.session(session.id)
+        if let pane { area.open(uri, split: split, beside: pane) } else { show(uri, split: split, focus: focus) }
+        return true
     }
 
     /// Returns `create` set to the size its terminal will have. `split` says it opens in a new pane beside or below.
@@ -140,4 +156,12 @@ package struct SessionStarter {
 extension EditorArea {
     /// The starter for agents and terminals in this area.
     var starter: SessionStarter { SessionStarter(area: self) }
+}
+
+extension StartOrder {
+    func create(in workspace: String) -> SessionCreate {
+        var create = SessionCreate(worktreeId: workspace, agent: agent, model: model, prompt: prompt)
+        (create.effort, create.mode, create.pasted) = (effort, mode, pasted)
+        return create
+    }
 }

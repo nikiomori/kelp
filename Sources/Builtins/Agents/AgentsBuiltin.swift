@@ -139,7 +139,8 @@ extension Builtins {
                 }
             ],
             quickSections: [OutputRows.section(app)],
-            statistics: { await ProjectStatistics.view(app, $0) }
+            statistics: { await ProjectStatistics.view(app, $0) },
+            startField: { ChatStart($0, app) }
         )
     }
 }

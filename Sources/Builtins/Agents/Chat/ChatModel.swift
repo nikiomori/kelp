@@ -101,7 +101,9 @@ final class ChatModel {
         draft.keep(id, in: app)
     }
 
-    var session: Session? { app.session(id) }
+    /// The chat isn't there yet, and starts with its first message (`ChatStart`).
+    var beginning: ChatBeginning?
+    var session: Session? { beginning?.chat ?? app.session(id) }
     var turns: [Turn] { conversation?.turns ?? [] }
     /// What the agent had said when the user's last message came, which belongs above it. Copilot's file has the
     /// message before its turn begins.

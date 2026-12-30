@@ -36,7 +36,7 @@ extension ChatModel {
     /// The user's comments on the changes here that wait to be sent. While the agent asks something, what is typed is
     /// its answer, so they wait on.
     var comments: [DiffComment] {
-        guard asks == nil, let workspace = session?.worktreeId else { return [] }
+        guard asks == nil, beginning == nil, let workspace = session?.worktreeId else { return [] }
         return app.reviewComments.own(workspace)
     }
 

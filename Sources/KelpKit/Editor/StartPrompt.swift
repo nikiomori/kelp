@@ -81,14 +81,10 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         get { text.string }
         set {
             text.string = newValue
-            pasted = newValue.isEmpty ? [] : nil
             steps.removeAllActions()   // of words that are gone: AppKit would fail at the first of them
             changed()
         }
     }
-    /// What was pasted or dropped into the text, each as it was then. nil once the text was set from outside: what of
-    /// that was pasted isn't known.
-    private(set) var pasted: [String]? = []
     /// Whether a paste is more than words: one of a few lines is as good as typed.
     package nonisolated static func isMuch(_ text: String) -> Bool {
         text.count > 800 || text.count(where: \.isNewline) > 2
@@ -102,9 +98,6 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         text.textContainer?.lineFragmentPadding = 0
         text.delegate = self
         text.setAccessibilityLabel(accessibilityLabel)
-        text.onTaken = { [weak self] in
-            if Self.isMuch($0) { self?.pasted?.append($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        }
         scroll.documentView = text
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
@@ -214,7 +207,6 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         private var isNow = false   // ⌘↩, while it is the input method's
         var onFocus: ((Bool) -> Void)?
         var onPaste: ((NSPasteboard) -> Bool)?
-        var onTaken: ((String) -> Void)?
         var onReturnNow: (() -> Void)?
         /// ⌘↩, but not while a word is composed: then it is the input method's first, as ↩ is.
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -244,15 +236,11 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         }
         /// A paste and a drop both come through here.
         override func readSelection(from board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
-            let took: Bool, words = board.words
-            if let words, words != board.string(forType: .string) {
-                insertText(words, replacementRange: selectedRange())
-                took = true
-            } else {
-                took = super.readSelection(from: board, type: type)
+            guard let words = board.words, words != board.string(forType: .string) else {
+                return super.readSelection(from: board, type: type)
             }
-            if took, let words { onTaken?(words) }
-            return took
+            insertText(words, replacementRange: selectedRange())
+            return true
         }
         /// Plain text turns Paste off for an image alone.
         /// ⌘F looks through what the field stands in (a chat), not through the few words typed here.

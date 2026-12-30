@@ -8,7 +8,9 @@ extension ChatModel {
     var canChoose: Bool { canTune && !tuning && !busy && (setup?.model ?? setup?.effort) != nil }
 
     /// What the agent offers, if it said so already.
-    var offered: SessionOffers.Offers? { canTune ? app.part { ChatOffers() }.byPlace[place] : nil }
+    var offered: SessionOffers.Offers? {
+        canTune ? app.part { ChatOffers() }.byPlace[place] ?? beginning?.offers : nil
+    }
 
     /// The commands and skills the agent takes, as far as they're known: as Claude Code said them, or another agent's
     /// own and those last read from the folders of the user and the project.
@@ -105,7 +107,10 @@ extension ChatModel {
             return (all + screens.map { .init(name: $0, about: "") }).map(row)
         }
         // What was read before stays when the next letter ends this reading.
-        if let own = await app.quiet(SessionOwnCommands(id: id)) { app.part { ChatOffers() }.own[place] = own }
+        let asked = beginning == nil ? id : beginning?.isNear == true ? beginning?.like?.id : nil
+        if let asked, let own = await app.quiet(SessionOwnCommands(id: asked)) {
+            app.part { ChatOffers() }.own[place] = own
+        }
         return takes.filter { !anywhere || $0.anywhere == true }.map(row)
     }
 
