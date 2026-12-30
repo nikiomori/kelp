@@ -220,6 +220,44 @@ extension OneAtATime {
         #expect(abs(tall(1300, 9) - tall(1300, 5) - 4 * row) < 2)
     }
 
+    /// What was done for a message and the answer to it fade while the message is changed, as they leave the chat with it.
+    @Test(arguments: [1300, 900] as [CGFloat]) func whatLeavesTheChatFades(pane: CGFloat) throws {
+        let model = chat(.idle), place = ChatPlacing(pane), turns = [ask("q"), did("d", files: 1), say("a")]
+        let part = ChatPart.all(ChatItem.all(turns, ChatAnswer.all(turns, working: false)))[0]
+        /// How dark the message, the answer, and the work between or beside them are.
+        func inks(leaves: Bool) throws -> [Double] {
+            let host = NSHostingView(
+                rootView: ChatPartView(
+                    part: part, model: model, code: .labelColor, place: place, leaves: leaves
+                ) { _ in Color.black.frame(width: 40, height: 40) })
+            host.frame.size = host.fittingSize
+            host.layoutSubtreeIfNeeded()
+            let map = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: map)
+            let dots = CGFloat(map.pixelsHigh) / host.bounds.height
+            func darkest(_ box: CGRect) -> Double {
+                stride(from: box.minX * dots, to: box.maxX * dots, by: 1).flatMap { x in
+                    stride(from: box.minY * dots, to: box.maxY * dots, by: 1).map { y in
+                        map.colorAt(x: Int(x), y: Int(y)).map { Double($0.alphaComponent) } ?? 0
+                    }
+                }.max() ?? 0
+            }
+            let size = host.bounds.size
+            return [
+                darkest(.init(x: 0, y: 0, width: 40, height: 40)),
+                darkest(.init(x: 0, y: size.height - 40, width: 40, height: 40)),
+                darkest(
+                    place.isWide
+                        ? .init(x: size.width - Metrics.chatWork, y: 0, width: Metrics.chatWork, height: size.height)
+                        : .init(x: 0, y: 42, width: 200, height: size.height - 84))
+            ]
+        }
+        let other = InkShade.other.rawValue
+        for (ink, share) in zip(zip(try inks(leaves: true), try inks(leaves: false)), [1, other, other]) {
+            #expect(ink.1 > 0.3 && abs(ink.0 / ink.1 - share) < 0.05)
+        }
+    }
+
     /// In a narrow pane what was done takes a second line before a word of it is cut.
     @Test func whatWasDoneIsWhole() {
         var failed = Step(tool: "Bash", detail: "make")

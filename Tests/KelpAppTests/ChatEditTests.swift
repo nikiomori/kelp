@@ -2,6 +2,7 @@ import AgentData
 import Agents
 import AppKit
 import Core
+import DesignKit
 import Foundation
 import SwiftUI
 import TestSupport
@@ -366,6 +367,63 @@ extension OneAtATime {
         view.layoutSubtreeIfNeeded()
         #expect(try await waitFor { isThere && (sends != nil || window.firstResponder is NSTextView) })
         #expect(window.firstResponder is NSTextView == (sends == nil))
+    }
+
+    /// A message on its way to a new chat leaves this one as it is, so its box doesn't say that the chat goes back.
+    @Test func onlyAChatThatGoesBackSaysSo() async throws {
+        let model = ChatModel(id: "s", app: BareApp().app)
+        model.editing = ChatEdit(turn: "u", place: .start, draft: ChatDraft(text: "Ask twice"), rest: nil)
+        await model.sendEdited(apart: true)   // nothing starts it here
+        var edit = try #require(model.editing)
+        #expect(edit.apart && edit.sends == nil)
+        func says() -> Bool {
+            let view = NSHostingView(rootView: ChatEditBox(model: model, edit: edit).frame(width: 500))
+            view.frame.size = view.fittingSize
+            view.layoutSubtreeIfNeeded()
+            return spoken(in: view).contains { $0.spokenWords == "Going back…" }
+        }
+        edit.sends = "Ask twice"
+        #expect(!says())
+        edit.apart = false
+        #expect(says())
+    }
+
+    /// What leaves the chat with a message that is being changed fades: the answer to it, and all after that.
+    @Test func whatFollowsAChangedMessageFades() async throws {
+        let app = BareApp().app, model = ChatModel(id: "s", app: app)
+        app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude", status: .done)]
+        model.show(.init(turns: turns("uauaua"), more: false, known: true))
+        let view = NSHostingView(
+            rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: ChatField.Handle()))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 600), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = view
+        /// How far each answer stands out from the page.
+        func inks() throws -> [Double] {
+            try ["Said 1", "Said 3", "Said 5"].map { words in
+                let said = try #require(spoken(in: view).first { $0.spokenWords == words })
+                let box = view.convert(window.convertFromScreen(said.spokenFrame), from: nil)
+                let map = try #require(view.bitmapImageRepForCachingDisplay(in: box))
+                view.cacheDisplay(in: box, to: map)
+                let dark = (0..<map.pixelsWide).flatMap { x in
+                    (0..<map.pixelsHigh).compactMap { y in
+                        map.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)
+                            .map { $0.alphaComponent * (1 - $0.brightnessComponent) }
+                    }
+                }
+                return (dark.max() ?? 0) - (dark.min() ?? 0)
+            }
+        }
+        #expect(try await waitFor(10) { spoken(in: view).contains { $0.spokenWords == "Said 5" } })
+        let before = try inks()
+        #expect(before.allSatisfy { $0 > 0.3 }, "\(before)")
+        model.editing = ChatEdit(turn: "u2", place: .start, draft: ChatDraft(text: "Ask 2"), rest: nil)
+        #expect(try await waitFor(10) { window.firstResponder is NSTextView })
+        let shares = zip(try inks(), before).map { $0 / $1 }, faded = InkShade.other.rawValue
+        #expect(zip(shares, [1, faded, faded]).allSatisfy { abs($0 - $1) < 0.1 }, "\(shares)")
     }
 
     /// The version's line comes with the changed message, and is where it stays once the agent has that: nothing moves.

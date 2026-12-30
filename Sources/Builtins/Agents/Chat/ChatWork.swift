@@ -71,19 +71,23 @@ struct ChatPartView<Words: View>: View {
     let part: ChatPart, model: ChatModel, code: NSColor, place: ChatPlacing
     /// What opens the page the agent works on now, when it does so for this message.
     var page: String?
+    /// Its message is being changed: all that follows it leaves the chat.
+    var leaves = false
     /// Draws a turn.
     @ViewBuilder let words: (ChatModel.Turn) -> Words
     private var opened: ChatOpened { model.opened(part.id) }
 
     var body: some View {
         let fold = part.fold, made = fold.map { ChatWorkMade($0, model) }
+        let ink = leaves ? InkShade.other.rawValue : 1
         HStack(alignment: .top, spacing: Metrics.chatWorkGap) {
             VStack(alignment: .leading, spacing: Metrics.chatGap) {
                 ForEach(part.order(inLine: !place.isWide).map { part.items[$0] }, id: \.inPart) { item in
                     switch item {
-                    case .turn(let turn): words(turn)
+                    case .turn(let turn) where turn.role == .user: words(turn)
+                    case .turn(let turn): words(turn).opacity(ink)
                     case .fold(let fold):
-                        if let made { inside(fold, made) }
+                        if let made { inside(fold, made).opacity(ink) }
                     }
                 }
             }
@@ -92,6 +96,7 @@ struct ChatPartView<Words: View>: View {
                 ChatWorkSide(fold: fold, made: made, model: model, opened: opened, page: page)
                     .frame(width: Metrics.chatWork, alignment: .leading)
                     .padding(.top, Metrics.inset - Metrics.lineGap)   // its first line level with the message's
+                    .opacity(ink)
             }
         }
         .onChange(of: made?.files ?? []) { before, files in

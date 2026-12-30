@@ -145,7 +145,8 @@ struct ChatView: View {
                             let fold = part.fold
                             ChatPartView(
                                 part: part, model: model, code: model.app.themes.codeInk, place: place,
-                                page: last.map { fold?.has($0) == true } == true ? model.pageNow : nil
+                                page: last.map { fold?.has($0) == true } == true ? model.pageNow : nil,
+                                leaves: part.start == edited
                             ) { turn in
                                 if turn.id == model.editing?.turn, let edit = model.editing {
                                     ChatEditBox(model: model, edit: edit).id(turn.id).zIndex(1)
