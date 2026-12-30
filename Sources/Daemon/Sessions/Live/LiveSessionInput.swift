@@ -33,7 +33,8 @@ extension LiveSession.State {
     /// because typed text's Enter would answer it. So does one that reports itself (Pi's "Trust project folder?"). A
     /// terminal's program doesn't: what is sent to it may be the answer.
     var asks: Bool {
-        waits && (reportsTurns || record.reportedBy != nil && (record.isAgent || record.typed != nil))
+        waits && !onlyHelpersAsk
+            && (reportsTurns || record.reportedBy != nil && (record.isAgent || record.typed != nil))
     }
 
     /// Whether the session's status comes from the agent turn by turn: hooks, or what they write in tmux on a host

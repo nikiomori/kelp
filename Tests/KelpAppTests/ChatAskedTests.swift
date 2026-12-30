@@ -200,7 +200,8 @@ extension OneAtATime {
         (PlanAsk.question, nil, "Or say what to change"),
         ("Allow ls?", nil, "Or tell it what to do instead"),
         ("Which limit?", ["Three", "Five"], "Or type another answer"),
-        ("What is it called?", [], "Your answer")   // only words answer it
+        ("What is it called?", [], "Your answer"),   // only words answer it
+        ("Grok asks: ls", nil, "Message Grok")   // only its terminal does
     ] as [(String, [String]?, String)])
 @MainActor private func theFieldSaysWhatWordsDo(summary: String, choices: [String]?, says: String) {
     let app = BareApp().app

@@ -77,7 +77,7 @@ extension ChatModel {
         case .choices? where waitsToStart: message   // it waits for the answer
         case .choices? where session?.asksPermission == true || session?.asksWhole != nil, .permission?:
             String(localized: "Or tell it what to do instead")
-        case .look? where isBot && sheet == nil: message
+        case .look? where session?.asksInWords == false: message   // only its terminal, or OpenBot, has the answers
         case .look? where sheet?.question.options.isEmpty == true || session?.choices == []:
             String(localized: "Your answer")
         case .choices?, .look?: String(localized: "Or type another answer")

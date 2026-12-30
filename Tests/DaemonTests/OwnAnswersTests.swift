@@ -92,6 +92,17 @@ func theQuestionOnTheScreenHasTheAgentsAnswers(at: Int, keys: String, then next:
     #expect(noted.map(\.what) == ["Allow touch a.txt?"] && noted.map(\.denied) == [at == 2])
 }
 
+/// A command of several lines stands whole over the agent's own answers, in its hook's words.
+@Test func theAgentsAnswersComeWithAllOfTheCommand() async throws {
+    let command = "touch a.txt\ntouch b.txt", reported = "approve Bash: touch a.txt touch b.txt"
+    let chat = try await AskingChat(screens: ["ready", dialog(command, at: 0, reported: reported)])
+    defer { chat.w.d.stop() }
+    try await chat.asks(command, at: 1)
+    chat.live.write(Data("\r".utf8))
+    try #require(try await waitFor(15) { try await chat.row()?.choices == own })
+    #expect(try await chat.row()?.asksWhole == command)
+}
+
 /// A command that no card can show whole is answered in the terminal alone. Claude Code reports a long one without it.
 @Test func aCommandThatCantBeShownWholeHasNoAnswers() async throws {
     let chat = try await AskingChat(screens: ["ready", dialog("touch a.txt", at: 0, reported: "permission prompt")])

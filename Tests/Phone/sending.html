@@ -17,7 +17,7 @@ export const read = async () => ({});
 export const get = async id => ({ ...window.rows.find(row => row.id === id), turns: [{ role: 'user', text: 'See @/var/x/kelp-0a1b2c3d.jpg here' }] });
 export const answer = (id, answers) => new Promise(resolve => window.answered.push({ id, answers, resolve }));
 export const next = (id, text, now) => new Promise(resolve => window.moved.push({ id, text, now, resolve }));
-export const reply = async (id, text) => { window.replies.push(text); };
+export const reply = async (id, text, at) => { window.replies.push(`${text} (${at})`); };
 export const replyNodes = text => [text || ''];
 export const icon = async () => null;
 </script>
@@ -108,6 +108,13 @@ async function run() {
   check(says(1) === unsent, 'Stopped meanwhile, it is not sent either');
   event({ ...base, status: 'done' });
   check(held.hidden, 'With nothing held the list goes');
+  // One that comes while they are on their way isn't what they answer.
+  say('Go on');
+  await settle();
+  event({ ...base, status: 'waiting', ask: { kind: 'permission', text: 'Allow ls?', id: 'q' } });
+  say('Not that');
+  await settle();
+  check(replies.join() === 'Go on (),Not that (q)', 'Words say which question the page showed, or that it showed none');
   localStorage.clear();
 }
 run().then(() => { document.body.textContent = 'PASS'; }, error => { document.body.textContent = 'FAIL: ' + error.message; });
