@@ -130,6 +130,21 @@ func groksGoalStandsUntilItIsMet(status: String) throws {
     #expect(goal == expected)
 }
 
+/// What the user typed to give it one is in no message of its file, only the goal, which that tells of again and again.
+@Test func aGoalOfGroksStandsAsItWasTyped() throws {
+    func goal(_ id: String, _ words: String, _ event: String = "goal_created") -> [String: Any] {
+        ["sessionUpdate": "goal_updated", "goal_id": id, "objective": words, "status": "active", "last_event": event]
+    }
+    let told = "<system-reminder>\nA goal has been set: Make it pass\n</system-reminder>"
+    let chat = try read([
+        goal("a", "Make it pass"), goal("a", "Make it pass"), said("user_message_chunk", told),
+        said("agent_message_chunk", "I look."), goal("a", "Make it pass", "goal_resumed"),
+        goal("b", "Make it fast"), said("agent_message_chunk", "It is.")
+    ])
+    #expect(chat.turns.map(\.text) == ["/goal Make it pass", "I look.", "/goal Make it fast", "It is."])
+    #expect(chat.aims?.goal?.text == "Make it fast")
+}
+
 /// The end of an agent stands amid an answer that is still being said.
 @Test func anAnswerThatGrokPartsIsOne() throws {
     let updates = [

@@ -315,7 +315,7 @@ enum GrokChat {
                 // Its own message is a word or two, and under the reason stands what Grok runs on.
                 let why = (error["data"] as? [String: Any])?["message"] ?? error["data"] ?? error["message"]
                 out.append(ChatLines.failed((why as? String)?.components(separatedBy: "\n\n").first, at: at))
-            default: if let line = work.read(update, at: at) { out.append(line) }
+            default: out += work.read(update, at: at)
             }
         }
         let runs = summary.flatMap(JSONL.object), state = mode.flatMap(JSONL.object)?["state"] as? String
