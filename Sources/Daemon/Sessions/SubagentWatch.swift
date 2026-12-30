@@ -109,6 +109,12 @@ extension LiveSession.State {
         if !waits, report.state != "blocked" { (kept.holding, record.answered) = (false, nil) }
         return waits
     }
+
+    /// It printed that the user cut its turn short. What it sent may go on.
+    mutating func saysStopped() {
+        guard isUnsettled(by: .init(state: "idle"), looked: false) else { return stoppedByUser() }
+        (interruptArmed, stopKeyAt) = (nil, Date())
+    }
 }
 
 extension LiveSession {

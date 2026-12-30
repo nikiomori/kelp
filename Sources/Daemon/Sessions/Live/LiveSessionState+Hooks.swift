@@ -46,6 +46,7 @@ extension LiveSession.State {
         let said = report.state == "error" ? report.msg.map(ProviderError.words) : report.msg
         let msg = said ?? failed ?? asked.map(Hooks.permissionAsk) ?? ProgramStatus.ask(report.kind)
         if let msg, !msg.isEmpty { record.summary = msg } else if fresh { record.summary = "" }
+        if report.state == "idle", stopsNow { record.summary = "Stopped by you" }
         if let app = report.app { record.reportedBy = app } else if report.state == "clear" { record.reportedBy = nil }
         if report.state != "blocked" || asked != nil {
             (record.choices, record.choiceNotes) = (asked.flatMap(Hooks.choices), asked.flatMap(Hooks.choiceNotes))

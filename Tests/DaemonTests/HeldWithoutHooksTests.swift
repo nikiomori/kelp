@@ -145,19 +145,28 @@ func aTurnWithoutHooksGoesOnWhileItsSubagentsWork(agent: String, woken: Bool) as
     #expect(chat.states == [.working, .done])
 }
 
-/// What waited for the end of a turn stays the user's to send after a stop, which leaves them at work.
-@Test func aMessageWaitsOnAfterAStopThatLeavesSubagentsAtWork() async throws {
+/// What waited for the end of a turn stays the user's to send after a stop, which leaves them at work. The agent
+/// reports it, or only prints it.
+@Test(arguments: ["state=idle", "draw Interrupted"])
+func aMessageWaitsOnAfterAStopThatLeavesSubagentsAtWork(stopped: String) async throws {
     let chat = try await Untold("crush"), later = "state=error"
     defer { chat.w.d.stop() }
     chat.says("state=working")
     #expect(try await waitFor(20) { chat.row?.answered == nil })
     _ = try await chat.w.c.call(SessionNext(id: chat.id, add: later))
     _ = try await chat.w.c.call(SessionStop(id: chat.id))
-    chat.says("state=idle")
+    chat.says(stopped)
     #expect(try await waitFor(20) { chat.row?.answeredAtWork == true })
     for name in ["One", "Two"] { try chat.ended(name) }
     #expect(try await waitFor(20) { chat.tasks.isEmpty && chat.row?.status != .working })
     #expect(chat.row?.next == [later] && chat.states == [.working, .done])
+
+    chat.says("state=working")
+    #expect(try await waitFor(20) { chat.row?.status == .working })
+    _ = try await chat.w.c.call(SessionStop(id: chat.id))
+    chat.says(stopped)
+    #expect(try await waitFor(20) { chat.row?.status == .idle })
+    #expect(chat.row?.next == [later] && chat.row?.summary == "Stopped by you")
 }
 
 /// The kelpd that takes over goes on with it.
