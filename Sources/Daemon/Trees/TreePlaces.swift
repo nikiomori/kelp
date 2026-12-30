@@ -42,13 +42,13 @@ extension Trees {
         guard task.state == .working else { return false }
         guard let id = task.chat else { return true }   // it is being started
         guard let chat = chat(id), chat.limitHit == nil else { return false }
-        return chat.status == .working || chat.status == .idle
+        return chat.status == .working || chat.status == .idle || chat.connectionLost   // it goes on there
     }
 
     private func open() -> [TaskTree] {
         (store.look("the task trees") { try $0.trees() } ?? []).filter { !$0.state.isOver }
     }
-    private func host(of task: TreeTask, in tree: TaskTree) -> String? {
+    func host(of task: TreeTask, in tree: TaskTree) -> String? {
         project(tree.project(of: task))?.host(forges.remotes)?.host
     }
 }

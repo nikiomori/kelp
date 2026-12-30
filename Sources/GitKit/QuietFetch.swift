@@ -74,6 +74,11 @@ extension Git {
         return .other
     }
 
+    /// Whether ssh's reason for not reaching `host` is that there is no network, or no such machine on it.
+    public static func isOffline(_ said: String, host: String) -> Bool {
+        trouble(said.replacing("Can't reach \(host)", with: "")) == .offline
+    }
+
     /// Returns the host git named in its error: an address's (https://github.com/…), ssh's ("Could not resolve hostname
     /// github.com", "git@github.com: Permission denied"), or Kelp's own for a remote project's host.
     static func host(_ said: String) -> String? {

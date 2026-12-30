@@ -185,6 +185,8 @@ public struct TreeQuestion: Codable, Sendable, Equatable, Identifiable {
     public var id: Int
     public var text: String, choices: [String], holds: [String]
     public var answer: String?
+    /// The server this asks to connect to, for Kelp's own question (`TaskTree.askToConnect`).
+    public var connects: String?
     public init(id: Int, text: String, choices: [String], holds: [String]) {
         (self.id, self.text, self.choices, self.holds) = (id, text, choices, holds)
     }

@@ -9214,6 +9214,10 @@
             },
             "type" : "array"
           },
+          "connects" : {
+            "description" : "The server this asks to connect to, for Kelp's own question (`TaskTree.askToConnect`).",
+            "type" : "string"
+          },
           "holds" : {
             "items" : {
               "type" : "string"

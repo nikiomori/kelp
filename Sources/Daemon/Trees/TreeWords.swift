@@ -51,8 +51,9 @@ extension TaskTree {
             """
     }
 
-    /// What a task's agent is told, with what the user said about the project. It knows nothing else.
-    func prompt(for task: TreeTask, told: [String] = []) -> String {
+    /// What a task's agent is told, with what the user said about the project. It knows nothing else. One on a server
+    /// (`onHost`) can't open the draft's files, which are on this Mac.
+    func prompt(for task: TreeTask, told: [String] = [], onHost: Bool = false) -> String {
         let answers = questions.filter { $0.holds.isEmpty || $0.holds.contains(task.id) }.compactMap { question in
             question.answer.map { "The user was asked “\(question.text)” and answered: \($0)\n" }
         }
@@ -64,7 +65,8 @@ extension TaskTree {
             Other agents work on the other parts at the same time, in folders of their own, so change only what this \
             part needs.
             """ : "The user wrote: \(words)"
-        let approved = task.approved.map { "\n\(task.built($0))\n" } ?? task.changes.map { "\n\($0)\n" } ?? ""
+        let approved =
+            task.approved.map { "\n\(task.built($0, onHost: onHost))\n" } ?? task.changes.map { "\n\($0)\n" } ?? ""
         return """
             \(task.words)
 
@@ -139,11 +141,11 @@ extension TreeTask {
     }
 
     /// What its agent is told once the user said OK.
-    func built(_ ok: TreeDraftOK) -> String {
+    func built(_ ok: TreeDraftOK, onHost: Bool = false) -> String {
         let shown = drafts?.first { $0.number == ok.draft }
         let picked = shown?.options.first { $0.name == ok.option } ?? shown?.views.first
         let files = [picked?.picture, shown?.page].compactMap(\.self)
-        let look = files.isEmpty ? "" : " It is in \(files.joined(separator: " and "))."
+        let look = files.isEmpty || onHost ? "" : " It is in \(files.joined(separator: " and "))."
         return "The user said OK to \(ok.asText).\(look) Build exactly that."
     }
 }

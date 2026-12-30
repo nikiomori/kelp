@@ -95,6 +95,9 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   so it needn't read the code again to know where a task belongs. It writes there only in a turn the user began
   (`overview.know`). What the user said about the project stands there as they said it, and is told to every task's agent
   and beside every pull request the manager judges.
+  A task's project may be on a server (`TreeServers.swift`): kelpd connects by itself only to one the user had connected
+  today, and has them asked about any other (`TreeQuestion.connects`). An agent there whose connection dropped goes on in
+  tmux, so its task isn't stuck, and it is attached to again once the server is reached.
   `event.trees` carries all of them after each change, and
   Agents Overview's window draws them (`OverviewStage`). What Overview is to come back to is a routine of its own (`Routine.Chore.overview`,
   `Routines+Overview.swift`), planned with `kelp routine add` in a turn of the user's and asked about when it repeats.
@@ -141,8 +144,9 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   stays in a tmux option, and each connection starts by printing it, so a turn that ended while the connection was down
   still shows. tmux sends only the cells that changed, so a menu's options are picked by number. Without tmux the agent
   answers the terminal's probe and reports for itself; an agent with neither is read from the screen.
-- **`kelp browser` from a host** (Claude Code in tmux there, `HostBrowser.wanted`): as it starts, one ssh call puts
-  `/tmp/kelp-<uid>` on the host (0700, never the home folder: `bin/kelp`, a sh script that knows only `kelp browser`, and
+- **`kelp browser` from a host** (an agent in tmux there, `HostBrowser.wanted`): as it starts, one ssh call puts
+  `/tmp/kelp-<uid>` on the host (0700, never the home folder: `bin/kelp`, a sh script that knows `kelp browser`, `kelp
+  open` and a goal's task's `kelp tree draft|prove|main` (`HostBrowser+Tasks.swift`, its files read there), and
   the browser skill as a plugin folder, `HostKelp`), and the open connection brings a socket there to one of the
   session's here (`ssh -O forward -R`, no new login). kelpd reads the words as the CLI does (`BrowserWords`) and answers
   as that session's agent (`Daemon.answerFromHost`); the socket does nothing else. The page is on the host's network:

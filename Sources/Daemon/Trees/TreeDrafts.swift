@@ -133,7 +133,8 @@ extension TreeApprove: Handled {
         var trial = try trees.store.tree(id) ?? TaskTree(repoId: "", words: "")
         try trial.approve(task, draft: draft, option: option, parts: parts)
         guard let built = trial[task], let ok = built.approved else { return trial }
-        return try trees.give("\(built.built(ok)) \(TreeTask.opens)", to: task, in: id) {
+        let onHost = trees.host(of: built, in: trial) != nil
+        return try trees.give("\(built.built(ok, onHost: onHost)) \(TreeTask.opens)", to: task, in: id) {
             try $0.approve(task, draft: draft, option: option, parts: parts)
         }
     }
@@ -145,7 +146,9 @@ extension Trees {
     fileprivate func give(
         _ words: String, to task: String, in id: String, _ edit: (inout TaskTree) throws -> Void
     ) throws -> TaskTree {
-        let there = try store.tree(id)?[task]?.chat.flatMap(chat).flatMap { $0.status == .exited ? nil : $0.id }
+        let there = try store.tree(id)?[task]?.chat.flatMap(chat).flatMap {
+            $0.status == .exited && !$0.connectionLost ? nil : $0.id
+        }
         let tree = try change(id) { tree in
             try edit(&tree)
             guard there == nil else { return }

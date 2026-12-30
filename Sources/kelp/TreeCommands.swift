@@ -71,16 +71,15 @@ extension Main {
             guard let session = ProcessInfo.processInfo.environment["KELP_SESSION"] else {
                 fail("tree draft: only from a chat of Kelp's")
             }
-            print(try await client.call(TreeShow(session: session, draft: draft(next("what to look at")))).asText)
+            do {
+                let draft = try TreeFlags.draft(args, path: whole)
+                print(try await client.call(TreeShow(session: session, draft: draft)).asText)
+            } catch let wrong as BrowserWords.Wrong { fail(wrong.message) }
         case "prove":
             guard let session = ProcessInfo.processInfo.environment["KELP_SESSION"] else {
                 fail("tree prove: only from a chat of Kelp's")
             }
-            func file(_ name: String) -> String? {
-                flag(name).map { URL(fileURLWithPath: $0).standardizedFileURL.path }
-            }
-            let proof = TreeProof(before: file("--before"), after: file("--after"), video: file("--video"))
-            _ = try await client.call(TreeProve(session: session, proof: proof))
+            _ = try await client.call(TreeProve(session: session, proof: TreeFlags.proof(args, path: whole)))
         case "main": try await land(testing: next("the command that tests it"), client)
         case "revise":
             let id = try await tree().id, task = next("the task")
@@ -124,6 +123,7 @@ extension Main {
             print("\(repo.id)  \(repo.name): \(what.isEmpty ? "nothing written down yet" : what)")
         }
     }
+    private static func whole(_ path: String) -> String { URL(fileURLWithPath: path).standardizedFileURL.path }
     private static func some(_ name: String) -> [String]? {
         let given = all(name)
         return given.isEmpty ? nil : given
@@ -138,14 +138,12 @@ extension Main {
         var tested: String?
         for _ in 0..<5 {
             let now = try await client.call(TreeMain(session: session, tested: tested))
-            guard let commit = now.commit else {
-                fail(
-                    "\(now.base) changed the same lines. Resolve \(now.conflicts.joined(separator: ", ")), commit, and "
-                        + "run this again.")
+            if let words = now.words {
+                guard now.isIn else { fail(words) }
+                return print(words)
             }
-            if now.isIn { return print("It is in \(now.base) and pushed: \(commit.prefix(10))") }
             guard passes(command) else { fail("The tests didn't pass, so nothing went into \(now.base).") }
-            tested = commit
+            tested = now.commit
         }
         fail("Other work got in first each time. Run this again.")
     }
@@ -160,29 +158,5 @@ extension Main {
             fail("--lands: \(TreeTask.Landing.allCases.map(\.rawValue).joined(separator: " or "))")
         }
         return landing
-    }
-
-    /// The draft that `tree draft`'s flags describe: its pictures belong to the options and then to the views, in their
-    /// order. One picture alone is the draft itself.
-    private static func draft(_ words: String) -> TreeDraft {
-        func file(_ path: String) -> String { URL(fileURLWithPath: path).standardizedFileURL.path }
-        // "At the top: people look there first" is the option and why.
-        let options = all("--option").map { option in
-            let parts = option.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            return TreeDraft.Option(name: parts.first ?? "", why: parts.count > 1 ? parts[1] : nil)
-        }
-        var views = all("--view").map { TreeDraft.Option(name: $0) }
-        let pictures = all("--picture").map(file)
-        if options.isEmpty, views.isEmpty, pictures.count == 1 { views = [.init(name: "")] }
-        guard pictures.isEmpty || pictures.count == options.count + views.count else {
-            fail("tree draft: a --picture for each --option and then for each --view, in the same order")
-        }
-        var shown = options + views
-        for (at, picture) in pictures.enumerated() { shown[at].picture = picture }
-        return TreeDraft(
-            words: words, options: Array(shown.prefix(options.count)), views: Array(shown.dropFirst(options.count)),
-            parts: all("--part").map { .init(name: $0, isOn: true) }
-                + all("--part-off").map { .init(name: $0, isOn: false) },
-            page: flag("--page").map(file))
     }
 }

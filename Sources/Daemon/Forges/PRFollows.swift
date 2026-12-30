@@ -65,6 +65,9 @@ final class PRFollows: Sendable {
         }
     }
 
+    /// Has the followed chats read anew, because one that was gone is back.
+    func readAgain() { state.withLock { $0.ids = nil } }
+
     /// Reads one chat's pull request and does what it takes.
     func look(_ id: String, now: Date = Date()) async {
         guard let chat = record(id), chat.status != .exited, var follow = chat.follow,

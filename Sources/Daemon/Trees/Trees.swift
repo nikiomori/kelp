@@ -16,7 +16,7 @@ final class Trees: Sendable {
         var next = Date.distantPast, looking = false
         /// Tasks whose agent is being started right now, as "tree/task": they have no chat yet.
         var starting: Set<String> = []
-        /// When each stuck task was looked at last, by the same key.
+        /// When each stuck task was looked at last, by the same key, and when each server was tried ("ssh host").
         var stuck: [String: Date] = [:]
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -79,7 +79,8 @@ final class Trees: Sendable {
     func look(_ id: String, following follows: PRFollows) async {
         guard let tree = forges.store.look("the tree \(id)", { try $0.tree(id) }), !tree.state.isOver else { return }
         if tree.isBehind { leave(id) }
-        for task in tree.tasks where isDue(task, in: tree) {
+        let away = await away(in: tree, following: follows)
+        for task in tree.tasks where host(of: task, in: tree).map(away.contains) != true && isDue(task, in: tree) {
             guard let edit = await found(task, in: tree, following: follows) else { continue }
             var next = task
             edit(&next)
@@ -100,8 +101,11 @@ final class Trees: Sendable {
 
     private func isDue(_ task: TreeTask, in tree: TaskTree, now: Date = Date()) -> Bool {
         guard task.state == .stuck, task.chat != nil else { return task.isAtWork || task.state == .ready }
-        let key = "\(tree.id)/\(task.id)"
-        return state.withLock { state in
+        return isDue("\(tree.id)/\(task.id)", now: now)
+    }
+    /// Whether it is time to try `key` again, which it then is not for `everyStuck`.
+    func isDue(_ key: String, now: Date = Date()) -> Bool {
+        state.withLock { state in
             guard now >= (state.stuck[key] ?? .distantPast) + Self.everyStuck else { return false }
             state.stuck[key] = now
             return true
@@ -179,6 +183,9 @@ final class Trees: Sendable {
                 move(task.id, in: id, seen: task) { ($0.state, $0.note) = (.stuck, "Its project isn't in Kelp.") }
             }
         }
+        if let host = repo.host(forges.remotes)?.host {
+            guard await reaches(host, asking: tasks.map(\.id), in: id) else { return }
+        }
         do {
             let fetched = try await forges.offloads.run { [forges] in
                 try Git.fetchQuietly(repo.path, remotes: forges.remotes)
@@ -236,9 +243,11 @@ final class Trees: Sendable {
         Log.session.attempt("telling Agents Overview of \(tree.id)") { try hands.wake(words) }
     }
 
-    /// Gives the agent the user's answer to a question of its.
+    /// Gives the agent the user's answer to a question of its, or that Kelp may not connect to a server.
     func tellAnswer(_ question: Int, of tree: TaskTree) {
-        guard let question = tree.questions.first(where: { $0.id == question }) else { return }
+        guard let question = tree.questions.first(where: { $0.id == question }),
+            question.connects == nil || question.answer != TaskTree.connect
+        else { return }
         tell("The user answered “\(question.text)”: \(question.answer ?? "")", of: tree)
     }
 
@@ -275,7 +284,7 @@ extension TreeTask {
         if let follow = chat?.follow { return .followed(follow) }
         if let number { return .unfollowed(number) }
         guard let chat else { return .stuck("Its chat is gone.") }
-        guard chat.limitHit == nil else { return .nothing }
+        guard chat.limitHit == nil, !chat.connectionLost else { return .nothing }   // it goes on there
         switch chat.status {
         case .idle, .working, .waiting: return .nothing
         case .done, .paused:

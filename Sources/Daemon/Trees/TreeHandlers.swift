@@ -15,6 +15,8 @@ extension Trees {
         let wake: @Sendable (String) throws -> Void
         /// Gives a task's agent something to do, once it is at its prompt (`Sessions.hand`).
         var hand: @Sendable (String, _ chat: String) -> Void = { _, _ in }
+        /// Attaches again to a chat on a server whose connection dropped (`Sessions.wake`).
+        var attach: @Sendable (String) throws -> Void = { _ in }
         /// What the user said about a project (`ProjectPages.told`).
         var told: @Sendable (Repo) -> [String] = { _ in [] }
         /// Where Kelp keeps the drafts' files.
@@ -44,7 +46,10 @@ extension Trees {
                         in: repo, WorktreeCreate(repoId: repo.id, note: task.title, tabs: false))
                     var launch = Sessions.Launch()
                     (launch.title, launch.prompt) = (
-                        task.title, tree.prompt(for: task, told: ProjectPages(root: root).told(repo))
+                        task.title,
+                        tree.prompt(
+                            for: task, told: ProjectPages(root: root).told(repo),
+                            onHost: repo.host(sessions.remotes) != nil)
                     )
                     return try sessions.spawn(
                         cwd: made.worktree.path, manifest: manifest, worktreeId: made.worktree.id, launch)
@@ -58,6 +63,7 @@ extension Trees {
                     _ = try OverviewChat(root: root).remind(words, sessions)
                 },
                 hand: { [weak sessions] in sessions?.hand($0, to: $1) },
+                attach: { [weak sessions] in _ = try sessions?.liveSession($0) },
                 told: { ProjectPages(root: root).told($0) },
                 drafts: Paths.drafts(in: root),
                 edit: { [weak sessions] in try sessions?.edit($0, $1) },
@@ -199,6 +205,7 @@ extension TreeTurn: Handled {
 extension TreeAnswer: Handled {
     var fence: Fence { Fence(notForAgents: TreeNew.theUsers) }
     func handle(_ follows: PRFollows) throws -> TaskTree {
+        try follows.trees.connect(question, words, in: id)
         let tree = try follows.trees.change(id) { try $0.answer(question, words) }
         follows.trees.tellAnswer(question, of: tree)
         return tree

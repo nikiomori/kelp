@@ -230,6 +230,8 @@ struct StageChoices: View {
     let choices: [String]
     var picked: String?
     let wide: Bool
+    /// How a choice reads here, for one that Kelp itself offers.
+    var words: (String) -> String = { $0 }
     let pick: (String) -> Void
 
     var body: some View {
@@ -238,7 +240,7 @@ struct StageChoices: View {
             count: wide ? min(max(choices.count, 1), 3) : 1)
         LazyVGrid(columns: columns, spacing: Metrics.gapWide) {
             ForEach(Array(choices.enumerated()), id: \.offset) { at, choice in
-                Choice(letter: Self.letter(at), choice: choice, picked: choice == picked) { pick(choice) }
+                Choice(letter: Self.letter(at), choice: words(choice), picked: choice == picked) { pick(choice) }
             }
         }
     }

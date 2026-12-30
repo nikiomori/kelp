@@ -33,11 +33,7 @@ func fail(_ message: String, code: Int32 = 1) -> Never {
 nonisolated(unsafe) var args = Array(CommandLine.arguments.dropFirst())
 func flag(_ name: String) -> String? { args.take(after: name) }
 /// Every value of a flag given more than once (`--env A=1 --env B=2`).
-func all(_ name: String) -> [String] {
-    var values: [String] = []
-    while let value = flag(name) { values.append(value) }
-    return values
-}
+func all(_ name: String) -> [String] { args.takeAll(after: name) }
 /// `NAME=value` pairs as variables. A value may be empty (`ANTHROPIC_API_KEY=`); a pair without `=` stops the command.
 func variables(_ pairs: [String]) -> [String: String] {
     Dictionary(
