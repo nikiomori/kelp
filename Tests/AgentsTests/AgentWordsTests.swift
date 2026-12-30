@@ -312,6 +312,38 @@ func hookedJS(_ script: String, in around: String = "") throws -> JSContext {
     #expect(js.exception == nil)
 }
 
+/// The message with a form's answer would refuse a tool that oh-my-pi asks for at the same time: it waits for that
+/// answer. A form that is closed by then has no use for it.
+@Test(arguments: [false, true]) func aFormsAnswerWaitsForThePermissionBesideIt(isClosed: Bool) throws {
+    let js = try hookedJS(Hooks.extensionJS)
+    js.evaluateScript(
+        """
+        const heard = {}, main = { resolveToolApproval: (id, answer) => { log.push(id + " " + answer); } };
+        exported({ on: (event, then) => { heard[event] = then; }, sendUserMessage: (words) => log.push(words) });
+        const answer = (hook, decision) => {
+          hook.data(JSON.stringify({ hookSpecificOutput: { decision } }));
+          hook.close(0);
+        };
+        const later = () => waits.splice(0).forEach((then) => then());
+        heard.tool_execution_start({ toolName: "ask", toolCallId: "q", args: { html: "<form>" } });
+        heard.tool_approval_requested(
+          { approvalId: "a", toolName: "bash", answerable: true, prompt: { full: "", shellCommand: "ls" } }, main);
+        const updatedInput = { questions: [{ question: "Which?" }], answers: { "Which?": "One" } };
+        """)
+    js.evaluateScript(#"answer(hooks[0], { behavior: "allow", updatedInput })"#)
+    for step in [#"hooks[1].data("\n")"#, "later()", "later()"] { js.evaluateScript(step) }
+    #expect(js.evaluateScript("log.join() + hooks[1].said.tool_name").toString() == "Bash")   // which is asked now
+    js.evaluateScript(#"answer(hooks[1], { behavior: "allow" })"#)
+    // A stop ends both, the form a moment later.
+    js.evaluateScript(#"heard.tool_approval_resolved({ approvalId: "a" }); later()"#)
+    if isClosed { js.evaluateScript(#"heard.tool_execution_end({ toolCallId: "q" })"#) }
+    for _ in 0..<2 { js.evaluateScript("later()") }
+    #expect(js.exception == nil)
+    #expect(
+        js.evaluateScript(#"log.filter((one) => !one.startsWith("killed")).join()"#).toString()
+            == (isClosed ? "a once" : "a once,One"))
+}
+
 /// oh-my-pi's plan is asked as Claude Code's is. Yes keeps the conversation, or shortens one too long to keep; a no is
 /// Kelp's to give, with Esc.
 @Test(arguments: [
