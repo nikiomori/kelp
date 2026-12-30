@@ -74,17 +74,23 @@ private let met: [String] =
     set + begins + [said("assistant", "One is left."), ends] + begins + updates("complete")
     + [said("assistant", "All survive."), ends]
 private let stuck: [String] = set + begins + updates("blocked") + [said("assistant", "The key is missing."), ends]
+private let resumed: [String] =
+    set + begins + [
+        said("assistant", "One is left."), told(#"User set goal status: \"paused\"."#), stands("paused"),
+        event("turn_aborted"), told(#"User set goal status: \"active\"."#), stands("active")
+    ] + begins + [said("assistant", "It goes on."), ends]
 private let dropped: [String] =
     set + begins + [
         said("assistant", "One is left."), told(#"User set goal status: \"paused\"."#), stands("paused"),
         event("turn_aborted"), told("User cleared the goal.")
     ]
 
-/// The goal stands in the chat as the user typed it, and that it is met after what Codex says of that. How Codex tells
-/// its model to go on doesn't, nor what else the user did to it: the line over the field shows how it stands.
+/// The goal stands in the chat as the user typed it, that they took it up again as they would type that, and that it is
+/// met after what Codex says of it. How Codex tells its model to go on doesn't, nor what else the user did to the goal:
+/// the line over the field shows how it stands.
 @Test(arguments: [
     (met, ["agent One is left.", "agent All survive.", "did Goal met"]), (stuck, ["agent The key is missing."]),
-    (dropped, ["agent One is left."])
+    (resumed, ["agent One is left.", "user /goal resume", "agent It goes on."]), (dropped, ["agent One is left."])
 ])
 func theChatShowsCodexsGoal(lines: [String], shown: [String]) {
     let turns = ConversationTurns.chat(inTail: Data(lines.joined(separator: "\n").utf8), cut: false).turns

@@ -35,15 +35,17 @@ extension ConversationTurns.Reader {
         var said: String?, isMet = false
     }
 
-    /// Adds that the user set the goal, as they typed it, and that it is met, after what Codex said of that. Its file
-    /// has the first among what Codex tells its model.
+    /// Adds that the user set the goal or took it up again, as they would type it, and that it is met, after what Codex
+    /// said of that. Its file has the first two among what Codex tells its model.
     mutating func noteGoal(_ item: [String: Any]) {
         switch item["type"] as? String {
         case "message" where item["role"] as? String == "user":
             let text = JSONL.texts(item["content"]).first ?? ""
-            goal.isSet =
-                text.hasPrefix(#"<codex_internal_context source="user_goal">"#)
-                && text.contains("\nUser set the goal: ")
+            let told = text.hasPrefix(#"<codex_internal_context source="user_goal">"#) ? text : ""
+            goal.isSet = told.contains("\nUser set the goal: ")
+            if commands, !goal.isSet, told.contains(#"User set goal status: "active""#) {
+                add("/goal resume", role: .user, at: at)
+            }
         case "thread_goal_updated" where goal.isSet:
             goal.isSet = false
             let words = (item["goal"] as? [String: Any])?["objective"] as? String
