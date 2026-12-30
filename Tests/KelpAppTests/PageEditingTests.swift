@@ -40,6 +40,9 @@ struct PageEditingTests {
         "⇠": #selector(NSResponder.moveLeftAndModifySelection(_:)), "⇥": #selector(NSResponder.moveToEndOfLine(_:)),
         "»": #selector(NSResponder.moveWordRight(_:)), "«": #selector(NSResponder.moveWordLeft(_:)),
         "↤": #selector(NSResponder.moveToLeftEndOfLine(_:)), "↦": #selector(NSResponder.moveToRightEndOfLine(_:)),
+        "⇱": #selector(NSResponder.moveToBeginningOfParagraph(_:)),
+        "⇲": #selector(NSResponder.moveToRightEndOfLineAndModifySelection(_:)),
+        "⇞": #selector(NSResponder.moveParagraphBackwardAndModifySelection(_:)),
         "⌘": #selector(NSResponder.deleteToBeginningOfLine(_:))
     ]
 
@@ -94,6 +97,16 @@ struct PageEditingTests {
             ("- one\n- ‸two", "←x", "- onex‸\n- two"),
             ("- one‸\n- two", "→x", "- one\n- x‸two"),
             ("# One\n\n‸two", "↑x", "# x‸One\n\ntwo"),
+            // a line's edge is in the row it's in, whatever marks the next one starts with
+            ("o‸ne\n\n# Two", "↦x", "onex‸\n\n# Two"),
+            ("- o‸ne\n- **two**", "↦x", "- onex‸\n- **two**"),
+            ("one ‸two\n\n# Three", "⇢⇢↦x", "one twox‸\n\n# Three"),
+            ("o‸ne\n\n# Two", "⇲⌫", "o‸\n\n# Two"),
+            ("one\n\n# Tw‸o", "⇱⇱x", "one\n\n# x‸Two"),
+            ("- one\n- tw‸o", "⇱x", "- one\n- x‸two"),
+            ("one\n\n# Tw‸o", "⇞x", "one\n\n# x‸o"),
+            ("one\n\n# ‸Two", "⇞⇞x", "x‸\n\n# Two"),
+            ("```\na\nb‸c\nd\n```\n\nEnd", "↦x⇱y", "```\na\ny‸bcx\nd\n```\n\nEnd"),
             // deleting
             ("one\n\ntwo‸", "⌫⌫⌫⌫", "one‸"),
             // in a block shown as its Markdown the word goes, and not the block
@@ -324,24 +337,42 @@ extension PageEditingTests {
     }
 
     /// The caret stands right after what's typed, with a hidden line break after it too, and on its own line in a
-    /// heading, an item or a quote with no words yet.
+    /// heading, an item or a quote with no words yet, and before a row's first word.
     @Test(arguments: [
         ("A\n\n‸\n", "##"), ("A\n\n‸\n", "- [ ] x"), ("A\n\n‸\n", "> "), ("A\n\n‸\n\nB\n", "## "),
-        ("A\n\n‸\n\nB\n", "- "), ("A\n\n‸\n\nB\n", "**b**"), ("```\na‸\nb\n```\n", "x⌫")
+        ("A\n\n‸\n\nB\n", "- "), ("A\n\n‸\n\nB\n", "**b**"), ("```\na‸\nb\n```\n", "x⌫"),
+        // moved there from the row above, of which the line has this one's marks
+        ("A‸\n\n# B", "→"), ("A‸\n- b", "→"), ("A‸\n\n**b** c", "→"), ("A‸\n\nB", "→"),
+        ("A‸\r\nb\r\n\r\nC", "x"), ("A‸\r\n\r\n# B", "→")
     ])
     func theCaretStandsAfterWhatsTyped(start: String, keys: String) throws {
         let editor = page(start), tv = editor.textView
-        press(keys, in: editor)
-        let lm = try #require(tv.layoutManager), container = try #require(tv.textContainer), at = tv.selectedRange()
-        var count = 0
-        let caret = try #require(
-            lm.rectArray(
-                forCharacterRange: at, withinSelectedCharacterRange: at, in: container, rectCount: &count)?.pointee)
+        let lm = try #require(tv.layoutManager), container = try #require(tv.textContainer)
+        var count = 0, caret = NSRect.zero
+        for key in keys {   // it's drawn after each
+            press(String(key), in: editor)
+            let at = tv.selectedRange()
+            caret = try #require(
+                lm.rectArray(
+                    forCharacterRange: at, withinSelectedCharacterRange: at, in: container, rectCount: &count)?.pointee)
+        }
         press("|", in: editor)   // its left side is where the caret was
-        let glyph = lm.glyphIndexForCharacter(at: at.location)
+        let glyph = lm.glyphIndexForCharacter(at: (tv.string as NSString).range(of: "|").location)
         let line = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
         #expect(abs(caret.minX - line.minX - lm.location(forGlyphAt: glyph).x) < 0.1)
         #expect(line.minY <= caret.minY && caret.maxY <= line.maxY)
+    }
+
+    /// A page ends with its last words: the line break its file ends with has no line there.
+    @Test(arguments: ["moveToEndOfDocument:", "moveToEndOfDocumentAndModifySelection:", "scrollToEndOfDocument:"])
+    func thePageGoesToItsEnd(key: String) {
+        let text = (0..<100).map { "Words \($0)" }.joined(separator: "\n\n") + "\n"
+        let editor = page(text), tv = editor.textView
+        tv.setSelectedRange((text as NSString).range(of: "Words 50"))
+        tv.scrollRangeToVisible(tv.selectedRange())
+        tv.doCommand(by: NSSelectorFromString(key))
+        let last = tv.caretRect(at: tv.length - 1)
+        #expect(tv.visibleRect.contains(NSPoint(x: last.midX, y: last.midY)))
     }
 
     /// What's typed stands where the same page has it when it's opened: no line jumps under the caret.
