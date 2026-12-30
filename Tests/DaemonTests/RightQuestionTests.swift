@@ -209,27 +209,33 @@ func anAnswerToOneIsNotForTheNextInTheSameWords(answer: String) async throws {
     #expect(chat.told == ["touch a.txt": "allow", "touch b.txt": "allow"])
 }
 
-/// Words typed on the phone at a permission say No to the one its page showed, and come next, so the turn goes on with
-/// them. Words for one that is over answer nothing. An older page doesn't say which it showed.
-@Test func wordsFromThePhoneDontWaitBehindThePermissionTheyAnswer() async throws {
-    let chat = try await AskingChat(agent: Session.claudeAgent)
+/// Words typed on the phone answer what its page showed, if that is still asked: a permission with a No, after which
+/// they come next in the same turn, and the agent's own question in the user's words. A question that the page didn't
+/// show has no answer in them: it showed none (""), as one came while they were on their way, or another. Then they
+/// wait. A page from before doesn't say which it showed.
+@Test(arguments: ["", "another", "this", nil] as [String?], [true, false])
+func wordsFromThePhoneAnswerOnlyWhatItsPageShowed(shown: String?, isForm: Bool) async throws {
+    let chat = try await AskingChat(agent: Session.claudeAgent), words = "Use a folder"
     defer { chat.w.d.stop() }
-    for (at, name) in ["a", "b", "c"].enumerated() { try await chat.asks("touch \(name).txt", at: Double(at + 2)) }
-    func says(_ words: String, at card: Session?) async throws {
-        var sent: JSONValue = .obj(["text": .string(words)])
-        if let id = card?.questionId { sent = .obj(["text": .string(words), "questionId": .string(id)]) }
-        let asked = PhoneBridge.Ask(n: 1, method: "POST", path: "agents/\(chat.id)/reply", body: sent)
-        #expect(await chat.w.d.sessions.phone.answer(asked, from: "phone").status == 204)
+    if isForm {
+        let ask = permissionHook("AskUserQuestion", whichLimit)
+        _ = try await chat.w.c.call(
+            SessionHook(id: chat.id, event: "waiting", notification: ask, hookName: "PermissionRequest", at: 1))
+        chat.waits("limit", at: 1)
+    } else {
+        for (at, name) in ["a", "b"].enumerated() { try await chat.asks("touch \(name).txt", at: Double(at + 1)) }
     }
-    let first = try #require(try await chat.row())
-    try await says("Use a folder", at: first)
-    #expect(chat.told == ["touch a.txt": "deny"])
-    try #require(try await waitFor(10) { try await chat.row()?.summary == "Allow touch b.txt?" })
-    try await says("With a date", at: first)
-    #expect(chat.told == ["touch a.txt": "deny"])
-    try await says("And no more", at: nil)
-    #expect(chat.told == ["touch a.txt": "deny", "touch b.txt": "deny"])
-    #expect(chat.live.state.withLock(\.pendingPrompts).map(\.text) == ["Use a folder", "With a date", "And no more"])
+    let row = try #require(try await chat.row()), id = shown == "this" ? row.questionId : shown
+    let sent = ["text": words, "questionId": id].compactMapValues { $0.map(JSONValue.string) }
+    let asked = PhoneBridge.Ask(n: 1, method: "POST", path: "agents/\(chat.id)/reply", body: .object(sent))
+    #expect(await chat.w.d.sessions.phone.answer(asked, from: "phone").status == 204)
+    let answers = shown == nil || shown == "this", waiting = chat.live.state.withLock(\.pendingPrompts).map(\.text)
+    if isForm {
+        #expect(answers == (chat.told["limit"]?.contains(words) == true) && waiting == (answers ? [] : [words]))
+    } else {
+        #expect(chat.told == (answers ? ["touch a.txt": "deny"] : [:]) && waiting == [words])
+        #expect(try await waitFor(10) { try await chat.row()?.summary == "Allow touch \(answers ? "b" : "a").txt?" })
+    }
 }
 
 /// Its hook is gone (after ten minutes, or with the kelpd it waited on): Allow is a key then, and only where the report

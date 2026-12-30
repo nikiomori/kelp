@@ -124,6 +124,20 @@ private func which(_ id: String, _ options: String) -> String {
     try await waitFor { rig.door.asked == [#"POST ada/approvals/ask/respond {"decision":"accept"}"#] }
 }
 
+/// Words from a phone whose page didn't show yet that the bot asks don't answer it: they wait for its turn's end.
+@Test(.timeLimit(minutes: 1)) func wordsFromThePhoneWaitBehindWhatItDidntShow() async throws {
+    let rig = try await BotRig(), phone = rig.d.sessions.phone
+    defer { rig.d.stop() }
+    try rig.openbot.turn("t1", of: "ada", from: 1)
+    rig.door.waits("ada", publish, "approvals")
+    let chat = try await rig.chat { $0.status == .waiting }
+    let sent: JSONValue = .object(["text": "and the docs", "questionId": ""])
+    let ask = PhoneBridge.Ask(n: 1, method: "POST", path: "agents/\(chat.id)/reply", body: sent)
+    #expect(await phone.answer(ask, from: "phone").status == 204)
+    let row = try #require(rig.d.sessions.existing(chat.id)?.snapshot)
+    #expect(row.status == .waiting && row.next == ["and the docs"] && rig.door.asked.isEmpty)
+}
+
 /// What the user writes instead of an answer turns the permission down and goes to the bot; to a question it is the
 /// answer.
 @Test(.timeLimit(minutes: 1)) func wordsAnswerWhatABotAsks() async throws {

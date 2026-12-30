@@ -22,6 +22,11 @@ extension LiveSession.State {
         return unseen?.by.isEmpty == false
     }
 
+    /// Whether the row asks what only the terminal can answer.
+    var asksElsewhere: Bool {
+        kelpQuestion == nil && (unseen != nil || kept.hostAsks.count > 1 && dialog.menu == nil)
+    }
+
     /// Says on the row who asks what, once that is told without a menu. Returns whether it is news.
     mutating func saysUnseen() -> Bool {
         guard record.status == .waiting, kelpQuestion == nil, let unseen, let told = unseen.told else { return false }
@@ -30,13 +35,10 @@ extension LiveSession.State {
         guard record.summary != words else { return false }
         (record.summary, askedWords) = (words, words)
         (record.asksWhole, record.asksNote) = (nil, nil)
-        menuID = UUID()
         return true
     }
 
     /// "Make tests asks: touch a.txt". The chat's own agent asks unless `who` does.
-    /// Limit: a command with "allow", "approve" or "permission" in it reads as a permission (`Session.asksPermission`).
-    /// Its buttons only open the terminal.
     func whoAsks(_ questions: [String], by who: String? = nil) -> String {
         let what = questions.map { $0.hasPrefix("Allow ") ? String($0.dropFirst(6).dropLast()) : $0 }
         return String(localized: "\(who ?? agent.name) asks: \(what.joined(separator: ", "))")

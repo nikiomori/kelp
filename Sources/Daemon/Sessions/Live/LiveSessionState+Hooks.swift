@@ -356,7 +356,6 @@ extension LiveSession.State {
     /// that one goes on when the turn it was started in is cut short.
     mutating func nothingAsked() {
         let others = agent.hooks == .codexConfig ? kept.open.filter { isAtWork($0.by) } : []
-        if !others.isEmpty { kept.toldAsks = others.compactMap(\.told) }
         (kept.open, kept.front, kept.reportAsked) = (others, nil, nil)
         (kept.questionOpen, kept.hostAsks, noticesDue) = (false, [], [])
         kept.named?.isOver = true

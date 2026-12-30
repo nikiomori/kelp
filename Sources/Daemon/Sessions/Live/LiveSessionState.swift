@@ -266,7 +266,8 @@ extension LiveSession {
         /// the record when it changed.
         mutating func sync() -> Session? {
             let changed = settle(), isUnseen = saysUnseen()
-            let asks = record.status == .waiting ? (kelpQuestions.first?.id ?? menuID).uuidString : nil
+            var asks = record.status == .waiting ? (kelpQuestions.first?.id ?? menuID).uuidString : nil
+            if asks != nil, asksElsewhere { asks = "" }
             guard asks != record.questionId || isUnseen else { return changed }
             record.questionId = asks
             return record

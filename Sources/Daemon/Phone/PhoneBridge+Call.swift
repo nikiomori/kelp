@@ -250,13 +250,14 @@ extension PhoneBridge {
     /// Sends what was typed. While the agent works it is held until the turn ends, as Kelp's own chat does, but not a
     /// slash command, nor for an agent whose turns Kelp can't read: it may never hear that the turn ended. While the
     /// agent asks `question`, the one the page showed, the words answer that, as in Kelp's chat: in a question with
-    /// answers to pick they are the user's own, and to a permission they say No and come next. A page from before
-    /// doesn't say which it showed.
+    /// answers to pick they are the user's own, and to a permission they say No and come next. "": the page showed
+    /// none, so words that meet one wait until it is answered. A page from before doesn't say which it showed.
     /// Limit: the page doesn't say what was pasted, so neither does this (`SessionSend.pasted`), and Claude Code tells
     /// its model of four lines or more that the user may not have written them. So it does of a chat's first message.
     private func say(_ text: String, to session: Session, at question: String?) async throws {
         let command = ClaudeCommands.parse(text) != nil && !text.contains("\n")   // a photo's path is none
-        if !command, session.status == .waiting, question == nil || question == session.questionId {
+        let asks = session.status == .waiting, showed = question == nil || question == session.questionId
+        if !command, asks, showed {
             if let asked = session.oneQuestion {
                 if try await call(SessionAnswer(id: session.id, answers: [asked: [text]])) { return }
             } else if session.asksPermission || session.asksWhole != nil, session.bot == nil {
@@ -265,7 +266,9 @@ extension PhoneBridge {
                 _ = try await call(no)
             }
         }
-        if session.status == .working, !session.answeredAtWork, !command, Session.readsTurns(of: session.agent) {
+        // What is sent to a bot that asks is its answer.
+        let waits = asks ? !showed && session.bot != nil : session.status == .working && !session.answeredAtWork
+        if waits, !command, Session.readsTurns(of: session.agent) {
             _ = try await call(SessionNext(id: session.id, add: text))
         } else {
             _ = try await call(SessionSend(id: session.id, text: text))
