@@ -169,7 +169,11 @@ extension OneAtATime {
                     const v = document.createElement('video');
                     [v.muted, v.src] = [muted, '\(silence)'];
                     document.body.append(v);
-                    return v.play().then(() => 'plays', () => 'waits');
+                    // On a sound output that doesn't run, play() never answers. A no comes all the same, once the clip
+                    // is there; without one the page may play.
+                    const there = new Promise(done => v.addEventListener('loadeddata', () => setTimeout(done, 300)));
+                    const may = there.then(() => v.paused ? new Promise(() => {}) : 'plays');
+                    return Promise.race([v.play().then(() => 'plays', () => 'waits'), may]);
                 };
                 addEventListener('load', async () => {
                     const said = [await start(false)];
