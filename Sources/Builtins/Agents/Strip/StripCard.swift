@@ -171,8 +171,10 @@ final class StripCard {
         panel.setFrame(frame, display: true)
     }
 
-    /// Shows `text`, the agent's own, by `show`: in the language the chat is read in, once that is there.
+    /// Shows `text`, the agent's own, by `show`: without its Markdown, and in the language the chat is read in, once
+    /// that is there.
     func says(_ text: String, _ show: @escaping (String) -> Void) {
+        let show = { [shown] in show(shown.plain($0)) }
         words.append((text, show))
         show(AskTold.answer(text, AskTold.of(app).said(by: shown)))
     }

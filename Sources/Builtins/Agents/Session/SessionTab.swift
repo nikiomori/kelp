@@ -65,7 +65,7 @@ final class SessionTab: SwitchingTab {
     var terminalGrid: (cols: Int, rows: Int)? { pane.window == nil ? nil : pane.gridSize }
     var toolTip: String? {
         session.map {
-            "\(title) — \($0.statusWords)" + ($0.summary.isEmpty ? "" : "\n\($0.summary)")
+            "\(title) — \($0.statusWords)" + ($0.says(app.asks).map { "\n\($0)" } ?? "")
                 + ($0.workingElsewhere.map { "\n\($0)" } ?? "")
                 + ($0.backgroundTip.map { "\n\($0)" } ?? "")
         }

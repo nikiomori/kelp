@@ -358,6 +358,24 @@ import Testing
             == "/Users/me/code/app.v2")
 }
 
+/// It is asked for without Markdown, and comes in it all the same. The rows that show it draw none.
+@Test func aRecapHasNoMarkdown() async throws {
+    let program = tmp().appendingPathComponent("claude")
+    try "#!/bin/sh\n[ \"$1\" = -p ] || exec cat\necho '**Fixed** the `queue`, see [it](a.swift).'\n".write(
+        to: program, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+    let w = try daemon(agents: [
+        AgentManifest(id: "claude-like", name: "Agent", command: program.path, transcript: .claude)
+    ])
+    defer { w.d.stop() }
+    let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "claude-like")).id
+    let live = try #require(w.d.sessions.existing(id))
+    live.transcriptPath = "/p/abc.jsonl"
+    live.overrideStatus(.done)
+    #expect(try await w.c.call(SessionRecap(id: id)) == "Fixed the queue, see it.")
+    #expect(live.snapshot.summary == "Fixed the queue, see it.")
+}
+
 /// A Claude Code that doesn't know the flag that comes with the refusing rule is asked again with no tools at all; any
 /// other failure, and an answer, are taken as they are.
 @Test func aRecapTakesTheToolsFromAnOlderClaudeCode() throws {

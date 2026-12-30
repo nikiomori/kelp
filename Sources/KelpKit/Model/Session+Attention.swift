@@ -156,16 +156,27 @@ extension Session {
         mode: String, plans: PlanWords? = nil, asks: (Session) -> String? = { _ in nil }
     ) -> (prefix: (String, NSColor)?, text: String)? {
         let st = shownStatus
-        let text = summary.isEmpty ? (st == .working ? planWords ?? stepWords : nil) ?? statusWords : summary
+        let text = says(asks) ?? (st == .working ? planWords ?? stepWords : nil) ?? statusWords
         if mode != "never", let limit = plans?.rowLine(self) { return ((limit.word, .textOrange), limit.text) }
         switch (mode, st) {
         case ("never", _): return nil
         case (_, .waiting) where followAsks: return ((String(localized: "Asks:"), .textOrange), followWords ?? text)
-        case (_, .waiting): return ((String(localized: "Asks:"), .textOrange), asks(self) ?? text)
+        case (_, .waiting): return ((String(localized: "Asks:"), .textOrange), text)
         case (_, .error): return ((String(localized: "Failed:"), .textRed), text)
         case ("always", _): return (nil, text)
         default: return nil
         }
+    }
+
+    /// What it asks, in the reader's language where `asks` has that, or said last, for a line. nil when it says
+    /// nothing.
+    package func says(_ asks: (Session) -> String?) -> String? {
+        let words = asks(self) ?? summary
+        return words.isEmpty ? nil : plain(words)
+    }
+    /// `words` of its own for a place that draws no Markdown. What it asks to be allowed stays as it would run.
+    package func plain(_ words: String) -> String {
+        asksPermission || asksWhole != nil ? words : words.withoutMarkdown
     }
 
     /// Whether the chat is asking for you, has failed, or has finished and you haven't looked yet.

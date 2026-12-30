@@ -98,7 +98,7 @@ extension SessionRecap: AsyncHandled {
         }
         let line =
             String(decoding: out.stdout, as: UTF8.self).split(whereSeparator: \.isNewline).first
-            .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+            .map { $0.trimmingCharacters(in: .whitespaces).withoutMarkdown } ?? ""
         guard out.status == 0, !out.timedOut, !line.isEmpty else { return nil }
         let short = line.count > 160 ? String(line.prefix(159)) + "…" : line
         // The line isn't saved over a turn begun in the meantime (this line is about the turn before it), nor over a

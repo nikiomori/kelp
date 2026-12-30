@@ -102,7 +102,7 @@ enum StripModel {
             }
             .sorted { rank($0) < rank($1) }
             guard let (lead, worst) = own.first else { return nil }
-            let says = lead.followWords ?? asks(lead) ?? (lead.summary.isEmpty ? nil : lead.summary)
+            let says = lead.followWords ?? lead.says(asks)
             let busy = own.count { $0.1 == .working }
             let words =
                 switch worst {

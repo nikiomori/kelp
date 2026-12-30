@@ -184,6 +184,39 @@ private let screenArea = NSRect(x: 0, y: 0, width: 2000, height: 1200)
             .first?.words == "Done: Release notes updated")
 }
 
+/// None of the places that show an agent's words in a line draws Markdown: the pill, the card over it, the chat's row
+/// and its banner. What a permission would run is shown as it is, whether it has answers of its own or Allow and Deny.
+@MainActor
+@Test(
+    arguments: [
+        (
+            AgentStatus.done, "A slot is taken in `dequeue`, **not** before", "A slot is taken in dequeue, not before",
+            nil
+        ),
+        (
+            .waiting, "Which of `a.swift` or [the plan](plan.md)?", "Which of a.swift or the plan?",
+            ["`a.swift`", "a.swift"]
+        ),
+        (.waiting, "Allow echo `date` *now*?", "Allow echo `date` *now*?", nil),
+        (.waiting, "Allow echo `date` *now*?", "Allow echo `date` *now*?", ["Yes, `date`", "Yes, `date`"]),
+        (.error, "# Out of `credits`", "Out of credits", nil)
+    ] as [(AgentStatus, String, String, [String]?)])
+func aLineShowsNoMarkdown(status: AgentStatus, summary: String, says: String, answer: [String]?) {
+    let app = AppModel()
+    var chat = session("a", status, unread: true, summary: summary)
+    chat.choices = answer.map { [$0[0]] }
+    app.sessions = [chat]
+    let pill = StripModel.items([chat], workspaces: places).first?.words
+    #expect(pill == (status == .done ? "Done: " : "") + says)
+    #expect(chat.askLine(mode: "always")?.text == says)
+    #expect(Notifier(app: app).words(of: chat).body == says)
+    let card = StripCard(chat, app: app, fullScreen: false) { _ in }
+    let views = card.body(chat, .of(chat)).flatMap { [$0] + $0.allSubviews(of: NSControl.self) }
+    let words = views.compactMap { ($0 as? NSTextField)?.stringValue }
+    #expect(words.contains { $0.contains(" ") && says.contains($0) }, "\(words)")
+    #expect(views.compactMap { ($0 as? CardButton)?.title } == answer.map { [$0[1]] } ?? [])
+}
+
 @MainActor @Test func finishedWorkStaysAWhileOnceReadInKelp() {
     let now = Date()
     let read = session("a", .done, summary: "Release notes updated", at: now.timeIntervalSince1970 - 120)

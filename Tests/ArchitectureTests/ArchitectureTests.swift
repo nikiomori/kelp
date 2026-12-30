@@ -179,7 +179,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +3: how often the user gave each agent something to hear (`AppModel.given`), which takes its chat to the end.
     // +1: whether a closed tab can still come back (`Workbench.areClosed`): its banner's Undo goes once it can't.
     // +1: a question in the language its chat is read in (`AppModel.asks`), which rows and cards quote.
-    #expect(declared == 780, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: what a chat says where no Markdown is drawn (`Session.says`, `plain`): the strip, a tab's tip, a row.
+    #expect(declared == 782, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
