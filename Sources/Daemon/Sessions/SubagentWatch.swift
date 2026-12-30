@@ -23,7 +23,8 @@ enum SubagentWatch {
     private static func look(at ls: LiveSession, _ sessions: Sessions) {
         let session = ls.snapshot, known = session.subagents ?? [:]
         guard session.agent == Session.codexAgent, let path = ls.transcriptPath else { return }
-        let work = SubagentTranscript.codexAtWork(parent: URL(fileURLWithPath: path), known: Set(known.keys))
+        let work = SubagentTranscript.codexAtWork(
+            parent: URL(fileURLWithPath: path), known: Set(known.keys), since: Conversations.began(session))
         let ended = known.keys.filter { work[$0] == nil }, more = work.filter { known[$0.key] == nil }
         guard !ended.isEmpty || !more.isEmpty else { return }
         for id in ended { _ = ls.subagent(id, kind: nil, task: nil) }
