@@ -121,10 +121,11 @@ public enum PluginTuning: String, CaseIterable, Sendable {
         return Runs(model: model.id, effort: line.3.map(String.init), mode: mode, agent: String(line.1))
     }
 
-    /// `read`, what the chat's record says it ran with last, with what it runs with `now`. An `asleep` one takes what
-    /// was picked as it wakes.
+    /// `read`, what the chat's record says it ran with last, with what it runs with `now` and what it `took` since. An
+    /// `asleep` one takes `pick` as it wakes.
     public func setup(
-        _ read: ChatSetup?, now: Runs? = nil, pick: Pick?, _ offers: SessionOffers.Offers, asleep: Bool = false
+        _ read: ChatSetup?, now: Runs? = nil, took: ChatChoice? = nil, pick: Pick?, _ offers: SessionOffers.Offers,
+        asleep: Bool = false
     ) -> ChatSetup {
         // The record leaves the provider out.
         func name(_ id: String) -> String {
@@ -135,7 +136,10 @@ public enum PluginTuning: String, CaseIterable, Sendable {
         if let now {
             (setup.model, setup.effort, setup.mode) = (now.model, now.effort, now.mode)
             setup.modeName = now.mode == nil ? now.agent : nil
+            // Kilo's terminal draws the model that a message took first, and its effort a moment later.
+            if now.effort == nil, now.model == pick?.choice.model { setup.effort = pick?.choice.effort }
         }
+        setup.follow(took)
         setup.model = setup.model.map(name)
         if setup.effort == Self.none { setup.effort = nil }
         if let model = next?.model { next?.model = name(model) }

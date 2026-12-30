@@ -1,4 +1,5 @@
 import Core
+import Foundation
 import Testing
 
 @testable import BuiltinAgents
@@ -53,18 +54,22 @@ extension OneAtATime {
         #expect(model.setup?.modeName == "My Reviewer" && said(line.modes(offers)) == ["Build", "Plan"])
     }
 
-    /// Kilo takes it with the next message, which is said while it works. A chat that sleeps takes it as it wakes.
+    /// Kilo takes it with the next message, which is said while it works. A chat that sleeps takes it as it wakes. One
+    /// made before the turn began (`began` seconds later) went with the message that began it.
     @Test(
         arguments: [
-            (.working, "Your next message goes with Beta, Plan."),
-            (.waiting, "Your next message goes with Beta, Plan."),
-            (.done, nil), (.paused, nil)
-        ] as [(AgentStatus, String?)])
-    func aChoiceComesWithTheNextMessage(status: AgentStatus, says: String?) {
-        let app = BareApp().app, model = ChatModel(id: "a", app: app)
-        app.sessions = [session("kilo", status)]
+            (.working, nil, "Your next message goes with Beta, Plan."),
+            (.waiting, nil, "Your next message goes with Beta, Plan."),
+            (.working, -0.3, "Your next message goes with Beta, Plan."), (.working, 0.1, nil), (.waiting, 0.1, nil),
+            (.done, nil, nil), (.paused, nil, nil)
+        ] as [(AgentStatus, TimeInterval?, String?)])
+    func aChoiceComesWithTheNextMessage(status: AgentStatus, began: TimeInterval?, says: String?) {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app), picked = Date()
+        var chat = session("kilo", status)
+        chat.turnAt = began.map { picked + $0 }
+        app.sessions = [chat]
         var setup = ChatSetup(model: "Alpha", effort: "high", mode: .manual)
-        (setup.takes, setup.next) = (true, ChatChoice(model: "Beta", effort: "default", mode: .plan))
+        (setup.takes, setup.next) = (true, ChatChoice(model: "Beta", effort: "default", mode: .plan, at: picked))
         model.show(.init(turns: [], more: false, known: true, setup: setup))
         #expect(model.setup == ChatSetup(model: "Beta", mode: .plan))
         #expect(model.reopening == says && model.canChoose)

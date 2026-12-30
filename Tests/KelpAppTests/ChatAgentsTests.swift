@@ -43,6 +43,15 @@ private func helper(_ id: String, ended: Bool = false, failed: Bool = false, at:
     #expect(model.state(of: helper("a1", ended: true)).works)   // sent on with more to do
 }
 
+/// One that was given more to do has a row for each time, and one is at work.
+@Test @MainActor func anAgentGivenMoreToDoWorksInItsLastRow() {
+    let first = helper("a1", ended: true), more = helper("a1", at: start + 90)
+    let (model, app) = chat("codex", [first, more])
+    let run = Subagent(id: "a1", kind: "", task: "Review it", started: more.started)
+    app.sessions[0].subagentRuns = [run]
+    #expect(model.state(of: first) == .done && model.state(of: more) == .working(run: run))
+}
+
 @Test @MainActor func anOhMyPiAgentWorksInItsTurnOrWhileItsFileGrows() {
     let (model, app) = chat("omp", [helper("Finder")])
     #expect(model.state(of: helper("Finder")) == .working(run: nil))

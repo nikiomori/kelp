@@ -21,7 +21,7 @@ private let standIn = #"""
     while sleep 0.02; do
       [[ -n $shows[1] && -s $KELP_TUNING.choice && $SECONDS -ge ${LATE:-0} ]] || continue
       cat $KELP_TUNING.choice >> $KELP_TUNING.took; echo >> $KELP_TUNING.took
-      draw $shows[1]; shift shows; : > $KELP_TUNING.choice
+      draw $shows[1]; shift shows; sleep 0.2; : > $KELP_TUNING.choice   # kelpd has read the screen by then
     done
     """#
 
@@ -164,8 +164,8 @@ extension Screen {
         #expect(try await runs() == ["Beta", nil, "plan"])
         #expect(try await waitFor(10) { heard.withLock(\.self) != before })
 
-        _ = w.d.sessions.pause(try #require(w.d.sessions.live[id]), [agent])
-        #expect(try await waitFor(10) { w.d.sessions.live[id] == nil })
+        _ = w.d.sessions.pause(try #require(w.d.sessions.live.remove(id)), [agent])
+        #expect(try await waitFor(10) { try w.d.store.session(id)?.status == .paused })
         #expect(try await w.c.call(SessionTune(id: id, mode: .manual)))
         let history = w.root.appendingPathComponent("history")
         let slept = try #require(try w.d.store.session(id)), files = try #require(TuningFiles(slept, in: history))
