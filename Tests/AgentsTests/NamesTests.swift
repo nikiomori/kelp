@@ -19,7 +19,7 @@ import Testing
         ("kilo", "/team/tidy now", "/team/tidy now"),
         ("kilo", "/summarize", "/summarize"),
         ("muse", "/logo.png is too dark", "@/logo.png is too dark"),
-        ("muse", #"/tmp/A\ shot.PNG"#, #" @/tmp/A\ shot.PNG "#),
+        ("muse", #"/tmp/A\ shot.PNG"#, #" @/tmp/A\ shot.PNG"#), ("muse", "/tmp/a.png", " @/tmp/a.png "),
         ("muse", #" "/tmp/A shot.png" is dark"#, #"@"/tmp/A shot.png" is dark"#),
         ("muse", "https://kelp.dev/a.jpg?w=8 is dark", "@https://kelp.dev/a.jpg?w=8 is dark"),
         ("muse", "/etc/hosts isn't a.png", " /etc/hosts isn't a.png"),
