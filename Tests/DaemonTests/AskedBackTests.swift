@@ -117,6 +117,8 @@ func whatACommandMakesAnAgentAskIsTheUsersToAnswer(atWork: Bool, how: String, an
     #expect(try await !a.shows("said"))
     try await a.answer(answer)
     if atWork {
+        #expect(try await waitFor(10) { live.state.withLock { $0.dialog.answered == nil } })
+        _ = live.tick()   // what waited for the answer alone goes in now
         #expect(live.snapshot.status == .working && live.snapshot.next == [next])
         live.pty.write(Data([0x14]))
     }

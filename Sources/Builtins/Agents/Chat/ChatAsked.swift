@@ -98,7 +98,7 @@ extension ChatModel {
     /// The edit the agent waits to be allowed. nil for anything else it asks, and for an agent that writes a call down
     /// only once it is allowed.
     var wanted: SessionConversation.Step? {
-        guard let session, asks == .permission || session.asksPermission, let steps = turns.last?.steps
+        guard let session, asks == .permission || session.asksPermission, let steps = last?.steps
         else { return nil }
         return AskedChange.step(asked: session.summary, in: steps, path: fullPath)
     }
@@ -121,7 +121,7 @@ extension ChatModel {
     /// The line of a run of tools: what it did, and what it waits to be allowed. What a command brought up is about
     /// none of them.
     func line(of turn: Turn) -> String {
-        let asks = turn.id == turns.last?.id && session?.status == .waiting && !waitsToStart && turn.asking != nil
+        let asks = turn.id == last?.id && session?.status == .waiting && !waitsToStart && turn.asking != nil
         // A chat that another version of Kelp's daemon read has the English words alone.
         return (asks ? turn.askingDeeds : turn.deeds).map(ChatDeed.line) ?? (asks ? turn.asking : nil) ?? turn.text
     }

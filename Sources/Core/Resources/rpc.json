@@ -3390,7 +3390,8 @@
             "type" : "array"
           },
           "problem" : {
-            "$ref" : "#/components/schemas/ArchiveProblem"
+            "$ref" : "#/components/schemas/ArchiveProblem",
+            "description" : "What kept the archive from being listed, or from being listed whole."
           }
         },
         "required" : [
@@ -6642,7 +6643,7 @@
             "type" : "array"
           },
           "asksNote" : {
-            "description" : "What else its dialog says, for an agent whose question is read off its screen.",
+            "description" : "What else its dialog says, read off its screen, and which question it is, as the next may have the same words.",
             "type" : "string"
           },
           "asksWhole" : {
@@ -6672,7 +6673,6 @@
             "type" : "integer"
           },
           "choiceKeys" : {
-            "description" : "The digit the agent's own menu has beside each of them (\"\" for none). nil where they are 1, 2, 3.",
             "items" : {
               "type" : "string"
             },
@@ -6685,7 +6685,7 @@
             "type" : "array"
           },
           "choices" : {
-            "description" : "The answers of the question it waits on (an AskUserQuestion of one question, one answer), each picked by label in `session.choose`, and what each means (\"\" if unsaid). nil for any other wait, and once the agent goes on.",
+            "description" : "The answers of the one question it waits on, picked by label in `session.choose` (none: only words answer it), what each means (\"\" if unsaid) and its digit in the agent's own menu (\"\" for none, nil for 1, 2, 3). nil else.",
             "items" : {
               "type" : "string"
             },
@@ -6782,7 +6782,7 @@
             "type" : "array"
           },
           "nextHeld" : {
-            "description" : "How many of them, from the first, wait for the user to send them: their turn was stopped, or failed.",
+            "description" : "How many of them, from the first, wait for the user to send them: their turn was stopped, failed, or left the chat.",
             "type" : "integer"
           },
           "origin" : {
@@ -6821,6 +6821,9 @@
           "progress" : {
             "description" : "How far the session's program has got, from 0 to 100, when the program reports it (the `progress` field of OSC 7501, `kelp report`, or ConEmu's OSC 9;4).",
             "type" : "integer"
+          },
+          "questionId" : {
+            "type" : "string"
           },
           "questions" : {
             "description" : "What a dialog of several questions, or one that takes several answers, asks: `session.answer` answers it whole.",
@@ -18268,7 +18271,7 @@
           }
         },
         {
-          "description" : "The instance of the permission shown on the phone. A newer question can have the same text.",
+          "description" : "Which question that was (`Session.questionId`): a newer one can have the same text.",
           "name" : "questionId",
           "required" : false,
           "schema" : {
@@ -18288,6 +18291,14 @@
           "required" : false,
           "schema" : {
             "type" : "string"
+          }
+        },
+        {
+          "description" : "The user's own words come next (`SessionSend`), so a No doesn't end the agent's turn.",
+          "name" : "wordsFollow",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
           }
         }
       ],
@@ -19948,7 +19959,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Stops an agent's turn, or closes what it asks, with its own keys. Some agents take a message back for it that they had not begun to answer. With `takes` its words are the answer, and nowhere else; else the chat still shows it.",
+      "description" : "Stops an agent's turn, or closes what it asks, with its own keys. Some agents take a message back for it that they had not begun to answer. With `takes` its words are the answer, and nowhere else; else the chat still shows it. Several come in the order they were sent, each on lines of its own.",
       "name" : "session.stop",
       "paramStructure" : "by-name",
       "params" : [

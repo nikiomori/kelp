@@ -18,9 +18,12 @@ extension LiveSession {
         /// The last Stop asked the user something while work it would have been held for went on (`stop(asks:)`): the
         /// row is done, but a pause would end that work.
         var askedAtWork = false
-        /// Whose permission dialogs are open, and how many: subagents by id, "" for the main thread. Claude Code sends
-        /// no hook for an answer, and none for the next dialog of a batch when the first is answered.
-        var asking: [String: Int] = [:]
+        /// The user cut short the turn that the last Stop ended, so it isn't done either once what it was held for is.
+        var cut = false
+        /// The questions its hooks told that aren't over, which of them the row asks, and what its report calls the
+        /// dialog on its screen (`OpenAsk`). Claude Code sends no hook for an answer, and none for the next dialog of a
+        /// batch when the first is answered.
+        var open: [OpenAsk] = [], front: UUID?, named: OpenAsk.Named?
         /// Whether AskUserQuestion is open. A key answers one of its questions, and only its PostToolUse says that was
         /// the last.
         var questionOpen = false
@@ -78,7 +81,10 @@ extension LiveSession {
             holding = try container.decodeIfPresent(Bool.self, forKey: .holding) ?? kept.holding
             parked = try container.decodeIfPresent(Bool.self, forKey: .parked) ?? kept.parked
             askedAtWork = try container.decodeIfPresent(Bool.self, forKey: .askedAtWork) ?? kept.askedAtWork
-            asking = try container.decodeIfPresent([String: Int].self, forKey: .asking) ?? kept.asking
+            cut = try container.decodeIfPresent(Bool.self, forKey: .cut) ?? kept.cut
+            open = try container.decodeIfPresent([OpenAsk].self, forKey: .open) ?? Self.counted(from: decoder)
+            front = try container.decodeIfPresent(UUID.self, forKey: .front) ?? (open.count == 1 ? open[0].id : nil)
+            named = try container.decodeIfPresent(OpenAsk.Named.self, forKey: .named)
             questionOpen = try container.decodeIfPresent(Bool.self, forKey: .questionOpen) ?? kept.questionOpen
             reportAsked = try container.decodeIfPresent(ReportAsked.self, forKey: .reportAsked)
             ownTurn = try container.decodeIfPresent(OwnTurn.self, forKey: .ownTurn)
@@ -100,6 +106,14 @@ extension LiveSession {
             permissions = try container.decodeIfPresent([Permission].self, forKey: .permissions) ?? kept.permissions
             ownWords = try container.decodeIfPresent([OwnWords].self, forKey: .ownWords) ?? kept.ownWords
             unheard = try container.decodeIfPresent([OwedInput].self, forKey: .unheard) ?? kept.unheard
+        }
+
+        /// An older kelpd only counted the open questions, by who asked. The row has the words of the last.
+        private static func counted(from decoder: Decoder) throws -> [OpenAsk] {
+            struct Counted: Decodable { let asking: [String: Int]? }
+            return try (Counted(from: decoder).asking ?? [:]).flatMap { who, count in
+                (0..<count).map { _ in OpenAsk(by: who, at: nil, says: .init(), told: nil, isForm: false) }
+            }
         }
     }
 

@@ -201,7 +201,7 @@ final class LiveSession: Sendable {
         }
         (st.logSize, st.turnDrawn) = (st.logSize + chunk.count, st.turnDrawn + chunk.count)
         st.noteDrawn(chunk.count)
-        let said = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread, st.menuID)
+        let said = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread)
         var heard = Heard(probe: st.readReports(text, chunk), topic: st.readTopic(text, chunk))
         let marked = readShell(text, chunk, &st), told = st.readNotifications(text, chunk)
         if let keys = st.releaseHeld() { write(keys) }   // under the lock: keys typed next go after them
@@ -222,7 +222,7 @@ final class LiveSession: Sendable {
         heard.id = st.record.id
         heard.trimLog = st.logSize > Self.logLimit
         let changed = st.sync()
-        let now = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread, st.menuID)
+        let now = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread)
         emit(changed ?? (said != now || marked || told ? st.record : nil))
         return heard
     }
@@ -292,6 +292,7 @@ final class LiveSession: Sendable {
         guard !state.withLock({ $0.atRest }) else { return false }
         steer()
         readScreen()
+        endCutTurn()
         state.withLock { st in
             st.detector.tick()
             st.releaseStale()
@@ -307,13 +308,16 @@ final class LiveSession: Sendable {
                 }
             }
             let named = st.nameAfterShell()
+            st.askNext()
             if st.noteQuiet() || st.commandRanLong() || named { emit(st.record) }
             emit(st.sync())
             continueIfDue(&st)
             if st.dialog.entered != nil { sends.async { [weak self] in self?.enterAgain() } }
             // Deliver the launch prompt once the TUI has drawn and gone quiet (or after a timeout).
-            // A program that prints nothing (cat) is quiet too.
-            let isSilent = Date().timeIntervalSince(st.lastOutputAt ?? st.started) > 1.5
+            // A program that prints nothing (cat) is quiet too. Claude Code counts the seconds of the agents it started
+            // on its screen, so once it has answered the time since its last hook counts.
+            let lastAt = st.record.answeredAtWork ? st.lastHookAt : st.lastOutputAt ?? st.started
+            let isSilent = Date().timeIntervalSince(lastAt) > 1.5
             let quiet = isSilent && (st.startedUp || !hasPick(st.record))
             let settled = st.settled(quiet: quiet, size: pty.size)
             // Not once the session is let go, because a session being handed over takes what waits along with it

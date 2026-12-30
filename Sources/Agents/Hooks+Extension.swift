@@ -26,11 +26,18 @@ extension Hooks {
           });
           pi.on("tool_execution_start", ({ toolName, toolCallId: id, args }) => {
             if (toolName !== "ask" || !args?.html) return;
-            // A message closes the form, and the agent goes on with what it says (`AskForm`).
+            // A message closes the form, and the agent goes on with what it says (`AskForm`). It would refuse a tool
+            // that asks beside it too, so it waits until that was answered.
             return ask(id, { tool_name: "ask", tool_input: args }, ({ updatedInput: { questions, answers } }) => {
               const all = questions.map(({ question }) => [question, answers[question]]);
               const words = all.length > 1 ? all.map((one) => one.join("\\n")).join("\\n\\n") : all[0][1];
-              pi.sendUserMessage(words.replaceAll(" (Recommended)", ""), { deliverAs: "steer" });
+              const say = (isAlone) => {
+                if (!asked.has(id)) return;   // answered in the terminal, or the turn was stopped
+                const isBeside = [...asked.values()].some(({ what }) => what.tool_name !== "ask");
+                if (isBeside || !isAlone) return setTimeout(() => say(!isBeside), 200);
+                pi.sendUserMessage(words.replaceAll(" (Recommended)", ""), { deliverAs: "steer" });
+              };
+              say(true);
             });
           });
           pi.on("tool_execution_end", ({ toolCallId }) => over(toolCallId));

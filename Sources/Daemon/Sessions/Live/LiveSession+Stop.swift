@@ -13,7 +13,7 @@ extension SessionStop: AsyncHandled {
         guard let session = permissions.live[id] else { return nil }
         // Over a permission Kilo's key only opens a field for what to do instead. Its plugin turns the permission down.
         if session.snapshot.agent == "kilo",
-            session.answeredThroughHook(nil, take: { _ in permissions.answerPermission(id, "deny") })
+            session.answeredThroughHook(nil, take: { permissions.answerPermission(id, "deny", to: $0?.id) }) != nil
         {
             return nil
         }
@@ -38,7 +38,9 @@ extension LiveSession {
             else { return ([], nil) }
             st.stopKeyAt = Date()
             if let users { return (users.map { [$0.wayOut ?? "\u{1B}"] } ?? [], nil) }
-            let isUntold = st.waits && st.isCrushsUntold
+            // What its turn asks is turned down, whether Crush told it or not.
+            let isTurns = over?.option(for: "deny") != nil || st.dialog.menu?.isForm == true
+            let isUntold = st.waits && st.isCrushsUntold && !isTurns
             guard !st.waits || isUntold else {
                 let times = st.agent.id == "omp" && !st.record.asksPermission ? 2 : 1
                 return (st.agent.stopKeys.prefix(1).flatMap { Array(repeating: $0, count: times) }, nil)
@@ -130,11 +132,12 @@ extension LiveSession {
         }
     }
 
-    /// The message sent last, once it stands in the agent's field again.
+    /// The message sent last, once it stands in the agent's field again. Its turn is over then.
     private func givenBack() async throws -> (text: String, at: Date)? {
         let sent = state.withLock { (text: $0.lastSent, at: $0.lastSentAt) }
-        guard !sent.text.isEmpty else { return nil }
-        return try await soon(10) { Self.ends(sent.text, with: field()) } ? sent : nil
+        guard !sent.text.isEmpty, try await soon(10, { Self.ends(sent.text, with: field()) }) else { return nil }
+        endCutTurn(isBack: true)
+        return sent
     }
 
     /// Looks `times` times, a tenth of a second apart, whether `done` is so.

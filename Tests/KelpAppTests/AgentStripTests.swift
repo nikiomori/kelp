@@ -232,7 +232,8 @@ private let screenArea = NSRect(x: 0, y: 0, width: 2000, height: 1200)
 }
 
 /// A digit on the card is the one the agent's own menu has beside that answer, as in its terminal. No answer is ↩'s,
-/// and they arm as Allow does, so a click meant for something else picks none.
+/// and they arm as Allow does, again for the next question in the same words, so a click meant for something else picks
+/// none.
 @MainActor @Test func theCardsDigitsAreItsMenusOwn() async throws {
     var asks = session("a", .waiting, summary: "Write down the findings")
     let answers = ["Yes, proceed", "No, reject", "Always"]
@@ -240,6 +241,9 @@ private let screenArea = NSRect(x: 0, y: 0, width: 2000, height: 1200)
     let card = StripCard(asks, app: AppModel(), fullScreen: false) { _ in }
     let buttons = card.body(asks, .choices(answers)).flatMap { $0.allSubviews(of: NSButton.self) }
     #expect(buttons.map(\.keyEquivalent) == ["2", "3", ""] && !buttons.contains(where: \.isEnabled))
+    #expect(try await waitFor { buttons.allSatisfy(\.isEnabled) })
+    card.armAnew()
+    #expect(buttons.allSatisfy { !$0.isEnabled })
     #expect(try await waitFor { buttons.allSatisfy(\.isEnabled) })
 }
 

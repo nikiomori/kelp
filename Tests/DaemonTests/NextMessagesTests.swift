@@ -184,7 +184,7 @@ extension Chat {
 /// OpenCode 2 rests before its plugin's Stop comes, and Kilo has only the Stop. Nor when an agent it started goes on.
 @Test(arguments: [
     ("stop idle", AgentStatus.idle), ("stop idle cut", .idle), ("stop cut idle", .idle), ("cut", .idle),
-    ("send stop working idle cut", .idle), ("helper stop cut", .working)
+    ("send stop working idle cut", .idle), ("helper stop cut", .working), ("helper stop cut idle", .idle)
 ])
 func aTurnCutShortSendsNothing(steps: String, ends: AgentStatus) async throws {
     let f = try await chat(hooks: .settingsFlag("--settings"))
@@ -197,6 +197,24 @@ func aTurnCutShortSendsNothing(steps: String, ends: AgentStatus) async throws {
     let row = try await f.row()
     #expect(row?.status == ends && row?.next == ["one", "two"] && row?.nextHeld == 2)
     #expect((row?.summary == "Stopped by you") == (ends == .idle))
+}
+
+/// What waits goes in as its turn ends, also while an agent it started works on, whose seconds Claude Code counts on
+/// its screen.
+@Test func whatWaitsGoesInBesideAnAgentAtWork() async throws {
+    let f = try await chat(hooks: .settingsFlag("--settings"))
+    defer { f.w.d.stop() }
+    try await f.plays("working helper")
+    _ = try await f.w.c.call(SessionNext(id: f.id, add: "words"))
+    #expect(try await f.tickKeeps())
+    let ls = try #require(f.w.d.sessions.existing(f.id))
+    try await f.plays("done")
+    #expect(try await f.row()?.answeredAtWork == true)
+    #expect(
+        try await waitFor(10) {
+            ls.state.withLock { $0.lastOutputAt = Date() }
+            return try await f.screen().contains("words")
+        })
 }
 
 /// What waits is the user's to send after a turn that failed. It goes in once a turn that Kelp goes on with ends (an

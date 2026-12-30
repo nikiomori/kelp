@@ -13,9 +13,11 @@ enum SubagentWatch {
     static func atWork(_ ls: LiveSession, _ sessions: Sessions) -> [JSONValue] {
         guard ls.snapshot.agent != Session.claudeAgent else { return [] }   // the end of one that failed
         look(at: ls, sessions)
-        return ls.snapshot.runningSubagents.map {
-            .object(["id": .string($0.id), "type": "subagent", "status": "running"])
-        }
+        return tasks(of: ls.snapshot)
+    }
+
+    fileprivate static func tasks(of session: Session) -> [JSONValue] {
+        session.runningSubagents.map { .object(["id": .string($0.id), "type": "subagent", "status": "running"]) }
     }
 
     /// Puts Codex's subagents on the row as its files have them (`SubagentTranscript.codexAtWork`).
@@ -42,5 +44,25 @@ enum SubagentWatch {
             if let done, done == quiet { return ls.release(done) }
             start(ls, sessions, quiet: done)
         }
+    }
+}
+
+extension LiveSession {
+    /// Ends the turn of Claude Code that a stop or a "No" cut short while agents it started go on. No hook comes then,
+    /// and it reports that it works as long as they do. Its conversation tells, or else the message it was stopped
+    /// over, which stands in its field again (`isBack`).
+    /// Limit: a conversation on a host isn't read, so there the screen has to tell.
+    func endCutTurn(isBack: Bool = false) {
+        let armed = state.withLock { $0.interruptArmed?.at }, session = snapshot
+        guard isBack || armed != nil, session.agent == Session.claudeAgent, session.subagents != nil else { return }
+        var at: TimeInterval?
+        if !isBack, let armed {
+            guard let path = transcriptPath,
+                ClaudeHistory.stopped(transcript: URL(fileURLWithPath: path), since: armed)
+            else { return }
+            at = ProcessInfo.processInfo.systemUptime - Date().timeIntervalSince(armed)   // on the hooks' clock
+        }
+        let shells = (session.background ?? []).map { JSONValue.object(["type": "shell", "command": .string($0)]) }
+        _ = stop(SubagentWatch.tasks(of: session) + shells, goal: nil, cutShort: true, at: at)
     }
 }
