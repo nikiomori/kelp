@@ -122,7 +122,8 @@ extension LiveSession {
     fileprivate func settle() -> Bool {
         state.withLock { st in
             guard let report = st.shown.unsettled else { return false }   // it said something else meanwhile
-            guard report.isEnd, st.record.subagents != nil else {
+            // Told once more as the last of them ends, it isn't news: the agent may go on by itself in a moment.
+            guard report.isEnd, st.record.subagents != nil || st.kept.holding else {
                 st.apply(report, looked: true)
                 emit(st.sync() ?? st.record)
                 return false

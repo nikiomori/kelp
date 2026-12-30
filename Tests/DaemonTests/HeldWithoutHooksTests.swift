@@ -106,10 +106,10 @@ private struct Untold {
     }
 }
 
-/// It ends with the last of them, unless that wakes the agent: then with that turn. The row has those still at work,
-/// also while the agent goes on by itself.
-@Test(arguments: ["crush", "hermes", "muse"], [false, true])
-func aTurnWithoutHooksGoesOnWhileItsSubagentsWork(agent: String, woken: Bool) async throws {
+/// It ends with the last of them, unless one's end wakes the agent: then with that turn. The row has those still at
+/// work, also while the agent goes on by itself. Done comes once.
+@Test(arguments: ["crush", "hermes", "muse"], ["no one", "the first", "the last"])
+func aTurnWithoutHooksGoesOnWhileItsSubagentsWork(agent: String, wakes: String) async throws {
     let chat = try await Untold(agent)
     defer { chat.w.d.stop() }
     #expect(chat.row?.answeredAtWork == true && chat.row?.unread == true && chat.tasks == ["One", "Two"])
@@ -118,16 +118,16 @@ func aTurnWithoutHooksGoesOnWhileItsSubagentsWork(agent: String, woken: Bool) as
     try chat.ended("One")
     #expect(try await waitFor(20) { chat.tasks == ["Two"] })
     #expect(chat.row?.answeredAtWork == true && chat.row?.unread == false)
-    if woken {
+    if wakes == "the first" {
         chat.says("state=working")
         if agent == "muse" { chat.says("state=working:id=followup") }
         #expect(try await waitFor(20) { chat.row?.answered == nil })
     }
     try chat.ended("Two")
-    if woken {
-        #expect(try await waitFor(20) { chat.tasks.isEmpty })
-        chat.says("state=done")
-    }
+    if wakes == "the first" { #expect(try await waitFor(20) { chat.tasks.isEmpty }) }
+    // Muse says that it is done at the end of the last one too, before it goes on.
+    if wakes == "the last" { for state in ["done", "working"] { chat.says("state=\(state)") } }
+    if wakes != "no one" { chat.says("state=done") }
     #expect(try await waitFor(20) { chat.row?.status == .done })
     #expect(chat.states == [.working, .done])
 }
