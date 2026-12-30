@@ -115,7 +115,8 @@ extension ChatModel {
     }
 
     /// Shows the terminal for a slash command only it can show: at once for one known to open a screen, and else when
-    /// nothing came of it, neither a turn nor a line in the chat after `last`, the chat's last as the command was sent.
+    /// nothing came of it: no turn, no question with its answers, no line in the chat after `last`, the chat's last as
+    /// the command was sent.
     /// Not under a message being typed, the rest of which would go to the terminal.
     /// Limit: told by the time gone by, longer for Claude Code, whose own screens are known.
     func followCommand(_ text: String, after last: String?, wait: Duration? = nil) async {
@@ -138,7 +139,7 @@ extension ChatModel {
             return show(conversation)
         }
         guard await passed(wait ?? (claude ? .seconds(5) : .seconds(2))) else { return }
-        if !working, turns.last?.id == last, draft.isEmpty {
+        if !working, !waitsForAnswer, turns.last?.id == last, draft.isEmpty {
             showTerminal()
         }
     }

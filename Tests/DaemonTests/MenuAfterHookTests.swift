@@ -103,6 +103,24 @@ func itsOwnAnswerToAPermissionIsNoted(answer: String, denied: Bool) async throws
     #expect(noted.map(\.what) == ["Allow touch notes.txt?"] && noted.map(\.denied) == [denied])
 }
 
+/// A permission that comes right after a command isn't what that command asks back, though its menu is read before its
+/// hook is heard: it starts at its own answer again, and words are a "No" to it and a message.
+@Test func aPermissionRightAfterACommandIsTheTurns() async throws {
+    let a = try await Asked(asker("Working", menu(one.0, one.1), "gone"))
+    defer { a.w.d.stop() }
+    try await a.working()
+    _ = try await a.w.c.call(SessionSend(id: a.id, text: "/side"))
+    try #require(try await waitFor(15) { try await a.row()?.choiceAt == -1 })
+    try await a.hears("PermissionRequest", "waiting", command(one.0, one.1))
+    try #require(
+        try await waitFor(15) {
+            let row = try await a.row()
+            return row?.summary == "Allow touch notes.txt?" && row?.choices?.count == 3 && row?.choiceAt == nil
+        })
+    #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: ["Allow touch notes.txt?": ["Use the log"]])))
+    #expect(try await waitFor(10) { a.pressed?.contains("RET;E;") == true })
+}
+
 /// Of two commands asked about at once, the row has the one on the screen, whichever hook came last, and an answer for
 /// the other isn't taken. A "No" ends the turn, so nothing more is asked.
 @Test func twoAtOnceAreAnsweredEachInItsMenu() async throws {

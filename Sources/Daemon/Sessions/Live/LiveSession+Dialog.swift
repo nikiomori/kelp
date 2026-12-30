@@ -48,8 +48,8 @@ extension LiveSession.State {
         /// What stands before the cursor in the agent's field, as it was last seen there, and the dialog of its own
         /// over that which the user has to close (`fieldTakes`).
         var mark: String?, own: LeftOpen?
-        /// The command sent last, and when: it may have opened one (`leftOpen`).
-        var command: (name: String, at: Date)?
+        /// The last line sent, when that is a command: it may have opened one (`leftOpen`), or a question.
+        var command: SentCommand?
 
         /// Whether `keys` pick one of its answers at once.
         func takes(_ keys: Data) -> Bool { menu?.options.contains { $0.key.map { Data($0.utf8) } == keys } == true }
@@ -120,7 +120,7 @@ extension LiveSession.State {
     /// build the plan it made). A menu that came of what was typed or sent since is the user's own (/model).
     private var asksUnsaid: Bool {
         guard readsDialogs, !answersItself else { return false }
-        if crushMayAsk || dialog.own != nil { return true }
+        if crushMayAsk || dialog.own != nil || askingCommand != nil { return true }
         guard typedYet else { return record.status == .idle && (trustQuestionOpen() || menuOpen()) }
         guard record.status == .done, let ended = record.statusAt, Date().timeIntervalSince(ended) < 10 else {
             return false
@@ -159,10 +159,14 @@ extension LiveSession.State {
         guard !dialog.isClosing else { return false }   // read before it was answered
         if let answered = dialog.answered {
             dialog.answered = nil   // still there: its key wasn't taken, so it is asked again
+            if menu == nil { dialog.command?.asks = false }
             guard waits || menu?.isSame(as: answered.menu) == true || menu != nil && asksOn else { return false }
         }
         guard let menu else {
-            guard dialog.menu != nil || dialog.before != nil || dialog.saysSignIn else { return false }
+            guard dialog.menu != nil || dialog.before != nil || dialog.saysSignIn else {
+                dialog.command?.asks = false
+                return false
+            }
             guard dialog.isMissing else {
                 (dialog.isMissing, dialog.next) = (true, Date().addingTimeInterval(0.3))
                 return false
@@ -177,11 +181,14 @@ extension LiveSession.State {
                 record.summary = report   // it asks still, where only its terminal answers
             }
             dialogOver()
+            dialog.command?.asks = false
             return true
         }
         dialog.isMissing = false
         if dialog.menu?.isSame(as: menu) == true, record.asksWhole == command { return false }
         if !waits {
+            let asks = dialog.own == nil && askingCommand != nil
+            dialog.command?.asks = asks
             dialog.before = record.status
             detector.override(.waiting, because: "a question on its screen")
         }
@@ -200,9 +207,13 @@ extension LiveSession.State {
         (record.choices, record.asksWhole) = (menu.isTerminals ? nil : menu.labels, command)
         record.choiceNotes = menu.options.allSatisfy(\.note.isEmpty) ? nil : menu.options.map(\.note)
         record.choiceKeys = menu.digits
-        record.choiceAt = menu.isForm ? menu.options.firstIndex(where: \.marked) : nil
+        // Return alone answers no yes-or-no that a command brought up: its yes may delete the conversation.
+        let marks = menu.isForm ? menu.options.firstIndex(where: \.marked) : nil
+        record.choiceAt = asksBack && menu.hasNo ? -1 : marks
         // Over a question that a turn ends with stands what was said in that turn.
-        let words = dialog.before == .done ? [] : menu.words.filter { $0 != record.summary && $0 != command }
+        let words =
+            dialog.before == .done && !asksBack
+            ? [] : menu.words.filter { $0 != record.summary && $0 != command }
         record.asksNote = words.isEmpty ? nil : words.joined(separator: "\n")
         return true
     }
@@ -282,12 +293,12 @@ extension LiveSession {
         }
     }
 
-    private func menu(_ drawn: Data, _ size: (cols: UInt16, rows: UInt16), _ told: [ToldAsk]?) -> AgentMenu? {
+    func menu(_ drawn: Data, _ size: (cols: UInt16, rows: UInt16), _ told: [ToldAsk]?) -> AgentMenu? {
         if let own = ownDialog() { return own }
-        let (agent, start, isClaudes, isUntold, atWork) = state.withLock {
+        let (agent, start, isClaudes, isUntold, atWork, command) = state.withLock {
             (
                 $0.agent.id, $0.dialog.saysSignIn ? $0.typedYet : nil, $0.asksOfClaudesOwn, $0.isCrushsUntold,
-                $0.isAtWork
+                $0.isAtWork, !$0.waits || $0.dialog.before != nil ? $0.askingCommand?.name : nil
             )
         }
         return Log.session.attempt("reading a question off the screen") {
@@ -298,6 +309,7 @@ extension LiveSession {
                 if !AgentMenu.hasProgram(on: screen) { state.withLock { $0.programEnded() } }
                 return signIn ?? AgentMenu.crushs(untold: screen, atWork: atWork)
             }
+            if let command { return signIn ?? AgentMenu.asked(after: command, on: screen, of: agent) }
             return signIn
                 ?? AgentMenu.crushsForm(on: screen) { callbacks.chatFile(self).map(OpenCall.questions) ?? [] }
                 ?? AgentMenu.read(screen, of: agent) ?? (isClaudes ? AgentMenu.claudes(screen) : nil)

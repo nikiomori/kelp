@@ -376,7 +376,8 @@ extension PhoneBridge {
             session, name: name, project: repo?.name ?? "", projectId: repo?.id,
             workspace: worktree?.displayName ?? "",
             questionId: session.asksPermission
-                ? live[session.id].flatMap { permissions.questionId($0, for: session.summary) } : nil)
+                ? live[session.id].flatMap { permissions.questionId($0, for: session.summary) } : nil,
+            takesMessages: live[session.id]?.state.withLock(\.isUsers) == true)
     }
 
     /// Handles a saved change to a session. The phones hear of an agent that looks different now, or that is gone.

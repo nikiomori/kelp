@@ -258,20 +258,14 @@ func theSecondMessageWaitsForTheDialogToo(kind: String) async throws {
 }
 
 /// The field gets no Esc: with an old message in it (↑), for an agent that no text was seen in the field of, or that
-/// works, begins to (`late`, `slow`) or may (`silent`), nor when nothing was typed since its turn (`moved`). An agent
+/// begins to work (`late`, `slow`) or may (`silent`), nor when nothing was typed since its turn (`moved`). An agent
 /// that draws its field in another way after a command (`odd`, `hint`) gets one, which opens nothing, and the message
 /// goes in as ever. A command that it doesn't know (`unknown`) is taken out before it.
-@Test(arguments: [
-    "an old message", "nothing sent yet", "at work", "late", "slow", "silent", "moved", "odd", "hint", "unknown"
-])
+@Test(arguments: ["an old message", "nothing sent yet", "late", "slow", "silent", "moved", "odd", "hint", "unknown"])
 func aMessageGoesIntoAnyOtherField(kind: String) async throws {
     let isOdd = ["odd", "hint"].contains(kind), (a, live) = try await agent("\u{2503} ", kind)
     defer { a.w.d.stop() }
     if kind != "nothing sent yet" { try await a.meets() }
-    if kind == "at work" {
-        try await a.send("Work")
-        #expect(try await waitFor(10) { try await a.heard().last == "Work" })
-    }
     if kind == "moved" {
         #expect(try await waitFor(10) { try await a.shows("$") })
     } else if let shown = ["odd": "$", "hint": ">", "late": "Reading", "slow": "Reading", "unknown": "/config"][kind] {

@@ -15,7 +15,7 @@ enum PhoneAgent {
     /// project's name, and `workspace` is the workspace's `Worktree.displayName`.
     static func from(
         _ session: Session, name: String, project: String, projectId: String? = nil, workspace: String,
-        questionId: UUID? = nil
+        questionId: UUID? = nil, takesMessages: Bool = false
     ) -> [String: JSONValue] {
         let follow = session.followAsks ? session.follow : nil
         let waiting = session.status == .waiting || follow != nil
@@ -37,6 +37,7 @@ enum PhoneAgent {
             // What This Session would allow, in words ("npm test commands"), where the agent offers it.
             if let words = session.allowsForSession { ask["session"] = .string(words) }
         }
+        if takesMessages { ask["takesMessages"] = .bool(true) }   // what is typed is no answer to it
         return [
             "id": .string(session.id), "title": .string(session.displayTitle),
             "agent": .string(session.agent ?? ""), "agentName": .string(name),

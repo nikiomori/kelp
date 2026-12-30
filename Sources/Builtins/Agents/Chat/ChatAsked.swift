@@ -59,14 +59,16 @@ struct AskedChange: Equatable {
 }
 
 extension ChatModel {
-    /// Whether the agent asks something before it starts, so what is sent waits. One that quit there left nothing newer
-    /// to read, and asks no more. A plan from before it was started again takes words at once.
+    /// Whether the agent asks something before it starts, or before it does what a command says, so what is sent waits.
+    /// One that quit there left nothing newer to read, and asks no more. A plan from before it was started again takes
+    /// words at once.
     var waitsToStart: Bool { conversation?.asksFirst == true && session?.status != .exited && !asksPlan }
     private var asksPlan: Bool { session?.summary == PlanAsk.question }
-    /// The same, with answers only its terminal has. The row of one just answered has none either, a moment before the
-    /// conversation is read again.
+    /// The same before the start, with answers only its terminal has. The row of one just answered has none either, a
+    /// moment before the conversation is read again.
     var asksFirst: Bool {
-        waitsToStart && session?.choices == nil && (session?.status == .waiting || session?.statusAt == readAt)
+        waitsToStart && turns.isEmpty && session?.choices == nil
+            && (session?.status == .waiting || session?.statusAt == readAt)
     }
 
     /// Whether a call of the agent's waits for the answer. None does for a dialog the user opened (/config): what is
@@ -82,7 +84,7 @@ extension ChatModel {
         let message = String(localized: "Message \(app.catalog.name(session?.agent))")
         return switch asks {
         case .permission? where asksPlan, .choices? where asksPlan: String(localized: "Or say what to change")
-        case .choices? where waitsToStart: message   // it waits for the answer
+        case .choices? where waitsToStart, .look? where waitsToStart: message   // it waits for the answer
         case .choices? where session?.asksPermission == true || session?.asksWhole != nil, .permission?:
             String(localized: "Or tell it what to do instead")
         case .look? where sheet == nil && (isBot || session?.choices == nil && !asksByCall): message
@@ -116,9 +118,10 @@ extension ChatModel {
             step: step, path: ChatSteps.detail(wanted.detail, in: session?.cwd), lines: AskedChange.lines(lines))
     }
 
-    /// The line of a run of tools: what it did, and what it waits to be allowed.
+    /// The line of a run of tools: what it did, and what it waits to be allowed. What a command brought up is about
+    /// none of them.
     func line(of turn: Turn) -> String {
-        let asks = turn.id == turns.last?.id && session?.status == .waiting && turn.asking != nil
+        let asks = turn.id == turns.last?.id && session?.status == .waiting && !waitsToStart && turn.asking != nil
         // A chat that another version of Kelp's daemon read has the English words alone.
         return (asks ? turn.askingDeeds : turn.deeds).map(ChatDeed.line) ?? (asks ? turn.asking : nil) ?? turn.text
     }

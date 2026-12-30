@@ -210,3 +210,25 @@ extension OneAtATime {
     model.show(.init(turns: [turn], more: false, known: true))
     #expect(model.fieldSays == says)
 }
+
+/// What an agent asks before it does what a command says ("/delete") stands under the conversation, and words are a
+/// message that waits for the answer. No answer is marked, so ↩ alone takes none. What runs in the turn beneath doesn't
+/// wait for it. The terminal shows only when nothing else has the answers.
+@Test(arguments: [["Delete", "Cancel"], nil] as [[String]?])
+@MainActor private func whatACommandMakesAnAgentAskKeepsTheConversation(choices: [String]?) async {
+    let app = BareApp().app, model = ChatModel(id: "a", app: app)
+    var s = Session(id: "a", worktreeId: "w", cwd: "/p", command: "grok", agent: "grok", status: .waiting)
+    (s.summary, s.choices, s.choiceAt) = ("Delete this session permanently?", choices, choices.map { _ in -1 })
+    app.sessions = [s]
+    var runs = ChatModel.Turn(id: "t", role: .did, text: "Ran 1 command")
+    runs.asking = "Wants to run 1 command"
+    model.show(.init(turns: [runs], more: false, known: true, asksFirst: true))
+    #expect(model.line(of: runs) == "Ran 1 command")
+    #expect(!model.asksFirst && model.waitsToStart && model.fieldSays == "Message Grok")
+    #expect(model.asks == choices.map { .choices($0) } ?? .look && model.chosen == nil)
+    #expect(model.move(1) == (choices != nil) && model.chosen == choices.map { _ in 0 })
+    var shown = false
+    model.showTerminal = { shown = true }
+    await model.followCommand("/delete", after: "t", wait: .seconds(0.05))
+    #expect(shown == (choices == nil))
+}

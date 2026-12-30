@@ -91,7 +91,7 @@ extension LiveSession {
             if st.saysItself {
                 // An answer to a question or a permission menu means the agent works again (Claude Code sends no hook
                 // for that).
-                if st.waits && st.dialog.own == nil || st.asked,
+                if st.waits && !st.isUsers || st.asked,
                     Self.answersMenu(keys) || st.menuFollows && st.dialog.takes(keys)
                 {
                     st.interruptArmed = (Date(), "")
@@ -99,8 +99,8 @@ extension LiveSession {
                 }
             } else if st.waits, !st.asked, !ofPlan,   // one a hook told has its end told too
                 !(st.isAway && st.detector.reported),
-                // So has Crush's, whose form stays open at Esc, or its screen ends it, as it does a dialog of its own.
-                st.record.agent != "crush", st.dialog.own == nil,
+                // So has Crush's, whose form stays open at Esc, or its screen ends it, as it does what the user opened.
+                st.record.agent != "crush", !st.isUsers,
                 Self.answersMenu(keys) || Self.isStopKey(keys) || Self.saysYesOrNo(keys)
             {
                 st.detector.answered()
@@ -215,7 +215,7 @@ extension LiveSession.State {
         (kept.typing, kept.boxEmpty) = ("", true)
         if !line.isEmpty {
             expectHook(after: line)
-            sent(line)
+            sent(line, isTyped: true)
         }
         return firstPrompt(line)
     }

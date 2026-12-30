@@ -33,7 +33,7 @@ extension LiveSession.State {
     /// because typed text's Enter would answer it. So does one that reports itself (Pi's "Trust project folder?"). A
     /// terminal's program doesn't: what is sent to it may be the answer.
     var asks: Bool {
-        waits && (reportsTurns || record.reportedBy != nil && (record.isAgent || record.typed != nil))
+        waits && (reportsTurns || asksBack || record.reportedBy != nil && (record.isAgent || record.typed != nil))
     }
 
     /// Whether the session's status comes from the agent turn by turn: hooks, or what they write in tmux on a host
@@ -191,8 +191,9 @@ extension LiveSession {
             if text == Session.goOnText, state.pendingPrompts.contains(where: { !$0.draft }) { return }
             // A dialog of the user's over an agent at work is no question of its turn: words wait for that to end, as
             // they do without the dialog.
-            if enter, state.dialog.before == .working, let menu = state.dialog.menu, menu.wayOut != nil,
-                !menu.isProgram, ClaudeCommands.parse(text) == nil
+            if enter, ClaudeCommands.parse(text) == nil,
+                state.dialog.before == .working,
+                state.asksForCommand || state.dialog.menu?.wayOut != nil && state.dialog.menu?.isProgram == false
             {
                 state.record.next = (state.record.next ?? []) + [text]
                 return emit(state.record)

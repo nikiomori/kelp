@@ -8,36 +8,42 @@ import Foundation
 // Limit: not known until this kelpd has sent the agent something, nor in tmux on a host, nor of one that a key (⌃R)
 // opened while the agent worked. It is typed as ever then.
 
-/// A dialog that may be open: what to call it, by the command that opened it, since when it could be, and whether the
-/// field under it is empty.
-struct LeftOpen { let name: String, since: Date, overEmpty: Bool }
+/// A dialog that may be open: what to call it, by the command that opened it, since when it could be, whether the field
+/// under it is empty, and whether the agent works beneath it.
+struct LeftOpen { let name: String, since: Date, overEmpty: Bool, atWork: Bool }
 
 extension LiveSession.State {
     /// A line sent with Return.
-    mutating func sent(_ text: String) {
+    mutating func sent(_ text: String, isTyped: Bool = false) {
         (lastSent, lastSentAt) = (text, Date())
-        if Self.isCommand(text) { dialog.command = (text, lastSentAt) }
+        if let command = SentCommand(text, at: lastSentAt, isTyped: isTyped) { dialog.command = command }
         if inTurn { turnSent.append(text) }
     }
-    /// nil while there can't be one that an Esc is safe for: the agent works, or Kelp only guesses that it doesn't, or
-    /// nothing opened one. A command does, sent since the last turn began: at once, or when that is over. So may a key
-    /// typed in the terminal since it ended, once the field is known: a command that is on its way still will tell by
-    /// what. A menu that nothing came before since then is the agent's question.
+    /// nil while there can't be one: nothing opened one, or Kelp only guesses that the agent rests. A command does,
+    /// sent since the last turn began, at once or when that is over, and one sent last of all may have before that: a
+    /// goal goes on with a turn of its own beneath it. So may a key typed in the terminal since the turn ended, once
+    /// the field is known: a command that is on its way still will tell by what. A menu that nothing came before since
+    /// then is the agent's question.
     var leftOpen: LeftOpen? {
         let ended = record.statusAt ?? .distantPast, typed = lastInputAt ?? .distantPast
-        let command = dialog.command.flatMap { $0.at > record.turnAt ?? .distantPast ? $0 : nil }
-        let last = max(typed, command?.at ?? .distantPast)
-        guard restsForNow, record.guessed != true, readsDialogs, kept.typing.isEmpty,
-            menuOpen() ? last > ended : command != nil || dialog.mark != nil && typed > ended
+        let isNew = dialog.command.map { $0.at > record.turnAt ?? .distantPast } == true
+        let command = isNew || dialog.command?.at == lastSentAt ? dialog.command : nil
+        let last = max(typed, command?.at ?? .distantPast), atWork = record.status == .working
+        guard readsDialogs, record.agent != "crush" || !atWork, kept.typing.isEmpty,
+            atWork
+                ? command != nil && atPromptOrMenu
+                : restsForNow && record.guessed != true
+                    && (menuOpen() ? last > ended : command != nil || dialog.mark != nil && typed > ended)
         else { return nil }
         return LeftOpen(
-            name: command?.name ?? ProgramStatus.ask("question") ?? "", since: max(last, ended),
-            overEmpty: kept.boxEmpty)
+            name: command?.name ?? ProgramStatus.ask("question") ?? "",
+            since: atWork || command != nil && !isNew ? last : max(last, ended), overEmpty: kept.boxEmpty,
+            atWork: atWork)
     }
-    /// Whether the Return after `text` waits until that stands in the field, which is known by it from then on. A
+    /// Whether the Return after `text` waits until that stands in the field, which is known by it from then on. A short
     /// command fits in one row, and what is sent after it needs the mark. Crush's field is known without one.
     func shows(_ text: String) -> Bool {
-        readsDialogs && record.agent != "crush" && dialog.mark == nil && Self.isCommand(text)
+        readsDialogs && record.agent != "crush" && dialog.mark == nil && dialog.command?.name == text
     }
     /// Its field has `mark` before the cursor.
     mutating func know(field mark: String) {
@@ -52,12 +58,25 @@ extension LiveSession.State {
 extension LiveSession {
     /// Whether the agent's field takes what is typed now. A dialog over it gets one Esc. Another may reach the field,
     /// where it opens Claude Code's list of earlier messages. So what still stands then is the user's to close, and the
-    /// text waits for that. When the Esc changed nothing there is no dialog.
+    /// text waits for that. When the Esc changed nothing there is no dialog. One that asks something gets none, nor one
+    /// over an agent at work: it would reach the turn.
     func fieldTakes(_ left: LeftOpen?) -> Bool {
         let (isCrush, isOpen) = state.withLock { ($0.record.agent == "crush", $0.dialog.own != nil) }
         let isFree = { self.state.withLock { !$0.isBehind } }
+        let note = { line in self.state.withLock { $0.trail.add(line) } }
         if isCrush { return isFree() && crushTakes() }
         if isOpen { return false }
+        if let left, left.atWork {
+            // A dialog is up a moment after its command.
+            if look({ _ in Date() > left.since + 1.5 && isAtField(left) }) { return isFree() }
+            if asksBack(left) { return false }
+            // Without a dialog there may be no field either, while a command that began this turn does its work.
+            let began = state.withLock { ($0.record.turnAt ?? .distantPast).timeIntervalSince(left.since) }
+            if (0..<3).contains(began) { return isFree() }
+            state.withLock { ($0.dialog.own, $0.dialog.read) = (left, -1) }   // told from the next look on
+            note("a dialog of the agent's own is over its field, which works: what was sent waits")
+            return false
+        }
         // What was typed or sent last has 3 s to open something or to begin a turn, which an agent may be late to tell.
         // Before that it is done when its field is there and it printed nothing for a second.
         guard let left, Date() < left.since + 3 || !isAtField(left) else { return isFree() }
@@ -67,7 +86,7 @@ extension LiveSession {
             return state.withLock { !$0.isAtRest || (isLate ? isIn || $0.isStill : isIn && $0.isStill) }
         }
         guard !isAtField(left), state.withLock({ $0.isAtRest && $0.isStill }) else { return isFree() }
-        let note = { line in self.state.withLock { $0.trail.add(line) } }
+        if asksBack(left) { return false }
         // OpenCode and Kilo leave a command in their field that their version doesn't have (`runFromList`).
         if Self.ends(left.name, with: field()) {
             takeOut(left.name)
@@ -87,7 +106,7 @@ extension LiveSession {
             note("an Esc closed nothing: its field looks different now")
             return true
         }
-        state.withLock { $0.dialog.own = left }
+        state.withLock { ($0.dialog.own, $0.dialog.read) = (left, -1) }   // told from the next look on
         note("a dialog of the agent's own is over its field, also after an Esc: what was sent waits")
         return false
     }
