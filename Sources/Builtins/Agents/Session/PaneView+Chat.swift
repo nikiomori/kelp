@@ -23,6 +23,29 @@ struct ChatSurface {
 final class ChatHost: NSHostingView<ChatView> {
     private var drag: ChatDrag?
     private var pointed: String?   // the selected words a right-click is on
+    private var keys: Any?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let keys { NSEvent.removeMonitor(keys) }
+        keys = window.flatMap { _ in
+            NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                MainActor.assumeIsolated { self?.typed(event) }   // local monitors run on the main thread
+                return event
+            }
+        }
+    }
+
+    /// Words of the page that were clicked or selected keep the keys, for ⌘C and ⇧→, and drop every letter: what is
+    /// typed goes into the field.
+    func typed(_ event: NSEvent) {
+        guard event.window === window, let words = window?.firstResponder as? NSView, words.isDescendant(of: self),
+            words is ChatSelectionView || (words as? NSTextView)?.isEditable == false,
+            event.modifierFlags.isDisjoint(with: [.command, .control, .function]),
+            let letter = event.characters?.unicodeScalars.first, letter.properties.generalCategory != .control
+        else { return }
+        rootView.field.focus()
+    }
 
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)

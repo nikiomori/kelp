@@ -203,10 +203,8 @@ extension OneAtATime {
         #expect(model.sent.isEmpty)
     }
 
-    /// A click on nothing in a chat puts the keys in its field, as a click on a terminal does: beside the field's one
-    /// line of text, in a new chat, and in the scroll view of one that asks.
-    @Test(arguments: [("", 14.0), ("", 300), ("Which colour?", 200)])
-    func aClickAnywherePutsTheKeysInTheField(asks: String, height: CGFloat) async throws {
+    /// A chat as its pane has it, in a window that is never shown.
+    private func shown(asks: String = "") async throws -> (NSWindow, ChatHost) {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)
         app.sessions = [chat("a", asks.isEmpty ? .idle : .waiting, asks: asks)]
         let view = ChatHost(
@@ -219,6 +217,14 @@ extension OneAtATime {
         #expect(try await waitFor(5) { model.loaded })
         view.layoutSubtreeIfNeeded()
         window.makeFirstResponder(nil)
+        return (window, view)
+    }
+
+    /// A click on nothing in a chat puts the keys in its field, as a click on a terminal does: beside the field's one
+    /// line of text, in a new chat, and in the scroll view of one that asks.
+    @Test(arguments: [("", 14.0), ("", 300), ("Which colour?", 200)])
+    func aClickAnywherePutsTheKeysInTheField(asks: String, height: CGFloat) async throws {
+        let (window, view) = try await shown(asks: asks)
         #expect(!(window.firstResponder is NSTextView))
         let place = NSPoint(x: 250, y: height)
         let click = try #require(
@@ -229,6 +235,28 @@ extension OneAtATime {
         let under = try #require(view.superview.flatMap { view.hitTest($0.convert(place, from: nil)) })
         under.mouseDown(with: click)
         #expect(window.firstResponder is NSTextView)
+    }
+
+    /// What is typed after a click on words of the page goes into the field. They keep the keys that are theirs.
+    @Test(
+        arguments: [
+            ("a", [], true), ("Ш", .shift, true), ("c", .command, false), ("\u{F702}", [.shift, .function], false),
+            ("\r", [], false)
+        ] as [(String, NSEvent.ModifierFlags, Bool)])
+    func whatIsTypedOverWordsGoesIntoTheField(typed: String, with: NSEvent.ModifierFlags, goes: Bool) async throws {
+        let (window, view) = try await shown(), words = NSTextField(wrappingLabelWithString: "Tried again")
+        words.isSelectable = true
+        view.addSubview(words)
+        words.selectText(nil)
+        let editor = try #require(window.firstResponder as? NSTextView)
+        #expect(!editor.isEditable)
+        view.typed(
+            try #require(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: with, timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, characters: typed,
+                    charactersIgnoringModifiers: typed, isARepeat: false, keyCode: 0)))
+        #expect((window.firstResponder as? NSTextView)?.isEditable == goes)
     }
 
     /// ↑ and ↓ go round the answers.
