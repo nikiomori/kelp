@@ -109,6 +109,8 @@ final class ChatModel {
     @ObservationIgnored var thumbnails: [ChatPicture: (image: NSImage, alone: Bool)] = [:]
     /// The pictures in its answers, and when each file was last changed.
     @ObservationIgnored var shown: [URL: (image: NSImage, changed: Date?)] = [:]
+    /// Shows files in Quick Look, the one at the number first.
+    @ObservationIgnored var quickLook: ([URL], Int) -> Void = { PathQuickLook.show($0, at: $1) }
 
     /// Something on the page was opened by hand, so it grows downwards from there: what was clicked stays under the
     /// pointer. Back at its end, the page follows new words again.
@@ -384,16 +386,6 @@ final class ChatModel {
             guard await app.call(SessionChoose(answer, to: session, whole: session.asksWhole)) != true else { return }
             armed = asked
             if isArmed { showTerminal() }   // its menu can't be read, or no hook waits any more: the terminal has it
-        }
-    }
-
-    /// Goes on to the next question, or sends all the answers after the last.
-    func nextQuestion() {
-        guard let sheet, isArmed, sheet.isAnswered else { return }
-        guard sheet.isLast, let answers = sheet.answers else { return self.sheet?.forward() ?? () }
-        Task {
-            // No hook waits for them any more: the terminal has the dialog.
-            if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal() }
         }
     }
 }

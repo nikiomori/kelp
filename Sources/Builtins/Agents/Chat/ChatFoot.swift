@@ -49,9 +49,12 @@ struct ChatFoot: View {
                 VStack(alignment: .leading, spacing: Metrics.gapWide) { told }
                     .padding(.top, Metrics.inset).padding(.horizontal, Metrics.gap)
             }
-            ChatFieldLine(typed: ChatField.width(of: model.draft.text, or: model.fieldSays)) {
+            ChatFieldLine(
+                says: ChatField.width(of: model.fieldSays) ?? 0, typed: ChatField.width(of: model.draft.text)
+            ) {
                 ChatField(model: model, handle: field, picker: picker, placeholder: model.fieldSays)
                 settings
+                if showsWhen { atRest }
             }
             .padding(.leading, Metrics.chatGap).padding([.vertical, .trailing], Metrics.gap)
         }
@@ -94,19 +97,31 @@ struct ChatFoot: View {
         }
     }
 
-    /// The + and Send, with the chat's settings between them, on two lines in a pane too narrow for one.
+    /// The + and Send, with the chat's settings between them, on two lines in a pane too narrow for one. When a message
+    /// is sent stands in the settings' place where they have one line too, so the first letter changes no height.
     @ViewBuilder private var settings: some View {
-        let when = waits && !model.showsMode ? when : nil
-        if let setup = model.setup, setup != ChatSetup() {
-            let settings = ChatSetupLine(model: model, setup: setup, when: when)
+        if let setup {
+            let settings = ChatSetupLine(model: model, setup: setup)
             ViewThatFits(in: .horizontal) {
+                if showsWhen {
+                    ZStack(alignment: .trailing) {
+                        atRest
+                        line { ChatSetupLine(model: model, setup: setup, when: when) }
+                    }
+                }
                 line { settings }
                 settings.stacked(attach, button)
             }
         } else {
-            line { when }
+            line { if showsWhen { when } }
         }
     }
+    /// As wide as the settings on one line, with nothing to see.
+    private var atRest: some View {
+        line { if let setup { ChatSetupLine(model: model, setup: setup, isMeasure: true) } }.hidden()
+    }
+    /// What the chat runs with. nil until any of it is known.
+    private var setup: ChatSetup? { model.setup == ChatSetup() ? nil : model.setup }
 
     private func line(@ViewBuilder _ settings: () -> some View) -> some View {
         HStack(spacing: Metrics.inset) {
@@ -116,9 +131,9 @@ struct ChatFoot: View {
         }
     }
 
-    /// What is typed waits for the turn's end, unless ⌘↩ sends it.
-    private var waits: Bool {
-        model.holdsMessages && model.asks == nil && !model.draft.isEmpty
+    /// What is typed waits for the turn's end, unless ⌘↩ sends it. ⇧⇥ shows the mode it goes to instead.
+    private var showsWhen: Bool {
+        model.holdsMessages && model.asks == nil && !model.draft.isEmpty && !model.showsMode
     }
     private var when: Text {
         Text(
@@ -237,10 +252,10 @@ struct ChatField: NSViewRepresentable {
         }
     }
 
-    /// How wide `text` is on one line, or the field's own words while nothing is typed. nil for more than a line.
-    static func width(of text: String, or placeholder: String) -> CGFloat? {
+    /// How wide `text` is on one line. nil for more than a line.
+    static func width(of text: String) -> CGFloat? {
         guard !text.contains(where: \.isNewline) else { return nil }
-        let words = (text.isEmpty ? placeholder : text) as NSString
+        let words = text as NSString
         return ceil(words.size(withAttributes: [.font: NSFont.ui(TextSize.reading)]).width) + Metrics.gapTight
     }
 

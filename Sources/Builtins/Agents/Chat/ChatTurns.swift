@@ -158,7 +158,7 @@ struct PromptBand: View {
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
             let (documents, words) = sentFiles(in: words)
             if !documents.isEmpty {
-                PictureRows { ForEach(documents, id: \.self) { ChatFileTile(path: $0, model: model) } }
+                PictureRows { ForEach(documents, id: \.self) { ChatFileTile(path: $0, row: documents, model: model) } }
             }
             if !words.isEmpty {
                 let shown = translated.map { String($0.characters) } ?? words
@@ -271,9 +271,10 @@ struct AnswerText: View {
     @State private var files: [String: URL] = [:]
 
     var body: some View {
+        let pictures = ChatBlock.pictures(blocks, files)
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                ChatBlock(block: block, files: files, code: code, needle: needle, model: model)
+                ChatBlock(block: block, files: files, code: code, needle: needle, model: model, pictures: pictures)
                     .modifier(FadesIn(over: fadesOver)).id(ChatSpot(turn: turn, block: index))
             }
         }

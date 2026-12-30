@@ -420,7 +420,7 @@ private enum Dialogs {
         (
             Dialogs.copilotCommand,
             [
-                "Yes", "Yes, and don't ask again for `touch` in this repo (/tmp/u)",
+                "Yes", "Yes, and don't ask again for touch in this repo (/tmp/u)",
                 "No, and tell Copilot what to do differently"
             ], [nil, nil, nil], 0
         ),

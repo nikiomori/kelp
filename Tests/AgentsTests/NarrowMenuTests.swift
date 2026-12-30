@@ -23,14 +23,14 @@ private let claudesPage = [
 ]
 private let codexs = [
     "Yes, proceed",
-    "Yes, and don't ask again for commands that start with `touch narrow-66577-notes-of-the-upload-queue.txt`",
+    "Yes, and don't ask again for commands that start with touch narrow-66577-notes-of-the-upload-queue.txt",
     "No, and tell Codex what to do differently"
 ]
 private let everything = "Yes, and don't ask again for anything (always-approve mode)"
 private let groks = ["Always allow: git tag", "Yes, proceed", "No, reject", "Never allow: git tag", everything]
 private let groksEdit = ["Yes, allow edits in uploads/ and memory for this session", "Yes", "No, reject", everything]
 private let copilots = [
-    "Yes", "Yes, and don't ask again for `touch` in this repo (/private/tmp/kproj/uploads)",
+    "Yes", "Yes, and don't ask again for touch in this repo (/private/tmp/kproj/uploads)",
     "No, and tell Copilot what to do differently"
 ]
 private let crushs = ["Allow", "Allow touch for Session", "Deny"]

@@ -85,6 +85,16 @@ extension ChatModel {
         }
     }
 
+    /// Goes on to the next question, or sends all the answers after the last.
+    func nextQuestion() {
+        guard let sheet, isArmed, sheet.isAnswered else { return }
+        guard sheet.isLast, let answers = sheet.answers else { return self.sheet?.forward() ?? () }
+        Task {
+            // No hook waits for them any more: the terminal has the dialog.
+            if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal() }
+        }
+    }
+
     /// The edit the agent waits to be allowed. nil for anything else it asks, and for an agent that writes a call down
     /// only once it is allowed.
     var wanted: SessionConversation.Step? {

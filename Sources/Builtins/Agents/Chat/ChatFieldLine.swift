@@ -2,16 +2,20 @@ import DesignKit
 import SwiftUI
 
 /// The field's words with the settings at their right end, on one line. Words that need more take the whole width, with
-/// the settings under them at the right; so do the field's own words in a pane too narrow for both.
+/// the settings under them at the right; so do the field's own words in a pane too narrow for both, and what is typed
+/// there then, so the first letter doesn't move the field. While something else stands in the settings' place, a third,
+/// hidden view is as wide as they are.
 struct ChatFieldLine: Layout {
-    /// How wide what is typed is on one line. nil for more than a line.
-    let typed: CGFloat?
+    /// How wide the field's own words are on one line, and what is typed. nil for more than a line.
+    let says: CGFloat, typed: CGFloat?
     static let gap = Metrics.inset, under = Metrics.gapWide
 
-    /// The width of the words beside `settings`, or nil where they don't fit there.
-    func beside(_ width: CGFloat, _ settings: CGFloat) -> CGFloat? {
+    /// The width of the words beside `settings`, or nil where they don't fit there, or the field's own don't beside the
+    /// settings `atRest`.
+    func beside(_ width: CGFloat, _ settings: CGFloat, atRest: CGFloat) -> CGFloat? {
         let left = width - settings - Self.gap
-        return typed.map { $0 <= left } == true ? left : nil
+        guard let typed, typed <= left, says <= width - atRest - Self.gap else { return nil }
+        return left
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -33,7 +37,7 @@ struct ChatFieldLine: Layout {
             views[view].sizeThatFits(.init(width: width, height: nil))
         }
         let line = size(1, nil)
-        if let left = beside(width, line.width) {
+        if let left = beside(width, line.width, atRest: views.count > 2 ? size(2, nil).width : line.width) {
             let words = size(0, left).height, height = max(words, line.height)
             return (
                 CGRect(x: 0, y: (height - words) / 2, width: left, height: words),

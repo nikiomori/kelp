@@ -8,6 +8,8 @@ import os
 /// One block of an answer, and for a quote the blocks in it.
 struct ChatBlock: View {
     let block: ChatMarkdown.Block, files: [String: URL], code: Color, needle: String, model: ChatModel
+    /// All pictures of the answer: Quick Look's arrow keys go through them.
+    let pictures: [String]
 
     var body: some View {
         if case .code = block {
@@ -18,6 +20,11 @@ struct ChatBlock: View {
     }
 
     static func isPicture(_ file: URL) -> Bool { FilePreviews.pictures.contains(file.pathExtension.lowercased()) }
+
+    /// The files of the pictures in `blocks`, from the first to the last.
+    static func pictures(_ blocks: [ChatMarkdown.Block], _ files: [String: URL]) -> [String] {
+        blocks.flatMap(\.pictures).compactMap { files[$0] }.filter(isPicture).map(\.path)
+    }
 
     @ViewBuilder private var drawn: some View {
         switch block {
@@ -36,7 +43,8 @@ struct ChatBlock: View {
                     .accessibilityElement(children: .combine).textSelection(.disabled)
                 }
                 ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                    ChatBlock(block: block, files: files, code: code, needle: needle, model: model)
+                    ChatBlock(
+                        block: block, files: files, code: code, needle: needle, model: model, pictures: pictures)
                 }
             }
             .foregroundStyle(note == nil ? .secondary : .primary)
@@ -47,7 +55,7 @@ struct ChatBlock: View {
         case .picture(let text, let path, let mark, let depth):
             if let file = files[path], Self.isPicture(file) {
                 let picture = AnswerPicture(
-                    file: URL(fileURLWithPath: file.path), shows: String(text.characters), model: model)
+                    file: URL(fileURLWithPath: file.path), shows: String(text.characters), row: pictures, model: model)
                 if depth == 0 { picture } else { item(mark, depth, .top) { picture } }
             } else if depth == 0 {
                 words(text)
@@ -136,21 +144,23 @@ extension ChatNote {
     }
 }
 
-/// A picture an answer shows, as wide as its words; a click opens it full size in Quick Look.
+/// A picture an answer shows, as wide as its words; a click opens it full size in Quick Look, among the others.
 private struct AnswerPicture: View {
-    let file: URL, shows: String, model: ChatModel
+    let file: URL, shows: String, row: [String], model: ChatModel
     @State private var image: NSImage?
 
     var body: some View {
         Group {
             if let image = image ?? model.shown[file]?.image, image.size.height > 0 {
-                PictureFace(image: image, shows: shows, alone: true, open: { PathQuickLook.show(file) }) { file }
+                PictureFace(image: image, shows: shows, alone: true, open: open) { file }
             } else {
                 Text(verbatim: shows).font(.ui(TextSize.reading)).textSelection(.disabled)
             }
         }
         .task(id: file) { image = await model.picture(file) }
     }
+
+    private func open() { Task { await model.look(at: file.path, among: row) } }
 }
 
 extension ChatModel {

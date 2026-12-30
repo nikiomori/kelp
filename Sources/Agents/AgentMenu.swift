@@ -164,6 +164,8 @@ extension AgentMenu {
             menu.readCopilotsPlan()
         } else if menu.question?.hasPrefix("Would you like to ") == true {   // not an answer that ends in "(b)"
             menu.options = menu.options.map(\.withoutItsKey)
+        } else if let own = menu.options.firstIndex(where: { $0.label.hasPrefix("Yes, and don't ask again for `") }) {
+            menu.options[own].label.replace("`", with: "")   // Copilot's names the command as Markdown does
         }
         menu.readTrust()
         let labels = menu.labels
