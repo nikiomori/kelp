@@ -111,8 +111,8 @@ struct AgentCopy {
     }
 
     /// The command that answers `prompt` in the copy `conversation`, without the terminal, with the model and the
-    /// effort `argv` chose for the chat. It names the tools the agent may use, which read files at most, because its
-    /// read-only modes also do what the person's own settings allow.
+    /// effort `argv` chose for the chat, and without a tool. Nobody could answer there when one has to ask, and the
+    /// chat's own rules aren't all in force: those of its command line, or of an extension.
     /// Limit: Pi's and oh-my-pi's extensions stay off, and so do the models they bring.
     func asking(_ program: String, _ conversation: String, _ prompt: String, _ argv: [String]) throws -> [String] {
         let tuning = AgentTuning(agent: agent.id)
@@ -122,35 +122,40 @@ struct AgentCopy {
             tuning?.argv([program], conversation: conversation, choice) ?? [program, "run", "--session", conversation]
         switch agent.id {
         case "pi":
-            return open + ["-p", "--mode", "json", "--no-extensions", "--no-mcp", "--offline"]
-                + ["--tools", "read,grep,find,ls", prompt]
+            return open + ["-p", "--mode", "json", "--no-extensions", "--no-mcp", "--offline", "--no-tools", prompt]
         case "omp":
-            return open + ["-p", "--mode", "json", "--no-extensions", "--no-title", "--no-tools"]
-                + ["--tools", "read,grep,glob", prompt]
+            return open + ["-p", "--mode", "json", "--no-extensions", "--no-title", "--no-tools", prompt]
         case "opencode":
-            return ["/usr/bin/env", OpenCode2.serverConfig + "=" + Self.reader] + open
-                + [OpenCode2.standalone, "--format", "json", "--agent", "aside", prompt]
+            return ["/usr/bin/env", OpenCode2.serverConfig + "=" + Self.withoutTools] + open
+                + [OpenCode2.standalone, "--format", "json", "--agent", "kelp-aside", prompt]
         case "kilo":
-            return ["/usr/bin/env", SessionSetup.kiloConfig + "=" + Self.reader] + open
-                + ["--format", "json", "--agent", "aside", prompt]
+            return ["/usr/bin/env", SessionSetup.kiloConfig + "=" + Self.withoutTools] + open
+                + ["--format", "json", "--agent", "kelp-aside", prompt]
         case "copilot":
             return open + ["-p", prompt, "--no-auto-update", "--output-format", "json", "--stream", "on"]
-                + ["--available-tools", "view", "grep", "glob"]
+                + ["--available-tools", "none"]   // the name of no tool
         case "grok":
-            return open + ["-p", prompt, "--output-format", "streaming-json", "--tools", "read_file,grep,list_dir"]
-                + ["--disallowed-tools", "search_tool,use_tool"]   // what calls MCP servers, which a list leaves in
+            // Its list has to name a tool, and leaves in the two that call MCP servers: all three are taken away again.
+            return open + ["-p", prompt, "--output-format", "streaming-json", "--tools", "todo_write"]
+                + ["--disallowed-tools", "todo_write,search_tool,use_tool"]
         case "qwen":
+            // Its list leaves in what touches no file, such as a message to another chat. Those are taken away by name,
+            // and a call of one that a later version adds ends the answer.
             return open + ["-p", prompt, "--approval-mode", "default", "--allowed-mcp-server-names", "none"]
-                + ["--core-tools", "read_file", "grep_search", "glob", "--exclude-tools", "agent", "enter_worktree"]
+                + ["--core-tools", "none", "--max-tool-calls", "0", "--exclude-tools"] + Self.qwenTools
                 + ["--output-format", "stream-json", "--include-partial-messages"]
         default: throw RPCError.invalidParams("\(agent.name) can't be asked aside.")
         }
     }
 
-    /// The settings that add an agent which only reads to OpenCode's and Kilo's.
-    private static let reader =
-        #"{"agent":{"aside":{"mode":"primary","permission":{"*":"deny","read":"allow","grep":"allow","#
-        + #""glob":"allow"}}}}"#
+    /// The settings that add an agent without tools to OpenCode's and Kilo's. The person's rules for one of the same
+    /// name would hold for it too.
+    private static let withoutTools = #"{"agent":{"kelp-aside":{"mode":"primary","permission":{"*":"deny"}}}}"#
+    private static let qwenTools = [
+        "agent", "enter_worktree", "exit_worktree", "get_context_remaining", "get_goal", "list_agents",
+        "prune_tool_result", "record_artifact", "report_findings", "send_message", "skill", "task_stop", "tool_call",
+        "tool_search", "update_goal"
+    ]
 
     private func text(_ fields: Line) throws -> String {
         String(decoding: try JSONEncoder().encode(fields), as: UTF8.self)

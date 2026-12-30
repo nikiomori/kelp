@@ -153,8 +153,12 @@ public struct SessionGoBack: InternalMethod {
     /// The turn whose files go back with the chat (`SessionTurnUndo.turn`), and which of its databases. They go back
     /// last, so a chat that can't go back leaves them as they are. When they can't, the chat is back all the same.
     public var undo: String?, databases: [String]?
+    /// The folder's state the user saw (`SessionTurnUndo.state`). The files go back only while it is still at that: it
+    /// takes the agent a while to come up in the copy, and what the user saves meanwhile isn't undone.
+    public var state: String?
     public init(
-        id: String, after: String?, answers: Int, files: Int, undo: String? = nil, databases: [String]? = nil
+        id: String, after: String?, answers: Int, files: Int, undo: String? = nil, databases: [String]? = nil,
+        state: String? = nil
     ) {
         self.id = id
         self.after = after
@@ -162,12 +166,12 @@ public struct SessionGoBack: InternalMethod {
         self.files = files
         self.undo = undo
         self.databases = databases
+        self.state = state
     }
 }
 
-/// Asks about a chat beside its work: a copy of its conversation answers, without tools (those besides Claude Code may
-/// read files), and the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents
-/// that fork, on this Mac.
+/// Asks about a chat beside its work: a copy of its conversation answers, without tools, and the chat never hears of
+/// it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this Mac.
 public struct SessionAside: InternalMethod {
     public static let name = "session.aside"
     public struct Answer: Codable, Sendable, Equatable {
