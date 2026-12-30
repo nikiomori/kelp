@@ -357,8 +357,8 @@ extension AgentMenu {
                 continue
             }
             let words = row.words
-            // The top of Codex's, which has no frame, of Copilot's, and of Muse's.
-            if words.contains(/^(Question \d+\/\d+\b|◆ Request user input\b|── )/)
+            // The top of Codex's, which has no frame, of Copilot's, and of Muse's: a step, or the voice's rule.
+            if words.contains(/^(Question \d+\/\d+\b|◆ |── )/)
                 || words == "Copilot needs information."
             {
                 break
