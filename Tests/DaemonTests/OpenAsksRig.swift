@@ -28,14 +28,16 @@ func claudesReport(_ words: String?, else state: String = "working") -> String {
     return "\u{1B}]7501;state=\(dialog ?? state):app=claude-code\u{1B}\\"
 }
 
-/// What Kelp hears of a chat with Claude Code, a letter a step, and the letter of what its row asks after it.
+/// What Kelp hears of a chat with Claude Code, a letter a step, and the letter of what its row asks after it. The
+/// moment in which a question's answers are looked for (`defers`) is over at once, unless it `holds`.
 struct HeardAsks {
     var s = LiveSession.State(
         record: Session(cwd: "/", command: "claude", agent: "claude"), manifest: claude, logSize: 0,
         callbacks: .init(), trail: .init(history: tmp(), session: "s"))
-    private var hooks = 0.0
+    private var hooks = 0.0, holds: Bool
 
-    init() {
+    init(holds: Bool = false) {
+        self.holds = holds
         s.hook(.working)
         reads(claudesReport(nil))
         s.record.subagents = ["helper": ""]
@@ -43,7 +45,7 @@ struct HeardAsks {
 
     /// - `A` to `D`: the hook of a command, `S`: of one that an agent in the background asks for, `F`: those of a form;
     /// - `a` to `d`, `f`: the report that names it, `x`: one that names what no hook told, `w`: that it works,
-    ///   `i`: that it is idle, `e`: that the agent in the background is gone;
+    ///   `i`: that it is idle, `e`: that the agent in the background is gone, `0`: it never reports anything;
     /// - `y`, `Y`: Allow and This Session in Kelp, `k`: Return in the terminal, `z`: the form's answers are in;
     /// - `t`: a moment later, `n`: the notice that a dialog is open, `P`: the tools of the message ran, `p`: a prompt.
     mutating func hears(_ step: Character) -> Character {
@@ -69,6 +71,7 @@ struct HeardAsks {
         case "t":
             s.namesNextBy = .distantPast
             s.askNext()
+        case "0": s.kept.ownTurn = nil
         case "i": reads(claudesReport(nil, else: "idle"))
         case "e": reads("\u{1B}]7501;state=clear:id=helper\u{1B}\\")
         case "f": reads(claudesReport("answer: Which limit? (Three · Five)"))
@@ -81,7 +84,7 @@ struct HeardAsks {
     }
     private mutating func reads(_ text: String) {
         _ = s.readReports(text, Data(text.utf8))
-        s.dialog.since = .distantPast   // the moment its answers are looked for is over (`defers`)
+        if !holds { s.dialog.since = .distantPast }
     }
 }
 
@@ -89,8 +92,15 @@ struct HeardAsks {
 struct AskingChat {
     let w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession, keys = tmp().path + "-keys"
     private let answers = OSAllocatedUnfairLock<[String: String]>(initialState: [:])
+    private let rows = OSAllocatedUnfairLock<[Session]>(initialState: [])
     /// What the hooks that wait were told, by command. "none" for one that was let go without an answer.
     var told: [String: String] { answers.withLock { $0 } }
+    /// Every question as the app was told it, one after another: the row's words and answers.
+    var asked: [String] {
+        rows.withLock { $0 }.filter { $0.status == .waiting || $0.summary.contains("touch") }
+            .map { ([$0.status.rawValue, $0.summary] + ($0.choices ?? [])).joined(separator: " | ") }
+            .reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+    }
     var pressed: String? { FileManager.default.contents(atPath: keys).map { String(decoding: $0, as: UTF8.self) } }
 
     /// `screens`: draws the next of them at each key instead, and notes the key.
@@ -109,6 +119,10 @@ struct AskingChat {
                 id: agent, name: "Asker", command: "/bin/bash", args: ["-c", script, "asker"] + screens,
                 env: ["KEYS": keys], hooks: .settingsFlag("--settings"))
         ])
+        w.c.onNotification = { [rows] name, params in
+            guard name == Session.name, let row = try? params.decode(Session.self) else { return }
+            rows.withLock { $0.append(row) }
+        }
         id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent)).id
         live = try #require(w.d.sessions.existing(id))
         try await waitFor { try await w.c.call(SessionRead(id: id)).contains("ready") }

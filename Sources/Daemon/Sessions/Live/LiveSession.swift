@@ -131,7 +131,7 @@ final class LiveSession: Sendable {
         }
     }
     var isAttached: Bool { state.withLock { !$0.attached.isEmpty } }
-    var snapshot: Session { state.withLock { $0.record } }
+    var snapshot: Session { state.withLock { $0.row } }
 
     /// Trims the log to its own last `ringLimit` bytes, read from the file, and returns its new size. After a wake the
     /// ring holds only what was printed since, and trimming to that would drop most of what the session showed before
@@ -223,7 +223,7 @@ final class LiveSession: Sendable {
         heard.trimLog = st.logSize > Self.logLimit
         let changed = st.sync()
         let now = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread)
-        emit(changed ?? (said != now || marked || told ? st.record : nil))
+        emit(changed ?? (said != now || marked || told ? st.row : nil))
         return heard
     }
 

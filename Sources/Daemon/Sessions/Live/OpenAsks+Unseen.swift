@@ -45,7 +45,7 @@ extension LiveSession.State {
     /// Another question than the one on the row is told as a new one, once its menu is read or there is none
     /// (`defers`).
     mutating func tellsAnother() {
-        if record.status == .waiting { (record.status, record.summary) = (.working, "") }
+        if record.status == .waiting { (record.status, record.summary, rowSays) = (.working, "", "") }
     }
 
     /// A notice says that a dialog of `helper`, an agent it started, is on its screen: what its hook told is asked.

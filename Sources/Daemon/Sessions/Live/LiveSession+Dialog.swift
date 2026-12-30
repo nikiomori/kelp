@@ -99,8 +99,9 @@ extension LiveSession.State {
     /// which a look or two at the screen finds; after a moment, or once that finds it has none, it goes without them.
     /// One over by then (a sign-in the agent says at every start, until it has read its key) isn't told at all.
     mutating func defers(_ status: AgentStatus) -> Bool {
-        guard status == .waiting, looksForDialog, record.choices == nil, dialog.menu?.isSignIn != false,
-            detector.reported || detector.source.hasPrefix("screen") || menuFollows
+        guard status == .waiting, record.status != .waiting, looksForDialog, record.choices == nil,
+            dialog.menu?.isSignIn != false,
+            detector.reported || detector.source.hasPrefix("screen") || menuFollows || isNamedAlone
         else {
             dialog.since = nil
             return false
@@ -269,7 +270,7 @@ extension LiveSession {
 
     /// Looks at the screen for a question, on every tick, or moves on to the answer picked for it.
     func readDialog() {
-        state.withLock { if $0.holdForAnswer() { emit($0.record) } }
+        state.withLock { if $0.holdForAnswer() { emit($0.row) } }
         giveFieldBack()
         guard let size = pty.size,
             let (drawn, told, front) = state.withLock({ st in st.dialogDue().map { ($0, st.menusWords, st.front) } })

@@ -91,6 +91,7 @@ extension LiveSession {
         var kelpQuestions: [(text: String, id: UUID)] = []
         var kelpQuestion: String? { kelpQuestions.first?.text }
         var askedWords: String?   // the agent's own question, as the row says it (`wordQuestion`)
+        var rowSays: String   // the summary as it was told last (`row`)
         /// Rotates when a terminal permission is reported, including a repeat of the same question.
         var menuID = UUID()
         /// Until when the agent's report may still name the question that comes next (`askNext`).
@@ -161,7 +162,7 @@ extension LiveSession {
         }
 
         init(record: Session, manifest: AgentManifest, logSize: Int, callbacks: Callbacks, trail: StatusTrail) {
-            self.record = record
+            (self.record, rowSays) = (record, record.summary)
             self.trail = trail
             detector = StatusDetector(manifest: manifest)
             if record.status == .done { detector.override(.done, because: "it was before its agent started again") }
@@ -263,17 +264,30 @@ extension LiveSession {
         }
 
         /// Copies the detector's status into the record, and which question it asks (`Session.questionId`), and returns
-        /// the record when it changed.
+        /// the row when it changed.
         mutating func sync() -> Session? {
             let changed = settle(), isUnseen = saysUnseen()
             let asks = record.status == .waiting ? (kelpQuestions.first?.id ?? menuID).uuidString : nil
-            guard asks != record.questionId || isUnseen else { return changed }
+            let isAnother = asks != record.questionId
             record.questionId = asks
-            return record
+            if !isHeld { rowSays = record.summary }
+            return changed || isUnseen || isAnother ? row : nil
+        }
+
+        /// The record as it is told. The words of a question that waits for its answers (`defers`) aren't on it: they
+        /// come with these.
+        var row: Session {
+            guard isHeld else { return record }
+            var row = record
+            row.summary = rowSays
+            return row
+        }
+        private var isHeld: Bool {
+            detector.status == .waiting && ![.waiting, .exited, .paused].contains(record.status)
         }
 
         /// Ended is final, so a hook or a keystroke that arrives after the exit doesn't bring the session back.
-        private mutating func settle() -> Session? {
+        private mutating func settle() -> Bool {
             dropsOwnAnswers()
             record.subagentsAsk(kept.asking.keys)
             let status = kelpQuestion == nil || detector.status == .exited ? detector.status : .waiting
@@ -285,7 +299,8 @@ extension LiveSession {
             let src = detector.source, wasGuess = record.guessed == true
             let guessed = ["screen", "no hook", "no sign of life"].contains(where: src.hasPrefix) ? true : nil
             if record.status != .exited, guessed != record.guessed { (record.guessed, said) = (guessed, true) }
-            guard status != record.status, record.status != .exited, !defers(status) else { return said ? record : nil }
+            let isDeferred = defers(status)   // asked each time, as one that was over before it was told is forgotten
+            guard status != record.status, record.status != .exited, !isDeferred else { return said }
             trail.add("\(record.status.rawValue) → \(status.rawValue)  \(detector.source)")
             if status == .waiting { menuID = UUID() } else { approval = nil }
             record.status = status
@@ -308,7 +323,7 @@ extension LiveSession {
                 (record.limitHit, record.continueAt) = (nil, nil)   // it moved on
             }
             holdNext()
-            return record
+            return true
         }
 
         /// Notes a session working with no news for 5 minutes. The time of the last news (a hook from an agent that

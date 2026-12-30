@@ -89,6 +89,7 @@ extension LiveSession.State {
             kept.questionOpen = true
             dialogOver()   // but for what the hook of Codex's question told, just before
             dialog.isSignIn = report.kind == "auth"
+            dialog.next = Date().addingTimeInterval(0.25)   // a hook of the same question comes first, if there is one
             approval = ApprovalSource.report(report, agent: record.agent)
             (record.summary, record.asksWhole) = report.asks(in: record.currentDir)
             (record.choices, record.questions, record.allowsForSession) = (nil, nil, nil)
@@ -340,7 +341,7 @@ extension LiveSession.State {
             if kelpQuestion == nil { askedWords = before }
         } else if let asked = askedWords {
             askedWords = nil
-            if record.status == .waiting, before == asked { record.summary = "" }
+            if before == asked { record.summary = record.status == .waiting ? "" : rowSays }   // or it wasn't told yet
         }
         if let question = kelpQuestion { record.summary = question }
         return record.summary != before
