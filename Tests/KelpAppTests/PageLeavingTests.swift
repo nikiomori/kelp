@@ -22,22 +22,8 @@ extension OneAtATime {
         private func type(on tab: BrowserTab) async throws {
             _ = try await tab.web.evaluateJavaScript("t.focus(); document.execCommand('insertText', false, 'Tide'); 0")
             if tab.holds.typed.isEmpty {
-                tab.holds.typed = [try #require(await frame(of: tab))]
+                tab.holds.typed = [try #require(await tab.frameNow())]
             }
-        }
-        private func frame(of tab: BrowserTab) async -> WKFrameInfo? {
-            final class Hears: NSObject, WKScriptMessageHandler {
-                var frame: WKFrameInfo?
-                func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
-                    frame = message.frameInfo
-                }
-            }
-            let hears = Hears(), content = tab.web.configuration.userContentController
-            content.add(hears, name: "frame")
-            defer { content.removeScriptMessageHandler(forName: "frame") }
-            _ = try? await tab.web.evaluateJavaScript("webkit.messageHandlers.frame.postMessage(1); 0")
-            _ = try? await waitFor { hears.frame != nil }
-            return hears.frame
         }
         private func drafted() async throws -> (AskRig, NWListener, String) {
             let (server, address) = try await serving {
@@ -148,6 +134,42 @@ extension OneAtATime {
             place.finish(id)
             _ = try await rig.answer(true)
             #expect(try await waitFor { place.tabs[id] == nil && rig.window.attachedSheet == nil })
+        }
+
+        /// Reload ends the process of a page that hangs, and all that was typed there goes: in its window's opener too.
+        @Test(.timeLimit(minutes: 1), arguments: [false, true]) func aPageThatHangsAsksBeforeItIsReloaded(
+            inItsWindow: Bool
+        ) async throws {
+            let (rig, server, _) = try await drafted(), tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                if let pid = tab.webProcess { kill(pid, SIGKILL) }
+            }
+            try await type(on: tab)
+            var page = tab
+            if inItsWindow {
+                _ = try await tab.web.evaluateJavaScript("window.open('/next'); 0")
+                #expect(try await waitFor { rig.place.frontPage?.page.title == "Next" })
+                page = try #require(rig.place.frontPage)
+            }
+            let process = try #require(tab.webProcess)
+            #expect(page.webProcess == process)
+            _ = try await tab.web.evaluateJavaScript("setTimeout(() => { for (;;); }, 0); 0")
+            for one in [tab, page] { one.asked.hangs = true }   // as WebKit says after three seconds
+            page.reloadPage()
+            #expect(try await rig.answer(false).contains("Leave “Draft”?"))
+            #expect(try await waitFor { !tab.asked.leaving.decides && rig.window.attachedSheet == nil })
+            #expect(page.webProcess == process && page.asked.hangs)
+
+            page.reloadPage()
+            _ = try await rig.answer(true)
+            let title = inItsWindow ? "Next" : "Draft"
+            #expect(
+                try await waitFor {
+                    page.webProcess.map { $0 != process } == true && page.page.title == title && !page.web.isLoading
+                })
+            #expect(!page.asked.hangs && rig.window.attachedSheet == nil)
         }
 
         /// Closed again right after Stay, it asks again. WebKit's word that the page took too long comes while the user is
