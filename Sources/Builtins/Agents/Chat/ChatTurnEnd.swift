@@ -47,6 +47,8 @@ extension ChatModel {
         guard isThrough else { return }
         let isWhole = last?.over == false || last?.role == .agent && saying.isEmpty
         let rested = session?.statusAt.map { Date().timeIntervalSince($0) } ?? 1
-        if opens || isWhole || rested >= 1 { lastOver = last?.id }
+        guard opens || isWhole || rested >= 1 else { return }
+        if !isOver { turnsKept.removeAll { $0.endTree == nil } }   // what it changed isn't read yet
+        lastOver = last?.id
     }
 }

@@ -60,6 +60,12 @@ final class TurnDatabases: Sendable {
         }
     }
 
+    /// Whether the turn `key`, which ends now, changed a database, or may have: a file isn't as it was, or a Postgres
+    /// copy was kept, as is done before a change.
+    func hasChanged(_ key: String) -> Bool {
+        kept(key).contains { one in one.path.map { Self.stamp($0, one.engine) != one.stamp } ?? true }
+    }
+
     /// Forgets what was kept for `keys`: the files go, and a Postgres copy kept as a database is dropped.
     func drop(_ keys: [String]) {
         for key in keys {

@@ -343,12 +343,14 @@ private struct ChatEnd: View {
     }
 }
 
-/// Reads the conversation, and again when its file grew or the daemon came back. The chat's view would be drawn again
-/// at each word the agent says if it followed them itself.
+/// Reads the conversation, and again when its file grew or the daemon came back; as the agent comes to rest, also what
+/// can be undone. The chat's view would be drawn again at each word the agent says if it followed them itself.
 private struct ReadsAsItGrows: ViewModifier {
     let model: ChatModel
     @Binding var slow: Bool
     private struct Change: Equatable { var version: String?, connections: Int, isThrough: Bool }
+    /// A turn may begin and end before the page is drawn again: then only `turnAt` tells of it.
+    private struct Rest: Equatable { var connections: Int, isAtWork: Bool?, turnAt: Date? }
 
     func body(content: Content) -> some View {
         content.task(
@@ -360,6 +362,11 @@ private struct ReadsAsItGrows: ViewModifier {
             await whileSlow({ slow = true }, during: { await model.refresh() })
             slow = false
         }
+        .task(
+            id: Rest(
+                connections: model.app.connections, isAtWork: model.session?.status.isAtWork,
+                turnAt: model.session?.turnAt)
+        ) { await model.readTurns() }
     }
 }
 

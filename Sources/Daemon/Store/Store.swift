@@ -200,7 +200,7 @@ final class Store: Sendable {
             return marks
         }
     }
-    /// Adds a turn that began. When the session has more than 20 turns, the oldest are deleted and returned.
+    /// Adds a turn that began. When the session has more than `SessionTurns.most`, the oldest are deleted and returned.
     /// Returns nil, adding nothing, when the session is gone (deleted while the turn's snapshot was taken).
     @discardableResult
     func addTurn(_ turn: SessionTurns.Mark) throws -> [SessionTurns.Mark]? {
@@ -210,16 +210,17 @@ final class Store: Sendable {
             let old = try SessionTurns.Mark.filter(Column("session") == turn.session).order(Column("at").desc).fetchAll(
                 database
             )
-            .dropFirst(20)
+            .dropFirst(SessionTurns.most)
             for mark in old { _ = try mark.delete(database) }
             return Array(old)
         }
     }
-    /// Keeps how a turn left its folder. Returns the turn, or nil when it's gone (the session went, or it was dropped).
-    func endTurn(_ id: String, tree: String) throws -> SessionTurns.Mark? {
+    /// Keeps how a turn left its folder, and whether it changed a database. Returns the turn, or nil when it's gone
+    /// (the session went, or it was dropped).
+    func endTurn(_ id: String, tree: String, databases: Bool) throws -> SessionTurns.Mark? {
         try db.write { database in
             guard var mark = try SessionTurns.Mark.fetchOne(database, key: id) else { return nil }
-            mark.endTree = tree
+            (mark.endTree, mark.databases) = (tree, databases)
             try mark.update(database)
             return mark
         }

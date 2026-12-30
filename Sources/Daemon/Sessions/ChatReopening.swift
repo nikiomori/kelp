@@ -235,9 +235,13 @@ extension LiveSession.State {
         return Date().timeIntervalSince(last) > 3 && Date().timeIntervalSince(ended) > 1
     }
 
+    /// Whether something the agent started goes on after its turn: a command it left running, or, when the turn ended
+    /// with a question, what it would have waited for.
+    var leavesWork: Bool { kept.askedAtWork || record.background?.isEmpty == false }
+
     /// What starting the resting agent again would lose. nil when nothing.
     var loses: RPCError? {
-        if kept.askedAtWork || record.background?.isEmpty == false {
+        if leavesWork {
             return .stillRuns("The chat wasn't opened again: something its agent started still runs, and would end.")
         }
         guard kept.draftWaiting || !kept.typing.isEmpty else { return nil }

@@ -125,6 +125,8 @@ final class ChatModel {
 
     /// The last turn that was over (`isOver`).
     var lastOver: String?
+    /// The turns Kelp has the files from before, newest first, as the last one left them (`readTurns`).
+    var turnsKept: [SessionTurns.Mark] = []
 
     /// The messages shown in another language, by their turn (`ChatTranslation`).
     var translations: [String: ChatTranslation] = [:]

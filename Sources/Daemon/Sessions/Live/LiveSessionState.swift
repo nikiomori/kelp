@@ -272,7 +272,9 @@ extension LiveSession {
             let guessed = ["screen", "no hook", "no sign of life"].contains(where: src.hasPrefix) ? true : nil
             if record.status != .exited, guessed != record.guessed { (record.guessed, said) = (guessed, true) }
             guard status != record.status, record.status != .exited, !defers(status) else { return said ? record : nil }
-            trail.add("\(record.status.rawValue) → \(status.rawValue)  \(detector.source)")
+            let runsOn = !status.isAtWork && leavesWork
+            trail.add(
+                "\(record.status.rawValue) → \(status.rawValue)  \(detector.source)\(runsOn ? StatusTrail.goesOn : "")")
             if status == .waiting { menuID = UUID() } else { approval = nil }
             record.status = status
             if status != .working {
