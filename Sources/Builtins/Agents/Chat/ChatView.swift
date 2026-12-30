@@ -378,7 +378,7 @@ struct OpensLinks: ViewModifier {
     }
     /// The click gave the keys to the words and selected none of them, so they go back to the field.
     func open(_ url: URL) {
-        field.focus(atEnd: false)
+        field.written.focus(atEnd: false)
         model.open(url)
     }
 }

@@ -196,6 +196,8 @@ struct ChatField: NSViewRepresentable {
         var attach: (() -> Void)?
         /// The field of a message being changed, which takes what is pasted and dropped while the keys are in it.
         weak var changed: Handle?
+        /// The one that takes what is typed over words of the page: the message being changed comes first.
+        var written: Handle { changed ?? self }
         private(set) var hasKeys = false
         /// The view behind the conversation (`ChatBehind`).
         weak var behind: ChatBehind.Inside?
@@ -216,8 +218,7 @@ struct ChatField: NSViewRepresentable {
             prompt?.focus()
         }
         /// Puts a message taken back before what is typed, as if typed there: ⌘Z still knows the rest. A field that
-        /// isn't on screen starts with it later. The agent was some time over it: who went on to another pane meanwhile
-        /// stays there.
+        /// isn't on screen starts with it later. Who went on to another pane while the agent was at it stays there.
         func putBack(_ message: ChatDraft, _ model: ChatModel) {
             let typed = model.draft.text
             model.draft.putBack(message)
@@ -225,8 +226,7 @@ struct ChatField: NSViewRepresentable {
             if typed.isEmpty {
                 prompt.value = model.draft.text   // typed there, a number would mark an answer
             } else {
-                prompt.replace(
-                    NSRange(location: 0, length: 0), with: String(model.draft.text.dropLast(typed.count)))
+                prompt.replace(NSRange(), with: String(model.draft.text.dropLast(typed.count)))
             }
             if !isElsewhere { prompt.focus() }
         }
