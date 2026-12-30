@@ -51,6 +51,14 @@ extension ChatModel {
     var toldRuns: Set<String> {
         Set(helpers.compactMap { if case .working(let run?) = state(of: $0) { run.id } else { nil } })
     }
+    /// The others, without those that nothing is known of. Muse Code tells only that one is at work.
+    var untoldRuns: [Subagent] {
+        let told = toldRuns
+        return (session?.runningSubagents ?? []).filter { run in
+            let isKnown = run.task != nil || !run.kind.isEmpty || SubagentWork(run, of: id, in: app).words != nil
+            return isKnown && !told.contains(run.id)
+        }
+    }
 }
 
 extension ChatHelper {

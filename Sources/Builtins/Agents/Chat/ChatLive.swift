@@ -84,7 +84,7 @@ struct ChatLive: View {
             } else {
                 line(words, since: nil)
             }
-            let told = model.toldRuns, untold = helpers.filter { !told.contains($0.id) }
+            let untold = model.untoldRuns
             if !untold.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.gapTight) {
                     ForEach(untold) { ChatHelperRow(run: $0, model: model) }
