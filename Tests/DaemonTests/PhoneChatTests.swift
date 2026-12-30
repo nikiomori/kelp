@@ -64,3 +64,18 @@ import Testing
     let few = PhoneBridge.shown(turns, in: "/p", room: 150)
     #expect(few[0]["steps"] == nil && few[0]["text"] == "Ran 1 command" && few[2]["steps"] == newest)
 }
+
+/// While the agent asks whether it may run a command, the phone doesn't say that it ran.
+@Test func aCommandThatIsAskedForHasntRunOnThePhone() async throws {
+    let (d, _, root) = try daemon()
+    defer { d.stop() }
+    let file = tmp().appendingPathComponent("asks.jsonl")
+    let call = #"{"type":"toolCall","id":"m","name":"bash","arguments":{"command":"make"}}"#
+    try Data((#"{"type":"message","message":{"role":"assistant","content":[\#(call)]}}"# + "\n").utf8).write(to: file)
+    for (status, kind) in [(AgentStatus.waiting, "wantsRun"), (.working, "ran")] {
+        let session = Session(
+            cwd: root.path, command: "omp", agent: "omp", status: status, argv: ["omp", "--resume", file.path])
+        let line = await d.sessions.phone.conversationFields(of: session)["turns"]?.array?.last
+        #expect(line?["deeds"] == .array([.object(["kind": .string(kind), "count": .int(1)])]))
+    }
+}

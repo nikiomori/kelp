@@ -31,9 +31,10 @@ enum ChatItem: Equatable, Identifiable {
     /// between the pieces of it. Of work that goes on, or was stopped before an answer, only what the tools did folds:
     /// what the agent says stays, and its tools are between its words while the fold is one of `open`. Work whose
     /// prompt isn't read yet stays as it is, as how long it took can't be told, and so does what goes on after
-    /// an answer.
+    /// an answer. While the agent `asks` to be allowed something, what nothing came of yet isn't done.
     static func all(
-        _ turns: [SessionConversation.Turn], _ answers: [String: ChatAnswer], open: Set<String> = []
+        _ turns: [SessionConversation.Turn], _ answers: [String: ChatAnswer], open: Set<String> = [],
+        asks: Bool = false
     ) -> [ChatItem] {
         var items: [ChatItem] = [], work: [SessionConversation.Turn] = [], asked = false, answered = false
         func add(_ piece: [SessionConversation.Turn], _ fold: ChatFold) {
@@ -41,11 +42,11 @@ enum ChatItem: Equatable, Identifiable {
                 items += piece.map(ChatItem.turn)
                 return
             }
-            items.append(.fold(fold))
+            if !fold.isAsked { items.append(.fold(fold)) }
             guard fold.isOpen else { return }
             items += piece.filter { open.contains(fold.id) || !fold.hides($0.id) }.map(ChatItem.turn)
         }
-        func end() {
+        func end(asks: Bool = false) {
             defer { work = [] }
             let answer = work.last.flatMap { answers[$0.id] }
             guard asked, answer != nil || !answered else {
@@ -62,11 +63,12 @@ enum ChatItem: Equatable, Identifiable {
                 add(
                     piece,
                     answer == nil
-                        ? ChatFold(open: piece) : .init(work: piece, began: began, ended: until, before: turn.id))
+                        ? ChatFold(open: piece, asks: asks)
+                        : .init(work: piece, began: began, ended: until, before: turn.id))
                 items.append(.turn(turn))
                 (piece, began) = ([], until)
             }
-            add(piece, ChatFold(open: piece))
+            add(piece, ChatFold(open: piece, asks: asks))
             answered = answer != nil
         }
         for turn in turns {
@@ -79,7 +81,7 @@ enum ChatItem: Equatable, Identifiable {
                 if answers[turn.id] != nil { end() }
             }
         }
-        end()
+        end(asks: asks)
         return items
     }
 }
@@ -135,9 +137,12 @@ struct ChatFold: Equatable {
     let work: [SessionConversation.Turn], id: String, seconds: Double?
     /// It goes on, or was stopped before an answer.
     var isOpen = false
-    init(open work: [SessionConversation.Turn]) {
-        self.init(work: work, began: nil, ended: nil, before: work.first?.id ?? "")
-        isOpen = true
+    /// The agent waits to be allowed the steps nothing came of yet.
+    var asks = false
+    init(open work: [SessionConversation.Turn], asks: Bool = false) {
+        // Not by a note: what the user allows comes over work that is known already.
+        self.init(work: work, began: nil, ended: nil, before: work.first { $0.note == nil }?.id ?? "")
+        (isOpen, self.asks) = (true, asks)
     }
     init(work: [SessionConversation.Turn], began: Date?, ended: Date?, before turn: String) {
         self.work = work
@@ -166,17 +171,23 @@ struct ChatFold: Equatable {
     }
 
     private var steps: [SessionConversation.Step] { work.flatMap { $0.role == .did ? $0.steps ?? [] : [] } }
+    /// The steps without those that wait to be allowed. An agent that was started works.
+    private var done: [SessionConversation.Step] {
+        steps.filter { !asks || $0.waits != true || $0.helpers?.isEmpty == false }
+    }
+    /// Its first step is asked for on the card, and there is nothing to tell of it yet.
+    var isAsked: Bool { !steps.isEmpty && done.isEmpty }
     private static let reads: Set = ["read"]
     private static let runs: Set = ["bash", "shell", "shell_command", "exec_command", "local_shell"]
 
     /// What it took: the files read, the commands run, and any other steps when there were neither.
     var words: String {
-        let read = Set(steps.filter { Self.reads.contains($0.tool.lowercased()) }.map(\.detail)).count
-        let ran = steps.count { Self.runs.contains($0.tool.lowercased()) }
+        let read = Set(done.filter { Self.reads.contains($0.tool.lowercased()) }.map(\.detail)).count
+        let ran = done.count { Self.runs.contains($0.tool.lowercased()) }
         let parts = [
             read > 0 ? String(localized: "\(read) files read") : nil,
             ran > 0 ? String(localized: "\(ran) commands") : nil,
-            read + ran == 0 && !steps.isEmpty ? String(localized: "\(steps.count) steps") : nil
+            read + ran == 0 && !done.isEmpty ? String(localized: "\(done.count) steps") : nil
         ]
         return parts.compactMap(\.self).joined(separator: ", ")
     }

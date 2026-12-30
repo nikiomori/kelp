@@ -25,8 +25,9 @@ public enum ConversationTurns {
         public var role: Role, text: String
         /// When the user asked, as the file has it (ISO 8601).
         public var at: String?
-        /// The calls of a run of tools, where they were asked for, and what its line counts.
-        public var steps: [SessionConversation.Step]?, deeds: [ChatDeed]?
+        /// The calls of a run of tools, where they were asked for, and what its line counts. While the agent asks for
+        /// the last of them, that one hasn't run (`askingDeeds`).
+        public var steps: [SessionConversation.Step]?, deeds: [ChatDeed]?, askingDeeds: [ChatDeed]?
         public init(role: Role, text: String, at: String? = nil, steps: [SessionConversation.Step]? = nil) {
             self.role = role
             self.text = text
@@ -46,14 +47,15 @@ public enum ConversationTurns {
     /// host).
     public static func last(inTail data: Data, limit: Int = 256 << 10, steps: Bool = false) -> [Turn] {
         var reader = Reader()
+        let calls = steps ? calls(in: data) : [:]
+        reader.waiting = Set(calls.lazy.filter { $1.done == nil }.map(\.key))
         for line in JSONL.lines(data) { if let entry = JSONL.object(line) { reader.read(entry) } }
         reader.endRun()
         if steps {
-            let calls = calls(in: data)
             for (index, source) in reader.sources.enumerated() where reader.turns[index].role == .did {
                 let made = source.calls.compactMap { calls[$0] }.map(step)
                 reader.turns[index].steps = made.isEmpty ? nil : made
-                reader.turns[index].deeds = source.deeds
+                (reader.turns[index].deeds, reader.turns[index].askingDeeds) = (source.deeds, source.askingDeeds)
             }
         }
         return fitting(reader.turns.filter { !$0.text.isEmpty }, limit: limit)

@@ -122,7 +122,8 @@ struct ChatView: View {
     /// What the chat shows from top to bottom. The page draws the end of it (`ChatDrawn`).
     private var items: [ChatItem] {
         ChatItem.all(
-            model.stopped.map { model.turns(without: $0) } ?? model.turns, model.answers, open: model.unfolded)
+            model.stopped.map { model.turns(without: $0) } ?? model.turns, model.answers, open: model.unfolded,
+            asks: model.session?.status == .waiting)
     }
 
     private func conversation(_ place: ChatPlacing) -> some View {

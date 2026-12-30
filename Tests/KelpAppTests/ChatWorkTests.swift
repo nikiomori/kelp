@@ -88,8 +88,25 @@ func thePartsOfWhatIsDrawn(
     #expect(fold.title == "1 files read, 2 commands" && fold.hides("d") && !fold.hides("w") && !fold.hides("p"))
 }
 
-/// The line of work that goes on comes under what the agent said before it began, so those words stay where they are.
-/// Beside the words it moves nothing, and once the answer is there it stands over it.
+/// A command that the card asks for isn't run yet, so it doesn't count, and there is no line while nothing else was
+/// done. One that runs counts, and so does an agent that was started.
+@Test func aCommandCountsOnceItRuns() {
+    func line(_ steps: [Step], asks: Bool) -> String? {
+        ChatItem.all([ask("q"), did("d", steps)], [:], asks: asks).lazy.compactMap {
+            if case .fold(let fold) = $0 { fold.title } else { nil }
+        }.first
+    }
+    let read = Step(tool: "Read", detail: "a.ts"), runs = Step(tool: "Bash", detail: "make", waits: true)
+    var started = Step(tool: "Task", detail: "Look", waits: true)
+    started.helpers = [.init(id: "h", task: "Look", started: at(1))]
+    #expect(line([read, runs], asks: true) == "1 files read" && line([runs], asks: true) == nil)
+    #expect(line([read, runs], asks: false) == "1 files read, 1 commands" && line([runs], asks: false) == "1 commands")
+    #expect(line([started], asks: true) == "1 steps")
+}
+
+/// The line of work that goes on comes under what the agent said before it began, so those words stay where they are,
+/// and under what the user allowed for it. It is the same line then. Beside the words it moves nothing, and once the
+/// answer is there it stands over it.
 @Test(
     arguments: [
         ([ask("q"), say("w"), did("d")], false, "q, w, work w"),
