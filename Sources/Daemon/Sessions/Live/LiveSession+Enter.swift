@@ -22,11 +22,29 @@ extension LiveSession.State {
         return text.hasPrefix(answers ? option.replacing(/^\d+\.\ >\ */, with: "") : option)
     }
 
-    /// Whether these agents' cursor is in their field, and nowhere else, in a turn. Crush may ask once its turn is over
-    /// too, and at rest hides it only when its keys go elsewhere. Copilot and Qwen Code hide it also without the focus.
+    /// Whether these agents' cursor is in their field, and nowhere else: in a turn, and at rest once this run of the
+    /// agent has shown it there (`noteField`), as one may start without. Crush hides it at rest only when its keys go
+    /// elsewhere. Copilot and Qwen Code hide it also without the focus.
     private var fieldHasCursor: Bool {
         guard record.agent != "crush" else { return true }
-        return ["opencode", "kilo", "grok"].contains(record.agent) && [.working, .waiting].contains(detector.status)
+        return hidesCursorOverField && (kept.showedField || [.working, .waiting].contains(detector.status))
+    }
+    private var hidesCursorOverField: Bool { ["opencode", "kilo", "grok"].contains(record.agent) }
+
+    /// Looks whether the last `count` bytes such an agent printed show its field: the cursor is there once a frame is
+    /// whole, with the field's mark before it. As they start they may show it for a moment on a screen that is empty.
+    mutating func noteField(in count: Int) {
+        guard !kept.showedField, readsDialogs, hidesCursorOverField, let size,
+            ring.suffix(count + 8).range(of: Self.frameEnd) != nil,   // it may be cut in two
+            let end = ring.range(of: Self.frameEnd, options: .backwards),
+            Self.lastSaid(of: "25", in: ring[..<end.lowerBound]) == UInt8(ascii: "h")
+        else { return }
+        let row = Log.session.attempt("looking for an agent's field") {
+            try Screen.toCursor(
+                of: historyModes.restore + ring[..<end.upperBound], cols: size.cols, rows: size.rows
+            ).last
+        }
+        kept.showedField = row??.contains { !$0.isWhitespace } == true
     }
 
     /// Whether the agent's field is away, told by the cursor. They hide it while they ask something, and as they draw,
@@ -198,7 +216,7 @@ extension LiveSession {
         if !State.isCommand(text), overCrushsField() != nil { return false }
         let isThere = {
             let row = self.beforeCursor()
-            guard Self.ends(text, with: Self.field(row)) else { return false }
+            guard Self.ends(text, with: Self.field(row)), !self.state.withLock(\.isAway) else { return false }
             if let mark = Self.mark(before: text, in: row) { self.state.withLock { $0.know(field: mark) } }
             return true
         }

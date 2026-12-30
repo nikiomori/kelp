@@ -278,7 +278,7 @@ func aLetterThatAnswersIsNoLineBegun(_ line: String) async throws {
 }
 
 /// OpenCode and Kilo hide the cursor as they draw too, and an agent without a question of its own hides it for less, as
-/// one at rest may. Crush asks there too.
+/// one at rest may until it has shown its field. Crush asks there too.
 @Test(arguments: [
     ("opencode", "\u{1B}[?25h\u{1B}[?2026l\u{1B}[?25lAllow\u{1B}[?2026l", true),
     ("crush", "\u{1B}[?25lKeep   Discard\u{1B}[?2026l", true),
@@ -293,6 +293,8 @@ func aFieldIsAwayWithItsCursor(agent: String, drawn: String, isAway: Bool) {
     #expect(state.isAway == isAway)
     state.detector.program("done")
     #expect(state.isAway == (agent == "crush"))
+    state.kept.showedField = true
+    #expect(state.isAway == isAway)
 }
 
 /// What looks like a question each time the words come may be none: the fourth time they stay a draft, instead of going

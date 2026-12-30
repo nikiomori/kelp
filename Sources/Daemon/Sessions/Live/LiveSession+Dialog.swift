@@ -126,7 +126,7 @@ extension LiveSession.State {
     /// Whether a tick has a question to read or an answer to give (`atRest`).
     var dialogAwaited: Bool {
         dialog.goal != nil || dialog.answered != nil || dialog.isMissing
-            || logSize != dialog.read && (dialog.saysSignIn && !signInStands || asksUnsaid)
+            || logSize != dialog.read && (dialog.saysSignIn && !signInStands || asksUnsaid) || boxCame
     }
     var drawn: Data { historyModes.restore + ring.suffix(LiveSession.ringLimit) }
 
@@ -263,17 +263,12 @@ extension LiveSession.State {
 }
 
 extension LiveSession {
-    /// Tells a question not told yet (`defers`): its row is all the kelpd that takes the session over has.
-    func tellNow() {
-        state.withLock { st in
-            st.dialog.since = .distantPast
-            _ = st.sync()
-        }
-    }
-
     /// Looks at the screen for a question, on every tick, or moves on to the answer picked for it.
     func readDialog() {
-        state.withLock { if $0.holdForAnswer() { emit($0.record) } }
+        state.withLock {
+            if $0.holdForAnswer() { emit($0.record) }
+            $0.tellBox()
+        }
         giveFieldBack()
         guard let size = pty.size,
             let (drawn, told, front) = state.withLock({ st in st.dialogDue().map { ($0, st.menusWords, st.front) } })

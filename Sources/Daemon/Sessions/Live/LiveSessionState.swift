@@ -300,7 +300,7 @@ extension LiveSession {
             }
             if status == .done || status == .error {
                 settleLimit()
-            } else {
+            } else if status != .waiting || dialog.own == nil {
                 (record.limitHit, record.continueAt) = (nil, nil)   // it moved on
             }
             holdNext()

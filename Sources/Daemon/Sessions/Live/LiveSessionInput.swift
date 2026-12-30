@@ -73,9 +73,11 @@ extension LiveSession.State {
     /// Whether the agent's prompt is what takes keys, with something typed in it or not.
     var atPrompt: Bool { atPromptOrMenu && !menuOpen() }
     /// The same, or a menu with numbers is over it, which nothing told.
-    var atPromptOrMenu: Bool {
+    var atPromptOrMenu: Bool { nothingAsks && !isAway }
+    /// The same, or what the user opened there hides its field.
+    var nothingAsks: Bool {
         steering == nil && !dialog.isClosing && !dialog.saysSignIn && !tuning && answersDue == 0 && !asks
-            && !trustQuestionOpen() && !isAway
+            && !trustQuestionOpen()
     }
 
     /// Whether the agent takes `text` as soon as it shows it: Claude Code, but for a command or an "@" file, whose list

@@ -45,6 +45,7 @@ extension LiveSession.State {
     /// title once, and only a word of that again as it hands the program over: its screen is looked at from then on.
     mutating func noteDrawn(_ count: Int) {
         noteSignIn(in: count)
+        noteField(in: count)
         guard record.agent == "crush" else { return }
         let drawn = ring.suffix(count + 200)
         guard drawn.range(of: Data("running".utf8)) != nil,

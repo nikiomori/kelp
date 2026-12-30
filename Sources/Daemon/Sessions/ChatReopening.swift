@@ -227,7 +227,7 @@ extension LiveSession.State {
     /// The same when something may be on its way, or a menu of its own is open.
     var restsForNow: Bool {
         [.done, .idle, .error].contains(record.status) && startedUp && !onTrial && !letGo && lineSentUp == nil
-            && atPromptOrMenu
+            && (atPromptOrMenu || kept.showedField && nothingAsks)
     }
 
     /// Whether the last line sent has begun its turn, or had the time to: an agent says so a moment later, and some
