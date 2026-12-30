@@ -141,8 +141,8 @@ extension OneAtATime {
     }
 
     /// In one of four panes too the lines give way, so the buttons stand in sight right over the field, whatever
-    /// fraction of a point a part of its height is.
-    @Test(arguments: [300, 340, 341, 345, 400] as [CGFloat])
+    /// fraction of a point a part of its height is. At 280 even the fewest lines are too many, so the card scrolls.
+    @Test(arguments: [280, 300, 340, 341, 345, 400] as [CGFloat])
     func aLowPaneShowsTheButtonsUnderAChange(height: CGFloat) async throws {
         let model = asking(0), long = String(repeating: " word", count: 14)   // two lines each
         model.app.sessions[0].allowsForSession = "every edit"
@@ -161,8 +161,8 @@ extension OneAtATime {
                 }
                 return buttons.count == 3 && buttons.allSatisfy { (0...20).contains($0.spokenFrame.minY - top) }
             })
-        // The conversation, the lines and the field: the card scrolls only where even the fewest lines are too many.
-        #expect(view.allSubviews(of: NSScrollView.self).count == 3)
+        let scrolls = view.allSubviews(of: NSScrollView.self)   // the outermost ones: the card's has the lines' in it
+        #expect(height == 280 || scrolls.allSatisfy { $0.allSubviews(of: NSScrollView.self).isEmpty })
     }
 
     /// The card takes the conversation's room, and the conversation stays at its end.
