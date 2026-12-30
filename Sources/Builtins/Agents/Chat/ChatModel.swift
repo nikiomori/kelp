@@ -236,7 +236,7 @@ final class ChatModel {
     }
 
     func show(_ read: SessionConversation.Conversation) {
-        let before = turns.last, opens = conversation == nil && !loaded
+        let before = turns.last, opens = conversation == nil && !loaded, began = begins
         conversation = read.after(conversation)
         readAt = session?.statusAt
         if !opens { translateNew(after: before) }
@@ -255,7 +255,7 @@ final class ChatModel {
         }
         if sending.isEmpty { sending = read.waiting ?? [] }   // sent before, and its agent stopped before it began
         heard = asked.last?.id
-        ends(opens: opens)
+        ends(opens: opens, began: began)
     }
 
     /// The most the daemon reads at once.

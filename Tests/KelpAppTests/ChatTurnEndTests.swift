@@ -45,6 +45,10 @@ private func turns(_ kinds: String) -> [Turn] {
         "working:work, u:work, idle:work, uk:work, uh:h2", "working:work, u:work, idle:work, later:work, uk:stopped-k2",
         // It has answered, and what it started still runs and wakes it.
         "u:room, working:work, uA:work, answered:work, uA:a2 work, working:a2 work, uAd:a2 work",
+        // The first message waits as the agent starts, which may ask something before that. Its file or its status is
+        // first then.
+        "wait:work, asks:, idle:work, wait:work, u:work, working:work, ud:work, uda:work, done:work, uda:a3",
+        "wait:work, working:work, u:work, error:room", "wait:work, exited:room",
         // An error ended it, or it asks before it goes on.
         "ua:a2, working:a2 work, uaud:a2 work, error:a2", "ua:a2, working:a2 work, uaud:a2 work, asks:a2"
     ])
@@ -60,7 +64,11 @@ private func turns(_ kinds: String) -> [Turn] {
         case "answered": app.sessions[0].answered = true
         case "later": app.sessions[0].statusAt = Date(timeIntervalSinceNow: -2)
         case "asks": (app.sessions[0].status, app.sessions[0].choices) = (.waiting, ["Yes", "No"])
-        case "done", "error", "idle": app.sessions[0].status = AgentStatus(rawValue: String(what))!
+        case "done", "error", "idle", "exited": app.sessions[0].status = AgentStatus(rawValue: String(what))!
+        case "wait":
+            var read = SessionConversation.Conversation(turns: [], more: false, known: false)
+            read.waiting = ["It is done."]
+            model.show(read)
         default: model.show(.init(turns: turns(String(what)), more: false, known: true))
         }
         let row = model.showsWork ? ["work"] : model.startsSoon ? ["room"] : []

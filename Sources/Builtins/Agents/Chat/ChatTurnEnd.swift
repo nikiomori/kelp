@@ -27,10 +27,17 @@ extension ChatModel {
         return isOver ? all : all.filter { !$0.value.last }   // the file may say so a moment before the agent does
     }
 
-    /// The page says what the agent does, also until the line under its answer takes that place.
+    /// The first message waits for the agent, which starts, or asks something before it does.
+    var begins: Bool { conversation?.waiting?.isEmpty == false }
+
+    /// The page says what the agent does, also as it starts, and until the line under its answer takes that place.
     var showsWork: Bool {
         guard !working else { return asks == nil }
-        return isThrough && !isOver && session.map { [.done, .idle, .waiting].contains($0.status) } == true
+        return switch session?.status {
+        case .idle, .done: begins || isThrough && !isOver
+        case .waiting: isThrough && !isOver
+        default: false
+        }
     }
     /// The agent hasn't begun with the user's message. There is room for what it does, so nothing moves as that comes.
     var startsSoon: Bool { !showsWork && asks == nil && (!sent.isEmpty || turns.last?.role == .user) }
@@ -44,8 +51,9 @@ extension ChatModel {
 
     /// The last turn is over once the agent is through and its end was read: an answer with all the words that were
     /// seen, or the place where the agent was stopped. One without either is over a second later.
-    func ends(opens: Bool = false) {
-        guard isThrough else { return }
+    func ends(opens: Bool = false, began: Bool = false) {
+        // At the first message its status may say a moment after its file that it works.
+        guard isThrough, !began || last?.role != .user else { return }
         // Claude Code tells of its words by the paragraph. Stopped amid one, it writes that down a moment later: until
         // then the answer is what the daemon kept of it (`StoppedWords`).
         let goesOn = isClaude && session?.status == .idle && last?.id.hasPrefix("stopped-") == true
