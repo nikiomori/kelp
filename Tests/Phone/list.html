@@ -187,6 +187,10 @@ async function run() {
       ['Limit: weekly, resets Oct 20 at 5am', 'Лимит: неделя, сбросится Oct 20 at 5am']],
     [{ status: 'error', limit: { kind: 'usage', resets: '3:40pm' } }, ['Limit: usage, resets 3:40pm', 'Лимит: сбросится 3:40pm']],
     [{ status: 'error', limit: { kind: 'usage' } }, ['Limit: usage', 'Лимит: исчерпан']],
+    [{ status: 'working', plan: steps, failing: { why: 'Rate limited', times: 3, again: at } },
+      ['Request failed 3 times: Rate limited', 'Запрос не удался 3 раза: Rate limited']],
+    [{ status: 'working', failing: { why: 'Rate limited', times: null, again: null } },
+      ['Request failed: Rate limited', 'Запрос не удался: Rate limited']],
   ]) {
     window.stream.agent({ data: JSON.stringify(agent('t', { status: 'waiting', ...fields })) });
     await settle();
@@ -200,6 +204,26 @@ async function run() {
   const notes = [...document.querySelectorAll('#a-reply .did')].map(did => did.textContent).join('; ');
   check(notes === (ru ? 'Разрешено: App.swift; Запрещено: rm -rf build; Запрос не удался: 529; Goal met, he said'
     : 'Allowed: Allow editing App.swift?; Denied: rm -rf build; Request failed: 529; Goal met, he said'), `Notes: ${notes}`);
+  // Its request fails: why in place of what it does, and when it is sent again, by the second.
+  const now = Date.now, start = now();
+  Date.now = () => start;
+  const again = () => $('a-run').firstChild.textContent.split('\n').at(-1);
+  const fails = async at => {
+    window.stream.agent({ data: JSON.stringify(agent('t', { status: 'working', running: 'make', failing: { why: '529', times: 2, again: at } })) });
+    await settle();
+  };
+  await fails(new Date(start + 84000).toISOString());
+  check($('a-run').firstChild.textContent === (ru ? 'Запрос не удался 2 раза: 529\nПробует снова через 1:24' : 'Request failed 2 times: 529\nTrying again in 1:24'),
+    `It fails: ${$('a-run').firstChild.textContent}`);
+  Date.now = () => start + 90000;
+  await fails(new Date(start + 84000).toISOString());
+  check(again() === (ru ? 'Пробует снова' : 'Trying again'), `Its time is over: ${again()}`);
+  await fails(null);
+  check(again() === (ru ? 'Пробует снова' : 'Trying again'), `It is on its way: ${again()}`);
+  Date.now = now;
+  window.stream.agent({ data: JSON.stringify(agent('t', { status: 'working', running: 'make' })) });
+  await settle();
+  check($('a-run').firstChild.textContent === 'make', 'It got through: what it runs');
   window.stream.agent({ data: JSON.stringify(agent('t', { status: 'error', limit: { kind: 'usage' } })) });
   await settle();
   check($('a-limit').textContent === (ru ? 'Упёрся в лимит.' : 'Hit its usage limit.'), `No name to tell: ${$('a-limit').textContent}`);

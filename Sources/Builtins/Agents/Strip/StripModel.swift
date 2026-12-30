@@ -110,12 +110,15 @@ enum StripModel {
                 case .failed: says ?? String(localized: "Failed")
                 case .done: says.map { String(localized: "Done: \($0)") } ?? String(localized: "Done")
                 case .working where busy > 1: String(localized: "Working: \(busy)")
-                case .working: String(localized: "Working")
+                case .working: lead.failing?.words ?? String(localized: "Working")
                 }
-            let said = worst == .working ? status(worst).words : brief(words)
+            @MainActor func does(_ entry: (Session, DockFace.Cell)) -> String {
+                entry.0.failing == nil ? status(entry.1).words : entry.0.statusWords
+            }
+            let said = worst == .working ? does((lead, worst)) : brief(words)
             let agents =
                 ["\(said) · \(lead.displayTitle)"]
-                + own.dropFirst().map { "\(status($0.1).words) · \($0.0.displayTitle)" }
+                + own.dropFirst().map { "\(does($0)) · \($0.0.displayTitle)" }
             return StripItem(
                 workspace: workspace.id, name: workspace.name, repo: workspace.repo, cell: worst, session: lead.id,
                 agents: agents,

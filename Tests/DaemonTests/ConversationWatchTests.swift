@@ -132,7 +132,7 @@ private final class Heard: Sendable {
     heard.listen(agent.w.c)
     agent.w.c.notify(WatchStart(.conversation, agent.id))
     try await agent.turn("working")
-    try await agent.draw(["⬝⬝⬝■■■■■ Rate limited [retrying attempt #2]"])
+    try await agent.fails(2)
     #expect(try await waitFor(10) { heard.failing == .init(why: "Rate limited", times: 2) })
     try await agent.turn("done")
     #expect(try await waitFor(10) { heard.failing == nil })

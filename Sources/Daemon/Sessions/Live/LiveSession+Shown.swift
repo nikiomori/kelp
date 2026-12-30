@@ -53,7 +53,22 @@ extension LiveSession {
     /// Looks at the screen for what the agent does and what it asks, on every tick.
     func readScreen() {
         readState()
+        readFailing()
         readDialog()
+    }
+
+    /// Notes on its row that its request to the model fails, or got through. What ends its work ends that as well
+    /// (`Session.status`).
+    private func readFailing() {
+        guard state.withLock({ $0.record.status == .working }) else { return }
+        let read = Log.session.attempt("reading whether an agent's request fails") {
+            try failing.look(at: self, said: self.words().last)
+        }
+        state.withLock { st in
+            guard let now = read, now != st.record.failing, st.record.status == .working else { return }
+            st.record.failing = now
+            emit(st.record)
+        }
     }
 
     func readState() {

@@ -56,6 +56,12 @@ enum PhoneAgent {
                 .object(["kind": .string($0.kind), "resets": $0.resets.map(JSONValue.string) ?? .null])
             } ?? .null,
             "continueAt": iso(session.continueAt),
+            // Its request to the model fails, and it sends it again: why, how many times, and when.
+            "failing": session.failing.map {
+                .object([
+                    "why": .string($0.why), "times": $0.times.map(JSONValue.int) ?? .null, "again": iso($0.again)
+                ])
+            } ?? .null,
             // The working agent's plan, as the Mac's hover card lists it: each step's words and whether it is done,
             // under way or still to do.
             "plan": session.plan.map { plan in

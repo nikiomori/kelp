@@ -109,11 +109,7 @@ struct ChatNoteLine: View {
         case .message: return "\(note.from ?? String(localized: "Another agent")): \(text)"
         case .said, .warned: return text
         case .recap: return String(localized: "Recap: \(text)")
-        case .requestFailed:
-            let times = note.times ?? 1
-            return times == 1
-                ? String(localized: "Request failed: \(text)")
-                : String(localized: "Request failed \(times) times: \(text)")
+        case .requestFailed: return ConversationEvent.Failing(why: text, times: note.times).words
         case .compacted:
             guard let before = note.before, let after = note.after else {
                 return String(localized: "Conversation compacted")

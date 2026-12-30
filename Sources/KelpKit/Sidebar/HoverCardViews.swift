@@ -57,7 +57,8 @@ struct CardView: View {
                             .font(
                                 .ui(TextSize.row)
                             ).lineLimit(1)
-                        Text(agent.statusWords).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                        StateWords(agent: agent, app: model.app) { Text($0) }
+                            .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                         Spacer(minLength: Metrics.gapWide)
                         Text(shortAgo(agent.since)).font(
                             .ui(TextSize.caption).monospacedDigit()
@@ -70,6 +71,9 @@ struct CardView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(agent.status == .waiting ? 12 : 3)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let failing = agent.failing {
+                        Text(failing.words).font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(3)
                     }
                     if let goal = agent.goal {
                         Text("Goal: \(goal)").font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(3)

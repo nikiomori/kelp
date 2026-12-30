@@ -234,7 +234,10 @@ extension LiveSession {
         _ hook: String?, agent: String?, step: SessionStep? = nil, plan: SessionPlan? = nil, asks: JSONValue? = nil
     ) {
         state.withLock { st in
-            if agent == nil, let last = st.saying.indices.last { st.saying[last].isWhole = true }
+            if agent == nil {
+                st.wentOn = Date()
+                if let last = st.saying.indices.last { st.saying[last].isWhole = true }
+            }
             let stepped = st.tool(hook, agent: agent, step: step, plan: plan, asks: st.toldAsk(asks))
             emit(st.sync() ?? (stepped ? st.record : nil))
         }

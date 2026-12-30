@@ -184,6 +184,26 @@ private let screenArea = NSRect(x: 0, y: 0, width: 2000, height: 1200)
             .first?.words == "Done: Release notes updated")
 }
 
+/// While its request to the model fails, a chat says so in place of "Working", in a row that says what each agent does,
+/// on the pill and in the tip, and stays as calm. Several at work are a count.
+@MainActor @Test func aFailingRequestIsSaidInPlaceOfWorking() {
+    var chat = session("a", .working)
+    (chat.title, chat.step) = ("Fix the login race", .init(.running, "npm test"))
+    #expect(SummaryCard.does(chat) == "Working")
+    chat.failing = .init(why: "Rate limited", times: 3, again: Date() + 30)
+    let words = "Request failed 3 times: Rate limited"
+    #expect(chat.askLine(mode: "always")?.text == words && chat.askLine(mode: "needsYou") == nil)
+    #expect(SummaryCard.does(chat) == words)
+    #expect(chat.statusWords == "Trying again")
+    let one = StripModel.items([chat], workspaces: places).first
+    #expect(one?.words == words && one?.agents == ["Trying again · Fix the login race"] && one?.cell == .working)
+    var other = session("a", .working, at: 1)
+    other.title = "Docs"
+    let two = StripModel.items([other, chat], workspaces: places).first
+    #expect(
+        two?.words == "Working: 2" && Set(two?.agents ?? []) == ["Trying again · Fix the login race", "Working · Docs"])
+}
+
 /// None of the places that show an agent's words in a line draws Markdown: the pill, the card over it, the chat's row
 /// and its banner. What a permission would run is shown as it is, whether it has answers of its own or Allow and Deny.
 @MainActor

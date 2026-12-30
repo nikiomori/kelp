@@ -71,15 +71,18 @@ final class SummaryCard {
         }
     }
 
+    /// What a chat at work does.
+    static func does(_ session: Session) -> String {
+        let subagents = session.runningSubagents.count
+        return session.failing?.words ?? session.running.map { String(localized: "Running \($0)") }
+            ?? (subagents > 0 ? String(localized: "\(subagents) subagents") : nil)
+            ?? (session.summary.isEmpty ? session.statusWords : session.summary)
+    }
+
     private func row(_ session: Session, _ kind: SummaryKind) -> SummaryCardView.Row {
         let now: String
         switch kind {
-        case .working:
-            let subagents = session.runningSubagents.count
-            now =
-                session.running.map { String(localized: "Running \($0)") }
-                ?? (subagents > 0 ? String(localized: "\(subagents) subagents") : nil)
-                ?? (session.summary.isEmpty ? session.statusWords : session.summary)
+        case .working: now = Self.does(session)
         case .limit:
             let line = app.extensions.all.plans?.rowLine(session).map { "\($0.word) \($0.text)" }
             now = line ?? String(localized: "At its limit")

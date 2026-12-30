@@ -6767,6 +6767,10 @@
             "description" : "How the session's program ended: the exit code, or 128 plus the signal that stopped it. nil while it runs.",
             "type" : "integer"
           },
+          "failing" : {
+            "$ref" : "#/components/schemas/ConversationEvent.Failing",
+            "description" : "The working agent's request to the model fails, and it sends it again by itself (`FailingOnScreen`). nil once one gets through. It isn't stored."
+          },
           "follow" : {
             "$ref" : "#/components/schemas/PRFollow",
             "description" : "Its pull request that kelpd sees through to the merge (`session.follow`). nil when it follows none."

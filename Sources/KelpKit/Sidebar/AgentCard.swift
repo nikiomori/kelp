@@ -52,11 +52,13 @@ struct AgentCard: View {
     /// "Working · 9m · no news for 7m" on the left; the last turn's files and the context's pie on the right.
     private var footer: some View {
         HStack(spacing: Metrics.gapWide) {
-            (Text(agent.statusWords).fontWeight(.semibold).foregroundColor(
-                agent.answeredAtWork ? Color(nsColor: SidebarInk.answered) : Self.stateColor(agent.markStatus))
-                + Text(" · \(shortAgo(agent.since))")
-                + Text(Self.quiet(agent).map { " · \($0)" } ?? ""))
-                .lineLimit(1)
+            StateWords(agent: agent, app: model.app) { words in
+                (Text(words).fontWeight(.semibold).foregroundColor(
+                    agent.answeredAtWork ? Color(nsColor: SidebarInk.answered) : Self.stateColor(agent.markStatus))
+                    + Text(" · \(shortAgo(agent.since))")
+                    + Text(Self.quiet(agent).map { " · \($0)" } ?? ""))
+                    .lineLimit(1)
+            }
             Spacer(minLength: Metrics.gapWide)
             if let files = model.turnFiles {
                 HStack(spacing: Metrics.lineGap * 2) {
@@ -105,6 +107,25 @@ struct AgentCard: View {
     }
 }
 
+/// Draws a chat's state in words. A card is of the moment it opened, but these follow a request to the model that
+/// fails, and count down to the next try.
+struct StateWords<Content: View>: View {
+    let agent: Session, app: AppModel
+    @ViewBuilder let content: (String) -> Content
+    var body: some View {
+        if let failing = app.session(agent.id)?.failing {
+            TimelineView(.periodic(from: .now, by: 1)) { content(failing.next(at: $0.date)) }
+        } else {
+            content(calm.statusWords)
+        }
+    }
+    private var calm: Session {
+        var agent = agent
+        agent.failing = nil
+        return agent
+    }
+}
+
 /// The grey lines under what the agent says: its goal, its task, how its state was read, where it works, and what
 /// extensions add (the browser's pages), then its subagents and the quick replies.
 private struct AgentFacts: View {
@@ -114,10 +135,12 @@ private struct AgentFacts: View {
         let task = TasksEvent.task(of: agent, in: model.app)
         let guessed = agent.guessed == true && [.working, .done].contains(agent.status)
         let known: [Any?] = [
-            agent.goal, task, guessed ? true : nil, agent.reporterLine, agent.workingElsewhere, model.coldCache
+            agent.failing, agent.goal, task, guessed ? true : nil, agent.reporterLine, agent.workingElsewhere,
+            model.coldCache
         ]
         if known.contains(where: { $0 != nil }) {   // an empty block would still take its room
             VStack(alignment: .leading, spacing: Metrics.lineGap) {
+                if let failing = agent.failing { Text(failing.words).lineLimit(3) }
                 if let goal = agent.goal { Text("Goal: \(goal)").lineLimit(3) }
                 if let task {
                     Label(task.title, systemImage: task.state == .done ? "checkmark.square" : "square").lineLimit(2)

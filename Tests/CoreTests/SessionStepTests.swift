@@ -3,6 +3,14 @@ import Testing
 
 @testable import Core
 
+/// An agent that stopped, asks or ended sends no failed request again.
+@Test(arguments: AgentStatus.allCases) func aFailingRequestGoesWithTheWork(status: AgentStatus) {
+    var session = Session(cwd: "/", command: "claude", status: .working)
+    session.failing = .init(why: "Overloaded")
+    session.status = status
+    #expect((session.failing != nil) == (status == .working))
+}
+
 /// What a PreToolUse hook says the tool does: Claude Code's tools, Droid's and Codex's. A tool without words, another
 /// event, or a tool with nothing to name gives no step, and the row says "Working".
 @Test(

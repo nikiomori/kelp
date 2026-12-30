@@ -112,6 +112,8 @@ const EN = {
   limitLead: 'Limit:',
   limitShort: (kind, resets) => kind + (resets ? `, resets ${resets}` : ''),
   limitWord: kind => `Hit its ${kind} limit`,
+  failing: (why, times) => `Request failed${times > 1 ? ` ${times} times` : ''}: ${why}`,
+  again: time => (time ? `Trying again in ${time}` : 'Trying again'),
   counts: { waiting: n => (n === 1 ? 'needs you' : 'need you'), working: () => 'working' },
   // A limit's window beside its meter, as the sidebar's foot says it.
   windows: { 18000: '5h', 86400: 'day', 604800: 'wk', 2592000: 'mo' },
@@ -260,6 +262,8 @@ const RU = {
   limitLead: 'Лимит:',
   limitShort: (kind, resets) => [inRussian.limit(kind), resets && `сбросится ${resets}`].filter(Boolean).join(', ') || 'исчерпан',
   limitWord: kind => ['Упёрся в лимит', inRussian.limit(kind)].filter(Boolean).join(': '),
+  failing: (why, times) => `Запрос не удался${times > 1 ? ` ${times} ${few(times) ? 'раза' : 'раз'}` : ''}: ${why}`,
+  again: time => (time ? `Пробует снова через ${time}` : 'Пробует снова'),
   counts: { waiting: n => (one(n) ? 'ждёт вас' : 'ждут вас'), working: n => (one(n) ? 'работает' : 'работают') },
   windows: { 18000: '5ч', 86400: 'день', 604800: 'нед', 2592000: 'мес' },
   chats: 'Чаты',
@@ -982,15 +986,17 @@ function answerButton(agent, answer, label, cls = '') {
   return button;
 }
 
+/** While its request to the model fails and is sent again: why, and how many times. */
+const failingOf = a => a.failing && S.failing(a.failing.why, a.failing.times);
 /** The line under a chat's name, where the sidebar has one: what it asks, why it stopped; and, as the phone has no
-    hover card, its plan while it works. Any other chat is its name alone. */
+    hover card, why its requests fail or its plan while it works. Any other chat is its name alone. */
 function lineOf(a) {
   const asked = permit(a.ask), plan = planOf(a);
   const what = asked ? asked[0]
     : a.ask ? S.sentence(a.ask.text)
     : a.limit ? `${S.limitLead} ${S.limitShort(a.limit.kind, a.limit.resets)}`
     : a.status === 'error' ? a.summary
-    : plan ? planLine(plan) : null;
+    : failingOf(a) ?? (plan ? planLine(plan) : null);
   return what ? el('p', 'line' + (a.ask ? ' question' : ''), el('span', 'says', what)) : null;
 }
 /** Whether a chat's row says how long ago: only while it waits on you or has stopped, as in the sidebar. */
@@ -1940,7 +1946,7 @@ function doing(a) {
     : a.ask ? asked?.[0] ?? S.sentence(a.ask.text)
     : a.limit ? S.limitWord(a.limit.kind)
     : a.status === 'error' ? a.summary || S.status.error
-    : a.status === 'working' ? (plan ? planLine(plan) : a.running || S.sentence(a.summary) || S.status.working)
+    : a.status === 'working' ? failingOf(a) ?? (plan ? planLine(plan) : a.running || S.sentence(a.summary) || S.status.working)
     : S.status[a.status];
 }
 /** Draws each of those rows as its chat is now; one whose chat is gone goes. */
@@ -2246,7 +2252,6 @@ function renderPhotos() {
 function renderLive(a) {
   const plan = planOf(a), box = $('a-live');
   $('a-run').hidden = !a;
-  if (a) set($('a-run').firstChild, a.running || S.sentence(a.summary) || S.status.working);
   tick();
   box.hidden = !plan;
   if (!plan) return;
@@ -2266,12 +2271,17 @@ function renderLive(a) {
     ...(rest > 0 ? [el('li', 'rest', el('span', '', S.planMore(rest)))] : []));
 }
 
-/** How long it has been working, as m:ss: the one thing on screen that moves each second. */
+const clock = s => (s >= 3600 ? `${s / 3600 | 0}h ${(s / 60 | 0) % 60}m` : `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`);
+/** What it does and how long it has been working, as m:ss, and when a request that failed is sent again: all on screen
+    that moves each second. */
 function tick() {
   const a = open && agents.get(open.id);
   if (!a || $('a-run').hidden) return;
-  const s = Math.max(0, (Date.now() - Date.parse(a.statusAt)) / 1000 | 0);
-  set($('a-live-time'), s >= 3600 ? `${s / 3600 | 0}h ${(s / 60 | 0) % 60}m` : `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`);
+  set($('a-live-time'), clock(Math.max(0, (Date.now() - Date.parse(a.statusAt)) / 1000 | 0)));
+  const wait = Math.ceil((Date.parse(a.failing?.again) - Date.now()) / 1000);   // NaN while it is on its way
+  set($('a-run').firstChild, a.failing ? `${failingOf(a)}\n${S.again(wait > 0 && clock(wait))}`
+    : a.running || S.sentence(a.summary) || S.status.working);
+  $('a-run').classList.toggle('fails', !!a.failing);
 }
 setInterval(() => { tick(); loadOpen(); readScreen(); }, 1000);
 

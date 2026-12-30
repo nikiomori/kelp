@@ -180,7 +180,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: whether a closed tab can still come back (`Workbench.areClosed`): its banner's Undo goes once it can't.
     // +1: a question in the language its chat is read in (`AppModel.asks`), which rows and cards quote.
     // +2: what a chat says where no Markdown is drawn (`Session.says`, `plain`): the strip, a tab's tip, a row.
-    #expect(declared == 782, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: what a request that fails says, and when it is sent again (`Failing.words`, `next`): the strip and the chat.
+    #expect(declared == 784, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

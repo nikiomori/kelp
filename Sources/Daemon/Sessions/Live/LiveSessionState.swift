@@ -82,6 +82,7 @@ extension LiveSession {
         /// The file its tools changed last, and how many edits so far (`edits` watchers).
         var lastEdit: String?, edits = 0
         var saying: [Saying] = []   // the messages shown since the prompt (`said`)
+        var wentOn = Date.distantPast   // its last step of its own, or change of status: no request failed since
         var told: (conversation: String?, lines: Set<String>)?   // the given pages it knows of (`untold`)
         /// Set by Esc, ⌃C or an answer while the agent works or asks. No hook says that a turn was cut short: its
         /// own reports do (`Kept.ownTurn`), or else its screen ("Interrupted…"), of which `seen` is what came since.
@@ -287,6 +288,7 @@ extension LiveSession {
             trail.add("\(record.status.rawValue) → \(status.rawValue)  \(detector.source)")
             if status == .waiting { menuID = UUID() } else { approval = nil }
             record.status = status
+            wentOn = Date()
             if status != .working {
                 record.answered = nil
                 compactionOver()

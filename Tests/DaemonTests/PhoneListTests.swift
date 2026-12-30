@@ -24,6 +24,17 @@ import Testing
     #expect(plain["ask"]?["session"] == nil && plain["plan"] == .null)
 }
 
+/// Why the agent's request to the model fails, how many times it did, and when it is sent again.
+@Test func aPhoneSeesThatARequestFails() {
+    var s = Session(cwd: "/", command: "kilo", agent: "kilo", status: .working)
+    func told() -> JSONValue? { PhoneAgent.from(s, name: "", project: "", workspace: "")["failing"] }
+    #expect(told() == .null)
+    s.failing = .init(why: "Rate limited", times: 3, again: Date(timeIntervalSince1970: 0))
+    #expect(told() == .object(["why": "Rate limited", "times": 3, "again": "1970-01-01T00:00:00.000Z"]))
+    s.failing = .init(why: "Rate limited")
+    #expect(told() == .object(["why": "Rate limited", "times": .null, "again": .null]))
+}
+
 /// A question read off the agent's screen goes with the command it is about, whole, and what else the agent says.
 @Test func aPhoneSeesTheCommandAQuestionIsAbout() {
     var s = Session(cwd: "/", command: "grok", agent: "grok", status: .waiting, summary: "Write notes")

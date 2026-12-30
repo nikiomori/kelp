@@ -49,6 +49,7 @@ extension Session {
     /// A session whose connection to its host dropped says so, because "Ended" would read as finished.
     package var statusWords: String {
         if connectionLost { return String(localized: "Connection lost") }
+        if let failing { return failing.next(at: .distantFuture) }   // no time: it would stand still here
         if answeredAtWork { return Self.answeredWords }
         let shown = markStatus
         if commandMark == .error, let code = shellCommand?.exit { return String(localized: "Failed · exit \(code)") }
@@ -83,6 +84,23 @@ extension Session {
         guard let dir = workDir else { return nil }
         let inside = Paths.relative(dir, to: cwd) ?? (dir as NSString).abbreviatingWithTildeInPath
         return String(localized: "Works in \(inside)")
+    }
+}
+
+extension ConversationEvent.Failing {
+    /// What failed, as the conversation says it once the agent gives up.
+    package var words: String {
+        let times = times ?? 1
+        return times == 1
+            ? String(localized: "Request failed: \(why)")
+            : String(localized: "Request failed \(times) times: \(why)")
+    }
+    /// What the agent does about it. `took` words the time it waits.
+    package func next(
+        at now: Date, _ took: (Double) -> String = { shortSpan($0, units: 2, smallest: .second) }
+    ) -> String {
+        guard let wait = again?.timeIntervalSince(now), wait > 0 else { return String(localized: "Trying again") }
+        return String(localized: "Trying again in \(took(max(1, wait.rounded())))")
     }
 }
 
@@ -150,13 +168,13 @@ extension Session {
     /// Returns the second line on an agent's row, or nil for none. It is "Limit: resets 3:40 PM" when a plan limit
     /// stopped the agent. For an agent that needs you, it is what the agent wants in its own words (its summary), such
     /// as "Asks: may I run npm test?" or "Failed: rate limit until 14:00". With `always`, every agent says what it is
-    /// working on: how far through its plan (`planWords`), else the step its tool takes when its hooks say
-    /// (`stepWords`), else its status.
+    /// working on: why its request to the model fails, else how far through its plan (`planWords`), else the step its
+    /// tool takes when its hooks say (`stepWords`), else its status.
     @MainActor func askLine(
         mode: String, plans: PlanWords? = nil, asks: (Session) -> String? = { _ in nil }
     ) -> (prefix: (String, NSColor)?, text: String)? {
         let st = shownStatus
-        let text = says(asks) ?? (st == .working ? planWords ?? stepWords : nil) ?? statusWords
+        let text = failing?.words ?? says(asks) ?? (st == .working ? planWords ?? stepWords : nil) ?? statusWords
         if mode != "never", let limit = plans?.rowLine(self) { return ((limit.word, .textOrange), limit.text) }
         switch (mode, st) {
         case ("never", _): return nil

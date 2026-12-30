@@ -70,7 +70,9 @@ struct ChatLive: View {
             let running = model.running
             if let failing = model.failing {
                 ChatNoteLine(note: failing.note, model: model)
-                TimelineView(.periodic(from: .now, by: 1)) { line(failing.next(at: $0.date), since: nil) }
+                TimelineView(.periodic(from: .now, by: 1)) { now in
+                    line(failing.next(at: now.date, ChatAnswer.took), since: nil)
+                }
             } else if let since = running?.since ?? model.stepNow?.since {
                 TimelineView(.periodic(from: since, by: 1)) { now in
                     let ran = now.date.timeIntervalSince(since)
@@ -131,11 +133,6 @@ extension ConversationEvent.Failing {
         var note = ChatNotice(.requestFailed, why)
         note.times = times
         return note
-    }
-    /// What the agent does about it.
-    func next(at now: Date) -> String {
-        guard let wait = again?.timeIntervalSince(now), wait > 0 else { return String(localized: "Trying again") }
-        return String(localized: "Trying again in \(ChatAnswer.took(wait))")
     }
 }
 

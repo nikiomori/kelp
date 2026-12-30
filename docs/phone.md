@@ -5,16 +5,16 @@ a notification when one needs you. It's a web page, not an app from a store, and
 
 The chats that need you are together at the top, the one that has waited longest first, each a card with its question and
 its answers. Under them it looks like Kelp's sidebar: each project with its other chats, a chat's state in its name (red
-when it failed, bold when it finished and you haven't looked), its plan's progress, and the chats of no project under
-Chats. The plans' limits are one line at the foot, those the sidebar's foot shows by its settings; a tap opens their
-names and windows. Under a project's chats are the list panels of your extensions: a tap runs the panel's command on the
-Mac and shows its rows.
+when it failed, bold when it finished and you haven't looked), its plan's progress or why its requests to the model
+fail, and the chats of no project under Chats. The plans' limits are one line at the foot, those the sidebar's foot
+shows by its settings; a tap opens their names and windows. Under a project's chats are the list panels of your
+extensions: a tap runs the panel's command on the Mac and shows its rows.
 
 A chat reads as the Mac's Chat does: your messages on a block, the agent's words, and a grey line for what it did in
 between. A tap on that line opens its steps: the files it read and edited and the commands it ran, without what they
-printed. The newest 64 KB of steps are sent. While the agent works, the last line is what it runs now, and one line over
-the field is its plan. A question or a permission is asked in the field itself. Stop stands in Send's place while the
-agent works and you have typed nothing.
+printed. The newest 64 KB of steps are sent. While the agent works, the last line is what it runs now, or why a request
+to the model failed and when it is sent again, and one line over the field is its plan. A question or a permission is
+asked in the field itself. Stop stands in Send's place while the agent works and you have typed nothing.
 
 ## How a phone gets to your Mac
 
