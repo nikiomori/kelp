@@ -106,9 +106,10 @@ public enum CopilotChat {
         // A file it only looked at comes as a diff too, one that changes nothing.
         let diff = ChatLines.numbered(diff: detail ?? "", from: "\ndiff --git ")
         let code = ((event["shellExecution"] as? [String: Any])?["exitCode"] as? NSNumber)?.intValue ?? 0
+        let end = words.suffix(200).startIndex..<words.endIndex
         return ChatLines.result(
             id,
-            [ChatLines.text(words.replacing(ending.regex, with: ""))]
+            [ChatLines.text(words.replacing(ending.regex, with: "", subrange: end))]
                 + pictures(result?["binaryResultsForLlm"], assets),
             diff: diff.contains { !$0.hasPrefix(" ") } ? diff : [],
             failed: event["success"] as? Bool == false || code != 0, answers: form?.answers(in: detail) ?? [])
@@ -122,6 +123,7 @@ public enum CopilotChat {
         }
     }
 
-    /// What it adds to a command's output for the model.
+    /// What it adds to the end of a command's output for the model. Looked for at each letter of a long output, it took
+    /// longer than reading all the rest of a chat.
     private static let ending = HeldRegex(/\n?<shellId: [^>\n]*>\s*$/)
 }
