@@ -102,6 +102,18 @@ extension OneAtATime {
         #expect(text.string.isEmpty && !undo.canUndo)
     }
 
+    /// With Check Spelling While Typing on, macOS underlines a word and leaves it: "tsx" stays "tsx". What it puts in for
+    /// a word of the person's own list, it does as everywhere.
+    @Test func noWordIsCorrected() throws {
+        let (_, text) = try field("")
+        text.isContinuousSpellCheckingEnabled = true
+        let checks = NSTextCheckingResult.CheckingType(rawValue: text.enabledTextCheckingTypes)
+        #expect(checks.contains(.spelling) && checks.isDisjoint(with: [.correction, .quote, .dash]))
+        #expect(checks.contains(.replacement) == NSSpellChecker.isAutomaticTextReplacementEnabled)
+        #expect(text.inlinePredictionType == .no)
+        if #available(macOS 15, *) { #expect(text.mathExpressionCompletionType == .no) }
+    }
+
     /// In the middle of an item its rest goes to the new one; before its mark there is no list to go on with.
     @Test(arguments: [(3, "- o\n- ne\n- two"), (2, "- \n- one\n- two"), (0, "\n- one\n- two")])
     func aNewLineInsideAnItemSplitsIt(caret: Int, then: String) throws {
