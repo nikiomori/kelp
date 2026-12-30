@@ -387,10 +387,11 @@ extension BrowserTab {
         do {
             return try await web.callAsyncJavaScript(
                 body, arguments: args, in: nil, contentWorld: page ? .page : Self.world)
+        } catch  where signInCover != nil {
+            throw Self.shutOut   // the sign-in took the page it was waiting on
         } catch let error as NSError where error.userInfo["WKJavaScriptExceptionMessage"] != nil {
             let message = error.userInfo["WKJavaScriptExceptionMessage"] as? String ?? ""
             throw RPCError.internalError(message.hasPrefix("Error: ") ? String(message.dropFirst(7)) : message)
         }
     }
-
 }

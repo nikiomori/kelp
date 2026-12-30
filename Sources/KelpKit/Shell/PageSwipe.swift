@@ -66,7 +66,9 @@ final class PageSwipe {
         return !Self.scrollsSideways(pane.container, at: point)
     }
     private static func scrollsSideways(_ view: NSView, at point: NSPoint) -> Bool {
-        guard !view.isHidden, view.visibleRect.contains(view.convert(point, from: nil)) else { return false }
+        // What is in sight of a view that doesn't clip can reach past the view itself.
+        let place = view.convert(point, from: nil)
+        guard !view.isHidden, view.bounds.contains(place), view.visibleRect.contains(place) else { return false }
         if view is WKWebView { return true }
         if let scroll = view as? NSScrollView, let content = scroll.documentView,
             content.frame.width > scroll.contentView.bounds.width + 1
