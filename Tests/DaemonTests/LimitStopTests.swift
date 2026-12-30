@@ -111,15 +111,27 @@ private func stopped(_ c: RPCClient, _ s: Session) async throws {
     _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
 }
 
+private func state(hooks: HookTransport? = nil) -> LiveSession.State {
+    LiveSession.State(
+        record: Session(cwd: "/", command: "codex", agent: "codex"),
+        manifest: AgentManifest(id: "codex", name: "Codex", command: "codex", hooks: hooks, limitScreen: .codex),
+        logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+}
+private let words = Data("You've hit your usage limit. Try again at Oct 30, 2026 3:40 PM.".utf8)
+
+/// Codex's hooks tell of no limit, but it reports that its turn failed. After one that ended well the words came from
+/// elsewhere, such as a file it read.
+@Test(arguments: [("error", "usage"), ("done", nil)])
+func codexsLimitCountsByATurnThatFailed(report: String, kind: String?) {
+    var s = state(hooks: .codexConfig)
+    s.ring = words
+    _ = s.newLimits(words)
+    s.detector.program(report, by: "codex")
+    #expect(s.sync()?.limitHit?.kind == kind && s.record.status.rawValue == report)
+}
+
 /// An agent without hooks: the words count by a turn that stopped, not in the middle of one.
 @Test func wordsCountOnlyByATurnThatStopped() throws {
-    func state() -> LiveSession.State {
-        LiveSession.State(
-            record: Session(cwd: "/", command: "codex", agent: "codex"),
-            manifest: AgentManifest(id: "codex", name: "Codex", command: "codex", limitScreen: .codex),
-            logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
-    }
-    let words = Data("You've hit your usage limit. Try again at Oct 30, 2026 3:40 PM.".utf8)
     var s = state()
     s.ring = words
     _ = s.newLimits(words)

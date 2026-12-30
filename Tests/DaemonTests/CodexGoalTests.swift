@@ -185,6 +185,21 @@ func aTurnOfCodexsEndsWithNoStop(command: String, report: String, written: Strin
 }
 
 /// The window reads a chat again when its goal changed. The chat's file doesn't say that it got stuck.
+/// Once the plan's limit has reset, a goal that it stopped goes on with Codex's own command for that. Codex would
+/// answer a "continue", and leave the goal where it is.
+@Test(arguments: [("usage_limited", "/goal resume"), ("paused", "continue")])
+func whatTheLimitStoppedGoesOn(status: String, typed: String) async throws {
+    let w = try Chat.kelp(), chat = try await Chat(w)
+    defer { w.d.stop() }
+    try chat.codex.goal("Uploads survive", status)
+    try await chat.hook("working", "UserPromptSubmit")
+    try chat.live.hitLimit(.init(kind: "usage", percent: 100, resets: nil))
+    try chat.live.overrideStatus(.error)
+    #expect(try chat.row.status == .error && chat.row.limitHit != nil)
+    _ = try await w.c.call(SessionContinueAt(id: chat.id, at: Date()))
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: chat.id)).contains(typed) })
+}
+
 @Test func aChatIsReadAgainWhenItsGoalChanged() throws {
     let codex = try StandInCodex(), before = ChatFile.version(of: codex.chat)
     try codex.goal("Uploads survive", "blocked")

@@ -297,7 +297,7 @@ extension LiveSession.State {
     mutating func newLimits(_ data: Data) -> [LimitScreens.Reading] {
         guard let limitScreen, data.range(of: Data("limit".utf8)) != nil else { return [] }
         let found = LimitScreens.read(limitScreen, screen(1200))
-        if !hooked, let hit = found.first(where: { $0.percent >= 100 }) {
+        if !hooked || limitScreen == .codex, let hit = found.first(where: { $0.percent >= 100 }) {
             limitSeen = (LimitHit(kind: hit.kind, resets: hit.resets), Date())
             settleLimit()
         }
@@ -307,11 +307,12 @@ extension LiveSession.State {
     }
 
     /// Plan-limit words count only when a turn stopped near them; the same words in a file the agent reads, or in a
-    /// test's output, stop nothing. Hooks report a limit themselves (`hitLimit`).
+    /// test's output, stop nothing. Claude Code's hooks report a limit themselves (`hitLimit`). Codex's don't, but it
+    /// reports that its turn failed.
     /// Limit: words printed in the last half minute of a turn that ended for another reason count too.
     mutating func settleLimit() {
-        guard let seen = limitSeen, [.done, .error].contains(record.status), let at = record.statusAt,
-            abs(seen.at.timeIntervalSince(at)) < 30
+        guard let seen = limitSeen, record.status == .error || record.status == .done && !hooked,
+            let at = record.statusAt, abs(seen.at.timeIntervalSince(at)) < 30
         else { return }
         record.limitHit = seen.hit
         limitSeen = nil

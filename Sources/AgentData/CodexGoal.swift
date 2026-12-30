@@ -7,6 +7,8 @@ public struct CodexGoal: Equatable, Sendable {
     let text: String
     /// Codex works on it. It doesn't on one that is paused, stuck or out of its budget.
     let isActive: Bool
+    /// The plan's limit stopped it. Codex leaves it so when that has reset.
+    public let isLimited: Bool
     let seconds: Double, tokens: Int, changed: Date
 
     /// The goal of the chat in `rollout` until it is met. nil when it has none, or its Codex keeps none.
@@ -21,8 +23,10 @@ public struct CodexGoal: Equatable, Sendable {
                 WHERE status != 'complete' AND thread_id = '\(id.uuidString.lowercased())'
                 """
             AgentDatabases.query(db, sql) {
+                let status = AgentDatabases.text($0, 1)
                 goal = CodexGoal(
-                    text: AgentDatabases.text($0, 0), isActive: AgentDatabases.text($0, 1) == "active",
+                    text: AgentDatabases.text($0, 0), isActive: status == "active",
+                    isLimited: status == "usage_limited",
                     seconds: Double(AgentDatabases.int($0, 2)), tokens: AgentDatabases.int($0, 3),
                     changed: Date(timeIntervalSince1970: Double(AgentDatabases.int($0, 4)) / 1000))
             }

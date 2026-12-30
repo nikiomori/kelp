@@ -15,7 +15,8 @@ private let changed = Date(timeIntervalSince1970: 1_798_000_000)
     arguments: [
         ("active", 90, .init("Uploads survive", since: changed - 90, tokens: 1200)),
         ("paused", 90, .init("Uploads survive", paused: 90, tokens: 1200)),
-        ("blocked", 5, .init("Uploads survive", paused: 5, tokens: 1200)), ("complete", 90, nil)
+        ("blocked", 5, .init("Uploads survive", paused: 5, tokens: 1200)), ("complete", 90, nil),
+        ("usage_limited", 5, .init("Uploads survive", paused: 5, tokens: 1200))
     ] as [(String, Int, ChatAims.Goal?)])
 func codexsGoalIsShownUntilItIsMet(status: String, seconds: Int, shown: ChatAims.Goal?) throws {
     let home = tmp(), codex = try StandInCodex(in: home), other = try StandInCodex(in: home)
@@ -24,6 +25,7 @@ func codexsGoalIsShownUntilItIsMet(status: String, seconds: Int, shown: ChatAims
     try codex.goal("Uploads survive", status, seconds: seconds, tokens: 1200, at: changed)
     #expect(CodexGoal.open(in: codex.chat)?.aim == shown)
     #expect(CodexGoal.atWork(in: codex.chat) == (status == "active" ? "Uploads survive" : nil))
+    #expect((CodexGoal.open(in: codex.chat)?.isLimited == true) == (status == "usage_limited"))
     try codex.goal(nil)
     #expect(CodexGoal.open(in: codex.chat) == nil && CodexGoal.atWork(in: other.chat) == "Drafts survive")
 }
