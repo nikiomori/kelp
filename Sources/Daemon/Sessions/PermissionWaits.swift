@@ -199,6 +199,7 @@ extension SessionChoose: Handled {
             guard let asked else { return false }
             ls.note(asked, picked: answer)
             sessions.publish(ls)
+            sessions.permissions.endOver(ls)
             return true
         }
         // Kelp's own question (a database change): its command waits on it, whatever the screen says meanwhile. An
