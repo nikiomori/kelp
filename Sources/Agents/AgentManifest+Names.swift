@@ -17,7 +17,7 @@ extension AgentManifest {
             isCommand && start == words.startIndex && !afterPicture
             ? Self.runFromList[id]?.contains(String(last.dropFirst())) == false
             : id != Session.claudeAgent && last.first.map { "/$@#~.".contains($0) } == true
-        return (before ? " " : "") + words + (after ? " " : "")
+        return (before ? " " : "") + (id == "muse" ? MusePath.marked(words) : words) + (after ? " " : "")
     }
 
     /// The commands that these agents run from the list, by all their names. With a space after it, such a one goes to
