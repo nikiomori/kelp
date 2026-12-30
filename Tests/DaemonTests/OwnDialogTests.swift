@@ -10,12 +10,13 @@ import Testing
 
 /// A stand-in for an agent that says "working" and "done" itself, unless it is `silent` or has hooks for that. A line
 /// sent from its field, behind `mark`, is `heard`. "/config" opens a dialog that swallows what is typed, and Return
-/// there changes a setting (`SET`). In one with `numbers` it is a menu. Esc closes it, the second one when it `stays`
-/// after the first. An `odd` one has another mark from then on instead, and no use for Esc; nor has one that shows a
-/// `hint` at it, or that `moved` by itself after a turn. A `late` one begins a turn with it, a second later, and a
-/// `slow` one draws for five before it says so. A `busy` one shows late what is typed, and a `lazy` one its dialog. One
-/// opened `amid` a turn is there when that is over. One that it's `unknown` to leaves it in its field. "Plan" ends its
-/// turn with the menu. Its keys are written down: "E" for Esc, "R" for Return, "P" for a paste.
+/// there changes a setting (`SET`). In one with `numbers` it is a menu, and in one that is `over` a message the
+/// cursor's row begins with that one's bar. Esc closes it, the second one when it `stays` after the first. An `odd` one
+/// has another mark from then on instead, and no use for Esc; nor has one that shows a `hint` at it, or that `moved` by
+/// itself after a turn. A `late` one begins a turn with it, a second later, and a `slow` one draws for five before it
+/// says so. A `busy` one shows late what is typed, and a `lazy` one its dialog. One opened `amid` a turn is there when
+/// that is over. One that it's `unknown` to leaves it in its field. "Plan" ends its turn with the menu. Its keys are
+/// written down: "E" for Esc, "R" for Return, "P" for a paste.
 private func agent(_ mark: String, _ kind: String = "", hooked: Bool = false) async throws -> (Asked, LiveSession) {
     let script = #"""
         use IO::Select; $| = 1; system('stty raw -echo');
@@ -26,7 +27,8 @@ private func agent(_ mark: String, _ kind: String = "", hooked: Bool = false) as
         sub field { $at = 'field'; print "\e[12;1H\e[J$mark$field" }
         sub dialog {
             $at = $_[0]; print "\e[12;1H\e[J  Settings\r\n\r\n";
-            print $kind =~ /numbers/ ? "${mark}1. $at: On\r\n  2. Off\e[14;3H" : "  $at: ";
+            print $kind =~ /numbers/ ? "${mark}1. $at: On\r\n  2. Off\e[14;3H"
+                : $kind eq 'over' ? "  $at:\r\n" . $mark . ' ' x 20 : "  $at: ";
         }
         sub put {
             if ($at ne 'field') { return }
@@ -37,6 +39,7 @@ private func agent(_ mark: String, _ kind: String = "", hooked: Bool = false) as
         while (sysread(STDIN, my $key, 1)) {
             if ($key eq "\e" && $in->can_read(0.1)) {
                 my $all = ''; $all .= $key while $all !~ /^\[[AB]|\e\[201~$/ && sysread(STDIN, $key, 1);
+                if ($all =~ s/^\e//) { press('E') }   # it read them late
                 if ($all eq '[B') { next }
                 if ($all eq '[A') { $field = 'Hello there'; field; next }
                 press('P'); put($all =~ s/^\[200~|\e\[201~$//gr);
@@ -66,7 +69,7 @@ private func agent(_ mark: String, _ kind: String = "", hooked: Bool = false) as
                 }
                 if ($kind eq 'moved') { $mark = '$ ' }
                 says('working'); $rows++; print "\e[", 2 + $rows, ";1Hheard $line;"; field;
-                if ($line eq 'Plan') { dialog('list') }
+                if ($line eq 'Plan') { dialog('list'); select(undef, undef, undef, 0.5) }
                 says('done') if $line ne 'Work';
             } elsif ($key eq "\x7f") {
                 if ($at eq 'field') { chop $field; field }
@@ -123,11 +126,12 @@ extension Asked {
 
 /// A message closes it with one Esc and goes in, once. Pi has nothing before its field, and another agent's mark
 /// changes with its mode. Opened in the terminal it is the same, or amid a turn, also after a question. One that comes
-/// up late isn't there yet as the message is sent. A menu is known by its numbers, whatever is known of the field.
+/// up late isn't there yet as the message is sent. A menu is known by its numbers, whatever is known of the field. A
+/// message behind it may have the field's own bar.
 @Test(arguments: [
     ("\u{276F} ", "", false), ("  \u{2502} * ", "", false), ("", "", false), ("\u{276F} ", "", true),
     ("\u{276F} ", "lazy", false), ("\u{276F} ", "amid", false), ("\u{276F} ", "numbers", false),
-    ("\u{276F} ", "numbers", true)
+    ("\u{276F} ", "numbers", true), ("  \u{2503}  ", "over", false), ("  \u{2503}  ", "over", true)
 ])
 func aDialogOfTheAgentsOwnIsClosedForAMessage(mark: String, kind: String, inTerminal: Bool) async throws {
     let (a, live) = try await agent(mark, kind)
@@ -138,9 +142,13 @@ func aDialogOfTheAgentsOwnIsClosedForAMessage(mark: String, kind: String, inTerm
         #expect(try await waitFor(10) { try await a.heard().last == "Work" && live.snapshot.status == .working })
     }
     if inTerminal { live.userInput(Data("/config\r".utf8)) } else { try await a.send("/config") }
-    if kind != "lazy" {
+    if kind == "lazy" {   // it took the command, and its field is back
+        #expect(try await waitFor(10) { a.pressed?.hasSuffix("RR") == true })
+        #expect(try await waitFor(10) { try await !a.shows("/config") })
+    } else {
         #expect(try await waitFor(10) { try await a.shows("search:") && live.snapshot.status != .working })
     }
+    if inTerminal { live.userInput(Data("\u{1B}[B".utf8)) }
     live.state.withLock { state in
         state.dialog.before = .done
         state.dialogOver()
@@ -152,14 +160,16 @@ func aDialogOfTheAgentsOwnIsClosedForAMessage(mark: String, kind: String, inTerm
     #expect(try a.notes("an Esc closed what was over its field"))
 }
 
-/// The command itself is enough to know the field by, also when the agent shows it late.
-@Test func theFieldIsKnownByACommandShownLate() async throws {
+/// The command itself is enough to know the field by, also when the agent shows it late and a message is sent right
+/// behind it, before that.
+@Test(arguments: [false, true]) func theFieldIsKnownByACommandShownLate(atOnce: Bool) async throws {
     let (a, _) = try await agent("\u{276F} ", "busy")
     defer { a.w.d.stop() }
     try await a.send("/config")
-    #expect(try await waitFor(10) { try await a.shows("search:") })
+    if !atOnce { #expect(try await waitFor(10) { try await a.shows("search:") }) }
     try await a.send(next)
     #expect(try await waitFor(20) { try await a.heard() == [next] })
+    #expect(a.escapes == 1)
 }
 
 /// What is still open after that is the user's to close. The row says so with the command's name, and what was sent
@@ -273,8 +283,9 @@ func aMessageGoesIntoAnyOtherField(kind: String) async throws {
     } else {
         let rests = kind == "silent"   // once its screen is quiet, which is a guess
         if rests { #expect(try await waitFor(10) { live.snapshot.status == .done }) }
-        live.write(Data("/config\r".utf8))
+        live.userInput(Data("/config\r".utf8))
         #expect(try await waitFor(10) { try await a.shows("search:") && (!rests || live.snapshot.status == .done) })
+        live.userInput(Data("\u{1B}[B".utf8))
     }
     try await a.send(next)
     if isOdd || ["an old message", "late", "slow", "moved", "unknown"].contains(kind) {
@@ -288,18 +299,22 @@ func aMessageGoesIntoAnyOtherField(kind: String) async throws {
 }
 
 /// The mark of each agent's field, by a message that stands in it, and what isn't the field: the cursor's row of its
-/// dialogs, as they were drawn. Claude Code's "!" and Copilot's other modes have a sign of their own.
-@Test(arguments: [
-    ("Look at it", "\u{276F}\u{A0}Look at it", ">", "!\u{A0}", ["  \u{2315} ", "  \u{2190}/\u{2192} to select"]),
-    ("Look at it", "\u{203A} Look at it", ">", "\u{203A} ", ["  Search  "]),
-    ("Look at it", " \u{2503} Look at it", "\u{2503}", " \u{2503} ", ["  Search: "]),
-    ("Look at it", "  \u{2502} \u{276F} Look at it", "\u{2502}>", "  \u{2502} \u{276F} ", ["  \u{2502}         "]),
-    ("Look at it", "\u{2570}\u{2500} Look at it", "\u{2570}\u{2500}", "\u{2570}\u{2500} ", ["", "> "]),
-    ("Look at it", "Look at it", "", "", ["> "]),
-    ("Look at it", "  > Look at it", ">", "  * ", ["  Enter to select"]),
-    ("Look at it", "  \u{2503}  Look at it", "\u{2503}", "                 \u{2503}  ", ["  Themes      "]),
-    ("Look at it", "\u{276F} [Image #1] Look at it", nil, "", []), ("Look at\nit", "  it", nil, "", [])
-])
+/// dialogs, as they were drawn. Claude Code's "!" and Copilot's other modes have a sign of their own. OpenCode's field
+/// is further in on its first page and less so in a narrow window. Its dialogs lie over the user's messages.
+@Test(
+    arguments: [
+        ("Look at it", "\u{276F}\u{A0}Look at it", ">", "!\u{A0}", ["  \u{2315} ", "  \u{2190}/\u{2192} to select"]),
+        ("Look at it", "\u{203A} Look at it", ">", "\u{203A} ", ["  Search  "]),
+        ("Look at it", " \u{2503} Look at it", "\u{2503}", " \u{2503} ", ["  Search: "]),
+        ("Look at it", "  \u{2502} \u{276F} Look at it", "\u{2502}>", "  \u{2502} \u{276F} ", ["  \u{2502}         "]),
+        ("Look at it", "\u{2570}\u{2500} Look at it", "\u{2570}\u{2500}", "\u{2570}\u{2500} ", ["", "> "]),
+        ("Look at it", "Look at it", "", "", ["> "]),
+        ("Look at it", "  > Look at it", ">", "  * ", ["  Enter to select"]),
+        ("Look at it", "  \u{2503}  Look at it", "\u{2503}", " \u{2503} ", ["  Themes      ", "  \u{2503}          "]),
+        ("Look at it", "                 \u{2503}  Look at it", "\u{2503}", "                 \u{2503}  ", []),
+        ("Look at it", "  \u{2503}          Look at it", nil, "", []),
+        ("Look at it", "\u{276F} [Image #1] Look at it", nil, "", []), ("Look at\nit", "  it", nil, "", [])
+    ] as [(String, String, String?, String, [String])])
 func theFieldIsKnownByItsMark(text: String, row: String, mark: String?, empty: String, others: [String]) {
     #expect(LiveSession.mark(before: text, in: row) == mark)
     guard let mark else { return }
@@ -312,7 +327,10 @@ func theFieldIsKnownByItsMark(text: String, row: String, mark: String?, empty: S
 @Test(arguments: [
     (["\u{276F}\u{A0}Look at it", "  and at this"], ">", true), (["\u{2503}  Look", "\u{2503}  at"], "\u{2503}", true),
     (["\u{276F} said before", "\u{2500}\u{2500}", "  Settings", "  \u{2315} "], ">", false),
-    (["\u{276F} said before", "", "  Search"], ">", false), (["Look at it"], "", false)
+    (["\u{276F} said before", "", "  Search"], ">", false), (["Look at it"], "", false),
+    (["\u{276F} said before", "\u{2502}        \u{2502}", "  mod"], ">", false),
+    (["\u{2503}  said before", "\u{2503}         mod"], "\u{2503}", false),
+    (["\u{2503}  said before", "          mod"], "\u{2503}", false), (["\u{276F}      at"], ">", true)
 ])
 func theFieldIsKnownWithWordsInIt(rows: [String], mark: String, isField: Bool) {
     #expect(LiveSession.isField(rows, after: mark, isEmpty: false) == isField)

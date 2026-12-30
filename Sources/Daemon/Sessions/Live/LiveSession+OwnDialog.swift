@@ -21,13 +21,14 @@ extension LiveSession.State {
     }
     /// nil while there can't be one that an Esc is safe for: the agent works, or Kelp only guesses that it doesn't, or
     /// nothing opened one. A command does, sent since the last turn began: at once, or when that is over. So may a key
-    /// typed in the terminal since it ended. A menu that nothing came before since then is the agent's question.
+    /// typed in the terminal since it ended, once the field is known: a command that is on its way still will tell by
+    /// what. A menu that nothing came before since then is the agent's question.
     var leftOpen: LeftOpen? {
         let ended = record.statusAt ?? .distantPast, typed = lastInputAt ?? .distantPast
         let command = dialog.command.flatMap { $0.at > record.turnAt ?? .distantPast ? $0 : nil }
         let last = max(typed, command?.at ?? .distantPast)
         guard restsForNow, record.guessed != true, readsDialogs, kept.typing.isEmpty,
-            menuOpen() ? last > ended : dialog.mark != nil && (typed > ended || command != nil)
+            menuOpen() ? last > ended : command != nil || dialog.mark != nil && typed > ended
         else { return nil }
         return LeftOpen(
             name: command?.name ?? ProgramStatus.ask("question") ?? "", since: max(last, ended),
@@ -109,30 +110,36 @@ extension LiveSession {
     }
 
     /// Whether the last of `rows`, where the cursor is, is one of the field: `mark` and nothing else in an empty one.
-    /// ↑ leaves an old message there, and the mark stands before its first row.
-    /// Limit: where the mark is part of a frame, a row of what is behind the dialog may begin like that too.
+    /// ↑ leaves an old message there, and the mark stands before its first row, or before each when it is a bar.
     static func isField(_ rows: [String], after mark: String, isEmpty: Bool) -> Bool {
-        let rows = rows.reversed().map(signs)
+        let rows = rows.reversed().map(signs), isBar = mark.allSatisfy { "│┃".contains($0) }
         guard !mark.isEmpty, !isEmpty else { return rows.first == mark }
         for row in rows {
-            if row.hasPrefix(mark) { return true }
-            if row.allSatisfy({ "─━▔▁╭╮╰╯┌┐└┘│┃".contains($0) }) { return false }
+            if row.hasPrefix(mark) { return !isBar || !row.hasPrefix(mark + " ") }
+            if isBar || row.allSatisfy({ " ─━▔▁╭╮╰╯┌┐└┘│┃".contains($0) }) { return false }
         }
         return false
     }
 
     /// What stands in the agent's field before `text`, all of which is in `row`, the one the cursor is in. nil when
-    /// more than that is there, such as a picture.
+    /// more than that is there, such as a picture, or when the text is in a dialog.
     static func mark(before text: String, in row: String) -> String? {
         let (row, text) = (signs(row), signs(text))
         guard !text.isEmpty, row.hasSuffix(text),
-            !row.dropLast(text.count).contains(where: { $0.isLetter || $0.isNumber })
+            !row.dropLast(text.count).contains(where: { $0 == " " || $0.isLetter || $0.isNumber })
         else { return nil }
         return String(row.dropLast(text.count))
     }
 
-    /// `row` without its spaces. An agent has another sign before its field in another mode: they count as one.
+    /// `row` without its spaces, but one for four and more in a row: a dialog's cursor is that far from the bar of a
+    /// message behind it. An agent has another sign before its field in another mode: they count as one.
     private static func signs(_ row: String) -> String {
-        String(row.compactMap { $0.isWhitespace ? nil : "❯›*!".contains($0) ? ">" : $0 })
+        var signs = "", spaces = 0
+        for sign in row.drop(while: \.isWhitespace) {
+            spaces = sign.isWhitespace ? spaces + 1 : 0
+            if spaces == 4 { signs.append(" ") }
+            if spaces == 0 { signs.append("❯›*!".contains(sign) ? ">" : sign) }
+        }
+        return signs
     }
 }
