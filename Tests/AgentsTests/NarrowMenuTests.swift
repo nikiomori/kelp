@@ -98,6 +98,7 @@ func anAnswerThatFillsItsRowIsWhole(_ agent: String, columns: Int, sign: String)
 /// A long path is broken where the window ends. A word that fits in a row is not.
 @Test(arguments: [
     ("     /private/tmp/the-upload", "s-of-today from here", ""), ("     /private/tmp/", "the-uploads", ""),
+    ("   2. Yes, in /private/tmp/up", "loads-old from here", ""),
     ("  2. Yes, and allow access to", "/private/tmp/the-uploads", " "), ("  3. Yes, and ask no more of", "it", " "),
     ("     /private/tmp/the-upload", "", "")
 ]) func aBrokenWordHasNoSpaceInIt(_ row: String, next: String, gap: String) {

@@ -28,8 +28,9 @@ extension AgentMenu {
     /// What parts the words of a `row` from the `next` ones, which go on under it. Nothing within a word: one too long
     /// for a row goes on after its "-" or "/", or where the window ends, so many columns `wide`.
     static func gap(_ row: String, _ next: String, wide: Int) -> String {
-        let last = row.split(separator: " ").last?.count ?? 0, first = next.prefix { $0 != " " }.count
-        let isFull = row.count > wide - 3 && row.prefix { $0 == " " }.count + last + first > wide
+        let last = row.split(separator: " ").last ?? "", first = next.prefix { $0 != " " }.count
+        let start = row.prefixMatch(of: /[^\w\/]*(?:\d+[.)]\ +)?/)?.0.count ?? 0   // under it the next row begins
+        let isFull = row.count > wide - 3 && last.contains(/\W/) && start + last.count + first > wide
         return next.isEmpty || isFull || row.contains(/\w[-\/]$/) ? "" : " "
     }
 
