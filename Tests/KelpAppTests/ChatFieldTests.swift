@@ -399,7 +399,7 @@ extension OneAtATime {
         #expect(await copilot.commands().suffix(2) == [ship, tidy])
 
         var shown = false
-        copilot.showTerminal = { shown = true }
+        copilot.showTerminal = { _ in shown = true }
         await copilot.followCommand("/ship", after: nil, wait: .seconds(0.05))
         #expect(!shown)
         await copilot.followCommand("/shop", after: nil, wait: .seconds(0.05))
@@ -568,17 +568,19 @@ extension OneAtATime {
     }
 
     /// A command with a screen of its own shows the terminal at once, and one nothing comes of does after a while. One
-    /// that prints, starts a turn or empties the page leaves the chat where it is, also when it printed before the
-    /// app began to follow it.
-    @Test(arguments: [
-        ("mcp", false, false, 60.0, true), ("context", true, false, 0.05, false), ("init", false, true, 0.05, false),
-        ("clear", false, false, 0.05, false), ("context", false, false, 0.05, true)
-    ])
-    func onlyAScreenShowsTheTerminal(name: String, prints: Bool, works: Bool, wait: Double, shows: Bool) async {
+    /// that prints, starts a turn, ends the agent or empties the page leaves the chat where it is, also when it printed
+    /// before the app began to follow it.
+    @Test(
+        arguments: [
+            ("mcp", false, .idle, 60, true), ("context", true, .idle, 0.05, false),
+            ("init", false, .working, 0.05, false), ("exit", false, .exited, 0.05, false),
+            ("clear", false, .idle, 0.05, false), ("context", false, .idle, 0.05, true)
+        ] as [(String, Bool, AgentStatus, Double, Bool)])
+    func onlyAScreenShowsTheTerminal(name: String, prints: Bool, then: AgentStatus, wait: Double, shows: Bool) async {
         let (app, model, _, _) = claudeField()
         var shown = false
-        model.showTerminal = { shown = true }
-        if works { app.sessions[0].status = .working }
+        model.showTerminal = { _ in shown = true }
+        app.sessions[0].status = then
         let last = model.turns.last?.id
         if prints {
             model.show(.init(turns: [.init(id: "p", role: .user, text: "/context")], more: false, known: true))
@@ -606,7 +608,7 @@ extension OneAtATime {
         if isUsers { app.part { ChatOffers() }.own[model.place] = [.init(name: name, about: "Mine")] }
         if works { app.sessions[0].status = .working }
         var shown = false
-        model.showTerminal = { shown = true }
+        model.showTerminal = { _ in shown = true }
         await model.followCommand("/" + name, after: model.turns.last?.id, wait: .seconds(0.05))
         #expect(shown == shows)
     }
@@ -615,7 +617,7 @@ extension OneAtATime {
     @Test func theTerminalDoesntComeUnderWhatIsTyped() async {
         let (_, model, _, _) = claudeField()
         var shown = false
-        model.showTerminal = { shown = true }
+        model.showTerminal = { _ in shown = true }
         model.draft.text = "Look at the"
         await model.followCommand("/context", after: model.turns.last?.id, wait: .seconds(0.05))
         #expect(!shown)
@@ -682,7 +684,7 @@ extension OneAtATime {
         (asks.summary, asks.choiceKeys, asks.choiceAt) = ("Allow touch?", ["2", "3", "4", ""], 1)
         app.sessions = [asks]
         var answers = 0
-        model.showTerminal = { answers += 1 }   // nobody is there to take one
+        model.showTerminal = { _ in answers += 1 }   // nobody is there to take one
         let window = field(model, ChatField.Handle())
         shownWindows.append(window)
         let text = try #require(window.firstResponder as? NSTextView)

@@ -237,7 +237,7 @@ extension OneAtATime {
     #expect(model.asks == choices.map { .choices($0) } ?? .look && model.chosen == nil)
     #expect(model.move(1) == (choices != nil) && model.chosen == choices.map { _ in 0 })
     var shown = false
-    model.showTerminal = { shown = true }
+    model.showTerminal = { _ in shown = true }
     await model.followCommand("/delete", after: "t", wait: .seconds(0.05))
     #expect(shown == (choices == nil))
 }

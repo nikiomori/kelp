@@ -187,7 +187,9 @@ struct ChatField: NSViewRepresentable {
     @MainActor final class Handle {
         fileprivate(set) weak var prompt: StartPrompt?
         fileprivate(set) weak var list: ChatPicker?
-        fileprivate var wantsFocus = false
+        private var late = LateKeys()
+        /// The chat, which is in the window before its field is.
+        weak var chat: NSView?
         /// Takes files and images pasted into the field.
         var paste: ((NSPasteboard) -> Bool)?
         /// Asks for files to go with the message.
@@ -197,8 +199,8 @@ struct ChatField: NSViewRepresentable {
         private(set) var hasKeys = false
         /// The view behind the conversation (`ChatBehind`).
         weak var behind: ChatBehind.Inside?
-        func focus() {
-            if let prompt, prompt.window != nil { prompt.focus() } else { wantsFocus = true }
+        func focus(atEnd: Bool = true) {
+            if let prompt, prompt.window != nil { prompt.focus(atEnd: atEnd) } else { late.ask(in: chat?.window) }
         }
         /// False while the field isn't on screen yet: it starts with the chat's draft then.
         func insert(_ text: String) -> Bool {
@@ -214,7 +216,8 @@ struct ChatField: NSViewRepresentable {
             prompt?.focus()
         }
         /// Puts a message taken back before what is typed, as if typed there: ⌘Z still knows the rest. A field that
-        /// isn't on screen starts with it later.
+        /// isn't on screen starts with it later. The agent was some time over it: who went on to another pane meanwhile
+        /// stays there.
         func putBack(_ message: ChatDraft, _ model: ChatModel) {
             let typed = model.draft.text
             model.draft.putBack(message)
@@ -225,16 +228,19 @@ struct ChatField: NSViewRepresentable {
                 prompt.replace(
                     NSRange(location: 0, length: 0), with: String(model.draft.text.dropLast(typed.count)))
             }
-            prompt.focus()
+            if !isElsewhere { prompt.focus() }
+        }
+        /// Whether something outside the chat has the keys.
+        private var isElsewhere: Bool {
+            guard let chat, let window = chat.window, !window.keysAreFree else { return false }
+            return (window.firstResponder as? NSView)?.isDescendant(of: chat) != true
         }
         /// The field it is for, and the list over it.
         func hold(_ prompt: StartPrompt, _ list: ChatPicker) {
             (self.prompt, self.list) = (prompt, list)
             prompt.onFocus = { [weak self] in self?.hasKeys = $0 }
             prompt.onWindow = { [weak self, weak prompt] in
-                guard self?.wantsFocus == true else { return }
-                self?.wantsFocus = false
-                prompt?.focus()
+                if self?.late.come(in: prompt?.window) == true { prompt?.focus() }
             }
         }
         func send() { if let prompt { prompt.onReturn?(prompt.value) } }

@@ -184,7 +184,7 @@ extension OneAtATime {
         app.sessions = [chat("a", .waiting, asks: "Allow npm test?")]
         app.sessions[0].questionId = "1"
         var given = 0
-        model.showTerminal = { given += 1 }   // nobody is there to take one
+        model.showTerminal = { _ in given += 1 }   // nobody is there to take one
         await model.arm(model.card?.question)
         for answer in ["allow", "allow", "deny"] { model.answer(answer) }
         app.sessions[0].questionId = "2"
@@ -257,26 +257,48 @@ extension OneAtATime {
         #expect(window.firstResponder is NSTextView)
     }
 
-    /// What is typed after a click on words of the page goes into the field. They keep the keys that are theirs.
+    /// What is typed or pasted after a click on words of the page goes into the field, and ⌫ takes from it, all where
+    /// the caret was: nothing selected there is replaced. The words keep the keys that are theirs.
     @Test(
         arguments: [
-            ("a", [], true), ("Ш", .shift, true), ("c", .command, false), ("\u{F702}", [.shift, .function], false),
-            ("\r", [], false)
+            ("a", [], true), ("Ш", .shift, true), ("v", .command, true), ("\u{7F}", [], true),
+            ("c", .command, false), ("\u{F702}", [.shift, .function], false), ("\r", [], false)
         ] as [(String, NSEvent.ModifierFlags, Bool)])
     func whatIsTypedOverWordsGoesIntoTheField(typed: String, with: NSEvent.ModifierFlags, goes: Bool) async throws {
-        let (window, view) = try await shown(), words = NSTextField(wrappingLabelWithString: "Tried again")
-        words.isSelectable = true
-        view.addSubview(words)
-        words.selectText(nil)
-        let editor = try #require(window.firstResponder as? NSTextView)
-        #expect(!editor.isEditable)
+        let (window, view) = try await shown(), (field, editor, chosen) = try wordsTakeTheKeys(window, view)
         view.typed(
             try #require(
                 NSEvent.keyEvent(
                     with: .keyDown, location: .zero, modifierFlags: with, timestamp: 0,
                     windowNumber: window.windowNumber, context: nil, characters: typed,
                     charactersIgnoringModifiers: typed, isARepeat: false, keyCode: 0)))
-        #expect((window.firstResponder as? NSTextView)?.isEditable == goes)
+        #expect(window.firstResponder === (goes ? field : editor))
+        #expect(field.selectedRange() == (goes ? NSRange(location: 7, length: 0) : chosen))
+    }
+
+    /// So do the keys themselves after a click on a link of an answer, which gave them to its words and selected none.
+    @Test func aLinksClickLeavesTheKeysToTheField() async throws {
+        let (window, view) = try await shown(), field = try wordsTakeTheKeys(window, view).field
+        view.rootView.model.app.sessions = []   // nothing is opened here
+        OpensLinks(model: view.rootView.model, field: view.rootView.field).open(URL(filePath: "/Retry.swift"))
+        #expect(window.firstResponder === field && field.selectedRange() == NSRange(location: 7, length: 0))
+    }
+
+    /// Chooses a word in the field, and gives the keys to words of the page.
+    private func wordsTakeTheKeys(_ window: NSWindow, _ view: ChatHost) throws -> (
+        field: NSTextView, words: NSTextView, chosen: NSRange
+    ) {
+        view.rootView.field.focus()
+        let field = try #require(window.firstResponder as? NSTextView), chosen = NSRange(location: 4, length: 3)
+        field.string = "Try the queue"
+        field.setSelectedRange(chosen)
+        let words = NSTextField(wrappingLabelWithString: "Tried again")
+        words.isSelectable = true
+        view.addSubview(words)
+        words.selectText(nil)
+        let editor = try #require(window.firstResponder as? NSTextView)
+        #expect(!editor.isEditable)
+        return (field, editor, chosen)
     }
 
     /// ↑ and ↓ go round the answers.

@@ -114,14 +114,11 @@ extension Builtins {
                 cmd("markdown.heading1", "Heading 1") { writing(app)?.heading(1) },
                 cmd("markdown.heading2", "Heading 2") { writing(app)?.heading(2) },
                 cmd("markdown.heading3", "Heading 3") { writing(app)?.heading(3) },
-                cmd("editor.save", "Save", "cmd+s") {
-                    guard let tab = app.workbench.focusedContent as? SavableTab else {
-                        // ⌘S is Show Sidebar too: where nothing saves, the key goes on to it.
-                        if NSApp.mainMenu?.passOn(NSApp.currentEvent, from: "editor.save") != true { NSSound.beep() }
-                        return
-                    }
-                    Task { await tab.save() }
-                },
+                // Off where nothing saves, so ⌘S shows the sidebar there (`MenuBar`).
+                .front(
+                    id: "editor.save", title: "Save", key: "cmd+s",
+                    target: { app.workbench.focusedContent as? SavableTab }
+                ) { tab in Task { await tab.save() } },
                 searchOption(app, "files.search.matchCase", "Find in Project: Match Case", "ctrl+opt+c", \.matchCase),
                 searchOption(app, "files.search.wholeWord", "Find in Project: Whole Word", "ctrl+opt+w", \.wholeWord),
                 searchOption(app, "files.search.regex", "Find in Project: Regular Expression", "ctrl+opt+r", \.regex),
