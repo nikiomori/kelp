@@ -83,7 +83,7 @@ func aSubagentsQuestionOutlivesTheTurn(_ when: String, at: TimeInterval) async t
     try await chat.hook("waiting", "PermissionRequest", by: "a", asks: make)
     try await chat.hook("subagent", "SubagentStop", by: "b")
     try await chat.hook("working", "UserPromptSubmit")
-    #expect(chat.row.status == .waiting && chat.row.summary == "Allow make?" && !chat.live.holds)
+    #expect(chat.row.status == .waiting && chat.row.summary == "Allow make?" && !chat.isHeld)
     try await chat.hook("command", "PostToolBatch", by: "a")
     #expect(chat.row.status == .working && chat.row.answered == nil)
 }
