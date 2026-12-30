@@ -61,8 +61,8 @@ extension Main {
                 put(reset + enter)
                 shown = ""
             case .yes, .no:
-                guard let id = selected, rows[at].status == .waiting else { break }
-                if try await !client.call(SessionChoose(id: id, answer: key == .yes ? "allow" : "deny")) {
+                guard selected != nil, rows[at].status == .waiting else { break }
+                if try await !client.call(SessionChoose(key == .yes ? "allow" : "deny", to: rows[at].session)) {
                     note = "No yes/no on its screen: press Enter to open it"
                 }
             }

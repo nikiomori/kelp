@@ -240,6 +240,9 @@ private struct Chat {
     func choose(_ answer: String, _ question: String?) async throws -> Bool {
         try await w.c.call(SessionChoose(id: id, answer: answer, question: question))
     }
+    func choose(_ answer: String, on card: Session) async throws -> Bool {
+        try await w.c.call(SessionChoose(answer, to: card))
+    }
 }
 
 /// Allow goes to the hook of the command on the card, whichever came last, and never to one that isn't on it any more.
@@ -262,6 +265,25 @@ private struct Chat {
     #expect(chat.told == ["touch b.txt": "allow", "touch a.txt": "deny"])
     let noted = chat.live.state.withLock(\.kept.permissions)
     #expect(noted.map(\.what) == ["Allow touch b.txt?", "Allow touch a.txt?"] && noted.map(\.denied) == [false, true])
+}
+
+/// Two in a row may ask in the same words. What was given to the first one's card, a second click or one that came late,
+/// isn't for the next.
+@Test(arguments: ["allow", "deny", "session", "Yes"])
+func anAnswerToOneIsNotForTheNextInTheSameWords(answer: String) async throws {
+    let chat = try await Chat()
+    defer { chat.w.d.stop() }
+    var cards: [Session] = []
+    for at in [1.0, 2] {
+        try await chat.asks("touch a.txt", at: at)
+        let card = try #require(try await chat.row())
+        for old in cards { #expect(try await !chat.choose(answer, on: old)) }
+        #expect(try await chat.row()?.status == .waiting && card.summary == "Allow touch a.txt?")
+        #expect(try await chat.choose(answer == "Yes" ? "allow" : answer, on: card))
+        cards.append(card)
+    }
+    #expect(Set(cards.map(\.questionId)).count == 2 && cards.allSatisfy { $0.questionId != nil })
+    #expect(try await chat.row()?.questionId == nil)
 }
 
 /// The hook whose question was answered in the terminal goes without an answer, also when it comes only then. The other
@@ -331,10 +353,11 @@ func withoutItsHookAKeyAnswers(asked: String, reported: String, pressed: String?
     let chat = try await Chat()
     defer { chat.w.d.stop() }
     try await chat.asks("touch a.txt", at: 1)
-    let permissions = chat.w.d.sessions.permissions, live = chat.live
+    let permissions = chat.w.d.sessions.permissions, live = chat.live, card = try #require(try await chat.row())
     let own = Task { await permissions.waitForKelp(live, question: "Allow the change?", within: 20) }
     try await waitFor { try await chat.row()?.summary == "Allow the change?" }
-    #expect(try await chat.choose("allow", "Allow the change?"))
+    #expect(try await !chat.choose("allow", on: card))
+    #expect(try await chat.choose("allow", on: try #require(try await chat.row())))
     #expect(await own.value == "allow")
     try await waitFor { try await chat.row()?.summary == "Allow touch a.txt?" }
     #expect(chat.told.isEmpty)

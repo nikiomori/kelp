@@ -84,7 +84,9 @@ package final class DockIcon {
         }
         let answers = NSMenu()
         for (word, action) in [(String(localized: "Allow"), "allow"), (String(localized: "Deny"), "deny")] {
-            answers.add(word) { [app] in app.notifier?.answer(s.id, action, question: s.summary) }
+            answers.add(word) { [app] in
+                app.notifier?.answer(s.id, action, question: s.summary, questionId: s.questionId)
+            }
         }
         answers.addItem(.separator())
         answers.add(String(localized: "Open in Kelp"), show)

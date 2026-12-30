@@ -259,9 +259,18 @@ extension LiveSession {
                 && (detector.status == record.status || record.status == .exited) && dialog.entered == nil
         }
 
-        /// Copies the detector's status into the record and returns the record when it changed. Ended is final, so a
-        /// hook or a keystroke that arrives after the exit doesn't bring the session back.
+        /// Copies the detector's status into the record, and which question it asks (`Session.questionId`), and returns
+        /// the record when it changed.
         mutating func sync() -> Session? {
+            let changed = settle()
+            let asks = record.status == .waiting ? (kelpQuestions.first?.id ?? menuID).uuidString : nil
+            guard asks != record.questionId else { return changed }
+            record.questionId = asks
+            return record
+        }
+
+        /// Ended is final, so a hook or a keystroke that arrives after the exit doesn't bring the session back.
+        private mutating func settle() -> Session? {
             record.subagentsAsk(kept.asking.keys)
             let status = kelpQuestion == nil || detector.status == .exited ? detector.status : .waiting
             var said = wordQuestion()

@@ -76,7 +76,7 @@ struct ChatAsks: View {
     private func answer(_ answer: String) {
         let (app, session) = (app, session)
         stage.answers.act(need, app: app) {
-            await StripCard.choose(app, SessionChoose(id: session.id, answer: answer, question: session.summary))
+            await StripCard.choose(app, SessionChoose(answer, to: session))
         }
     }
 }

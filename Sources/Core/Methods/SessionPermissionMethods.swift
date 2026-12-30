@@ -9,7 +9,7 @@ public struct SessionChoose: RPCMethod {
     public static let name = "session.choose"
     public typealias Result = Bool
     public var id: String, answer: String, question: String?, run: String?
-    /// The instance of the permission shown on the phone. A newer question can have the same text.
+    /// Which question that was (`Session.questionId`): a newer one can have the same text.
     public var questionId: String?
     /// The whole command (`Session.asksWhole`), from a card that showed all of it: without it, a question cut short is
     /// answered in the agent alone.
@@ -23,6 +23,11 @@ public struct SessionChoose: RPCMethod {
         self.answer = answer
         self.question = question
         self.run = run
+    }
+    /// The answer to what `session` asks, as its row was when it was shown. `whole`: the command, if all of it was.
+    public init(_ answer: String, to session: Session, whole: String? = nil) {
+        self.init(
+            id: session.id, answer: answer, question: session.summary, questionId: session.questionId, whole: whole)
     }
 }
 /// The hook for a permission question (Claude Code's PermissionRequest) waits here for Allow or Deny given in Kelp.

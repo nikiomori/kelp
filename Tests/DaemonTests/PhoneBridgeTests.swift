@@ -149,15 +149,13 @@ private func json(_ text: String) throws -> JSONValue {
         createdAt: Date(timeIntervalSince1970: 1_800_000_000.25), title: "Fix the flaky sync test",
         summary: "Allow Bash: swift test --filter SyncTests?")
     s.running = "swift build"
-    let questionId = try #require(UUID(uuidString: "915D0701-9BDA-45E6-9F04-FF5DB37F3508"))
-    s.progress = 37
+    (s.questionId, s.progress) = ("915D0701-9BDA-45E6-9F04-FF5DB37F3508", 37)
     s.next = ["Then the docs"]
     #expect(PhoneAgent.shown(s))
     #expect(
         JSONValue.object(
             PhoneAgent.from(
-                s, name: "Claude Code", project: "kelp", projectId: "P", workspace: "fix/sync-retry",
-                questionId: questionId))
+                s, name: "Claude Code", project: "kelp", projectId: "P", workspace: "fix/sync-retry"))
             == (try json(
                 #"""
                 {"id":"S1","title":"Fix the flaky sync test","agent":"claude","agentName":"Claude Code","project":"kelp",
@@ -175,11 +173,14 @@ private func json(_ text: String) throws -> JSONValue {
     // A question that lists its answers is one to pick from, even when its words ask to allow something.
     s.choices = ["Allow once", "Always allow"]
     s.summary = "Allow the cache in Redis?"
-    let picks = PhoneAgent.from(s, name: "", project: "", workspace: "", questionId: questionId)["ask"]
+    let picks = PhoneAgent.from(s, name: "", project: "", workspace: "")["ask"]
     #expect(
         picks
             == (try json(
-                #"{"kind":"question","text":"Allow the cache in Redis?","choices":["Allow once","Always allow"]}"#)))
+                #"""
+                {"kind":"question","text":"Allow the cache in Redis?","choices":["Allow once","Always allow"],
+                 "id":"915D0701-9BDA-45E6-9F04-FF5DB37F3508"}
+                """#)))
     s.choices = nil
 
     s.status = .paused
@@ -728,16 +729,21 @@ private func aPhoneWritesAndRunsATask(
     #expect(try await waitFor(5) { try await p.c.call(SessionRead(id: s.id)).contains("2. List") })
     try #require(p.d.sessions.existing(s.id)).hook(.waiting, message: "Which layout?", choices: ["Grid", "List"])
     n += 1
-    let ask = try await phone.ask("GET", "agents/\(s.id)", n: n).body?["ask"]
-    #expect(ask == (try json(#"{"kind":"question","text":"Which layout?","choices":["Grid","List"]}"#)))
-    func choose(_ answer: String, _ question: String = "Which layout?") async throws -> JSONValue? {
+    let ask = try await phone.ask("GET", "agents/\(s.id)", n: n).body?["ask"], id = try #require(ask?["id"]?.string)
+    #expect(
+        ask == (try json(#"{"kind":"question","text":"Which layout?","choices":["Grid","List"],"id":"\#(id)"}"#)))
+    func choose(_ answer: String, _ question: String = "Which layout?", of id: String? = nil) async throws
+        -> JSONValue?
+    {
         n += 1
-        let sent: JSONValue = .object(["answer": .string(answer), "question": .string(question)])
-        return try await phone.ask("POST", "agents/\(s.id)/choose", sent, n: n).body?["ok"]
+        var sent: [String: JSONValue] = ["answer": .string(answer), "question": .string(question)]
+        sent["questionId"] = id.map(JSONValue.string)
+        return try await phone.ask("POST", "agents/\(s.id)/choose", .object(sent), n: n).body?["ok"]
     }
     #expect(try await choose("Table") == .bool(false), "not one of its answers")
     #expect(try await choose("Grid", "Which colour?") == .bool(false), "not the question the phone showed")
-    #expect(try await choose("Grid") == .bool(true))
+    #expect(try await choose("Grid", of: UUID().uuidString) == .bool(false), "one before it in the same words")
+    #expect(try await choose("Grid", of: id) == .bool(true))
     #expect(try await waitFor(5) { try await p.c.call(SessionRead(id: s.id)).contains("PICKED") })
 }
 

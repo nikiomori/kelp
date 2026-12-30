@@ -32,14 +32,6 @@ final class PermissionWaits: Sendable {
     /// What `waitForKelp` gives when the asking program ended first.
     static let askerGone = "gone"
 
-    /// Which question the phone shows: Kelp's own, or the agent's as it stands on the row now.
-    func questionId(_ session: LiveSession, for question: String) -> UUID? {
-        session.state.withLock { state in
-            guard state.record.asksPermission, state.record.summary == question else { return nil }
-            return state.kelpQuestions.first?.id ?? (state.asksNow(question) ? state.menuID : nil)
-        }
-    }
-
     /// Waits for the answer (Allow or Deny) to Kelp's question `question` for `id`. Returns nil when nobody answered,
     /// or `askerGone` when `asker` (the program the command runs in) ended before an answer. `run` is the database run
     /// the question is for, so an answer can name it. `asked` shows it elsewhere too; an answer it returns, given
@@ -179,12 +171,9 @@ extension SessionChoose: Handled {
         if question == nil, questionId == nil, run == nil, ls.state.withLock(\.asksSeveral) {
             throw RPCError.refused("This chat asks several things at once: say which one the answer is for.")
         }
+        // The question it was given to is over, though the next may have the same words.
+        if let questionId, questionId != ls.snapshot.questionId { return false }
         let token = questionId.flatMap(UUID.init(uuidString:))
-        if questionId != nil {
-            guard let token, let question, answer == "allow" || answer == "deny",
-                sessions.permissions.questionId(ls, for: question) == token
-            else { return false }
-        }
         // Not Allow, Deny or This Session but one of a question's answers (`Session.choices`): it goes to the hook that
         // waits for it, or is picked in its menu, by its label.
         // A command read off the screen is allowed only from where all of it was shown.
@@ -201,8 +190,10 @@ extension SessionChoose: Handled {
             // A bot has no menu: its answer goes the way Allow does.
             let words = try SessionPermissionWait.encoded([ls.snapshot.summary: [answer]])
             if ls.snapshot.bot != nil {
-                asked = ls.answeredThroughHook(question) { sessions.permissions.answerPermission(id, words, to: $0) }
-            } else if ls.choose(answer, to: question) == nil {
+                asked = ls.answeredThroughHook(question, menuID: token) {
+                    sessions.permissions.answerPermission(id, words, to: $0)
+                }
+            } else if ls.choose(answer, to: question, menuID: token) == nil {
                 asked = nil
             }
             guard let asked else { return false }

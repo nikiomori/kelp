@@ -4,7 +4,9 @@ import Foundation
 /// equals, so a list read on a phone doesn't reshuffle while nothing about it changed.
 public enum AgentBoard {
     public struct Row: Sendable, Equatable {
-        public var id: String, status: AgentStatus, title: String, detail: String
+        public var session: Session, title: String, detail: String
+        public var id: String { session.id }
+        public var status: AgentStatus { session.status }
     }
 
     private static let order: [AgentStatus] = [.waiting, .error, .working, .done, .idle]
@@ -24,7 +26,7 @@ public enum AgentBoard {
             let detail = [session.status.label, project(session), asks ? session.summary : nil].compactMap(\.self)
                 .joined(
                     separator: " · ")
-            return Row(id: session.id, status: session.status, title: plain(title), detail: plain(detail))
+            return Row(session: session, title: plain(title), detail: plain(detail))
         }
     }
 

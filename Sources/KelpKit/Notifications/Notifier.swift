@@ -373,6 +373,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.subtitle = app.arrangement.place(of: s)
         content.sound = sound(s.limitHit == nil ? s.status : .waiting)
         content.userInfo = ["session": s.id, "question": s.summary]
+        content.userInfo["questionId"] = s.questionId
         if let cat = Self.category(s) { content.categoryIdentifier = cat }
         // Each banner gets its own id, because macOS may silently show a notification added again under the same id.
         let rid = again ? "\(s.id)-again-\(s.status.rawValue)" : "\(s.id)-\(s.status.rawValue)"

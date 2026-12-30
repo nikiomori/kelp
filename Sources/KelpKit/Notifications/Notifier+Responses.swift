@@ -44,6 +44,7 @@ extension Notifier {
         let reply = action == "goOn" ? QuickReply.goOn.text : (response as? UNTextInputNotificationResponse)?.userText
         let all = response.notification.request.content.userInfo["sessions"] as? [String] ?? [id]
         let question = response.notification.request.content.userInfo["question"] as? String
+        let questionId = response.notification.request.content.userInfo["questionId"] as? String
         await MainActor.run {
             if action == "continue" {
                 Notifications.goOn(app, all)
@@ -67,15 +68,16 @@ extension Notifier {
                 app.workbench.focus(session: id)
                 return
             }
-            answer(id, action, question: question)
+            answer(id, action, question: question, questionId: questionId)
         }
     }
 
     /// Answers a permission request without bringing Kelp forward. If the agent's menu is gone (answered in the
     /// terminal, or another menu is up), it shows the agent instead.
-    func answer(_ id: String, _ action: String, question: String?, run: String? = nil) {
+    func answer(_ id: String, _ action: String, question: String?, questionId: String? = nil, run: String? = nil) {
+        let choice = SessionChoose(id: id, answer: action, question: question, run: run, questionId: questionId)
         Task {
-            let ok = await app.call(SessionChoose(id: id, answer: action, question: question, run: run)) ?? false
+            let ok = await app.call(choice) ?? false
             if !ok {
                 NSApp.activate()
                 app.workbench.focus(session: id)

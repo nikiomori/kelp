@@ -234,9 +234,8 @@ extension LiveSession {
     ) {
         state.withLock { st in
             if agent == nil, let last = st.saying.indices.last { st.saying[last].isWhole = true }
-            let menu = st.menuID
             let stepped = st.tool(hook, agent: agent, step: step, plan: plan, asks: st.toldAsk(asks))
-            emit(st.sync() ?? (stepped || st.menuID != menu ? st.record : nil))
+            emit(st.sync() ?? (stepped ? st.record : nil))
         }
     }
 
