@@ -179,7 +179,7 @@ extension EditorTextView {
         put(NSRange(location: min(anchor, to), length: abs(anchor - to)))
         return true
     }
-    private static let lineEdges: [Selector: (isEnd: Bool, extends: Bool)] = [
+    static let lineEdges: [Selector: (isEnd: Bool, extends: Bool)] = [
         #selector(moveToBeginningOfLine(_:)): (false, false), #selector(moveToEndOfLine(_:)): (true, false),
         #selector(moveToLeftEndOfLine(_:)): (false, false), #selector(moveToRightEndOfLine(_:)): (true, false),
         #selector(moveToBeginningOfParagraph(_:)): (false, false), #selector(moveToEndOfParagraph(_:)): (true, false),

@@ -79,7 +79,7 @@ final class EditorLayoutManager: NSLayoutManager {
         forCharacterRange range: NSRange, withinSelectedCharacterRange selected: NSRange, in container: NSTextContainer,
         rectCount: UnsafeMutablePointer<Int>
     ) -> UnsafeMutablePointer<NSRect>? {
-        guard range.length == 0, let caret = cellCaret(at: range.location) ?? rowEndCaret(at: range.location)
+        guard range.length == 0, let caret = cellCaret(at: range.location) ?? rowCaret(at: range.location)
         else {
             return super.rectArray(
                 forCharacterRange: range, withinSelectedCharacterRange: selected, in: container, rectCount: rectCount)

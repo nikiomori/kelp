@@ -295,13 +295,13 @@ extension EditorLayoutManager {
         return caret(at: shown(from: location))
     }
 
-    /// Where a page's caret stands before a line break. The layout manager would put one halfway to a break that's
-    /// hidden, and in a heading with no words yet at the end of the row above.
-    func rowEndCaret(at location: Int) -> NSRect? {
-        guard page?.isOn == true, let text = textStorage?.mutableString, location < text.length,
-            text.character(at: location) == 10
-        else { return nil }
-        return caret(at: location)
+    /// Where a page's caret stands before a line break and before a row's first word. The layout manager would put one
+    /// halfway to a break that's hidden, and, as the marks a row starts with are in the line above, at the end of that.
+    func rowCaret(at location: Int) -> NSRect? {
+        guard let page, page.isOn, let text = textStorage?.mutableString, location < text.length else { return nil }
+        if [10, 13].contains(text.character(at: location)) { return caret(at: location) }
+        guard location == page.map.rows[page.map.row(at: location)].text.location else { return nil }
+        return caret(at: shown(from: location))
     }
     private func caret(at location: Int) -> NSRect {
         let end = location >= (textStorage?.length ?? 0),

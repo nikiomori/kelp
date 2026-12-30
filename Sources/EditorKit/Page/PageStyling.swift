@@ -169,7 +169,10 @@ extension EditorTextView {
         if !isHeld { super.setNeedsDisplay(rect, avoidAdditionalLayout: avoidAdditionalLayout) }
     }
     public override func scrollRangeToVisible(_ range: NSRange) {
-        if !isHeld { super.scrollRangeToVisible(range) }
+        guard !isHeld else { return }
+        // The break a file ends with has no line on a page (`lastLine`): the text view would go to the top for it.
+        let isEnd = page.isOn && page.lastLine == nil && NSMaxRange(range) == length && length > 0
+        super.scrollRangeToVisible(isEnd ? NSRange(location: length - 1, length: 0) : range)
     }
     public override func scroll(_ point: NSPoint) {
         if !isHeld { super.scroll(point) }

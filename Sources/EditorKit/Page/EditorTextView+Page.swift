@@ -109,11 +109,19 @@ extension EditorTextView {
     /// (a link's address) goes on to the next word.
     private func move(_ selector: Selector) {
         guard !step(selector), !stepLine(selector), !stepToEdge(selector) else { return }
-        let start = selectedRange()
+        let start = selectedRange(), words = page.map.rows[page.map.row(at: start.location)].text
         page.settles = true
+        page.toEnd = Self.lineEdges[selector]?.isEnd
+        // ⇧⌥↑ takes what's before the caret in its row first.
+        if selector == #selector(moveParagraphBackwardAndModifySelection(_:)), start.length == 0,
+            start.location > words.location
+        {
+            page.toEnd = false
+        }
         defer {
             page.settles = false
             page.from = nil
+            page.toEnd = nil
         }
         repeat {
             page.from = selectedRange()
@@ -199,14 +207,18 @@ extension EditorTextView {
             return ranges
         }
         let writer = writer, from = page.from
+        func settled(_ location: Int, from: Int?) -> Int {
+            guard page.toEnd != nil, let from else { return writer.settled(location, from: from) }
+            let words = page.map.rows[page.map.row(at: from)].text
+            return writer.settled(min(max(location, words.location), NSMaxRange(words)))
+        }
         if range.length == 0 {
-            range.location = writer.settled(range.location, from: from?.location)
+            let from = from.map { page.toEnd == true ? NSMaxRange($0) : $0.location }
+            range.location = settled(range.location, from: from)
         } else if let from {   // with ⇧ one end moves, and the other stays
             let isEnd = range.location == from.location
-            let end =
-                isEnd
-                ? writer.settled(NSMaxRange(range), from: NSMaxRange(from)) : NSMaxRange(range)
-            let start = isEnd ? range.location : writer.settled(range.location, from: from.location)
+            let end = isEnd ? settled(NSMaxRange(range), from: NSMaxRange(from)) : NSMaxRange(range)
+            let start = isEnd ? range.location : settled(range.location, from: from.location)
             range = NSRange(location: min(start, end), length: abs(end - start))
         } else {
             let start = writer.settled(range.location), end = writer.settled(NSMaxRange(range))

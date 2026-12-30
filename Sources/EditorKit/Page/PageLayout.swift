@@ -43,6 +43,9 @@ final class PageLayout: @unchecked Sendable {
     var typing: [PageMap.Style]?
     /// While a key or a click moves the caret: it stays out of hidden marks. `from`: where a key moves it from.
     var settles = false, from: NSRange?
+    /// Whether that key takes it to its line's end (true) or start, which are in the row it's in: for the text view the
+    /// line goes on through the marks of the next row.
+    var toEnd: Bool?
     /// Whether the selection being made was worked out by the page, so it's right as it is.
     var isPlaced = false
     /// The end that stays while ⇧← and ⇧→ move the other.
