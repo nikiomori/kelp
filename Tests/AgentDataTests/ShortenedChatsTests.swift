@@ -134,6 +134,24 @@ func aSummaryThatIsntThereIsntSaid(agent: String, state: String) throws {
     }
 }
 
+/// What it is in parts of has their names over them, and not their tags. Other tags are of what was worked on.
+@Test func aSummarysPartsHaveHeadings() {
+    let parts = """
+        <overview>
+        The page is slow.
+        </overview>
+        <work_done>
+            <div>
+
+        </work_done>
+
+        <checkpoint_title>A slow page</checkpoint_title>
+        """
+    #expect(
+        ChatLines.compacted(parts, at: .now)["summary"] as? String
+            == "Overview\nThe page is slow.\n\nWork done\n    <div>\n\nCheckpoint title\nA slow page")
+}
+
 /// How full the context is then shows with the next answer.
 @Test func aContextMadeSmallerIsNotTheOldOne() throws {
     func full(_ more: String) throws -> ChatSetup? {
