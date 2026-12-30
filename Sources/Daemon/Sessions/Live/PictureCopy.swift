@@ -9,19 +9,20 @@ enum PictureCopy {
     /// past what agents send.
     static let longest = 4096
 
-    /// The file to give an agent with these `limits` for the picture at `path`. nil when it needs a copy and there is
-    /// no picture to read; the path in the message is then all it gets.
+    /// The file to give an agent with these `limits` for the picture at `path`. nil when there is no picture in it; the
+    /// path in the message is then all it gets, and Kilo doesn't send a message with such a one given.
     static func fit(_ path: String, _ limits: PictureLimits) -> String? {
         let url = URL(fileURLWithPath: path)
         var info = stat()
         // One on a server was made to fit before it was copied there (`HostPasting`).
         guard stat(path, &info) == 0 else { return path }
-        let source = CGImageSourceCreateWithURL(url as CFURL, nil), named = UTType(filenameExtension: url.pathExtension)
-        // A page's WebP is often saved as a ".png". Codex takes no picture that isn't what its name says.
-        let kind = source.flatMap(CGImageSourceGetType).flatMap { UTType($0 as String) } ?? named
-        guard let kind, limits.kinds.contains(kind), info.st_size <= limits.bytes,
-            source.map({ longestSide(facts($0)) }) ?? 0 <= limits.side
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+            let kind = CGImageSourceGetType(source).flatMap({ UTType($0 as String) })
+        else { return nil }
+        guard limits.kinds.contains(kind), info.st_size <= limits.bytes, longestSide(facts(source)) <= limits.side
         else { return make(of: path, within: limits.bytes) }
+        // A page's WebP is often saved as a ".png". Codex takes no picture that isn't what its name says.
+        let named = UTType(filenameExtension: url.pathExtension)
         if kind == named, limits.takesAnyName || path.allSatisfy(isPlain) { return path }
         return Log.session.attempt("giving a picture another name") {
             let copy = try place(path, kind)
