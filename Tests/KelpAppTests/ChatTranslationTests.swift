@@ -396,7 +396,15 @@ func aChatIsReadInTheMacsLanguageThatIsNotEnglish(mine: [String], language: Stri
                 context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
         Builtins.currentEvent = { event }
         let hit = host.hitTest(spot)
-        return (hit, hit?.menu(for: event)?.items ?? [])
+        // A view with no menu of its own leaves the click to the one that it is in.
+        let menu = hit.flatMap { sequence(first: $0, next: \.superview).lazy.compactMap { $0.menu(for: event) }.first }
+        return (hit, menu?.items ?? [])
+    }
+    /// Selects all the words of `text`, one of its `texts`, as a click and ⌘A do.
+    func selectAll(_ text: NSView) {
+        if let field = text as? NSTextField { return field.selectText(nil) }
+        window.makeFirstResponder(text)
+        window.firstResponder?.tryToPerform(#selector(NSText.selectAll(_:)), with: nil)
     }
 }
 
@@ -464,8 +472,7 @@ extension OneAtATime {
             try await waitFor(5) { try click(.rightMouseDown).menu.map(\.title) == ["Copy", "Show Original"] + edit })
         let plain = try click(.leftMouseDown)
         #expect(plain.hit === plain.text)
-        chat.window.makeFirstResponder(plain.text)
-        chat.window.firstResponder?.tryToPerform(#selector(NSText.selectAll(_:)), with: nil)
+        chat.selectAll(plain.text)
         #expect(
             try await waitFor(5) {
                 try click(.rightMouseDown).menu.map(\.title) == [
