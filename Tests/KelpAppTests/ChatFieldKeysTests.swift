@@ -167,6 +167,21 @@ extension OneAtATime {
         #expect(!model.showsMode && !model.tuning && list.isOpen && text.string == "/")
     }
 
+    /// Letters typed while the chat is being drawn stay in the field. For a fast typist the one typed just then was gone,
+    /// and with it all that ⌘Z knew.
+    @Test func lettersTypedAsTheChatIsDrawnStay() throws {
+        let (_, model, text) = try chat("claude", nil, offers: [])
+        for letter in "Then that" {
+            withObservationTracking {
+                _ = model.draft
+            } onChange: {   // as the letter is typed, on its thread
+                MainActor.assumeIsolated { text.window?.contentView?.layoutSubtreeIfNeeded() }
+            }
+            text.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        #expect(text.string == "Then that" && model.draft.text == text.string)
+    }
+
     /// Page Up and Page Down go through the conversation while the field has the keys, with words in it or without;
     /// Home and End, or ⌥ with the other two, to its start and its end. What the agent says moves only a page that is at
     /// its end.

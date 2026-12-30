@@ -46,8 +46,11 @@ package enum Notifications {
 
     /// Answers a permission request from outside Kelp's window (the card on the agent strip), as its banner does.
     /// `run` is the database run whose change was shown, so the answer goes to that change (`SessionChoose.run`).
-    package static func answer(_ app: AppModel, _ id: String, _ action: String, question: String?, run: String? = nil) {
-        app.notifier?.answer(id, action, question: question, run: run)
+    package static func answer(
+        _ app: AppModel, _ id: String, _ action: String, question: String?, questionId: String? = nil,
+        run: String? = nil
+    ) {
+        app.notifier?.answer(id, action, question: question, questionId: questionId, run: run)
     }
 
     /// The button that lets a chat change databases without asking, beside Allow wherever the change's rows show.

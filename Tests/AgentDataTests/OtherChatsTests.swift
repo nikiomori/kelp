@@ -540,7 +540,8 @@ func aFailedDroidTurnSaysWhy(end: String, said: [String]) throws {
                 ["text": "Look first.", "thought": true], call("a", "run_shell_command", ["command": "make"]),
                 // Its arguments hold what marks a line of the program's own.
                 call("b", "edit", ["file_path": "/p/a.swift", "with": ["type": "system"]]),
-                call("c", "read_file", ["file_path": "/p/x"])
+                call("c", "read_file", ["file_path": "/p/x"]),
+                call("d", "tool_call", ["name": "agent", "arguments": ["description": "Look at the tests"]])
             ], ["model": "qwen4-coder"]),
         ended("a", failed, status: "error"), ended("b", ["fileDiff": patch]), ended("c", nil, output: "let x"),
         line(
@@ -557,10 +558,11 @@ func aFailedDroidTurnSaysWhy(end: String, said: [String]) throws {
             ])
     ]).write(to: url)
     let chat = try readChat(url)
-    #expect(chat.turns.map(\.role) == [.user, .did, .agent] && chat.turns[0].steps?.first?.pictures == 1)
-    let run = chat.turns[1]
+    #expect(chat.turns.map(\.role) == [.user, .did, .did, .agent, .did] && chat.turns[0].steps?.first?.pictures == 1)
+    let run = chat.turns[1], helper = chat.turns[2].steps
     #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Read"])
     #expect(run.steps?.map(\.failed) == [true, nil, nil])
+    #expect(helper?.map(\.tool) == ["Task"] && helper?.first?.detail == "Look at the tests")
     #expect(run.files == [.init(path: "/p/a.swift", added: 2, removed: 1)] && chat.setup?.model == "qwen4-coder")
     #expect(chat.setup?.context == .init(used: 400, window: 262_144))   // after /compress
     #expect(StepResult.read("a", picture: nil, in: url)?.text == "no rule")

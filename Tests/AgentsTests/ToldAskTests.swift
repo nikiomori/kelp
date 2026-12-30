@@ -514,8 +514,8 @@ func onceIsWhatAllowStandsFor(_ labels: [String], allow: String?, deny: String?)
 ])
 func aNoIsToldByItsWords(_ label: String, isNo: Bool) { #expect(AgentMenu.isNo(label) == isNo) }
 
-/// ↩ takes the first answer, or the one that the agent's own form marks as it opens, but never a yes for more than this
-/// time, which two of Grok's dialogs have first.
+/// ↩ takes the first answer, or the one that the agent's own form marks as it opens, or none, but never a yes for more
+/// than this time, which two of Grok's dialogs have first.
 @Test(
     arguments: [
         (
@@ -529,7 +529,7 @@ func aNoIsToldByItsWords(_ label: String, isNo: Bool) { #expect(AgentMenu.isNo(l
         (["Yes", "Yes, and don't ask again for `git tag` in this repo (/p)", codexNo], nil, "Yes"),
         (["Allow", "Allow git for Session", "Deny"], nil, "Allow"),
         (["Ask again after a minute", "Run the tests", "Yes"], nil, "Ask again after a minute"),   // a question of its own
-        (["Yes", "No"], 1, "No"), (["Yes", "No"], 0, "Yes"), (["Yes", "No"], 2, "Yes"),
+        (["Yes", "No"], 1, "No"), (["Yes", "No"], 0, "Yes"), (["Yes", "No"], -1, nil),
         (["Yes", "Always allow: git tag"], 1, "Yes")
     ] as [([String], Int?, String?)])
 func returnIsNeverALastingYes(_ labels: [String], marked: Int?, taken: String?) {
@@ -556,4 +556,46 @@ func returnIsNeverALastingYes(_ labels: [String], marked: Int?, taken: String?) 
         #expect(try ends("PostToolUse", tool), "\(tool)")
     }
     #expect(try !ends("PostToolUse", "read_file") && ends("PostToolUseFailure", "run_shell_command"))
+}
+
+/// What Claude Code 2.1.358 reports of the dialog on its screen, as it reported it: of several questions told at once,
+/// the one asked now is found by these words. nil where they can't say.
+private struct Report: Sendable {
+    let ask: ToldAsk?, words: String, isIts: Bool?
+    init(_ ask: ToldAsk?, _ words: String, _ isIts: Bool?) { (self.ask, self.words, self.isIts) = (ask, words, isIts) }
+}
+private let longest = "touch " + String(repeating: "a", count: 780)
+
+@Test(arguments: [
+    Report(run("touch notes.txt"), "approve Bash: touch notes.txt", true),
+    Report(run("touch notes.txt"), "approve Bash: touch notes-2.txt", false),
+    Report(run("touch notes.txt"), "approve Write: /tmp/uploads/notes.txt", false),
+    // On one line, however the command is written, but with a space wherever it has one.
+    Report(run("cat <<'EOF' > a.txt\n  one\n\n  two\nEOF"), "approve Bash: cat <<'EOF' > a.txt one two EOF", true),
+    Report(run("rm -r a b"), "approve Bash: rm -r ab", false),
+    // Left out when it is longer than 800 characters.
+    Report(run(longest), "approve Bash: " + longest, true),
+    Report(run(longest + "a"), "permission prompt", true),
+    Report(run(longest), "permission prompt", false),
+    Report(ask("Read", .obj(["file_path": "/etc/hosts"])), "approve Read: /etc/hosts", true),
+    Report(ask("Read", .obj(["file_path": "/etc/hosts"])), "approve Read: /etc/shells", false),
+    Report(ask("Edit", .obj(["file_path": "/tmp/a.txt", "old_string": "a"])), "approve Update: /tmp/a.txt", true),
+    Report(ask("Write", .obj(["file_path": "/tmp/a.txt"])), "approve Write: /tmp/a.txt", true),
+    Report(ask("Write", .obj(["file_path": "/tmp/a.txt"])), "approve Update: /tmp/a.txt", false),
+    Report(ask("WebFetch", .obj(["url": "https://example.com"])), "approve Fetch: https://example.com", true),
+    Report(ask("WebSearch", .obj(["query": "swift"])), "approve Web Search", true),
+    Report(ask("NotebookEdit", .obj(["notebook_path": "/tmp/a.ipynb"])), "approve Edit Notebook", true),
+    Report(ask("Skill", .obj(["skill": "notes"])), "approve Skill", true),
+    Report(ask("mcp__notes__add_note", .obj(["text": "a"])), "approve notes - add_note (MCP)", true),
+    Report(ask("mcp__my_notes__add_note", .obj(["text": "a"])), "approve my notes - add_note (MCP)", true),
+    Report(ask("mcp__notes__add_note", .obj(["text": "a"])), "approve notes - drop_note (MCP)", false),
+    Report(ask("ExitPlanMode", .obj(["plan": "1. Look"])), "approve plan", true),
+    Report(form([("Which limit?", [("Three", ""), ("Five", "")])]), "answer: Which limit? (Three · Five)", true),
+    Report(form([("Which limit?", [("Three", ""), ("Five", "")])]), "answer: Which queue? (One · Two)", false),
+    Report(form([("Which limit?", [("Three", ""), ("Five", "")])]), "approve Read: /etc/hosts", false),
+    // A tool that no dialog was seen of.
+    Report(ask("Monitor", .obj(["command": "tail -f a.log"])), "approve Monitor", nil)
+])
+private func aReportNamesItsQuestion(_ report: Report) throws {
+    #expect(try #require(report.ask).isNamed(by: report.words) == report.isIts)
 }

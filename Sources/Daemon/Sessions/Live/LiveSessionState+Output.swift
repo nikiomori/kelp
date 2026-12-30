@@ -207,8 +207,10 @@ extension LiveSession.State {
             running = running.filter { !gone($0.key) }
             tasks = tasks.filter { !gone($0.key) }
         }
+        let over = (record.subagents ?? [:]).keys.filter { running[$0] == nil }
         record.subagents = running.isEmpty ? nil : running
         record.subagentTasks = tasks.isEmpty ? nil : tasks
+        for id in over { tool("PostToolBatch", agent: id) }   // it asks nothing more
     }
 
     /// A new topic from the terminal title the agent sets.

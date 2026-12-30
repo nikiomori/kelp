@@ -68,7 +68,7 @@ private struct ApprovalFrame: Equatable, Sendable {
             session.status == .waiting, session.guessed != true, session.passwordPrompt != true,
             session.answered != true, session.questions == nil,
             session.choices == nil || state.dialog.menu != nil,   // a permission's own answers, read off its screen
-            state.kept.asking.values.reduce(0, +) <= 1,
+            state.kept.open.count <= 1,
             !state.kept.questionOpen || state.kept.reportAsked?.by == ""
         else { return nil }
         if case .tool(let question, _) = source, session.summary != question { return nil }
@@ -93,9 +93,10 @@ private struct LiveApproval: Sendable {
         let token: UUID, question: String, command: String?
         if frame.agent == "omp" {
             guard case .tool(let ask, let cmd) = frame.source,
-                let wait = permissions.waits.withLock({ $0[id] }), wait.menuID == frame.menuID
+                let front = live.state.withLock(\.front)?.id,
+                permissions.waits.withLock({ $0[id]?.contains { $0.question == front } == true })
             else { return nil }
-            (token, question, command, menu) = (wait.token, ask, cmd, nil)
+            (token, question, command, menu) = (front, ask, cmd, nil)
         } else {
             guard let size = live.pty.size else { return nil }
             let history = live.state.withLock { $0.historyModes.restore + $0.ring.suffix(LiveSession.ringLimit) }
@@ -141,7 +142,7 @@ private struct LiveApproval: Sendable {
         guard let menu else {
             return session.state.withLock { state in
                 guard ApprovalFrame(state) == frame, let token = UUID(uuidString: request.questionId),
-                    permissions.answerPermission(request.id, answer.rawValue, only: token, menuID: frame.menuID)
+                    permissions.answerPermission(request.id, answer.rawValue, to: token)
                 else { return false }
                 delivered(&state)
                 return true

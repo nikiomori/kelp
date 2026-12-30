@@ -195,6 +195,27 @@ public enum ChatLines {
     static func stopped(at: Date) -> [String: Any] {
         message(["role": "assistant", "content": [[String: Any]](), "stopReason": "aborted"], at: at)
     }
+
+    /// The agent goes on from `summary`, which some put between tags, and no longer from all that was said before. How
+    /// much it was and is, in tokens.
+    static func compacted(_ summary: Any?, from before: Any? = nil, to after: Any? = nil, at: Date) -> [String: Any] {
+        let words = summary as? String ?? "", inside = words.wholeMatch(of: tagged.regex).map { String($0.2) }
+        return ["type": "compaction", "timestamp": stamp(at), "summary": headed(inside ?? words)]
+            .merging(["tokensBefore": before, "tokensAfter": after].compactMapValues { $0 }) { $1 }
+    }
+    private static let tagged = HeldRegex(/(?s)\s*<(\w+)>(.*)<\/\1>\s*/)
+
+    /// Copilot and Qwen Code put each part of a summary between tags. Their names are its headings: "Work done".
+    private static func headed(_ summary: String) -> String {
+        summary.replacing(closing.regex, with: "")
+            .replacing(opening.regex) {
+                $0.1.prefix(1).uppercased() + $0.1.dropFirst().replacing("_", with: " ") + "\n"
+            }
+            .replacing(/\n{3,}/, with: "\n\n")
+    }
+    private static let opening = HeldRegex(/(?m)^[ \t]*<(\w+_\w+|overview|history)>[ \t]*\n?/)
+    private static let closing = HeldRegex(/(?m)[ \t]*<\/(?:\w+_\w+|overview|history)>[ \t]*$/)
+
     static func stamp(_ at: Date) -> String { at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
 
     /// A request that failed, as pi's messages say it.

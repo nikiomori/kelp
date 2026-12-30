@@ -256,9 +256,14 @@ struct AnswerRow: View {
 }
 
 extension ChatModel {
-    /// What its card is set up for. An agent may ask first and say what it offers a moment later (oh-my-pi).
-    struct Card: Equatable { let question: String, questions: [SessionQuestion]? }
+    /// What its card is set up for. An agent may ask first and say what it offers a moment later (oh-my-pi), and ask
+    /// the next in the same words (`id`).
+    struct Card: Equatable { let question: String, questions: [SessionQuestion]?, choices: [String]?, id: String? }
     var card: Card? {
-        asks == nil ? nil : session.map { Card(question: $0.summary, questions: $0.questions) }
+        asks == nil
+            ? nil
+            : session.map {
+                Card(question: $0.summary, questions: $0.questions, choices: $0.choices, id: $0.questionId)
+            }
     }
 }

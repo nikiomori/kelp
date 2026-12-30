@@ -13,7 +13,7 @@ extension SessionStop: AsyncHandled {
         guard let session = permissions.live[id] else { return nil }
         // Over a permission Kilo's key only opens a field for what to do instead. Its plugin turns the permission down.
         if session.snapshot.agent == "kilo",
-            session.answeredThroughHook(nil, take: { _ in permissions.answerPermission(id, "deny") })
+            session.answeredThroughHook(nil, take: { permissions.answerPermission(id, "deny", to: $0?.id) }) != nil
         {
             return nil
         }
@@ -29,7 +29,7 @@ extension LiveSession {
     /// nothing else is typed until it was.
     private func pressStop() -> Stopped? {
         let over = overCrushsField()   // now: once that is gone, its Esc would reach the turn
-        let queue = crushsQueue()
+        let queue = crushsQueue(), users = usersDialog()
         let (keys, look) = state.withLock { st -> ([String], Stopped?) in
             // Before its first prompt an agent asks whether to start at all, and the key would quit it.
             guard st.waits ? st.typedYet : st.record.status == .working && !st.onlyHelpersWork,
@@ -37,7 +37,10 @@ extension LiveSession {
                 Date().timeIntervalSince(st.stopKeyAt) >= 2
             else { return ([], nil) }
             st.stopKeyAt = Date()
-            let isUntold = st.waits && st.isCrushsUntold
+            if let users { return (users.map { [$0.wayOut ?? "\u{1B}"] } ?? [], nil) }
+            // What its turn asks is turned down, whether Crush told it or not.
+            let isTurns = over?.option(for: "deny") != nil || st.dialog.menu?.isForm == true
+            let isUntold = st.waits && st.isCrushsUntold && !isTurns
             guard !st.waits || isUntold else {
                 let times = st.agent.id == "omp" && !st.record.asksPermission ? 2 : 1
                 return (st.agent.stopKeys.prefix(1).flatMap { Array(repeating: $0, count: times) }, nil)
@@ -129,11 +132,12 @@ extension LiveSession {
         }
     }
 
-    /// The message sent last, once it stands in the agent's field again.
+    /// The message sent last, once it stands in the agent's field again. Its turn is over then.
     private func givenBack() async throws -> (text: String, at: Date)? {
         let sent = state.withLock { (text: $0.lastSent, at: $0.lastSentAt) }
-        guard !sent.text.isEmpty else { return nil }
-        return try await soon(10) { Self.ends(sent.text, with: field()) } ? sent : nil
+        guard !sent.text.isEmpty, try await soon(10, { Self.ends(sent.text, with: field()) }) else { return nil }
+        endCutTurn(isBack: true)
+        return sent
     }
 
     /// Looks `times` times, a tenth of a second apart, whether `done` is so.
@@ -173,9 +177,27 @@ extension LiveSession {
     private static func words(_ text: some StringProtocol) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
+
+    /// What an agent prints once its turn was cut short: Claude Code's "Interrupted · What should Claude do instead?"
+    /// (for Esc on its question, which ends the turn with no hook, "Declined to answer Claude's questions"), Codex's
+    /// "■ Conversation interrupted - tell the model what to do differently." Words placed one by one come with odd spacing.
+    static let stoppedMarkers = [
+        "Interrupted", "What should Claude do instead", "tell Claude what to do",
+        "declined to answer questions", "Declined to answer Claude", "Conversation interrupted",
+        "tell the model what to do"
+    ]
+    static func printedStopped(_ seen: String) -> Bool {
+        let flat = seen.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return stoppedMarkers.contains(where: flat.contains)
+    }
 }
 
 extension LiveSession.State {
+    /// Whether an idle the agent reports now is the stop the user asked for. What was sent since is another turn's, and
+    /// a stop pressed before the agent took a message up is still that message's.
+    /// Limit: a line typed by hand in the agent's terminal isn't known as sent, so its turn may read as stopped.
+    var stopsNow: Bool { stopKeyAt > lastSentAt && Date().timeIntervalSince(stopKeyAt) < 10 }
+
     /// Whether the turn is over and only its subagents go on, which no key of the agent's ends. Esc would take Codex
     /// back into what was said, and Kilo's keys do nothing.
     /// Limit: a Stop amid a turn of Codex's leaves them at work too, and the row says so.

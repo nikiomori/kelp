@@ -57,7 +57,7 @@ extension SessionHook: Handled {
             if changed || own { sessions.publish(ls) }
             return Done()
         }
-        guard ls.newest(at, says: event != .command, asks: hookName == "PermissionRequest", by: agentId) else {
+        guard ls.newest(at, says: event != .command, asks: event == .waiting, by: agentId) else {
             ls.trail.add("\(trailLine): older than what it said since")
             return Done()
         }
@@ -79,7 +79,7 @@ extension SessionHook: Handled {
                 notes: notification.flatMap(Hooks.choiceNotes), questions: notification.flatMap(Hooks.questions),
                 allows: notification.flatMap(Hooks.allowsForSession), whole: notification.flatMap(Hooks.asksWhole),
                 at: at,
-                permission: hookName == "PermissionRequest" ? notification : nil)
+                permission: notification)
             return Done()
         }
         let tasks = backgroundTasks ?? SubagentWatch.atWork(ls, sessions)
@@ -97,7 +97,8 @@ extension SessionHook: Handled {
         guard
             let (verdict, stoppedAt) = ls.stop(
                 tasks, crons: sessionCrons ?? [], goal: asked ?? last, serving: ls.serving(tasks), failure: failure,
-                passes: notification.map(Hooks.passes) ?? false, asks: reply.map(TurnEnd.asks) ?? false,
+                passes: notification.map(Hooks.passes) ?? false, cutShort: notification.map(Hooks.cutShort) ?? false,
+                asks: reply.map(TurnEnd.asks) ?? false,
                 run: isRun ? reply.flatMap(RunVerdict.init) : nil,
                 // What Agents Overview says by itself is told as it stands, on the phone too.
                 says: isRun && ls.snapshot.role == .overview ? reply.map(Routines.firstLine) : nil, at: at)
@@ -217,7 +218,8 @@ extension SessionAnnotate: Handled {
         guard let ls = sessions.existing(id), ifStatus.map({ $0 == ls.snapshot.status.rawValue }) ?? true else {
             return Done()
         }
-        if let summary {
+        // What it asks may have come meanwhile, and nothing is written over that.
+        if let summary, status != nil || !ls.state.withLock(\.saysWhatItAsks) {
             _ = ls.update { $0.summary = summary }
             sessions.publish(ls)
         }

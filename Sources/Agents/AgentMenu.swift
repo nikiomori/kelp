@@ -20,6 +20,8 @@ public struct AgentMenu: Equatable, Sendable {
     public var command: String?, isCut = false
     /// Whether it is known to ask about something else than a command, whatever runs meanwhile.
     public var isNoCommand = false
+    /// Whether an answer has more than its row holds: its words and what it means may run together, or are cut.
+    public var runsOn = false
     /// Whether the keys go elsewhere on its screen until Tab is pressed (Grok, after Esc).
     public var isAway = false
     /// The key of its row for words of one's own (Grok), and whether that row takes them now.
@@ -39,6 +41,8 @@ public struct AgentMenu: Equatable, Sendable {
 
     /// Whether only its terminal answers it. One with a row for words has an empty list of answers.
     public var isTerminals: Bool { isSignIn || options.isEmpty && ownWords == nil }
+    /// One that only its terminal answers.
+    public static func terminals(_ question: String) -> AgentMenu { .init(options: [], question: question) }
 
     /// What a card shows of the answers, which tells one dialog from the next.
     public var labels: [String] { options.map(\.label) }
@@ -62,9 +66,9 @@ public struct AgentMenu: Equatable, Sendable {
         case "allow":
             options.first {
                 $0.label.contains(
-                    /^(Yes$|(Allow|Approve|Accept plan|Apply|Trust|Run|Start coding)\b(?!.*(always|session)))/)
+                    /^(Yes$|(Allow|Approve|Accept plan|Apply|Trust|Run|Start coding)\b(?!.*(always|session|…$)))/)
             }
-                ?? options.first { $0.label.contains(Self.once) }
+                ?? options.first { $0.label.contains(Self.once) && !$0.label.hasSuffix("…") }
         case "deny": options.first { Self.isNo($0.label) && !$0.label.contains(/^Never\b|in the future/) }
         default: options.first { $0.label == answer }
         }
@@ -73,12 +77,14 @@ public struct AgentMenu: Equatable, Sendable {
     public static func isNo(_ label: String) -> Bool {
         label.contains(/^(No|Never|Do not|Don't|Deny|Reject|Quit|Exit|Cancel|Abort)\b/)
     }
-    /// Which of `labels` ↩ takes: the first, or the one the agent's own menu marks as it opens (`marked`). Never a yes
-    /// for more than this time, as Grok's "Always allow: git tag" is: then the yes to this time, and none without one.
+    /// Which of `labels` ↩ takes: the first, or the one that is marked at first, none at -1 (`marked`). Never a yes
+    /// for more than this time, as Grok's "Always allow: git tag" is, nor an answer that is cut, which may be one: then
+    /// the yes to this time, and none without one.
     public static func start(_ labels: [String], marked: Int? = nil) -> Int? {
-        let lasting = /(?i)^(always|(yes|allow|approve|trust)\b.*\b(always|again|sessions?|future))\b/
-        let first = marked.flatMap { labels.indices.contains($0) ? $0 : nil } ?? 0
-        guard labels.indices.contains(first), labels[first].contains(lasting) else { return first }
+        let lasting = /(?i)^(always|(yes|allow|approve|trust)\b.*\b(always|again|sessions?|future))\b|…$/
+        let first = marked ?? 0
+        guard labels.indices.contains(first) else { return nil }
+        guard labels[first].contains(lasting) else { return first }
         let once = AgentMenu(options: labels.map { .init(label: $0) }).option(for: "allow")
         return once.flatMap { labels.firstIndex(of: $0.label) }
     }
@@ -91,24 +97,41 @@ extension AgentMenu {
     }
 
     /// Reads the last menu of `screen`, a line a row. nil without one whose answers can all be told. fx's and Hermes'
-    /// are looked for on the screen of that `agent` alone: they are rules and signs, which may stand in any words.
-    public static func read(_ screen: String, of agent: String? = nil) -> AgentMenu? {
-        found(on: screen, of: agent)?.menu
+    /// are looked for on the screen of that `agent` alone: they are rules and signs, which may stand in any words. It
+    /// is so many `columns` wide: Muse and fx say no "…" where its edge cuts an answer.
+    public static func read(_ screen: String, of agent: String? = nil, columns: Int? = nil) -> AgentMenu? {
+        found(on: screen, of: agent, columns: columns)?.menu
     }
 
-    /// The same, with all that stands over its answers.
-    static func found(on screen: String, of agent: String? = nil) -> (menu: AgentMenu, above: String)? {
-        let own = agent == "hermes" ? hermes(screen) : agent == "fx" ? fx(screen) : nil
-        if let menu = own ?? crush(screen) ?? plan(screen) { return (menu, "") }
+    /// A menu with all that stands over its answers. `others`: how many of its `words` are the conversation's, which
+    /// may stand over a dialog without a frame. nil when its question may be too.
+    typealias Found = (menu: AgentMenu, above: String, others: Int?)
+
+    static func found(on screen: String, of agent: String? = nil, columns: Int? = nil) -> Found? {
+        let own = agent == "hermes" ? hermes(screen) : agent == "fx" ? fx(screen, columns) : nil
+        if let menu = own ?? crush(screen) ?? plan(screen) { return (menu, "", 0) }
+        let box = box(on: screen, columns)
         // Muse's keys work a moment after it asks, and only then its question is there. A "$" says what it will be.
-        let screen = screen.replacing(/Approval request · keys active in a moment(?=\s+\$ )/, with: runs)
+        let screen = (box?.screen ?? screen)
+            .replacing(/Approval request · keys active in a moment(?=\s+\$ )/, with: runs)
         guard !screen.contains("· keys active in a moment") else { return nil }
-        let rows = screen.split(separator: "\n", omittingEmptySubsequences: false).map { Row(String($0)) }
-        guard let found = rows.indices.reversed().lazy.compactMap({ group(at: $0, rows) }).first else { return nil }
-        if rows[found.first].words.contains(/^[❯›] +\d/), StartupQuestion.inputBoxIsLast(on: screen) { return nil }
+        let lines = screen.split(separator: "\n", omittingEmptySubsequences: false)
+        let edge = agent == "muse" ? columns : nil
+        let rows = lines.map(String.init).map { Row(cut($0, edge) != "" && runs.hasPrefix($0) ? runs : $0) }
+        let width = box?.columns ?? columns ?? lines.map(\.count).max() ?? 0
+        guard let found = rows.indices.reversed().lazy.compactMap({ group(at: $0, rows, width) }).first else {
+            return nil
+        }
+        let first = found.rows[0].lowerBound
+        let isNumbered = rows[first].words.contains(/^[❯›] +\d/) && !rows[first].isBoxed
+        if isNumbered, StartupQuestion.inputBoxIsLast(on: screen) { return nil }
         var menu = AgentMenu(options: found.options)
-        menu.readWords(above: found.first, rows)
-        let below = rows[(found.first + menu.options.count)...]
+        for (at, own) in found.rows.enumerated() where own.count == 1 {
+            menu.options[at].label += cut(rows[own.lowerBound].text, edge)
+        }
+        menu.runsOn = found.rows.contains { $0.count > 1 } || menu.labels.contains { $0.hasSuffix("…") }
+        let others = menu.readWords(above: first, rows, width)
+        let below = rows[(first + menu.options.count)...]
         menu.isAway = below.contains { $0.text.contains(/Tab:(permission|question)\b/) }
         if below.contains(where: { $0.isHint && $0.words.contains("space toggle") }) {
             // Copilot's, of which several may be ticked: Return there sends only what is.
@@ -124,14 +147,14 @@ extension AgentMenu {
             // Copilot's has no key: the cursor goes down to it, a row at a time.
             (menu.ownWords, menu.isTyping) = ("\u{1B}[B", own.marked)
             menu.options.removeLast()
-        } else if let last = menu.options.last, last.label == "Tell Muse what to do instead" {
+        } else if let last = menu.options.last, last.label.hasPrefix("Tell Muse what to do instead") {
             // That one ends all its questions. Words for this one are a note on the answer over it, which its number
             // moves the cursor to and Tab opens.
             menu.options.removeLast()
             menu.isForm = true
-            if let own = menu.options.indices.last, menu.options[own].label == "None of the above" {
-                let isOpen = rows[found.first...].contains { $0.isNote }, isThere = menu.options[own].marked
-                menu.options[own].note = ""
+            if let own = menu.options.indices.last, menu.options[own].label.hasPrefix("None of the above") {
+                let isOpen = rows[first...].contains { $0.isNote }, isThere = menu.options[own].marked
+                (menu.options[own].label, menu.options[own].note) = ("None of the above", "")
                 menu.ownWords = isThere ? "\t" : isOpen ? nil : "\(own + 1)"
                 (menu.isTyping, menu.ownLimit) = (isThere && isOpen, 500)
             }
@@ -151,7 +174,7 @@ extension AgentMenu {
         }
         let labels = menu.labels
         guard labels.count != 1, Set(labels).count == labels.count else { return nil }
-        return (menu, rows[..<found.first].map(\.words).joined(separator: "\n"))
+        return (menu, rows[..<first].map(\.words).joined(separator: "\n"), others)
     }
 
     /// The words of `screen`, without frames and a scroll bar.
@@ -161,18 +184,21 @@ extension AgentMenu {
     }
 
     /// One row of the screen without the frame it stands in.
-    private struct Row {
+    struct Row {
         /// The frame's mark at its start and where that is, if it has one.
         let frame: Int?
+        /// Whether that is at its end too, which no message in a history has.
+        let isBoxed: Bool
         let text: String
         private static let bars: Set<Character> = ["│", "┃", "║"], scrollBar: Set<Character> = ["│", "█"]
 
         init(_ raw: String) {
-            var cells = Array(raw), frame: Int?
+            var cells = Array(raw), frame: Int?, bar: Character?
             // A box in a box has a bar for each; a bar further in marks a command (`code`).
-            if let bar = cells.firstIndex(where: { $0 != " " }), Self.bars.contains(cells[bar]) {
-                (frame, cells[bar]) = (bar, " ")
+            if let first = cells.firstIndex(where: { $0 != " " }), Self.bars.contains(cells[first]) {
+                (frame, bar, cells[first]) = (first, cells[first], " ")
             }
+            isBoxed = bar != nil && cells.last { $0 != " " } == bar
             // At the edge of a screen that scrolls: Qwen Code's bar goes away after a moment.
             if frame == nil, cells.suffix(2).first == " ", cells.last.map(Self.scrollBar.contains) == true {
                 cells.removeLast()
@@ -184,6 +210,8 @@ extension AgentMenu {
         }
 
         var words: String { text.trimmingCharacters(in: .whitespaces) }
+        /// The title in a dialog's top line ("╭─ Drop goal? ───╮").
+        var title: String? { text.wholeMatch(of: /\ *[╭┌] ?─+ (\S.*?) ─+ *[╮┐]?/).map { String($0.1) } }
         /// Only lines and corners, a logo drawn in dots, or nothing.
         var isRule: Bool {
             words.unicodeScalars.allSatisfy {
@@ -199,7 +227,7 @@ extension AgentMenu {
         }
 
         /// The row as one of a menu's answers. `at` is where its number, key or words begin.
-        var answer: (option: Option, at: Int, kind: Kind)? {
+        fileprivate var answer: (option: Option, at: Int, kind: Kind)? {
             let row =
                 /^( *)([❯›⟩▶>●→] +)?((\d{1,2})(?:[.)]| ) +|\[(\w)\] +|(\w) (?=[(\[]))?([(\[][●○•✓✔x ][)\]] +)?(\S.*)$/
             guard let found = text.wholeMatch(of: row)?.output else { return nil }
@@ -211,14 +239,11 @@ extension AgentMenu {
             }
             // Two spaces part an answer from what it means.
             let parts = String(found.8).split(separator: /\ {2,}/, maxSplits: 1)
-            var label = parts.first.map(String.init) ?? ""
-            if let aside = label.range(of: #" \((Esc|(Esc|type) to [^)]*)\)$"#, options: .regularExpression) {
-                label.removeSubrange(aside)
-            }
             let kind: Kind =
                 mark != nil ? .marks : found.4 != nil ? .numbers : found.5 != nil ? .keys : .words
             let option = Option(
-                label: label, note: parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : "",
+                label: parts.first.map(String.init) ?? "",
+                note: parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : "",
                 key: kind == .numbers ? nil : (found.5 ?? found.6).map(String.init),
                 marked: pointed || mark?.contains(/[●•✓✔x]/) == true)
             let at = found.1.count + (found.2?.count ?? 0) + (kind == .marks ? found.3?.count ?? 0 : 0)
@@ -228,41 +253,56 @@ extension AgentMenu {
     /// The answers of the page after Muse's questions, which tells the keys over them.
     private static let museSends = ["Submit answers", "Interrupt turn"]
     /// What an answer begins with: a mark, a number, its key in brackets, or its words. `ends`: its key comes last.
-    private enum Kind { case marks, numbers, keys, words, ends }
+    fileprivate enum Kind { case marks, numbers, keys, words, ends }
 
-    /// The menu whose last row `index` is.
-    private static func group(at index: Int, _ rows: [Row]) -> (options: [Option], first: Int)? {
+    /// The menu whose last answer begins in the row `index`, on a screen of that `width`, and the rows of each answer.
+    /// A long one goes on in the next, as far in as its number or mark is, or further. Where the row above has no room
+    /// for the next word it may also be as far in as the cursor: in Copilot's, Qwen Code's and Pi's own questions.
+    private static func group(
+        at index: Int, _ rows: [Row], _ width: Int
+    ) -> (options: [Option], rows: [Range<Int>])? {
         guard let last = rows[index].answer ?? plain(rows[index]), last.option.label != "" else { return nil }
-        var options: [Option] = [], first = index, at: Int?, kind = Kind.words, rest = "", pointers = 0
-        var restAt = 0
+        let (at, kind) = (last.at, last.kind)
+        func goesOn(_ row: Int) -> Bool {
+            let (here, above) = (rows[row], rows[row - 1])
+            if kind != .words, here.indent >= at { return true }
+            return here.indent == at - 2 && above.text.count + 1 + here.words.prefix { $0 != " " }.count > width - 4
+        }
+        // Under the last number may stand what else can be done (Muse's).
+        var end = index + 1
+        while end < rows.count, !rows[end].isRule, !rows[end].isHint, !rows[end].isNote, rows[end].answer?.at != at,
+            goesOn(end), kind != .numbers || rows[end].indent >= at
+        { end += 1 }
+        var options: [Option] = [], places: [Range<Int>] = [], pointers = 0
+        var rest = rows[(index + 1)..<end].reversed().reduce("") { $1.words + gap($1.text, $0, wide: width) + $0 }
+        var restAt = end > index + 1 ? rows[index + 1].indent : 0
         for row in stride(from: index, through: 0, by: -1) {
             guard !rows[row].isRule else { break }
-            if let answer = rows[row].answer, at == nil || (answer.at == at && answer.kind == kind) {
-                (at, kind, first) = (answer.at, answer.kind, row)
-                var option = answer.option
+            // Words alone are the answers the cursor isn't on.
+            let answers = [rows[row].answer, plain(rows[row])].compactMap(\.self)
+            if var option = answers.first(where: { $0.at == at && $0.kind == kind })?.option {
+                rest = gap(rows[row].text, rest, wide: width) + rest
                 // What an answer means goes on under itself.
                 let note = option.note.isEmpty ? nil : rows[row].text.range(of: option.note, options: .backwards)
                 if !rest.isEmpty, let note, rows[row].text[..<note.lowerBound].count <= restAt {
-                    option.note += " " + rest
-                } else if !rest.isEmpty {
-                    option.label += " " + rest
+                    option.note += rest
+                } else {
+                    option.label += rest
                 }
                 rest = ""
-                options.insert(option, at: 0)
+                options.insert(option.withoutItsAside, at: 0)
+                places.insert(row..<(places.first?.lowerBound ?? end), at: 0)
                 pointers += option.marked ? 1 : 0
                 if kind == .numbers, rows[row].words.contains(/^(\W\ +)?1(?:[.)]|\ )\ /) { break }   // the first one
-            } else if let other = plain(rows[row]), at == nil || (kind == .words && other.at == at) {
-                (at, first) = (other.at, row)   // words alone: the answers the cursor isn't on
-                options.insert(other.option, at: 0)
-            } else if kind == .numbers, let at, rows[row].indent >= at {
-                // A long answer's next line.
-                rest = rows[row].isNote ? "" : rows[row].words + (rest.isEmpty ? "" : " " + rest)
+            } else if row > 0, goesOn(row) {
+                rest = rows[row].isNote ? "" : rows[row].words + gap(rows[row].text, rest, wide: width) + rest
                 restAt = rows[row].indent
             } else {
                 break
             }
         }
-        guard options.count > 1, rest.isEmpty else { return nil }
+        // Over the first answer other words may stand as far in: the question. Of numbers there is a first one.
+        guard options.count > 1, rest.isEmpty || kind != .numbers else { return nil }
         switch kind {
         case .marks:
             // One of several to tick is answered in the terminal; a row for words of one's own isn't an answer.
@@ -270,41 +310,16 @@ extension AgentMenu {
         case .numbers, .keys: guard pointers == 1 else { return nil }
         // So could words with a letter after them, but for the question over them.
         case .ends:
+            let first = places[0].lowerBound
             guard rows[max(0, first - 8)..<first].contains(where: { $0.words.hasSuffix("?") }) else { return nil }
         // Words alone could be anything that was said, so the keys must be told right under them.
         case .words:
             guard pointers == 1,
                 options.suffix(2).map(\.label) == museSends
-                    || rows[(index + 1)...].prefix(3).contains(where: \.isHint)
+                    || rows[end...].prefix(3).contains(where: \.isHint)
             else { return nil }
         }
-        return (options, first)
-    }
-
-    private static let runs = "Would you like to run the following command?"
-
-    /// The command Muse asks to run, as far as it is shown: after a "$", each of its next lines after a bar, and what
-    /// the window's edge broke off set in under it.
-    private static func run(above first: Int, _ rows: [Row]) -> (rows: Range<Int>, lines: [String], isCut: Bool)? {
-        guard
-            let title = rows[..<first].lastIndex(where: { $0.words == runs }),
-            let start = rows[title..<first].firstIndex(where: { $0.words.hasPrefix("$ ") })
-        else { return nil }
-        var end = start + 1, lines = [String(rows[start].words.dropFirst(2))], isCut = false
-        while end < first {
-            let row = rows[end]
-            if row.words.hasPrefix("… ") {
-                isCut = true
-            } else if row.frame == nil, row.indent <= rows[start].indent {
-                break
-            } else if row.frame != nil, !isCut {
-                lines.append(String(row.text.dropFirst(4)))
-            } else if !isCut {
-                lines[lines.count - 1] += " " + row.words
-            }
-            end += 1
-        }
-        return (start..<end, lines, isCut)
+        return (options, places)
     }
 
     private static func plain(_ row: Row) -> (option: Option, at: Int, kind: Kind)? {
@@ -312,9 +327,11 @@ extension AgentMenu {
         return (Option(label: row.words), row.indent, .words)
     }
 
-    /// Reads what stands above the answers: up to the top of their frame, or as far as a line across the screen.
-    private mutating func readWords(above first: Int, _ rows: [Row]) {
+    /// Reads what stands above the answers: up to the top of their frame, or as far as a line across the screen. Tells
+    /// `Found.others`.
+    private mutating func readWords(above first: Int, _ rows: [Row], _ width: Int) -> Int? {
         var code: [String] = [], said: [String] = [], isNew = true   // a new paragraph, counted from below
+        var own: Int?, title: String?   // of `said` the dialog's: all in a frame, else those next to the answers
         let run = Self.run(above: first, rows)
         if let run { (code, isCut) = (run.lines, run.isCut) }
         for index in rows[..<first].indices.reversed().prefix(40 + (run?.rows.count ?? 0)) {
@@ -323,9 +340,12 @@ extension AgentMenu {
                 isNew = true
                 continue
             }
-            guard row.frame == rows[first].frame else { break }
-            if row.isRule {
-                if row.frame == nil, !row.words.isEmpty { break }
+            let isRule = row.isRule || row.words.hasPrefix("▔▔▔")   // Claude Code may have a word in it
+            guard row.frame == rows[first].frame, !isRule || row.frame != nil || row.words.isEmpty else {
+                if rows[first].frame != nil { (own, title) = (nil, row.title) }
+                break
+            }
+            if isRule {
                 isNew = true
                 continue
             }
@@ -341,30 +361,38 @@ extension AgentMenu {
             } else if words.hasPrefix("…") {
                 (isCut, isNew) = (true, true)
             } else if !row.isHint {
+                if isNew, !said.isEmpty, own == nil { own = said.count }
                 let words = words.replacing(/\ *Ctrl\+F to expand$/, with: "").replacing(/^› +/, with: "")
                     .replacing(/\?:$/, with: "?")
-                if !isNew, !words.hasSuffix("?"), let next = said.first {
-                    said[0] = words + " " + next
+                if !isNew, !words.contains(/[?…]$/), let next = said.first {
+                    said[0] = words + Self.gap(row.text, next, wide: width) + next
                 } else {
                     said.insert(words, at: 0)
                 }
                 isNew = false
             }
         }
-        // Words that stop short hide a part of what they ask about, as a command's missing rows do.
-        if code.isEmpty, said.contains(where: { $0.contains(/…\W*$/) }) { isCut = true }
+        if code.isEmpty, Self.stopShort(said) { isCut = true }
+        var others: Int? = said.count - (own ?? said.count)
         if let asked = said.lastIndex(where: { $0.hasSuffix("?") }) {
             question = said.remove(at: asked)
+            if asked < others ?? 0 { others = nil }
         } else if let asked = said.lastIndex(where: { $0.contains(/^[^.?]+\?\ /) }),
             let mark = said[asked].firstIndex(of: "?")
         {
             // "Trust this folder? Codex can read, edit, and run files here, …"
             question = String(said[asked][...mark])
+            if asked < others ?? 0 { others = nil }
             said[asked] = said[asked][mark...].dropFirst().trimmingCharacters(in: .whitespaces)
+        } else if let title, title.hasSuffix("?") || labels.contains("No") {   // no "Allow tool: bash", with a Deny
+            question = title
+        } else {
+            others = nil
         }
         words = said
         // A line that goes on in the next row ends in "·".
         let lines = code.reduce(into: "") { $0 += $1.hasSuffix("·") ? $1.dropLast() + " " : $1 + "\n" }
         command = code.isEmpty ? nil : lines.trimmingCharacters(in: .whitespacesAndNewlines)
+        return others
     }
 }

@@ -14,9 +14,9 @@ private struct Chat {
     /// `keys` are those Kelp presses, and `ends` those the agent takes.
     init(
         _ gives: AgentManifest.GivesBack?, as name: String = "asker", keys: [String] = ["\u{1B}"],
-        ends: [String]? = nil, mark: String = ">", queue: FieldAgent.Queue? = nil
+        ends: [String]? = nil, mark: String = ">", queue: FieldAgent.Queue? = nil, after: String = "idle"
     ) async throws {
-        agent = FieldAgent(stops: ends ?? keys, givesBack: gives != nil, mark: mark, queue: queue)
+        agent = FieldAgent(stops: ends ?? keys, givesBack: gives != nil, mark: mark, queue: queue, after: after)
         let manifest = AgentManifest(
             id: name, name: "Asker", command: "/bin/bash", args: agent.args, env: agent.env, stopKeys: keys,
             givesBack: gives)
@@ -46,6 +46,20 @@ func theNextMessageGoesAloneAfterAStop(_ gives: AgentManifest.GivesBack?, mark: 
     #expect(try await chat.stop() == back)
     #expect(chat.live.tookBack(sent) == (back != nil) && !chat.live.tookBack(Date()))
     #expect(try await waitFor { chat.live.snapshot.status == .idle })
+    try await chat.say("only its name")
+    #expect(chat.agent.lines == ["fix the queue", "only its name"])
+}
+
+/// Claude Code says that it works as long as an agent it started does. Stopped before its first word it says nowhere
+/// that it was, but for the message in its field again. The next one goes in at once then, and what waited stays.
+@Test func aMessageTakenBackEndsTheTurnBesideItsAgent() async throws {
+    let chat = try await Chat(.taken, as: "claude", after: "working")
+    defer { chat.w.d.stop() }
+    try await chat.say("fix the queue")
+    _ = chat.live.subagent("a", kind: "", task: "Look at the tests")
+    _ = try await chat.w.c.call(SessionNext(id: chat.id, add: "and its links"))
+    #expect(try await chat.stop() == "fix the queue")
+    #expect(chat.live.snapshot.answeredAtWork && chat.live.snapshot.nextHeld == 1)
     try await chat.say("only its name")
     #expect(chat.agent.lines == ["fix the queue", "only its name"])
 }

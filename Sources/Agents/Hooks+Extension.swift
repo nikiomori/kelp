@@ -15,18 +15,29 @@ extension Hooks {
         export default (pi) => {
           let count = 0;
           const own = (ctx) => ctx?.agent?.kind !== "sub";
-          pi.on("agent_start", (_, ctx) => { if (own(ctx)) run("saying", { hook_event_name: "UserPromptSubmit" }); });
+          // /new goes on in another file, which is there once something was said.
+          pi.on("agent_start", (_, ctx) => {
+            const transcript_path = ctx?.sessionManager?.getSessionFile?.();
+            if (own(ctx)) run("saying", { hook_event_name: "UserPromptSubmit", transcript_path });
+          });
           pi.on("message_start", (_, ctx) => { if (own(ctx)) count++; });
           pi.on("message_update", ({ assistantMessageEvent: piece }, ctx) => {
             if (own(ctx) && piece?.type === "text_delta") say(`${count} ${piece.contentIndex}`, piece.delta);
           });
           pi.on("tool_execution_start", ({ toolName, toolCallId: id, args }) => {
             if (toolName !== "ask" || !args?.html) return;
-            // A message closes the form, and the agent goes on with what it says (`AskForm`).
+            // A message closes the form, and the agent goes on with what it says (`AskForm`). It would refuse a tool
+            // that asks beside it too, so it waits until that was answered.
             return ask(id, { tool_name: "ask", tool_input: args }, ({ updatedInput: { questions, answers } }) => {
               const all = questions.map(({ question }) => [question, answers[question]]);
               const words = all.length > 1 ? all.map((one) => one.join("\\n")).join("\\n\\n") : all[0][1];
-              pi.sendUserMessage(words.replaceAll(" (Recommended)", ""), { deliverAs: "steer" });
+              const say = (isAlone) => {
+                if (!asked.has(id)) return;   // answered in the terminal, or the turn was stopped
+                const isBeside = [...asked.values()].some(({ what }) => what.tool_name !== "ask");
+                if (isBeside || !isAlone) return setTimeout(() => say(!isBeside), 200);
+                pi.sendUserMessage(words.replaceAll(" (Recommended)", ""), { deliverAs: "steer" });
+              };
+              say(true);
             });
           });
           pi.on("tool_execution_end", ({ toolCallId }) => over(toolCallId));
@@ -69,12 +80,13 @@ extension Hooks {
     static func reporter(skip: String) -> String {
         """
         let last, chat, lastChat, queue = Promise.resolve();
-        const report = (state) => {
+        const cutShort = { notification_type: "interrupted" };
+        const report = (state, more) => {
           if (\(skip)) return;
           last = state;
           lastChat = chat;
           const end = state === "done" && { hook_event_name: "Stop", last_assistant_message: spoken };
-          run(state, { transcript_path: chat, ...end });
+          run(state, { transcript_path: chat, ...end, ...more });
           if (end) spoken = "";
         };
         const run = (state, said) => queue = queue.then(() => new Promise((done) => {

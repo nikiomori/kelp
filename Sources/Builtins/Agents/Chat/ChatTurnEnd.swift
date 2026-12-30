@@ -5,7 +5,8 @@ import Foundation
 /// either may be here first. The page waits for both, so that all that changes at the end of a turn does so in one step
 /// and nothing moves twice. Only the page waits: the chat's row, the sound and the banner go by the status.
 extension ChatModel {
-    private var last: Turn? { turns.last { $0.note == nil } }
+    /// The last turn, but for notes: what the user allowed stands after the run that asked for it, which goes on.
+    var last: Turn? { turns.last { $0.note == nil } }
 
     /// What was sent and isn't in the conversation yet, oldest first. A changed message is, too, when the chat is back
     /// before it and its agent starts.

@@ -5,11 +5,11 @@ import Foundation
 // in a question only a colour tells where that is. One that is cut and has no command is only its terminal's to answer.
 
 extension AgentMenu {
-    static func fx(_ screen: String) -> AgentMenu? {
+    static func fx(_ screen: String, _ columns: Int?) -> AgentMenu? {
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         guard let foot = rows.lastIndex(where: { !isBlank($0) }) else { return nil }
         let keys = rows[foot], above = rows[..<foot]
-        guard var menu = keys.contains("enter answer") ? asked(above, keys) : permission(above, keys) else {
+        guard var menu = keys.contains("enter answer") ? asked(above, keys) : permission(above, keys, columns) else {
             return nil
         }
         menu.isNoCommand = menu.command == nil
@@ -21,7 +21,7 @@ extension AgentMenu {
     private static func words(_ row: some StringProtocol) -> String { row.trimmingCharacters(in: .whitespaces) }
 
     /// Whether it may run a command, change a file or do something else.
-    private static func permission(_ rows: ArraySlice<String>, _ keys: String) -> AgentMenu? {
+    private static func permission(_ rows: ArraySlice<String>, _ keys: String, _ columns: Int?) -> AgentMenu? {
         let title = /^ {2}(Permission needed · |(?<asker>Subagent .+ needs permission))/
         guard keys.contains("esc cancel"), let top = rows.lastIndex(where: { $0.contains(title) }),
             // A command may have such a row, too. Its answers come last.
@@ -29,7 +29,7 @@ extension AgentMenu {
         else { return nil }
         let options = rows[first...].prefix { !isBlank($0) && !isRule($0) }.compactMap { row in
             row.wholeMatch(of: /^ {2}([❯ ]) (\d)[. ] +(\S.*?) *$/).map {
-                Option(label: String($0.3), key: String($0.2), marked: $0.1 == "❯")
+                Option(label: $0.3 + cut(row, columns), key: String($0.2), marked: $0.1 == "❯")
             }
         }
         guard options.count > 1 else { return nil }
@@ -44,11 +44,13 @@ extension AgentMenu {
         } else if keys.contains("scroll"), rows[top].contains(/\ Command *$/) {
             menu.isCut = true   // its start is out of sight
         }
-        menu.words = said.map { words($0).replacing("  ·  ", with: " · ") }.filter { !$0.isEmpty }
+        menu.words = said.filter { !isBlank($0) }.map {
+            runs.hasPrefix(words($0)) ? runs : words($0).replacing("  ·  ", with: " · ") + cut($0, columns)
+        }
         guard !menu.words.isEmpty else { return nil }
         let asked = menu.words.removeFirst()
         menu.question =
-            asked.wholeMatch(of: /(.+) · Apply this change\?/).map { change in
+            asked.wholeMatch(of: /(.+) · A[^·]*[?…]/).map { change in
                 let tool = rows[top].contains(/\ Write\b/) ? "Write" : "Edit"
                 let input = JSONValue.object(["file_path": .string(String(change.1))])
                 return Hooks.permissionAsk(.object(["tool_name": .string(tool), "tool_input": input]))
@@ -81,7 +83,7 @@ extension AgentMenu {
                 menu.isCut = true   // "↓ 2 more": some are out of sight
             }
         }
-        menu.isForm = true
+        (menu.isForm, menu.runsOn) = (true, answers.count > menu.options.count)
         // The last takes words of one's own, which then stand there. Meanwhile the keys are others, or have no room
         // to say those of the answers, which take less of it.
         let own = menu.options.removeLast(), counter = words(keys.components(separatedBy: "esc cancel").last ?? "")

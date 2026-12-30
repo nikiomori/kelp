@@ -8,7 +8,9 @@ extension DrawnWords {
     /// `ink` is the colour of its words, which tells them once the name scrolled away.
     static func hermes(_ screen: [DrawnRow], _ ink: inout String?) -> Part? {
         guard let field = HermesField(screen.map(\.text)) else { return nil }
-        let name = screen[..<field.line].indices.last { at in
+        // The agents and commands it has at work stand right over the field, on a ground of their own.
+        let screen = screen[..<field.line].reversed().drop { $0.looks.first?.ground != nil }.reversed() as [DrawnRow]
+        let name = screen.indices.last { at in
             // All of it looks alike, and like the line over it. Of the user's words only the sign before them does.
             let looks = screen[at].looks, above = at > 0 ? screen[at - 1] : nil
             guard let first = looks.first, first.isBold, looks.allSatisfy({ $0 == first }) else { return false }
@@ -16,7 +18,7 @@ extension DrawnWords {
                 || above?.text == HermesField.bar && above?.looks.first?.ink == first.ink
         }
         // At a stop it says so there first, in no colour, and then the words it had ready.
-        let below = screen[..<field.line].dropFirst(name.map { $0 + 1 } ?? 0)
+        let below = screen.dropFirst(name.map { $0 + 1 } ?? 0)
             .filter { !$0.text.hasPrefix("⚡ ") || $0.looks.first?.ink != nil }
         // Of a turn stopped before it said a word it says that itself.
         guard below.first(where: { !$0.isBlank })?.text.hasPrefix("Operation interrupted") != true else { return nil }
