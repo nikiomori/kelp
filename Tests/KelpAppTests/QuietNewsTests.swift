@@ -119,6 +119,32 @@ extension OneAtATime {
         #expect(button.toolTip == nil && button.item?.badge?.status == .waiting)
     }
 
+    /// News of an agent at work in another workspace leaves the panes on screen alone. A chat's of this one doesn't.
+    @Test func newsFromElsewhereLeavesThePanesAlone() async throws {
+        _ = testHome
+        let app = AppModel(builtins: []), host = EditorHost(app: app)
+        let chat = { (id: String, place: String) in
+            Session(id: id, worktreeId: place, cwd: "/", command: "claude", agent: "claude", status: .working)
+        }
+        app.repos = [Repo(id: "r", name: "r", path: "/tmp/r")]
+        app.worktrees = ["here", "there"].map { Worktree(id: $0, repoId: "r", branch: $0, path: "/tmp/r/\($0)") }
+        app.sessions = [chat("a", "here"), chat("b", "there")]
+        _ = host.view   // before anything is on screen, as at launch
+        try await settle()
+        host.show("here")
+        let area = try #require(host.current), strip = try #require(area.groupViews.values.first?.strip)
+        try await settle()
+        for (at, redrawn) in [(1, false), (0, true)] {
+            strip.canZoom = true   // there is one pane: a redraw puts it back
+            app.sessions[at].summary = "Reads"
+            try await settle()
+            #expect(strip.canZoom != redrawn, "\(app.sessions[at].id)")
+        }
+        app.sessions += [chat("c", "here"), chat("d", "there")]
+        try await settle()
+        #expect(area.layout.allTabs.map(\.uri) == ["a", "c"].map(TabURI.session))
+    }
+
     /// Who asks for one session by its id hears of that one alone, of one that comes later too.
     @Test func oneSessionIsFollowedByItself() async throws {
         _ = testHome
