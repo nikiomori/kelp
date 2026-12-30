@@ -77,7 +77,7 @@ extension Asked {
     #expect(row.summary == "Allow touch notes.txt?" && row.asksNote == one.1 && row.asksPermission)
     #expect(
         row.choices == [
-            "Yes, proceed", "Yes, and don't ask again for commands that start with `touch notes.txt`",
+            "Yes, proceed", "Yes, and don't ask again for commands that start with touch notes.txt",
             "No, and tell Codex what to do differently"
         ])
     #expect(row.allowsForSession == nil)   // its menu has no such answer

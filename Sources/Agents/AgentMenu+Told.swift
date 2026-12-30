@@ -128,11 +128,12 @@ extension AgentMenu {
 }
 
 extension AgentMenu.Option {
-    /// Codex and Muse say an answer's key after it: "Yes, proceed (y)".
+    /// Codex and Muse say an answer's key after it: "Yes, proceed (y)". Codex names a command between backticks in one.
     var withoutItsKey: Self {
         guard let found = label.wholeMatch(of: /(.+) \((esc|[a-z])\)/) else { return self }
         var option = self
-        (option.label, option.key) = (String(found.1), found.2 == "esc" ? "\u{1B}" : String(found.2))
+        option.label = String(found.1).replacing("`", with: "")
+        option.key = found.2 == "esc" ? "\u{1B}" : String(found.2)
         return option
     }
 }

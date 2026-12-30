@@ -291,7 +291,7 @@ private let codexNo = "No, and tell Codex what to do differently"
             [run("touch notes-2.txt", "May I add a second one?"), run("touch notes.txt", "May I add a notes file?")],
             "Allow touch notes.txt?", "May I add a notes file?",
             [
-                "Yes, proceed": "y", "Yes, and don't ask again for commands that start with `touch notes.txt`": "p",
+                "Yes, proceed": "y", "Yes, and don't ask again for commands that start with touch notes.txt": "p",
                 codexNo: "\u{1B}"
             ]
         ),
@@ -299,7 +299,7 @@ private let codexNo = "No, and tell Codex what to do differently"
             Shown.codexNext, [run("touch notes.txt"), run("touch notes-2.txt", "May I add a second one?")],
             "Allow touch notes-2.txt?", "May I add a second one?",
             [
-                "Yes, proceed": "y", "Yes, and don't ask again for commands that start with `touch notes-2.txt`": "p",
+                "Yes, proceed": "y", "Yes, and don't ask again for commands that start with touch notes-2.txt": "p",
                 codexNo: "\u{1B}"
             ]
         ),
