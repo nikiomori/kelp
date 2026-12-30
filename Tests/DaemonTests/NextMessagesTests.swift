@@ -119,7 +119,7 @@ private func chat(hooks: HookTransport? = nil) async throws -> Chat {
 }
 
 /// What waited when a turn was stopped waits for the user from then on: the next turn's end sends only what was added
-/// after. Taken out to be sent, it leaves the others held.
+/// after. Taken out to be sent, it leaves the others held, and so does the end of its turn.
 @Test func aStopHoldsWhatWaits() async throws {
     let f = try await chat()
     defer { f.w.d.stop() }
@@ -138,6 +138,9 @@ private func chat(hooks: HookTransport? = nil) async throws -> Chat {
     #expect(try await f.w.c.call(SessionNext(id: f.id, take: "one")))
     let left = try await f.row()
     #expect(left?.next == ["two"] && left?.nextHeld == 1)
+    try await f.plays("send working done")
+    #expect(try await f.tickKeeps())
+    #expect(try await f.row()?.next == ["two"])
     #expect(try await f.w.c.call(SessionNext(id: f.id, take: "two")))
     let none = try await f.row()
     #expect(none?.next == nil && none?.nextHeld == nil)
@@ -298,4 +301,69 @@ func aTurnThatGoesOnSendsWhatWaited(ends: String, goesOn: Bool, held: Int?) asyn
     }
     _ = try await f.tickKeeps()
     #expect(try await waitFor(10) { try await f.screen().contains("first") == (held == nil) })
+}
+
+/// An agent that asks a permission, or a question of its own, and reports `after` once it has an answer, and after each
+/// message then. Tab moves its cursor, and Grok takes Esc for no answer.
+private func asker(_ id: String, _ kind: String, after: String) -> AgentManifest {
+    let script = """
+        stty -icanon -echo; says() { printf '\\033]7501;state=%s\\007' "$1"; }
+        draw() { printf '\\033[2J\\033[HRun it?\\n\\n 1 (%s) Yes\\n 2 (%s) No, reject\\n' "$@"; }
+        tab=$'\\t' esc=$'\\033'; draw ● ○; says "blocked:kind=$1"
+        while IFS= read -rsn1 k; [[ $k == $tab || $k == $esc && $0 == grok ]]; do [[ $k == $tab ]] && draw ○ ●; done
+        printf '\\033[2J\\033[Hgone\\n'; says "$2"
+        while read -r line; do says working; echo "heard $line"; sleep 0.2; says "$2"; done
+        """
+    return AgentManifest(id: id, name: "Asker", command: "/bin/bash", args: ["-c", script, id, kind, after])
+}
+
+/// A chat whose agent asks amid its turn, as two messages wait for the end of that.
+private func asking(_ agent: String, _ kind: String, after: String) async throws -> Chat {
+    let w = try await world(agents: [asker(agent, kind, after: after)])
+    let f = Chat(w: w, id: try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent)).id)
+    w.d.sessions.existing(f.id)?.state.withLock { $0.typedYet = true }
+    try #require(try await waitFor(15) { try await f.row()?.choices == ["Yes", "No, reject"] })
+    for words in ["one", "two"] { _ = try await w.c.call(SessionNext(id: f.id, add: words)) }
+    return f
+}
+
+/// A "No" to a permission ends the turn of some agents, which report that like any other end: what waits is the user's
+/// to send then, as after a stop, whether the card said it or a key in the terminal. It goes in after a "Yes", after a
+/// "No" to a question of the agent's own, and with an agent that goes on after one.
+@Test(
+    arguments: [
+        ("grok", "permission", "No, reject", "idle", 2), ("crush", "permission", "No, reject", "done", 2),
+        ("grok", "permission", "2", "idle", 2), ("copilot", "permission", "\t\r", "idle", 2),
+        ("crush", "permission", "\u{1B}", "done", 2), ("crush", "permission", "Yes", "done", nil),
+        ("grok", "permission", "\u{1B}1", "idle", nil), ("copilot", "question", "No, reject", "idle", nil),
+        ("muse", "permission", "No, reject", "done", nil)
+    ] as [(String, String, String, String, Int?)])
+func aNoThatEndsTheTurnSendsNothing(
+    agent: String, asks: String, answer: String, says: String, held: Int?
+) async throws {
+    let f = try await asking(agent, asks, after: says)
+    defer { f.w.d.stop() }
+    if answer.count > 2 {
+        #expect(try await f.w.c.call(SessionChoose(id: f.id, answer: answer, question: "Run it?")))
+    } else {
+        for key in answer {
+            f.w.d.sessions.existing(f.id)?.userInput(Data(String(key).utf8))
+            if key == "\t" { try #require(try await waitFor(5) { try await f.screen().contains("2 (●)") }) }
+        }
+    }
+    #expect(try await waitFor(10) { try await f.row()?.status == (held == nil ? .done : .idle) })
+    #expect(try await f.row()?.nextHeld == held)
+}
+
+/// Words in place of an answer are such a "No" and the next message: they go in, and what waited stays.
+@Test(arguments: [("grok", "idle"), ("crush", "done"), ("copilot", "idle")])
+func wordsInPlaceOfAnAnswerGoInAlone(agent: String, says: String) async throws {
+    let f = try await asking(agent, "permission", after: says)
+    defer { f.w.d.stop() }
+    #expect(try await f.w.c.call(SessionAnswer(id: f.id, answers: ["Run it?": ["another name"]])))
+    #expect(try await waitFor(15) { try await f.screen().contains("heard another name") })
+    #expect(try await waitFor(10) { try await f.row()?.status == .done })
+    #expect(try await f.tickKeeps())
+    let row = try await f.row()
+    #expect(row?.next == ["one", "two"] && row?.nextHeld == 2)
 }

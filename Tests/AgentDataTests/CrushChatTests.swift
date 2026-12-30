@@ -6,7 +6,9 @@ import Testing
 
 // Crush's conversations, read as the chat view reads them.
 
-private func crush(_ messages: [(role: String, parts: [(type: String, data: [String: Any])])]) throws -> URL {
+private typealias Message = (role: String, parts: [(type: String, data: [String: Any])])
+/// A database with a chat's messages, and with those of an agent it sent.
+private func crush(_ messages: [Message], ofItsAgent: [Message] = []) throws -> URL {
     func json(_ value: Any) throws -> String {
         let data = try JSONSerialization.data(withJSONObject: value, options: .withoutEscapingSlashes)
         return "'" + String(decoding: data, as: UTF8.self).replacing("'", with: "''") + "'"
@@ -19,11 +21,11 @@ private func crush(_ messages: [(role: String, parts: [(type: String, data: [Str
         INSERT INTO messages VALUES ('\(crushID)', 'assistant', '[]', 'glm-5', 1, 1);
 
         """
-    for (index, message) in messages.enumerated() {
+    let all = messages.map { (crushID, $0) } + ofItsAgent.map { ("m$$call", $0) }
+    for (index, (chat, message)) in all.enumerated() {
         let parts = try json(message.parts.map { ["type": $0.type, "data": $0.data] })
         let model = message.role == "assistant" ? "'glm-5'" : "NULL"
-        sql +=
-            "INSERT INTO messages VALUES ('\(crushID)', '\(message.role)', \(parts), \(model), \(1000 + index), 0);\n"
+        sql += "INSERT INTO messages VALUES ('\(chat)', '\(message.role)', \(parts), \(model), \(1000 + index), 0);\n"
     }
     return try chatDatabase("p/.crush/crush.db", sql)
 }
@@ -105,7 +107,6 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
           {"type":"multi_choice","question":"Which parts?","choices":[{"label":"The cause"},{"label":"The fix"}]},
           {"type":"free_text","question":"What is it called?"}]}
         """#
-    typealias Message = (role: String, parts: [(type: String, data: [String: Any])])
     let asks: [Message] = [("user", [("text", ["text": "Go"])]), ("assistant", [called("q", "question", sent)])]
     let answer: Message = ("tool", [gave("q", "question", "Q1: Which limit?\nUser provided: Seven")])
     func open(_ messages: [Message]) throws -> [(question: SessionQuestion, about: String)] {
@@ -124,6 +125,20 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
         ])
     #expect(read.map(\.about) == ["The server takes three.", "", "", ""])
     #expect(try open(asks + [answer]).isEmpty)
+}
+
+/// An agent of Crush's asks in the chat's own terminal, so what it calls is open there too. Its steps aren't the chat's.
+@Test func whatCrushsAgentCallsIsOpenInTheChat() throws {
+    let own = [called("a", "agent", #"{"prompt":"Go"}"#), called("b", "bash", #"{"command":"touch a.txt"}"#)]
+    let ran: [Message] = [
+        ("assistant", [called("r", "bash", #"{"command":"ls"}"#)]), ("tool", [gave("r", "bash", "a.txt")]),
+        ("assistant", [called("s", "bash", #"{"command":"touch s.txt"}"#)])
+    ]
+    let db = try crush([("user", [("text", ["text": "Go"])]), ("assistant", own)], ofItsAgent: ran)
+    let chat = try #require(CrushChat.newest(since: .distantPast, in: db))
+    #expect(OpenCall.commands(in: chat) == [nil, "touch a.txt", "touch s.txt"])
+    let steps = try crushTurns(chat).turns.flatMap { $0.steps ?? [] }
+    #expect(steps.filter { $0.tool == "Bash" }.map(\.detail) == ["touch a.txt"])
 }
 
 /// What was answered in Crush's form is under its questions, as its last page has it. Those of a form given up were

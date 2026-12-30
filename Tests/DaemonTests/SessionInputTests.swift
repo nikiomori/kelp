@@ -89,17 +89,19 @@ import os
     #expect(try await lines().suffix(2) == ["hello", "x"])
 }
 
-/// On a busy Mac an agent may draw something else (its logo blinks) long before it reads what was sent, and then the text
-/// in two goes. An Enter read together with the text would be one more line of it, for Codex also one right after it, so
-/// it comes once all of the text has stood in the agent's field for a moment.
-@Test(arguments: [(Session.claudeAgent, "0"), ("codex", "0.1")])
-func enterWaitsForABusyAgentToShowTheText(agent: String, tooSoon: String) async throws {
+/// On a busy Mac an agent may draw something else (its logo blinks) long before it reads what was sent, and then the
+/// text in two goes. An Enter read together with the text would be one more line of it, for Codex also one right after
+/// it, so it comes once all of the text has stood in the agent's field for a moment. So it does after pictures whose
+/// names go on in the field's second row, which has no mark of the field's.
+@Test(arguments: [(Session.claudeAgent, "0", ""), ("codex", "0.1", ""), ("codex", "0.1", "/tmp/kelp-shot/a.png ")])
+func enterWaitsForABusyAgentToShowTheText(agent: String, tooSoon: String, picture: String) async throws {
     let script = tmp().appendingPathComponent("busy.pl")
     try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
     try #"""
     use Time::HiRes qw(sleep time); use IO::Select; $| = 1; system('stty raw -echo'); print "\e[?2004hready\r\n> ";
     my ($in, $field, $shown) = (IO::Select->new(\*STDIN), '', 0);
     while (sysread(STDIN, my $keys, 1000)) {
+        if ($keys =~ /^\e\[200~\//) { print "[Image #1] [Image\r\n  #2] "; next }
         my $isPart = time - $shown < \#(tooSoon);
         print "\e7\e[1;1H*\e8"; sleep 0.6;
         while ($in->can_read(0)) { sysread(STDIN, $keys, 1000, length $keys) or last }
@@ -109,13 +111,13 @@ func enterWaitsForABusyAgentToShowTheText(agent: String, tooSoon: String) async 
     }
     """#.write(to: script, atomically: true, encoding: .utf8)
     let w = try daemon(agents: [
-        AgentManifest(id: agent, name: agent, command: "/usr/bin/perl", args: [script.path])
+        AgentManifest(id: agent, name: agent, command: "/usr/bin/perl", args: [script.path], pictures: .named)
     ])
     defer { w.d.stop() }
     let s = try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent))
     #expect(try await waitFor(30) { w.d.sessions.existing(s.id)?.startedUp == true })
-    _ = try await w.c.call(SessionSend(id: s.id, text: "fix it"))
-    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains("heard fix it;") })
+    _ = try await w.c.call(SessionSend(id: s.id, text: picture + "fix it"))
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: s.id)).contains(/heard +fix it;/) })
 }
 
 /// How many hundredths of a second after a send's text its Enter comes. Claude Code gets it as soon as it shows the text.
@@ -126,7 +128,8 @@ func enterWaitsForABusyAgentToShowTheText(agent: String, tooSoon: String) async 
     ("claude", "fix it", "$keys", 0..<25), ("claude", "/context", "$keys", 28..<150),
     ("claude", "read @a.swift", "$keys", 28..<150), ("claude", "fix it", "it fix", 28..<150),
     ("claude", "fix it", "", 290..<500), ("codex", "fix it", "$keys", 28..<150), ("codex", "fix it", "..", 28..<150),
-    ("claude", "/tmp/kelp-shot/a.png", "$keys", 28..<150), ("codex", "/tmp/kelp-shot/a.png", "$keys", 28..<150)
+    ("claude", "/tmp/kelp-shot/a.png", "$keys", 28..<150), ("codex", "/tmp/kelp-shot/a.png", "$keys", 28..<150),
+    ("crush", "/tmp/kelp-shot/a.png", #"\r\n[a.png]\r\n> "#, 28..<150)
 ])
 func enterComesOnceTheAgentShowsTheText(agent: String, text: String, shown: String, within: Range<Int>) async throws {
     let script = tmp().appendingPathComponent("gap.pl")
@@ -186,7 +189,7 @@ func aResizeDoesntBringKeysTogether(sent: String?, first: String, then: String, 
     ])
     defer { w.d.stop() }
     let picture = w.root.appendingPathComponent("a.png")
-    try Data().write(to: picture)
+    try writePicture(to: picture, .png)
     let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "claude")).id
     let live = try #require(w.d.sessions.existing(id))
     #expect(try await waitFor(30) { live.startedUp && live.takesPastes })
@@ -272,13 +275,14 @@ func aSendThatLooksLikeAMenuIsStillSent(text: String) async throws {
     #expect(event["method"]?.string == CIEvent.name && event["params"]?["error"]?.string?.isEmpty == false)
 }
 
-/// A banner answers the question it showed. Its session asks something else by now, or several things (the summary is the
-/// newest, the screen the oldest): nothing is pressed, and the caller shows the agent.
+/// A banner answers the question it showed. Its session asks something else by now, or several things, and nothing says
+/// which of them is on its screen: nothing is pressed, and the caller shows the agent.
 @Test func aBannerAnswersOnlyTheQuestionItShowed() async throws {
     let script =
         #"stty -icanon -echo; printf 'Do you want to proceed?\n\xe2\x9d\xaf 1. Yes\n  2. No\n'; IFS= read -rsn1 k; [[ -z "$k" ]] && echo ALLOWED; sleep 30"#
     let p = try daemon(agents: [
-        AgentManifest(id: "menu", name: "Menu", command: "/bin/bash", args: ["-c", script])
+        AgentManifest(
+            id: "menu", name: "Menu", command: "/bin/bash", args: ["-c", script], hooks: .settingsFlag("--settings"))
     ])
     defer { p.d.stop() }
     let s = try await p.c.call(SessionCreate(cwd: p.root.path, agent: "menu"))
@@ -291,7 +295,7 @@ func aSendThatLooksLikeAMenuIsStillSent(text: String) async throws {
     #expect(try await p.c.call(SessionChoose(id: s.id, answer: "allow", question: "Allow rm -rf build?")) == false)
     #expect(ls.state.withLock { $0.steering == nil })   // nothing set to press it later either
     #expect(!(try await screen()).contains("ALLOWED"))
-    ls.state.withLock { $0.kept.asking["a subagent"] = nil }
+    ls.tool("PostToolBatch", agent: "a subagent")
     #expect(try await p.c.call(SessionChoose(id: s.id, answer: "allow", question: "Allow rm -rf build?")))
     #expect(try await waitFor(5) { try await screen().contains("ALLOWED") })
 }

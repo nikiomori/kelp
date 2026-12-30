@@ -14,6 +14,9 @@ struct ChatDraft: Equatable {
     /// What was pasted into the text, each as it was then: the agent is told the user may not have written it.
     var pasted: [String] = []
 
+    /// Has `more` go with the text, each once.
+    mutating func add(_ more: [String]) { files += more.filter { !files.contains($0) } }
+
     /// Notes what is pasted, if it is more than words.
     mutating func paste(_ text: String) {
         if StartPrompt.isMuch(text) { pasted.append(text) }

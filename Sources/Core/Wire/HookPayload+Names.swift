@@ -43,12 +43,4 @@ extension SessionHook {
         fields["type"] = "subagent"
         return fields["status"] == "running" ? .object(fields) : nil
     }
-
-    /// The agent's own question, as the tool that asks it starts: what a permission's hook tells of one.
-    public static func question(of payload: JSONValue) -> JSONValue? {
-        guard payload["hook_event_name"]?.string == "PreToolUse",
-            payload["tool_name"]?.string == "AskUserQuestion"
-        else { return nil }
-        return ask(of: payload)
-    }
 }

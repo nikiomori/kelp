@@ -34,8 +34,8 @@ extension LiveSession.State {
     }
 
     /// What a chunk may change on the row beside its status.
-    var rowSays: (String, Int?, LimitHit?, UUID?, UUID, [String: String]?) {
-        (record.summary, record.progress, record.limitHit, record.codexThread, menuID, record.subagents)
+    var rowSays: (String, Int?, LimitHit?, UUID?, [String: String]?) {
+        (record.summary, record.progress, record.limitHit, record.codexThread, record.subagents)
     }
 
     /// Notes what Claude Code or Codex reports of its turn. Both say "done" or "error" when one ends by itself, and
@@ -230,8 +230,10 @@ extension LiveSession.State {
             running = running.filter { !gone($0.key) }
             tasks = tasks.filter { !gone($0.key) }
         }
+        let over = (record.subagents ?? [:]).keys.filter { running[$0] == nil }
         record.subagents = running.isEmpty ? nil : running
         record.subagentTasks = tasks.isEmpty ? nil : tasks
+        for id in over { tool("PostToolBatch", agent: id) }   // it asks nothing more
     }
 
     /// A new topic from the terminal title the agent sets.

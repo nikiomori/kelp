@@ -147,9 +147,11 @@ extension SessionAnswer: Handled {
             Set(asked.map(\.question)) == Set(answers.keys), !answers.values.contains([])
         else { return false }
         let answer = try SessionPermissionWait.encoded(answers)
-        let answered = ls.answeredThroughHook(
-            ls.snapshot.summary, take: { _ in permissions.answerPermission(id, answer) })
-        if answered { ls.state.withLock { ls.emit($0.record) } }
-        return answered
+        guard
+            ls.answeredThroughHook(
+                ls.snapshot.summary, take: { permissions.answerPermission(id, answer, to: $0?.id) }) != nil
+        else { return false }
+        ls.state.withLock { ls.emit($0.record) }
+        return true
     }
 }

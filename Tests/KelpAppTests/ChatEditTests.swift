@@ -151,6 +151,11 @@ extension OneAtATime {
         let both = Turn(id: "u", role: .user, text: "[Image #1] \(own) Look", at: .now, steps: turn.steps)
         await model.edit(both, at: .start)
         #expect(model.editing?.draft == ChatDraft(text: "Look", files: [own]))
+        // Of more than its agent takes, all are there again.
+        let more = Turn(
+            id: "u", role: .user, text: "[Image #1]  \(own) \(own) \(own) Look", at: .now, steps: turn.steps)
+        await model.edit(more, at: .start)
+        #expect(model.editing?.draft == ChatDraft(text: "Look", files: [own, own, own]))
     }
 
     /// ⎋ in the message's own field, or in the one under the chat, leaves it as it was. Once it is on its way neither
@@ -167,7 +172,7 @@ extension OneAtATime {
         window.isReleasedWhenClosed = false
         let view = NSHostingView(
             rootView: VStack {
-                ChatEditBox(model: model, edit: edit)
+                ChatEditBox(model: model, edit: edit, main: ChatField.Handle())
                 ChatFoot(model: model, field: ChatField.Handle())
             })
         window.contentView = view
@@ -189,7 +194,7 @@ extension OneAtATime {
 
     /// As a changed message is sent, the field under the chat has the keys. What is typed there while that one is on
     /// its way isn't sent, as it would come before it: the words stay in the field, whichever key or button. A changed
-    /// message that couldn't be sent shows there too.
+    /// message that couldn't be sent stands there before them, and ⌘Z takes back only that one.
     @Test func whatIsTypedMeanwhileStaysInTheField() async throws {
         let app = BareApp().app, model = ChatModel(id: "s", app: app), handle = ChatField.Handle()
         app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude")]
@@ -204,7 +209,14 @@ extension OneAtATime {
         model.editing?.sends = "Ask twice"
         #expect(try await waitFor { window.firstResponder is NSTextView })
         let text = try #require(window.firstResponder as? NSTextView)
-        text.insertText("And keep the order", replacementRange: NSRange(location: 0, length: 0))
+        let undo = try #require(text.undoManager)
+        undo.groupsByEvent = false   // no event ends a step here
+        func step(_ change: () -> Void) {
+            undo.beginUndoGrouping()
+            change()
+            undo.endUndoGrouping()
+        }
+        step { text.insertText("And keep the order", replacementRange: NSRange(location: 0, length: 0)) }
         let send = try #require(
             NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
@@ -219,10 +231,11 @@ extension OneAtATime {
             press()
             #expect(text.string == "And keep the order" && model.draft.text == text.string)
         }
-        model.draft.putBack(ChatDraft(text: "Ask twice"))
-        #expect(try await waitFor { text.string == "Ask twice\nAnd keep the order" })
         #expect(arrowIsOn() == false)
-        model.editing = nil
+        step { model.giveBack("Ask twice") }
+        #expect(text.string == "Ask twice\nAnd keep the order" && model.draft.text == text.string)
+        undo.undo()
+        #expect(text.string == "And keep the order" && model.draft.text == text.string && undo.canUndo)
         #expect(try await waitFor { arrowIsOn() == true })
         pressReturn()
         #expect(text.string.isEmpty)
@@ -344,7 +357,8 @@ extension OneAtATime {
         let edit = ChatEdit(turn: "u", place: .start, draft: ChatDraft(text: "Ask twice"), rest: nil, sends: sends)
         model.editing = edit
         var isThere = false
-        let view = NSHostingView(rootView: ChatEditBox(model: model, edit: edit).onAppear { isThere = true })
+        let box = ChatEditBox(model: model, edit: edit, main: ChatField.Handle())
+        let view = NSHostingView(rootView: box.onAppear { isThere = true })
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: .titled, backing: .buffered,
             defer: false)

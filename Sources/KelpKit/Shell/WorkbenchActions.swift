@@ -248,7 +248,7 @@ extension Workbench {
     package func closeTab(uri: String, remember: Bool = true, workspace: String? = nil) {
         let area = workspace.map { window?.editors.area($0) ?? area($0) } ?? window?.editors.current
         guard let area, let tab = area.layout.tab(uri: uri) else { return }
-        area.closeTab(tab.id, remember: remember)
+        Task { await area.closeTabAsking(tab.id, remember: remember) }
     }
 
     /// Takes a tab off the screen without closing what it shows: a run hidden in the Run menu keeps running.

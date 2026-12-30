@@ -118,5 +118,8 @@ extension Store {
         migrator.registerMigration("session.choiceAt") { db in   // `Session.choiceAt`
             try db.alter(table: "session") { t in t.add(column: "choiceAt", .integer) }
         }
+        migrator.registerMigration("session.questionId") { db in   // `Session.questionId`
+            try db.alter(table: "session") { t in t.add(column: "questionId", .text) }
+        }
     }
 }

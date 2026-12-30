@@ -51,6 +51,9 @@ extension ChatModel {
         menu = choice
     }
 
+    enum Choice: Int { case model, effort }
+    struct Misspelt: Equatable { var text: String, name: String, meant: String }
+
     /// Stops a command that doesn't exist once, so it can be put right. True when it did.
     func catches(_ text: String) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -126,7 +129,7 @@ extension ChatModel {
         if let command, command.rest.isEmpty,
             claude ? ClaudeCommands.opensScreen(command.name) : own?.hint?.hasPrefix("<") == true
         {
-            return showTerminal()
+            return showTerminal(false)
         }
         // The page is empty after /clear, and that is all. The commands Kelp lists for the others have no screen, but
         // Qwen Code's /init asks first where there is a QWEN.md.
@@ -139,8 +142,9 @@ extension ChatModel {
             return show(conversation)
         }
         guard await passed(wait ?? (claude ? .seconds(5) : .seconds(2))) else { return }
-        if !working, !waitsForAnswer, turns.last?.id == last, draft.isEmpty {
-            showTerminal()
+        // One that ended the agent (/exit) has had its answer: the chat stays, over the bar that starts it again.
+        if !working, !waitsForAnswer, session?.status != .exited, turns.last?.id == last, draft.isEmpty {
+            showTerminal(false)
         }
     }
 }

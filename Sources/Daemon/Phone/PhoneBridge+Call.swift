@@ -167,23 +167,14 @@ extension PhoneBridge {
                     return try await merge(session, answer, to: question) ?? no
                 }
                 // One of the question's own answers, by its label, as a click on Kelp's banner picks it.
-                if session.choices?.contains(answer) == true {
-                    let whole = sent?["whole"]?.string   // the command its card showed
-                    let chose = SessionChoose(id: id, answer: answer, question: question, whole: whole)
-                    return Reply(status: 200, body: .object(["ok": .bool(try await call(chose))]))
-                }
-                guard ["allow", "deny", "session"].contains(answer), let questionId = sent?["questionId"]?.string,
-                    let token = UUID(uuidString: questionId)
+                let isOwn = session.choices?.contains(answer) == true, questionId = sent?["questionId"]?.string
+                // This Session only where the agent offers it.
+                guard isOwn || questionId != nil && ["allow", "deny", "session"].contains(answer),
+                    answer != "session" || session.allowsForSession != nil
                 else { return no }
-                var chose = SessionChoose(id: id, answer: answer, question: question, questionId: questionId)
-                if answer == "session" {
-                    // This Session only where the agent offers it, and only to the question the phone showed: the
-                    // Mac answers it as Kelp's own card does, which names no question id.
-                    guard session.allowsForSession != nil, session.summary == question,
-                        live[id].flatMap({ permissions.questionId($0, for: question) }) == token
-                    else { return no }
-                    chose = SessionChoose(id: id, answer: answer, question: question)
-                }
+                let chose = SessionChoose(
+                    id: id, answer: answer, question: question, questionId: questionId,
+                    whole: isOwn ? sent?["whole"]?.string : nil)   // the command its card showed
                 return Reply(status: 200, body: .object(["ok": .bool(try await call(chose))]))
             case "photo": return await photo(sent, from: device, to: session)
             case "reply":

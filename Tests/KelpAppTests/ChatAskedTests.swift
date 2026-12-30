@@ -128,6 +128,15 @@ extension OneAtATime {
         #expect(model.line(of: did) == ChatDeed.line(ran))
     }
 
+    /// The first of two edits was allowed, which is noted after the run. That asks for the second one still.
+    @Test func whatWasAllowedBeforeDoesntHideTheChange() throws {
+        let model = asking(3), turn = try #require(model.turns.last)
+        var noted = ChatModel.Turn(id: "3", role: .did, text: "Allowed editing a.swift")
+        noted.note = ChatNotice(.allowed, "Allow editing a.swift?")
+        model.show(.init(turns: model.turns + [noted], more: false, known: true))
+        #expect(model.asking?.lines.count == 3 && model.line(of: turn) == "Wants to edit a.swift")
+    }
+
     /// A long change shows its first lines; all of them take half the chat at most, so the buttons stay in sight.
     @Test func aLongChangeLeavesRoomForItsButtons() throws {
         let model = asking(200)

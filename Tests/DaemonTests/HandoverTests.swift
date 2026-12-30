@@ -46,14 +46,15 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "interruptArmed",
         "goalAsked", "goalsSeen",
         "turnToldAt",   // its next hook tells of a turn that began or ended in the second before an update
-        "stopKeyAt",
+        "stopKeyAt", "refusedAt",
         "steering", "answersDue", "updatedTo", "turnTree", "turnFolder", "turnResult", "turnStart", "turnDrawn",
         "inTurn",
         "turnMark", "turnEndTree",
         "stoppedWords",   // tells who watches the chat that there are more of them; the store has them
         "lastSent", "lastSentAt", "turnPrompt", "turnSent",
         "retries",   // its `continueAt` is the record's: an update only starts the count of retries again
-        "menuID", "permissionHookAt", "approval", "kelpQuestions",   // its commands' waits end with the daemon they waited on
+        "menuID", "approval", "kelpQuestions",   // its commands' waits end with the daemon they waited on
+        "namesNextBy",   // a moment, over by then
         "askedWords",   // noted again at the next look, while the question stands (`wordQuestion`)
         "told",   // the project's pages are told once more
         "saying",   // shown again from the conversation's file once the message is over

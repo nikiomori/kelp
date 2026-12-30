@@ -207,6 +207,7 @@ extension StripCard {
         let buttons = zip(labels, keys).map { label, key in
             CardButton(label, key: key.flatMap { $0.count == 1 ? $0 : nil } ?? "") { [weak self] in self?.pick(label) }
         }
+        rows = buttons
         if !armed { arming(buttons) }
         let stack = NSStackView(views: buttons)
         let wide = labels.count > 3 || labels.joined().count > 30
@@ -296,6 +297,13 @@ extension StripCard {
     /// Makes the button the card's one primary action.
     private func stands(_ button: CardButton) {
         if heads == nil, !quiet { NSButton.primary(button) } else { button.fillItself() }
+    }
+
+    /// Arms the answers again, as another question is on the card now.
+    func armAnew() {
+        arm?.cancel()
+        cameAt = Date()
+        arming([thisSession, allow].compactMap(\.self) + rows)
     }
 
     /// Lets the answers take clicks only once they have filled in, so a click meant for something else can't answer a

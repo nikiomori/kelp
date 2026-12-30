@@ -336,8 +336,7 @@ extension Sessions {
             publishHere(ls)
             if [.idle, .error, .exited].contains(snapshot.status) { ls.keepStopped(in: store) }
             ls.noteTurn(snapshot.status, remotes: remotes)
-            // Answered in the terminal, a question's hook goes without. Read as it is now: a new one may wait already.
-            if ls.snapshot.status != .waiting { permissions.answerPermission(sid, nil) }
+            permissions.endOver(ls)
             if snapshot.status == .exited {
                 ls.keepOwed(in: store)   // it ended before it took them: Restart sends them
                 _ = live.remove(ls)

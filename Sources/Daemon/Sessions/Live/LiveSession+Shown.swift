@@ -41,8 +41,8 @@ struct ShownState {
 extension LiveSession.State {
     var showsState: Bool { ProgramStatus.showing.contains(agent.id) }
 
-    /// Whether Hermes was told something in the last 10 s and isn't seen at work yet. Told more, it ends that turn as
-    /// it begins, and drops the first message unread.
+    /// Whether Hermes was told something in the last 10 s and isn't seen at work yet. Told more as its turn begins, it
+    /// drops the first message unread.
     var beginsTurn: Bool {
         showsState && !turnRuns && !kept.unheard.isEmpty && Date().timeIntervalSince(lastSentAt) < 10
     }

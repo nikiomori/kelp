@@ -98,7 +98,7 @@ extension ChatModel {
     /// The edit the agent waits to be allowed. nil for anything else it asks, and for an agent that writes a call down
     /// only once it is allowed.
     var wanted: SessionConversation.Step? {
-        guard let session, asks == .permission || session.asksPermission, let steps = turns.last?.steps
+        guard let session, asks == .permission || session.asksPermission, let steps = last?.steps
         else { return nil }
         return AskedChange.step(asked: session.summary, in: steps, path: fullPath)
     }
@@ -122,7 +122,7 @@ extension ChatModel {
     /// none of them. A command that still runs isn't said to have run: it isn't counted, and one alone is only named,
     /// as in the line of a piece of work.
     func line(of turn: Turn) -> String {
-        let isLast = turn.id == turns.last?.id
+        let isLast = turn.id == last?.id
         let asks = isLast && session?.status == .waiting && !waitsToStart && turn.asking != nil
         if isLast, working, let deeds = turn.askingDeeds, deeds.contains(where: { $0.kind == .wantsRun }) {
             let done = deeds.filter { ![.wants, .wantsRun].contains($0.kind) }

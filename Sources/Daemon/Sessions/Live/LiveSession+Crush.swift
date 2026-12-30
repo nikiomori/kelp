@@ -2,9 +2,10 @@ import Agents
 import Core
 import Foundation
 
-// What Crush doesn't tell. It reports a permission, its form and a sign-in, but not what it asks once its turn is over,
-// nor a dialog of its own over its field ("/compact" opens two), nor that it waits for the user of a program it opened
-// in a terminal. What is typed then would answer the one and be words for the others.
+// What Crush doesn't tell. It reports a permission, its form and a sign-in, but not one that comes right after another,
+// nor what it asks once its turn is over, nor a dialog of its own over its field ("/compact" opens two), nor that it
+// waits for the user of a program it opened in a terminal. What is typed then would answer the one and be words for the
+// others.
 
 extension LiveSession.State {
     /// Whether what Crush asks, if it asks anything, is something it doesn't tell (`AgentMenu.crushs(untold:)`). While

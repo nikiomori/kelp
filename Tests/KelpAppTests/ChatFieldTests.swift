@@ -112,7 +112,7 @@ func filesGoWithTheWords(text: String, files: [String], agent: String, message: 
 }
 
 /// Kept while the tests run: a view holds its window weakly.
-@MainActor private var shownWindows: [NSWindow] = []
+@MainActor var shownWindows: [NSWindow] = []
 
 extension OneAtATime {
     /// The commands one chat was told are there at once for the next one in its folder, not for one elsewhere.
@@ -128,9 +128,9 @@ extension OneAtATime {
     /// Stopped before its first word, the agent takes the message back: it is in the field again with its file, before
     /// what was typed since, and no longer shown as sent.
     @Test func aMessageStoppedOverIsInTheFieldAgain() async throws {
-        let rig = try await AppRig(files: [:]), agent = FieldAgent(), handle = ChatField.Handle()
+        let rig = try await AppRig(files: ["queue.txt": "a"]), agent = FieldAgent(), handle = ChatField.Handle()
         defer { rig.done() }
-        let folder = rig.root.appendingPathComponent("agents")
+        let folder = rig.root.appendingPathComponent("agents"), queue = rig.repo + "/queue.txt"
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try JSONEncoder().encode(
             AgentManifest(
@@ -143,14 +143,14 @@ extension OneAtATime {
         let text = try #require(window.firstResponder as? NSTextView)
         func type(_ words: String) { text.insertText(words, replacementRange: NSRange(location: 0, length: 0)) }
         type("Fix the queue")
-        model.draft.files = ["/tmp/queue.txt"]
+        model.draft.files = [queue]
         handle.send()
-        #expect(try await waitFor(20) { agent.lines == ["/tmp/queue.txt Fix the queue"] && model.working })
+        #expect(try await waitFor(20) { agent.lines == ["\(queue) Fix the queue"] && model.working })
         #expect(model.sent == agent.lines && text.string.isEmpty && model.draft.isEmpty)
         type("and its name")
         text.doCommand(by: #selector(NSResponder.cancelOperation(_:)))   // ⎋
         #expect(try await waitFor { text.string == "Fix the queue\nand its name" })
-        #expect(model.draft == ChatDraft(text: text.string, files: ["/tmp/queue.txt"]) && model.sent.isEmpty)
+        #expect(model.draft == ChatDraft(text: text.string, files: [queue]) && model.sent.isEmpty)
     }
 
     /// What a plan is to be about is a message: the chat shows it at once, as it was typed, without the command.
@@ -182,19 +182,24 @@ extension OneAtATime {
         #expect(await app.tryCall(review).error != nil && app.given.times == [id: 1])
     }
 
-    /// ↑ brings back a message with its pictures, and ↓ takes them away again. The user's own file stays.
+    /// ↑ brings back a message with its pictures, and ↓ takes them away again. The user's own file stays. Of twelve,
+    /// all come back, though the agent took ten and only the paths of the others.
     @Test func upBringsBackAMessageWithItsPictures() async throws {
         let model = ChatModel(id: "a", app: BareApp().app), window = field(model, ChatField.Handle())
         shownWindows.append(window)
         let text = try #require(window.firstResponder as? NSTextView)
-        let sent = ["/tmp/kelp-1/a.png Look", "/tmp/kelp-1/b.png", "Go on"].enumerated().map {
+        let many = (1...12).map { "/tmp/kelp-1/\($0).png" }
+        let marked = (1...10).map { "[Image #\($0)] " }.joined() + " " + many.joined(separator: " ") + " All"
+        var sent = [marked, "/tmp/kelp-1/a.png Look", "/tmp/kelp-1/b.png", "Go on"].enumerated().map {
             SessionConversation.Turn(id: "\($0)", role: .user, text: $1)
         }
+        sent[0].steps = [.init(tool: "", detail: "", id: "0", pictures: 10)]
         model.show(.init(turns: sent, more: false, known: true))
         model.draft.files = ["/tmp/notes.txt"]
         let steps = [
             (true, "Go on", []), (true, "", ["/tmp/kelp-1/b.png"]), (true, "Look", ["/tmp/kelp-1/a.png"]),
-            (false, "", ["/tmp/kelp-1/b.png"]), (false, "Go on", []), (false, "", [])
+            (true, "All", many), (false, "Look", ["/tmp/kelp-1/a.png"]), (false, "", ["/tmp/kelp-1/b.png"]),
+            (false, "Go on", []), (false, "", [])
         ]
         for (up, words, pictures) in steps {
             text.doCommand(by: up ? #selector(NSResponder.moveUp(_:)) : #selector(NSResponder.moveDown(_:)))
@@ -394,7 +399,7 @@ extension OneAtATime {
         #expect(await copilot.commands().suffix(2) == [ship, tidy])
 
         var shown = false
-        copilot.showTerminal = { shown = true }
+        copilot.showTerminal = { _ in shown = true }
         await copilot.followCommand("/ship", after: nil, wait: .seconds(0.05))
         #expect(!shown)
         await copilot.followCommand("/shop", after: nil, wait: .seconds(0.05))
@@ -563,17 +568,19 @@ extension OneAtATime {
     }
 
     /// A command with a screen of its own shows the terminal at once, and one nothing comes of does after a while. One
-    /// that prints, starts a turn or empties the page leaves the chat where it is, also when it printed before the
-    /// app began to follow it.
-    @Test(arguments: [
-        ("mcp", false, false, 60.0, true), ("context", true, false, 0.05, false), ("init", false, true, 0.05, false),
-        ("clear", false, false, 0.05, false), ("context", false, false, 0.05, true)
-    ])
-    func onlyAScreenShowsTheTerminal(name: String, prints: Bool, works: Bool, wait: Double, shows: Bool) async {
+    /// that prints, starts a turn, ends the agent or empties the page leaves the chat where it is, also when it printed
+    /// before the app began to follow it.
+    @Test(
+        arguments: [
+            ("mcp", false, .idle, 60, true), ("context", true, .idle, 0.05, false),
+            ("init", false, .working, 0.05, false), ("exit", false, .exited, 0.05, false),
+            ("clear", false, .idle, 0.05, false), ("context", false, .idle, 0.05, true)
+        ] as [(String, Bool, AgentStatus, Double, Bool)])
+    func onlyAScreenShowsTheTerminal(name: String, prints: Bool, then: AgentStatus, wait: Double, shows: Bool) async {
         let (app, model, _, _) = claudeField()
         var shown = false
-        model.showTerminal = { shown = true }
-        if works { app.sessions[0].status = .working }
+        model.showTerminal = { _ in shown = true }
+        app.sessions[0].status = then
         let last = model.turns.last?.id
         if prints {
             model.show(.init(turns: [.init(id: "p", role: .user, text: "/context")], more: false, known: true))
@@ -601,7 +608,7 @@ extension OneAtATime {
         if isUsers { app.part { ChatOffers() }.own[model.place] = [.init(name: name, about: "Mine")] }
         if works { app.sessions[0].status = .working }
         var shown = false
-        model.showTerminal = { shown = true }
+        model.showTerminal = { _ in shown = true }
         await model.followCommand("/" + name, after: model.turns.last?.id, wait: .seconds(0.05))
         #expect(shown == shows)
     }
@@ -610,7 +617,7 @@ extension OneAtATime {
     @Test func theTerminalDoesntComeUnderWhatIsTyped() async {
         let (_, model, _, _) = claudeField()
         var shown = false
-        model.showTerminal = { shown = true }
+        model.showTerminal = { _ in shown = true }
         model.draft.text = "Look at the"
         await model.followCommand("/context", after: model.turns.last?.id, wait: .seconds(0.05))
         #expect(!shown)
@@ -677,7 +684,7 @@ extension OneAtATime {
         (asks.summary, asks.choiceKeys, asks.choiceAt) = ("Allow touch?", ["2", "3", "4", ""], 1)
         app.sessions = [asks]
         var answers = 0
-        model.showTerminal = { answers += 1 }   // nobody is there to take one
+        model.showTerminal = { _ in answers += 1 }   // nobody is there to take one
         let window = field(model, ChatField.Handle())
         shownWindows.append(window)
         let text = try #require(window.firstResponder as? NSTextView)
@@ -754,7 +761,7 @@ extension OneAtATime {
         #expect(asked == 1 && text.string.isEmpty && text.acceptableDragTypes.isEmpty)
     }
 
-    private func field(_ model: ChatModel, _ handle: ChatField.Handle) -> NSWindow {
+    func field(_ model: ChatModel, _ handle: ChatField.Handle) -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: .titled, backing: .buffered,
             defer: false)

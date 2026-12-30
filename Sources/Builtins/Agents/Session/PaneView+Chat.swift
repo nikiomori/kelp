@@ -7,14 +7,17 @@ import SwiftUI
 /// The chat view in a pane: what draws it, its state, and its field.
 @MainActor
 struct ChatSurface {
-    let model: ChatModel, field: ChatField.Handle, view: NSView, finder: ChatFinder
-    func focus() { field.focus() }
+    let model: ChatModel, field: ChatField.Handle, view: ChatHost, finder: ChatFinder
+    func focus() { view.focus() }
+    /// Where the keys are: in a message being changed, or in the one under the conversation. What is given goes there.
+    private var taker: ChatField.Handle { field.changed.flatMap { $0.hasKeys ? $0 : nil } ?? field }
     func insert(_ text: String) {
-        if !field.insert(text) { model.draft.text += (model.draft.text.isEmpty ? "" : " ") + text }
+        if taker === field { model.draft.paste(text) }   // dropped words are no more the user's own than pasted ones
+        if !taker.insert(text) { model.draft.text += (model.draft.text.isEmpty ? "" : " ") + text }
     }
     func attach(_ paths: [String]) {
-        for path in paths where !model.draft.files.contains(path) { model.draft.files.append(path) }
-        field.focus()
+        if taker === field { model.draft.add(paths) } else { model.editing?.draft.add(paths) }
+        taker.focus()
     }
 }
 
@@ -37,21 +40,35 @@ final class ChatHost: NSHostingView<ChatView> {
     }
 
     /// Words of the page that were clicked or selected keep the keys, for ⌘C and ⇧→, and drop every letter: what is
-    /// typed goes into the field.
+    /// typed goes into the field, where its caret was. So do what is pasted there and ⌫.
     func typed(_ event: NSEvent) {
         guard event.window === window, let words = window?.firstResponder as? NSView, words.isDescendant(of: self),
             words is ChatSelectionView || (words as? NSTextView)?.isEditable == false,
-            event.modifierFlags.isDisjoint(with: [.command, .control, .function]),
-            let letter = event.characters?.unicodeScalars.first, letter.properties.generalCategory != .control
+            PaneView.isPaste(event) || Self.isTyped(event)
         else { return }
-        rootView.field.focus()
+        rootView.field.written.focus(atEnd: false)
+    }
+    private static func isTyped(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.isDisjoint(with: [.command, .control, .function]),
+            let letter = event.characters?.unicodeScalars.first
+        else { return false }
+        return letter.properties.generalCategory != .control || letter == "\u{7F}"
     }
 
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
         guard (window?.firstResponder as? NSView)?.isDescendant(of: self) != true else { return }
+        focus()
+    }
+
+    /// Gives the keys to the field. An ended chat has none and takes them itself, so that ⌘W closes it and not the tab
+    /// beside it. The field has them again once its agent runs.
+    func focus() {
+        if hasEnded { window?.makeFirstResponder(self) }
         rootView.field.focus()
     }
+    override var acceptsFirstResponder: Bool { hasEnded || super.acceptsFirstResponder }
+    private var hasEnded: Bool { rootView.model.session?.status == .exited }
 
     /// The message's menu, under what can be done with the selected words or the link that is clicked.
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -124,6 +141,10 @@ final class ChatHost: NSHostingView<ChatView> {
 /// notices nothing, and ends above the pane's own bars and cards (ended, plan limit, database change).
 extension PaneView {
     func focus() { if let chat { chat.focus() } else { ghostty?.focus() } }
+    /// A click on a bar of the pane's own ("Ended") gives the pane the keys, unless something in it has them.
+    override func mouseDown(with event: NSEvent) {
+        if (window?.firstResponder as? NSView)?.isDescendant(of: self) != true { focus() }
+    }
 
     /// Inserts text dropped or dictated into the prompt.
     func insert(_ text: String) { if let chat { chat.insert(text) } else { ghostty?.insert(text) } }
@@ -134,11 +155,12 @@ extension PaneView {
             let model = ChatModel(id: sessionId, app: app), field = ChatField.Handle()
             model.askedElsewhere = askCard?.isHidden == false
             model.isOther = isOther
-            if !model.isBot { model.showTerminal = { [weak self] in self?.turnToTerminal() } }
+            if !model.isBot { model.showTerminal = { [weak self] in self?.turnToTerminal(byHand: $0) } }
             field.paste = { [weak self] in self?.pasteInChat($0) ?? false }
             field.attach = { [weak self] in Task { await self?.attachFiles() } }
             let view = ChatHost(
                 rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: field))
+            field.chat = view
             view.sizingOptions = []   // it takes the terminal's place, whatever is in it
             view.translatesAutoresizingMaskIntoConstraints = false
             if let ghostty {
@@ -175,11 +197,13 @@ extension PaneView {
         focus()
     }
 
-    /// Shows this chat's terminal for something only it can show. That says nothing of the next chat.
-    private func turnToTerminal() {
+    /// Shows this chat's terminal for something only it can show. That says nothing of the next chat. Unless its button
+    /// was clicked, the terminal gets the keys only from the chat: whoever types elsewhere goes on there.
+    private func turnToTerminal(byHand: Bool) {
+        let wereFree = window?.keysAreFree != false
         ChatViews(app: app).keep(sessionId, chat: false)
         showChat(false)
-        focus()
+        if byHand || !wereFree && window?.keysAreFree == true { focus() }
     }
 }
 

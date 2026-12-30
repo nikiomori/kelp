@@ -44,7 +44,8 @@ func whatIsTypedIsTakenBackInItsFieldAlone(place: WhereTyped) async throws {
         case .message: StartPrompt(placeholder: "", accessibilityLabel: "Message")
         case .changedMessage:
             NSHostingView(
-                rootView: ChatEditField(model: model, handle: .init(), picker: ChatPicker(model: model, edits: true)))
+                rootView: ChatEditField(
+                    model: model, handle: .init(), main: .init(), picker: ChatPicker(model: model, edits: true)))
         case .commitMessage: commit.view
         }
     let window = hosting(view), field = try #require(text(in: view)), windows = try #require(window.undoManager)

@@ -108,7 +108,7 @@ extension ChatModel {
         guard let edit = editing, edit.sends == nil, !edit.draft.isEmpty else { return }
         editing?.sends = edit.draft.text
         defer { if editing?.turn == edit.turn { editing?.sends = nil } }
-        guard let text = await written(edit.draft) else { return }
+        guard let draft = await withoutGone(edit.draft), let text = await written(draft) else { return }
         let prompt = [text, edit.rest].compactMap(\.self).joined(separator: "\n\n")
         if editing?.turn == edit.turn { editing?.sends = prompt }
         if apart {

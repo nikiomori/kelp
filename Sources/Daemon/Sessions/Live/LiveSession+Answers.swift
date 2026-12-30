@@ -27,6 +27,7 @@ extension LiveSession {
             if st.choose.firstMatch(in: option, range: NSRange(option.startIndex..., in: option)) != nil {
                 state.steering = nil
                 state.dialogSettled = true
+                state.awaitName()
                 return ("\r", st.questionId)
             }
             state.steering?.lastKey = Date()
@@ -48,7 +49,8 @@ extension LiveSession {
         }
         return state.withLock { state in
             if let menuID, state.menuID != menuID || state.kelpQuestion != nil { return nil }
-            if let question, !state.asksOnly(question) { return nil }
+            if let question, !state.asksNow(question) { return nil }
+            guard state.takesKeys else { return nil }   // another may be on the screen
             let inTmux = state.record.tmux != nil,
                 screen = inTmux ? StartupQuestion.optionsOnLines(state.menuScreen()) : state.menuScreen()
             let pattern =
@@ -75,7 +77,7 @@ extension LiveSession {
             if inTmux, let number = option?.prefix(while: \.isNumber), !number.isEmpty {
                 write(Data(number.utf8), menuID: menuID)
             } else {
-                state.steering = (re, Date(), .distantPast, nil, menuID)
+                state.steering = (re, Date(), .distantPast, nil, menuID ?? state.menuID)
             }
             state.detector.input()
             state.record.unread = false
@@ -115,18 +117,20 @@ extension LiveSession {
         return true
     }
 
-    /// Take the hook's answer while the same question is current, then update its session before a new hook can run.
-    func answeredThroughHook(_ question: String?, take: (UUID) -> Bool) -> Bool {
+    /// Takes the hook's answer while the same question is current, then updates the session before a new hook can run.
+    /// `take` gives it to the hook of the question on the row. `menuID` is what it was as the question was shown,
+    /// `lasts` whether the answer is one for the others too, and `ends` whether it ends the turn, where the chat's own
+    /// agent asked. Returns the row as it asked, or nil for no answer.
+    func answeredThroughHook(
+        _ question: String?, menuID: UUID? = nil, lasts: Bool = false, ends: Bool = false, take: (OpenAsk?) -> Bool
+    ) -> Session? {
         state.withLockUnchecked { state in
-            guard state.kelpQuestion == nil, question.map(state.asksOnly) ?? true, take(state.menuID) else {
-                return false
-            }
-            state.detector.input()
-            state.record.unread = false
-            _ = state.answeredOne()
-            state.detector.override(.working, because: "an answer from Kelp, through its hook")
-            _ = state.sync()
-            return true
+            guard state.kelpQuestion == nil, question.map(state.asksNow) ?? true,
+                menuID == nil || menuID == state.menuID, take(state.front)
+            else { return nil }
+            let asked = state.record
+            state.answeredInKelp(lasts: lasts, stops: ends && state.front?.by == "")
+            return asked
         }
     }
 }

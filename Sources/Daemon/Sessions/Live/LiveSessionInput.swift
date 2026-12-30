@@ -83,11 +83,8 @@ extension LiveSession.State {
         record.agent == Session.claudeAgent && !text.hasPrefix("/") && !text.contains("@")
     }
 
-    /// Whether `question` is what the session asks now, and nothing else, because with several dialogs open the summary
-    /// is the newest and the screen shows the oldest.
-    func asksOnly(_ question: String) -> Bool {
-        record.status == .waiting && record.summary == question && kept.asking.values.reduce(0, +) <= 1
-    }
+    /// Whether `question` is what the session asks now.
+    func asksNow(_ question: String) -> Bool { record.status == .waiting && record.summary == question }
 
     /// Whether a child's report can be typed now. It waits until the agent rests at an empty prompt, because in a turn
     /// its Enter could land on a dialog that opened meanwhile, which nobody sent it to answer. ↑ leaves an old prompt
@@ -300,7 +297,7 @@ extension LiveSession {
                 return state.withLock { $0.hold(typed, of: sent, isNext: false) }
             }
             // A program that never asked for pastes (a plain line reader) has no modes to trip: it gets the text as is.
-            let (rest, isHeld) = takesPastes ? give(typed, isSaid: isSaid, over: left) : (typed, false)
+            let (rest, given, isHeld) = takesPastes ? give(typed, isSaid: isSaid, over: left) : (typed, 0, false)
             if isHeld { return state.withLock { $0.hold(rest, of: sent, isNext: rest != typed) } }
             let keys = takesPastes ? Self.keys(rest, notOwn: notOwn, paste: paste, isSaid: isSaid) : rest
             let before = isSaid ? beforeCursor() : "", printed = state.withLock(\.logSize)
@@ -308,8 +305,8 @@ extension LiveSession {
             guard enter else { return }
             pty.waitForWrites()
             let inRow = answers && waitForAnswer(typed)
-            // Without its mark there, the cursor isn't in the agent's field.
-            let row = isShown && before.contains(/^[\s│┃]*[❯›>*!]/) ? before : nil
+            // Without its mark there, the cursor isn't in the agent's field, unless pictures just filled the first row.
+            let row = isShown && (given > 0 || before.contains(/^[\s│┃]*[❯›>*!]/)) ? before : nil
             if !answers { waitForText(rest, in: row, isQuick: isQuick) }
             let inField = isSaid ? isInField(rest, over: before, since: printed) : nil
             let goes = state.withLock { state in

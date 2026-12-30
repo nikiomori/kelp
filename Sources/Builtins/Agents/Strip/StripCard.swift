@@ -35,10 +35,15 @@ final class StripCard {
     weak var counter: NSTextField?
     var counted: [NSView] = []
     var arm: Task<Void, Never>?
+    /// When the question on it came: the second click of two on the card before isn't an answer to it.
+    var cameAt = Date()
+    private var isNew: Bool { Date().timeIntervalSince(cameAt) < Self.arming }
     /// Allow, or a group's Allow All, which takes clicks once armed.
     weak var allow: NSButton?
     /// This Session, when the card offers it (`forSession`), which also takes clicks once armed.
     weak var thisSession: CardButton?
+    /// The agent's own answers, when the card lists them, which take clicks once armed too.
+    var rows: [NSButton] = []
     /// Sends one chat its answer, and says whether the chat took it: tests say.
     static var choose: @MainActor (AppModel, SessionChoose) async -> Bool = { app, choose in
         await app.call(choose) ?? false
@@ -136,10 +141,16 @@ final class StripCard {
     }
 
     /// Follows the chats asking the same while the card is up. One that joins is listed and Allow All arms again, so
-    /// no chat is allowed unseen. One answered elsewhere leaves the list, and the last one left has the usual card.
+    /// no chat is allowed unseen, as it does for the next question in the same words. One answered elsewhere leaves
+    /// the list, and the last one left has the usual card.
     func regroup(_ group: [Session]) {
         let now = group.count > 1 ? group : group.filter { $0.id == session }
-        guard !now.isEmpty, now.map(\.id) != members.map(\.id) else { return }
+        guard !now.isEmpty else { return }
+        guard now.map(\.id) != members.map(\.id) else {
+            let isNext = now.map(\.questionId) != members.map(\.questionId)
+            members = now
+            return isNext ? armAnew() : ()
+        }
         let joined = !Set(now.map(\.id)).isSubset(of: members.map(\.id))
         members = now
         arm?.cancel()
@@ -173,18 +184,19 @@ final class StripCard {
     }
 
     func answer(_ action: String) {
+        guard action != "deny" || !isNew else { return }   // the others can't be clicked before (`arming`)
         guard isGroup else {
-            Notifications.answer(app, session, action, question: question)
+            Notifications.answer(app, session, action, question: question, questionId: members.first?.questionId)
             return onEnd(.answered)
         }
         // Each chat gets the question it shows, so one that moved on meanwhile is left alone. The first that couldn't
         // be answered comes up in Kelp, not every one.
-        let asked = members.map { ($0.id, $0.summary) }, app = app
+        let asked = members, app = app
         Task {
             var missed: String?
-            for (id, question) in asked {
-                let ok = await Self.choose(app, SessionChoose(id: id, answer: action, question: question))
-                if !ok, missed == nil { missed = id }
+            for chat in asked {
+                let ok = await Self.choose(app, SessionChoose(action, to: chat))
+                if !ok, missed == nil { missed = chat.id }
             }
             if let missed {
                 NSApp.activate()
@@ -204,8 +216,11 @@ final class StripCard {
     static let codeRows = 8
 
     func pick(_ label: String) {
-        let id = session, app = app, asked = question, command = app.session(id)?.asksWhole
-        let choice = SessionChoose(id: id, answer: label, question: asked, whole: command.flatMap(Self.whole))
+        guard !isNew else { return }
+        let id = session, app = app, command = app.session(id)?.asksWhole
+        let choice = SessionChoose(
+            id: id, answer: label, question: question, questionId: members.first?.questionId,
+            whole: command.flatMap(Self.whole))
         Task {
             if await app.call(choice) != true {
                 NSApp.activate()

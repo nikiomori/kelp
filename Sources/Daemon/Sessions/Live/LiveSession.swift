@@ -308,6 +308,7 @@ final class LiveSession: Sendable {
                 }
             }
             let named = st.nameAfterShell()
+            st.askNext()
             if st.noteQuiet() || st.commandRanLong() || named { emit(st.record) }
             emit(st.sync())
             continueIfDue(&st)
