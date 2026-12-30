@@ -195,3 +195,71 @@ func thePromptTakesTextWhileOnlyAnotherAgentAsks(asker: Character, turn: LiveSes
         #expect(s.record.summary == "Allow ls?" && s.record.asksPermission && s.takesKeys && !s.asksSeveral)
     }
 }
+
+/// An answer to a host's agent is typed without a look at its screen, so Allow is there only for a question that is
+/// certainly alone. The host says its last question again to a new connection and not those before it, a tool of Codex's
+/// may be over beside an open question, and a permission may come in no words. All of that goes over an update.
+/// `A`, `B`, `C`: that command is asked about; `a`, `b`, `c`: that is said again to a new connection; `p`: a permission
+/// in no words; `f`: a question of its own; `w`: a tool is over; `t`: a new turn, `d`: the turn's end; `k`: a key in
+/// Kelp's terminal.
+@Test(
+    arguments: [
+        ("codex", "A", "Allow touch allow/a?", true), ("codex", "a", "Codex asks: touch allow/a", false),
+        ("codex", "AB", "Codex asks: touch allow/a, touch allow/b", false),
+        ("codex", "ABCc", "Codex asks: touch allow/c", false), ("codex", "ABCck", "Codex asks: touch allow/c", false),
+        ("codex", "ABCcw", "", false), ("codex", "ABCcwA", "Codex asks: touch allow/a", false),
+        ("codex", "ABCcwtA", "Allow touch allow/a?", true), ("codex", "ABCcdA", "Allow touch allow/a?", true),
+        ("codex", "AwB", "Codex asks: touch allow/b", false), ("codex", "AkwB", "Allow touch allow/b?", true),
+        ("codex", "AA", "Codex asks: touch allow/a", false),
+        ("claude", "a", "Claude Code asks: touch allow/a", false), ("claude", "awB", "Allow touch allow/b?", true),
+        ("claude", "ff", "Which limit?", false), ("copilot", "p", "Needs your permission", false),
+        ("copilot", "pwp", "Needs your permission", false)
+    ] as [(String, String, String, Bool)])
+func onlyAQuestionThatIsAloneOnAHostHasAllow(agent: String, steps: String, asks: String, allows: Bool) throws {
+    let names = ["codex": "Codex", "claude": "Claude Code", "copilot": "GitHub Copilot"]
+    var row = Session(cwd: "/", command: agent, agent: agent)
+    row.tmux = "kelp_agent"
+    var s = LiveSession.State(
+        record: row, manifest: AgentManifest(id: agent, name: names[agent] ?? "", command: agent), logSize: 0,
+        callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+    for step in steps {
+        let command = JSONValue.obj(["command": .string("touch allow/\(step.lowercased())")])
+        let form = JSONValue.obj(["tool_name": "AskUserQuestion", "tool_input": whichLimit])
+        let hook = step == "f" ? form : .obj(["tool_name": "Bash", "tool_input": command])
+        let payload = try JSONEncoder().encode(hook).base64EncodedString()
+        let said =
+            switch step {
+            case "A", "B", "C", "f": "blocked:kind=permission:hook=" + payload
+            case "a", "b", "c": "blocked:kind=permission:hook=\(payload):again=1"
+            case "p": "blocked:kind=permission"
+            case "d": "done"
+            default: "working" + (step == "t" ? ":conv=\(UUID().uuidString)" : "")
+            }
+        if step == "k" {
+            if s.answeredOne() { s.detector.override(.working) }
+        } else if case .report(let report)? = ProgramStatus.parse("state=" + said) {
+            s.apply(report)
+        }
+        _ = s.sync()
+        s.kept = try JSONDecoder().decode(LiveSession.Kept.self, from: JSONEncoder().encode(s.kept))
+    }
+    #expect(s.record.summary == asks)
+    #expect(
+        s.record.asksPermission == allows && (s.record.status != .waiting || s.takesKeys == (allows || steps == "ff")))
+}
+
+/// A question that a host's hook told is asked in a turn, though the connection is new: its page doesn't say that the
+/// agent asks before it starts.
+@Test func whatAHostAsksAgainIsNoStart() async throws {
+    let chat = try await AskingChat(agent: Session.claudeAgent)
+    defer { chat.w.d.stop() }
+    for isHosts in [false, true] {
+        chat.live.state.withLock { state in
+            let hook = JSONValue.obj(["tool_name": "Bash", "tool_input": .obj(["command": "ls"])])
+            state.apply(.init(state: "blocked", kind: "permission", hook: isHosts ? hook : nil))
+            _ = state.sync()
+        }
+        let shown = try await chat.w.c.call(SessionConversation(id: chat.id))
+        #expect((shown?.asksFirst == true) == !isHosts)
+    }
+}

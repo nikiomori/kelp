@@ -32,15 +32,36 @@ extension LiveSession.State {
         guard record.status == .waiting, kelpQuestion == nil, let unseen, let told = unseen.told else { return false }
         let task = record.subagentTasks?[unseen.by], kind = record.subagents?[unseen.by]
         let words = whoAsks([told.question], by: [task, kind].compactMap(\.self).first { !$0.isEmpty })
-        guard record.summary != words else { return false }
+        guard let words, record.summary != words else { return false }
         (record.summary, askedWords) = (words, words)
         (record.asksWhole, record.asksNote) = (nil, nil)
         return true
     }
 
+    /// What the agent on a host may have open after `report`, which asked `question`: an answer is typed there without
+    /// a look at the screen, so only a question that is certainly alone gets one. One said again to a new connection
+    /// may have others before it, a permission in no words says nothing to allow, and the end of any tool of Codex's
+    /// may leave a question open: a "" stands for what isn't known, until the turn is over or the next begins.
+    /// Limit: a single question has no Allow after a dropped connection either.
+    func hostAsks(_ open: [String], after report: ProgramStatus.Report, asking question: String?) -> [String] {
+        guard report.state == "blocked" else {
+            let isTools = report.state == "working" && report.conv == nil && record.agent == Session.codexAgent
+            return isTools && record.tmux != nil && (report.again || !open.isEmpty) ? [""] : []
+        }
+        guard let question else {
+            return report.kind == "permission" && report.msg == nil && record.tmux != nil ? ["", ""] : []
+        }
+        if report.again { return ["", question] }
+        // Two hooks tell a question of the agent's own.
+        let isForm = report.hook?["tool_name"]?.string == "AskUserQuestion"
+        return open.filter { !isForm || $0 != question } + [question]
+    }
+
     /// "Make tests asks: touch a.txt". The chat's own agent asks unless `who` does.
-    func whoAsks(_ questions: [String], by who: String? = nil) -> String {
-        let what = questions.map { $0.hasPrefix("Allow ") ? String($0.dropFirst(6).dropLast()) : $0 }
+    func whoAsks(_ questions: [String], by who: String? = nil) -> String? {
+        guard !questions.isEmpty else { return nil }
+        let said = questions.enumerated().filter { questions.firstIndex(of: $1) == $0 }.map(\.element)
+        let what = said.map { $0.hasPrefix("Allow ") ? String($0.dropFirst(6).dropLast()) : $0 }
         return String(localized: "\(who ?? agent.name) asks: \(what.joined(separator: ", "))")
     }
 
