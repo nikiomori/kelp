@@ -200,7 +200,8 @@ extension LiveSession.State {
     /// OpenCode for the conversation itself. fx's socket (`herdr`) doesn't tell, so its records do.
     /// A clear takes the records under its id along ("a1/b2" under "a1"), and one with no id takes them all.
     private mutating func subagentReported(_ report: ProgramStatus.Report) {
-        if agent.id == "muse", report.id == "followup" { return }   // its own turn after a subagent's end
+        // Muse tells the same way of its own turn after a subagent's end, and of each command that runs, a server too.
+        if agent.id == "muse", let id = report.id, !id.hasPrefix("agent-") { return }
         var running = record.subagents ?? [:], tasks = record.subagentTasks ?? [:]
         if let id = report.id, report.state == "working" || report.state == "blocked" {
             if running[id] == nil, !hooked || agent.hooks == .herdr { running[id] = "" }

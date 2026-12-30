@@ -78,6 +78,7 @@ private struct Untold {
             for name in ["One", "Two"] {
                 says("state=working:id=agent-\(name):title=\(Data(name.utf8).base64EncodedString())")
             }
+            says("state=working:id=term-1f")   // a server that it leaves on
         }
         says("state=done")
         try #require(try await waitFor(20) { row != nil })
