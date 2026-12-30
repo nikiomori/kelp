@@ -51,7 +51,7 @@ func thePageInPictures() throws {
     let place = OverviewPlace()
     func shoot(_ name: String, typed: String = "", width: CGFloat = 1044, height: CGFloat = 760) throws {
         let field = OverviewField()   // one for each picture: the page before takes its own along when it goes
-        (field.text, place.words) = (typed, typed)
+        field.text = typed
         let page = OverviewView(app: app, model: model, place: place, field: field)
         try picture(name, page, width: width, height: height)
     }

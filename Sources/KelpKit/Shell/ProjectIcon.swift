@@ -98,7 +98,7 @@ package enum ProjectIcon {
     /// folders, on whatever disk the project is on, held up the sidebar). `show` puts the icon in once it is found. The
     /// daemon searches for a remote project's icon on its host and keeps a copy here, so it shows again without the
     /// host.
-    static func image(for repo: String, app: AppModel) -> NSImage {
+    package static func image(for repo: String, app: AppModel) -> NSImage {
         if let cached = cache[repo] { return cached }
         if searched.insert(repo).inserted { look(for: repo, app: app) }
         let color = app.arrangement.iconColor(folder: repo)

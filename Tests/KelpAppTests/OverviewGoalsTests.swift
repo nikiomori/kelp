@@ -418,26 +418,43 @@ func aChoiceSaysWhatFollows(choice: String, name: String, why: String?) {
     #expect(parts.name == name && parts.why == why)
 }
 
-/// What is typed is for the project it names, else the one the user was in last, unless they pick another.
-@MainActor
-@Test(arguments: [
-    ("Show the wind too", "api"), ("In Tide, show the wind", "tide"), ("harbour-api: rename them", "api"),
-    ("tides are late", "api")
-])
-func aGoalIsForTheProjectItNames(words: String, project: String) {
-    let place = OverviewPlace()
-    place.words = words
-    let projects = [("tide", "tide"), ("harbour", "harbour"), ("api", "harbour-api")].map {
-        Repo(id: $0.0, name: $0.1, path: "/tmp/\($0.0)")
-    }
-    #expect(place.project(among: projects, last: "api") == project)
-    place.project = "harbour"
-    #expect(place.project(among: projects, last: "api") == "harbour")
-    #expect(place.project(among: [], last: "api") == nil)
-}
+/// Tasks that build on nothing are no goal. New, they wait for the user in the chat they came from. Kept for later they
+/// are one row there. Started, each stands by itself: by its name until its agent begins, and then as its chat.
+@MainActor @Test func tasksThatBuildOnNothingStandByThemselves() throws {
+    let (app, model) = madeUpGoals()
+    func desk() -> OverviewDesk { OverviewDesk(model.cards, app: app, since: model.today) }
+    var two = madeTree(
+        "two", "Two things", .draft,
+        [madeTask("share", "Share a station"), madeTask("typo", "Typo on the pricing page")])
+    #expect(NewTasks.places(two, app) == "in tide")
+    two.tasks[1].repoId = "site"
+    app.land(TreesEvent(trees: app.trees + [two]))
+    let need = try #require(desk().needs.first { $0.id == "two" })
+    #expect(need.isNewTasks && NeedRow.verb(need) == "New" && NeedRow.name(need) == "2 new tasks")
+    #expect(NewTasks.places(two, app) == "in 2 projects")
+    changeGoal(app, "two") { $0.questions = [TreeQuestion(id: 1, text: "Which plan?", choices: [], holds: [])] }
+    #expect(desk().needs.first { $0.id == "two" }.map(NeedRow.verb) == "Plan")   // a question is asked on its page
+    changeGoal(app, "two") { $0.questions = [] }
 
-@MainActor @Test func aQuestionCanBeJustAsked() {
-    #expect(NewGoal.asks("What is stuck? ") && !NewGoal.asks("Show the wind too") && !NewGoal.asks(""))
+    changeGoal(app, "two") { $0.state = .later }
+    #expect(desk().kept.map(\.id) == ["two"] && !desk().needs.map(\.id).contains("two"))
+    #expect(desk().goals.map(\.id) == ["stations"] && desk().next.isEmpty)
+
+    changeGoal(app, "two") { tree in
+        tree.state = .running
+        for i in tree.tasks.indices { tree.tasks[i].allowed = true }
+        (tree.tasks[0].state, tree.tasks[0].chat) = (.working, "empty")
+    }
+    #expect(desk().goals.map(\.id) == ["stations"] && desk().kept.isEmpty)
+    #expect(desk().singles.map(\.id) == ["empty"] && desk().next.map(\.id) == ["typo"] && desk().atWork == 3)
+
+    changeGoal(app, "two") { tree in
+        for (i, chat) in ["alerts", "jump"].enumerated() {
+            (tree.tasks[i].state, tree.tasks[i].chat) = (.merged, chat)
+        }
+        (tree.state, tree.changed) = (.done, now)
+    }
+    #expect(desk().ended.isEmpty && desk().finished.map(\.id) == ["alerts", "jump"])
 }
 
 /// A goal is finished today, or on the day it was.

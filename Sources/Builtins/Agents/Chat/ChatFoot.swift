@@ -291,6 +291,7 @@ struct ChatField: NSViewRepresentable {
             let draft = model.draft
             guard !model.returnAnswers else {
                 if !draft.isEmpty, model.isArmed { prompt?.value = "" }
+                model.startNewTasks()
                 return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion()
             }
             // A "/" alone opens the agent's own list, whose first command would take the ↩.

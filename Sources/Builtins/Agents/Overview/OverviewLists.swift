@@ -16,7 +16,7 @@ struct OverviewLists: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.blockGap) {
             if let field, OverviewTab.talksHere(app) {
-                NewGoal(app: app, place: stage.place, field: field)
+                NewGoal(field: field)
             } else if OverviewOffer.shows(app) {
                 OverviewOffer(app: app) { field?.focus() }
             }
@@ -25,7 +25,7 @@ struct OverviewLists: View {
             }
             if !desk.needs.isEmpty { needs }
             if desk.atWork > 0 || !desk.goals.isEmpty { working }
-            if !stage.model.later.isEmpty { later }
+            if !stage.model.later.isEmpty || !desk.kept.isEmpty { later }
             done
         }
         .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.inset)
@@ -44,25 +44,30 @@ struct OverviewLists: View {
     private var working: some View {
         section(String(localized: "Working"), desk.atWork) {
             HStack(spacing: Metrics.gapWide) {
-                key(.textGreen, String(localized: "merged"))
-                key(.needsYou, String(localized: "yours"))
-                key(Color(nsColor: .textBlue), String(localized: "at work"))
+                if !desk.goals.isEmpty {   // the bars of their tasks
+                    key(.textGreen, String(localized: "merged"))
+                    key(.needsYou, String(localized: "yours"))
+                    key(Color(nsColor: .textBlue), String(localized: "at work"))
+                }
             }
             .font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
         } rows: {
             ForEach(desk.goals) { goal($0) }
-            if !desk.singles.isEmpty {
+            if !desk.singles.isEmpty || !desk.next.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     if !desk.goals.isEmpty {
                         HStack {
                             Text("Single tasks").font(.ui(TextSize.row, weight: .semibold))
                             Spacer(minLength: Metrics.gapWide)
-                            Text(verbatim: "\(desk.singles.count)").foregroundStyle(.secondary)
+                            Text(verbatim: "\(desk.singles.count + desk.next.count)").foregroundStyle(.secondary)
                         }
                         .font(.ui(TextSize.caption).monospacedDigit())
                         .padding(.horizontal, Metrics.gap).frame(minHeight: TextSize.of(Metrics.row))
                     }
                     ForEach(desk.singles) { AtWorkRow(name: $0.session.displayTitle, session: $0.session, app: app) }
+                    ForEach(desk.next) {
+                        AtWorkRow(name: $0.title, session: nil, app: app, waits: $0.state == .planned)
+                    }
                 }
             }
         }
@@ -83,7 +88,12 @@ struct OverviewLists: View {
     }
 
     private var later: some View {
-        section(String(localized: "Later"), stage.model.later.count) {
+        section(String(localized: "Later"), stage.model.later.count + desk.kept.count) {
+            ForEach(desk.kept) { tree in
+                KeptRow(tree: tree, project: stage.project(tree), app: app, selected: tree.id == shown) {
+                    [place = stage.place] in place.show(.goal(tree.id))
+                }
+            }
             ForEach(stage.model.later) { LaterRow(routine: $0, app: app, agent: stage.managerAgent) }
         }
     }
@@ -119,7 +129,7 @@ struct OverviewLists: View {
 
 /// A place in the lists that goes on the stage: lit under the pointer, and with an orange line round it while it is
 /// there.
-private struct StageRow<Content: View>: View {
+struct StageRow<Content: View>: View {
     let selected: Bool
     /// Whether it is filled too while it is on the stage.
     var filled = false
@@ -172,6 +182,7 @@ struct NeedRow: View {
     }
     static func name(_ need: OverviewNeed) -> String {
         switch need {
+        case .goal(let tree, _) where need.isNewTasks: NewTasks.title(tree)
         case .goal(let tree, _): tree.name
         case .chat(let chat): chat.role == .overview ? String(localized: "Agents Overview") : chat.displayTitle
         }
@@ -179,6 +190,7 @@ struct NeedRow: View {
     /// What the user does about it: "Plan", "Allow", "Merge".
     static func verb(_ need: OverviewNeed) -> String {
         switch need {
+        case .goal where need.isNewTasks: String(localized: "New")
         case .goal(_, .plan): String(localized: "Plan")
         case .goal(_, .changed(let count)): String(localized: "Plan, \(count) changed")
         case .goal(_, .answer): String(localized: "Answer")
@@ -257,6 +269,8 @@ struct GoalRow: View {
 /// right-click ends its following or its waiting for a limit.
 struct AtWorkRow: View {
     let name: String, session: Session?, app: AppModel
+    /// Whether it is a task that waits for its turn.
+    var waits = false
 
     var body: some View {
         Button {
@@ -292,6 +306,7 @@ struct AtWorkRow: View {
     private var asks: Bool { session.map { [.waiting, .error].contains($0.shownStatus) } == true }
     private var does: String {
         if asks { return String(localized: "Needs you") }
+        if waits { return String(localized: "Starts next") }
         if let session, let at = LimitStop.continues(session) {
             return String(localized: "Continues at \(LimitStop.clock(at))")
         }

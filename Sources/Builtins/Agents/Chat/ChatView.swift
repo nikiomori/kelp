@@ -66,6 +66,7 @@ struct ChatView: View {
     @ViewBuilder private func content(_ place: ChatPlacing) -> some View {
         if !model.asksFirst,
             !model.turns.isEmpty || !model.sent.isEmpty || model.asks != nil || model.neverSent
+                || !model.newTasks.isEmpty
         {
             conversation(place)
         } else if let ended = model.ended {
@@ -322,6 +323,12 @@ private struct ChatEnd: View {
         if model.asks == nil, model.working {
             ChatLive(model: model).padding(.horizontal, Metrics.chatGap)
         }
+        let new = model.newTasks
+        ForEach(new) { tree in
+            NewTasks(app: model.app, tree: tree, isLast: tree.id == new.last?.id)
+                .padding(.horizontal, Metrics.chatGap)
+        }
+        .onChange(of: new.last.map { "\($0.id) \($0.revision)" }, initial: true) { model.tasksCame = Date() }
     }
 }
 
