@@ -9,6 +9,8 @@ extension Bitwarden {
     /// Why the rest of a move waits: Bitwarden's server can't be reached, without which the tool takes nothing new, or
     /// it takes no more for now. bitwarden.com takes 60 a minute.
     private enum Later: Error { case unreachable, tooMany }
+    /// How the tool words "too many": it has two ways of saving, with words of their own.
+    private static let tooMany = ["status code 429", "Rate limit exceeded"]
 
     /// The Bitwarden that new passwords of `origin` go to; nil when they stay in Kelp. Kelp types its logins on https
     /// pages only, so those of a dev server on this Mac stay too.
@@ -63,8 +65,8 @@ extension Bitwarden {
                 }
                 var moved = false
                 do { moved = try await save(one) } catch let error as BitwardenLine.Said {
-                    if error.errorDescription?.contains("status code 429") == true { throw Later.tooMany }
                     let site = one.login.host, why = AppModel.message(error)
+                    if Self.tooMany.contains(where: why.contains) { throw Later.tooMany }
                     Banner.show(
                         String(localized: "Bitwarden didn’t take the password for \(site), so Kelp keeps it: \(why)"),
                         style: .error)

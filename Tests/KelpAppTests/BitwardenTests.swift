@@ -478,8 +478,8 @@ private let phrase = "made-up master"
 
 /// A folder with a program in the tool's place that asks, answers and serves as `bw` does, for the master password
 /// `phrase`. `files` go beside it: `items.json` is the account's vault, where it saves too, `wants-code` makes it ask
-/// for 123456, and with `offline` or `refuses` it saves nothing. `takes` is how many it saves after each sync. `slow`
-/// is the real tool's pace.
+/// for 123456, and with `offline` or `refuses` it saves nothing. `takes` is how many it saves after each sync; it words
+/// the refusal in the tool's two ways by turns. `slow` is the real tool's pace.
 func standIn(_ files: [String: String] = [:]) throws -> BitwardenTool {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bw-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -533,7 +533,7 @@ private let script = #"""
         fail('Two-step token is invalid. Try again.') if $code ne '123456';
     }
     exit 0 if $ARGV[0] ne 'serve';
-    my ($open, $took) = (0, 0);
+    my ($open, $took, $refused) = (0, 0, 0);
     my $takes = do { open(my $f, '<', "$home/takes"); <$f> || 0 };
     open(my $out, '>&=', 0);
     $out->autoflush(1);
@@ -558,7 +558,8 @@ private let script = #"""
         } elsif ($path =~ m{^/list/object/(items(?:\?url=https%3A%2F%2F.*)?|folders)$}) {
             $data = {object => 'list', data => kept($1 eq 'folders' ? 'folders' : 'items')};
         } elsif ($takes && $path eq '/object/item' && $took++ >= $takes) {
-            $wrong = 'CreateCipherError: error in response: status code 429 Too Many Requests: {"object":"error"}';
+            $wrong = $refused++ % 2 ? 'Rate limit exceeded. Try again later.'
+                : 'CreateCipherError: error in response: status code 429 Too Many Requests: {"object":"error"}';
         } elsif (-e "$home/refuses") {
             $wrong = 'Items belong to the organization here.';
         } elsif ($path =~ m{^/object/(item|folder)(?:/(.+))?$}) {
