@@ -102,10 +102,6 @@ extension Hooks {
         """
     }
 
-    /// Whether the user cut short the turn that a Stop ends, with a stop or a No, as the plugins say (`reporter`). No
-    /// other agent sends a Stop after one.
-    public static func cutShort(_ payload: JSONValue) -> Bool { payload["notification_type"]?.string == "interrupted" }
-
     /// `ask(id, what, answer)` tells Kelp what the agent asks, and `over(id)` that it asks no more. The terminal shows
     /// one dialog at a time, and Kelp hears of that one, before it opens where the agent waits for `ask`: `kelp hook`
     /// prints a line then and waits for the answer given in Kelp.

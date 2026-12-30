@@ -221,8 +221,6 @@ extension LiveSession {
     /// writing the summary. Returns whether the record changed.
     func sideThreadEnded() -> Bool { state.withLock { $0.compactionOver() } }
 
-    static let commandLimit = 100
-
     /// Records that a tool started or ended, or a batch of them did (`kelp hook command`), through `State.tool`.
     /// `step` is what a starting tool does, `plan` the agent's whole plan when the tool is its plan tool.
     /// `asks` is the question it asks (`SessionHook.question`).
@@ -233,31 +231,6 @@ extension LiveSession {
             if agent == nil, let last = st.saying.indices.last { st.saying[last].isWhole = true }
             let stepped = st.tool(hook, agent: agent, step: step, plan: plan, asks: st.toldAsk(asks))
             emit(st.sync() ?? (stepped ? st.record : nil))
-        }
-    }
-
-    /// Adds a command the shell tool started or ended (`kelp hook command`) to the session's list; the row says the one
-    /// running. Returns the record when what it runs changed. `agent` is the subagent whose tool it is.
-    func ran(_ command: AgentCommand, by agent: String? = nil) -> Session? {
-        state.withLock { st in
-            if let agent, !agent.isEmpty { st.commandAgents[command.id] = agent }
-            if let index = st.commands.lastIndex(where: { $0.id == command.id }) {
-                let started = st.commands[index].started   // the end keeps the start it was told of
-                st.commands[index] = command
-                st.commands[index].started = min(started, command.started)
-            } else {
-                st.commands.append(command)
-                if st.commands.count > Self.commandLimit {
-                    st.commands.removeFirst(st.commands.count - Self.commandLimit)
-                    let kept = Set(st.commands.map(\.id))
-                    st.commandAgents = st.commandAgents.filter { kept.contains($0.key) }
-                }
-            }
-            _ = st.newCommands()
-            if command.outcome == .background { st.kept.turnEnd.started(command.id, command: command.command) }
-            let moved = command.outcome == .background && st.sentToBackground(command.command)
-            let shown = st.showRunning()
-            return moved || shown ? st.record : nil
         }
     }
 

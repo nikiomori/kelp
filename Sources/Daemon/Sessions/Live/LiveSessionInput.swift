@@ -319,6 +319,29 @@ extension LiveSession {
         }
     }
 
+    /// Writes bytes into the program after anything Kelp is still typing (`sends`), so a key never lands between a
+    /// send's text and its Enter.
+    func write(_ data: Data, menuID: UUID? = nil) {
+        let answers = TerminalReplies.isReply(data)
+        sends.async { [state, pty] in
+            guard let menuID else { return pty.write(data, answers: answers) }
+            let check = { @Sendable (send: () -> Int) -> Int? in
+                state.withLockUnchecked { $0.menuID == menuID && $0.kelpQuestion == nil ? send() : nil }
+            }
+            pty.write(data, guardedBy: check)
+        }
+    }
+
+    /// For a hand-over, stops taking input (a caller is refused, not told it went in), then waits until what was taken
+    /// is written to the program (a program that doesn't read is given up on after `within` seconds).
+    func drainInput(within seconds: TimeInterval) {
+        let end = Date().addingTimeInterval(seconds)
+        _ = letGo()
+        while state.withLock({ $0.inputsInFlight }) > 0, Date() < end { usleep(10_000) }
+        sends.sync {}
+        while pty.queued.withLock({ $0 }) > 0, Date() < end { usleep(10_000) }
+    }
+
     /// Text from elsewhere (an issue, a recipe, a review comment) as plain text: no escape sequences and no control keys but
     /// newlines and tabs. An issue body with ESC[201~ would end the paste, then Return, Shift-Tab or "!cmd" would act as keys.
     static func typeable(_ text: String) -> String {
