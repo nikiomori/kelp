@@ -136,7 +136,7 @@ extension LiveSession {
     /// Handles Stop: the session is done, or still working while the agent goes on by itself (TurnEnd); the record says
     /// what it works toward and what runs in the background. `failure` means an API error ended the turn, with what it
     /// said; `passes` is a failure that goes on later (`retry`); `cutShort` means the user ended the turn, so what
-    /// waits for its end is theirs to send (`typeNext`), also while the agents it started go on; `serving` are the
+    /// waits for its end is theirs to send (`holdNext`), also while the agents it started go on; `serving` are the
     /// background commands that listen on a port (`serving(_:)`); `asks` means its last words ask the user something
     /// (`TurnEnd.asks`), so the turn is over even while work it started goes on, which wakes the agent all the same;
     /// `run` is what it said of the routine's run this is, whose failure is the turn's and whose quiet end is no news,
