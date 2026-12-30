@@ -30,12 +30,20 @@ extension BrowserTab {
     }
 
     /// The same for the user's password managers: which login, or to open a manager, or to connect one. A login they
-    /// hid isn't asked about, nor one that Kelp has too (`known`).
+    /// hid isn't asked about, nor one that Kelp has too (`known`). One that agents may use without asking is used.
     private func askManager(
         _ name: String?, at place: SignInPlace, known: [BrowserPasswords.Entry]
     ) async throws -> JSONValue? {
-        let managers = LoginSources.all(app).filter {
-            $0.mayHelp(at: place.origin) && (name.map($0.answers) ?? true)
+        let all = LoginSources.all(app).filter { $0.mayHelp(at: place.origin) }
+        let managers = all.filter { name.map($0.answers) ?? true }
+        if let name, managers.isEmpty {   // an account that nothing was noted of yet
+            for manager in all where manager.isConnected && manager.isOpen {
+                let found = try await found(in: manager, at: place, known: known)
+                if let one = found.first(where: { $0.rule == .use && $0.login.login.username == name }) {
+                    return try await signIn(one.login, of: manager, at: place)
+                }
+            }
+            return nil
         }
         let connected = managers.filter(\.isConnected)
         guard !managers.isEmpty else { return nil }
@@ -43,13 +51,30 @@ extension BrowserTab {
         try await needsForm()
         guard !connected.isEmpty else { return ask(.offer, managers[0], at: place) }
         // The open ones first: nobody types a master password for a login that is in another.
-        let taken = Set(known.filter { $0.manager == nil || $0.rule != .ask }.map(\.login))
         for manager in connected where manager.isOpen {
-            let names = try await manager.logins(at: place.origin).map(\.login).filter { !taken.contains($0) }
-                .map(\.username)
-            if !names.isEmpty { return ask(names.count == 1 ? .login : .pick, manager, at: place, names) }
+            let found = try await found(in: manager, at: place, known: known)
+            // Those noted before are among the accounts the agent was told of.
+            let may = found.filter { one in
+                one.rule == .use && !known.contains { $0.login.username == one.login.login.username }
+            }.map(\.login)
+            let asking = found.filter { $0.rule == .ask }.map(\.login.login.username)
+            if !asking.isEmpty, may.isEmpty || name != nil {
+                return ask(asking.count == 1 ? .login : .pick, manager, at: place, asking)
+            }
+            if may.count == 1 { return try await signIn(may[0], of: manager, at: place) }
+            if !may.isEmpty { return listing(may.map { ($0.login.username, nil) }, at: place, known: known) }
         }
         return connected.first { !$0.isOpen }.map { ask(.unlock, $0, at: place) }
+    }
+
+    /// The logins of `manager` for the page, each with what the user decided on it, but for those Kelp has too.
+    private func found(
+        in manager: any LoginSource, at place: SignInPlace, known: [BrowserPasswords.Entry]
+    ) async throws -> [(login: FoundLogin, rule: BrowserPasswords.Rule)] {
+        let own = Set(known.filter { $0.manager == nil }.map(\.login))
+        let found = try await manager.logins(at: place.origin).filter { !own.contains($0.login) }
+        let rules = try await place.passwords.rules(of: found.map { ($0.listed, $0.login) }, in: manager.name)
+        return Array(zip(found, rules)).map { ($0, $1) }
     }
 
     /// Signs in with the login the user just allowed. nil when their answer was about something else: a manager is
@@ -71,21 +96,28 @@ extension BrowserTab {
             try await place.passwords.set(.use, for: [login])
             return try await signIn(login, place.passwords.password(for: login), at: place)
         }
-        let manager = try connected(name), found = try await find(login, in: manager, at: place)
-        try await place.passwords.lend(login, from: manager.name)
-        return try await signIn(login, found.password, code: found.code, at: place)
+        let manager = try connected(name), (found, rule) = try await find(user, in: manager, at: place, known: known)
+        guard rule != .hidden else { throw gone(user, from: manager, at: place) }
+        try await place.passwords.set(.use, for: [found.listed], in: [found.listed: manager.name])
+        return try await signIn(found, of: manager, at: place)
     }
 
-    /// Signs in with a login the user let agents use before, asking again if they took that back.
+    /// Signs in with a login of a manager that the user decided on before, asking where that is what they said. The
+    /// manager says which of its logins it is on this page, and so what goes for it.
     func signIn(with entry: BrowserPasswords.Entry, at place: SignInPlace) async throws -> JSONValue {
-        let manager = try connected(entry.manager ?? "")
-        if entry.rule == .ask || !manager.isOpen {
+        let manager = try connected(entry.manager ?? ""), user = entry.login.username
+        guard manager.isOpen else {
             try await needsForm()
-            guard manager.isOpen else { return ask(.unlock, manager, at: place) }
-            return ask(.login, manager, at: place, [entry.login.username])
+            return ask(.unlock, manager, at: place)
         }
-        let found = try await find(entry.login, in: manager, at: place)
-        return try await signIn(entry.login, found.password, code: found.code, at: place)
+        let (found, rule) = try await find(user, in: manager, at: place, known: [])
+        switch rule {
+        case .use: return try await signIn(found, of: manager, at: place)
+        case .ask:
+            try await needsForm()
+            return ask(.login, manager, at: place, [user])
+        case .hidden: throw gone(user, from: manager, at: place)
+        }
     }
 
     private func connected(_ name: String) throws -> any LoginSource {
@@ -96,16 +128,20 @@ extension BrowserTab {
     }
 
     private func find(
-        _ login: BrowserPasswords.Login, in manager: any LoginSource, at place: SignInPlace
-    ) async throws -> FoundLogin {
+        _ user: String, in manager: any LoginSource, at place: SignInPlace, known: [BrowserPasswords.Entry]
+    ) async throws -> (login: FoundLogin, rule: BrowserPasswords.Rule) {
         do {
-            if let found = try await manager.logins(at: place.origin).first(where: { $0.login == login }) {
-                return found
+            let found = try await found(in: manager, at: place, known: known)
+            guard let one = found.first(where: { $0.login.login.username == user }) else {
+                throw gone(user, from: manager, at: place)
             }
+            return one
         } catch is Bitwarden.Locked {
             throw RPCError.refused("The user's \(manager.name) closed: kelp browser login asks them to open it.")
         }
-        throw RPCError.refused("The user's \(manager.name) has no \(login.username) for \(place.site) any more.")
+    }
+    private func gone(_ user: String, from manager: any LoginSource, at place: SignInPlace) -> RPCError {
+        .refused("The user's \(manager.name) has no \(user) for \(place.site) any more.")
     }
 
     /// The question for kelpd to put on the agent's row, and for the card over its terminal to answer. `manager` is

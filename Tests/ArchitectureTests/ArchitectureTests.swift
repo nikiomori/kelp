@@ -507,6 +507,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/PageLogins.swift": (
             1, "a frame a password was sent in is gone: nothing of its site came in its place for a moment"
         ),
+        "Builtins/Browser/PasswordsTab.swift": (
+            1, "the list waits a second for what the password managers have, then shows without it: one may be syncing"
+        ),
         "Builtins/Browser/HiddenSignIn.swift": (
             1, "Kelp signing an agent in looks whether the page has its form, and took it: WebKit says neither"
         ),
