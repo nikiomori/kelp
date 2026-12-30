@@ -151,12 +151,6 @@ extension LiveSession {
         /// their marks back as the turn's own prompt's do.
         var turnSent: [String] = []
 
-        /// A line sent with Return.
-        mutating func sent(_ text: String) {
-            (lastSent, lastSentAt) = (text, Date())
-            if inTurn { turnSent.append(text) }
-        }
-
         init(record: Session, manifest: AgentManifest, logSize: Int, callbacks: Callbacks, trail: StatusTrail) {
             self.record = record
             self.trail = trail

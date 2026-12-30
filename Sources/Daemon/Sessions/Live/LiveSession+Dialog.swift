@@ -48,6 +48,8 @@ extension LiveSession.State {
         /// What stands before the cursor in the agent's field, as it was last seen there, and the dialog of its own
         /// over that which the user has to close (`fieldTakes`).
         var mark: String?, own: LeftOpen?
+        /// The command sent last, and when: it may have opened one (`leftOpen`).
+        var command: (name: String, at: Date)?
 
         /// Whether `keys` pick one of its answers at once.
         func takes(_ keys: Data) -> Bool { menu?.options.contains { $0.key.map { Data($0.utf8) } == keys } == true }
@@ -241,7 +243,8 @@ extension LiveSession.State {
         else { return }
         dialog = Dialog(
             saysSignIn: dialog.saysSignIn, held: dialog.held, isForSignIn: dialog.isForSignIn,
-            leftover: dialog.leftover, entered: dialog.entered, program: dialog.program, mark: dialog.mark)
+            leftover: dialog.leftover, entered: dialog.entered, program: dialog.program, mark: dialog.mark,
+            command: dialog.command)
         (record.choices, record.choiceNotes, record.choiceKeys, record.choiceAt) = (nil, nil, nil, nil)
         (record.asksWhole, record.asksNote) = (nil, nil)
     }

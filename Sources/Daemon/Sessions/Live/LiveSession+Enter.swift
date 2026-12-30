@@ -183,7 +183,7 @@ extension LiveSession {
         let isThere = {
             let row = self.beforeCursor()
             guard Self.ends(text, with: Self.field(row)) else { return false }
-            if let mark = Self.mark(before: text, in: row) { self.state.withLock { $0.dialog.mark = mark } }
+            if let mark = Self.mark(before: text, in: row) { self.state.withLock { $0.know(field: mark) } }
             return true
         }
         if isThere() { return true }

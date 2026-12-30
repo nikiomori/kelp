@@ -12,8 +12,10 @@ import Testing
 /// sent from its field, behind `mark`, is `heard`. "/config" opens a dialog that swallows what is typed, and Return
 /// there changes a setting (`SET`). In one with `numbers` it is a menu. Esc closes it, the second one when it `stays`
 /// after the first. An `odd` one has another mark from then on instead, and no use for Esc; nor has one that shows a
-/// `hint` at it. A `late` one begins a turn with it, a second later. A `busy` one shows late what is typed. Its keys are
-/// written down: "E" for Esc, "R" for Return, "P" for a paste.
+/// `hint` at it, or that `moved` by itself after a turn. A `late` one begins a turn with it, a second later, and a
+/// `slow` one draws for five before it says so. A `busy` one shows late what is typed, and a `lazy` one its dialog. One
+/// opened `amid` a turn is there when that is over. "Plan" ends its turn with the menu. Its keys are written down: "E"
+/// for Esc, "R" for Return, "P" for a paste.
 private func agent(_ mark: String, _ kind: String = "", hooked: Bool = false) async throws -> (Asked, LiveSession) {
     let script = #"""
         use IO::Select; $| = 1; system('stty raw -echo');
@@ -34,7 +36,8 @@ private func agent(_ mark: String, _ kind: String = "", hooked: Bool = false) as
         says('idle'); print "\e[?2004h\e[1;1HPi"; field;
         while (sysread(STDIN, my $key, 1)) {
             if ($key eq "\e" && $in->can_read(0.1)) {
-                my $all = ''; $all .= $key while $all !~ /^\[A|\e\[201~$/ && sysread(STDIN, $key, 1);
+                my $all = ''; $all .= $key while $all !~ /^\[[AB]|\e\[201~$/ && sysread(STDIN, $key, 1);
+                if ($all eq '[B') { next }
                 if ($all eq '[A') { $field = 'Hello there'; field; next }
                 press('P'); put($all =~ s/^\[200~|\e\[201~$//gr);
             } elsif ($key eq "\e") {
@@ -50,8 +53,19 @@ private func agent(_ mark: String, _ kind: String = "", hooked: Bool = false) as
                 if ($line eq '/config' && $kind eq 'late') {
                     print "\e[12;1H\e[JReading"; select(undef, undef, undef, 1); says('working'); next;
                 }
-                if ($line eq '/config') { dialog('search'); next }
+                if ($line eq '/config' && $kind eq 'slow') {
+                    for (1..20) { print "\e[12;1H\e[JReading $_"; select(undef, undef, undef, 0.25) }
+                    says('working'); select(undef, undef, undef, 0.5); says('done'); field; next;
+                }
+                if ($line eq '/config') {
+                    if ($kind eq 'lazy') { field; select(undef, undef, undef, 0.5) }
+                    dialog('search');
+                    if ($kind eq 'amid') { select(undef, undef, undef, 0.5); says('done') }
+                    next;
+                }
+                if ($kind eq 'moved') { $mark = '$ ' }
                 says('working'); $rows++; print "\e[", 2 + $rows, ";1Hheard $line;"; field;
+                if ($line eq 'Plan') { dialog('list') }
                 says('done') if $line ne 'Work';
             } else { put($key) }
         }
@@ -100,33 +114,39 @@ extension Asked {
         #expect(try await waitFor(10) { try await shows("search:") })
     }
     fileprivate var escapes: Int { pressed?.filter { $0 == "E" }.count ?? 0 }
+    /// Whether its trail says what an Esc did.
+    fileprivate func notes(_ line: String) throws -> Bool { try w.d.sessions.trail(id)?.read().contains(line) == true }
 }
 
 /// A message closes it with one Esc and goes in, once. Pi has nothing before its field, and another agent's mark
-/// changes with its mode. Opened in the terminal it is the same, also after a question. A menu is known by its numbers,
-/// whatever is known of the field.
+/// changes with its mode. Opened in the terminal it is the same, or amid a turn, also after a question. One that comes
+/// up late isn't there yet as the message is sent. A menu is known by its numbers, whatever is known of the field.
 @Test(arguments: [
     ("\u{276F} ", "", false), ("  \u{2502} * ", "", false), ("", "", false), ("\u{276F} ", "", true),
-    ("\u{276F} ", "numbers", false), ("\u{276F} ", "numbers", true)
+    ("\u{276F} ", "lazy", false), ("\u{276F} ", "amid", false), ("\u{276F} ", "numbers", false),
+    ("\u{276F} ", "numbers", true)
 ])
 func aDialogOfTheAgentsOwnIsClosedForAMessage(mark: String, kind: String, inTerminal: Bool) async throws {
     let (a, live) = try await agent(mark, kind)
     defer { a.w.d.stop() }
-    if inTerminal {
-        if kind.isEmpty { try await a.meets() }
-        live.state.withLock { state in
-            state.dialog.before = .done
-            state.dialogOver()
-        }
-        live.userInput(Data("/config\r".utf8))
-        #expect(try await waitFor(10) { try await a.shows("search:") })
-    } else {
-        try await a.opensDialog()
+    if kind != "numbers" || !inTerminal { try await a.meets() }
+    if kind == "amid" {
+        try await a.send("Work")
+        #expect(try await waitFor(10) { try await a.heard().last == "Work" && live.snapshot.status == .working })
+    }
+    if inTerminal { live.userInput(Data("/config\r".utf8)) } else { try await a.send("/config") }
+    if kind != "lazy" {
+        #expect(try await waitFor(10) { try await a.shows("search:") && live.snapshot.status != .working })
+    }
+    live.state.withLock { state in
+        state.dialog.before = .done
+        state.dialogOver()
     }
     try await a.send(next)
     #expect(try await waitFor(20) { try await a.heard().last == next })
     #expect(try await a.shows("SET") == false)
     #expect(a.pressed?.hasSuffix("REPR") == true && a.escapes == 1, "\(a.pressed ?? "")")
+    #expect(try a.notes("an Esc closed what was over its field"))
 }
 
 /// The command itself is enough to know the field by, also when the agent shows it late.
@@ -150,6 +170,7 @@ func aDialogThatStaysIsTheUsersToClose(byAMessage: Bool, hooked: Bool) async thr
     #expect(try await waitFor(20) { live.snapshot.status == .waiting && live.snapshot.next == [next] })
     let row = live.snapshot
     #expect(row.summary == "/config" && row.choices == nil && a.escapes == 1)
+    #expect(try a.notes("over its field, also after an Esc"))
     live.userInput(Data("\r".utf8))
     #expect(try await waitFor(10) { try await a.shows("SET") })
     for _ in 0..<3 { _ = live.tick() }
@@ -178,8 +199,9 @@ func theSecondMessageWaitsForTheDialogToo(kind: String) async throws {
     #expect(a.escapes == 1)
 }
 
-/// A menu with nothing typed or sent since the turn ended is the agent's question, which no message closes. One that the
-/// user left open keeps the agent from being opened again, and what they didn't just send waits for them to close it.
+/// A menu with nothing typed and no command sent since the turn ended is the agent's question, which no message closes.
+/// One that the user left open keeps the agent from being opened again, and what they didn't just send waits until they
+/// close it.
 @Test func onlyAMessageClosesAMenuAndOnlyTheUsersOwn() async throws {
     let (a, live) = try await agent("\u{276F} ", "numbers")
     defer { a.w.d.stop() }
@@ -187,9 +209,29 @@ func theSecondMessageWaitsForTheDialogToo(kind: String) async throws {
     live.state.withLock { state in
         #expect(state.takes(draft: false) && !state.takes(draft: true) && !state.readyForText(submits: true))
         #expect(!state.rests)
+        state.sent(next)   // lost in it
+        #expect(state.takes(draft: false))
+        let ended = state.record.statusAt
         state.record.statusAt = Date()
         #expect(!state.takes(draft: false))
+        (state.record.statusAt, state.dialog.command) = (ended, nil)
+        state.sent(next)
+        #expect(!state.takes(draft: false))
     }
+}
+
+/// The menu that a turn ended with is the agent's question once the row says so, whatever was pressed in it since. No
+/// Esc takes it away: the message is its answer, or waits for that.
+@Test func aQuestionThatATurnEndedWithStays() async throws {
+    let (a, live) = try await agent("\u{276F} ", "numbers")
+    defer { a.w.d.stop() }
+    try await a.meets()
+    try await a.send("Plan")
+    #expect(try await waitFor(10) { live.snapshot.status == .waiting && live.snapshot.choices == ["list: On", "Off"] })
+    live.userInput(Data("\u{1B}[B".utf8))
+    try await a.send(next)
+    #expect(try await waitFor(10) { live.snapshot.next == [next] })
+    #expect(live.snapshot.status == .waiting && a.escapes == 0)
 }
 
 /// While the user types in the dialog it stays. What isn't to be sent goes where they type.
@@ -203,9 +245,10 @@ func theSecondMessageWaitsForTheDialogToo(kind: String) async throws {
 }
 
 /// The field gets no Esc: with an old message in it (↑), for an agent that no text was seen in the field of, or that
-/// works, begins to (`late`) or may (`silent`). An agent that draws its field in another way than before (`odd`,
-/// `hint`) gets one, which opens nothing, and the message goes in as ever.
-@Test(arguments: ["an old message", "nothing sent yet", "at work", "late", "silent", "odd", "hint"])
+/// works, begins to (`late`, `slow`) or may (`silent`), nor when nothing was typed since its turn (`moved`). An agent
+/// that draws its field in another way after a command (`odd`, `hint`) gets one, which opens nothing, and the message
+/// goes in as ever.
+@Test(arguments: ["an old message", "nothing sent yet", "at work", "late", "slow", "silent", "moved", "odd", "hint"])
 func aMessageGoesIntoAnyOtherField(kind: String) async throws {
     let isOdd = ["odd", "hint"].contains(kind), (a, live) = try await agent("\u{2503} ", kind)
     defer { a.w.d.stop() }
@@ -214,7 +257,9 @@ func aMessageGoesIntoAnyOtherField(kind: String) async throws {
         try await a.send("Work")
         #expect(try await waitFor(10) { try await a.heard().last == "Work" })
     }
-    if let shown = ["odd": "$", "hint": ">", "late": "Reading"][kind] {
+    if kind == "moved" {
+        #expect(try await waitFor(10) { try await a.shows("$") })
+    } else if let shown = ["odd": "$", "hint": ">", "late": "Reading", "slow": "Reading"][kind] {
         try await a.send("/config")
         #expect(try await waitFor(10) { try await a.shows(shown) })
     } else if kind == "an old message" {
@@ -227,13 +272,14 @@ func aMessageGoesIntoAnyOtherField(kind: String) async throws {
         #expect(try await waitFor(10) { try await a.shows("search:") && (!rests || live.snapshot.status == .done) })
     }
     try await a.send(next)
-    if isOdd || ["an old message", "late"].contains(kind) {
+    if isOdd || ["an old message", "late", "slow", "moved"].contains(kind) {
         let all = kind == "an old message" ? "Hello there\(next)" : next
         #expect(try await waitFor(20) { try await a.heard().last == all })
     } else {
         #expect(try await waitFor(20) { try await a.shows("SET") })   // Limit: lost, as nothing tells it
     }
     #expect(a.escapes == (isOdd ? 1 : 0))
+    #expect(try a.notes("an Esc closed nothing") == isOdd)
 }
 
 /// The mark of each agent's field, by a message that stands in it, and what isn't the field: the cursor's row of its
