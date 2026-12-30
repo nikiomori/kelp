@@ -50,23 +50,25 @@ test('what This Session allows is all in Russian, or as it came', () => {
 });
 
 test('a limit has its name in Russian, and a model keeps its own', () => {
-  assert.deepEqual(['5-hour', 'weekly', 'Opus weekly', 'usage', 'premium'].map(limit),
-    ['5 часов', 'неделя', 'Opus неделя', 'использование', 'premium']);
+  assert.deepEqual(['5-hour', 'weekly', 'Opus weekly', 'usage', 'Opus usage', 'premium'].map(limit),
+    ['5 часов', 'неделя', 'Opus неделя', '', 'Opus', 'premium']);
 });
 
 test('a notification is in the phone\'s language, and a chat\'s own name as it is', () => {
   const source = swift('Daemon/Resources/phone/sw.js');
-  /** The title the worker shows for a push with `title`. */
-  function shown(language, title) {
+  /** What the worker shows for a push with `title`, and with `body` where it is told one. */
+  function shown(language, title, body = '') {
     const on = {}, titles = [];
-    const self = { addEventListener: (type, answer) => { on[type] = answer; }, registration: { showNotification: text => titles.push(text) } };
+    const self = { addEventListener: (type, answer) => { on[type] = answer; }, registration: { showNotification: (text, more) => titles.push(text + more.body) } };
     new Function('self', 'navigator', source)(self, { language });
-    on.push({ data: { json: () => ({ title }) }, waitUntil() {} });
+    on.push({ data: { json: () => ({ title, body }) }, waitUntil() {} });
     return titles.join();
   }
   assert.equal(shown('ru-RU', 'Claude Code needs you'), 'Claude Code ждёт вас');
   assert.equal(shown('ru', 'Morning triage'), 'Morning triage');
   assert.equal(shown('en-GB', 'Codex finished'), 'Codex finished');
+  assert.equal(shown('ru', 'Kelp', null), 'KelpАгенту нужны вы.');
+  assert.equal(shown('de', 'Kelp', null), 'KelpAn agent needs you.');
   const news = quoted(swift('Daemon/Sessions/PhonePush.swift').split('let what =')[1].split('return (')[0], /"([^"]+)"/g);
   assert.equal(news.length, 4);
   assert.deepEqual(news.filter(words => shown('ru', 'Pi ' + words) === 'Pi ' + words), []);

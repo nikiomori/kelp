@@ -185,6 +185,8 @@ async function run() {
     [{ ask: { kind: 'question', text: 'Needs your vote' } }, Array(2).fill('Needs your vote')],   // the agent's own words
     [{ status: 'error', limit: { kind: 'weekly', resets: 'Oct 20 at 5am' } },
       ['Limit: weekly, resets Oct 20 at 5am', 'Лимит: неделя, сбросится Oct 20 at 5am']],
+    [{ status: 'error', limit: { kind: 'usage', resets: '3:40pm' } }, ['Limit: usage, resets 3:40pm', 'Лимит: сбросится 3:40pm']],
+    [{ status: 'error', limit: { kind: 'usage' } }, ['Limit: usage', 'Лимит: исчерпан']],
   ]) {
     window.stream.agent({ data: JSON.stringify(agent('t', { status: 'waiting', ...fields })) });
     await settle();
@@ -198,6 +200,9 @@ async function run() {
   const notes = [...document.querySelectorAll('#a-reply .did')].map(did => did.textContent).join('; ');
   check(notes === (ru ? 'Разрешено: App.swift; Запрещено: rm -rf build; Запрос не удался: 529; Goal met, he said'
     : 'Allowed: Allow editing App.swift?; Denied: rm -rf build; Request failed: 529; Goal met, he said'), `Notes: ${notes}`);
+  window.stream.agent({ data: JSON.stringify(agent('t', { status: 'error', limit: { kind: 'usage' } })) });
+  await settle();
+  check($('a-limit').textContent === (ru ? 'Упёрся в лимит.' : 'Hit its usage limit.'), `No name to tell: ${$('a-limit').textContent}`);
 }
 try {
   await run();

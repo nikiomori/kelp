@@ -31,7 +31,8 @@ self.addEventListener('fetch', event => {
 // The Mac writes a notification in English: "Claude Code needs you". Where it is one stays as it is.
 // Limit: a routine whose name ends in the same words is read as an agent's news.
 const NEWS = { 'needs you': 'ждёт вас', 'hit its limit': 'упёрся в лимит', 'ran into an error': 'столкнулся с ошибкой', finished: 'закончил' };
-const titled = title => (/^ru\b/i.test(navigator.language ?? '')
+const russian = /^ru\b/i.test(navigator.language ?? '');
+const titled = title => (russian
   ? title.replace(/ (needs you|hit its limit|ran into an error|finished)$/, (_, news) => ' ' + NEWS[news]) : title);
 
 self.addEventListener('push', event => {
@@ -42,7 +43,7 @@ self.addEventListener('push', event => {
   const agent = typeof data.agent === 'string' ? data.agent : '';
   event.waitUntil(Promise.all([
     self.registration.showNotification(typeof data.title === 'string' ? titled(data.title) : 'Kelp', {
-      body: typeof data.body === 'string' ? data.body : 'An agent needs you.',
+      body: typeof data.body === 'string' ? data.body : russian ? 'Агенту нужны вы.' : 'An agent needs you.',
       icon: '/icons/192.png',   // iOS draws the app's own; others need one
       tag: agent || 'kelp',   // one per agent: a new one replaces the old
       data: { agent },

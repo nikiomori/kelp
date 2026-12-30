@@ -73,7 +73,7 @@ const ALLOWS = [
   [/^pages on (.+)$/s, 'страницы на $1'], [/^(.+) commands$/s, 'команды $1'],
 ];
 
-const LIMITS = { '5-hour': '5 часов', weekly: 'неделя', week: 'неделя', session: 'сессия', month: 'месяц', usage: 'использование' };
+const LIMITS = { '5-hour': '5 часов', weekly: 'неделя', week: 'неделя', session: 'сессия', month: 'месяц', usage: '' };
 
 /** `text` by the first of `lines` it is; null when it is none. */
 const by = (lines, text) => {
@@ -89,5 +89,6 @@ export function allowance(words) {
     .map(part => by(ALLOWS, part));
   return parts.includes(null) ? words : new Intl.ListFormat('ru').format(parts);
 }
-/** A limit by the agent's name for it ("5-hour"); a model's name before it ("Opus weekly") stays. */
-export const limit = kind => String(kind).replace(/[\w-]+$/, last => LIMITS[last] ?? last);
+/** A limit by the agent's name for it ("5-hour"); a model's name before it ("Opus weekly") stays. '' for "usage", which
+    says no more than that it is one. */
+export const limit = kind => String(kind).replace(/[\w-]+$/, last => LIMITS[last] ?? last).trim();
