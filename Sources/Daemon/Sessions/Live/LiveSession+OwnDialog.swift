@@ -58,10 +58,11 @@ extension LiveSession.State {
         kept.showedField && dialog.own == nil && startedUp && isAtRest && isAway && nothingAsks && leftOpen == nil
             && (!pendingPrompts.isEmpty || lastInputAt ?? .distantPast <= record.statusAt ?? .distantPast)
     }
-    /// Tells it once it stands still: an agent that starts, or draws its screen anew, hides the cursor for a moment.
+    /// Tells it once it stayed for 2 s, still or not (OpenCode's offer of its plan moves all the time): an agent that
+    /// starts, or draws its screen anew, hides the cursor for a moment.
     /// Limit: one that opens in the moments before the agent reads a Return takes that.
     mutating func tellBox() {
-        guard boxCame, Date().timeIntervalSince(lastOutputAt ?? .distantPast) > 2 else { return }
+        guard boxCame, Date().timeIntervalSince(awaySince ?? lastOutputAt ?? .distantPast) > 2 else { return }
         dialog.own = LeftOpen(
             name: ProgramStatus.ask("question") ?? "", since: Date(), overEmpty: false, atWork: false)
         dialog.read = -1   // told from this look on
