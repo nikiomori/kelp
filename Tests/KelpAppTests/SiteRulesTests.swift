@@ -1,5 +1,4 @@
 import AppKit
-import KelpKit
 import Network
 import TestSupport
 import Testing
@@ -9,6 +8,7 @@ import os
 
 @testable import BuiltinBrowser
 @testable import KelpApp
+@testable import KelpKit
 
 @MainActor
 @Test(arguments: [
