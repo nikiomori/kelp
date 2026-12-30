@@ -37,7 +37,9 @@ extension LiveSession {
                 Date().timeIntervalSince(st.stopKeyAt) >= 2
             else { return ([], nil) }
             st.stopKeyAt = Date()
-            let isUntold = st.waits && st.isCrushsUntold
+            // What its turn asks is turned down, whether Crush told it or not.
+            let isTurns = over?.option(for: "deny") != nil || st.dialog.menu?.isForm == true
+            let isUntold = st.waits && st.isCrushsUntold && !isTurns
             guard !st.waits || isUntold else {
                 let times = st.agent.id == "omp" && !st.record.asksPermission ? 2 : 1
                 return (st.agent.stopKeys.prefix(1).flatMap { Array(repeating: $0, count: times) }, nil)

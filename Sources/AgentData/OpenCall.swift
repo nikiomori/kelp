@@ -16,7 +16,12 @@ public enum OpenCall {
 
     /// What each of the calls was sent with.
     private static func sent(in url: URL) -> [[String: Any]] {
-        guard let data = ChatLines.read(url, count: 1 << 20, slim: true)?.data else { return [] }
+        // Crush's agents ask in its terminal, and what they call is in chats of their own.
+        let read =
+            url.lastPathComponent == CrushChat.file
+            ? CrushChat.read(url, count: 1 << 20, slim: true, withAgents: true)
+            : ChatLines.read(url, count: 1 << 20, slim: true)
+        guard let data = read?.data else { return [] }
         var open: [(id: String, sent: [String: Any])] = []
         for line in JSONL.lines(data) {
             guard let message = JSONL.object(line)?["message"] as? [String: Any] else { continue }
