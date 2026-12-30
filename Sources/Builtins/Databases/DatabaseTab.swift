@@ -197,7 +197,9 @@ final class DatabaseTab: NSObject, KelpKit.TabContent {
         keepDraft()
         keepLook()
         grid.commitTyping()
-        return isEdited ? await settleEdits() : true
+        if isEdited, await !settleEdits() { return false }
+        grid.forgetUndo()
+        return true
     }
 
     // MARK: Layout

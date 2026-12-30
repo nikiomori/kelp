@@ -122,7 +122,16 @@ final class GraphBar: NSView {
 }
 
 /// The commit message, where ⌘↩ commits, as in VS Code.
-final class CommitTextView: NSTextView {
+final class CommitTextView: NSTextView, NSTextViewDelegate {
+    /// Its own steps for ⌘Z, which go with it, as `StartPrompt`'s.
+    private let steps = UndoManager()
+    func undoManager(for view: NSTextView) -> UndoManager? { steps }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        delegate = self
+    }
+    /// A message put here by Kelp starts anew: a step before it is of words that are gone, and AppKit fails at it.
+    override var string: String { didSet { steps.removeAllActions() } }
     var onCommit: (() -> Void)?
     /// Called for ⌥⌘↩, which has the agent write the message.
     var onAgent: (() -> Void)?

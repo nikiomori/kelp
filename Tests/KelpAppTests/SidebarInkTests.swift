@@ -479,9 +479,7 @@ extension OneAtATime {
         // The rows as they stand: asking for them to be made would make them in the new theme.
         func names() -> [CGFloat] {
             list.layoutSubtreeIfNeeded()
-            return list.allSubviews(of: SidebarCell.self).compactMap {
-                $0.title.textColor?.usingColorSpace(.sRGB)?.redComponent
-            }
+            return list.allSubviews(of: SidebarCell.self).compactMap { drawnInk($0.title)?.redComponent }
         }
         // The first look sets the text size too, which makes the rows again by itself: over before the switch.
         let first = list.allSubviews(of: SidebarCell.self).first

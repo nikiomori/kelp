@@ -71,4 +71,26 @@ import Testing
         #expect(try await c.call(AgentsModels(agent: "omp", worktreeId: nil)) == ["connected/live"])
         #expect(try await c.call(AgentsModels(agent: "not-installed", worktreeId: nil)).isEmpty)
     }
+
+    /// OpenCode 2 says its models from a server of its own, which ends with the answer. Version 1 has no such option.
+    @Test(arguments: [("opencode v2.6.7", ["p/own"]), ("1.17.11", ["p/listed"])])
+    func openCodesListLeavesNoServerRunning(version: String, models: [String]) async throws {
+        let folder = tmp().appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let command = folder.appendingPathComponent("opencode").path
+        let script = """
+            #!/bin/sh
+            case "$*" in
+            --version) echo '\(version)' ;;
+            'models --standalone') [ '\(version)' != 1.17.11 ] && echo p/own ;;
+            models) echo p/listed ;;
+            esac
+            """
+        try script.write(toFile: command, atomically: true, encoding: .utf8)
+        chmod(command, 0o755)
+        let agent = AgentManifest(id: "opencode", name: "OpenCode", command: command, modelFlag: "-m")
+        let (d, c, _) = try daemon(agents: [agent])
+        defer { d.stop() }
+        #expect(try await c.call(AgentsModels(agent: "opencode", worktreeId: nil)) == models)
+    }
 }

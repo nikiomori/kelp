@@ -58,6 +58,98 @@ import Testing
     #expect(b.current == "trunk" && b.head == nil && b.local.isEmpty)
 }
 
+/// The branches a git watch keeps (`LastBranches`) are what git says in every state, however it came to be, and a file
+/// changing in the folder starts no git run for them. Each step is read in a shallow clone and, once it's made, in a
+/// worktree of it, which has a HEAD of its own and shares the refs.
+@Test(arguments: ["files", "reftable"]) func theBranchesKeptAreWhatGitSays(refs: String) throws {
+    let origin = try tempRepo(), repo = tmp().path, tree = repo + "-tree"
+    var kept = [repo: LastBranches()]
+    func git(_ args: [String], in folder: String) throws {
+        // A rebase that stops at the program it runs says so with a 1.
+        try Git.run(args, cwd: folder, ok: args.contains("--exec") ? [1] : [0], remotes: .none)
+    }
+    for name in ["one", "two", "three"] { try git(["commit", "-q", "--allow-empty", "-m", name], in: origin) }
+    try git(["branch", "late", "HEAD~1"], in: origin)
+    let clone = ["clone", "-q", "--depth=2", "--no-single-branch", "file://" + origin, repo]
+    guard (try? git(clone + (refs == "files" ? [] : ["--ref-format=reftable"]), in: origin)) != nil else {
+        #expect(refs == "reftable")   // git before 2.45 has none
+        return
+    }
+    let steps: [(String, [[String]])] = [
+        ("a clone", []),
+        ("behind its upstream", [["switch", "-qc", "late", "origin/late"], ["branch", "-qu", "origin/main"]]),
+        ("a commit", [["commit", "-q", "--allow-empty", "-m", "mine"]]),
+        ("no upstream", [["switch", "-qc", "ветка/\"one\"", "--no-track"]]),
+        ("an upstream set, in the config alone", [["branch", "-qu", "origin/late"]]),
+        ("a tag named as the upstream", [["tag", "origin/late"]]),
+        ("pushed", [["push", "-qu", "origin", "HEAD"]]),
+        ("the upstream gone", [["push", "-q", "origin", ":ветка/\"one\""]]),
+        ("all refs packed", [["pack-refs", "--all"]]),
+        ("a packed branch deleted", [["branch", "-qD", "main"]]),
+        ("a worktree on a new branch", [["worktree", "add", "-qb", "agent/work", tree]]),
+        ("a commit there", [["-C", tree, "commit", "-q", "--allow-empty", "-m", "theirs"]]),
+        ("a merge under way", [["merge", "-q", "--no-ff", "--no-commit", "agent/work"]]),
+        ("the merge aborted", [["merge", "--abort"]]),
+        ("a rebase stopped there", [["-C", tree, "rebase", "-q", "--exec", "false", "HEAD~1"]]),
+        ("the rebase aborted", [["-C", tree, "rebase", "--abort"]]),
+        ("detached", [["switch", "-q", "--detach", "origin/main"]]),
+        ("short hashes of another length", [["config", "core.abbrev", "12"]]),
+        ("no remote", [["remote", "remove", "origin"]]),
+        ("before a first commit", [["switch", "-q", "--orphan", "new"]]),
+        ("back", [["switch", "-q", "late"], ["remote", "add", "origin", "file://" + origin], ["fetch", "-q"]]),
+        ("the whole history", [["branch", "-qu", "origin/main"], ["fetch", "-q", "--unshallow"]])
+    ]
+    for (name, runs) in steps {
+        for args in runs { try git(args, in: repo) }
+        if kept[tree] == nil, FileManager.default.fileExists(atPath: tree) { kept[tree] = LastBranches() }
+        for (folder, kept) in kept {
+            let read = try kept.read(folder, remotes: .none), merge = ["rev-parse", "-q", "--verify", "MERGE_HEAD"]
+            #expect(read == (try Git.branches(folder, remotes: .none)), "\(name), \(folder)")
+            #expect(read.merging == Git.succeeds(merge, cwd: folder, remotes: .none), "\(name), \(folder)")
+            try name.write(toFile: folder + "/note.txt", atomically: true, encoding: .utf8)
+            // `quickOnly` refuses to start a program, so this read starts none.
+            #expect(try Subprocess.quickOnly { try kept.read(folder, remotes: .none) } == read, "\(name), \(folder)")
+        }
+    }
+}
+
+/// A program that writes a branch's file in place, not as git does, is seen too.
+@Test func aBranchWrittenByHandIsReadAgain() throws {
+    let repo = try tempRepo(), kept = LastBranches(), file = repo + "/.git/refs/heads/main"
+    try Git.run(["commit", "-q", "--allow-empty", "-m", "two"], cwd: repo, remotes: .none)
+    let one = try Git.line(["rev-parse", "HEAD~1"], cwd: repo, remotes: .none)
+    #expect(try kept.read(repo, remotes: .none).unpublished == 2)
+    try (one + "\n").write(toFile: file, atomically: false, encoding: .utf8)
+    #expect(try kept.read(repo, remotes: .none).unpublished == 1)
+}
+
+/// A count that git failed to give once isn't kept: it's there at the next reading, though no ref moved.
+@Test func aCountGitFailedToGiveIsAskedForAgain() throws {
+    let repo = try tempRepo(), kept = LastBranches()
+    try Git.run(["update-ref", "refs/remotes/origin/main", "HEAD"], cwd: repo, remotes: .none)
+    try Git.run(["commit", "-q", "--allow-empty", "-m", "mine"], cwd: repo, remotes: .none)
+    let hash = try Git.line(["rev-parse", "HEAD"], cwd: repo, remotes: .none)
+    let commit = repo + "/.git/objects/" + hash.prefix(2) + "/" + hash.dropFirst(2)
+    try FileManager.default.moveItem(atPath: commit, toPath: commit + ".away")
+    #expect(try kept.read(repo, remotes: .none).ahead == nil)
+    try FileManager.default.moveItem(atPath: commit + ".away", toPath: commit)
+    #expect(try kept.read(repo, remotes: .none).ahead == 1)
+}
+
+/// Where the refs can't be seen to move from the folder itself, a host's and one below the checkout's top, the branches
+/// are read each time.
+@Test func branchesOutOfSightAreReadEachTime() throws {
+    let repo = try tempRepo(), there = try standIn(for: repo), below = repo + "/below"
+    try FileManager.default.createDirectory(atPath: below, withIntermediateDirectories: true)
+    for (folder, remotes) in [(there.folder, there.remotes), (below, Remotes.none)] {
+        let kept = LastBranches()
+        for name in ["one", "two"] {
+            try Git.run(["switch", "-qC", name], cwd: repo, remotes: .none)
+            #expect(try kept.read(folder, remotes: remotes).current == name, "\(folder)")
+        }
+    }
+}
+
 @Test func oneFilesStatusLooksOnlyAtIt() throws {
     let repo = try tempRepo()
     defer { try? FileManager.default.removeItem(atPath: repo) }

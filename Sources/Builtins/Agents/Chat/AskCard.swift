@@ -20,7 +20,7 @@ struct AskCard: View {
                     ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
                         AnswerRow(
                             key: session.keys(of: labels)[index], label: label, note: note(index, of: labels),
-                            chosen: model.chosen == index
+                            chosen: model.returnAnswers && model.chosen == index
                         ) { model.pick(index) }
                         .disabled(!model.isArmed)
                     }

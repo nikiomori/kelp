@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import DesignKit
+import EditorKit
 
 /// Rows of text (a CSV's, a chart's numbers) on the databases' grid (`GridTable`): a cell is typed over, the names
 /// head the columns, a column of numbers is right-aligned in digits that line up, rows grow with Text size, and the
@@ -16,9 +17,19 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
     private(set) var order: [Int] = []
     /// The columns of numbers, by index.
     private var numeric = Set<Int>()
+    /// Where the values of the column last sorted by come.
+    private var places = RowsOrder()
+    /// A long column's order on its way, found off the main thread. The rows stay where they are until then.
+    private(set) var sorting: (column: Int, task: Task<Void, Never>)? { didSet { oldValue?.task.cancel() } }
+    /// Whether that order came while a cell was typed in: the rows move once the cell is left.
+    private var sortsWhenLeft = false
+    /// Whether the rows of a tie stay as they are shown, as after a click on a head. Else they are as in the file.
+    private var keepsTies = false
+    /// Whether the columns are being placed: the head they are sorted by moves too, and the rows come after.
+    private var isPlacing = false
     /// Called when a cell got another value, with its place in `rows` and its row as it was.
     var onEdit: (_ value: String, _ row: Int, _ column: Int, _ was: [String]) -> Void = { _, _, _, _ in }
-    /// Called when a cell typed in was left, with another value (after `onEdit`) or without.
+    /// Called when the cell typed in was left, with another value (after `onEdit`) or without, for no other cell.
     var onLeave: () -> Void = {}
     /// Called when a cell, the rows or the order they are shown in are others.
     var onRows: () -> Void = {}
@@ -53,8 +64,8 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
 
     /// Shows `rows`, the names first. The columns keep their widths, and the rows their order.
     func show(_ rows: [[String]]) {
-        let names = Self.names(rows)
-        if names != table.tableColumns.map(\.title) { placeColumns(names) }
+        let names = Self.names(rows), isSame = names == table.tableColumns.map(\.title), was = self.rows, shown = order
+        if !isSame { placeColumns(names) }
         self.rows = rows
         // Limit: a column is of numbers by its first rows, as looking through a million takes the main thread.
         numeric = Set(
@@ -68,25 +79,37 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
             column.headerCell.alignment = numeric.contains(i) ? .right : .left
         }
         order = Array(rows.indices.dropFirst())
-        sort()
-        table.reloadData()
+        keepsTies = false
+        if !sort() { order = Self.kept(shown, of: was, in: rows) }
+        if isSame { refill() } else { table.reloadData() }
         empty.show(
             names.isEmpty ? String(localized: "No Columns") : nil, symbol: "tablecells",
             text: String(localized: "Its first line names the columns, separated by commas."))
         onRows()
     }
 
+    /// The order `shown` of the rows `was`, for `rows`, which they are now: each stays where it is, and those put in
+    /// come last. While none is shown yet it's empty: a table that opens sorted stays blank rather than show twice.
+    private static func kept(_ shown: [Int], of was: [[String]], in rows: [[String]]) -> [Int] {
+        guard !shown.isEmpty else { return [] }
+        let past = NextEdit.shared(Array(was.dropFirst()), Array(rows.dropFirst()))?.end ?? 0, new = was.count - past
+        return shown.compactMap { moved($0, from: was.count, to: rows.count, past: past) }
+            + Array(new..<max(new, rows.count - past))
+    }
+
+    /// Where an item of `from` is among `to`, some put in or taken out before the last `past` of them; nil if it went.
+    private static func moved(_ index: Int, from: Int, to: Int, past: Int) -> Int? {
+        index >= from - past ? index + to - from : index < to - past ? index : nil
+    }
+
     /// Names the columns `names`. A column comes or goes at the table's end, as widths are kept by a column's place:
     /// the widths of those past the one that did, and the order when it is by one of them, move to where they are now.
     /// Limit: a column put in beside one of the same name is taken for the later of the two.
     private func placeColumns(_ names: [String]) {
+        isPlacing = true
+        defer { isPlacing = false }
         let was = table.tableColumns.map(\.title), widths = table.tableColumns.map(\.width)
-        let start = zip(was, names).prefix { $0 == $1 }.count
-        let past = zip(was.dropFirst(start).reversed(), names.dropFirst(start).reversed()).prefix { $0 == $1 }.count
-        /// Where a column of `from` columns is among `to`; nil when it isn't one of them.
-        func moved(_ column: Int, from: Int, to: Int) -> Int? {
-            column >= from - past ? column + to - from : column < to - past ? column : nil
-        }
+        let past = NextEdit.shared(was, names)?.end ?? 0
         for (index, name) in names.enumerated() {
             if index >= was.count {
                 let made = NSTableColumn(identifier: .init(String(index)))
@@ -96,7 +119,8 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
             let column = table.tableColumns[index]
             column.title = name
             // Once it is in the table, which keeps a width when it changes.
-            column.width = moved(index, from: names.count, to: was.count).map { widths[$0] } ?? Metrics.popoverWidth / 2
+            let old = Self.moved(index, from: names.count, to: was.count, past: past)
+            column.width = old.map { widths[$0] } ?? Metrics.popoverWidth / 2
         }
         for column in table.tableColumns.dropFirst(names.count).reversed() { table.removeTableColumn(column) }
         table.headerView?.needsDisplay = true
@@ -104,7 +128,7 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         // After the columns, which it restores, and once: again it would put the widths kept back.
         if !table.autosaveTableColumns { table.autosaveTableColumns = table.autosaveName != nil }
         guard !was.isEmpty, let by = table.sortDescriptors.first, let column = by.key.flatMap(Int.init) else { return }
-        let now = moved(column, from: was.count, to: names.count)
+        let now = Self.moved(column, from: was.count, to: names.count, past: past)
         guard now != column else { return }
         table.sortDescriptors = now.map { [NSSortDescriptor(key: String($0), ascending: by.ascending)] } ?? []
     }
@@ -117,7 +141,7 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
     }
 
     /// The number a cell holds. "nan" and "inf", which Swift reads as numbers, are words here.
-    private nonisolated static func number(_ cell: String) -> Double? {
+    nonisolated static func number(_ cell: String) -> Double? {
         Double(cell).flatMap { $0.isFinite ? $0 : nil }
     }
 
@@ -143,8 +167,17 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         return String(DataRows.write(whole, separator: "\t").dropLast())   // the last row's line break
     }
 
+    /// The indexes in `rows` of the rows shown at `shown`.
+    func indexes(shown: IndexSet) -> IndexSet {
+        IndexSet(shown.compactMap { order.indices.contains($0) ? order[$0] : nil }.sorted())
+    }
+
+    /// The rows at `indexes` in `rows`, those there are.
+    func rows(at indexes: IndexSet) -> [[String]] { indexes.compactMap { rows.indices.contains($0) ? rows[$0] : nil } }
+
     /// Adds an empty row at the end, chosen and in view.
     func addRow() {
+        if order.isEmpty { order = Array(rows.indices.dropFirst()) }   // it was blank until sorted
         rows.append(Array(repeating: "", count: rows.first?.count ?? 1))
         order.append(rows.count - 1)
         table.reloadData()
@@ -153,32 +186,70 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         onRows()
     }
 
-    /// Deletes the rows shown at `shown`.
-    func delete(shown: IndexSet) {
-        let gone = Set(shown.compactMap { order.indices.contains($0) ? order[$0] : nil })
-        rows = rows.enumerated().filter { !gone.contains($0.offset) }.map(\.element)
-        order = Array(rows.indices.dropFirst())
-        sort()
-        table.reloadData()
+    /// Deletes the rows at `gone` in `rows`. The others stay in the order they are shown in.
+    func delete(_ gone: IndexSet) {
+        let gone = Set(gone)
+        var left: [[String]] = [], now: [Int?] = []
+        for (index, row) in rows.enumerated() {
+            now.append(gone.contains(index) ? nil : left.count)
+            if !gone.contains(index) { left.append(row) }
+        }
+        rows = left
+        order = order.compactMap { now[$0] }
+        refill()
         onRows()
+    }
+
+    /// Fills the rows on screen again where they are. None stays chosen, as another row may be in its place now, and
+    /// the next ⌫ would delete that one.
+    private func refill() {
+        table.deselectAll(nil)
+        table.refillRows()
     }
 
     /// Keeps what is being typed in a cell, when the grid is read before the cell is left.
     func commit() { if isTyping { table.window?.makeFirstResponder(table) } }
 
-    /// Puts the rows shown in the order of the head clicked: numbers, then words, and empty cells last either way.
-    private func sort() {
-        guard let by = table.sortDescriptors.first, let column = by.key.flatMap(Int.init) else { return }
-        let cells = rows.map { column < $0.count ? $0[column] : "" }, numbers = cells.map { Self.number($0) }
-        order.sort { a, b in
-            if cells[a].isEmpty || cells[b].isEmpty { return !cells[a].isEmpty }
-            let (first, second) = by.ascending ? (a, b) : (b, a)
-            return switch (numbers[first], numbers[second]) {
-            case (let one?, let other?): one < other
-            case (nil, nil): cells[first].localizedStandardCompare(cells[second]) == .orderedAscending
-            case (let one, _): one != nil
-            }
+    /// Puts `order` in that of the head clicked. Returns false, and leaves it, while a long column's is on its way.
+    private func sort() -> Bool {
+        sortsWhenLeft = false
+        let by = table.sortDescriptors.first, column = by?.key.flatMap(Int.init)
+        if sorting?.column != column { sorting = nil }
+        guard let by, let column else { return true }
+        let cells = rows.map { column < $0.count ? $0[column] : "" }
+        if places.sort(&order, by: cells, ascending: by.ascending) {
+            sorting = nil
+            return true
         }
+        // One on its way isn't started over, as a file written again and again would never be sorted. The rows that
+        // came since find their places once it is there.
+        guard sorting == nil else { return false }
+        let known = places
+        let task = Task { [weak self] in
+            let found = await known.placing(cells)
+            guard !Task.isCancelled, let self else { return }
+            (places, sorting) = (found, nil)
+            if isTyping { sortsWhenLeft = true } else { showSorted(isFound: true) }
+        }
+        sorting = (column, task)
+        return false
+    }
+
+    /// Sorts the rows shown. One chosen stays so and in view, wherever it is from then on. A table that was blank until
+    /// an order is found shows its rows then in any case: written anew all the time, it would stay blank.
+    private func showSorted(isFound: Bool = false) {
+        commit()   // the cell typed in shows another row next
+        let shown = order, chosen = indexes(shown: table.selectedRowIndexes)
+        let isInView = Range(table.rows(in: table.visibleRect)).map(table.selectedRowIndexes.intersects) ?? false
+        if !keepsTies { order = Array(rows.indices.dropFirst()) }
+        guard sort() || isFound && shown.isEmpty else { return order = shown }
+        refill()
+        if !chosen.isEmpty {
+            let now = IndexSet(order.indices.filter { chosen.contains(order[$0]) })
+            table.selectRowIndexes(now, byExtendingSelection: false)
+            if isInView, let first = now.first { table.scrollRowToVisible(first) }
+        }
+        onRows()
     }
 
     func numberOfRows(in _: NSTableView) -> Int { order.count }
@@ -276,11 +347,7 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
 
     func controlTextDidEndEditing(_ note: Notification) {
         guard let field = note.object as? NSTextField else { return }
-        defer {
-            onLeave()
-            // The typing took the cell's marks off; they are back once the cell is left.
-            if !marked.isEmpty { Task { [weak self] in self?.fillCells() } }
-        }
+        defer { left() }
         let shown = table.row(for: field), value = field.stringValue, column = field.tag
         guard order.indices.contains(shown) else { return }
         let row = order[shown], was = rows[row]
@@ -289,11 +356,27 @@ final class RowsGrid: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTe
         onEdit(value, row, column, was)
     }
 
+    /// Esc leaves a cell too, and tells of it nowhere else.
+    func control(_: NSControl, textView _: NSTextView, doCommandBy command: Selector) -> Bool {
+        if command == #selector(NSResponder.cancelOperation(_:)) { left() }
+        return false
+    }
+
+    /// A cell was left. What waited for that goes on once the keys are where they go next, unless that's another cell.
+    private func left() {
+        Task { [weak self] in
+            guard let self else { return }
+            if !marked.isEmpty { fillCells() }   // the typing took the cell's marks off
+            guard !isTyping else { return }
+            onLeave()
+            if sortsWhenLeft { showSorted() }
+        }
+    }
+
     func tableView(_: NSTableView, sortDescriptorsDidChange _: [NSSortDescriptor]) {
-        commit()   // the cell typed in shows another row next
-        table.deselectAll(nil)   // so does a chosen row, and Delete would take that one
-        sort()
-        table.refillRows()
-        onRows()
+        guard !isPlacing else { return }
+        table.deselectAll(nil)
+        keepsTies = !order.isEmpty
+        showSorted()
     }
 }

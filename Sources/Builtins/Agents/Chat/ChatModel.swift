@@ -65,6 +65,8 @@ final class ChatModel {
     /// The menu under the field that is to open: /model or /effort was typed, or its keys pressed.
     var menu: Choice?
     enum Choice: Int { case model, effort }
+    /// ⇧⇥ chose a mode: it shows until the next letter, also where the keys that send a message stand.
+    var showsMode = false
     /// What is asked beside the agent's work, on its card.
     var aside: ChatAside?
     /// Which of the user's messages the page is to go to: the one before (-1) or after (1). Set by its keys.
@@ -311,10 +313,10 @@ final class ChatModel {
         case .permission?:
             let no = SessionChoose(
                 id: id, answer: "deny", question: session?.summary, whole: session?.asksWhole)
-            if await app.call(no) != true {
-                await stop()
-            }
-        case .choices?, .look?: if !waitsToStart { await stop() }   // ⎋ there quits the agent
+            if await app.call(no) != true { await stop() }
+        case .choices?, .look?:   // before the start ⎋ quits the agent
+            // What it had for its next step goes in ahead of the words that stopped it.
+            if !waitsToStart, let back = await stop() { _ = await deliver(back.message(to: nil), command: false) }
         case .reply?, nil: break
         }
         let last = turns.last?.id   // before it is sent: what it prints can be here before the daemon's answer
@@ -326,12 +328,12 @@ final class ChatModel {
         return true
     }
 
-    /// Stops the turn, or closes what the agent asks, and returns the message the agent took back for it, as it was
-    /// written. Only OpenBot stops a bot.
+    /// Stops the turn, or closes what the agent asks, and returns what the agent took back for it, as it was written.
+    /// Only OpenBot stops a bot.
     @discardableResult
     func stop() async -> ChatDraft? {
         guard !isBot, let text = await app.call(SessionStop(id: id, takes: true)) ?? nil else { return nil }
-        if let index = sending.lastIndex(of: text) { sending.remove(at: index) }
+        sending.removeAll { "\n\(text)\n".contains("\n\($0)\n") }   // each message in it is on lines of its own
         await refresh()   // the conversation is without it now
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return lastSent.flatMap { $0.text == words ? $0.draft : nil } ?? ChatDraft(sent: words)
@@ -383,16 +385,5 @@ final class ChatModel {
             // No hook waits for them any more: the terminal has the dialog.
             if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal() }
         }
-    }
-
-    /// Moves the answer ↩ picks, and says whether there was one to move.
-    func move(_ by: Int) -> Bool {
-        if sheet != nil {
-            sheet?.move(by)
-            return true
-        }
-        guard case .choices(let labels)? = asks else { return false }
-        moved = ((chosen ?? (by > 0 ? -1 : 0)) + by + labels.count) % labels.count
-        return true
     }
 }

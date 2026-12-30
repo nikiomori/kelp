@@ -73,7 +73,8 @@ extension LiveSession {
     /// written as output is handled).
     func handedOver(fd: Int32) -> Handover.Session {
         state.withLock { st in
-            Handover.Session(
+            st.kept.putAside = st.dialog.before
+            return Handover.Session(
                 id: st.record.id, pid: pty.pid, fd: fd, modes: String(decoding: st.historyModes.restore, as: UTF8.self),
                 bytes: min(st.ring.count, Self.ringLimit),
                 pending: st.pendingPrompts.map { .init(text: $0.text, draft: $0.draft, paste: $0.paste) },
@@ -113,6 +114,7 @@ extension LiveSession {
                 st.record.status = st.detector.status
                 emit(st.record)
             }
+            if st.record.status == .waiting { st.dialog.before = st.kept.putAside }
             st.dialog.saysSignIn = st.record.summary == StartupQuestion.notSignedIn   // looked for on its screen again
             st.startedUp = true
             st.typedYet = true

@@ -11,7 +11,9 @@ extension SessionList: Handled {
     static let agents = AgentAccess.reads
     static var quick: Bool { true }
     func handle(_ sessions: Sessions) throws -> [Session] {
-        let all = try sessions.store.sessions().map { s -> Session in sessions.existing(s.id)?.snapshot ?? s }
+        // Before the store is read: one that ends meanwhile leaves the table, and what was read has it as it ran.
+        let ran = Dictionary(uniqueKeysWithValues: sessions.live.all.map { ($0.snapshot.id, $0) })
+        let all = try sessions.store.sessions().map { (sessions.existing($0.id) ?? ran[$0.id])?.snapshot ?? $0 }
         return all.filter { (worktreeId == nil || $0.worktreeId == worktreeId) && !sessions.live.holds.contains($0.id) }
     }
 }
@@ -387,8 +389,8 @@ extension Methods {
         SessionList.self, SessionAttach.self, SessionStream.self, SessionDetach.self, SessionWrite.self,
         SessionSend.self, SessionResize.self, SessionRedraw.self, SessionKill.self, SessionChoose.self,
         SessionApproval.self, SessionDecide.self,
-        SessionOffers.self, SessionTune.self, SessionGoBack.self, SessionPermissionWait.self, SessionGiven.self,
-        SessionAside.self, SessionAsideStop.self, SessionNext.self, SessionAnswer.self,
+        SessionOffers.self, SessionOwnCommands.self, SessionTune.self, SessionGoBack.self, SessionPermissionWait.self,
+        SessionGiven.self, SessionAside.self, SessionAsideStop.self, SessionNext.self, SessionAnswer.self,
         AgentSetSecret.self, AgentSave.self, SessionBusy.self, SessionCommands.self, SessionWhy.self, SessionTrail.self,
         SessionRead.self, SessionFind.self, SessionContext.self, SessionMarkRead.self, SessionMarkUnread.self,
         SessionContinueAt.self, SessionSettleLimit.self, SessionLastReply.self, SessionStop.self, SessionHold.self,

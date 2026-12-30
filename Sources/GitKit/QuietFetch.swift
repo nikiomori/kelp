@@ -27,7 +27,23 @@ extension Git {
             let late = Date().timeIntervalSince(started) >= quietTimeLimit
             return QuietFetch(ran: true, trouble: late ? .offline : trouble(said), host: host(said), fetched: before)
         }
-        return QuietFetch(ran: true, fetched: try lastFetch(path, remotes: remotes))
+        return QuietFetch(
+            ran: true, fetched: try lastFetch(path, remotes: remotes),
+            refs: gitLog.attempt("listing the branches after a fetch") { try refsHash(path, remotes: remotes) })
+    }
+
+    /// Returns a hash of every branch and tag: the commit it's on, the branch it follows, and the folder that has it
+    /// checked out. It's a hash, not whether this fetch moved one, so what moved between two fetches counts too: a
+    /// commit or a push made in a linked worktree's terminal changes nothing in that folder.
+    /// Limit: a `git add` alone and a commit on no branch leave the hash as it was. Only the worktree's own watch can
+    /// show them.
+    static func refsHash(_ path: String, remotes: Remotes) throws -> String {
+        try runData(
+            [
+                "for-each-ref", "--format=%(objectname) %(refname) %(upstream) %(worktreepath)", "refs/heads",
+                "refs/remotes", "refs/tags"
+            ], cwd: path, remotes: remotes
+        ).sha256
     }
 
     /// The environment that keeps a fetch from asking: ssh in batch mode, after the repository's own ssh command
