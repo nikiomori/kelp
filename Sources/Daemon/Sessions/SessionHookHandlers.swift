@@ -94,14 +94,14 @@ extension SessionHook: Handled {
         let path = ls.transcriptPath
         let last = path.flatMap(GoalStatus.last(inFile:))
         let asked = ls.takeGoalAsked().map { GoalStatus(met: false, condition: $0, id: "") }   // its first check isn't written yet
-        let codexs = ls.codexsGoal()
+        let open = ls.codexsGoal() ?? goal.map { GoalStatus(met: false, condition: $0, id: "") }
         let failure = limit == nil ? notification.flatMap(Hooks.failure) : nil
         ls.replied(reply)
         let isRun = reply != nil && sessions.store.isOpenRun(id)
         guard
             let (verdict, stoppedAt) = ls.stop(
-                // Codex goes on with its goal at once, whatever else of its is at work.
-                codexs == nil ? tasks : [], crons: sessionCrons ?? [], goal: codexs ?? asked ?? last,
+                // An agent that goes on with its goal by itself does so at once, whatever else of its is at work.
+                open == nil ? tasks : [], crons: sessionCrons ?? [], goal: open ?? asked ?? last,
                 serving: ls.serving(tasks), failure: failure,
                 passes: notification.map(Hooks.passes) ?? false, cutShort: notification.map(Hooks.cutShort) ?? false,
                 asks: reply.map(TurnEnd.asks) ?? false,
@@ -112,7 +112,7 @@ extension SessionHook: Handled {
             return Done()
         }
         switch verdict {
-        case .goal where codexs != nil: break   // it reports what ends that
+        case .goal where open != nil: break   // the end of the last turn toward it is told too
         case .goal:
             guard let path, let after = last ?? asked else {
                 ls.release(stoppedAt)

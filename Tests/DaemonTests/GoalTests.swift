@@ -61,6 +61,26 @@ import Testing
     #expect(try await waitFor(10) { try await record()?.status == .done })
 }
 
+/// OpenCode doesn't rest between two turns toward its goal, and says at the end of each that it goes on. The row works
+/// on with the goal, whatever agent it started is still at work, until a turn is over that nothing follows.
+@Test(arguments: [("done", AgentStatus.done), ("error", .error)])
+func anAgentThatSaysItGoesOnWorksTowardItsGoal(end: String, status: AgentStatus) async throws {
+    let p = try daemon(agents: [
+        AgentManifest(id: "opencode", name: "Fake", command: "/bin/bash", args: ["-c", staysUp])
+    ])
+    defer { p.d.stop() }
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, agent: "opencode"))
+    let live = try #require(p.d.sessions.live[s.id])
+    _ = try await p.c.call(SessionHook(id: s.id, event: "subagent", hookName: "SubagentStart", agentId: "a"))
+    for goal in ["tests pass", "tests and docs pass"] {
+        _ = try await p.c.call(SessionHook(id: s.id, event: "done", hookName: "Stop", goal: goal))
+        #expect(live.snapshot.status == .working && live.snapshot.goal == goal && !live.holds)
+    }
+    _ = try await p.c.call(SessionHook(id: s.id, event: "subagent", hookName: "SubagentStop", agentId: "a"))
+    _ = try await p.c.call(SessionHook(id: s.id, event: end, hookName: end == "done" ? "Stop" : nil))
+    #expect(live.snapshot.status == status && live.snapshot.goal == nil)
+}
+
 /// A prompt's /goal is the goal it sets ("clear" sets none), and a <task-notification> prompt names the background
 /// tasks that ended; a prompt that merely mentions either is neither.
 @Test func aPromptsGoalAndEndedTasksAreRead() {
@@ -69,6 +89,8 @@ import Testing
         ("/goal  tests pass ", "tests pass"), ("/goal clear", nil), ("/goals are nice", nil)
     ]
     for (text, goal) in goals { #expect(SessionHook.goal(of: prompt(text)) == goal, "\(text)") }
+    let stop: JSONValue = .obj(["hook_event_name": "Stop", "open_goal": "tests pass"])   // Kelp's plugin says so
+    #expect(SessionHook.goal(of: stop) == "tests pass")
     let notice =
         "<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<status>completed</status>"
     let ended: [(String, [String]?)] = [(notice, ["b1", "toolu_1"]), ("run <task-id>b1</task-id>", nil)]

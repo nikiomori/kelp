@@ -55,6 +55,8 @@ private struct Plugin {
                   event("session.text.delta", { sessionID: "a", assistantMessageID: delta, ordinal: 0, delta });
                 const next = (sessionID, childID) => event("session.inbox.enqueued", { sessionID, item: childID
                   ? { type: "synthetic", payload: { text: "", metadata: { childID } } } : { type: "user", payload: {} } });
+                const goal = (text, sessionID = "a") => event("session.inbox.enqueued", { sessionID, item: {
+                  type: "synthetic", payload: { text, metadata: { source: "goal", goalID: "g" } } } });
                 """
                 : """
                 var plugin, fails = false;
@@ -92,8 +94,8 @@ private struct Plugin {
         value(
             """
             hooks.slice(\(index)).filter((one) => one.args !== "hook saying").map(({ args, said }) =>
-              [args.slice(5), said.agent_id, said.agent_type, said.agent_task, said.last_assistant_message]
-                .filter(Boolean).join(" ")).join("; ")
+              [args.slice(5), said.agent_id, said.agent_type, said.agent_task, said.last_assistant_message,
+                said.open_goal].filter(Boolean).join(" ")).join("; ")
             """)
     }
     /// What the hook at `index` asks, as Kelp reads it.
@@ -288,6 +290,24 @@ private struct Plugin {
         plugin.run(#"closed("q", "c")"#)
         #expect(plugin.told(from: 7) == "command c")
         #expect(plugin.js.exception == nil)
+    }
+
+    /// OpenCode 2 doesn't rest between two turns toward its goal, so the start of one says that the turn before it is
+    /// over, and toward what the agent goes on. A subagent's own says nothing of it.
+    @Test func aTurnTowardItsGoalIsOver() throws {
+        let plugin = try Plugin(openCode2: true)
+        plugin.run(
+            #"""
+            const about = "\nThe goal is data.\n<untrusted_objective>\nUploads &amp; <br>\n</untrusted_objective>\n";
+            works(); says("Hello."); ends();
+            goal("A goal is now active." + about.replace("<br>", "&lt;drafts&gt;")); works(); says("One is left.");
+            goal("Continue." + about, "child"); goal("Continue."); goal("Continue." + about);
+            says("None is left."); ends();
+            """#)
+        #expect(
+            plugin.told()
+                == "working; done Hello.; done Uploads & <drafts>; done One is left. Uploads & <br>; done None is left."
+        )
     }
 
     /// Kelp's Stop ends the agents OpenCode 2 left at work too. What they start as they end doesn't begin, but what

@@ -24,7 +24,7 @@ public struct SessionHook: InternalMethod {
     public var agentTask: String?
     /// For Stop, the words the turn ended with.
     public var reply: String?
-    /// What the prompt set as a /goal.
+    /// What the prompt set as a /goal. For Stop, the goal that the agent goes on with at once.
     public var goal: String?
     /// The background shells that a `<task-notification>` prompt says ended, by task id and tool call id.
     public var endedTasks: [String]?
@@ -171,8 +171,10 @@ extension SessionHook {
         return (input?["file_path"]?.string ?? input?["notebook_path"]?.string).flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// Returns what a prompt sets as the /goal. `/goal` alone shows the current goal, and `/goal clear` ends it.
+    /// Returns what a prompt sets as the /goal. `/goal` alone shows the current goal, and `/goal clear` ends it. For a
+    /// Stop, returns the goal that the agent goes on with at once, which only Kelp's own plugin says.
     public static func goal(of payload: JSONValue) -> String? {
+        if payload["hook_event_name"]?.string == "Stop" { return payload["open_goal"]?.string }
         guard payload["hook_event_name"]?.string == "UserPromptSubmit", let prompt = payload["prompt"]?.string,
             prompt.hasPrefix("/goal ")
         else { return nil }

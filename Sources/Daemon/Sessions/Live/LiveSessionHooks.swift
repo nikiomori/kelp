@@ -165,8 +165,8 @@ extension LiveSession {
             if st.kept.askedAtWork, asked.isEmpty { verdict = .done }
             st.compactionOver()
             st.endCommands(at: now)
-            // Codex's next turn toward its goal is a turn like any other. It has begun by now.
-            let goesOn = if case .goal = verdict { st.record.agent == Session.codexAgent } else { false }
+            // The next turn toward a goal is a turn like any other and has begun by now. Only Claude Code checks first.
+            let goesOn = if case .goal = verdict { st.record.agent != Session.claudeAgent } else { false }
             st.kept.holding = verdict != .done && !goesOn
             st.kept.parked = !tasks.isEmpty || !crons.isEmpty
             st.record.background = running.isEmpty ? nil : running

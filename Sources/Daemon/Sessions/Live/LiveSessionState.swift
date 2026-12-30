@@ -284,8 +284,8 @@ extension LiveSession {
             }
             // A plan with every step done goes with its turn; one left unfinished stays for the next.
             if status != .working, status != .waiting, record.plan?.finished == true { record.plan = nil }
-            // Codex goes on with an open goal by itself, so one it rests from is met, paused or gone.
-            if status != .working, status != .waiting, record.agent == Session.codexAgent { record.goal = nil }
+            // Any but Claude Code goes on with an open goal at once, so one it rests from is met, paused or gone.
+            if status != .working, status != .waiting, record.agent != Session.claudeAgent { record.goal = nil }
             if status != .working, status != .waiting { kept.turnRights.ended() }
             if [.done, .idle, .error].contains(status) { heard(guessed: guessed == true, before: wasGuess) }
             if status == .done || status == .waiting || status == .exited || status == .error {

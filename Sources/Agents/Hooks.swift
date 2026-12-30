@@ -273,6 +273,14 @@ public enum Hooks {
               return [key, type === "multiselect" ? all : all[0]];
             })) }, location), () => session.form.cancel({ sessionID, formID }, location));
         };
+        // It never rests between two turns toward its goal, so what starts one says that the turn before it is over.
+        const goesOn = (text) => {
+          const goal = /untrusted_objective>\\s*(.*?)\\s*<\\/untrusted_objective>/s.exec(text)?.[1];
+          if (!goal) return;
+          last = "";
+          report("done", { open_goal: goal.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&") });
+          last = "working";
+        };
         export default {
           id: "kelp.status",
           setup(api) {
@@ -304,6 +312,7 @@ public enum Hooks {
               chat = shown;
               switch (event.type) {
                 case "session.inbox.enqueued":   // what it goes on for next
+                  if (own && d.item?.payload?.metadata?.source === "goal") goesOn(d.item.payload.text);
                   if (cut.has(d.item?.payload?.metadata?.childID)) {
                     woken.add(id);
                   } else {
