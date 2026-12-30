@@ -1,5 +1,6 @@
 // What a page gets before it loads, by its site: WebKit's protection from being told apart from other Macs, no sound
 // until a click, and the encrypted version of an address first.
+import Core
 import Foundation
 import KelpKit
 import Network
@@ -18,7 +19,7 @@ enum SiteRule: CaseIterable {
     /// How it is until the user says otherwise for a site.
     var isUsual: Bool { self == .tracking }
     /// The sites where it is the other way.
-    fileprivate var others: SiteList { self == .tracking ? .tracking : .loud }
+    @MainActor fileprivate var others: SiteList { self == .tracking ? .tracking : .loud }
 
     /// WebKit's own word for it, and what it is told where the rule isn't as WebKit comes: `EnhancedTelemetry`, which
     /// Safari has on for every page (a drawn picture and a played sound read a little different each time, and the
