@@ -129,11 +129,12 @@ extension LiveSession {
         }
     }
 
-    /// The message sent last, once it stands in the agent's field again.
+    /// The message sent last, once it stands in the agent's field again. Its turn is over then.
     private func givenBack() async throws -> (text: String, at: Date)? {
         let sent = state.withLock { (text: $0.lastSent, at: $0.lastSentAt) }
-        guard !sent.text.isEmpty else { return nil }
-        return try await soon(10) { Self.ends(sent.text, with: field()) } ? sent : nil
+        guard !sent.text.isEmpty, try await soon(10, { Self.ends(sent.text, with: field()) }) else { return nil }
+        endCutTurn(isBack: true)
+        return sent
     }
 
     /// Looks `times` times, a tenth of a second apart, whether `done` is so.

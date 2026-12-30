@@ -184,7 +184,7 @@ extension Chat {
 /// OpenCode 2 rests before its plugin's Stop comes, and Kilo has only the Stop. Nor when an agent it started goes on.
 @Test(arguments: [
     ("stop idle", AgentStatus.idle), ("stop idle cut", .idle), ("stop cut idle", .idle), ("cut", .idle),
-    ("send stop working idle cut", .idle), ("helper stop cut", .working)
+    ("send stop working idle cut", .idle), ("helper stop cut", .working), ("helper stop cut idle", .idle)
 ])
 func aTurnCutShortSendsNothing(steps: String, ends: AgentStatus) async throws {
     let f = try await chat(hooks: .settingsFlag("--settings"))

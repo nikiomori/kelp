@@ -292,6 +292,7 @@ final class LiveSession: Sendable {
         guard !state.withLock({ $0.atRest }) else { return false }
         steer()
         readScreen()
+        endCutTurn()
         state.withLock { st in
             st.detector.tick()
             st.releaseStale()

@@ -174,7 +174,7 @@ extension LiveSession {
             case .command, .working: st.record.answered = failure == nil && asked.isEmpty ? true : nil
             case .goal, .done: st.record.answered = nil
             }
-            if st.record.answered == true { st.record.unread = true }
+            if st.record.answered == true, !cutShort { st.record.unread = true }
             if case .goal(let goalText) = verdict {
                 st.record.goal = goalText
             } else if goal?.met != false {
@@ -184,6 +184,7 @@ extension LiveSession {
             if verdict == .done, let words = failure ?? says, !words.isEmpty { st.record.summary = words }
             if verdict == .done, failure == nil { st.retries = 0 }   // it ended well: the count starts again
             if verdict == .done, failure != nil, passes { retry(now: now, &st) }
+            st.kept.cut = cutShort
             if cutShort { st.record.nextHeld = st.record.next?.count }
             if cutShort, verdict == .done { st.stoppedByUser() }
             emit(st.sync() ?? st.record)
@@ -329,7 +330,11 @@ extension LiveSession {
             st.kept.holding = false
             st.record.goal = nil
             st.record.awaiting = nil
-            st.detector.override(.done, because: "what the last Stop was held for is over")
+            if st.kept.cut {
+                st.stoppedByUser()
+            } else {
+                st.detector.override(.done, because: "what the last Stop was held for is over")
+            }
             emit(st.sync())
         }
     }
