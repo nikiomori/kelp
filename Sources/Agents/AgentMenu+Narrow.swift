@@ -18,6 +18,16 @@ extension AgentMenu {
 
     /// What Muse and fx ask before a command. A window less wide than that cuts it.
     static let runs = "Would you like to run the following command?"
+    /// What Grok says of a folder that is new to it, cut in the same way.
+    static let ofFolder = [
+        "Do you trust the contents of this directory?", "Grok Build may run or modify contents in this directory,"
+    ]
+
+    /// All of the words that a window so many `columns` wide cut to `row`, if they are of those.
+    static func whole(_ row: String, of agent: String?, _ columns: Int?) -> String {
+        guard cut(row, columns) != "" else { return row }
+        return (agent == "grok" ? ofFolder : agent == "muse" ? [runs] : []).first { $0.hasPrefix(row) } ?? row
+    }
 
     /// "…" for a `row` that reaches the edge of a window so many `columns` wide, where Muse's and fx's words are cut
     /// without a sign. One cut at a space ends before it.

@@ -1,6 +1,9 @@
-// What Muse shows of the command it asks about.
+// What Muse shows of the command it asks about, and of its questions.
 
 extension AgentMenu {
+    /// The answers of the page after Muse's questions, which tells the keys over them.
+    static let museSends = ["Submit answers", "Interrupt turn"]
+
     /// The command Muse asks to run, as far as it is shown: after a "$", each of its next lines after a bar, and what
     /// the window's edge broke off set in under it.
     static func run(above first: Int, _ rows: [Row]) -> (rows: Range<Int>, lines: [String], isCut: Bool)? {

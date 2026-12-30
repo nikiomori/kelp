@@ -117,7 +117,7 @@ extension AgentMenu {
         guard !screen.contains("· keys active in a moment") else { return nil }
         let lines = screen.split(separator: "\n", omittingEmptySubsequences: false)
         let edge = agent == "muse" ? columns : nil
-        let rows = lines.map(String.init).map { Row(cut($0, edge) != "" && runs.hasPrefix($0) ? runs : $0) }
+        let rows = lines.map { Row(whole(String($0), of: agent, columns)) }
         let width = box?.columns ?? columns ?? lines.map(\.count).max() ?? 0
         guard let found = rows.indices.reversed().lazy.compactMap({ group(at: $0, rows, width) }).first else {
             return nil
@@ -250,8 +250,6 @@ extension AgentMenu {
             return (option, at, kind)
         }
     }
-    /// The answers of the page after Muse's questions, which tells the keys over them.
-    private static let museSends = ["Submit answers", "Interrupt turn"]
     /// What an answer begins with: a mark, a number, its key in brackets, or its words. `ends`: its key comes last.
     fileprivate enum Kind { case marks, numbers, keys, words, ends }
 
@@ -350,8 +348,10 @@ extension AgentMenu {
                 continue
             }
             let words = row.words
+            let isGroks = words == Self.ofFolder[0]   // the head of its screen stands over its question
+            if isGroks { said.insert(words, at: 0) }
             // The top of Codex's, which has no frame, of Copilot's, and of Muse's.
-            if words.contains(/^(Question \d+\/\d+\b|◆ Request user input\b|── )/)
+            if isGroks || words.contains(/^(Question \d+\/\d+\b|◆ Request user input\b|── )/)
                 || words == "Copilot needs information."
             {
                 break
