@@ -138,6 +138,7 @@ extension ChatModel {
             return show(conversation)
         }
         guard await passed(wait ?? (claude ? .seconds(5) : .seconds(2))) else { return }
-        if !working, turns.last?.id == last, draft.isEmpty { showTerminal(false) }
+        // One that ended the agent (/exit) has had its answer: the chat stays, over the bar that starts it again.
+        if !working, session?.status != .exited, turns.last?.id == last, draft.isEmpty { showTerminal(false) }
     }
 }

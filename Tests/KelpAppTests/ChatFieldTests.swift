@@ -563,17 +563,19 @@ extension OneAtATime {
     }
 
     /// A command with a screen of its own shows the terminal at once, and one nothing comes of does after a while. One
-    /// that prints, starts a turn or empties the page leaves the chat where it is, also when it printed before the
-    /// app began to follow it.
-    @Test(arguments: [
-        ("mcp", false, false, 60.0, true), ("context", true, false, 0.05, false), ("init", false, true, 0.05, false),
-        ("clear", false, false, 0.05, false), ("context", false, false, 0.05, true)
-    ])
-    func onlyAScreenShowsTheTerminal(name: String, prints: Bool, works: Bool, wait: Double, shows: Bool) async {
+    /// that prints, starts a turn, ends the agent or empties the page leaves the chat where it is, also when it printed
+    /// before the app began to follow it.
+    @Test(
+        arguments: [
+            ("mcp", false, .idle, 60, true), ("context", true, .idle, 0.05, false),
+            ("init", false, .working, 0.05, false), ("exit", false, .exited, 0.05, false),
+            ("clear", false, .idle, 0.05, false), ("context", false, .idle, 0.05, true)
+        ] as [(String, Bool, AgentStatus, Double, Bool)])
+    func onlyAScreenShowsTheTerminal(name: String, prints: Bool, then: AgentStatus, wait: Double, shows: Bool) async {
         let (app, model, _, _) = claudeField()
         var shown = false
         model.showTerminal = { _ in shown = true }
-        if works { app.sessions[0].status = .working }
+        app.sessions[0].status = then
         let last = model.turns.last?.id
         if prints {
             model.show(.init(turns: [.init(id: "p", role: .user, text: "/context")], more: false, known: true))
