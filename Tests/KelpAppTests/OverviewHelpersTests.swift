@@ -25,10 +25,24 @@ import Testing
     ] as [(AgentPlaces, String)])
 @MainActor func aMachineSaysWhoWorksThere(_ place: AgentPlaces, says: String) { #expect(PlaceRow.words(place) == says) }
 
+/// The same menu lists the projects, each with what the manager knows about it.
+@MainActor @Test func theManagersMenuListsWhatItKnows() throws {
+    let (app, _) = madeUpGoals(), place = OverviewPlace()
+    func about() -> NSMenu? {
+        OverviewMenu.make(app, show: place.show).items.first { $0.title == "What It Knows About" }?.submenu
+    }
+    let projects = try #require(about()).items
+    #expect(projects.map(\.title) == app.repos.map(\.name))
+    try #require(projects.last?.representedObject as? ClosureTarget).fire()
+    #expect(place.page == .project(app.repos[2].id))
+    app.settings.apply([SettingKeys.overviewTalk.key: .string("off")])
+    #expect(about() == nil)   // nobody is there who knows
+}
+
 /// The menu of the manager's logo opens the page, which names every machine.
 @MainActor @Test func theHelpersOpenFromTheManagersMenu() throws {
     let (app, model) = madeUpGoals(), place = OverviewPlace()
-    let menu = OverviewMenu.make(app) { place.show(.helpers) }
+    let menu = OverviewMenu.make(app, show: place.show)
     try #require(menu.items.first { $0.title == "Helpers" }?.representedObject as? ClosureTarget).fire()
     #expect(place.page == .helpers)
     let stage = Stage(

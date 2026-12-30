@@ -59,7 +59,7 @@ struct OverviewView: View {
             case .desk: need?.id
             case .chat: desk.needs.first(where: \.isNewTasks)?.id
             case .goal(let id): id
-            case .today, .week, .helpers: nil
+            case .task, .merges, .today, .week, .helpers, .project: nil
             }
         var stage = Stage(
             app: app, model: model, place: place, answers: answers, desk: desk, costs: model.costs(with: cards),
@@ -115,8 +115,23 @@ struct OverviewStage: View {
             } else {
                 question   // it is gone: stopped, or over for two weeks
             }
+        case .task(let id, let task):
+            if let tree = stage.app.trees.first(where: { $0.id == id && $0.state != .stopped }), let task = tree[task],
+                task.state != .dropped
+            {
+                TaskStage(stage: stage, tree: tree, task: task).id("\(id)/\(task.id)")
+            } else {
+                question
+            }
+        case .merges: MergeStage(stage: stage)
         case .today, .week: OverviewDays(stage: stage)
         case .helpers: OverviewHelpers(stage: stage)
+        case .project(let id):
+            if let project = stage.app.repo(id) {
+                ProjectStage(stage: stage, project: project).id(id)
+            } else {
+                question   // it left Kelp
+            }
         case .chat:
             if let manager = stage.app.workbench.overviewChat {
                 ManagerChat(stage: stage, chat: manager)
@@ -138,6 +153,7 @@ struct OverviewStage: View {
             Group {
                 switch need {
                 case .goal(let tree, let ask): GoalAsks(stage: stage, need: need, tree: tree, ask: ask)
+                case .draft(let tree, let task): DraftAsks(stage: stage, need: need, tree: tree, task: task)
                 case .chat(let chat) where chat.stoppedAtLimit: ChatAtLimit(stage: stage, need: need, session: chat)
                 case .chat(let chat):
                     if chat.followAsks, let follow = chat.follow {

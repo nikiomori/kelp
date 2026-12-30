@@ -48,6 +48,8 @@ struct FoundLogin: Equatable, Sendable {
     let login: BrowserPasswords.Login, password: String
     /// The login as the Passwords tab lists it, under an address that may be another one than the page's.
     let listed: BrowserPasswords.Login
+    /// Whether it was saved for the page's very address, not only for its site.
+    let isExact: Bool
     /// What makes the codes of its two-step login, when the manager keeps that.
     var code: OneTimeCode?
 
@@ -56,7 +58,7 @@ struct FoundLogin: Equatable, Sendable {
         let addresses: [String], username: String?, password: String?
         var code: OneTimeCode?
 
-        fileprivate var urls: [URL?] { addresses.map { URL(string: $0.contains("://") ? $0 : "https://" + $0) } }
+        var urls: [URL?] { addresses.map { URL(string: $0.contains("://") ? $0 : "https://" + $0) } }
         /// The login under the first address that Kelp may type it at.
         var listed: BrowserPasswords.Login? {
             urls.lazy.compactMap(BrowserPasswords.origin).first { $0.hasPrefix("https://") }
@@ -82,12 +84,10 @@ struct FoundLogin: Equatable, Sendable {
                 let password = one.password, !password.isEmpty,
                 let login = BrowserPasswords.Login(site: origin, username: name)
             else { continue }
-            let found = FoundLogin(login: login, password: password, listed: one.listed ?? login, code: one.code)
-            if addresses.contains(where: { BrowserPasswords.origin($0) == origin }) {
-                exact.append(found)
-            } else {
-                near.append(found)
-            }
+            let isExact = addresses.contains { BrowserPasswords.origin($0) == origin }
+            let found = FoundLogin(
+                login: login, password: password, listed: one.listed ?? login, isExact: isExact, code: one.code)
+            if isExact { exact.append(found) } else { near.append(found) }
         }
         var names: Set<BrowserPasswords.Login> = []
         return (exact + near).filter { names.insert($0.login).inserted }

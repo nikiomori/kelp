@@ -258,6 +258,7 @@ func oneIsSaidInTheSingular(locale: String, key: String, one: String, three: Str
         "overview.offer": "the ✕ of the offer on Agents Overview's page",
         "overview.row": "Hide Agents Overview and Keep in Sidebar in its row's right-click menu",
         "overview.load": "Load's switch on Agents Overview's page of helpers",
+        "overview.merges": "Merges' switch on Agents Overview's page of helpers",
         "workbench.inspector.panelOrder": "the inspector's icons as they were dragged",
         "browser.downloads": "Settings › Browser's Downloads go to, with Choose and Reset",
         "browser.translateAlways": "Always Translate in a page's ⋯ menu",

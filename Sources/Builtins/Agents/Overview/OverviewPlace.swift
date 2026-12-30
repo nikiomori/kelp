@@ -14,17 +14,26 @@ final class OverviewPlace {
         /// The chat with the agent that manages the goals.
         case chat
         case goal(String)
+        /// A task's whole way (`TaskStage`), by its goal and its own id.
+        case task(String, String)
+        /// What goes into the projects, and in which order.
+        case merges
         case today, week
         /// What looks after the tasks beside the manager.
         case helpers
+        /// What the manager knows about a project, by its id.
+        case project(String)
     }
-    /// What was typed and picked for a goal and isn't sent yet, so going to another question loses nothing.
+    /// What was typed and picked for a goal, or typed about a project, and isn't sent yet, so going to another question
+    /// loses nothing.
     struct Draft: Equatable {
         var words = ""
         /// The tasks to leave out, and the answers by question.
         var out: Set<String> = [], picked: [Int: String] = [:]
     }
     var drafts: [String: Draft] = [:]
+    /// The pages about the projects as they were read last, so one is there at once when it's opened again.
+    var known: [String: ProjectPage.Result] = [:]
     private(set) var page: Page
     /// The question on the stage, and which it was in the list, so the one that takes its place comes next.
     private(set) var chosen: String?
@@ -62,10 +71,13 @@ final class OverviewPlace {
         return true
     }
 
-    /// Leaves the page of a goal that is gone, or whose answer wasn't taken, for the question. The user didn't ask for
-    /// that, so it takes no keyboard.
+    /// Leaves the page of a goal that is gone, or whose answer wasn't taken, and that of its task, for the question.
+    /// The user didn't ask for that, so it takes no keyboard.
     func leave(_ goals: some Sequence<String>) {
-        if case .goal(let id) = page, goals.contains(id) { page = .desk }
+        switch page {
+        case .goal(let id), .task(let id, _): if goals.contains(id) { page = .desk }
+        default: break
+        }
     }
 
     /// A plan the user waits for on its page is a question once it is whole. While they write something there, or are

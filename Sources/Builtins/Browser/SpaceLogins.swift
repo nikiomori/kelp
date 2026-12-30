@@ -31,6 +31,12 @@ extension BrowserTab {
 }
 
 extension BrowserPlace {
+    /// The browser stores of the spaces that have one of their own, also before the browser is open.
+    static func ownStores(_ app: AppModel) -> [UUID] {
+        let all = current(app).flatMap { $0.restored ? $0.all : nil } ?? kept(app)
+        return all?.spaces.compactMap { all?.logins(of: $0.id) } ?? []
+    }
+
     /// Gives a space logins of its own, or those the other spaces share. Its open pages load again with them.
     func changeLogins(of id: String) {
         guard let space = all.spaces.first(where: { $0.id == id }) else { return }

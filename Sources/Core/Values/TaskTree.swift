@@ -122,6 +122,10 @@ public struct TaskTree: Codable, Sendable, Equatable, Identifiable {
 public struct TreeTask: Codable, Sendable, Equatable, Identifiable {
     public enum State: String, Codable, Sendable, CaseIterable {
         case planned, working
+        /// Its draft waits for the user (`TreeDraft`).
+        case drafted
+        /// Its pull request is with the manager, who looks at it and has it merged (`TreeCheck`).
+        case merging
         /// Its pull request waits for the user to merge it.
         case ready
         case merged
@@ -130,6 +134,15 @@ public struct TreeTask: Codable, Sendable, Equatable, Identifiable {
         /// Taken out of the tree.
         case dropped
         public var isOver: Bool { self == .merged || self == .dropped }
+    }
+    /// How its work gets to the user.
+    public enum Landing: String, Codable, Sendable, CaseIterable {
+        /// They look at a draft before anything is built.
+        case draft
+        /// It is built at once and comes as a pull request.
+        case pull
+        /// It goes into the project's base branch once its tests pass, and nobody looks at it before (`tree.main`).
+        case main
     }
     /// A short word for it ("dial"), one of a kind in its tree.
     public var id: String
@@ -145,6 +158,16 @@ public struct TreeTask: Codable, Sendable, Equatable, Identifiable {
     /// Whether the user's OK covers it, as it is now.
     public var allowed = false
     public var worktreeId: String?, chat: String?, number: Int?
+    /// nil is `pull`, as every task was before there were drafts.
+    public var lands: Landing?
+    /// What its agent drew, the newest last, what was said about that, and the user's OK for one of them.
+    public var drafts: [TreeDraft]?, talk: [TreeTalk]?, approved: TreeDraftOK?
+    /// The commit that went into the base branch, for one that lands there by itself.
+    public var landed: String?
+    /// What its pull request changes, how that looks, and the manager's look at it.
+    public var built: TreeBuilt?, proof: TreeProof?, check: TreeCheck?
+    /// When its agent was last given something to do. Its turn from before that says nothing of it.
+    public var handed: Date?
     /// Why it is stuck.
     public var note: String?
 
@@ -162,6 +185,8 @@ public struct TreeQuestion: Codable, Sendable, Equatable, Identifiable {
     public var id: Int
     public var text: String, choices: [String], holds: [String]
     public var answer: String?
+    /// The server this asks to connect to, for Kelp's own question (`TaskTree.askToConnect`).
+    public var connects: String?
     public init(id: Int, text: String, choices: [String], holds: [String]) {
         (self.id, self.text, self.choices, self.holds) = (id, text, choices, holds)
     }
@@ -177,10 +202,16 @@ extension TaskTree {
             let lacks = lacks(task).map(\.id)
             if task.state == .planned, !lacks.isEmpty { line += "  (after \(lacks.joined(separator: ", ")))" }
             if task.state == .planned, !task.allowed { line += "  (waits for the user's OK)" }
+            if task.isDrawn { line += task.draft.map { "  (draft \($0.number))" } ?? "  (draft first)" }
+            if task.lands == .main {
+                line += task.landed.map { "  (in main: \($0.prefix(10)))" } ?? "  (straight to main)"
+            }
             if let repo = task.repoId, repo != repoId { line += "  in \(repo.prefix(8))" }
             if let number = task.number { line += "  #\(number)" }
             if let chat = task.chat { line += "  chat \(chat.prefix(8))" }
             lines += [line, "    words: \(task.words)", "    done: \(task.done)"]
+            if let ok = task.approved { lines.append("    the user said OK to: \(ok.asText)") }
+            if let said = task.check?.words { lines.append("    you found it right: \(said)") }
             if let note = task.note { lines.append("    why: \(note)") }
         }
         if tasks.isEmpty { lines.append("no tasks yet") }

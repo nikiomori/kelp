@@ -3,7 +3,8 @@ import Foundation
 extension BrowserPasswords {
     /// What one Keychain item holds, in the form Kelp 0.28.2 reads: a login's rule is saved as one of the tags that
     /// version starts with, and none while the user hasn't decided.
-    /// Limit: 0.28.2 knows no password managers. If it saves anything, `lent`, `manager` and `waits` are gone.
+    /// Limit: 0.28.2 knows no password managers. If it saves anything, `lent`, `manager`, `waits` and
+    /// `imported` are gone.
     struct Vault: Codable {
         struct Item: Codable {
             var login: Login, password: String, tags: [String] = []
@@ -15,6 +16,8 @@ extension BrowserPasswords {
             var manager: String?
             /// The password manager it moves to once that is open.
             var waits: String?
+            /// Whether it came from a file: it never takes the place of a login that manager has.
+            var imported: Bool?
 
             /// What agents may do with it; nil until the user says so (`untagged`).
             var rule: Rule? {
@@ -36,6 +39,10 @@ extension BrowserPasswords {
         var untagged = Rule.ask
         /// The same with one of a password manager: agents ask at the least, as it has all the user's logins at once.
         var untaggedElsewhere: Rule { max(.ask, untagged) }
+        /// What agents may do with `item`. One on its way to a manager is that one's already.
+        func rule(of item: Item) -> Rule {
+            item.rule ?? (item.manager == nil && item.waits == nil ? untagged : untaggedElsewhere)
+        }
         /// The sites the user never wants to be asked about saving for. Optional, as a vault from before has none.
         var never: [String]?
         /// Where the user signed in, the latest first. Optional for the same reason.

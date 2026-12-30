@@ -14,11 +14,26 @@ public struct ForgeError: Error, CustomStringConvertible, Sendable {
         ForgeError(tool: tool, args: args, status: -1, stderr: "\(tool) CLI not found (brew install \(tool))")
     }
 
+    private static let noTool = "Install GitHub CLI to see pull requests and issues: brew install gh"
+    /// Whether there is no GitHub to ask: the project isn't there, or gh isn't installed. Asking once more won't help,
+    /// as it does after a lost connection.
+    public var hasNoGitHub: Bool { [GitHub.noRemote, Self.noTool].contains(description) }
+
+    /// Whether GitHub gave no answer, for now: it wasn't reached, it was down, or nobody is signed in. What it said no
+    /// to isn't among these, nor what gh words in a way not known here.
+    public var hadNoAnswer: Bool {
+        let message = stderr.lowercased()
+        return [
+            "error connecting to", "dial tcp", "no such host", "timeout", "timed out", "connection re", "network is",
+            "unexpected eof", "http 5", "http 401", "gh auth login", "not logged in"
+        ].contains { message.contains($0) }
+    }
+
     /// What the user can act on, not the command line.
     public var description: String {
         let message = stderr.lowercased()
         if message.contains("not found (brew install gh)") {
-            return "Install GitHub CLI to see pull requests and issues: brew install gh"
+            return Self.noTool
         }
         if message.contains("no git remotes") || message.contains("known github host") { return GitHub.noRemote }
         if message.contains("gh auth login") || message.contains("not logged in") {
@@ -201,6 +216,11 @@ extension GitHub {
                 tool: "gh", args: refused.args, status: refused.status,
                 stderr: "#\(number) has new commits since you looked. Reload and read them before merging.")
         }
+    }
+
+    /// Closes a pull request without merging it, and deletes its branch.
+    public static func closePR(cwd: String, number: Int) throws {
+        try gh(["pr", "close", String(number), "--delete-branch"], cwd: cwd)
     }
 
     public static func projects(cwd: String) throws -> [Project] {

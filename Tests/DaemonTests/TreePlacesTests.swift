@@ -93,7 +93,7 @@ private struct Goals {
     #expect(try goals.d.store.tree(goals.second)?.tasks.allSatisfy { $0.state == .planned } == true)
 }
 
-/// The switch reaches kelpd, and a window that watches is told the places as they are then.
+/// The switch reaches kelpd, and a window that watches is told the places at once, not at the next reading.
 @Test(.timeLimit(minutes: 1)) func theSwitchTurnsTheLimitOff() async throws {
     let r = try await world(), told = OSAllocatedUnfairLock<[AgentPlaces]>(initialState: [])
     defer { r.d.stop() }
@@ -105,6 +105,6 @@ private struct Goals {
     r.c.notify(WatchStart(.agentPlaces))
     let most = AgentPlaces.most(cores: ProcessInfo.processInfo.activeProcessorCount)
     #expect(try await waitFor { told.withLock(\.self).map(\.most) == [most] })
-    _ = try r.d.settings.set(SettingKeys.overviewLoad.key, .bool(false))
-    #expect(try await waitFor(10) { told.withLock(\.self) == [AgentPlaces(most: nil)] })   // at the next reading
+    _ = try await r.c.call(SettingsSet(key: SettingKeys.overviewLoad.key, value: .bool(false)))
+    #expect(try await waitFor(4) { told.withLock(\.self) == [AgentPlaces(most: nil)] })   // it is read every 5 s
 }

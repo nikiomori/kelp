@@ -17,7 +17,16 @@ struct OverviewHelpers: View {
                 app: app, agent: stage.managerAgent, words: String(localized: "Manager"), chat: stage.openManager,
                 back: stage.back)
         } content: {
-            section(String(localized: "Helpers")) { load }
+            section(String(localized: "Helpers")) {
+                helper(
+                    "arrow.triangle.merge", String(localized: "Merges"),
+                    String(localized: "Kelp lines them up by itself. A task’s agent wakes only for a conflict"),
+                    SettingKeys.overviewMerges)
+                Divider()
+                helper(
+                    "gearshape", String(localized: "Load"),
+                    String(localized: "Kelp decides how many agents run at once"), SettingKeys.overviewLoad)
+            }
             let places = app.latest(AgentPlacesEvent.self)?.places ?? []
             if !places.isEmpty {
                 section(String(localized: "Where agents run")) {
@@ -36,16 +45,15 @@ struct OverviewHelpers: View {
         }
     }
 
-    private var load: some View {
+    /// A helper with its switch.
+    private func helper(_ symbol: String, _ name: String, _ words: String, _ setting: Setting<Bool>) -> some View {
         let on = Binding(
-            get: { [app] in app.settings[SettingKeys.overviewLoad] },
-            set: { [app] in app.settings.set(SettingKeys.overviewLoad, $0) })
+            get: { [app] in app.settings[setting] }, set: { [app] in app.settings.set(setting, $0) })
         return HStack(spacing: Metrics.inset) {
-            Image(systemName: "gearshape").font(.ui(TextSize.body)).foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            HelperWords(
-                name: String(localized: "Load"), words: String(localized: "Kelp decides how many agents run at once"))
-            Toggle("Load", isOn: on).toggleStyle(.switch).controlSize(.small).labelsHidden()
+            Image(systemName: symbol).font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                .frame(width: Metrics.iconSlot).accessibilityHidden(true)
+            HelperWords(name: name, words: words)
+            Toggle(name, isOn: on).toggleStyle(.switch).controlSize(.small).labelsHidden()
         }
         .padding(.vertical, Metrics.gapWide)
     }

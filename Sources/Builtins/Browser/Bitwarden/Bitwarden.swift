@@ -26,6 +26,8 @@ final class Bitwarden: LoginSource {
     @ObservationIgnored var again: Task<Void, any Error>?
     /// How long until it is tried again without a network. Tests shorten it.
     @ObservationIgnored var patience: Duration = .seconds(300)
+    /// How long until it is tried again when its server took too many at once.
+    @ObservationIgnored var pace: Duration = .seconds(15)
 
     init(_ app: AppModel) { self.app = app }
     static func of(_ app: AppModel) -> Bitwarden { app.part { Bitwarden(app) } }
@@ -177,7 +179,7 @@ final class Bitwarden: LoginSource {
         FoundLogin.usable(saved(items), at: origin)
     }
 
-    private nonisolated static func saved(_ items: [JSONValue]) -> [FoundLogin.Saved] {
+    nonisolated static func saved(_ items: [JSONValue]) -> [FoundLogin.Saved] {
         items.filter { $0["deletedDate"]?.string == nil }.map { item in
             FoundLogin.Saved(
                 addresses: (item["login"]?["uris"]?.array ?? []).compactMap { $0["uri"]?.string },
