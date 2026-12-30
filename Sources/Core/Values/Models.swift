@@ -234,8 +234,7 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// daemon sets it from the caller's process, never from what the caller sent, so an agent may act on what it
     /// started and nothing more.
     public var origin: String?
-    /// Whether Claude Code got Kelp's browser skill, and why ("on · Vite in package.json"). nil for agents without
-    /// skills.
+    /// Whether Claude Code got Kelp's browser skill, and why ("on · Vite in package.json"). nil for other agents.
     public var browser: String?
     /// Set when the session is working but nothing has been heard from it for minutes (no hook, or no output for an
     /// agent without hooks). The sidebar then says "quiet 34m", not a working ring. nil while news keeps coming.
