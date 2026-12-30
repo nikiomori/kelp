@@ -65,7 +65,7 @@ extension BrowserTab {
             // First something small to answer: WebKit closes a page that says nothing within 50 ms, and one that is out
             // of sight takes longer to wake.
             web.evaluateJavaScript("0", in: nil, in: Self.world) { [weak self] _ in self?.tryToClose() }
-            leaving.clock.after(3) { [weak self] in self?.hangs() }
+            leaving.clock.after(asked.hangs ? 0 : 3) { [weak self] in self?.hangs() }
         }
     }
 

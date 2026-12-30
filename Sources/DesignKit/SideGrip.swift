@@ -69,8 +69,8 @@ public final class SideGrip: NSView {
     }
     override public func keyDown(with event: NSEvent) {
         switch event.specialKey {
-        case .leftArrow?: onStep(-1)
-        case .rightArrow?: onStep(1)
+        case isLevel ? .upArrow : .leftArrow: onStep(-1)
+        case isLevel ? .downArrow : .rightArrow: onStep(1)
         default: super.keyDown(with: event)
         }
     }

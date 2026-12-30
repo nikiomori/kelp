@@ -95,7 +95,8 @@ extension BrowserTab {
         asked.refused.subtract(entries)
         if wish == .news {
             setNews(site, answer)
-            if answer == .allow { web.reload() }   // the page learns it as it loads
+            // The page learns it as it loads. What was typed on it, or sent to it, isn't worth that.
+            if answer == .allow, holds.typed.isEmpty, !holds.posted { web.reload() }
             return
         }
         for entry in entries {
