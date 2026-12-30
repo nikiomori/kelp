@@ -8,7 +8,7 @@ extension ConversationTurns {
 }
 
 extension ConversationTurns.Reader {
-    /// The words that an agent said, if there are any. Codex writes its plan between tags, which its terminal leaves out.
+    /// The words that an agent said, if any. Codex writes its plan between tags, which its terminal leaves out.
     static func said(_ raw: String) -> String? {
         let text = ["<proposed_plan>", "</proposed_plan>"].reduce(raw) { $0.replacingOccurrences(of: $1, with: "") }
             .trimmingCharacters(in: .whitespacesAndNewlines)
