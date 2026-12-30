@@ -80,6 +80,68 @@ private func orders(_ path: String) throws -> [String] {
     try server.close()
 }
 
+/// Another chat worked after the turn and left the files as they were. A database it changed is its to lose too, but
+/// not what the project wrote once that chat had stopped.
+@Test(arguments: [
+    ("nothing", "nothing", true), ("nothing", "a row", true), ("a row", "nothing", false), ("a copy", "nothing", false)
+])
+func aTurnIsUndoneUnlessAnotherChatChangedADatabaseSince(during: String, after: String, goes: Bool) async throws {
+    let w = try await world(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
+    defer { w.d.stop() }
+    let wt = try await firstWorkspace(w), (_, server) = try shop(in: wt.path)
+    func write(_ what: String, _ turn: SessionTurns.Mark?) async throws {
+        if what == "a row" { try await server.write { try $0.execute(sql: "INSERT INTO orders VALUES (3, 'new')") } }
+        guard what == "a copy", let turn else { return }   // the branch's own in Postgres, kept as the agent changes it
+        try w.d.sessions.turns.databases.change(turn.id) {
+            $0.append(KeptDatabase(worktreeId: wt.id, name: "app_fix", engine: .postgres, template: "kelp_x"))
+        }
+    }
+    func turn(_ what: String = "nothing") async throws -> SessionTurns.Mark {
+        let made = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "claude-like"))
+        let chat = try #require(w.d.sessions.existing(made.id))
+        chat.hook(.working)
+        await saved(w, made.id)
+        await chat.turnWorkDone()
+        let turn = try #require(try w.d.store.turns(session: made.id).first)
+        try await write(what, turn)
+        chat.hook(.done)
+        await saved(w, made.id)
+        await chat.turnWorkDone()
+        return turn
+    }
+    let mine = try await turn(), other = try await turn(during)
+    try await write(after, nil)
+    #expect(try await w.c.call(SessionTurns(id: other.session)).first?.databases == (during != "nothing"))
+    let undo = SessionTurnUndo(id: mine.session, turn: mine.id)
+    if goes {
+        #expect(try await w.c.call(undo).databases?.map(\.name) == (after == "a row" ? ["shop.sqlite3"] : nil))
+    } else {
+        await expectRefusal(says: "Another agent has worked in this folder since") { try await w.c.call(undo) }
+    }
+    try server.close()
+}
+
+/// Of a turn an older Kelp kept, nobody knows whether it changed a database. It is taken for one that didn't: else each
+/// old answer that changed nothing would offer to be undone.
+@Test func aTurnOfAnOlderKelpChangedNoDatabase() throws {
+    let path = tmp().appendingPathComponent("kelp.db").path
+    do {
+        let old = try DatabaseQueue(path: path)
+        try Store.migrator.migrate(old, upTo: "session.choiceAt")
+        try old.write { db in
+            for (id, end) in [("over", "t"), ("missed", nil)] {
+                try db.execute(
+                    sql: """
+                        INSERT INTO turn (id, session, tree, folder, prompt, at, endTree)
+                        VALUES (?, 'a', 't', '/', '', ?, ?)
+                        """, arguments: [id, Date(), end])
+            }
+        }
+    }
+    let turns = try Store(path: path).turns(session: "a").sorted { $0.id < $1.id }
+    #expect(turns.map(\.id) == ["missed", "over"] && turns.map(\.databases) == [nil, false])
+}
+
 /// Put Back puts back only the databases its sheet listed: one the project's code changed after the sheet was shown
 /// stays as it is.
 @Test func putBackLeavesADatabaseTheSheetDidntList() async throws {
@@ -261,13 +323,14 @@ func theSheetSaysWhatTheAgentDid(runs: [String: Int], said: String?) {
 func aTurnsPostgresCopyIsListedOnlyBeforeItsFirstChange(had: [String], made: String?, listed: [String], kept: Bool) {
     let run = DatabaseRun(
         id: "r", database: "app_fix", sql: "UPDATE a SET x = 1", session: "s", at: Date(), state: .done)
-    var all = had.first.map { first in
-        [
-            KeptDatabase(
-                worktreeId: "w", name: "app_fix", engine: .postgres, template: first == "cannot" ? nil : first,
-                cannot: first == "cannot" ? "busy" : nil, runs: had.contains("ran") ? [run] : [])
-        ]
-    } ?? []
+    var all =
+        had.first.map { first in
+            [
+                KeptDatabase(
+                    worktreeId: "w", name: "app_fix", engine: .postgres, template: first == "cannot" ? nil : first,
+                    cannot: first == "cannot" ? "busy" : nil, runs: had.contains("ran") ? [run] : [])
+            ]
+        } ?? []
     var copy = KeptDatabase(worktreeId: "w", name: "app_fix", engine: .postgres, template: made)
     if made == nil { copy.cannot = "busy" }
     #expect(Databases.keep(copy, in: &all) == kept)

@@ -70,9 +70,13 @@ extension OneAtATime {
                 id: "1", role: role, text: "The queue gives up too early.", at: Date(timeIntervalSince1970: 0))
             turn.ended = Date(timeIntervalSince1970: 60)
             let answer = role == .agent ? ChatAnswer(ended: Date(timeIntervalSince1970: 60), began: nil) : nil
+            let model = chat()
+            model.turnsKept = [
+                .init(session: "a", tree: "t", head: nil, folder: "/p", prompt: "", at: Date(timeIntervalSince1970: 1))
+            ]
             let window = window(
                 TurnView(
-                    turn: turn, model: chat(), code: .labelColor, answer: answer, place: role == .user ? .start : nil))
+                    turn: turn, model: model, code: .labelColor, answer: answer, place: role == .user ? .start : nil))
             // The chat's own view is asked, as `ChatHost` does: the text under a click has a menu of its own.
             let view = try #require(window.contentView), hand = Hand(window: window)
             let menus = stride(from: 1, to: window.frame.height, by: 4).lazy.compactMap {

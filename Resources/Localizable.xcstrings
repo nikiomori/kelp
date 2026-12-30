@@ -3347,40 +3347,6 @@
         }
       }
     },
-    "Kelp has no copy of the files from before this turn.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "У Kelp нет копии файлов до этого хода."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp hat keine Kopie der Dateien von vor dieser Runde."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp no tiene una copia de los archivos anterior a este turno."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このターンより前のファイルのコピーがKelpにありません。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp 没有此轮之前的文件副本。"
-          }
-        }
-      }
-    },
     "Latest": {
       "localizations": {
         "ru": {

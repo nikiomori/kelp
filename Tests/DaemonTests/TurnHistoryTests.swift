@@ -57,7 +57,7 @@ import Testing
 }
 
 /// A turn undone puts its folder back as the turn found it: after a look at what goes, only while nothing changed since
-/// the look, with .env files left alone, and never past a commit or beside another agent in the folder.
+/// the look, with .env files left alone, and never past a commit or beside another agent at work in the folder.
 @Test func aTurnIsUndoneOnlyAsPreviewed() async throws {
     let w = try await world(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
     defer { w.d.stop() }
@@ -106,10 +106,11 @@ import Testing
     }
     #expect(file("a.txt") == before && file("b.txt") == "mine\n")
     try FileManager.default.removeItem(atPath: wt.path + "/b.txt")
-    // Another agent in the folder, or a commit since: no.
+    // Another agent at work in the folder, or a commit since: no.
     let other: Session = try await w.c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
-    await expectRefusal(says: "Another agent works in this folder") {
+    try #require(w.d.sessions.existing(other.id)).hook(.working)
+    await expectRefusal(says: "Another agent has worked in this folder since that turn began") {
         try await w.c.call(SessionTurnUndo(id: s.id, turn: turn.id))
     }
     _ = try await w.c.call("session.kill", .obj(["id": .string(other.id)]))
@@ -480,4 +481,19 @@ import Testing
     #expect(try Git.resolve(Turns.endRef(mark.id), cwd: wt.path, remotes: .none) != nil)   // kept from git gc
     try w.d.sessions.pauseSessions(of: wt.id)
     #expect(try await w.c.call(GitDiff(id: wt.id, source: .turn, session: s.id)).map(\.path) == ["agent.txt"])
+}
+
+/// A turn that ended just now is listed with its end, though its snapshot takes a moment: the chat asks as the agent
+/// comes to rest.
+@Test func theTurnsAreReadWithTheLastOnesEnd() async throws {
+    let w = try await world(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
+    defer { w.d.stop() }
+    let wt = try await firstWorkspace(w)
+    let chat = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "claude-like"))
+    let live = try #require(w.d.sessions.existing(chat.id))
+    live.hook(.working)
+    live.inOrder { _ = DispatchSemaphore(value: 0).wait(timeout: .now() + 0.3) }   // a busy Mac
+    live.hook(.done)
+    let turn = try #require(try await w.c.call(SessionTurns(id: chat.id)).first)
+    #expect(turn.endTree == turn.tree && turn.databases == false)
 }

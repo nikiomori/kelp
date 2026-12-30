@@ -306,7 +306,9 @@ extension LiveSession {
             if guessed == nil, wasGuess || status != record.status { tookUp(as: status) }
             let isDeferred = defers(status)   // asked each time, as one that was over before it was told is forgotten
             guard status != record.status, record.status != .exited, !isDeferred else { return said }
-            trail.add("\(record.status.rawValue) → \(status.rawValue)  \(detector.source)")
+            let runsOn = !status.isAtWork && leavesWork
+            trail.add(
+                "\(record.status.rawValue) → \(status.rawValue)  \(detector.source)\(runsOn ? StatusTrail.goesOn : "")")
             if status == .waiting { menuID = UUID() } else { approval = nil }
             record.status = status
             wentOn = Date()

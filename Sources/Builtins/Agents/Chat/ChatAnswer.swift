@@ -62,6 +62,15 @@ struct ChatAnswer: Equatable {
     /// Whether something that happened at `at` belongs to this turn.
     func holds(_ at: Date) -> Bool { at <= ended && at > after ?? .distantPast }
 
+    /// The turn of `kept` (newest first) that its Undo takes back: the one that began with the user's message, and with
+    /// it what the agent did once woken since. nil when nothing changed, or Kelp has no copy from before it.
+    func undoes(_ kept: [SessionTurns.Mark]) -> SessionTurns.Mark? {
+        let own = kept.filter { holds($0.at) }
+        // When all that are kept are its own, the first may be gone already.
+        guard let first = own.last, own.count < SessionTurns.most else { return nil }
+        return own.first?.endTree != first.tree || own.contains { $0.databases != false } ? first : nil
+    }
+
     /// When it came, and how long it took.
     var words: [String] {
         let time = ended.formatted(date: .omitted, time: .shortened)
@@ -124,12 +133,15 @@ extension ChatModel {
     /// Where the chat can go from `answer`: the buttons under it, and rows of its menu.
     func ways(from answer: ChatAnswer) -> [Way] {
         guard canGoBack, !answer.goesOn else { return [] }
-        let back: Way = ("arrow.uturn.backward", String(localized: "Undo Turn…"), { await self.undo(answer) })
-        guard AgentActions(app).canFork(id) else { return [back] }
-        return [
-            ("arrow.triangle.branch", String(localized: "Fork After This Answer"), { await self.fork(after: answer) }),
-            back
-        ]
+        var ways: [Way] = []
+        if AgentActions(app).canFork(id) {
+            let title = String(localized: "Fork After This Answer")
+            ways.append(("arrow.triangle.branch", title, { await self.fork(after: answer) }))
+        }
+        if let turn = answer.undoes(turnsKept) {
+            ways.append(("arrow.uturn.backward", String(localized: "Undo Turn…"), { await self.undo(turn) }))
+        }
+        return ways
     }
 
     /// Goes on from `answer` in a new chat beside this one; from the last, with a plain copy.
@@ -143,13 +155,15 @@ extension ChatModel {
         actions.fork(id, after: point.id)
     }
 
-    /// Undoes the turn `answer` ended, after asking.
-    func undo(_ answer: ChatAnswer) async {
-        guard let marks = await app.call(SessionTurns(id: id)) else { return }
-        guard let mark = marks.first(where: { answer.holds($0.at) }) else {
-            return Banner.show(String(localized: "Kelp has no copy of the files from before this turn."))
-        }
-        if let came = await TurnUndo.ask(mark, in: app), !came.undone { Banner.show(came.words) }
+    /// Reads the turns that can be undone.
+    func readTurns() async {
+        guard canGoBack, let kept = await app.quiet(SessionTurns(id: id)), !Task.isCancelled else { return }
+        turnsKept = kept
+    }
+
+    /// Undoes `turn`, after asking.
+    func undo(_ turn: SessionTurns.Mark) async {
+        if let came = await TurnUndo.ask(turn, in: app), !came.undone { Banner.show(came.words) }
     }
 }
 
