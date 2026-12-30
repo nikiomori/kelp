@@ -177,7 +177,9 @@ private struct MuseLog {
     // MARK: What was said
 
     private mutating func ask(_ words: String, _ pictures: [[String: Any]]) {
-        guard isHelper, let told = words.wholeMatch(of: Self.role.regex) else { return out.ask(words, pictures) }
+        guard isHelper, let told = words.wholeMatch(of: Self.role.regex) else {
+            return out.ask(MusePath.unmarked(words), pictures)
+        }
         out.begin(task: String(told.2), agent: String(told.1))
     }
 
