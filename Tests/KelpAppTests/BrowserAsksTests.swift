@@ -35,7 +35,8 @@ import WebKit
 
     /// Waits for the question, fills its fields in, and answers it. Gives its words.
     func answer(_ yes: Bool, typing: [String] = []) async throws -> [String] {
-        #expect(try await waitFor { window.attachedSheet != nil })
+        let came = try await waitFor { window.attachedSheet != nil }
+        #expect(came, "no question; the page's tab is \(place.id(of: tab) == nil ? "gone" : "still there")")
         let sheet = try #require(window.attachedSheet)
         let fields = sheet.contentView?.allSubviews(of: NSTextField.self) ?? []
         for (field, text) in zip(fields.filter(\.isEditable), typing) { field.stringValue = text }
