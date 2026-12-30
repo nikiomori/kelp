@@ -25,6 +25,16 @@ import WebKit
     #expect(PageStates(folder: folder).read("one") == one)   // the next start
     states.keep(only: ["two"])
     #expect(states.read("one") == nil && states.read("two") == one)
+
+    // The last hour is cleared: what was written before it stays.
+    states.keep(one, of: "one")
+    states.finish()
+    try FileManager.default.setAttributes(
+        [.modificationDate: Date.now - 7200], ofItemAtPath: folder.appendingPathComponent("one.plist").path)
+    states.forget(since: .now - 3600)
+    #expect(states.read("one") == one && states.read("two") == nil)
+    states.forget(since: .distantPast)
+    #expect(states.read("one") == nil)
 }
 
 @Test func onlyTabsThatAreWrittenDownAreRemembered() {

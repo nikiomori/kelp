@@ -44,7 +44,7 @@ final class PageSleep {
         }
     }
 
-    /// A page came on screen, or left it.
+    /// A page came on screen, or left it, or was opened behind the others.
     func moved(_ page: BrowserTab, shown: Bool, now: Date = Date()) {
         hidden.removeAll { $0.page == nil || $0.page === page }
         if !shown { hidden.append(Hidden(page: page, since: now)) }
@@ -98,23 +98,20 @@ extension BrowserTab: SleepingTab {
     var staysAwake: Bool { busy || !holds.typed.isEmpty }
 
     /// Lets go of the page if nothing is lost with it, once its frames said whether the text typed in them is still
-    /// there (a sent message isn't).
+    /// there (a sent message isn't), and the page itself that it may go (a file on its way to the site may not).
     /// Limit: a sign-in's window loses the page that opened it, if that one sleeps before the sign-in is done.
     func sleep() {
-        guard !staysAwake else { return busy ? () : sleepUnlessTyped() }
-        letGo()
+        guard !busy else { return }
+        Task {
+            for frame in holds.typed where await holdsText(in: frame) { return }
+            guard await losesNothing(), !busy, !onScreen else { return }
+            letGo()
+        }
     }
 
     private func letGo() {
         keepState()
         if let home { home.sleep(self) } else { app.workbench.sleep(self) }
-    }
-
-    private func sleepUnlessTyped() {
-        Task {
-            for frame in holds.typed where await holdsText(in: frame) { return }
-            if !busy, !onScreen { letGo() }
-        }
     }
 
     func holdsText(in frame: WKFrameInfo) async -> Bool {

@@ -135,23 +135,30 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
         guard opensOutside(url) else { return refuse(url) }
         hand(url)
     }
-    private static func hand(_ url: URL) { NSWorkspace.shared.open(url) }
+    /// A test's stands in for the Mac's.
+    static var hand: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// Shows a bot's chat in OpenBot, which a button that says so asks for.
     package static func openInOpenBot(_ bot: String) { if let link = Bot.link(bot) { hand(link) } }
 
     /// Opens a link to another app (vscode://, linear://), from a terminal's ⌘-click or an agent's `kelp open`, once
     /// the user says so in a sheet naming the app macOS would use. Its Always keeps the answer for that kind of link
     /// (`SettingKeys.appLinks`, listed in Settings › General). Web pages, mail and System Settings go as `openOutside`
-    /// sends them. A file's link, Kelp's own and a kind no app here opens are refused, as before. `opener`, `ask` and
-    /// `open` stand in for macOS and the sheet in tests.
+    /// sends them. A file's link, Kelp's own and a kind no app here opens are refused, as before. A web page's is asked
+    /// about each time: an Always given in a terminal is no word about every site. One it goes to by itself is so also
+    /// for mail and System Settings, and is refused without a word. `opener`, `ask` and `open` stand in for macOS and
+    /// the sheet in tests.
     package static func openInApp(
-        _ url: URL, in app: AppModel, opener: ((URL) -> URL?)? = nil, ask: (@MainActor (NSAlert) async -> Bool)? = nil,
+        _ url: URL, in app: AppModel, from source: AppLinkSource = .kelp, opener: ((URL) -> URL?)? = nil,
+        ask: (@MainActor (NSAlert) async -> Bool)? = nil,
         open: (@MainActor (URL) -> Void)? = nil
     ) async {
-        if opensOutside(url) { return openOutside(url) }
-        guard let kind = url.scheme?.lowercased(), let name = appName(url, opener: opener) else { return refuse(url) }
-        if !app.settings[SettingKeys.appLinks].contains(kind) {
+        if source != .page, opensOutside(url) { return openOutside(url) }
+        guard let kind = url.scheme?.lowercased(), let name = appName(url, opener: opener) else {
+            return source == .page ? () : refuse(url)
+        }
+        if source != .kelp || !app.settings[SettingKeys.appLinks].contains(kind) {
             let alert = question(url, app: name)
+            alert.showsSuppressionButton = source == .kelp
             guard await (ask ?? { await runSheet($0) == .alertFirstButtonReturn })(alert) else { return }
             if alert.suppressionButton?.state == .on {
                 app.settings.set(
@@ -160,6 +167,9 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
         }
         (open ?? hand)(url)
     }
+
+    /// Where a link to another app comes from: Kelp's own places, a click on a web page, or such a page by itself.
+    package enum AppLinkSource { case kelp, click, page }
 
     /// The question before a link opens in another app: which app, the link itself, and Always for its kind.
     static func question(_ url: URL, app name: String) -> NSAlert {
