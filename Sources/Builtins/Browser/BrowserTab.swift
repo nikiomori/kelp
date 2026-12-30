@@ -107,8 +107,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     /// How far the page has loaded, as a line under the bar while it loads, its fill read when its layer updates.
     @ObservationIgnored private let progress = FillStack()
     @ObservationIgnored private lazy var progressWidth = progress.widthAnchor.constraint(equalToConstant: 0)
-    /// Set when the user's typing in the address bar removed text, so no completion is offered for it.
-    @ObservationIgnored var deleting = false
+    /// What the address bar had after its last change, as typed and as Kelp completed it.
+    @ObservationIgnored var typedLast: [String] = []
     let back = IconButton(.symbol("chevron.left"), tip: String(localized: "Back"), target: nil, action: nil)
     let forward = IconButton(
         .symbol("chevron.right"), tip: String(localized: "Forward"), target: nil, action: nil)
@@ -278,11 +278,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         if let asleep {
             wake(asleep)
         } else if let opened {
-            conditions.graphics = opened.from.graphics
-            conditions.flags = opened.from.flags
-            showConditions()
-            showStart(false)
-            showPage()
+            take(opened)
         } else if !agent || ownerSession != nil || previewFile != nil || !Self.loopback(start) {
             // An agent's page from before owners were recorded loads as it did, but for a local address: which
             // machine's localhost it was (this Mac's or an ssh host's) isn't known.
@@ -314,6 +310,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         box.reload = { [weak self] in self?.shownPage.reloadPage() }
         box.find = { [weak self] in self?.shownPage.finding.perform($0) }
         box.zoom = { [weak self] in self?.shownPage.zoom($0) }
+        box.isHeard = { [weak self] in self.map { $0.failed == nil && $0.webProcess != nil } == true }
         followSound()
         followNews()
         followLook()

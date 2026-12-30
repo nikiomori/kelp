@@ -162,15 +162,9 @@ extension OneAtATime {
     /// asks for nothing until it has rested there, and in a tab that isn't shown not at all. A closed one doesn't live
     /// on in what waits for the page to rest.
     @Test func aSwipeAsksForAllItComesBy() async throws {
-        let rows = Rows(), handle = ChatScroll.Handle()
-        let window = NSWindow(
-            contentRect: .init(x: 0, y: 0, width: 300, height: 200), styleMask: .titled, backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        let view = NSHostingView(rootView: RowsView(rows: rows, handle: handle))
-        window.contentView = view
-        view.layoutSubtreeIfNeeded()
-        let scroll = try #require(view.allSubviews(of: NSScrollView.self).first), page = scroll.contentView
+        let rows = Rows(), handle = ChatScroll.Handle(), window = rowsWindow(rows, handle)
+        let scroll = try #require(window.contentView?.allSubviews(of: NSScrollView.self).first),
+            page = scroll.contentView
         func move(to place: CGFloat) {
             page.scroll(to: NSPoint(x: 0, y: place))
             NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
@@ -206,6 +200,31 @@ extension OneAtATime {
         let hidden = ContinuousClock.now
         #expect(try await waitFor(5) { hidden.duration(to: .now) > .seconds(1) })
         #expect(rows.asked.isEmpty)
+    }
+
+    private func rowsWindow(_ rows: Rows, _ handle: ChatScroll.Handle) -> NSWindow {
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 300, height: 200), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        let view = NSHostingView(rootView: RowsView(rows: rows, handle: handle))
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        return window
+    }
+
+    /// A text at the page's top stays there as the chat changes over it, also one that had no height yet.
+    @Test(arguments: [CGFloat(0), 20]) func theTextAtTheTopStays(height: CGFloat) throws {
+        let handle = ChatScroll.Handle(), window = rowsWindow(Rows(), handle)
+        let inside = try #require(window.contentView?.allSubviews(of: ChatScroll.Inside.self).first)
+        let page = try #require(inside.enclosingScrollView?.contentView), text = NSTextField(labelWithString: "Line")
+        text.frame = NSRect(x: 0, y: 1500, width: 100, height: height)
+        inside.superview?.superview?.addSubview(text)
+        page.scroll(to: NSPoint(x: 0, y: 1500))
+        handle.stays()
+        text.frame = NSRect(x: 0, y: 1700, width: 100, height: 20)
+        window.contentView?.layoutSubtreeIfNeeded()
+        #expect(page.bounds.minY == 1700)
     }
 
     /// In a chat that shows translated, what is still to come is translated before it comes. Else each text would

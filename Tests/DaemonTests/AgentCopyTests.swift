@@ -394,7 +394,6 @@ private struct PiChat {
 }
 
 /// A question aside is answered with the chat's model and effort, and never in a mode that lets the agent work.
-/// OpenCode and Kilo are given an agent for it that may only read.
 @Test(arguments: [
     (
         "grok", ["--model", "m", "--reasoning-effort", "high", "--permission-mode", "auto", "--resume", "chat"],
@@ -412,8 +411,4 @@ func anAsideKeepsTheModelAndNotTheMode(agent: String, argv: [String], opens: [St
     let begin = try #require(command.firstIndex(of: "program"))
     #expect(Array(command[begin...].prefix(opens.count + 1)) == ["program"] + opens)
     #expect(command.contains("Why?") && Set(command).isDisjoint(with: ["auto", "autopilot", "yolo", "--auto"]))
-    guard let named = command.firstIndex(of: "--agent") else { return }
-    let given = try #require(command.prefix(begin).last?.split(separator: "=", maxSplits: 1).last)
-    let settings = try JSONDecoder().decode(JSONValue.self, from: Data(given.utf8))
-    #expect(settings["agent"]?[command[named + 1]]?["permission"]?["*"]?.string == "deny")
 }

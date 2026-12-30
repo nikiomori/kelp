@@ -69,7 +69,7 @@ extension Builtins {
                 pageCommand(app, "browser.openOutside", "Open in Browser") { $0.openExternal() },
                 pageCommand(app, "browser.reloadFromOrigin", "Reload Ignoring Cache") {
                     $0.reloadPage(fromOrigin: true)
-                },
+                }.standing(for: "git.review"),
                 pageCommand(app, "browser.inspect", "Web Inspector", key: "opt+cmd+i", when: { $0.inspector != nil }) {
                     $0.toggleInspector()
                 },
