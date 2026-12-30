@@ -2,6 +2,7 @@ import AppKit
 import Core
 import DesignKit
 import Foundation
+import TestSupport
 import Testing
 import WorkbenchKit
 
@@ -117,6 +118,35 @@ extension OneAtATime {
         rig.app.sessions[at].status = .waiting
         try await settle()
         #expect(button.toolTip == nil && button.item?.badge?.status == .waiting)
+    }
+
+    /// News that changes no tab leaves the strip as it was laid out, also with a file in front, which has no control of
+    /// its own to stand beside the tabs.
+    @Test func newsThatChangesNoTabLaysOutNoStrip() async throws {
+        let rig = try await AppRig(files: ["a.txt": "a\n"])
+        defer { rig.done() }
+        let (area, window) = shownArea(rig)
+        defer { window.orderOut(nil) }
+        area.open(TabURI.file(rig.repo + "/a.txt"))
+        let strip = try #require(area.groupViews.values.first?.strip)
+        #expect(try await waitFor { strip.measured != nil && !strip.needsLayout })
+        area.groupViews.keys.forEach { area.refreshGroup($0) }
+        #expect(strip.measured != nil && !strip.needsLayout)
+    }
+
+    /// A file's icon is one image in each theme. A fresh one equals no other: its tab would look changed, and be set
+    /// anew, at every agent's step.
+    @Test func aFilesIconIsOneImage() {
+        _ = testHome
+        let app = AppModel(builtins: [])
+        defer { app.settings.set(SettingKeys.iconTheme, nil) }
+        for theme in [FileIcon.plain, FileIcon.colorful, FileIcon.system] {
+            app.settings.set(SettingKeys.iconTheme, theme)
+            for folder in [false, true] {
+                let icon = { app.fileIcons.image("a.txt", folder: folder) }
+                #expect(icon() === icon(), "\(theme), folder: \(folder)")
+            }
+        }
     }
 
     /// News of an agent at work in another workspace leaves the panes on screen alone. A chat's of this one doesn't.
