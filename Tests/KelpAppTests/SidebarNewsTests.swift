@@ -33,6 +33,31 @@ extension OneAtATime {
         #expect(SidebarController.place(a) != place)   // ended: its row goes
     }
 
+    /// An agent's step leaves its project's icon as it was drawn. (A tint that is set again, the same one too, has it
+    /// drawn again.)
+    @Test func anAgentsStepDrawsNoProjectsIconAgain() throws {
+        var a = Session(id: "a", worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .working)
+        let own = Worktree(id: "w1", repoId: "r1", branch: "main", path: atlas.path)
+        let (vc, o, window) = try makeSidebar(repos: [atlas], worktrees: [own], sessions: [a])
+        window.orderFrontRegardless()   // only a list on screen has rows (never seen: unseen.c)
+        defer { window.orderOut(nil) }
+        window.setContentSize(NSSize(width: 280, height: 600))   // on screen it took the list's smallest size
+        vc.view.layoutSubtreeIfNeeded()
+        vc.sessionsChanged([a])
+        let row = o.row(forItem: try #require(vc.node("p:r1")) as SidebarController.Node)
+        let icon = try #require(o.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarCell).icon
+        func isToBeDrawn(_ view: NSView) -> Bool {
+            view.layer?.needsDisplay() == true || view.subviews.contains(where: isToBeDrawn)
+        }
+        CATransaction.flush()
+        a.step = SessionStep(tool: "Edit", detail: "a.swift")
+        vc.app.upsert(a)
+        vc.sessionsChanged([a])
+        #expect(!isToBeDrawn(icon))
+        icon.contentTintColor = icon.contentTintColor
+        #expect(isToBeDrawn(icon))
+    }
+
     /// Only what changed since the rows last showed it is shown again.
     @Test func anAgentsNewsLeavesTheOtherRowsAlone() throws {
         var a = Session(id: "a", worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .working)

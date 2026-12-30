@@ -14,10 +14,11 @@ extension Session {
     public var answeredAtWork: Bool { status == .working && answered == true }
     /// The commands running in the background beside the agent, one per line. The command the agent waits for is left
     /// out, because that is what the agent is doing, unless it has answered. Empty once the session's program is gone.
-    public var aside: [String] {
+    public var aside: [String] { asideWhole.map(AgentCommand.short) }
+    public var asideCount: Int { asideWhole.count }
+    private var asideWhole: [String] {
         guard status != .exited, status != .paused else { return [] }
-        return (background ?? []).filter { !waitsForCommand || answeredAtWork || $0 != awaiting }.map(
-            AgentCommand.short)
+        return (background ?? []).filter { !waitsForCommand || answeredAtWork || $0 != awaiting }
     }
     /// The tooltip for the session's tab and for the background-commands mark. It names the commands, which no row or
     /// tab has room for.
@@ -25,6 +26,7 @@ extension Session {
         let awaited =
             waitsForCommand && !answeredAtWork
             ? awaiting.map { [String(localized: "Waits for its command:"), AgentCommand.short($0)] } : nil
+        let aside = aside
         let lines = (awaited ?? []) + (aside.isEmpty ? [] : [String(localized: "Running in the background:")] + aside)
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }

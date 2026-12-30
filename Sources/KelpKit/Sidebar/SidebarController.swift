@@ -388,4 +388,6 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     var windowUnderPointer: () -> Int = {
         NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
     }
+    /// The row it was last asked for, when, and whether the pointer was on it and not on a window over it.
+    var asked: (row: Int, at: TimeInterval, isFree: Bool) = (-1, 0, false)
 }
