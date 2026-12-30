@@ -93,7 +93,7 @@ extension ChatModel {
             await kept(file, of: turn).map {
                 TabURI.diff(workspace, file: $0.path, source: .turn, session: id, turn: $0.mark.id)
             } ?? TabURI.file(fullPath(file.path))
-        _ = app.workbench.openBeside(uri, in: workspace)
+        _ = app.workbench.openBeside(uri, in: workspace, of: id)
     }
 
     /// What a turn changed in `file`, or nil when there are no lines to show.

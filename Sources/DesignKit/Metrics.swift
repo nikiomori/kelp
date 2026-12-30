@@ -114,6 +114,7 @@ public enum Metrics {
     public static let iconHero: CGFloat = 40   // the one big symbol of an empty window or workspace
     public static let iconGap: CGFloat = 2   // between two icon buttons side by side
     public static let iconGlow: CGFloat = 7   // the blur of a project's colour around its icon
+    public static let chatColumn: CGFloat = 360   // the least a chat keeps when a file comes beside two of them
     public static let paneDim: CGFloat = 0.5   // how far a pane without focus fades toward the background
     public static let unlit: CGFloat = 0.25   // off the pointer's path in a drawn map; a lapsed pairing code
     public static let stroke: CGFloat = 1.4   // a drawn ring or curve: a map's nodes, a list's lanes

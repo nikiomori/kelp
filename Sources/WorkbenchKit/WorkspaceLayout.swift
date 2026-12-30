@@ -37,6 +37,8 @@ public struct WorkspaceLayout: Codable, Equatable {
     /// Whether every pane shows beside a web page too, as the user asked for there. Panes that Kelp put side by side
     /// are one there otherwise (`fold`).
     public var allBesidePage: Bool?
+    /// The chat's tab whose pane the files share, where one more pane would leave the chats too little room (`tile`).
+    public var over: String?
     /// The panes as they were before they became one.
     public var folded: Panes?
     /// The pages agents work in, each with its chat (`TabRef.by`). They stand in no pane: a small picture over the chat

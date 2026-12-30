@@ -195,7 +195,7 @@ extension ChatModel {
         guard let session else { return }
         if url.isFileURL, let line = url.fragment, line.hasPrefix("L"), let workspace = session.worktreeId {
             let file = TabURI.file(url.path(percentEncoded: false), line: Int(line.dropFirst()))
-            _ = app.workbench.openBeside(file, in: workspace)
+            _ = app.workbench.openBeside(file, in: workspace, of: id)
             return
         }
         PaneView.openLink(
