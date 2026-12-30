@@ -4,6 +4,8 @@
 until someone goes looking for it. A change that makes a simple thing harder to do or to explain is the wrong change.
 
 1. `scripts/build-ghostty.sh` once, then `swift build` and `swift test`.
+   `KELP_BUILD=CoreTests swift test` builds and runs one test module, or several (`KELP_BUILD="CoreTests ArchitectureTests"`):
+   after a change in `Core`, seconds instead of minutes.
 2. Lint with `swiftlint`, format with `swift format -r -i Sources Tests`.
 3. Read [docs/architecture.md](docs/architecture.md) first: module boundaries (the app talks to the daemon only through JSON-RPC) are enforced
    by `Tests/ArchitectureTests`.

@@ -191,17 +191,33 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
     /// Return and ⇧Return reach the delegate as the same command, so the text view notes whether Shift was held.
     private final class Text: NSTextView {
         var shiftHeld = false
+        private var isNow = false   // ⌘↩, while it is the input method's
         var onFocus: ((Bool) -> Void)?
         var onPaste: ((NSPasteboard) -> Bool)?
         var onTaken: ((String) -> Void)?
         var onReturnNow: (() -> Void)?
+        /// ⌘↩, but not while a word is composed: then it is the input method's first, as ↩ is.
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
-            let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
-            guard event.type == .keyDown, mods == .command, [36, 76].contains(event.keyCode), let onReturnNow,
-                window?.firstResponder === self
-            else { return super.performKeyEquivalent(with: event) }
-            onReturnNow()
+            guard isReturnNow(event), !hasMarkedText(), window?.firstResponder === self else {
+                return super.performKeyEquivalent(with: event)
+            }
+            onReturnNow?()
             return true
+        }
+        private func isReturnNow(_ event: NSEvent) -> Bool {
+            event.type == .keyDown && [36, 76].contains(event.keyCode) && onReturnNow != nil
+                && event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command
+        }
+        /// The input method let ⌘↩ through (as a command that means nothing): it sends if the word is whole now.
+        override func doCommand(by selector: Selector) {
+            guard isNow else { return super.doCommand(by: selector) }
+            if !hasMarkedText() { onReturnNow?() }
+        }
+        /// AppKit tells nobody of a word while it is composed. It is in the field all the same: the grey words would
+        /// stay over it, and the message would go without it.
+        override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+            super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+            delegate?.textDidChange?(Notification(name: NSText.didChangeNotification, object: self))
         }
         override func paste(_ sender: Any?) {
             if onPaste?(.general) != true { super.paste(sender) }
@@ -242,7 +258,9 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         }
         override func keyDown(with event: NSEvent) {
             shiftHeld = event.modifierFlags.contains(.shift)
+            isNow = isReturnNow(event)
             super.keyDown(with: event)
+            isNow = false
         }
     }
 }

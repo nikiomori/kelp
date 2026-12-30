@@ -45,7 +45,8 @@ public enum CodexHooks {
     /// In 0.171 a child's session_id is the root's and agent_id is its own. 0.133 omits agent_id;
     /// 0.129 also uses the child's own session_id. The rollout's session_meta identifies user threads in all three.
     /// Both hook inputs are flat, compact JSON with escaped quotes in the prompt and reply. Until the rollout
-    /// is written, report only the state so the daemon keeps its last confirmed thread.
+    /// is written, report only the state so the daemon keeps its last confirmed thread. Codex hands a hook to the
+    /// account's login shell, and zsh reads `$r:c` as a change to `r`, hence the braces.
     private static func hostTurn(_ event: String, _ state: String) -> String {
         Hooks.hostStart + #"p=$(cat);case "$p" in \{*\}) ;; *) exit 0;; esac;"#
             + #"case "$p" in *\"agent_id\":*|*\"agent_type\":*) exit 0;; esac;"#
@@ -56,7 +57,7 @@ public enum CodexHooks {
             + #"[ -f "$t" ] && IFS= read -r m < "$t" || return 0;case "$m" in *\"type\":\"session_meta\"*) ;; *) return 0;; esac;"#
             + #"case ${m#*\"source\":} in \{\"subagent\":*|\{\"internal\":*) exit 0;; "#
             + #"\"cli\"*|\"vscode\"*|\"exec\"*|\"mcp\"*|\{\"custom\":*) ;; *) return 0;; esac;"#
-            + #"case ${m#*\"id\":} in \"$id\"*) r=$r:conv=$id;; esac;};r=state=\#(state);thread;"#
+            + #"case ${m#*\"id\":} in \"$id\"*) r=${r}:conv=$id;; esac;};r=state=\#(state);thread;"#
             + #"tmux set-option -q \#(RemoteHost.statusOption) "$r";"# + Hooks.hostSend
     }
 
