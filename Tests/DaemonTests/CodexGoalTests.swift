@@ -31,9 +31,11 @@ private struct Chat {
         id = try await w.c.call(SessionCreate(cwd: folder.path, agent: "codex")).id
         try await isUp()
     }
-    /// It has the chat's file open by now, which says whose it is.
+    /// It has the chat's file open by now, which says whose it is, and rests: no tick looks after it.
     func isUp() async throws {
         #expect(try await waitFor { try w.d.agentUsage.conversations.chatFile(of: row, live: live) != nil })
+        try live.state.withLock { $0.startedUp = true }
+        #expect(try await waitFor { try live.state.withLock { $0.atRest } })
     }
     func hook(_ event: String, _ name: String, by agent: String? = nil) async throws {
         var hook = SessionHook(
