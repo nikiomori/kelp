@@ -325,6 +325,22 @@ func whetherACodexPlansIsRead(lines: [String], runs: String) throws {
     #expect(chat.turns[2].ended == JSONL.date(at(14)))
 }
 
+/// Codex tells of a thought in an event, the moment before it writes it down. It took the time since what came before.
+@Test func aThoughtOfCodexsIsAsLongAsItTook() throws {
+    func line(_ type: String, _ payload: [String: Any], _ second: Int) -> [String: Any] {
+        ["type": type, "timestamp": at(second), "payload": payload]
+    }
+    let hi: [String: Any] = ["type": "message", "role": "user", "content": [["type": "input_text", "text": "Hi"]]]
+    let call: [String: Any] = ["type": "function_call", "call_id": "c", "name": "exec_command", "arguments": "{}"]
+    let chat = ConversationTurns.chat(
+        inTail: try data([
+            line("response_item", hi, 1), line("event_msg", ["type": "item_completed"], 18),
+            line("response_item", ["type": "reasoning", "summary": [["text": "Look first."]]], 18),
+            line("response_item", call, 19)
+        ]), cut: false)
+    #expect(chat.turns.last?.thought == .init(text: "Look first.", seconds: 17))
+}
+
 /// A prompt's pictures show with it, one sent without words too, and can be asked for.
 @Test func aPromptKeepsItsPictures() throws {
     let png = Data([0x89, 0x50])

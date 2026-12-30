@@ -118,13 +118,20 @@ public enum SubagentTranscript {
         guard journal.steps.isEmpty, journal.told == nil, let entry = JSONL.object(line) else { return }
         if entry["type"] as? String == "session_init" {
             journal.kind = entry["agent"] as? String ?? journal.kind
-            journal.task = journal.task ?? WorkLog.firstLine(entry["task"] as? String)
+            journal.task = journal.task ?? WorkLog.firstLine((entry["task"] as? String).map(own))
         }
         let message = entry["message"] as? [String: Any], content = message?["content"]
         guard message?["role"] as? String == "user" else { return }
-        journal.told =
+        let told =
             content as? String
             ?? (content as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n\n")
+        journal.told = told.map(own)
+    }
+
+    /// A task without the line oh-my-pi puts over each.
+    private static func own(_ task: String) -> String {
+        let line = "Complete assignment thoroughly:\n\n"
+        return task.hasPrefix(line) ? String(task.dropFirst(line.count)) : task
     }
 
     private struct Assistant {

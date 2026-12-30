@@ -106,7 +106,7 @@ public enum ConversationTurns {
         var asked: [String: [Asked]] = [:], closed: [SessionQuestion]?
         var goal = Goal()   // Codex's
         private(set) var at: String?   // the entry's being read
-        private var before: String?   // the entry's before it
+        private var before: String?   // of what came before it
         private var thought: SessionConversation.Thought?   // not followed by a step or words yet
         /// The most of a run's thinking kept.
         static let longestThought = 20_000
@@ -135,9 +135,12 @@ public enum ConversationTurns {
         mutating func read(_ entry: [String: Any]) {
             if let place = places.back(with: entry) { leave(after: place) }
             let count = turns.count
-            defer { places.note(entry, before: count, turns: turns.count) }
             let payload = entry["payload"] as? [String: Any], at = entry["timestamp"] as? String
-            before = self.at
+            defer {
+                places.note(entry, before: count, turns: turns.count)
+                // Codex tells of each thing in an event too, the moment before it writes it down.
+                if entry["type"] as? String != "event_msg" { before = at }
+            }
             self.at = at
             known = known || ["user", "assistant", "message", "response_item"].contains(entry["type"] as? String)
             hear(entry)

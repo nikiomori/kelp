@@ -243,6 +243,7 @@ public enum ChatLines {
 enum GrokChat {
     static func messages(_ data: Data, summary: Data? = nil, mode: Data? = nil) -> Data {
         var out: [[String: Any]] = [], calls: [String: Int] = [:], prompting = false, plan = GrokPlan()
+        var stream: Int?   // when it began to write what it wrote last
         for line in JSONL.lines(data) {
             // Most lines are its hooks', and long: they are told by their bytes.
             guard line.range(of: hook) == nil, let entry = JSONL.object(line),
@@ -279,10 +280,13 @@ enum GrokChat {
                     let index = (own?["promptIndex"] as? Int).map(String.init)
                     out.append(ChatLines.message(["role": "user", "content": [block]], at: at, id: index))
                 }
-            case "agent_thought_chunk":
-                out.append(say(["type": "thinking", "thinking": words], at))
-            case "agent_message_chunk":
-                out.append(say(ChatLines.text(words), at))
+            case "agent_thought_chunk", "agent_message_chunk":
+                let kind = kind == "agent_message_chunk" ? "text" : "thinking", began = meta?["streamStartMs"] as? Int
+                // An agent of its own that reports cuts what it is writing in two.
+                let start = began != nil && began == stream ? said(kind, in: out.last) : nil
+                if start != nil { out.removeLast() }
+                out.append(say(["type": kind, kind: (start ?? "") + words], at))
+                stream = began
             case "tool_call":
                 guard let id = update["toolCallId"] as? String, calls[id] == nil else { continue }
                 calls[id] = out.count
@@ -327,6 +331,13 @@ enum GrokChat {
 
     private static func say(_ block: [String: Any], _ at: Date) -> [String: Any] {
         ChatLines.message(["role": "assistant", "content": [block]], at: at)
+    }
+
+    /// The words of a message of the agent's, if they are of this kind.
+    private static func said(_ kind: String, in line: [String: Any]?) -> String? {
+        let message = line?["message"] as? [String: Any]
+        guard message?["role"] as? String == "assistant" else { return nil }
+        return (message?["content"] as? [[String: Any]])?.first?[kind] as? String
     }
 
     private static func call(_ update: [String: Any]) -> (name: String, sent: [String: Any]) {

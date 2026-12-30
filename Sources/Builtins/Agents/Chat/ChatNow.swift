@@ -101,13 +101,13 @@ extension ChatModel {
 }
 
 /// How long the agent has been after its goal: "42 min". Nothing when that isn't known now.
-private struct ChatGoalTime: View {
+struct ChatGoalTime: View {
     let goal: ChatAims.Goal, runs: Bool
     var body: some View {
         if let paused = goal.paused {
             Text("Paused at \(Self.words(paused))")
         } else if runs, let since = goal.since {
-            TimelineView(.periodic(from: since, by: 60)) {
+            TimelineView(.periodic(from: since, by: 1)) {
                 Text(verbatim: Self.words($0.date.timeIntervalSince(since))).monospacedDigit()
             }
         }

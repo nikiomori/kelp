@@ -1,5 +1,5 @@
 import Core
-import Foundation
+import SwiftUI
 import TestSupport
 import Testing
 
@@ -67,4 +67,13 @@ private let start = Date(timeIntervalSince1970: 1_000_000)
     let fold = ChatItem.fold(ChatFold(work: [run], began: nil, ended: nil, before: "x"))
     #expect(fold.holds("d") && !fold.holds("x"))
     #expect(ChatItem.turn(run).holds("d") && !ChatItem.turn(run).holds("e"))
+}
+
+/// The time after a goal goes on by the second in its first minute, which says seconds.
+@Test @MainActor func aGoalsClockGoesOnFromItsStart() {
+    func width(after seconds: Double) -> CGFloat {
+        let goal = ChatAims.Goal("Tests pass", since: Date() - seconds)
+        return NSHostingView(rootView: ChatGoalTime(goal: goal, runs: true)).fittingSize.width
+    }
+    #expect(width(after: 40.5) > width(after: 0.5))
 }
