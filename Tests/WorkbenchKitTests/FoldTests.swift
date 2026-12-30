@@ -24,9 +24,11 @@ private func fold(_ layout: inout WorkspaceLayout) {
 
 @Test func foldedPanesAreOneAndComeBackAsTheyWere() throws {
     var (layout, tabs) = panes()
-    let before = layout
+    let before = layout, chats = Set([tabs["one"], tabs["two"]].compactMap { $0?.id })
+    #expect(Set(layout.alone.map(\.id)) == chats)
     fold(&layout)
     #expect(layout.root?.sessions.count == 1 && layout.focusedGroup?.tabs.count == 4)
+    #expect(Set(layout.alone.map(\.id)) == chats)   // each has a pane to itself where there's room
     #expect(layout.focusedGroup?.selected == tabs["one"]?.id)
     let once = layout
     fold(&layout)
