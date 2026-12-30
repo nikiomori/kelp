@@ -64,9 +64,9 @@ public enum CrushChat {
                 guard size < count else { return whole = false }
                 let raw = AgentDatabases.blob(st, 1), data = slim ? ChatTail.withoutPictures(raw) : raw
                 size += data.count
-                let blocks = (JSONL.object(data)?["parts"] as? [[String: Any]] ?? []).compactMap { block in
-                    (block["data"] as? [String: Any]).map { (block["type"] as? String ?? "", $0) }
-                }
+                var blocks = Self.blocks(of: data)
+                // The words of a long message are kept as a picture's bytes are.
+                if slim, blocks.contains(where: { isPaste($0.data) }) { blocks = Self.blocks(of: raw) }
                 let named = AgentDatabases.text(st, 3)
                 if model == nil, !named.isEmpty { model = named }
                 // An answer is there from its first word on. When it was done is said at its end.
@@ -79,6 +79,18 @@ public enum CrushChat {
             let setup = ChatLines.setup(model: model, effort: nil)
             return (ChatLines.data(messages.reversed().flatMap { $0 } + setup), whole)
         }
+    }
+
+    private static func blocks(of row: Data) -> [(type: String, data: [String: Any])] {
+        (JSONL.object(row)?["parts"] as? [[String: Any]] ?? []).compactMap { block in
+            (block["data"] as? [String: Any]).map { (block["type"] as? String ?? "", $0) }
+        }
+    }
+
+    /// Whether that is a message, or a part of one, that Crush attached as a file: what is pasted in more than ten
+    /// lines. One that the person attached has its path.
+    private static func isPaste(_ data: [String: Any]) -> Bool {
+        (data["Path"] as? String)?.wholeMatch(of: paste.regex) != nil
     }
 
     /// The summary that the conversation goes on from, or why there is none. Crush adds to it what it stands for.
@@ -104,6 +116,9 @@ public enum CrushChat {
             switch type {
             case "text":
                 return (data["text"] as? String).map { ChatLines.text(role == "assistant" ? withoutMarks($0) : $0) }
+            case "binary" where isPaste(data):
+                let words = (data["Data"] as? String).flatMap { Data(base64Encoded: $0) } ?? Data()
+                return ChatLines.text(String(decoding: words, as: UTF8.self))
             case "binary":
                 guard let mime = data["MIMEType"] as? String, mime.hasPrefix("image/") else { return nil }
                 return ["type": "image", "data": data["Data"] ?? "", "mimeType": mime]
@@ -165,6 +180,7 @@ public enum CrushChat {
     }
 
     private static let goingOn = "The previous session was interrupted because it got too long, the initial user "
+    private static let paste = HeldRegex(/paste_\d+\.txt/)
     private static let planMark = HeldRegex(/(?m)^[ `]*<!-- CRUSH_PLAN_(?:START|READY) -->[ `]*(?:\n|$)/)
     private static let exit = HeldRegex(/\n*(?:exit status \d+\n+)?Exit code \d+\s*$/)
 }
