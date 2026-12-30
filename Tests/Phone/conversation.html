@@ -472,6 +472,7 @@ async function run() {
   event({ ...asking, ask: { kind: 'question', text: 'Write notes', choices: ['Yes, proceed', 'No, reject'], whole: 'touch a &&\nls', note: 'Not reviewed' } });
   check(document.getElementById('a-about').textContent === 'touch a &&\nls' && document.getElementById('a-about-note').textContent === 'Not reviewed',
     'A command should show whole above its answers');
+  advance(1);
   document.querySelector('#a-choices button').click();
   check(chosen[1]?.whole === 'touch a &&\nls', 'The answer should say which command it is for');
   chosen[1].resolve({ ok: false });

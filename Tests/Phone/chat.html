@@ -120,8 +120,18 @@ async function run() {
   const picks = [...$('a-choices').querySelectorAll('button')].map(button => [...button.children].map(part => part.textContent).join('/'));
   check(picks.join('|') === (ru ? '1/Redis/Рекомендуется/In memory|2/SQLite' : '1/Redis/Recommended/In memory|2/SQLite'), `Answers: ${picks.join('|')}`);
   check($('a-choices').textContent.endsWith('SQLite') && $('box').contains($('a-choices')), 'The answers stand in the field');
+  // What was on its way as the question came is no answer to it: neither the tap nor the words, which stay.
+  $('a-choices').querySelector('button').click();
+  type('And the list');
+  $('send-form').requestSubmit();
+  await settle();
+  check(!chosen.length && replies.length === 1 && $('text').value === 'And the list', `Held for a moment: ${chosen.length} ${replies.join()} ${$('text').value}`);
+  now += 1000;
   $('a-choices').querySelector('button').click();
   check(chosen[0].answer === 'Redis (Recommended)', `The label goes back as it came: ${chosen[0].answer}`);
+  $('send-form').requestSubmit();
+  await settle();
+  check(replies.length === 2 && $('text').value === '', 'A moment later words go too');
   localStorage.clear();
 }
 run().then(() => { document.body.textContent = 'PASS'; }, error => { document.body.textContent = 'FAIL: ' + error.message; });

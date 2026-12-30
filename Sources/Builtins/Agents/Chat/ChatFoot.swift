@@ -299,6 +299,7 @@ struct ChatField: NSViewRepresentable {
                 if !draft.isEmpty, model.isArmed { prompt?.value = "" }
                 return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion()
             }
+            guard !model.asksAnew else { return }   // the words stay in the field
             // A "/" alone opens the agent's own list, whose first command would take the ↩.
             if draft.text.trimmingCharacters(in: .whitespacesAndNewlines) == "/" { return }
             let asksHere = draft.files.isEmpty
@@ -307,10 +308,11 @@ struct ChatField: NSViewRepresentable {
             prompt?.value = ""
             model.draft = ChatDraft()
             guard !here else { return }
+            let asked = model.card
             Task {
-                // Not taken: the banner says why, and the words are back to send again.
+                // Not taken: the banner says why, or the agent asks by now, and the words are back to send again.
                 var taken = false
-                if let text = await model.written(draft) {
+                if let text = await model.written(draft), model.asks == nil || model.card == asked {
                     taken = await model.send(
                         text, words: words, now: now, pasted: model.pasted(in: text, of: draft))
                 }

@@ -217,4 +217,31 @@ extension AppOfItsOwn {
         try #require(permissions.waits.withLock { $0[id] == nil })   // else its hook waits for minutes
         #expect(try await hook.value == #"{"One?":"my own answer"}"#)
     }
+
+    /// A held message that is sent at once is no answer: at a permission that came by then it would say No. It waits on.
+    @Test func sendNowAnswersNothing() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let client = rig.client, id = try await client.call(SessionCreate(cwd: rig.repo, command: "/bin/cat")).id
+        _ = try await client.call(SessionNext(id: id, add: "And the docs"))
+        _ = try await client.call(
+            "session.hook",
+            .object([
+                "id": .string(id), "event": "waiting", "hook_event_name": "PermissionRequest",
+                "notification": .object([
+                    "notification_type": "permission_request", "tool_name": "Bash",
+                    "tool_input": .object(["command": "touch a.txt"])
+                ])
+            ]))
+        let hook = Task { try await client.call(SessionPermissionWait(id: id)) }
+        let permissions = rig.daemon.sessions.permissions
+        #expect(try await waitFor { permissions.waits.withLock { $0[id] != nil } })
+        rig.app.sessions = try await client.call(SessionList())
+        let model = ChatModel(id: id, app: rig.app)
+        #expect(model.asks == .permission)
+        await model.sendNow("And the docs")
+        #expect(try await client.call(SessionList()).first?.next == ["And the docs"])
+        #expect(try await client.call(SessionChoose(id: id, answer: "allow")))   // else its hook waits for minutes
+        #expect(try await hook.value == "allow")
+    }
 }
