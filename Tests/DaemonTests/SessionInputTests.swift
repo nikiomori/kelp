@@ -189,7 +189,7 @@ func aResizeDoesntBringKeysTogether(sent: String?, first: String, then: String, 
     ])
     defer { w.d.stop() }
     let picture = w.root.appendingPathComponent("a.png")
-    try Data().write(to: picture)
+    try writePicture(to: picture, .png)
     let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "claude")).id
     let live = try #require(w.d.sessions.existing(id))
     #expect(try await waitFor(30) { live.startedUp && live.takesPastes })

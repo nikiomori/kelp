@@ -42,7 +42,7 @@ private struct Looks {
         agent.pictures = takes.flatMap(AgentManifest.Pictures.init)
         let w = try daemon(agents: [agent])
         let paths = named.map { w.root.appendingPathComponent($0) }
-        for path in paths { try Data().write(to: path) }
+        for path in paths { try writePicture(to: path, .png) }
         let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent.id)).id
         #expect(try await waitFor(10) { w.d.sessions.existing(id)?.takesPastes == true })
         message = paths.map { ShellQuote.escapedPath($0.path) }.joined(separator: " ") + " Look at both"
