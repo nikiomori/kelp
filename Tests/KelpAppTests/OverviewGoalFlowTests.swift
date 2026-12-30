@@ -90,14 +90,14 @@ import Testing
     }
 
     /// ↩ as the window gets it, which gives the main button's answer once the question has stood there for a moment.
-    func pressReturn() throws {
+    func pressReturn(held: Bool = false) throws {
         let window = try #require(main.window)
         window.sendEvent(
             try #require(
                 NSEvent.keyEvent(
                     with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
                     windowNumber: window.windowNumber, context: nil, characters: "\r",
-                    charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)))
+                    charactersIgnoringModifiers: "\r", isARepeat: held, keyCode: 36)))
     }
 }
 
@@ -161,6 +161,71 @@ extension OneAtATime {
                     return try rig.daemon.store.tree(more)?.state == .running
                 }, "\(name)")
         }
+    }
+
+    /// What the user writes under new tasks may correct them, so ↩ starts them no more, in the empty field and on the
+    /// page alike, until the manager changed them and is through. Held down, or with them out of sight, it never does.
+    @Test(arguments: [true, false])
+    func returnDoesNotStartWhatWasJustCorrected(inField: Bool) async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let page = try await GoalPage(rig, manager: Session.claudeAgent), client = rig.client
+        try await waitFor {
+            page.main.window?.contentView?.layoutSubtreeIfNeeded()
+            return page.tab.field.window != nil
+        }
+        page.tab.field.focus()
+        let first = try #require(page.main.window?.firstResponder as? NSTextView)
+        first.insertText("Fix the typo", replacementRange: first.selectedRange())
+        first.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(try await waitFor(10) { page.tab.pane?.session.pane.chat != nil })
+        let manager = try #require(try rig.daemon.store.overviewSession())
+        let model = try #require(page.tab.pane?.session.pane.chat?.model)
+        let id = try await client.call(TreeBegin(repoId: rig.project.id, title: "One", words: "A typo")).id
+        func put(_ title: String) async throws {
+            _ = try await client.call(TreePut(id: id, task: "typo", title: title, words: "Fix it.", done: "It reads."))
+            _ = try await client.call(SessionHook(id: manager.id, event: "done"))
+        }
+        func isArmed() -> Bool {
+            model.tasksCame.map { Date().timeIntervalSince($0) > StripCard.arming } == true
+        }
+        /// Several presses, none of which may start them.
+        func startsNothing(held: Bool = false, _ line: Int = #line) async throws {
+            let came = model.tasksCame
+            for _ in 0..<3 { try page.pressReturn(held: held) }
+            #expect(model.tasksCame == came, "line \(line)")   // a press that starts them empties it
+            for _ in 0..<2 { _ = try await client.call(Ping()) }   // the first lets it ask, the second comes after that
+            #expect(try rig.daemon.store.tree(id)?.state == .draft, "line \(line)")
+        }
+        try await put("Typo")
+        #expect(try await waitFor(10) { page.find("1 new task") != nil && isArmed() })
+
+        rig.app.workbench.focus(session: manager.id)
+        #expect(try await waitFor { page.main.window?.firstResponder is NSTextView })
+        try await startsNothing(held: true)
+        model.endInSight = false
+        try await startsNothing()
+        model.endInSight = true
+
+        let field = try #require(page.main.window?.firstResponder as? NSTextView)
+        field.insertText("No, the other one", replacementRange: field.selectedRange())
+        try page.pressReturn()
+        #expect(field.string.isEmpty)
+        if !inField { page.main.window?.makeFirstResponder(page.tab.view) }
+        try await startsNothing()
+        _ = try await client.call(SessionHook(id: manager.id, event: "working"))
+        #expect(try await waitFor { model.session?.status == .working })
+        model.tasksCame = .distantPast   // as when the chat is drawn anew
+        try await startsNothing()
+        _ = try await client.call(SessionHook(id: manager.id, event: "done"))
+        model.tasksCame = nil
+        #expect(try await waitFor { model.session?.status.isAtWork == false })
+        try await startsNothing()
+
+        try await put("Typo on the other page")
+        #expect(try await waitFor(10) { isArmed() })
+        try page.pressReturn()
+        #expect(try await waitFor { try rig.daemon.store.tree(id)?.state == .running })
     }
 
     /// One OK does all of it: the task clicked out goes, the answer picked is given, and the rest may start. The goal

@@ -215,6 +215,7 @@ extension OneAtATime {
         press(#selector(NSResponder.scrollPageUp(_:)))
         #expect(abs(try page().below - 2 * step) < 2)
         try await hears(63, stays: true)
+        #expect(!model.endInSight)   // so ↩ starts none of the new tasks that stand there
         let top = try page().seen.minY
         press(#selector(NSResponder.scrollPageDown(_:)))
         #expect(abs(try page().seen.minY - top - step) < 2)
@@ -228,6 +229,7 @@ extension OneAtATime {
             #expect(abs(try page().below) < 2)
         }
         try await hears(66, stays: false)
+        #expect(model.endInSight)
         #expect(text.string == typed && window.firstResponder === text)
     }
 

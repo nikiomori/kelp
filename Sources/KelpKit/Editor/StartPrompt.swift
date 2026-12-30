@@ -162,7 +162,8 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
     package func textView(_ view: NSTextView, doCommandBy sel: Selector) -> Bool {
         if onCommand?(sel) == true { return true }
         switch sel {
-        case #selector(NSResponder.insertNewline(_:)) where !text.shiftHeld: onReturn?(view.string)
+        case #selector(NSResponder.insertNewline(_:)) where !text.shiftHeld:
+            if !text.isHeld { onReturn?(view.string) }   // the words went at the first, and the rest would answer more
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)),
             #selector(NSResponder.insertLineBreak(_:)):
             newLine()
@@ -187,8 +188,9 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
     }
 
     /// Return and ⇧Return reach the delegate as the same command, so the text view notes whether Shift was held.
+    /// It also notes a key held down, which repeats.
     private final class Text: NSTextView {
-        var shiftHeld = false
+        var shiftHeld = false, isHeld = false
         var onFocus: ((Bool) -> Void)?
         var onPaste: ((NSPasteboard) -> Bool)?
         var onTaken: ((String) -> Void)?
@@ -239,7 +241,7 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
             return gave
         }
         override func keyDown(with event: NSEvent) {
-            shiftHeld = event.modifierFlags.contains(.shift)
+            (shiftHeld, isHeld) = (event.modifierFlags.contains(.shift), event.isARepeat)
             super.keyDown(with: event)
         }
     }

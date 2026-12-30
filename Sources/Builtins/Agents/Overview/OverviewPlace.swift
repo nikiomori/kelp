@@ -135,8 +135,15 @@ final class OverviewPageHost: NSHostingView<AnyView> {
         super.keyDown(with: event)
     }
     /// In a field ↩ is the field's, and in the chat beside the page it is that chat's. Held down it answers nothing.
+    /// While the manager's chat is on the stage it starts the new tasks by that field's rule.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.isReturn, event.isARepeat || window?.firstResponder !== self { return false }
+        if event.isReturn, let pane = place.pane, pane.window != nil, let chat = pane.session.pane.chat?.model,
+            chat.asks == nil, !chat.newTasks.isEmpty
+        {
+            chat.startNewTasks()
+            return true
+        }
         return super.performKeyEquivalent(with: event)
     }
 }

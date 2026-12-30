@@ -302,6 +302,7 @@ struct ChatField: NSViewRepresentable {
             prompt?.value = ""
             model.draft = ChatDraft()
             guard !here else { return }
+            model.tasksCame = nil
             Task {
                 // Not taken: the banner says why, and the words are back to send again.
                 var taken = false

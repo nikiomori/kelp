@@ -112,10 +112,13 @@ extension ChatModel {
         }
     }
 
-    /// Starts the newest of them, as its button does: ↩ in the empty field, once they have stood there for a moment.
+    /// Starts the newest of them, as its button does: ↩ in the empty field, once they have stood there for a moment and
+    /// are in sight. Tasks from before the user's last message may be what it corrects, so ↩ takes only those that came
+    /// or changed since, and only once the manager is through.
     func startNewTasks() {
-        guard asks == nil, let tree = newTasks.last, let came = tasksCame,
-            Date().timeIntervalSince(came) >= StripCard.arming
+        guard asks == nil, session?.status.isAtWork == false, endInSight, let tree = newTasks.last,
+            let came = tasksCame, Date().timeIntervalSince(came) >= StripCard.arming,
+            tree.changed ?? tree.made >= turns.last(where: { $0.role == .user })?.at ?? .distantPast
         else { return }
         tasksCame = nil
         Task { if await app.call(TreeAllow(id: tree.id, revision: tree.revision)) == nil { tasksCame = Date() } }

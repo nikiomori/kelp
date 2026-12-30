@@ -206,6 +206,7 @@ struct ChatView: View {
                     drawn.keep(items, atEnd: !away && !model.holds && page.inUse == nil)
                 }
                 .onChange(of: start, initial: true) { model.awaits(drawn.ahead(in: items)) }
+                .onChange(of: away, initial: true) { model.endInSight = !$1 }
                 .onChange(of: model.isInPage) { if !$1, !away, !model.holds { follows(scroll) } }
                 .onChange(of: model.goes) { _, step in
                     guard let step else { return }

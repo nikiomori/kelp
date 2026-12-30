@@ -457,6 +457,35 @@ func aChoiceSaysWhatFollows(choice: String, name: String, why: String?) {
     #expect(desk().ended.isEmpty && desk().finished.map(\.id) == ["alerts", "jump"])
 }
 
+/// ↩ in the manager's chat starts new tasks that came or changed after the user's last message, once they have stood
+/// there for a moment, while they are in sight and the manager rests.
+@MainActor
+@Test(
+    arguments: [
+        (.done, 6, 1, true, true),
+        (.done, 4, 1, true, false),   // they came before the message
+        (.working, 6, 1, true, false),
+        (.done, 6, 0, true, false),   // they came just now
+        (.done, 6, 1, false, false)
+    ] as [(AgentStatus, Double, Double, Bool, Bool)])
+func returnStartsOnlyTasksThatAnswerTheLastMessage(
+    status: AgentStatus, said: Double, stood: Double, seen: Bool, starts: Bool
+) {
+    _ = NSApplication.shared   // no daemon takes the OK here, and the banner that says so looks for a window
+    let app = BareApp().app
+    var chat = Session(id: "ov", cwd: "/tmp", command: "claude", agent: "claude", status: status)
+    (chat.role, chat.turnAt) = (.overview, now)
+    app.sessions = [chat]
+    app.land(TreesEvent(trees: [madeTree("one", "One", .draft, [madeTask("typo", "Typo")], changed: 5)]))
+    let model = ChatModel(id: "ov", app: app), came = Date(timeIntervalSinceNow: -stood)
+    model.show(
+        .init(turns: [.init(id: "u", role: .user, text: "The other one", at: ago(said))], more: false, known: true))
+    (model.tasksCame, model.endInSight) = (came, seen)
+    #expect(model.newTasks.map(\.id) == ["one"])
+    model.startNewTasks()
+    #expect(model.tasksCame == (starts ? nil : came))
+}
+
 /// A goal is finished today, or on the day it was.
 @MainActor @Test func aGoalSaysWhenItWasFinished() {
     let midnight = Calendar.current.startOfDay(for: now), before = midnight - 3600
