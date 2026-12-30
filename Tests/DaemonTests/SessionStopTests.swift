@@ -165,7 +165,7 @@ func whatCrushKeptForLaterComesBack(count: Int, queue: FieldAgent.Queue) async t
     try await chat.say("fix the queue")
     _ = chat.live.subagent("b", kind: "general", task: "Look at the tests")
     _ = try await chat.w.c.call(SessionHook(id: chat.id, event: "done", hookName: "Stop"))
-    await #expect(throws: RPCError.refused("Only Asker can stop the agents it started: ask it to.")) {
+    await #expect(throws: RPCError.agentsWork(of: "Asker")) {
         try await chat.stop()
     }
     chat.live.stopClosing()
@@ -216,7 +216,7 @@ func whatCrushKeptForLaterComesBack(count: Int, queue: FieldAgent.Queue) async t
     #expect(try await waitFor { live.snapshot.runningSubagents.map(\.id) == agents })
     if when == "over" {
         #expect(try await waitFor { live.snapshot.summary == "1 subagent still running" })
-        await #expect(throws: RPCError.refused("Only Grok can stop the agents it started: ask it to.")) {
+        await #expect(throws: RPCError.agentsWork(of: "Grok")) {
             try await w.c.call(SessionStop(id: id))
         }
         #expect(try await !w.c.call(SessionRead(id: id)).contains("stopped"))

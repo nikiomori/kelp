@@ -314,14 +314,7 @@ final class ChatModel {
         return await app.call(SessionNext(id: id, take: text)) == true
     }
 
-    /// Sends a held message at once, amid the agent's turn. It is no answer to what the agent asks by then.
-    func sendNow(_ text: String) async {
-        guard !sendsEdit, await takeBack(text) else { return }
-        if asks == nil, await deliver(text, command: false) { return }
-        _ = await app.call(SessionNext(id: id, add: text))   // not taken: the banner says why, and it is held again
-    }
-
-    private func deliver(_ text: String, command: Bool, pasted: [String]? = nil) async -> Bool {
+    func deliver(_ text: String, command: Bool, pasted: [String]? = nil) async -> Bool {
         let said = command ? message(of: text) : text
         if let said { sending.append(said) }
         switch isBot ? nil : asks {   // kelpd takes what is said to a bot as its answer
@@ -341,17 +334,6 @@ final class ChatModel {
         }
         if command { Task { await followCommand(text, after: last) } }
         return true
-    }
-
-    /// Stops the turn, or closes what the agent asks, and returns what the agent took back for it, as it was written.
-    /// Only OpenBot stops a bot.
-    @discardableResult
-    func stop() async -> ChatDraft? {
-        guard !isBot, let text = await app.call(SessionStop(id: id, takes: true)) ?? nil else { return nil }
-        sending.removeAll { "\n\(text)\n".contains("\n\($0)\n") }   // each message in it is on lines of its own
-        await refresh()   // the conversation is without it now
-        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return lastSent.flatMap { $0.text == words ? $0.draft : nil } ?? ChatDraft(sent: words)
     }
 
     // MARK: Answering
