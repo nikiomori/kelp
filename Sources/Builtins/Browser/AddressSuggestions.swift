@@ -334,7 +334,7 @@ extension BrowserPlace {
     /// `again`: the words are the same, and the search engine answered.
     func suggest(under tab: BrowserTab, again: Bool = false) {
         let list = suggestions ?? AddressSuggestions(self)
-        if !again { list.ask(tab.address.stringValue.trimmingCharacters(in: .whitespaces)) }
+        if !again { list.ask(BrowserHistory.oneLine(tab.address.stringValue)) }
         let typed = list.asked
         let rows = AddressSuggestions.rows(
             typed, tabs: tabs.pages.filter { $0.id != shownTab }, visited: BrowserHistory.urls,

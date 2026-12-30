@@ -30,6 +30,8 @@ struct PlaceLine<Rest: View>: View {
     @ViewBuilder let rest: Rest
     private var history: Bool { list.first == .history }
     @State private var words = ""
+    /// The words that the list is for.
+    @State private var listed: String?
     /// The site that is searched, and the one Tab would search.
     @State private var site: SiteSearch?
     @State private var offered: SiteSearch?
@@ -44,10 +46,7 @@ struct PlaceLine<Rest: View>: View {
         Group { if onClose == nil { inPage } else { onCard } }
             .onExitCommand { onClose.map { $0() } ?? empty() }
             .onAppear { fill() }
-            .onChange(of: words) {
-                list.leaves = false
-                fill()
-            }
+            .onChange(of: words) { follow() }
             .onChange(of: list.first) {
                 site = nil
                 fill()
@@ -88,10 +87,16 @@ struct PlaceLine<Rest: View>: View {
             }
             TextField(prompt, text: $words)
                 .textFieldStyle(.plain).font(.ui(TextSize.title))
-                .onSubmit { list.chosen.map { pick(list.rows[$0]) } }
+                .onSubmit {
+                    follow()
+                    list.chosen.map { pick(list.rows[$0]) }
+                }
                 .onKeyPress(.downArrow) { move(1) }
                 .onKeyPress(.upArrow) { move(-1) }
-                .onKeyPress(.tab) { offered.map { search($0) } ?? .ignored }
+                .onKeyPress(.tab) {
+                    follow()
+                    return offered.map { search($0) } ?? .ignored
+                }
                 .onKeyPress(keys: [.delete, "\u{7F}"]) { _ in   // the second is what the key itself sends
                     site != nil && words.isEmpty ? search(nil) : .ignored
                 }
@@ -113,8 +118,15 @@ struct PlaceLine<Rest: View>: View {
         }
     }
 
-    private var typed: String { words.trimmingCharacters(in: .whitespaces) }
+    private var typed: String { BrowserHistory.oneLine(words) }
+    /// Lists what is found for the words, once: Return can come before SwiftUI says that they changed.
+    private func follow() {
+        guard listed != words else { return }
+        list.leaves = false
+        fill()
+    }
     private func fill() {
+        listed = words
         offered = history || site != nil ? nil : SiteSearch.find(typed, in: BrowserHistory.urls)
         if !history { list.ask(site == nil ? typed : "") }   // what a site is asked isn't for the search engine
         list.fill(rows(typed, list.suggested, site))
