@@ -6643,7 +6643,7 @@
             "type" : "array"
           },
           "asksNote" : {
-            "description" : "What else its dialog says, read off its screen, and which question it is, as the next may have the same words.",
+            "description" : "What else its dialog says, read off its screen, and which question it is (\"\": only its terminal has answers).",
             "type" : "string"
           },
           "asksWhole" : {
@@ -19554,7 +19554,7 @@
       "x-internal" : true
     },
     {
-      "description" : "The hook for a permission question (Claude Code's PermissionRequest) waits here for Allow or Deny given in Kelp. It answers \"allow\" or \"deny\", or nil once the question was answered in the terminal or ten minutes passed. The agent's own menu stays on screen meanwhile (Claude Code shows it while the hook runs), so the terminal can answer too.",
+      "description" : "The hook for a permission question (Claude Code's PermissionRequest) waits here for Allow or Deny given in Kelp. It answers \"allow\", \"deny\" or \"stop\" (denied, and the turn is over), or nil once the question was answered in the terminal or ten minutes passed. The agent's own menu stays on screen meanwhile (Claude Code shows it while the hook runs), so the terminal can answer too.",
       "name" : "session.permissionWait",
       "paramStructure" : "by-name",
       "params" : [
