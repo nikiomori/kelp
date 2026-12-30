@@ -184,19 +184,29 @@ extension OneAtATime {
     }
 }
 
-/// The field says what words do there: a plan is changed by them, whether its answers are Kelp's or the agent's own.
+/// The field says what words do there: a plan is changed by them, whether its answers are Kelp's or the agent's own. A
+/// dialog that the user opened is up between two turns, or after one that was stopped amid a call: words are a message.
 @Test(
     arguments: [
-        (PlanAsk.question, ["Approve", "Quit plan"], "Or say what to change"),
-        (PlanAsk.question, nil, "Or say what to change"),
-        ("Allow ls?", nil, "Or tell it what to do instead"),
-        ("Which limit?", ["Three", "Five"], "Or type another answer"),
-        ("What is it called?", [], "Your answer")   // only words answer it
-    ] as [(String, [String]?, String)])
-@MainActor private func theFieldSaysWhatWordsDo(summary: String, choices: [String]?, says: String) {
+        (PlanAsk.question, ["Approve", "Quit plan"], true, nil, "Or say what to change"),
+        (PlanAsk.question, nil, true, nil, "Or say what to change"),
+        ("Allow ls?", nil, true, nil, "Or tell it what to do instead"),
+        ("Which limit?", ["Three", "Five"], true, nil, "Or type another answer"),
+        ("Which of these?", nil, true, nil, "Or type another answer"),   // boxes to tick, in its terminal
+        ("What is it called?", [], true, nil, "Your answer"),   // only words answer it
+        ("What is it called?", [], false, nil, "Your answer"),
+        ("/config", nil, false, nil, "Message Grok"), ("/config", nil, true, false, "Message Grok")
+    ] as [(String, [String]?, Bool, Bool?, String)])
+@MainActor private func theFieldSaysWhatWordsDo(
+    summary: String, choices: [String]?, calls: Bool, over: Bool?, says: String
+) {
     let app = BareApp().app
     var s = Session(id: "a", worktreeId: "w", cwd: "/p", command: "grok", agent: "grok", status: .waiting)
     (s.summary, s.choices) = (summary, choices)
     app.sessions = [s]
-    #expect(ChatModel(id: "a", app: app).fieldSays == says)
+    var turn = ChatModel.Turn(id: "t", role: .agent, text: "I have read it.")
+    (turn.steps, turn.over) = ([Step(tool: "Ask", detail: "", id: "e", waits: calls ? true : nil)], over)
+    let model = ChatModel(id: "a", app: app)
+    model.show(.init(turns: [turn], more: false, known: true))
+    #expect(model.fieldSays == says)
 }

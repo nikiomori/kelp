@@ -69,6 +69,14 @@ extension ChatModel {
         waitsToStart && session?.choices == nil && (session?.status == .waiting || session?.statusAt == readAt)
     }
 
+    /// Whether a call of the agent's waits for the answer. None does for a dialog the user opened (/config): what is
+    /// sent is a message there, which waits until that is closed.
+    /// Limit: one that is opened while a command runs (Crush's sessions) counts as asked by that.
+    private var asksByCall: Bool {
+        guard let last = turns.last(where: { $0.note == nil }), last.over == nil else { return false }
+        return last.steps?.contains { $0.waits == true } == true
+    }
+
     /// What the empty field says: what words do while the agent asks something, and else that they are a message.
     var fieldSays: String {
         let message = String(localized: "Message \(app.catalog.name(session?.agent))")
@@ -77,7 +85,7 @@ extension ChatModel {
         case .choices? where waitsToStart: message   // it waits for the answer
         case .choices? where session?.asksPermission == true || session?.asksWhole != nil, .permission?:
             String(localized: "Or tell it what to do instead")
-        case .look? where isBot && sheet == nil: message
+        case .look? where sheet == nil && (isBot || session?.choices == nil && !asksByCall): message
         case .look? where sheet?.question.options.isEmpty == true || session?.choices == []:
             String(localized: "Your answer")
         case .choices?, .look?: String(localized: "Or type another answer")
