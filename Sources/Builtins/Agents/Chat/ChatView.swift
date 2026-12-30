@@ -47,7 +47,7 @@ struct ChatView: View {
         .task(id: model.card) { await model.arm(model.card?.question) }
         .task(id: model.wanted?.id) { await model.readChange() }
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { model.height = $0 }
-        .modifier(OpensLinks(model: model))
+        .modifier(OpensLinks(model: model, field: field))
     }
 
     /// What floats over the conversation, at the right edge of its words.
@@ -75,14 +75,14 @@ struct ChatView: View {
             ) {
                 if !ended.isEmpty { Text(verbatim: ended).textSelection(.enabled) }
             } actions: {
-                Button(String(localized: "Show Terminal")) { model.showTerminal() }
+                Button(String(localized: "Show Terminal")) { model.showTerminal(true) }
             }
         } else if let failed = model.failed {
             EmptyState(String(localized: "Can’t Read This Conversation"), symbol: "exclamationmark.triangle") {
                 Text(failed)
             } actions: {
                 Button(String(localized: "Try Again")) { Task { await model.load() } }
-                if !model.isBot { Button(String(localized: "Show Terminal")) { model.showTerminal() } }
+                if !model.isBot { Button(String(localized: "Show Terminal")) { model.showTerminal(true) } }
             }
         } else if model.asksFirst {
             let name = model.app.catalog.name(model.session?.agent), signIn = model.conversation?.signIn == true
@@ -97,13 +97,13 @@ struct ChatView: View {
                         ? String(localized: "Sign in, or choose a provider, in its terminal.")
                         : String(localized: "Answer it in the terminal."))
             } actions: {
-                Button(String(localized: "Show Terminal")) { model.showTerminal() }
+                Button(String(localized: "Show Terminal")) { model.showTerminal(true) }
             }
         } else if model.unreadable {
             EmptyState(String(localized: "Kelp can’t read this conversation."), symbol: "text.bubble") {
                 Text("The agent is still running in its terminal.")
             } actions: {
-                Button(String(localized: "Show Terminal")) { model.showTerminal() }
+                Button(String(localized: "Show Terminal")) { model.showTerminal(true) }
             }
         } else if model.loaded, !model.working {
             Text("What should \(model.app.catalog.name(model.session?.agent)) do?")
@@ -365,15 +365,20 @@ private struct ReadsAsItGrows: ViewModifier {
 
 /// Opens a link in the chat's words. Made once: a new action with each update of the chat's view would be news to every
 /// text in it.
-private struct OpensLinks: ViewModifier {
-    let model: ChatModel
+struct OpensLinks: ViewModifier {
+    let model: ChatModel, field: ChatField.Handle
 
     func body(content: Content) -> some View {
         content.environment(
             \.openURL,
             OpenURLAction { url in
-                model.open(url)
+                open(url)
                 return .handled
             })
+    }
+    /// The click gave the keys to the words and selected none of them, so they go back to the field.
+    func open(_ url: URL) {
+        field.focus(atEnd: false)
+        model.open(url)
     }
 }

@@ -79,6 +79,13 @@ final class Store: Sendable {
         }
     }
     func worktree(_ id: String) throws -> Worktree? { try db.read { try Worktree.fetchOne($0, key: id) } }
+    /// The first "Workspace N" that is free in a project: the name of a new group (`Worktree.isUnnamed`).
+    func freeName(in repo: String) throws -> String {
+        let taken = Set(try worktrees(repo: repo).map(\.note))
+        var number = 1
+        while taken.contains("Workspace \(number)") { number += 1 }
+        return "Workspace \(number)"
+    }
     /// The folder the git, PR and CI reads take by id: a workspace, or a chat's own branch folder
     /// (`Session.branchKey`). That one is no workspace and is made up here, for these reads alone, so nothing Kelp does
     /// to a workspace (close, remove, tidy a merged branch) can reach the agent's folder.

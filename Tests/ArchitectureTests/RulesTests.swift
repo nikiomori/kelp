@@ -59,6 +59,7 @@ import Testing
             "macOS makes it for the one closure that uses it, and nothing else keeps it",
         "Sources/KelpKit/Shared/TitleWords.swift: kept":
             "NSCache is thread-safe; the forms it hands out aren't changed",
+        "Sources/KelpKit/App/MenuLeaves.swift: bar": "the menu itself, asked for its keys on the main thread",
         "Sources/KelpKit/App/Updates.swift: install":
             "Sparkle's block, called on the main thread where it was handed over"
     ]

@@ -21,8 +21,8 @@ final class SVGPicture: NSObject {
     private lazy var missing = FileTab.message(String(localized: "This picture can’t be shown."))
     /// Whether the user has used the switch.
     private var isChosen = false
-    /// Set when the tab was focused before its picture was drawn, which then takes the keys.
-    private var focusWhenDrawn = false
+    /// Asked for before the picture was drawn.
+    private var late = LateKeys()
     private let wait = LoadingView()
 
     /// Whether the file at `path` is an SVG, by its name.
@@ -50,7 +50,7 @@ final class SVGPicture: NSObject {
         } else if let picture, shown === picture {
             view.window?.makeFirstResponder(picture.keys)
         } else {
-            focusWhenDrawn = !isChosen
+            if !isChosen { late.ask(in: view.window) }
         }
     }
 
@@ -118,8 +118,6 @@ final class SVGPicture: NSObject {
         shown.removeFromSuperview()
         shown = next
         view.pin(next)
-        guard hadKeys || focusWhenDrawn else { return }
-        focusWhenDrawn = false
-        focus()
+        if late.come(in: view.window) || hadKeys { focus() }
     }
 }

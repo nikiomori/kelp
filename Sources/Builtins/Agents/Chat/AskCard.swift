@@ -36,7 +36,7 @@ struct AskCard: View {
                         .padding(.horizontal, Metrics.gapWide)
                     look(String(localized: "Open in OpenBot")) { PreviewLinks.openInOpenBot(bot) }
                 } else {
-                    look(String(localized: "Show Terminal")) { model.showTerminal() }
+                    look(String(localized: "Show Terminal")) { model.showTerminal(true) }
                 }
             }
         }

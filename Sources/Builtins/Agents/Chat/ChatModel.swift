@@ -47,8 +47,9 @@ final class ChatModel {
     var askedElsewhere = false
     /// You are in another pane, so what works this chat is fainter (`View.control(of:)`).
     var isOther = false
-    /// Shows the agent's terminal in the chat's place.
-    @ObservationIgnored var showTerminal: () -> Void = {}
+    /// Shows the agent's terminal in the chat's place: `byHand` when its button was clicked, else because it has what
+    /// the chat can't show.
+    @ObservationIgnored var showTerminal: (_ byHand: Bool) -> Void = { _ in }
     /// The field under the chat, which is told what comes into the draft from elsewhere. It isn't set from the draft
     /// as that changes: that may be heard of only as the next letter is typed, and would take it away.
     @ObservationIgnored weak var field: ChatField.Handle?
@@ -372,7 +373,7 @@ final class ChatModel {
         Task {
             guard await app.call(SessionChoose(answer, to: session, whole: session.asksWhole)) != true else { return }
             armed = asked
-            if isArmed { showTerminal() }   // its menu can't be read, or no hook waits any more: the terminal has it
+            if isArmed { showTerminal(false) }   // its menu can't be read, or no hook waits now: the terminal has it
         }
     }
 
@@ -382,7 +383,7 @@ final class ChatModel {
         guard sheet.isLast, let answers = sheet.answers else { return self.sheet?.forward() ?? () }
         Task {
             // No hook waits for them any more: the terminal has the dialog.
-            if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal() }
+            if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal(false) }
         }
     }
 }
