@@ -1,14 +1,30 @@
 import Core
 import Foundation
 
-/// Qwen Code's `chats/<id>.jsonl`, an entry a line in Gemini's parts.
+/// Qwen Code's `chats/<id>.jsonl`, an entry a line in Gemini's parts, and `subagents/<id>/agent-<its id>.jsonl` for
+/// each agent that the chat started.
 enum QwenChat {
-    static func messages(_ data: Data) -> Data {
+    static func reads(_ url: URL) -> Bool { UsageFormat.qwen.reads(url) || isHelper(url) }
+    private static func isHelper(_ url: URL) -> Bool {
+        url.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent == "subagents"
+    }
+
+    /// The file of an agent that the chat in `parent` started. Its id has the call's in it, whichever model gave that,
+    /// and Qwen Code writes what a file's name can't have as "_".
+    static func helper(_ id: String, of parent: URL) -> URL {
+        let name = id.replacingOccurrences(of: "[^a-zA-Z0-9_-]", with: "_", options: .regularExpression)
+        return parent.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("subagents/\(parent.deletingPathExtension().lastPathComponent)")
+            .appendingPathComponent("agent-\(name).jsonl")
+    }
+
+    static func messages(_ data: Data, of url: URL) -> Data {
+        let isHelper = Self.isHelper(url)
         var out: [[String: Any]] = [], model: String?, used: Int?, window: Int?
         var places: [String: Int] = [:]   // how much of `out` there was once an entry was read
         var kept: Set<String> = []   // the messages it goes back to: those typed in its terminal
         for line in JSONL.lines(data) {
-            guard let entry = JSONL.object(line), entry["isSidechain"] as? Bool != true,
+            guard let entry = JSONL.object(line), (entry["isSidechain"] as? Bool == true) == isHelper,
                 let at = (entry["timestamp"] as? String).flatMap(JSONL.date)
             else { continue }
             defer { if let id = entry["uuid"] as? String { places[id] = out.count } }
@@ -22,6 +38,11 @@ enum QwenChat {
                     out.append(ChatLines.stopped(at: at))
                 }
                 out.append(ChatLines.message(["role": "user", "content": asked(parts)], at: at, id: id))
+            case "user" where entry["subtype"] as? String == "notification":
+                // An agent it started has ended. It says so as Claude Code does, but for what is escaped.
+                let words = parts.compactMap { $0["text"] as? String }.joined()
+                let told = CFXMLCreateStringByUnescapingEntities(nil, words as CFString, nil) as String? ?? words
+                out.append(["type": "attachment", "timestamp": ChatLines.stamp(at), "attachment": ["prompt": told]])
             case "assistant":
                 model = entry["model"] as? String ?? model
                 window = entry["contextWindowSize"] as? Int ?? window
@@ -105,18 +126,36 @@ enum QwenChat {
     private static func result(
         _ id: String, _ response: [String: Any], _ shown: [String: Any]?, _ parts: [[String: Any]]
     ) -> [String: Any] {
-        let sent = response["response"] as? [String: Any], display = shown?["resultDisplay"]
-        let words = display as? String ?? (sent?["output"] ?? sent?["error"]) as? String ?? ""
-        let output = words.wholeMatch(of: wrapped.regex).map { String($0.1) } ?? words
+        let sent = response["response"] as? [String: Any], drawn = shown?["resultDisplay"] as? [String: Any]
+        let words = [shown?["resultDisplay"], sent?["output"], sent?["error"]].compactMap { $0 as? String }
+        let told = words.first { !$0.isEmpty } ?? ""
+        let output = printed(drawn) ?? told.wholeMatch(of: wrapped.regex).map { String($0.1) } ?? told
         let pictures = (response["parts"] as? [[String: Any]] ?? parts).compactMap(picture)
-        let drawn = display as? [String: Any], diff = drawn?["fileDiff"] as? String ?? ""
+        let diff = drawn?["fileDiff"] as? String ?? ""
         return ChatLines.result(
             id, [ChatLines.text(output)] + pictures, diff: ChatLines.numbered(diff: diff),
             failed: ["error", "cancelled"].contains(shown?["status"] as? String),
-            answers: ChatLines.answers(drawn?["answers"]) { $0["answer"] as? String })
+            answers: ChatLines.answers(drawn?["answers"]) { $0["answer"] as? String },
+            helper: helper(id, drawn, said: output))
     }
 
-    /// A failed command's output comes as the model is told it.
+    /// The agent that a call started. It works on in the background, unless its call waited for it.
+    private static func helper(_ call: String, _ shown: [String: Any]?, said: String) -> ChatLines.Helper? {
+        guard shown?["type"] as? String == "task_execution", let name = shown?["subagentName"] as? String else {
+            return nil
+        }
+        let id = "\(name)-\(call)", status = shown?["status"] as? String
+        return status == "background" ? .init(id: id) : .init(id: id, done: status == "completed", report: said)
+    }
+
+    /// What a command printed, and why it didn't end by itself.
+    private static func printed(_ shown: [String: Any]?) -> String? {
+        guard shown?["type"] as? String == "shell_result" else { return nil }
+        let words = [shown?["error"], shown?["output"]].compactMap { $0 as? String }
+        return words.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// Before that, a failed command's output came as the model is told it.
     private static let wrapped = HeldRegex(
         /Command: [\s\S]*?\nOutput: ([\s\S]*)\nError: [\s\S]*?\nExit Code: [\s\S]*/)
 }

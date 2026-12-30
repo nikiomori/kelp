@@ -30,7 +30,7 @@ public enum ChatLines {
             let settings = FileManager.default.contents(atPath: DroidChat.settings(url).path)
             return (DroidChat.messages(tail, settings: settings), whole)
         }
-        if UsageFormat.qwen.reads(url) { return (QwenChat.messages(tail), whole) }
+        if QwenChat.reads(url) { return (QwenChat.messages(tail, of: url), whole) }
         guard let mode = planMode(beside: url) else { return (tail, whole) }
         let summary = url.deletingLastPathComponent().appendingPathComponent("summary.json")
         let kept = [summary, mode].map { FileManager.default.contents(atPath: $0.path) }
@@ -46,7 +46,7 @@ public enum ChatLines {
     static func plain(_ url: URL) -> Bool {
         url.pathExtension == "jsonl" && url.fragment == nil
             && ![CopilotChat.file, MuseChat.file, FxChat.file].contains(url.lastPathComponent)
-            && !DroidChat.reads(url) && !UsageFormat.qwen.reads(url) && !UsageFormat.grok.reads(url)
+            && !DroidChat.reads(url) && !QwenChat.reads(url) && !UsageFormat.grok.reads(url)
     }
 
     /// The same for Grok's updates that were read elsewhere (for a remote project, on its host).
@@ -71,6 +71,7 @@ public enum ChatLines {
         "Task": "task", "TodoWrite": "todo", "run_shell_command": "bash", "list_directory": "ls", "agent": "task",
         // Crush
         "multiedit": "edit", "fetch": "web_extract", "agentic_fetch": "web_extract", "todos": "todo",
+        "agent_dispatch": "task",
         // Cursor
         "Shell": "bash", "StrReplace": "edit", "WebFetch": "web_extract",
         // Muse and fx
@@ -88,7 +89,7 @@ public enum ChatLines {
         "CommandLine": "command", "Cwd": "cwd", "Query": "pattern", "Pattern": "pattern", "Url": "url",
         "toolSummary": "title", "Role": "title", "filePath": "path", "patchText": "input",
         "glob_pattern": "pattern", "search_term": "query", "working_directory": "cwd", "workdir": "cwd",
-        "patch": "input"
+        "patch": "input", "label": "title"
     ]
 
     static func call(_ id: String, _ name: String, _ sent: [String: Any]) -> [String: Any] {

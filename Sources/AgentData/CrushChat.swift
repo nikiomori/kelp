@@ -46,18 +46,34 @@ public enum CrushChat {
     }
 
     public static func url(_ id: String, in db: URL) -> URL? {
-        UUID(uuidString: id) == nil ? nil : URL(string: db.absoluteString + "#" + id)
+        id.wholeMatch(of: ids.regex) == nil ? nil : URL(string: db.absoluteString + "#" + id)
+    }
+    /// A chat's id, and that of an agent's: the message and the call that started it.
+    private static let ids = HeldRegex(/[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}(?:\$\$[0-9A-Za-z_.:-]+)?/)
+
+    /// The chat of the agent that a call in the chat `parent` started.
+    public static func helper(_ call: String, of parent: URL) -> URL? {
+        guard let own = parent.fragment, UUID(uuidString: own) != nil else { return nil }
+        return AgentDatabases.copied(parent) { copy in
+            var found: URL?
+            AgentDatabases.query(copy, "SELECT id FROM sessions WHERE parent_session_id = '\(own)'") {
+                let id = AgentDatabases.text($0, 0)
+                if id.hasSuffix("$$" + call) { found = url(id, in: URL(fileURLWithPath: parent.path)) }
+            }
+            return found
+        } ?? nil
     }
 
     /// Returns the last messages of the chat that take `count` bytes as pi's, and whether those are all. `slim` leaves
-    /// out the pictures' bytes, which then don't count.
-    static func read(_ url: URL, count: Int, slim: Bool) -> (data: Data, whole: Bool)? {
-        guard let id = url.fragment, UUID(uuidString: id) != nil else { return nil }
+    /// out the pictures' bytes, which then don't count. `withAgents` puts those of the agents it sent among them.
+    static func read(_ url: URL, count: Int, slim: Bool, withAgents: Bool = false) -> (data: Data, whole: Bool)? {
+        guard let id = url.fragment, id.wholeMatch(of: ids.regex) != nil else { return nil }
+        let sent = withAgents ? "OR session_id IN (SELECT id FROM sessions WHERE parent_session_id = '\(id)')" : ""
         return AgentDatabases.copied(url) { db in
-            var messages: [[[String: Any]]] = [], size = 0, whole = true, model: String?
+            var rows: [Row] = [], size = 0, whole = true, model: String?
             let sql = """
                 SELECT role, json_object('parts', json(parts)), created_at, model, is_summary_message FROM messages
-                WHERE session_id = '\(id)' ORDER BY created_at DESC, rowid DESC
+                WHERE session_id = '\(id)' \(sent) ORDER BY created_at DESC, rowid DESC
                 """
             AgentDatabases.query(db, sql) { st in
                 guard size < count else { return whole = false }
@@ -66,26 +82,22 @@ public enum CrushChat {
                 let blocks = parts(data), named = AgentDatabases.text(st, 3)
                 if model == nil, !named.isEmpty { model = named }
                 // An answer is there from its first word on. When it was done is said at its end.
-                let ended = blocks.last { $0.0 == "finish" }?.1["time"] as? Double ?? 0
+                let ended = blocks.last { $0.type == "finish" }?.data["time"] as? Double ?? 0
                 let at = Date(timeIntervalSince1970: max(TimeInterval(AgentDatabases.int(st, 2)), ended))
-                let role = AgentDatabases.text(st, 0)
-                let isSummary = AgentDatabases.int(st, 4) != 0
-                messages.append(isSummary ? shortened(blocks, at: at) : lines(role, blocks, at: at))
+                rows.append((AgentDatabases.text(st, 0), blocks, at, AgentDatabases.int(st, 4) != 0))
             }
-            let setup = ChatLines.setup(model: model, effort: nil)
-            return (ChatLines.data(messages.reversed().flatMap { $0 } + setup), whole)
+            // A report names its agent, not the call that sent it, and that one is in an older row.
+            var agents: [String: String] = [:]
+            var all = start(of: id, in: db)
+            for row in rows.reversed() {
+                all +=
+                    row.isSummary
+                    ? shortened(row.blocks, at: row.at, &agents) : lines(row.role, row.blocks, at: row.at, &agents)
+            }
+            return (ChatLines.data(all + ChatLines.setup(model: model, effort: nil)), whole)
         }
     }
-
-    /// The summary that the conversation goes on from, or why there is none. Crush adds to it what it stands for.
-    private static func shortened(_ blocks: [(type: String, data: [String: Any])], at: Date) -> [[String: Any]] {
-        let ends = blocks.filter { $0.type == "finish" }, words = blocks.first { $0.type == "text" }?.data["text"]
-        guard let why = ends.last?.data["reason"] as? String, !["error", "content_filter", "canceled"].contains(why)
-        else { return lines("assistant", ends, at: at) }
-        return [
-            ChatLines.compacted((words as? String)?.components(separatedBy: "\n\n<compaction_info ").first, at: at)
-        ]
-    }
+    private typealias Row = (role: String, blocks: [(type: String, data: [String: Any])], at: Date, isSummary: Bool)
 
     private static func parts(_ row: Data) -> [(type: String, data: [String: Any])] {
         (JSONL.object(row)?["parts"] as? [[String: Any]] ?? []).compactMap { block in
@@ -145,11 +157,33 @@ public enum CrushChat {
         }
     }
 
+    /// What the agent whose chat this is was sent for, and the first name it was given.
+    private static func start(of id: String, in db: URL) -> [[String: Any]] {
+        var title = ""
+        AgentDatabases.query(db, "SELECT title FROM sessions WHERE id = '\(id)'") { title = AgentDatabases.text($0, 0) }
+        guard let sent = title.wholeMatch(of: titled.regex) else { return [] }
+        return [["type": "session_init", "agent": String(sent.1), "task": String(sent.2)]]
+    }
+    private static let titled = HeldRegex(/(?s)Subagent: ([^-]+)-(.+)/)
+
+    /// The summary that the conversation goes on from, or why there is none. Crush adds to it what it stands for.
+    private static func shortened(
+        _ blocks: [(type: String, data: [String: Any])], at: Date, _ agents: inout [String: String]
+    ) -> [[String: Any]] {
+        let ends = blocks.filter { $0.type == "finish" }, words = blocks.first { $0.type == "text" }?.data["text"]
+        guard let why = ends.last?.data["reason"] as? String, !["error", "content_filter", "canceled"].contains(why)
+        else { return lines("assistant", ends, at: at, &agents) }
+        return [
+            ChatLines.compacted((words as? String)?.components(separatedBy: "\n\n<compaction_info ").first, at: at)
+        ]
+    }
+
+    /// The lines of a row. `agents` has the calls that started the chat's agents, by the agents' names.
     private static func lines(
-        _ role: String, _ blocks: [(type: String, data: [String: Any])], at: Date
+        _ role: String, _ blocks: [(type: String, data: [String: Any])], at: Date, _ agents: inout [String: String]
     ) -> [[String: Any]] {
         if role == "tool" {
-            return blocks.filter { $0.type == "tool_result" }.compactMap { result($0.data) }
+            return blocks.filter { $0.type == "tool_result" }.compactMap { result($0.data, &agents) }
                 .map { ChatLines.message($0, at: at) }
         }
         // Crush summed up amid the turn, and gives itself the turn's message once more, in words of its own.
@@ -175,10 +209,35 @@ public enum CrushChat {
             let words = [end.data["message"], end.data["details"]].compactMap { $0 as? String }
             return ChatLines.failed(words.filter { !$0.isEmpty }.joined(separator: ": "), at: at)
         }
-        return (content.isEmpty ? [] : [ChatLines.message(["role": role, "content": content], at: at)]) + failed
+        let started = blocks.filter { $0.type == "tool_call" && startsAgent($0.data) }
+            .compactMap { $0.data["id"] as? String }.map { ChatLines.started(.init(id: $0), by: $0, at: at) }
+        let ended = blocks.filter { $0.type == "sub_agent_report" }.compactMap { _, data -> [String: Any]? in
+            guard let agent = (data["label"] as? String).flatMap({ agents[$0] }) else { return nil }
+            let report = data["output"] as? String
+            return ChatLines.ended(.init(id: agent, done: data["failed"] as? Bool != true, report: report), at: at)
+        }
+        let said = content.isEmpty ? [] : [ChatLines.message(["role": role, "content": content], at: at)]
+        return said + started + ended + failed
     }
 
-    private static func result(_ data: [String: Any]) -> [String: Any]? {
+    private static func startsAgent(_ call: [String: Any]) -> Bool {
+        (call["name"] as? String).flatMap { ChatLines.tools[$0] } == "task"
+    }
+
+    /// The agent that a call started, named as the call is. It works on in the background, unless the call waited.
+    private static func helper(
+        _ data: [String: Any], _ detail: [String: Any], said: String, _ agents: inout [String: String]
+    ) -> ChatLines.Helper? {
+        guard startsAgent(data), let id = data["tool_call_id"] as? String else { return nil }
+        let worksOn = data["name"] as? String == "agent_dispatch" || detail["backgrounded"] as? Bool == true
+        guard worksOn, let name = detail["label"] as? String else {
+            return .init(id: id, done: data["is_error"] as? Bool != true, report: said)
+        }
+        agents[name] = id
+        return .init(id: id, kind: String(name.prefix { $0 != "-" }))
+    }
+
+    private static func result(_ data: [String: Any], _ agents: inout [String: String]) -> [String: Any]? {
         guard let id = data["tool_call_id"] as? String else { return nil }
         let detail = JSONL.object(Data((data["metadata"] as? String ?? "").utf8)) ?? [:]
         var output = detail["output"] as? String ?? data["content"] as? String ?? "", failed = false
@@ -196,7 +255,8 @@ public enum CrushChat {
             diff = ChatLines.numbered(from: old, to: new)
         }
         return ChatLines.result(
-            id, content, diff: diff, failed: failed || data["is_error"] as? Bool == true, answers: answers(detail))
+            id, content, diff: diff, failed: failed || data["is_error"] as? Bool == true, answers: answers(detail),
+            helper: helper(data, detail, said: output, &agents))
     }
 
     /// What was answered in its form, as the form's last page has it: the answers picked, one's own words, Yes or No.

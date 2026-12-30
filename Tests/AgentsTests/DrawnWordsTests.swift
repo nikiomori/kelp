@@ -459,6 +459,7 @@ private let notMessages: [(String, [String])] = [
     ("codex", ["\(faint("• "))Context compacted"]),
     ("codex", ["\(faint("• "))Goal paused \(faint("Objective: Uploads survive Time: 51s."))"]),
     ("codex", ["\(faint("• "))Goal cleared"]),
+    ("codex", ["\(faint("• "))No goal to clear \(style("38;5;8", "This thread does not have a goal."))"]),
     ("codex", ["  Explored", "    ▸ Ran make test"]),
     ("codex", ["\(faint("• "))Messages to be submitted after next tool call", "  ↳ Also keep a log"]),
     ("codex", ["  Would you like to run it?", "› 1. Yes, proceed (y)", "  2. No (n)"]),
