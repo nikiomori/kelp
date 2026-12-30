@@ -138,6 +138,8 @@ extension DrawnWords {
             let at = row.text.prefix { $0 == " " }.count
             if row.text.contains(number.regex) {   // it waits to be sent
                 below = []
+            } else if row.text.contains(ended.regex) {   // from before: an agent or a command of its woke it
+                break
             } else if row.isBlank || at >= 5 && !"◆◈❯▲".contains(row.text.dropFirst(at).first ?? " ") {
                 below.append(row)
                 // One that broke off stands above it: Grok writes it anew.
@@ -186,6 +188,10 @@ extension DrawnWords {
         return row.looks.allSatisfy(isOwn) ? row.looks.first : nil
     }
     private static let working = HeldRegex(/^ {4}[⠁-⣿]\ /), number = HeldRegex(/^ {4}#\d+\ /)
+    /// What it says of its turn under its words, at their margin.
+    private static let ended = HeldRegex(
+        /^ {5}(Worked for \d|Turn (cancelled b|failed in \d|blocked by )|Agent was unable to make |Context \d+% full\.)/
+    )
     private static let clock = HeldRegex(/\ {2,}\d{1,2}:\d\d( [AP]M)?$/), copies = HeldRegex(/^◇ \S+ +\[Copy/)
     private static let address = HeldRegex(/\ \((\S+)\)/)
 }
