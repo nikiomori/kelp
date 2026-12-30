@@ -69,12 +69,13 @@ extension Hooks {
     static func reporter(skip: String) -> String {
         """
         let last, chat, lastChat, queue = Promise.resolve();
-        const report = (state) => {
+        const cutShort = { notification_type: "interrupted" };
+        const report = (state, more) => {
           if (\(skip)) return;
           last = state;
           lastChat = chat;
           const end = state === "done" && { hook_event_name: "Stop", last_assistant_message: spoken };
-          run(state, { transcript_path: chat, ...end });
+          run(state, { transcript_path: chat, ...end, ...more });
           if (end) spoken = "";
         };
         const run = (state, said) => queue = queue.then(() => new Promise((done) => {
@@ -100,6 +101,10 @@ extension Hooks {
         };
         """
     }
+
+    /// Whether the user cut short the turn that a Stop ends, with a stop or a No, as the plugins say (`reporter`). No
+    /// other agent sends a Stop after one.
+    public static func cutShort(_ payload: JSONValue) -> Bool { payload["notification_type"]?.string == "interrupted" }
 
     /// `ask(id, what, answer)` tells Kelp what the agent asks, and `over(id)` that it asks no more. The terminal shows
     /// one dialog at a time, and Kelp hears of that one, before it opens where the agent waits for `ask`: `kelp hook`

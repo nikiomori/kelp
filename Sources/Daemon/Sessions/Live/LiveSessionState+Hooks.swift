@@ -24,7 +24,7 @@ extension LiveSession.State {
         }
         if report.state == "working", ![.working, .waiting].contains(detector.status) { kept.turnRights.began() }
         let worked = detector.status == .working && record.tmux == nil
-        detector.program(report.state, cutShort: Date().timeIntervalSince(stopKeyAt) < 10, by: report.app)
+        detector.program(report.state, cutShort: stopsNow, by: report.app)
         lastHookAt = Date()
         // A new turn has to clear what the last one left. Hooks on a host say nothing of a turn but its state.
         let fresh = report.state == "idle" || report.state == "clear" || (report.state == "working" && !worked)
@@ -99,8 +99,7 @@ extension LiveSession.State {
         }
         // Esc at a question may end the turn too, with nothing but this to say so (Claude Code's plan).
         let isStopped =
-            report.state == "idle"
-            && (Date().timeIntervalSince(stopKeyAt) < 10 || kept.ownTurn == .cut && interruptArmed != nil)
+            report.state == "idle" && (stopsNow || kept.ownTurn == .cut && interruptArmed != nil)
         guard report.id == nil, detector.status == .working || isStopped && detector.status == .waiting, !kept.holding
         else { return }
         if isStopped {

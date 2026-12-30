@@ -229,6 +229,21 @@ private struct Plugin {
         #expect(plugin.js.exception == nil)
     }
 
+    /// A no ends Kilo's turn with nothing but its idle, and that is a stop, unless the agent goes on after it.
+    @Test(arguments: [
+        ("permission.replied", "reject", "ends()", true), ("permission.replied", "once", "ends()", false),
+        ("question.rejected", "", "ends()", true), ("question.rejected", "", "works(); ends()", false)
+    ])
+    func aNoEndsKilosTurn(answer: String, reply: String, then: String, isCut: Bool) throws {
+        let plugin = try Plugin(openCode2: false)
+        plugin.run(#"works(); event("\#(answer)", { sessionID: "a", requestID: "p", reply: "\#(reply)" }); \#(then)"#)
+        #expect(plugin.told() == "working; done")
+        let said = try JSONDecoder().decode(
+            JSONValue.self, from: Data(try #require(plugin.value("JSON.stringify(hooks.at(-1).said)")).utf8))
+        #expect((SessionHook.notification(of: said).map(Hooks.cutShort) ?? false) == isCut)
+        #expect(plugin.js.exception == nil)
+    }
+
     /// An answer the agent doesn't take leaves its dialog to the terminal.
     @Test(arguments: [true, false]) func anAnswerItDoesNotTakeIsTheTerminals(openCode2: Bool) throws {
         let plugin = try Plugin(openCode2: openCode2)

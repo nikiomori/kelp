@@ -135,16 +135,16 @@ extension LiveSession {
 
     /// Handles Stop: the session is done, or still working while the agent goes on by itself (TurnEnd); the record says
     /// what it works toward and what runs in the background. `failure` means an API error ended the turn, with what it
-    /// said; `passes` is a failure that goes on later (`retry`); `serving` are the background commands that listen on a
-    /// port (`serving(_:)`); `asks` means its last words ask the user something (`TurnEnd.asks`), so the turn is over
-    /// even while work it started goes on, which wakes the agent all the same; `run` is what it said of the routine's
-    /// run this is, whose failure is the turn's and whose quiet end is no news, and `says` the words its row and banner
-    /// show. Returns the verdict and the hook's
-    /// time, which `release` checks.
+    /// said; `passes` is a failure that goes on later (`retry`); `cutShort` means the user ended the turn, so what
+    /// waits for its end is theirs to send (`typeNext`), also while the agents it started go on; `serving` are the
+    /// background commands that listen on a port (`serving(_:)`); `asks` means its last words ask the user something
+    /// (`TurnEnd.asks`), so the turn is over even while work it started goes on, which wakes the agent all the same;
+    /// `run` is what it said of the routine's run this is, whose failure is the turn's and whose quiet end is no news,
+    /// and `says` the words its row and banner show. Returns the verdict and the hook's time, which `release` checks.
     func stop(
         _ tasks: [JSONValue], crons: [JSONValue] = [], goal: GoalStatus?, serving: Set<String> = [],
-        failure: String? = nil, passes: Bool = false, asks: Bool = false, run: RunVerdict? = nil,
-        says: String? = nil, at: TimeInterval? = nil
+        failure: String? = nil, passes: Bool = false, cutShort: Bool = false, asks: Bool = false,
+        run: RunVerdict? = nil, says: String? = nil, at: TimeInterval? = nil
     )
         -> (TurnEnd.Verdict, Date)?
     {
@@ -184,6 +184,8 @@ extension LiveSession {
             if verdict == .done, let words = failure ?? says, !words.isEmpty { st.record.summary = words }
             if verdict == .done, failure == nil { st.retries = 0 }   // it ended well: the count starts again
             if verdict == .done, failure != nil, passes { retry(now: now, &st) }
+            if cutShort { st.record.nextHeld = st.record.next?.count }
+            if cutShort, verdict == .done { st.stoppedByUser() }
             emit(st.sync() ?? st.record)
             return (verdict, now)
         }
