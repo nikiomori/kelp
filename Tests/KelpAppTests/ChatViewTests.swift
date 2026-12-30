@@ -266,12 +266,7 @@ extension OneAtATime {
         ] as [(String, NSEvent.ModifierFlags, Bool)])
     func whatIsTypedOverWordsGoesIntoTheField(typed: String, with: NSEvent.ModifierFlags, goes: Bool) async throws {
         let (window, view) = try await shown(), (field, editor, chosen) = try wordsTakeTheKeys(window, view)
-        view.typed(
-            try #require(
-                NSEvent.keyEvent(
-                    with: .keyDown, location: .zero, modifierFlags: with, timestamp: 0,
-                    windowNumber: window.windowNumber, context: nil, characters: typed,
-                    charactersIgnoringModifiers: typed, isARepeat: false, keyCode: 0)))
+        view.typed(try key(typed, with, in: window))
         #expect(window.firstResponder === (goes ? field : editor))
         #expect(field.selectedRange() == (goes ? NSRange(location: 7, length: 0) : chosen))
     }
@@ -282,6 +277,26 @@ extension OneAtATime {
         view.rootView.model.app.sessions = []   // nothing is opened here
         OpensLinks(model: view.rootView.model, field: view.rootView.field).open(URL(filePath: "/Retry.swift"))
         #expect(window.firstResponder === field && field.selectedRange() == NSRange(location: 7, length: 0))
+    }
+
+    /// While a message is being changed, that one takes what is typed over words of the page.
+    @Test func whatIsTypedOverWordsGoesIntoTheMessageBeingChanged() async throws {
+        let (window, view) = try await shown(), changed = ChatField.Handle()
+        let prompt = StartPrompt(placeholder: "", accessibilityLabel: "Message")
+        view.addSubview(prompt)
+        changed.hold(prompt, ChatPicker(model: view.rootView.model, edits: true))
+        view.rootView.field.changed = changed
+        _ = try wordsTakeTheKeys(window, view)
+        view.typed(try key("a", in: window))
+        #expect((window.firstResponder as? NSView)?.isDescendant(of: prompt) == true)
+        withExtendedLifetime(changed) {}
+    }
+
+    private func key(_ typed: String, _ with: NSEvent.ModifierFlags = [], in window: NSWindow) throws -> NSEvent {
+        try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: with, timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: typed, charactersIgnoringModifiers: typed, isARepeat: false, keyCode: 0))
     }
 
     /// Chooses a word in the field, and gives the keys to words of the page.

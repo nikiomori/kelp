@@ -46,7 +46,7 @@ final class ChatHost: NSHostingView<ChatView> {
             words is ChatSelectionView || (words as? NSTextView)?.isEditable == false,
             PaneView.isPaste(event) || Self.isTyped(event)
         else { return }
-        rootView.field.focus(atEnd: false)
+        rootView.field.written.focus(atEnd: false)
     }
     private static func isTyped(_ event: NSEvent) -> Bool {
         guard event.modifierFlags.isDisjoint(with: [.command, .control, .function]),
