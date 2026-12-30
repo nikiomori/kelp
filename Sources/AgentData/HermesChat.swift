@@ -55,24 +55,6 @@ public enum HermesChat {
         } ?? nil
     }
 
-    /// The agents that the one in `url` sent since `since` and that haven't ended, by their chats' ids, each with what
-    /// it is there for. One at work as Hermes itself ends is never said to have ended.
-    public static func atWork(_ url: URL, since: Date) -> [String: String] {
-        guard let id = url.fragment, Self.url(id, in: url) != nil else { return [:] }
-        var found: [String: String] = [:]
-        _ = AgentDatabases.copied(url) { db in
-            let sql = """
-                SELECT id, title FROM sessions WHERE parent_session_id = '\(id)' AND source = 'subagent'
-                 AND ended_at IS NULL AND started_at >= ?
-                """
-            AgentDatabases.query(db, sql, Int64(since.timeIntervalSince1970)) { st in
-                found[AgentDatabases.text(st, 0)] = AgentDatabases.text(st, 1)
-                    .replacingOccurrences(of: "Subagent: ", with: "", options: .anchored)
-            }
-        }
-        return found
-    }
-
     /// Returns the last messages of the chat that take `count` bytes as pi's, and whether those are all. `slim` leaves
     /// out the pictures' bytes, which then don't count.
     static func read(_ url: URL, count: Int, slim: Bool) -> (data: Data, whole: Bool)? {
@@ -97,10 +79,7 @@ public enum HermesChat {
                 if !isSame { rows.append(row) } else if !isSummary { rows[rows.count - 1] = row }
             }
             guard isRead else { return nil }   // Limit: a Hermes from before it kept the places isn't read
-            let own = "SELECT json_extract(model_config, '$._subagent_id'), id FROM sessions"
-            AgentDatabases.query(db, own + " WHERE parent_session_id = '\(id)'") { st in
-                log.helpers[AgentDatabases.text(st, 0)] = AgentDatabases.text(st, 1)
-            }
+            (log.helpers, log.answers) = agents(of: id, in: db)
             var model: String?
             AgentDatabases.query(db, "SELECT model, source FROM sessions WHERE id = '\(id)'") { st in
                 model = AgentDatabases.text(st, 0)
@@ -110,6 +89,7 @@ public enum HermesChat {
             for row in rows.reversed() { log.read(row) }
             log.compacted(before: .max)
             log.out.setup(model: model, effort: nil)
+            log.answered()
             return (log.out.data, whole)
         } ?? nil
     }
@@ -167,6 +147,8 @@ private struct HermesLog {
     var out = PiLines(), isHelper = false
     /// The chats of its agents by its own names for them, and those of the ones started at once by the lot's.
     var helpers: [String: String] = [:], lots: [String: [String]] = [:]
+    /// What those said that are done, until their report is read.
+    var answers: [String: HermesChat.Answer] = [:]
     /// What each compaction left, and the row that came with.
     var summaries: [(row: Int, words: String)] = []
 
@@ -289,6 +271,15 @@ private struct HermesLog {
                 report = report[..<end]
             }
             out.ended(agent: ids[task - 1], failed: head.1 == "✗", report: String(report))
+            answers[ids[task - 1]] = nil
+        }
+    }
+    /// Ends those that are done while others started with them go on: Hermes reports them all at once.
+    mutating func answered() {
+        for id in Set(lots.values.joined()) {
+            guard let answer = answers[id] else { continue }
+            out.at = answer.at
+            out.ended(agent: id, failed: false, report: answer.words)
         }
     }
     private static let report = HeldRegex(/\n--- (\S+) TASK (\d+)\/\d+.*\(status=.*\) ---\n/)
