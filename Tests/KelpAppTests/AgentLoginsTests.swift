@@ -123,11 +123,16 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
             return ("303 See Other\r\nSet-Cookie: who=\(half)\r\nLocation: /home", "")
         case (_, "/code"):
             return ("200 OK", Self.codeForm(head.firstMatch(of: /half=(\w+)/).map { String($0.1) } ?? ""))
+        case ("POST", "/session") where user == "mailed":
+            return ("200 OK", Self.signIn("<p role=alert>Confirm your e-mail first</p>"))
         case ("POST", "/session") where right:
             return ("303 See Other\r\nSet-Cookie: who=\(user)\r\nLocation: /home", "")
         case ("POST", "/session"):
             // It shows what was typed, as some sites do.
             return ("200 OK", Self.signIn("<p role=alert>Wrong password</p>", typed: form["password"] ?? ""))
+        case ("POST", "/accounts") where user == "quiet":   // made, and the page is left as it was
+            accounts[user] = form["password"]
+            return ("204 No Content", "")
         case ("POST", "/accounts") where accounts[user] == nil && form["terms"] == "on" && form["plan"] == "team":
             accounts[user] = form["password"]
             return ("303 See Other\r\nLocation: /login", "")   // it wants a sign-in next
@@ -504,6 +509,26 @@ extension OneAtATime {
             _ = try await page.run(.open, ["url": .string(page.site.origin + "/login")])
             let listed = try await page.run(.login)
             #expect(listed["accounts"]?.array?.first?["for"] == "buyer with an empty cart")
+        }
+    }
+
+    /// An account the site may have made keeps its password, as nobody else knows it: the site wants an e-mail confirmed
+    /// before the first sign-in, or says nothing at all. The agent hears that it's kept.
+    @Test(
+        .timeLimit(minutes: 1),
+        arguments: [("mailed", "Confirm your e-mail first"), ("quiet", "The site didn't take it.")])
+    func anAccountTheSiteMayHaveMadeKeepsItsPassword(user: String, says: String) async throws {
+        try await withSite("/join") { page in
+            _ = try await page.js(
+                """
+                (({elements: f}) => { f.name.value = 'Test Buyer'; f.plan.value = 'team'; f.terms.checked = true;
+                  return 1 })(document.forms[0])
+                """)
+            let answer = await page.refused(.signup, ["user": .string(user), "for": "an empty cart"])
+            #expect(answer.contains(says) && answer.contains("kelp browser login \(user)"), "\(answer)")
+            let entry = try #require(try await page.entry(user))
+            #expect(try await page.passwords.password(for: entry.login) == page.site.password(of: user))
+            #expect(entry.rule == .use && entry.purpose == "an empty cart")
         }
     }
 
