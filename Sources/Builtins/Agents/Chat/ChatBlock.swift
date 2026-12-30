@@ -56,7 +56,7 @@ struct ChatBlock: View {
             }
         case .code(let text, let language): ChatCode(text: text, language: language, needle: needle, model: model)
         case .rule: Divider()
-        case .table(let rows): table(rows)
+        case .table(let rows): ChatTable(rows: rows, files: files, code: code, needle: needle)
         }
     }
 
@@ -85,47 +85,24 @@ struct ChatBlock: View {
     }
 
     private func words(_ text: AttributedString, _ size: CGFloat? = nil, bold: Bool = false) -> some View {
+        AnswerWords(
+            text: text, files: files, code: code, needle: needle, size: size ?? TextSize.reading, bold: bold)
+    }
+}
+
+/// Words of an answer: the files they name are links, and what find looks for is marked.
+struct AnswerWords: View {
+    let text: AttributedString, files: [String: URL], code: Color, needle: String
+    var size = TextSize.reading, bold = false
+
+    var body: some View {
         var text = ChatWords.linked(text, files)
         for run in text.runs where run.inlinePresentationIntent?.contains(.code) == true {
             if run.link == nil { text[run.range].foregroundColor = code }
             text[run.range].font = .uiMono(TextSize.row)
         }
-        return Text(ChatWords.marked(text, needle)).font(
-            .ui(size ?? TextSize.reading, weight: bold ? .semibold : .regular)
-        )
-        .lineSpacing(Metrics.readingGap).fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// Its columns are as wide as their words; a table wider than the chat scrolls.
-    private func table(_ rows: [[AttributedString]]) -> some View {
-        ViewThatFits(in: .horizontal) {
-            grid(rows)
-            ScrollView(.horizontal, showsIndicators: false) { grid(rows) }
-        }
-        .padding(.vertical, Metrics.gap)
-    }
-
-    private func grid(_ rows: [[AttributedString]]) -> some View {
-        Grid(alignment: .topLeading, horizontalSpacing: Metrics.pageInset, verticalSpacing: Metrics.gapWide) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                GridRow {
-                    ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                        // A date or a name broken in two is hard to read; a sentence takes more lines.
-                        let short = cell.characters.count <= 24
-                        words(cell, bold: index == 0)
-                            .frame(
-                                idealWidth: short ? nil : Metrics.popoverWidth, maxWidth: short ? nil : .infinity,
-                                alignment: .leading
-                            )
-                            .fixedSize(horizontal: short, vertical: true)
-                    }
-                }
-                if index < rows.count - 1 {   // the one under the head is stronger
-                    Divider().overlay(index == 0 ? Color(nsColor: .tertiaryLabelColor) : .clear)
-                        .gridCellUnsizedAxes(.horizontal)
-                }
-            }
-        }
+        return Text(ChatWords.marked(text, needle)).font(.ui(size, weight: bold ? .semibold : .regular))
+            .lineSpacing(Metrics.readingGap).fixedSize(horizontal: false, vertical: true)
     }
 }
 
