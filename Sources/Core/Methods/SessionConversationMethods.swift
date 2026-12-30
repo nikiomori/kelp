@@ -98,6 +98,8 @@ public struct SessionConversation: InternalMethod {
         /// The agent ended its turn with these words. Work it left in the background may go on, and wake it. False on
         /// the last of a turn that was stopped, whatever that is.
         public var over: Bool?
+        /// The plan whose last step was done by the end of this `did` turn. Of two, the later.
+        public var plan: [ChatAims.Phase]?
         /// The `did` turn is what the agent's program said about the work, with no steps.
         public var note: ChatNotice?
         public enum Printed: String, Codable, Sendable, CaseIterable { case plain, markdown }

@@ -212,11 +212,7 @@ private struct ChatPhase: View {
                 }
             }
             if phase.name == nil || !over {
-                ForEach(phase.items.indices, id: \.self) { index in
-                    let item = phase.items[index], line = AttributedString(item.text)
-                    PlanRow(item: .init(String(model.said(line).characters), item.state))
-                        .onChange(of: line, initial: true) { model.sees([.text(line, heading: nil)]) }
-                }
+                ForEach(phase.items.indices, id: \.self) { ChatPlanStep(item: phase.items[$0], model: model) }
             }
         }
         .padding(.top, phase.name == nil ? 0 : Metrics.gapTight)

@@ -366,7 +366,7 @@ private struct ReadsAsItGrows: ViewModifier {
     @Binding var slow: Bool
     private struct Change: Equatable { var version: String?, connections: Int, isThrough: Bool }
     /// A turn may begin and end before the page is drawn again: then only `turnAt` tells of it.
-    private struct Rest: Equatable { var connections: Int, isAtWork: Bool?, turnAt: Date? }
+    private struct Rest: Equatable { var connections: Int, isAtWork: Bool?, turnAt: Date?, putBack: Int }
 
     func body(content: Content) -> some View {
         content.task(
@@ -381,7 +381,7 @@ private struct ReadsAsItGrows: ViewModifier {
         .task(
             id: Rest(
                 connections: model.app.connections, isAtWork: model.session?.status.isAtWork,
-                turnAt: model.session?.turnAt)
+                turnAt: model.session?.turnAt, putBack: model.app.turnsPutBack)
         ) { await model.readTurns() }
     }
 }

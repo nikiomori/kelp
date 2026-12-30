@@ -141,6 +141,43 @@ private func mode(_ mode: String, _ goal: [String: Any]? = nil) -> [String: Any]
     #expect(marks(try aims([sends("in_progress"), sends("completed", ["merge": true])])) == ["✓ Read", "• Write"])
 }
 
+/// A plan that is finished stays with the work it was finished in, also when the next one follows it.
+@Test func aFinishedPlanStaysWithItsTurn() throws {
+    func says(_ role: String, _ text: String) -> [String: Any] {
+        ["type": role, "message": ["role": role, "content": [["type": "text", "text": text]]]]
+    }
+    func list(_ steps: KeyValuePairs<String, String>) -> [String: Any] {
+        call("TodoWrite", ["todos": steps.map { ["content": $0.key, "status": $0.value] }])
+    }
+    func plans(_ lines: [[String: Any]]) throws -> [String] {
+        let data = try lines.enumerated().map { index, line in
+            let at = (start + Double(index)).formatted(.iso8601)
+            return try JSONSerialization.data(withJSONObject: line.merging(["timestamp": at]) { old, _ in old })
+                + Data("\n".utf8)
+        }
+        return ConversationTurns.chat(inTail: Data(data.joined()), cut: false).turns.map { turn in
+            turn.role.rawValue + (turn.plan.map { ":" + $0.flatMap(\.items).map(\.text).joined(separator: ",") } ?? "")
+        }
+    }
+    let run = call("Bash", ["command": "ls"], id: "r"), read = call("Read", ["file_path": "/a"], id: "s")
+    let half = list(["Find": "completed", "Fix": "in_progress"]),
+        whole = list(["Find": "completed", "Fix": "completed"])
+    let turn = [says("user", "Go"), half, run]
+    #expect(try plans(turn) == ["user", "did"])
+    #expect(try plans(turn + [whole]) == ["user", "did:Find,Fix"])
+    #expect(try plans(turn + [says("assistant", "It works."), whole]) == ["user", "did:Find,Fix", "agent"])
+    #expect(try plans([says("user", "Go"), whole, read]) == ["user", "did:Find,Fix"])   // the work came after
+    #expect(try plans([says("user", "Go"), whole, says("assistant", "Ok.")]) == ["user", "agent"])   // no work, no line
+    let next = [says("assistant", "Done."), says("user", "And the next"), list(["Ship": "in_progress"]), read]
+    #expect(try plans(turn + [whole] + next) == ["user", "did:Find,Fix", "agent", "user", "did"])
+    #expect(
+        try plans(turn + [whole] + next + [list(["Ship": "completed"])])
+            == ["user", "did:Find,Fix", "agent", "user", "did:Ship"])
+    // A reminder of an old list, all done, doesn't finish it once more.
+    let reminder = attached("task_reminder", ["content": [["id": "7", "subject": "Fix it", "status": "completed"]]])
+    #expect(try plans([says("user", "Go"), read, reminder]) == ["user", "did"])
+}
+
 /// Keeping a list isn't work done.
 @Test func aTaskListIsNoStep() throws {
     let line = call("TaskUpdate", ["taskId": "1", "status": "completed"])

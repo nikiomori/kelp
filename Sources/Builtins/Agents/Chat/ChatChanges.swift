@@ -17,6 +17,24 @@ struct ChatCounts: View {
     }
 }
 
+/// How many files a piece of work changed and how much, or that they were put back since (Undo Turn).
+struct ChatFilesCount: View {
+    let files: [SessionTurn.Turn.File], isBack: Bool
+    var body: some View {
+        let added = files.reduce(0) { $0 + $1.added }, removed = files.reduce(0) { $0 + $1.removed }
+        if isBack {
+            Text("\(files.count) files put back")
+            HStack(spacing: Metrics.gapWide) {
+                if added > 0 { Text(verbatim: "+\(added)") }
+                if removed > 0 { Text(verbatim: "−\(removed)") }
+            }
+        } else {
+            Text("\(files.count) files")
+            ChatCounts(added: added, removed: removed)
+        }
+    }
+}
+
 /// The changed lines of a file, with those around them.
 struct ChatDiff: View {
     struct Line: Equatable {

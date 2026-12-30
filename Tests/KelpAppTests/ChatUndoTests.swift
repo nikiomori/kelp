@@ -93,6 +93,18 @@ extension OneAtATime {
         #expect(model.ways(from: woken).map(\.title) == ["Undo Turn…"] && model.ways(from: second).isEmpty)
         let undone = try #require(woken.undoes(model.turnsKept))
         #expect(try await rig.client.call(SessionTurnUndo(id: chat.id, turn: undone.id)).files == ["a.txt"])
+        // The turn says that its files went back, and is offered no Undo, until that is redone.
+        let work = ChatFold(open: [ChatModel.Turn(id: "did", role: .did, text: "", at: undone.at + 0.01)])
+        let plan = try await rig.client.call(SessionTurnUndo(id: chat.id, turn: undone.id))
+        #expect(!model.isPutBack(work))
+        let back = try await rig.client.call(
+            SessionTurnUndo(id: chat.id, turn: undone.id, apply: true, state: plan.state))
+        rig.app.turnsPutBack += 1
+        #expect(try await waitFor { model.isPutBack(work) && model.ways(from: woken).isEmpty })
+        #expect(model.turnsKept.map(\.undone) == [undone.id, undone.id, undone.id])   // the later ones went with it
+        _ = try await rig.client.call(SessionTurnRedo(id: chat.id, turn: undone.id, state: back.state))
+        rig.app.turnsPutBack += 1
+        #expect(try await waitFor { !model.isPutBack(work) && model.ways(from: woken).count == 1 })
         func beginsAndEnds() {   // before the page is drawn again: the main thread waits until both events are here
             live.hook(.working)
             live.hook(.done)

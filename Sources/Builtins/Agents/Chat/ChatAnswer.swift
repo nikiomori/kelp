@@ -138,7 +138,7 @@ extension ChatModel {
             let title = String(localized: "Fork After This Answer")
             ways.append(("arrow.triangle.branch", title, { await self.fork(after: answer) }))
         }
-        if let turn = answer.undoes(turnsKept) {
+        if let turn = answer.undoes(turnsKept), turn.undone == nil {
             ways.append(("arrow.uturn.backward", String(localized: "Undo Turn…"), { await self.undo(turn) }))
         }
         return ways
@@ -153,6 +153,13 @@ extension ChatModel {
             return Banner.show(String(localized: "The chat can’t be forked after this answer any more."))
         }
         actions.fork(id, after: point.id)
+    }
+
+    /// Whether the files that this work changed were put back since, here or from a diff: its turn is the last that
+    /// began before it.
+    func isPutBack(_ fold: ChatFold) -> Bool {
+        guard let at = fold.work.last(where: { $0.role == .did && $0.at != nil })?.at else { return false }
+        return turnsKept.first { $0.at <= at }?.undone != nil
     }
 
     /// Reads the turns that can be undone.
