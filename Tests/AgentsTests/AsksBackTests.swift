@@ -92,6 +92,27 @@ private enum Shown {
 
             enter select · esc back
         """
+    /// While a goal's turn goes on.
+    static let codexGoal = """
+          them again and goes on where it was. What was sent already is left out, and
+          th                                                                        of
+          it  Replace goal?                                                         at
+          wa  New objective: Another thing
+
+          Th                                                                        f
+          th› 1. Replace current goal  Set the new objective and start it now       d
+          th  2. Cancel                Keep the current goal                        of
+          it                                                                        at
+          wa  enter select · esc back
+
+        • Goal active Objective: Is it whole?
+
+            ▸ Running sleep 25; echo looked
+
+        • Working (9s • esc to interrupt) · 1 background terminal running · /ps to view…
+
+        › Ask Codex to do anything
+        """
     static let claudeModel = """
         ❯ Is it whole?
 
@@ -231,6 +252,10 @@ private let qwenAsks = "A QWEN.md file already exists in this directory. Do you 
         (
             "codex", Shown.codexNarrow, "Archive this session?", ["*No, don't archive", "Yes, archive"],
             ["Are you sure? This will archive the current session"]
+        ),
+        (
+            "codex", Shown.codexGoal, "Replace goal?", ["*Replace current goal", "Cancel"],
+            ["New objective: Another thing"]
         ),
         (
             "claude", Shown.claudeModel, "Switch model?", ["*Yes, switch to Haiku 5.5", "No, go back"],
