@@ -55,11 +55,19 @@ func whatIsCopied(from: ChatTextSpot, to: ChatTextSpot, copied: String) {
     #expect(ChatMarkdown.plain(answer, from: from, to: to) { _ in false } == copied)
 }
 
-private final class Page: NSView { override var isFlipped: Bool { true } }
+private final class Page: NSView {
+    /// Runs each time the view at a point is looked for.
+    var onHit: (() -> Void)?
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        onHit?()
+        return super.hitTest(point)
+    }
+}
 
 /// An answer's texts under each other in a window that is never shown. SwiftUI makes these fields only in a program
 /// linked as Kelp is, which the tests' isn't.
-@MainActor private func page(_ blocks: [ChatMarkdown.Block]) -> (NSWindow, NSView, ChatSelectionView, [NSTextField]) {
+@MainActor private func page(_ blocks: [ChatMarkdown.Block]) -> (NSWindow, Page, ChatSelectionView, [NSTextField]) {
     let frame = NSRect(x: 0, y: 0, width: 400, height: 500), host = Page(frame: frame)
     let (area, fields) = put(blocks, in: host, frame)
     let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
@@ -135,6 +143,21 @@ private final class Page: NSView { override var isFlipped: Bool { true } }
     #expect(words(at: 10) == "Tried again" && words(at: 300) == nil)
     editor.setSelectedRange(NSRange(location: 0, length: 0))
     #expect(words(at: 10) == nil)
+    window.close()
+}
+
+/// The chat asks that while AppKit looks for the view under the pointer. An answer that looks for it again asks the
+/// chat again: a right-click on words went round until Kelp ended.
+@Test @MainActor func aClickOnWordsIsAnsweredAtOnce() throws {
+    let (window, host, _, all) = page(ChatMarkdown.blocks("Tried again after 4 seconds"))
+    all[0].selectText(nil)
+    let editor = try #require(all[0].currentEditor() as? NSTextView), point = left(all[0])
+    var asked = 0, words: String?
+    host.onHit = {
+        asked += 1
+        if asked < 9 { words = ChatHost.selected(in: editor, at: point) }
+    }
+    #expect(host.hitTest(point) === editor && asked == 1 && words == editor.string)
     window.close()
 }
 
