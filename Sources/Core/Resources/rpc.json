@@ -2039,6 +2039,63 @@
         ],
         "type" : "string"
       },
+      "ChatFind.Result" : {
+        "properties" : {
+          "chats" : {
+            "description" : "One for each chat, the words said last first.",
+            "items" : {
+              "$ref" : "#/components/schemas/ChatHit"
+            },
+            "type" : "array"
+          },
+          "isReading" : {
+            "description" : "Some chats aren't read yet, so there may be more (`whole`).",
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "chats",
+          "isReading"
+        ],
+        "type" : "object"
+      },
+      "ChatHit" : {
+        "description" : "A chat with what was looked for: the newest line in it that has the words, cut to the part around them.",
+        "properties" : {
+          "agent" : {
+            "type" : "string"
+          },
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "isUsers" : {
+            "type" : "boolean"
+          },
+          "line" : {
+            "type" : "string"
+          },
+          "session" : {
+            "description" : "Its row, when it has one.",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "agent",
+          "at",
+          "id",
+          "isUsers",
+          "line",
+          "title"
+        ],
+        "type" : "object"
+      },
       "ChatNotice" : {
         "description" : "A line of a chat that neither the user nor the agent wrote: what the agent's program said about the work.",
         "properties" : {
@@ -11929,6 +11986,63 @@
         "name" : "result",
         "schema" : {
           "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Finds `query` in what was said in any chat with an agent on this Mac, for ⌘P: also in chats that have no row in Kelp. Shorter than three letters it finds nothing.",
+      "name" : "chat.find",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "Answers once every chat is read, which takes some seconds the first time.",
+          "name" : "whole",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/ChatFind.Result"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Opens a chat that `chat.find` found, to be read: it gets a row, and its agent starts once it is written to.",
+      "name" : "chat.open",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "agent",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/Session"
         }
       },
       "x-internal" : true

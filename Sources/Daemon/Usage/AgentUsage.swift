@@ -45,6 +45,9 @@ final class AgentUsage: Sendable {
     /// window opened (or a minute ago).
     let historyRead = OSAllocatedUnfairLock<[[URL]: (at: Date, list: [AgentSessionInfo])]>(initialState: [:])
 
+    /// The words of every chat, for ⌘P (`chat.find`).
+    let chatIndex: ChatIndex
+
     let remotes: Remotes
 
     init(root: URL, settings: SettingsStore, store: Store, remotes: Remotes) {
@@ -53,6 +56,7 @@ final class AgentUsage: Sendable {
         self.store = store
         self.remotes = remotes
         self.limitHistory = LimitHistory(store: store)
+        self.chatIndex = ChatIndex(root: root)
         let probes = OpenProbes()
         self.openProbes = probes
         self.conversations = Conversations(

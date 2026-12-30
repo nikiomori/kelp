@@ -138,7 +138,7 @@ extension Builtins {
                     return true
                 }
             ],
-            quickSections: [OutputRows.section(app)],
+            quickSections: [SaidRows.section(app), OutputRows.section(app)],
             statistics: { await ProjectStatistics.view(app, $0) },
             startField: { ChatStart($0, app) }
         )

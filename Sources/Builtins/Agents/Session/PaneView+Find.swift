@@ -50,6 +50,12 @@ extension PaneView {
         terminal.stepSearch(forward: true, clearOf: findBar)
     }
 
+    /// Shows the chat, not its terminal, with its find on the newest `needle` said in it (`SaidRows`).
+    func findSaid(_ needle: String) {
+        showChat(true)
+        chat?.finder.find(needle)
+    }
+
     func searchEvent(_ event: GhosttyTerminalView.SearchEvent) {
         switch event {
         // Ghostty says so from inside its own binding action (Use Selection for Find), and the card searches and

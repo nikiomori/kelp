@@ -184,6 +184,7 @@ extension HistoryList: Handled {
 
 extension Methods {
     static let usageMethods: [any Answered.Type] = [
-        UsageGet.self, UsageAgents.self, UsageProject.self, UsageTasks.self, UsageLimitHistory.self, HistoryList.self
+        UsageGet.self, UsageAgents.self, UsageProject.self, UsageTasks.self, UsageLimitHistory.self, HistoryList.self,
+        ChatFind.self, ChatOpen.self
     ]
 }

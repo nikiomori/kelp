@@ -24,6 +24,9 @@ final class Conversations: Sendable {
     let homes = OSAllocatedUnfairLock(
         initialState: (claude: ClaudeHistory.defaultRoot, codex: CodexHistory.defaultRoot))
 
+    /// The chats of the other agents (`placesOfOthers`). Tests set their own: these are the user's.
+    let otherPlaces = OSAllocatedUnfairLock<@Sendable () -> [ChatPlace]>(initialState: Conversations.placesOfOthers)
+
     /// Claude Code's folder on a host, quoted for sh. Tests set their own, because their host is this Mac, where
     /// `~/.claude` is the user's.
     let hostClaude = OSAllocatedUnfairLock(initialState: #""${CLAUDE_CONFIG_DIR:-$HOME/.claude}""#)

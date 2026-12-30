@@ -38,6 +38,7 @@ extension ChatModel {
     func search(_ needle: String) async {
         found = ChatFound(needle: needle, steps: found.steps)
         guard !needle.isEmpty else { return }
+        if !loaded { await refresh() }
         var all = turns
         if canLoadEarlier, let whole = await app.quiet(SessionConversation(id: id, limit: Self.longest)) ?? nil {
             all = whole.turns
@@ -85,6 +86,13 @@ final class ChatFinder {
         case .previous?: run { await $0.stepFind(next: false) }
         default: shown()?.begin(nil)
         }
+    }
+
+    /// Opens the card on `needle`. A chat only just opened is read first.
+    func find(_ needle: String) {
+        guard let card = shown() else { return }
+        card.field.stringValue = ""   // so the card searches again, though `needle` may be what it holds
+        card.begin(needle)
     }
 
     func remove() {
