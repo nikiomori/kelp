@@ -61,3 +61,10 @@ func qwensCommandIsReadAsClaudes(_ rest: String, outcome: AgentCommand.Outcome?,
             #"{"hook_event_name":"MessageDisplay","message_id":"m","displayed_text":"I look at","is_final":false}"#))
     #expect(all == .init(message: "m", index: 0, text: "I look at"))
 }
+
+/// Hooks of one message start together and may read the same moment, which kelpd takes for one hook sent again. They
+/// are told apart, and stay in the order of the clock.
+@Test func hooksOfOneMomentAreTold() {
+    let first = SessionHook.time(up: 90_000.25, pid: 71_000), second = SessionHook.time(up: 90_000.25, pid: 71_001)
+    #expect(first != second && max(first, second) < 90_000.251)
+}

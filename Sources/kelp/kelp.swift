@@ -193,7 +193,7 @@ func printDecision(on payload: JSONValue?, of hook: SessionHook) async throws {
                 guard let id = ProcessInfo.processInfo.environment["KELP_SESSION"], let ev = args.first else {
                     fail("hook: needs KELP_SESSION and an event")
                 }
-                var hook = SessionHook(id: id, event: ev, at: ProcessInfo.processInfo.systemUptime)
+                var hook = SessionHook(id: id, event: ev, at: SessionHook.time())
                 var hookPayload: JSONValue?
                 // Claude Code hooks pass a JSON payload on stdin (session id, transcript path).
                 if isatty(0) == 0, let data = try? FileHandle.standardInput.readToEnd(),
