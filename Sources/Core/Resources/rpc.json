@@ -2470,6 +2470,10 @@
           "session" : {
             "type" : "string"
           },
+          "thinking" : {
+            "$ref" : "#/components/schemas/ConversationEvent.Thinking",
+            "description" : "What the agent thinks, as it comes. Once it is over it stays until the next, for the file may not hold it yet."
+          },
           "version" : {
             "type" : "string"
           }
@@ -2517,6 +2521,31 @@
         },
         "required" : [
           "since"
+        ],
+        "type" : "object"
+      },
+      "ConversationEvent.Thinking" : {
+        "properties" : {
+          "before" : {
+            "description" : "How many of the messages (`earlier` and `saying`) came after it.",
+            "type" : "integer"
+          },
+          "seconds" : {
+            "description" : "How long it took, once it is over.",
+            "type" : "number"
+          },
+          "since" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "before",
+          "since",
+          "text"
         ],
         "type" : "object"
       },
@@ -7614,6 +7643,10 @@
           },
           "text" : {
             "type" : "string"
+          },
+          "thought" : {
+            "$ref" : "#/components/schemas/SessionHook.Words.Thought",
+            "description" : "They are what the agent thinks, and not of an answer (Kelp's own ThoughtDisplay)."
           }
         },
         "required" : [
@@ -7622,6 +7655,13 @@
           "text"
         ],
         "type" : "object"
+      },
+      "SessionHook.Words.Thought" : {
+        "enum" : [
+          "goesOn",
+          "over"
+        ],
+        "type" : "string"
       },
       "SessionOffers.Command" : {
         "properties" : {

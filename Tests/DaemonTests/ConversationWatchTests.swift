@@ -21,6 +21,7 @@ private final class Heard: Sendable {
     var earlier: [String]? { all.withLock { $0.last?.earlier } }
     var running: ConversationEvent.Running? { all.withLock { $0.last?.running } }
     var failing: ConversationEvent.Failing? { all.withLock { $0.last?.failing } }
+    var thinking: ConversationEvent.Thinking? { all.withLock { $0.last?.thinking } }
 }
 
 /// Whoever shows a chat hears of each line its agent writes, and reads the conversation with it.
@@ -123,6 +124,44 @@ private final class Heard: Sendable {
     #expect(try await waitFor(5) { heard.saying == "Again." })
     _ = try await w.c.call(SessionHook(id: s.id, event: "working"))   // as OpenCode's plugin says it
     #expect(try await waitFor(5) { heard.saying == nil })
+}
+
+/// What the agent thinks is pushed as it comes, and stays once it is over, under the messages from before it, until a
+/// step or the next prompt. A piece that comes late doesn't open it again.
+@Test func aChatHearsWhatItsAgentThinks() async throws {
+    let w = try await world(agents: [.init(id: "omp", name: "omp", command: "/bin/sh", args: ["-c", "exec sleep 30"])])
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "omp"))
+    let heard = Heard()
+    heard.listen(w.c)
+    w.c.notify(WatchStart(.conversation, s.id))
+    func say(_ message: String, _ index: Int, _ text: String, _ thought: SessionHook.Words.Thought? = nil) async throws
+    {
+        var hook = SessionHook(
+            id: s.id, event: "saying", hookName: thought == nil ? "MessageDisplay" : "ThoughtDisplay")
+        hook.words = .init(message: message, index: index, text: text, thought: thought)
+        _ = try await w.c.call(hook)
+    }
+    func thinks(_ text: String?, over: Bool = false, before: Int = 0) async throws -> Bool {
+        try await waitFor(5) {
+            heard.thinking?.text == text && (heard.thinking?.seconds != nil) == over
+                && (heard.thinking?.before ?? 0) == before
+        }
+    }
+    try await say("a", 0, "I look.")
+    try await say("t", 0, "The slot ", .goesOn)
+    #expect(try await thinks("The slot"))
+    try await say("b", 0, "Next.")
+    try await say("t", 1, "is freed", .goesOn)
+    #expect(try await thinks("The slot is freed", over: true, before: 1))
+    #expect(heard.saying == "Next.")
+    try await say("u", 0, "Then", .goesOn)
+    #expect(try await thinks("Then"))
+    try await say("u", 1, "", .over)
+    #expect(try await thinks("Then", over: true))
+    _ = try await w.c.call(SessionHook(id: s.id, event: "command", hookName: "PreToolUse"))
+    try await say("c", 0, "Done.")
+    #expect(try await waitFor(5) { heard.saying == "Done." && heard.thinking == nil })
 }
 
 /// What a request to the model fails with is pushed while its agent tries it again.

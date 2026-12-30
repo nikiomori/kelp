@@ -22,7 +22,11 @@ extension Hooks {
           });
           pi.on("message_start", (_, ctx) => { if (own(ctx)) count++; });
           pi.on("message_update", ({ assistantMessageEvent: piece }, ctx) => {
-            if (own(ctx) && piece?.type === "text_delta") say(`${count} ${piece.contentIndex}`, piece.delta);
+            if (!own(ctx)) return;
+            const id = `${count} ${piece?.contentIndex}`;
+            if (piece?.type === "text_delta") say(id, piece.delta);
+            if (piece?.type === "thinking_delta") think(id, piece.delta);
+            if (piece?.type === "thinking_end") think(id, "", true);
           });
           pi.on("tool_execution_start", ({ toolName, toolCallId: id, args }) => {
             if (toolName !== "ask" || !args?.html) return;
@@ -76,7 +80,8 @@ extension Hooks {
     /// The plugins' `report(state)`: it runs `kelp hook state` for each new state, one run after another, unless
     /// `skip`, and names the chat shown (`chat`). `say(message, words)` brings the words an answer goes on with, for
     /// the chat view: those that come while a run is on its way go together in the next one. The last message's go
-    /// with the turn's end as well: they may ask the user something.
+    /// with the turn's end as well: they may ask the user something. `think(thought, words, over)` does the same for
+    /// what the agent thinks, and says when that is over.
     static func reporter(skip: String) -> String {
         """
         let last, chat, lastChat, queue = Promise.resolve();
@@ -95,20 +100,29 @@ extension Hooks {
           c.stdin.on("error", () => {});   // it ended before it read
           c.stdin.end(JSON.stringify(said));
         }));
-        let message, index = 0, words = "", spoken = "", sending = false;
-        const say = (id, more) => {
-          if (!process.env.KELP_SESSION) return;
-          if (id !== message) [message, index, words, spoken] = [id, 0, "", ""];
-          words += more;
-          spoken += more;
-          if (!sending) send();
+        const teller = (hook_event_name) => {
+          let message, index = 0, words = "", isOver, sending = false;
+          const send = () => {
+            sending = words !== "" || isOver;
+            if (!sending) return;
+            const said = { hook_event_name, message_id: message, index: index++, delta: words, over: isOver };
+            [words, isOver] = ["", undefined];
+            run("saying", said).then(() => setTimeout(send, 150));
+          };
+          return (id, more, ends) => {
+            if (!process.env.KELP_SESSION) return;
+            if (id !== message) [message, index, words] = [id, 0, ""];
+            words += more;
+            isOver = ends;
+            if (!sending) send();
+          };
         };
-        const send = () => {
-          sending = words !== "";
-          if (!sending) return;
-          const said = { hook_event_name: "MessageDisplay", message_id: message, index: index++, delta: words };
-          words = "";
-          run("saying", said).then(() => setTimeout(send, 150));
+        const speak = teller("MessageDisplay"), think = teller("ThoughtDisplay");
+        let spoken = "", speaks;
+        const say = (id, more) => {
+          if (id !== speaks) [speaks, spoken] = [id, ""];
+          spoken += more;
+          speak(id, more);
         };
         """
     }

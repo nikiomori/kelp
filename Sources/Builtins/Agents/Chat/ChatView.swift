@@ -337,10 +337,14 @@ private struct ChatEnd: View {
             ChatStopped(model: model, reason: ended, session: session)
         }
         let saying = model.saying
+        let thought = model.thinking.flatMap { $0.seconds == nil ? nil : $0 }
+        let place = thought.map { max(0, saying.count - $0.before) }
         ForEach(Array(saying.enumerated()), id: \.offset) {
+            if let thought, $0 == place { ChatThought(thought, model).padding(.horizontal, Metrics.chatGap) }
             SayingText(text: $1, model: model, open: $0 == saying.count - 1)
                 .padding(.horizontal, Metrics.chatGap)
         }
+        if let thought, place == saying.count { ChatThought(thought, model).padding(.horizontal, Metrics.chatGap) }
         if model.showsWork {
             ChatLive(model: model).padding(.horizontal, Metrics.chatGap)
         } else if model.startsSoon {

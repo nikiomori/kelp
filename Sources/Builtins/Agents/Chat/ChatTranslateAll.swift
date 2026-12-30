@@ -65,7 +65,9 @@ extension ChatModel {
 
     /// Words the agent is saying, as far as they are translated.
     func told(_ text: String, open: Bool) -> [ChatMarkdown.Block] {
-        let blocks = ChatMarkdown.blocks(text, open: open)
+        told(ChatMarkdown.blocks(text, open: open), open: open)
+    }
+    func told(_ blocks: [ChatMarkdown.Block], open: Bool) -> [ChatMarkdown.Block] {
         guard translates, !stuck, let pair = readingPair(blocks) else { return blocks }
         return ChatTranslation.told(blocks, known[pair.to] ?? [:], open: open)
     }
@@ -133,6 +135,11 @@ extension ChatModel {
     private func nextSentences() -> (sentences: [AttributedString], pair: ChatTranslation.Pair)? {
         func left(_ blocks: [ChatMarkdown.Block], _ pair: ChatTranslation.Pair, open: Bool) -> [AttributedString] {
             Array(ChatTranslation.sentences(blocks, open: open).filter { known[pair.to]?[$0] == nil }.prefix(4))
+        }
+        if let thought = thoughtInSight {
+            let blocks = [ChatMarkdown.Block.text(AttributedString(thought), heading: nil)]
+            let pair = readingPair(blocks), some = pair.map { left(blocks, $0, open: true) } ?? []
+            if let pair, !some.isEmpty { return (some, pair) }
         }
         let saying = saying
         for (index, text) in saying.enumerated() {

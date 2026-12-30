@@ -1,5 +1,6 @@
 import Core
 import Foundation
+import SwiftUI
 import TestSupport
 import Testing
 
@@ -76,4 +77,41 @@ func aFailingRequestInWords(times: Int?, wait: TimeInterval?, why: String, next:
     #expect(model.failing == failing)
     model.app.sessions[0].status = .idle
     #expect(model.failing == nil)
+}
+
+/// A thought shows as it comes, and once it is over until the conversation has it.
+@Test @MainActor func aThoughtShowsUntilTheConversationHasIt() {
+    let model = chat([step("make", waits: false)])
+    var event = ConversationEvent(session: "a", version: "1")
+    event.thinking = .init(text: "The slot has to be freed", since: start)
+    model.app.land(event)
+    #expect(model.thinksNow == event.thinking)
+    // What it runs says more.
+    event.running = .init(since: start)
+    model.app.land(event)
+    #expect(model.thinksNow == nil && model.thinking != nil)
+    event.running = nil
+    event.thinking?.seconds = 24
+    model.app.land(event)
+    #expect(model.thinksNow == nil && model.thinking == event.thinking)
+    var words = ChatModel.Turn(id: "words", role: .agent, text: "First the slot.", at: start)
+    words.thought = .init(text: "I look.\n\nThe slot has to be freed", seconds: 24)
+    model.show(.init(turns: model.turns + [words], more: false, known: true))
+    #expect(model.thinking == nil)
+    model.show(.init(turns: [], more: false, known: true))
+    model.app.sessions[0].status = .idle
+    #expect(model.thinking == nil)
+}
+
+/// However long a thought is, it takes three lines while it comes, and fewer only while it has fewer.
+@Test @MainActor func aThoughtTakesThreeLines() {
+    let model = chat([])
+    func height(_ text: String) -> CGFloat {
+        let view = NSHostingView(rootView: ChatThinking(text: text, model: model).frame(width: 400))
+        return view.fittingSize.height
+    }
+    let three = height("One\nTwo\nThree")
+    #expect(height("One") < height("One\nTwo") && height("One\nTwo") < three)
+    #expect(height(String(repeating: "The slot has to be freed first. ", count: 60)) == three)
+    #expect(height((1...40).map { "Line \($0)" }.joined(separator: "\n")) == three)
 }

@@ -159,6 +159,8 @@ final class ChatModel {
     @ObservationIgnored var onPage: Set<String> = []
     @ObservationIgnored var ahead: Set<String> = []
     @ObservationIgnored var inSight: [[ChatMarkdown.Block]] = []
+    /// What shows of a thought that still comes.
+    @ObservationIgnored var thoughtInSight: String?
     @ObservationIgnored var unread: Set<Locale.Language> = []
     /// Older texts that are translated and wait to be shown together, and when some last were.
     @ObservationIgnored var made: [String: ChatTranslation] = [:]
