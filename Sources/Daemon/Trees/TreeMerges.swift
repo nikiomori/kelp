@@ -210,7 +210,8 @@ extension TreeReview: Handled {
                 remotes: trees.forges.remotes)
         }
         let whole = try diff()
-        return task.asked(view) + "\n\n" + (try diff("--stat")) + "\n" + whole.prefix(Self.most)
+        return task.asked(view, told: trees.hands.told(repo)) + "\n\n" + (try diff("--stat")) + "\n"
+            + whole.prefix(Self.most)
             + (whole.count > Self.most ? "\n… the rest is left out." : "")
     }
 }

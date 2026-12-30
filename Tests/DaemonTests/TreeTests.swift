@@ -113,6 +113,7 @@ func whatATasksChatSaysOfIt(_ chat: Session?, _ number: Int?, _ seen: TreeTask.S
     _ = try await r.c.call(TreePut(id: new.id, task: "split", title: "Split", words: "Split it.", done: "Two files."))
     let ready = try await r.c.call(
         TreePut(id: new.id, task: "dial", title: "Dial", words: "Draw it.", done: "A dial.", needs: ["split"]))
+    _ = try await r.c.call(ProjectKnow(repoId: r.repo.id, told: "Never change the colours"))
     func now(_ task: String) throws -> TreeTask { try #require(try r.d.store.tree(new.id)?[task]) }
     /// Kelp's own look, every few seconds, may come first.
     func until(_ task: String, _ state: TreeTask.State) async throws {
@@ -136,7 +137,10 @@ func whatATasksChatSaysOfIt(_ chat: Session?, _ number: Int?, _ seen: TreeTask.S
     let folder = try #require(try r.d.store.worktree(split.worktreeId ?? "")?.path)
     #expect(folder != path)
     #expect(
-        try await waitFor(10) { try await r.c.call(SessionRead(id: first)).contains("It is done when: Two files.") })
+        try await waitFor(10) {
+            let told = try await r.c.call(SessionRead(id: first))
+            return told.contains("It is done when: Two files.") && told.contains("- Never change the colours")
+        })
 
     try says("pr-list", "[\(pull("OPEN"))]", in: folder)
     try says("pr-view", pull("OPEN"), in: folder)
@@ -395,7 +399,8 @@ func aTaskMergedAtOnceIsMerged(onGitHub: String, made: String, state: TreeTask.S
     ]
     let onTheirWord: [any Answered] = [
         TreeBegin(repoId: r.repo.id, title: "Two things", words: "Do both"),
-        TreeRevise(id: "t", task: "dial", words: "Smaller")
+        TreeRevise(id: "t", task: "dial", words: "Smaller"),
+        ProjectKnow(repoId: r.repo.id, told: "Never change the colours")
     ]
     let draft = TreeDraft(words: "This?", options: [.init(name: "A")])
     let live = try #require(r.d.sessions.existing(overview.id))
@@ -413,6 +418,7 @@ func aTaskMergedAtOnceIsMerged(onGitHub: String, made: String, state: TreeTask.S
     #expect(may(TreeMain(session: other.id), other.id) && !may(TreeMain(session: other.id), overview.id))
     #expect((changes + theUsers + onTheirWord).filter { may($0, other.id) }.map { type(of: $0).name } == [])
     #expect(may(TreeList(), other.id) && may(TreeList(), overview.id))
+    #expect(may(ProjectPage(repoId: r.repo.id), other.id) && may(ProjectPage(repoId: r.repo.id), overview.id))
 }
 
 /// The window hears of each change, whoever made it, and the user's words about a tree reach its agent with the tree's

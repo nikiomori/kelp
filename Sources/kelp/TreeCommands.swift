@@ -3,7 +3,7 @@ import Foundation
 
 extension Main {
     /// Runs `tree new|begin|list|show|ok|pause|resume|stop|answer|say|put|drop|ask|tell|name|draft|main|revise` and
-    /// `tree approve`.
+    /// `tree approve|about`.
     static func trees(_ sub: String?, _ client: RPCClient) async throws {
         func next(_ what: String) -> String {
             guard let word = args.first, !word.hasPrefix("-") else { fail("tree \(sub ?? ""): \(what) required") }
@@ -96,6 +96,7 @@ extension Main {
             let words = next(word == "right" ? "what you saw" : "what has to change")
             let judge = TreeJudge(id: id, task: task, commit: commit, right: word == "right", words: words)
             print(try await client.call(judge).asText)
+        case "about": try await about(client)
         case "approve":
             let id = try await tree().id, task = next("the task")
             guard let number = Int(next("the draft's number")) else { fail("tree approve: the draft's number") }
@@ -104,6 +105,28 @@ extension Main {
             print(try await client.call(approve).asText)
         default: misuse("tree", sub)
         }
+    }
+
+    /// Prints what the manager knows about a project, once what was given with it is written there. Without a project
+    /// it says what each one is.
+    private static func about(_ client: RPCClient) async throws {
+        if let project = flag("--repo") {
+            let know = ProjectKnow(
+                repoId: project, what: flag("--what"), places: some("--where"), lands: some("--lands"),
+                told: flag("--told"))
+            let writes = know.what != nil || know.places != nil || know.lands != nil || know.told != nil
+            let page = writes ? try await client.call(know) : try await client.call(ProjectPage(repoId: project))
+            return print(page.text)
+        }
+        for repo in try await client.call(RepoList()) {
+            let notes = ProjectNotes(try await client.call(ProjectPage(repoId: repo.id)).text)
+            let what = notes[.what].joined(separator: " ")
+            print("\(repo.id)  \(repo.name): \(what.isEmpty ? "nothing written down yet" : what)")
+        }
+    }
+    private static func some(_ name: String) -> [String]? {
+        let given = all(name)
+        return given.isEmpty ? nil : given
     }
 
     /// Has the work of this chat's task tested together with what the base branch got since, and pushed there. The

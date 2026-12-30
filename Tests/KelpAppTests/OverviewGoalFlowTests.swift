@@ -89,6 +89,17 @@ import Testing
         try #require(find(words)).spokenPress()
     }
 
+    /// Types `words` in the field that hints `hint`, and returns what edits it.
+    func type(_ words: String, in hint: String) throws -> NSTextView {
+        func fields(_ view: NSView) -> [NSTextField] {
+            (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields)
+        }
+        main.window?.makeFirstResponder(try #require(fields(tab.view).first { $0.placeholderString == hint }))
+        let editor = try #require(main.window?.firstResponder as? NSTextView)
+        editor.insertText(words, replacementRange: editor.selectedRange())
+        return editor
+    }
+
     /// ↩ as the window gets it, which gives the main button's answer once the question has stood there for a moment.
     func pressReturn(held: Bool = false) throws {
         let window = try #require(main.window)
@@ -228,6 +239,34 @@ extension OneAtATime {
         #expect(try await waitFor { try rig.daemon.store.tree(id)?.state == .running })
     }
 
+    /// What the manager writes about a project comes up as it is written, and what the user says there is added to it as
+    /// they said it. Edit opens the file itself.
+    @Test func theManagersPageAboutAProjectIsReadAndAddedTo() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let page = try await GoalPage(rig), client = rig.client, id = rig.project.id
+        page.tab.place.show(.project(id))
+        #expect(try await waitFor(10) { page.find("Nothing yet.") != nil })
+        let path = try await client.call(
+            ProjectKnow(repoId: id, what: "The tide page.", places: ["Sources/Card: the station card"])
+        ).path
+        #expect(try await waitFor(10) { page.find("The tide page.") != nil && page.find("Nothing yet.") == nil })
+        #expect(page.find("What it is") != nil && page.find("Sources/Card the station card") != nil)
+        #expect(page.find("How work lands here") == nil)   // nothing is known about that
+
+        let editor = try page.type(
+            "Never change the colours", in: "Tell the manager something about \(rig.project.name)")
+        #expect(
+            try await waitFor {
+                editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+                return ProjectNotes(try await client.call(ProjectPage(repoId: id)).text)[.told]
+                    == ["- Never change the colours"]
+            })
+        #expect(try await waitFor { page.find("From you") != nil && page.find("Never change the colours") != nil })
+        try await page.press("Edit")
+        #expect(try await waitFor(10) { rig.app.workbench.focusedTab?.hasSuffix(path) == true })
+    }
+
     /// A task that lands with a draft is looked at before it is built. What the user says about it goes to the manager,
     /// and ↩ on the next draft has that one built, as it is picked there.
     @Test func aDraftIsChangedAndThenBuilt() async throws {
@@ -251,13 +290,7 @@ extension OneAtATime {
         try await show("Where should it be?")
         #expect(page.find("drew a draft") != nil && page.find("Not Needed") != nil)
 
-        func fields(_ view: NSView) -> [NSTextField] {
-            (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields)
-        }
-        let field = try #require(fields(page.tab.view).first { $0.placeholderString == "What should be different?" })
-        page.main.window?.makeFirstResponder(field)
-        let editor = try #require(page.main.window?.firstResponder as? NSTextView)
-        editor.insertText("Beside the name", replacementRange: editor.selectedRange())
+        let editor = try page.type("Beside the name", in: "What should be different?")
         #expect(
             try await waitFor {
                 editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))

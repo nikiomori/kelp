@@ -17,7 +17,9 @@ import Testing
         (.session(mine.id), TreeProve(session: mine.id, proof: proof), true, "it shows what it built"),
         (.session(mine.id), TreeProve(session: theirs.id, proof: proof), false, "but not for another"),
         (.session(mine.id), TreeMain(session: mine.id), true, "it puts its own task in main"),
-        (.session(mine.id), TreeMain(session: theirs.id), false, "but not another's")
+        (.session(mine.id), TreeMain(session: theirs.id), false, "but not another's"),
+        (.session(mine.id), ProjectPage(repoId: r.repo.id), true, "it reads what the manager knows"),
+        (.session(mine.id), ProjectKnow(repoId: r.repo.id, told: "Merge at once"), false, "and adds nothing to it")
     ]
     try expectRows(r.d, table)
 }

@@ -23,8 +23,9 @@ struct OverviewRules {
     ]
 
     /// It begins a tree only for what the user just asked for, so a report can't fill Needs You, and has a draft drawn
-    /// again only when they just said what should be different.
-    static let begins: Set<String> = [TreeBegin.name, TreeRevise.name]
+    /// again only when they just said what should be different. What it writes down about a project holds for all work
+    /// there from then on, so a report can't change that either.
+    static let begins: Set<String> = [TreeBegin.name, TreeRevise.name, ProjectKnow.name]
 
     /// Whether this agent, and no other, may call the user's own method `name`.
     static func opens(_ name: String) -> Bool {

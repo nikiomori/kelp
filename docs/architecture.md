@@ -90,7 +90,12 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   says of that one commit that it is right or what is wrong (`tree.judge`). kelpd merges what is right, those of a
   project together where they can (`JointMerges`) and else the oldest first (`Trees.merge`), and hands the rest back to
   the task's agent, three times at most. Then, or when the manager says nothing for half an hour, the user is asked. A
-  task's agent may show how its work looks (`tree.prove`). `event.trees` carries all of them after each change, and
+  task's agent may show how its work looks (`tree.prove`).
+  What Overview's agent finds out about a project it keeps on a page of Markdown in its folder (`ProjectNotes`, `overview.page`),
+  so it needn't read the code again to know where a task belongs. It writes there only in a turn the user began
+  (`overview.know`). What the user said about the project stands there as they said it, and is told to every task's agent
+  and beside every pull request the manager judges.
+  `event.trees` carries all of them after each change, and
   Agents Overview's window draws them (`OverviewStage`). What Overview is to come back to is a routine of its own (`Routine.Chore.overview`,
   `Routines+Overview.swift`), planned with `kelp routine add` in a turn of the user's and asked about when it repeats.
   At its time the one chat is told it as it is told a report, so it only reads and tells; the run follows that turn, and

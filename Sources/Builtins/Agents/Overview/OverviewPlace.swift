@@ -21,14 +21,19 @@ final class OverviewPlace {
         case today, week
         /// What looks after the tasks beside the manager.
         case helpers
+        /// What the manager knows about a project, by its id.
+        case project(String)
     }
-    /// What was typed and picked for a goal and isn't sent yet, so going to another question loses nothing.
+    /// What was typed and picked for a goal, or typed about a project, and isn't sent yet, so going to another question
+    /// loses nothing.
     struct Draft: Equatable {
         var words = ""
         /// The tasks to leave out, and the answers by question.
         var out: Set<String> = [], picked: [Int: String] = [:]
     }
     var drafts: [String: Draft] = [:]
+    /// The pages about the projects as they were read last, so one is there at once when it's opened again.
+    var known: [String: ProjectPage.Result] = [:]
     private(set) var page: Page
     /// The question on the stage, and which it was in the list, so the one that takes its place comes next.
     private(set) var chosen: String?

@@ -256,6 +256,9 @@ let usage = """
       tree prove [--before f] [--after f] [--video f]   from a task's chat: how its work looks now
       tree review <id> <task>              what a task's pull request is judged by: what was asked for, and its change
       tree judge <id> <task> <commit> right|wrong "…"   Agents Overview's agent has it merged, or sends it back
+      tree about [--repo id] [--what "…"] [--where "Folder: what for"]… [--lands "…"]… [--told "…"]
+                                           what Agents Overview's agent knows about each project, or one's whole page;
+                                           with more it writes there: --told adds what you said, the rest is replaced
       tree draft "…" [--option "Name: why"]… [--view "…"]… [--picture f]… [--part "…"]… [--part-off "…"]… [--page f]
                                            from a task's own chat: shows you its draft, a picture for each option and
                                            then for each view

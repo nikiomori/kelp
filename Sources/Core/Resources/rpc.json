@@ -5838,6 +5838,25 @@
         ],
         "type" : "object"
       },
+      "ProjectPage.Result" : {
+        "properties" : {
+          "changed" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "path",
+          "text"
+        ],
+        "type" : "object"
+      },
       "PublishedPage" : {
         "description" : "The page content that a publishing tool sent. Kelp keeps a copy of it beside the link, for the panel's preview, because Kelp's tabs can't sign in to the service and so can't show the page there.",
         "properties" : {
@@ -17091,6 +17110,60 @@
       "x-internal" : true
     },
     {
+      "description" : "Writes on that page. What the manager found out takes the place of what stood in its part, and `told`, what the user said about the project, is added to what they said before. With nothing to write, the file is made if it isn't there.",
+      "name" : "overview.know",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "lands",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "places",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "repoId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "told",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "what",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/ProjectPage.Result"
+        }
+      }
+    },
+    {
       "description" : "Returns the file where the user writes what Agents Overview's agent should know (\"reviews go to Codex\"), made if it isn't there.",
       "name" : "overview.notes",
       "paramStructure" : "by-name",
@@ -17104,6 +17177,26 @@
         }
       },
       "x-internal" : true
+    },
+    {
+      "description" : "Returns what the manager knows about a project (`ProjectNotes`), with the file it is in. `changed` is nil while nobody has written anything there.",
+      "name" : "overview.page",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "repoId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/ProjectPage.Result"
+        }
+      }
     },
     {
       "description" : "Sends what the user typed to the chat Agents Overview talks through, started if none runs, and returns that chat. It is refused while the user hasn't turned the talking on (`SettingKeys.overviewTalk`), and to agents.",

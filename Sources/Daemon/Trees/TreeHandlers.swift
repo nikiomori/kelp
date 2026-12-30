@@ -15,6 +15,8 @@ extension Trees {
         let wake: @Sendable (String) throws -> Void
         /// Gives a task's agent something to do, once it is at its prompt (`Sessions.hand`).
         var hand: @Sendable (String, _ chat: String) -> Void = { _, _ in }
+        /// What the user said about a project (`ProjectPages.told`).
+        var told: @Sendable (Repo) -> [String] = { _ in [] }
         /// Where Kelp keeps the drafts' files.
         var drafts = FileManager.default.temporaryDirectory.appendingPathComponent("drafts")
         /// Changes a chat's record, running or not (`Sessions.edit`).
@@ -41,7 +43,9 @@ extension Trees {
                     let made = try workspaces.createBranchWorkspace(
                         in: repo, WorktreeCreate(repoId: repo.id, note: task.title, tabs: false))
                     var launch = Sessions.Launch()
-                    (launch.title, launch.prompt) = (task.title, tree.prompt(for: task))
+                    (launch.title, launch.prompt) = (
+                        task.title, tree.prompt(for: task, told: ProjectPages(root: root).told(repo))
+                    )
                     return try sessions.spawn(
                         cwd: made.worktree.path, manifest: manifest, worktreeId: made.worktree.id, launch)
                 },
@@ -54,6 +58,7 @@ extension Trees {
                     _ = try OverviewChat(root: root).remind(words, sessions)
                 },
                 hand: { [weak sessions] in sessions?.hand($0, to: $1) },
+                told: { ProjectPages(root: root).told($0) },
                 drafts: Paths.drafts(in: root),
                 edit: { [weak sessions] in try sessions?.edit($0, $1) },
                 close: { [weak workspaces] id, pr, then in

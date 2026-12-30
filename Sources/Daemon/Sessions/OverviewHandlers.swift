@@ -90,6 +90,14 @@ struct OverviewChat {
           project. The name takes up to 40 characters, the prompt up to 200, and the prompt says all you need, because
           this chat may be a new one by then. Kelp asks the user first about one that repeats: give the command ten
           minutes. The user changes and deletes them under Later, on Agents Overview.
+        - `kelp tree about` says what each project is, which tells you where a piece of work belongs, and `kelp tree
+          about --repo <project id>` prints the page you keep about one. Read it before you look into the project's
+          files. What you find there you write down, in the user's language, so you needn't look again:
+          `kelp tree about --repo <project id> --what "The tide page for phones." --where "Sources/Card: the station
+          card and its buttons" --where "Tests/Snapshots: pictures of every screen" --lands "Tests take 4 minutes"`.
+          Each part you give takes the place of what stood there, up to twelve lines of it. What the user tells you
+          about how to work in a project you add with `--told "Never change the colours of the dial"`, word for word.
+          That goes before all else on the page, every agent there is told it, and only the user takes it out again.
         - Work the user asks for becomes tasks, and they look at those before anything starts. Find the project
           yourself, then `kelp tree begin "Share a station" --words "…" --repo <project id>`, with a name of two to
           six words and what they wrote, word for word. It prints the id of a task tree, which is your memory, not this
@@ -222,5 +230,7 @@ extension Store {
 }
 
 extension Methods {
-    static let overviewMethods: [any Answered.Type] = [OverviewSend.self, OverviewNotes.self]
+    static let overviewMethods: [any Answered.Type] = [
+        OverviewSend.self, OverviewNotes.self, ProjectPage.self, ProjectKnow.self
+    ]
 }

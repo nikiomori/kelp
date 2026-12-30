@@ -12,7 +12,7 @@ struct OverviewStrip: View {
 
     var body: some View {
         HStack(spacing: Metrics.gapWide) {
-            OverviewMenu.Button(app: app) { [place = stage.place] in place.show(.helpers) }.fixedSize()
+            OverviewMenu.Button(app: app) { [place = stage.place] in place.show($0) }.fixedSize()
             Button {
                 stage.openManager?()
             } label: {

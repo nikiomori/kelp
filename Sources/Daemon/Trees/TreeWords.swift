@@ -51,8 +51,8 @@ extension TaskTree {
             """
     }
 
-    /// What a task's agent is told. It knows nothing else.
-    func prompt(for task: TreeTask) -> String {
+    /// What a task's agent is told, with what the user said about the project. It knows nothing else.
+    func prompt(for task: TreeTask, told: [String] = []) -> String {
         let answers = questions.filter { $0.holds.isEmpty || $0.holds.contains(task.id) }.compactMap { question in
             question.answer.map { "The user was asked “\(question.text)” and answered: \($0)\n" }
         }
@@ -69,7 +69,7 @@ extension TaskTree {
             \(task.words)
 
             It is done when: \(task.done)
-            \(answers.joined())\(approved)
+            \(TreeTask.told(told))\(answers.joined())\(approved)
             \(part) \(task.isDrawn ? TreeTask.draws : task.lands == .main ? TreeTask.goesIn : TreeTask.opens)
             """
     }
@@ -112,11 +112,17 @@ extension TreeTask {
             + "lines: what is different now, and how you saw it. If nothing has to change, say why and push nothing."
     }
 
+    /// What the user said about the project, as a line for each.
+    fileprivate static func told(_ lines: [String]) -> String {
+        lines.isEmpty ? "" : "What the user wants of all work here:\n\(lines.joined(separator: "\n"))\n"
+    }
+
     /// All the manager has to judge a pull request by, but for the change itself.
-    func asked(_ view: GitHub.PRView) -> String {
+    func asked(_ view: GitHub.PRView, told: [String]) -> String {
         let ok = approved.map { built($0) }, said = (talk ?? []).filter { $0.who == .user }.map(\.words)
         return [
             "What was asked for: \(words)", "It is done when: \(done)", ok,
+            told.isEmpty ? nil : Self.told(told).trimmingCharacters(in: .newlines),
             said.isEmpty ? nil : "What the user said of the drafts: \(said.joined(separator: " / "))",
             proof.map {
                 "How it looks: \([$0.before, $0.after, $0.video].compactMap(\.self).joined(separator: ", "))"

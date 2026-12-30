@@ -59,7 +59,7 @@ struct OverviewView: View {
             case .desk: need?.id
             case .chat: desk.needs.first(where: \.isNewTasks)?.id
             case .goal(let id): id
-            case .task, .merges, .today, .week, .helpers: nil
+            case .task, .merges, .today, .week, .helpers, .project: nil
             }
         var stage = Stage(
             app: app, model: model, place: place, answers: answers, desk: desk, costs: model.costs(with: cards),
@@ -126,6 +126,12 @@ struct OverviewStage: View {
         case .merges: MergeStage(stage: stage)
         case .today, .week: OverviewDays(stage: stage)
         case .helpers: OverviewHelpers(stage: stage)
+        case .project(let id):
+            if let project = stage.app.repo(id) {
+                ProjectStage(stage: stage, project: project).id(id)
+            } else {
+                question   // it left Kelp
+            }
         case .chat:
             if let manager = stage.app.workbench.overviewChat {
                 ManagerChat(stage: stage, chat: manager)
