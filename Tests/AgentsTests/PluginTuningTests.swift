@@ -135,6 +135,7 @@ private let program = """
       models: [
         { providerID: "standin", id: "alpha", name: "Alpha", variants: [{ id: "low" }, { id: "high" }], enabled: true },
         { providerID: "standin", id: "beta", name: "Beta", variants: [{ id: "high" }], enabled: true },
+        { providerID: "standin", id: "gamma", enabled: true },
         { providerID: "standin", id: "off", name: "Off", enabled: false },
         { providerID: "standin", id: "old", name: "Old", status: "deprecated" },
       ],
@@ -204,7 +205,8 @@ private func pass(_ js: JSContext) {
     for _ in 0..<300 { js.evaluateScript("waits.shift()?.()") }
 }
 
-/// The plugin says what there is once OpenCode has its lists, in the names of its terminal.
+/// The plugin says what there is once OpenCode has its lists, in the names of its terminal. A model without one has its
+/// id.
 @Test(arguments: [true, false]) func thePluginSaysWhatThereIs(openCode2: Bool) throws {
     let js = try plugin(openCode2 ? Hooks.tuiPluginJS : Hooks.pluginJS, terminal)
     if openCode2 {
@@ -225,8 +227,8 @@ private func pass(_ js: JSContext) {
     #expect(js.exception == nil)
     let said = try #require(js.evaluateScript(#"files["/k/s.offers"]"#).toString())
     let listed = try JSONDecoder().decode(PluginTuning.Offers.self, from: Data(said.utf8)).listed
-    #expect(listed.models.map(\.id) == ["standin/alpha", "standin/beta"])
-    #expect(listed.models.map(\.name) == ["Alpha", "Beta"] && listed.modes == [.manual, .plan])
+    #expect(listed.models.map(\.id) == ["standin/alpha", "standin/beta", "standin/gamma"])
+    #expect(listed.models.map(\.name) == ["Alpha", "Beta", "gamma"] && listed.modes == [.manual, .plan])
     #expect(listed.models.first?.efforts == ["default", "low", "high"])
 }
 

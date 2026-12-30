@@ -30,7 +30,8 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   screen moves on, ending nothing and leaving the files. A group an agent made for its helpers (`kelp worktree create`)
   stands under that agent's chat and goes with its last session, unless something is only there. Any group on a
   branch made with it goes by itself once the work done there is in the base branch (merged there, or its pull request
-  merged) and nobody there works or asks: removed, or archived with its chats if it has some, and a banner says so. ⌘N starts the default agent on the screen you're on.
+  merged) and nobody there works or asks: removed, or archived with its chats if it has some, and a banner says so. One
+  whose chat the user wrote in or has open stays until they close it. ⌘N starts the default agent on the screen you're on.
   A group splits the screen, not the code: chats in a project's workspaces share its folder, and one can move between
   them with its agent running (`session.move`), by dragging its row or from the row's menu. Its helpers and the
   tabs it opened go with it as they are (`ChatMove`).

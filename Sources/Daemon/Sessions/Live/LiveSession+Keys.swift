@@ -22,6 +22,11 @@ extension LiveSession {
         return kittyKey(text).map { $0 == (13, 0) || $0 == (9, 1) } ?? false
     }
 
+    /// Whether the keys have a Return, as a byte or as the kitty keyboard protocol sends it.
+    static func sendsLine(_ keys: Data) -> Bool {
+        keys.contains(0x0D) || kittyKey(String(decoding: keys, as: UTF8.self)).map { $0 == (13, 0) } == true
+    }
+
     /// Keys that move a menu's cursor without picking: arrows, Tab, ⇧Tab.
     static func movesInMenu(_ keys: Data) -> Bool {
         (keys.first == 0x1B || keys.first == 0x09)
@@ -41,8 +46,9 @@ extension LiveSession {
         return (key, ((match.3.flatMap { Int($0) } ?? 1) - 1) & 0b111111)
     }
 
-    /// Keystrokes from a UI: the first submitted line becomes the source of the tab title.
-    func userInput(_ keys: Data) {
+    /// Keystrokes from a UI: the first submitted line becomes the source of the tab title. `byUser` says that they are
+    /// the user's, not an agent's.
+    func userInput(_ keys: Data, byUser: Bool = true) {
         guard !state.withLock({ $0.letGo }) else { return }   // its program stopping or handed over: an attach's keys go nowhere
         let reply = TerminalReplies.isReply(keys)   // the terminal answering the agent, not the user typing
         let pointer = reply ? nil : TerminalReplies.pointer(keys)
@@ -76,7 +82,9 @@ extension LiveSession {
                 st.record.unread = false
                 read = st.record
             }   // typing into a session counts as reading it
-            if keys.contains(0x0D), st.sentLine() { read = st.record }
+            let sent = keys.contains(0x0D) && st.sentLine()
+            let wrote = byUser && !answering && Self.sendsLine(keys) && st.userWrote()
+            if sent || wrote { read = st.record }
             if keys.contains(0x0D), !answering { st.kept.turnRights.userSent() }
             if st.record.passwordPrompt == true, keys.contains(0x0D) || keys.contains(0x0A) {
                 st.record.passwordPrompt = nil   // the line is sent: the lock goes before the program reads it

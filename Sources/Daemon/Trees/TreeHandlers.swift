@@ -4,6 +4,21 @@ import Foundation
 import GRDB
 
 extension Trees {
+    /// What it needs of the sessions and the workspaces.
+    struct Hands: Sendable {
+        let live: SessionTable
+        /// Starts an agent on the task in a branch of its own.
+        let start: @Sendable (Repo, TaskTree, TreeTask) throws -> Session
+        /// Gives Agents Overview's agent what the user wants, as their own message.
+        let ask: @Sendable (String) throws -> Void
+        /// Gives Agents Overview's agent news to read, as it is given another agent's report.
+        let wake: @Sendable (String) throws -> Void
+        /// Changes a chat's record, running or not (`Sessions.edit`).
+        var edit: @Sendable (String, @escaping @Sendable (inout Session) -> Void) throws -> Void = { _, _ in }
+        /// Puts a merged task's workspace away unless it has to stay (`Workspaces.tidyBranch`), then does the rest.
+        var close: @Sendable (String, GitHub.PullRequest, @escaping @Sendable () -> Void) -> Void = { _, _, _ in }
+    }
+
     convenience init(_ forges: Forges, _ sessions: Sessions, _ workspaces: Workspaces) {
         let root = sessions.root
         self.init(
@@ -29,6 +44,13 @@ extension Trees {
                 wake: { [weak sessions] words in
                     guard let sessions, sessions.settings[SettingKeys.overviewTalk] != "off" else { return }
                     _ = try OverviewChat(root: root).remind(words, sessions)
+                },
+                edit: { [weak sessions] in try sessions?.edit($0, $1) },
+                close: { [weak workspaces] id, pr, then in
+                    workspaces?.headQueue.async { [weak workspaces] in
+                        workspaces?.tidyBranch(id, merged: pr, finished: true)
+                        then()
+                    }
                 }))
     }
 }
@@ -198,6 +220,6 @@ extension TreeTell: Handled {
 extension Methods {
     static let treeMethods: [any Answered.Type] = [
         TreeList.self, TreeNew.self, TreeAllow.self, TreeTurn.self, TreeAnswer.self, TreePut.self, TreeDrop.self,
-        TreeAsk.self, TreeTell.self, TreeSay.self, TreeName.self, TreeBegin.self
+        TreeAsk.self, TreeTell.self, TreeSay.self, TreeName.self, TreeBegin.self, SessionKeep.self
     ]
 }

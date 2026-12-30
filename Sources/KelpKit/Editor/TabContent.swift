@@ -73,7 +73,7 @@ package struct TabBadge: Equatable {
         self.meter = meter
         self.progress = progress
         self.attention = attention
-        background = session?.aside.count ?? 0
+        background = session?.asideCount ?? 0
         backgroundTip = session?.backgroundTip
         waitsFor = session?.waitsForCommand ?? false
         answered = session?.answeredAtWork ?? false

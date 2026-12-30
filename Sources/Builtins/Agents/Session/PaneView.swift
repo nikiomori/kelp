@@ -225,7 +225,7 @@ final class PaneView: NSView {
         // A program that ended keeps its terminals attached (they show its last screen), so `kelp attach` doesn't end
         // when the host drops, and libghostty hears nothing: the record says when, and a drop after this terminal
         // attached ended what it shows. It attaches again as after a pause: when shown, on Reconnect or by itself.
-        if let session, session.connectionLost, session.statusAt ?? .distantPast > attachedAt { attached = false }
+        if let session, session.connectionLost, isCutOff(session) { attached = false }
         // Started again under its id, with a choice of the chat's or from an earlier turn: this terminal follows it, a
         // hidden one once it's shown. One that was paused, or whose host was gone, came back for this terminal.
         let anew = session != nil && session?.pid != lastPid && ![nil, .paused, .exited].contains(lastStatus)

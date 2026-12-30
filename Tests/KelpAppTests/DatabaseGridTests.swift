@@ -405,14 +405,14 @@ extension OneAtATime {
 /// The questions are sheets on the front window, so the tests that answer one take turns.
 extension OneAtATime {
     /// Following a key's arrow with unsaved edits asks; Cancel stays on the table, its edits and its filter.
-    @Test func cancellingAKeysArrowStaysOnTheTable() async throws {
+    @Test(.timeLimit(minutes: 1)) func cancellingAKeysArrowStaysOnTheTable() async throws {
         let (tab, window) = editableTab([["a"]])
         window.orderFrontRegardless()   // a window never on screen gets no sheet
         defer { window.orderOut(nil) }
         tab.grid.edits.set(row: 0, column: 0, to: "z", was: "a")
         tab.filters.use(columns: ["note"], engine: .sqlite)
+        let asking = windowAsking()
         let following = Task { await tab.followed("orders", "note", "b") }   // a key to a row of the same table
-        let asking = { NSApp.windows.first { $0.attachedSheet != nil } }
         #expect(try await waitFor(10) { asking() != nil })
         if let window = asking(), let asked = window.attachedSheet {
             window.endSheet(asked, returnCode: .alertSecondButtonReturn)   // Cancel
@@ -460,8 +460,8 @@ extension OneAtATime {
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: shown.windowNumber,
                 context: nil, characters: "\u{7f}", charactersIgnoringModifiers: "\u{7f}", isARepeat: false,
                 keyCode: 51))
+        let asking = windowAsking()
         sidebar.list.keyDown(with: delete)
-        let asking = { NSApp.windows.first { $0.attachedSheet != nil } }
         #expect(sidebar.list.selectedRow == 1)
         #expect(try await waitFor { asking() != nil })
         if let window = asking(), let asked = window.attachedSheet {

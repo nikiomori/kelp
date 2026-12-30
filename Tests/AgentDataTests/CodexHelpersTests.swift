@@ -166,6 +166,10 @@ private func chats(_ rows: [Row], _ own: [String: [Row]]) throws -> URL {
     #expect(read.turns.filter { $0.role == .user }.map(\.text) == ["Send three"])
 }
 
+@Test func aReportOfCodexThatIsNoneIsLeft() throws {
+    #expect(try helpers(chat([said("user", "<subagent_notification> } and {")])).isEmpty)
+}
+
 /// What the chat's own file doesn't say of an agent, or only with its next turn, is in the agent's.
 @Test(
     arguments: [
