@@ -37,14 +37,19 @@ final class ChatHost: NSHostingView<ChatView> {
     }
 
     /// Words of the page that were clicked or selected keep the keys, for ⌘C and ⇧→, and drop every letter: what is
-    /// typed goes into the field.
+    /// typed goes into the field, where its caret was. So do what is pasted there and ⌫.
     func typed(_ event: NSEvent) {
         guard event.window === window, let words = window?.firstResponder as? NSView, words.isDescendant(of: self),
             words is ChatSelectionView || (words as? NSTextView)?.isEditable == false,
-            event.modifierFlags.isDisjoint(with: [.command, .control, .function]),
-            let letter = event.characters?.unicodeScalars.first, letter.properties.generalCategory != .control
+            PaneView.isPaste(event) || Self.isTyped(event)
         else { return }
-        rootView.field.focus()
+        rootView.field.focus(atEnd: false)
+    }
+    private static func isTyped(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.isDisjoint(with: [.command, .control, .function]),
+            let letter = event.characters?.unicodeScalars.first
+        else { return false }
+        return letter.properties.generalCategory != .control || letter == "\u{7F}"
     }
 
     override func mouseDown(with event: NSEvent) {

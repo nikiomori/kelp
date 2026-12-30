@@ -192,8 +192,8 @@ struct ChatField: NSViewRepresentable {
         var attach: (() -> Void)?
         /// The view behind the conversation (`ChatBehind`).
         weak var behind: ChatBehind.Inside?
-        func focus() {
-            if let prompt, prompt.window != nil { prompt.focus() } else { late.ask(in: chat?.window) }
+        func focus(atEnd: Bool = true) {
+            if let prompt, prompt.window != nil { prompt.focus(atEnd: atEnd) } else { late.ask(in: chat?.window) }
         }
         /// False while the field isn't on screen yet: it starts with the chat's draft then.
         func insert(_ text: String) -> Bool {

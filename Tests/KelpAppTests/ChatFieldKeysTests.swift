@@ -102,6 +102,16 @@ extension OneAtATime {
         #expect(text.string.isEmpty && !undo.canUndo)
     }
 
+    /// A click on the field's grey words, those of the empty one and those after a command, is one in its text.
+    @Test(arguments: [("", ""), ("/model", " <name>")])
+    func aClickOnTheGreyWordsIsOneInTheText(typed: String, tail: String) throws {
+        let (prompt, text) = try field(typed), pane = try #require(prompt.superview)
+        (prompt.placeholder, prompt.tail) = ("Message Claude Code", tail)
+        pane.layoutSubtreeIfNeeded()
+        let grey = try #require(prompt.subviews.first { $0 is NSTextField && !$0.isHidden })
+        #expect(prompt.hitTest(pane.convert(NSPoint(x: grey.bounds.midX, y: grey.bounds.midY), from: grey)) === text)
+    }
+
     /// In the middle of an item its rest goes to the new one; before its mark there is no list to go on with.
     @Test(arguments: [(3, "- o\n- ne\n- two"), (2, "- \n- one\n- two"), (0, "\n- one\n- two")])
     func aNewLineInsideAnItemSplitsIt(caret: Int, then: String) throws {

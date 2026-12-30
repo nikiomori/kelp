@@ -47,7 +47,7 @@ struct ChatView: View {
         .task(id: model.card) { await model.arm(model.card?.question) }
         .task(id: model.wanted?.id) { await model.readChange() }
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { model.height = $0 }
-        .modifier(OpensLinks(model: model))
+        .modifier(OpensLinks(model: model, field: field))
     }
 
     /// What floats over the conversation, at the right edge of its words.
@@ -365,15 +365,20 @@ private struct ReadsAsItGrows: ViewModifier {
 
 /// Opens a link in the chat's words. Made once: a new action with each update of the chat's view would be news to every
 /// text in it.
-private struct OpensLinks: ViewModifier {
-    let model: ChatModel
+struct OpensLinks: ViewModifier {
+    let model: ChatModel, field: ChatField.Handle
 
     func body(content: Content) -> some View {
         content.environment(
             \.openURL,
             OpenURLAction { url in
-                model.open(url)
+                open(url)
                 return .handled
             })
+    }
+    /// The click gave the keys to the words and selected none of them, so they go back to the field.
+    func open(_ url: URL) {
+        field.focus(atEnd: false)
+        model.open(url)
     }
 }

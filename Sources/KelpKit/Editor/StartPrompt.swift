@@ -130,10 +130,17 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         fit()
     }
 
-    /// Focuses the field with the caret at the end, after what's there.
-    package func focus() {
+    /// Focuses the field with the caret at the end, after what's there, or where it was. Nothing stays selected: the
+    /// next letter would take its place.
+    package func focus(atEnd: Bool = true) {
         window?.makeFirstResponder(text)
-        text.setSelectedRange(NSRange(location: (text.string as NSString).length, length: 0))
+        text.setSelectedRange(NSRange(location: atEnd ? (text.string as NSString).length : caret, length: 0))
+    }
+
+    /// A click on the grey words is one in the text under them: they would take it and do nothing.
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === hint || hit === after ? text : hit
     }
 
     /// Its own steps for ⌘Z, which go with it: the window would keep them, and one of a field that's gone ends the app.
