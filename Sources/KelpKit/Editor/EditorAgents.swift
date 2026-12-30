@@ -101,12 +101,13 @@ extension EditorArea {
         contents[tab.id] = nil
         if let dup { contents[dup.id] = nil }
         render()
-        select(tab.id, focus: focus)
+        // Behind the tab you are in (`staying`) it stays there.
+        if staying == nil || layout.group(of: tab.id) != layout.focused { select(tab.id, focus: focus) }
     }
 
     /// Follow Edits: shows `uri` beside the tab of `owner` and leaves the keys where they are. The file takes the place
     /// of `last`, the file shown before for the same agent, while that one is open and unedited, so following leaves
-    /// one tab rather than one tab per file.
+    /// one tab rather than one tab per file. The pane you are in, another agent's say, goes on showing what it shows.
     func showBeside(_ uri: String, of owner: String, replacing last: String?) {
         let keep = layout.focused
         staying = layout.focusedGroup?.selectedTab?.id
@@ -116,7 +117,9 @@ extension EditorArea {
         {
             replace(last, with: uri, focus: false)
         } else if layout.tab(uri: uri) == nil, let mine = layout.tab(uri: owner), let gid = layout.group(of: mine.id) {
-            let target = layout.groups.keys.sorted().first { $0 != gid } ?? layout.newGroup(beside: gid, vertical: true)
+            let target =
+                layout.groups.keys.sorted().first { $0 != gid && $0 != keep }
+                ?? layout.newGroup(beside: gid, vertical: true)
             layout.add(uri, to: target)
         } else {
             showAside(uri)   // already open, so it is brought forward where it is

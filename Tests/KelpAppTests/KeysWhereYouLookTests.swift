@@ -162,6 +162,21 @@ private func whatComesByItselfLeavesTheKeysAlone(_ change: Change, finding: Bool
     #expect(text.hasMarkedText() && text.selectedRange().location == 5)
 }
 
+/// A file that an agent you follow changes opens beside that agent, not over the chat you type in: also when yours is
+/// the only other pane, and when the file it showed last stands behind your chat.
+@MainActor @Test(arguments: ["session:b", "session:b page:last"])
+func aFollowedFileLeavesYourChatInSight(yours: String) async throws {
+    let desk = try await Desk("session:a", yours)
+    defer { desk.done() }
+    let text = try desk.typed("session:b").text
+    desk.window.makeFirstResponder(text)
+    desk.area.showBeside("page:next", of: "session:a", replacing: "page:last")
+    await mainQueueTurns()
+    #expect(desk.window.firstResponder === text && text.losses == 0)
+    #expect(desk.area.layout.tab(uri: "page:next") != nil && desk.area.layout.tab(uri: "page:last") == nil)
+    #expect(desk.area.layout.groups.count == (yours == "session:b" ? 3 : 2))
+}
+
 /// A group whose only chat left shows its start page however often it is drawn, under the name the group has by then.
 /// The page comes by itself too, and leaves the keys to who types.
 @MainActor @Test func anEmptiedGroupShowsItsStartPage() async throws {
