@@ -84,6 +84,7 @@ private struct Untold {
     }
 
     func says(_ report: String) { live.write(Data((report + "\n").utf8)) }
+    func draws(_ screen: String) { says(#"draw\033[2J\033[H"# + screen + #"\033[?2026l"#) }
 
     /// One of the two is done.
     func ended(_ name: String) throws {
@@ -203,16 +204,21 @@ func aTurnWithoutHooksIsHeldThroughAnUpdate(agent: String) async throws {
     #expect(chat.tasks.isEmpty)
 }
 
-/// Its own turn is over, so what Crush asks at rest is told meanwhile. The turn is held until that is over too.
+/// Its own turn is over, so what Crush asks at rest is told meanwhile, and a program in its terminal waits for nobody.
+/// The turn is held until that is over too.
 @Test func whatCrushAsksAtRestIsToldWhileItsTurnIsHeld() async throws {
     let chat = try await Untold("crush")
     defer { chat.w.d.stop() }
-    chat.says(
-        #"draw\033[2J\033[H    ?  Keep this checkpoint?\n\n      Keep       Discard       Redo with notes\033[?25l"#)
+    chat.draws(#" ╭──╮\n │ $ make  user ● running  │\n   > Ready...\n ::: \033[?25h"#)
+    #expect(try await waitFor(20) { try await chat.w.c.call(SessionRead(id: chat.id, screen: true)).contains("●") })
+    for _ in 0..<3 { _ = chat.live.tick() }
+    #expect(chat.live.snapshot.status == .working)
+
+    chat.draws(#"    ?  Keep this checkpoint?\n\n      Keep       Discard       Redo with notes\033[?25l"#)
     #expect(try await waitFor(20) { chat.row?.status == .waiting && chat.row?.choices == ["Keep", "Discard"] })
     for name in ["One", "Two"] { try chat.ended(name) }
     #expect(try await waitFor(20) { chat.tasks.isEmpty })
     #expect(chat.row?.status == .waiting)
-    chat.says(#"draw\033[2J\033[H   > Ready...\033[?25h"#)
+    chat.draws(#"   > Ready...\033[?25h"#)
     #expect(try await waitFor(20) { chat.states == [.working, .waiting, .working, .done] })
 }
