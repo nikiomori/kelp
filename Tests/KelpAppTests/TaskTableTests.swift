@@ -400,24 +400,35 @@ extension AppOfItsOwn {
 
 extension OneAtATime {
     /// Several tasks with no ids are all removed at once, whichever comes first; a step that wasn't chosen stays.
-    @Test func severalHandWrittenTasksAreRemovedAtOnce() async throws {
+    @Test(.timeLimit(minutes: 1)) func severalHandWrittenTasksAreRemovedAtOnce() async throws {
         let rig = try await AppRig()
         defer { rig.done() }
         let (files, row) = try await handWritten(rig)
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered,
-            defer: true)
-        window.orderFrontRegardless()   // a window never on screen gets no sheet
-        defer { window.orderOut(nil) }
+        func shown(_ style: NSWindow.StyleMask) -> NSWindow {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: style, backing: .buffered,
+                defer: true)
+            window.orderFrontRegardless()   // a window never on screen gets no sheet
+            return window
+        }
+        // A question another test left, on a window Kelp puts none on: it stays as it is.
+        let other = shown(.borderless), left = NSWindow()
+        other.beginSheet(left) { _ in }
+        let window = shown(.titled)
+        defer {
+            other.endSheet(left)
+            for window in [other, window] { window.orderOut(nil) }
+        }
         let chosen = try ["A", "D", "B", "C", "E"].map(row)
+        let asking = windowAsking()
         let removing = Task { await TaskActions.remove(rig.app, chosen, question: "Remove 5 tasks?") }
-        let asking = { NSApp.windows.first { $0.attachedSheet != nil } }
         #expect(try await waitFor(10) { asking() != nil })
         let parent = try #require(asking()), sheet = try #require(parent.attachedSheet)
         parent.endSheet(sheet, returnCode: .alertFirstButtonReturn)
         #expect(await removing.value)
-        let left = try files.map { TaskLines.parse(try String(contentsOf: $0, encoding: .utf8)) }
-        #expect(left.map { $0.map(\.title) } == [["a step", "Stays"], []])
-        #expect(left[0].map(\.depth) == [0, 0])
+        #expect(other.attachedSheet === left)
+        let tasks = try files.map { TaskLines.parse(try String(contentsOf: $0, encoding: .utf8)) }
+        #expect(tasks.map { $0.map(\.title) } == [["a step", "Stays"], []])
+        #expect(tasks[0].map(\.depth) == [0, 0])
     }
 }
