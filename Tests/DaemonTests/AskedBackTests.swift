@@ -126,6 +126,20 @@ func whatACommandMakesAnAgentAskIsTheUsersToAnswer(atWork: Bool, how: String, an
     #expect(try await a.heard().count { $0 == next } == 1 && a.escapes == 0)
 }
 
+/// A "No" to it isn't one to a permission, which would end Grok's turn and hold what waits.
+@Test func aNoToWhatACommandMakesGrokAskEndsNoTurn() async throws {
+    let (a, live) = try await agent("grok")
+    defer { a.w.d.stop() }
+    try await a.works()
+    try await a.send("/drop it")
+    #expect(try await waitFor(10) { live.snapshot.status == .waiting })
+    try await a.send(next)
+    #expect(try await waitFor(10) { live.snapshot.next == [next] })
+    try await a.answer("No")
+    live.pty.write(Data([0x14]))
+    #expect(try await waitFor(20) { try await a.heard().last == next && live.snapshot.nextHeld == nil })
+}
+
 /// The turn beneath it may end, fail or go on, as a goal's does. The row asks on, and says that after the answer.
 @Test(arguments: [([0x14], .done), ([0x14, 0x17], .working), ([0x05], .error)] as [([UInt8], AgentStatus)])
 func theTurnGoesOnBeneathTheQuestion(says: [UInt8], after: AgentStatus) async throws {
