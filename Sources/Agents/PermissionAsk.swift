@@ -153,6 +153,9 @@ extension Session {
         return own.map { $0.isEmpty ? nil : $0 }
     }
 
+    /// Whether the row has the words of what it waits for. An agent may say only that it asks.
+    public var asksInWords: Bool { asksPermission || status == .waiting && (choices != nil || questions != nil) }
+
     /// Whether the session waits on a permission, such as "Claude needs your permission to use Bash" or a blocked OSC
     /// report of kind permission. Only a permission whose question shows all of it gets Allow / Deny where it's shown
     /// (`Hooks.shownWhole`). A question of the agent's own is none, whatever it speaks of.

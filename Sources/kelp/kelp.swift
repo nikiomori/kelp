@@ -220,9 +220,8 @@ func printDecision(on payload: JSONValue?, of hook: SessionHook) async throws {
                         hook.command = AgentCommand(hook: payload)
                         hook.step = SessionStep(hook: payload)
                         hook.plan = SessionPlan(hook: payload)
-                        hook.notification = SessionHook.question(of: payload)
                     }
-                    hook.notification = hook.notification ?? SessionHook.notification(of: payload)
+                    hook.notification = SessionHook.notification(of: payload)
                     hook.goal = SessionHook.goal(of: payload)
                     hook.endedTasks = SessionHook.endedTasks(of: payload)
                     hook.endedExits = SessionHook.endedExits(of: payload)

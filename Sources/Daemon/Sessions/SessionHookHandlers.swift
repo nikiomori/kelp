@@ -79,7 +79,7 @@ extension SessionHook: Handled {
                 notes: notification.flatMap(Hooks.choiceNotes), questions: notification.flatMap(Hooks.questions),
                 allows: notification.flatMap(Hooks.allowsForSession), whole: notification.flatMap(Hooks.asksWhole),
                 at: at,
-                permission: hookName == "PermissionRequest" ? notification : nil)
+                permission: notification)
             return Done()
         }
         let tasks = backgroundTasks ?? SubagentWatch.atWork(ls, sessions)
@@ -218,7 +218,8 @@ extension SessionAnnotate: Handled {
         guard let ls = sessions.existing(id), ifStatus.map({ $0 == ls.snapshot.status.rawValue }) ?? true else {
             return Done()
         }
-        if let summary {
+        // What it asks may have come meanwhile, and nothing is written over that.
+        if let summary, status != nil || !ls.state.withLock(\.saysWhatItAsks) {
             _ = ls.update { $0.summary = summary }
             sessions.publish(ls)
         }

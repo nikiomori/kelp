@@ -64,6 +64,9 @@ extension LiveSession.State {
     private var due: [OpenAsk] { kept.open.filter { !$0.left } }
     var asksSeveral: Bool { due.count > 1 }
 
+    /// Whether the row says what its chat waits for, and not only that it waits.
+    var saysWhatItAsks: Bool { record.asksInWords || record.status == .waiting && front?.says.summary != nil }
+
     /// Whether the dialog on the screen is for `ask`, by the agent's report. nil: it doesn't say, or none is there.
     private func isNamed(_ ask: OpenAsk) -> Bool? {
         kept.named.flatMap { $0.isOver ? nil : ask.told?.isNamed(by: $0.words) }

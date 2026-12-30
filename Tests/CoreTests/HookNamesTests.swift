@@ -46,9 +46,9 @@ func qwensCommandIsReadAsClaudes(_ rest: String, outcome: AgentCommand.Outcome?,
     let asked = try said(
         #"{"hook_event_name":"PreToolUse","tool_name":"request_user_input","tool_input":{"questions":[{"question":"Which?"}]}}"#
     )
-    let question = try #require(SessionHook.question(of: asked))
+    let question = try #require(SessionHook.notification(of: asked))
     #expect(question["tool_input"]?["questions"]?.array?.first?["question"] == "Which?")
-    #expect(SessionHook.question(of: try said(#"{"hook_event_name":"PreToolUse","tool_name":"Bash"}"#)) == nil)
+    #expect(SessionHook.notification(of: try said(#"{"hook_event_name":"PreToolUse","tool_name":"Bash"}"#)) == nil)
 }
 
 /// Claude Code sends an answer's words piece by piece, Qwen Code all of them each time.

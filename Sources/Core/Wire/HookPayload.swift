@@ -221,6 +221,8 @@ extension SessionHook {
     public static func notification(of payload: JSONValue) -> JSONValue? {
         switch payload["hook_event_name"]?.string {
         case "PermissionRequest": ask(of: payload)   // The dialog's tool input says more than any notice text.
+        // The agent's own question is asked as its tool starts. Its permission's hook comes a moment later, if at all.
+        case "PreToolUse" where payload["tool_name"]?.string == "AskUserQuestion": ask(of: payload)
         case "StopFailure":   // An API error ended the turn: the text names it, and `error` is its kind.
             .obj([
                 "notification_type": "stop_failure", "message": payload["last_assistant_message"] ?? .null,

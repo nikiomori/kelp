@@ -56,7 +56,7 @@ extension Asked {
         _ = try await w.c.call(
             SessionHook(
                 id: id, event: event,
-                notification: event == "command" ? SessionHook.question(of: said) : SessionHook.notification(of: said),
+                notification: SessionHook.notification(of: said),
                 hookName: hook, at: at))
     }
     /// The agent's prompt went in and it is up, so its hooks can come.

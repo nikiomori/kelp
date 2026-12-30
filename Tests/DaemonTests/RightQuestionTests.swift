@@ -226,6 +226,30 @@ func withoutItsHookAKeyAnswers(asked: String, reported: String, pressed: String?
     if pressed != nil { try await waitFor(10) { chat.pressed == pressed } } else { #expect(chat.pressed == nil) }
 }
 
+/// The agent's own question is told whole as its tool starts, and its permission's hook says it again: that is the same
+/// one. What the agent said before is the row's only until then.
+@Test func theAgentsOwnQuestionKeepsItsWords() async throws {
+    let chat = try await AskingChat()
+    defer { chat.w.d.stop() }
+    func hears(_ hook: String, at: Double) async throws -> Session? {
+        let said = JSONValue.obj([
+            "hook_event_name": .string(hook), "tool_name": "AskUserQuestion", "tool_input": whichLimit
+        ])
+        let words = SessionHook.notification(of: said)
+        _ = try await chat.w.c.call(
+            SessionHook(id: chat.id, event: "waiting", notification: words, hookName: hook, at: at))
+        _ = try await chat.w.c.call(SessionAnnotate(id: chat.id, summary: "I read the queue", ifStatus: "waiting"))
+        return try await chat.row()
+    }
+    #expect(try await hears("Notification", at: 1)?.summary == "I read the queue")
+    let first = try #require(try await hears("PreToolUse", at: 2))
+    #expect(first.summary == "Which limit?" && first.choices == ["Three", "Five"] && first.questions?.count == 1)
+    #expect(chat.live.state.withLock { $0.front?.told }?.isForm == true)
+    var again = try #require(try await hears("PermissionRequest", at: 3))
+    again.revision = first.revision
+    #expect(again == first)
+}
+
 /// A question of Kelp's own stands over the agent's, whose words are back once that one is answered.
 @Test func theAgentsQuestionComesBackAfterKelps() async throws {
     let chat = try await AskingChat()
