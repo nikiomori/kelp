@@ -94,7 +94,7 @@ extension OneAtATime {
             try save(
                 [Row(site + "/login", "ada", try locked("pa+ss wörd&1"))],
                 in: folder.appending(path: "Default/Login Data"))
-            #expect(try await page.run(.reload)["form"]?["manager"] == "Chrome")
+            #expect(try await page.run(.reload)["form"]?["others"] == "Chrome")
             let offer = try #require(try await page.run(.login)["ask"])
             #expect(offer["kind"] == "offer" && offer["manager"] == "Chrome" && keys.asked == 0)
 
@@ -112,7 +112,7 @@ extension OneAtATime {
             #expect(lent.map(\.manager) == ["Chrome"])
 
             try await page.run(.open, ["url": .string(site + "/login")])
-            #expect(try await page.run(.login)["manager"] == "Bitwarden or Chrome")
+            #expect(try await page.run(.login)["others"] == "Bitwarden or Chrome")
             #expect(try await page.run(.login, ["account": "ada"])["ask"] == nil)   // not asked again
             Bitwarden.of(app).account = nil
             // Asked for as Google, it has no more than the user allowed already.

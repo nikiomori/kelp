@@ -173,9 +173,17 @@ public enum ChatLines {
 
     static func text(_ words: String) -> [String: Any] { ["type": "text", "text": words] }
 
-    static func message(_ message: [String: Any], at: Date) -> [String: Any] {
+    /// `id` is what the agent itself calls a message of the user's, for a copy that ends before it (`ForkPoints`).
+    static func message(_ message: [String: Any], at: Date, id: String? = nil) -> [String: Any] {
         let time = at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
-        return ["type": "message", "timestamp": time, "message": message]
+        var line: [String: Any] = ["type": "message", "timestamp": time, "message": message]
+        line["id"] = id
+        return line
+    }
+
+    /// The user stopped the agent there.
+    static func stopped(at: Date) -> [String: Any] {
+        message(["role": "assistant", "content": [[String: Any]](), "stopReason": "aborted"], at: at)
     }
 
     /// A request that failed, as pi's messages say it.
@@ -236,7 +244,8 @@ enum GrokChat {
                 {
                     out[out.count - 1]["message"] = ["role": "user", "content": content + [block]]
                 } else {
-                    out.append(ChatLines.message(["role": "user", "content": [block]], at: at))
+                    let index = (own?["promptIndex"] as? Int).map(String.init)
+                    out.append(ChatLines.message(["role": "user", "content": [block]], at: at, id: index))
                 }
             case "agent_thought_chunk":
                 out.append(say(["type": "thinking", "thinking": words], at))
@@ -265,6 +274,8 @@ enum GrokChat {
                 if let words = GrokPlan.changes(update) {
                     out.append(ChatLines.message(["role": "user", "content": [ChatLines.text(words)]], at: at))
                 }
+            case "turn_completed" where update["stop_reason"] as? String == "cancelled":
+                out.append(ChatLines.stopped(at: at))
             case "turn_completed":
                 guard let error = update["error"] as? [String: Any] else { continue }
                 // Its own message is a word or two, and under the reason stands what Grok runs on.

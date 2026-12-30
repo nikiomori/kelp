@@ -10,12 +10,9 @@ struct PasswordImport {
     let url: URL, file: PasswordFile, new: [Row]
     /// How many are in Kelp already with another password, which stays.
     let differing: Int
+    /// What agents may do with the new ones: as with any the user hasn't decided on.
+    let rule: BrowserPasswords.Rule
 
-    /// The tags that come with the new passwords. Private isn't one of them: they all get it.
-    var tags: [String] {
-        var seen: Set = [BrowserPasswords.Tag.hidden]
-        return new.flatMap(\.tags).filter { seen.insert($0).inserted }
-    }
     /// What is in the file and nowhere in Kelp; nil for nothing.
     var staying: String? {
         let left = [
@@ -23,7 +20,7 @@ struct PasswordImport {
             (file.withoutName, String(localized: "\(file.withoutName) without a username")),
             (file.repeated, String(localized: "\(file.repeated) with a second password")),
             (file.others, String(localized: "\(file.others) without a password")), (file.codes, codes),
-            (file.notes, notes)
+            (file.notes, notes), (file.hasFolders ? 1 : 0, String(localized: "folders and tags"))
         ]
         let said = left.filter { $0.0 > 0 }.map(\.1)
         return said.isEmpty ? nil : said.joined(separator: ", ")
@@ -33,8 +30,9 @@ struct PasswordImport {
 
     static func read(_ url: URL, for store: UUID?) async throws -> PasswordImport {
         let file = try await Task.detached { try PasswordFile(Data(contentsOf: url)) }.value
-        let found = try await BrowserPasswords(store: store).unsaved(file.rows)
-        return PasswordImport(url: url, file: file, new: found.new, differing: found.differing)
+        let vault = BrowserPasswords(store: store), found = try await vault.unsaved(file.rows)
+        return try await PasswordImport(
+            url: url, file: file, new: found.new, differing: found.differing, rule: vault.undecided())
     }
 
     /// Asks for the file; nil when cancelled.
@@ -102,24 +100,14 @@ struct PasswordImportSheet: View {
         {
             if !found.new.isEmpty {
                 line(found.new.count) {
-                    HStack(spacing: Metrics.gap) {
-                        Text("new, each tagged")
-                        PasswordTag(name: BrowserPasswords.Tag.hidden)
-                    }
-                    detail("Agents don’t know about them until you take the tag off.")
+                    Text("new")
+                    detail(Text(verbatim: found.rule.heading))
                 }
             }
             if found.differing > 0 {
                 line(found.differing) {
                     Text("already in Kelp with another password")
-                    detail("Kelp keeps its own.")
-                }
-            }
-            if !found.tags.isEmpty {
-                line(found.tags.count) {
-                    ViewThatFits(in: .horizontal) {
-                        ForEach([4, 3, 2, 1], id: \.self) { tagged($0, in: found) }
-                    }
+                    detail(Text("Kelp keeps its own."))
                 }
             }
             if let staying = found.staying {
@@ -172,19 +160,8 @@ struct PasswordImportSheet: View {
         }
     }
 
-    private func detail(_ text: LocalizedStringKey) -> some View {
-        Text(text).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
-    }
-
-    private func tagged(_ count: Int, in found: PasswordImport) -> some View {
-        HStack(spacing: Metrics.gap) {
-            if found.file.hasFolders { Text("folders become tags:") } else { Text("tags come along:") }
-            ForEach(found.tags.prefix(count), id: \.self) { PasswordTag(name: $0) }
-            if found.tags.count > count {
-                Text(verbatim: "+\(found.tags.count - count)").foregroundStyle(.secondary)
-            }
-        }
-        .lineLimit(1)
+    private func detail(_ text: Text) -> some View {
+        text.font(.ui(TextSize.caption)).foregroundStyle(.secondary)
     }
 
     private func bringIn(_ rows: [PasswordImport.Row]) {

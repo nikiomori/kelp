@@ -130,7 +130,7 @@ struct ChatReader: Sendable {
                 (made.asking, made.askingDeeds) = (source.asking, source.askingDeeds)
             }
             made.amid = source.amid ? true : nil
-            made.over = source.over ? true : nil
+            made.over = source.over
             if source.pictures > 0 {
                 made.steps = source.at.map { [.init(tool: "", detail: "", id: $0, pictures: source.pictures)] }
             }

@@ -113,7 +113,7 @@ struct ChatAsideCard: View {
                 .background(
                     Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
             if aside.asking == nil, let words = aside.words, let conversation = aside.conversation {
-                HStack(spacing: Metrics.gapWide) {
+                ButtonsRow(under: .leading) {
                     Button(String(localized: "Add to Message")) {
                         field.add(words)
                         model.closeAside()

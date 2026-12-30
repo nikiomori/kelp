@@ -16,15 +16,16 @@ final class PageDrawer: NSObject, WKNavigationDelegate {
     /// Room for a wide table.
     private static let width: CGFloat = 2400
     private static let world = WKContentWorld.world(name: "kelp")
+    /// The web page the last drawing left. The next one takes it, whatever file it's for: a new one starts in 50 ms.
+    static var spare: WKWebView?
+    /// Lets `spare` go, with its process, once nothing was drawn for a while.
+    private static var idle: Task<Void, any Error>?
 
-    /// The text's folder: a web page made for another can't read this one's pictures.
-    var folder: URL { didSet { if folder != oldValue { web = nil } } }
+    /// The text's folder.
+    var folder: URL
     private var loading: CheckedContinuation<Void, Never>?
-    /// The drawing being made: the next one waits for it, as there is one web page.
+    /// The drawing being made: the next one waits for it.
     private var running: Task<[PageObject: PagePicture], Never>?
-    private var web: WKWebView?
-    /// Lets the web page go, with its process, once nothing was drawn for a while.
-    private var idle: Task<Void, any Error>?
 
     init(folder: URL) { self.folder = folder }
 
@@ -33,36 +34,42 @@ final class PageDrawer: NSObject, WKNavigationDelegate {
         let definitions = editor.definitions, text = editor.pageText
         let before = running
         before?.cancel()
-        idle?.cancel()
         let task = Task { [weak self] () -> [PageObject: PagePicture] in
             _ = await before?.value
             guard !Task.isCancelled, let self else { return [:] }
             return await make(objects, definitions, text, dark)
         }
         running = task
-        let made = await task.value
-        if running == task {
-            idle = Task { [weak self] in
-                try await Task.sleep(for: Self.keeps)
-                self?.web = nil
-            }
-        }
-        return made
+        return await task.value
     }
 
-    private func webView() async -> WKWebView {
-        if let web { return web }
+    private func webView(reading: Bool) async -> WKWebView {
+        if let spare = Self.spare {
+            Self.spare = nil
+            spare.navigationDelegate = self
+            return spare
+        }
         // Off screen: nothing else sizes it.
         let made = WKWebView(
             frame: NSRect(x: 0, y: 0, width: Self.width, height: 800), configuration: .pooled())
         made.navigationDelegate = self
-        web = made
         // The first page a web view loads can't read the pictures beside the file; those after it can.
-        await load("", in: made)
+        if reading { await load("", folder: nil, in: made) }
         return made
     }
 
-    private func load(_ html: String, in web: WKWebView) async {
+    private static func keep(_ web: WKWebView) {
+        spare = web
+        idle?.cancel()
+        idle = Task {
+            try await Task.sleep(for: keeps)
+            spare = nil
+        }
+    }
+
+    /// `folder`: the one the page may read. WebKit asks the system for that at each load, and the main thread waits for
+    /// the answer: 10 to 25 ms while the Mac is busy, and 5 s when none comes.
+    private func load(_ html: String, folder: URL?, in web: WKWebView) async {
         await withCheckedContinuation { done in
             loading = done
             web.loadHTMLString(html, baseURL: folder)
@@ -77,12 +84,12 @@ final class PageDrawer: NSObject, WKNavigationDelegate {
         let look: MarkdownHTML.ObjectLook = (dark, page, CodeEditor.pageLink.hexString)
         let sources = objects.map { (source: $0.source, width: Double($0.width)) }
         // Off the main thread: a diagram brings mermaid's 5.5 MB script.
-        let (html, scripts) = await Task.detached {
+        let (html, scripts, reading) = await Task.detached {
             MarkdownHTML.objects(
                 sources, definitions: definitions, baseURL: folder, look: look, text: (text.size, text.line))
         }.value
         guard !Task.isCancelled else { return [:] }
-        let web = await webView()
+        let web = await webView(reading: reading)
         web.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let content = web.configuration.userContentController
         content.removeAllUserScripts()
@@ -90,11 +97,14 @@ final class PageDrawer: NSObject, WKNavigationDelegate {
             content.addUserScript(
                 WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.world))
         }
-        await load(html, in: web)
+        await load(html, folder: reading ? folder : nil, in: web)
         do {
             let found = try await web.callAsyncJavaScript(
                 MarkdownHTML.objectBoxes, arguments: ["wait": Self.wait], contentWorld: Self.world)
-            return try await pictures(of: objects, found as? [[String: Any]] ?? [], in: web)
+            let made = try await pictures(of: objects, found as? [[String: Any]] ?? [], in: web)
+            // Pictures from the disk stay in its memory: it would show them again after they changed.
+            if !reading { Self.keep(web) }
+            return made
         } catch {
             // The web page went away: each row takes a line, and a click shows its Markdown.
             Logger.kelp("markdown").error("drawing \(objects.count) of a page's objects: \(error)")

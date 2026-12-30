@@ -5,6 +5,17 @@ import Testing
 @testable import BuiltinAgents
 @testable import KelpKit
 
+/// A limit goes by its window's name wherever it stands alone, whatever its agent calls it, and in a sentence a model's
+/// name in it stays.
+@MainActor
+@Test(arguments: [
+    ("5-hour", "5 hours", "5-hour"), ("session", "5 hours", "session"), ("weekly", "Week", "weekly"),
+    ("Opus weekly", "Week, Opus", "Opus weekly"), ("usage", "Usage", "usage"), ("Fable 5", "Fable 5", "Fable 5")
+])
+func aLimitGoesByItsName(kind: String, alone: String, inSentence: String) {
+    #expect(LimitStop.banner(LimitHit(kind: kind, resets: nil)) == alone && LimitStop.words(kind) == inSentence)
+}
+
 /// The row's sentence, and the title of the button that goes on in the same chat, before the reset and after it.
 @MainActor @Test func aLimitStopSaysHowToGoOn() throws {
     var s = Session(cwd: "/tmp", command: "codex", agent: "codex", status: .done)

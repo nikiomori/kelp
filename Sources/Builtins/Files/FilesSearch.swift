@@ -128,7 +128,6 @@ extension FilesPanel {
         patternError.isHidden = detail == nil || !replaceRow.isHidden
         let row = TextSize.of(Metrics.row)   // the rows grow with Text size
         let top = !replaceRow.isHidden ? row + Metrics.gap : detail == nil ? 0 : row
-        guard top != resultsTop.constant else { return }
         // The results slide down to make room for the error line or the replace field and back up (in two thirds of
         // the time), as under a `FailureBar`, instead of jumping a row with every key of a pattern being typed.
         resultsTop.slide(to: top, in: view)

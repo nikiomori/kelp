@@ -9,6 +9,11 @@ status=$?
 # Whole lines only: a test's own arguments can quote them.
 started=$(grep -cE '^[^ ]+ Test run started\.' "$log")
 ended=$(grep -cE '^[^ ]+ Test run with [0-9]+ tests? ' "$log")
+# How a run ended that said nothing: 128 and the signal's number after a crash (scripts/within.pl).
+if [ "$started" = 0 ] || [ "$started" != "$ended" ]; then
+    echo "the command's exit status: $status"
+    [ "$status" -gt 128 ] && python3 "$(dirname "$0")/crash-report.py" 2>&1
+fi
 rm -f "$log"
 if [ "$started" = 0 ]; then
     # A bundle that didn't load, or a test helper that left before its first line.

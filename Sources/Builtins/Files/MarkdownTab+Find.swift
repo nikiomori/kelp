@@ -7,6 +7,9 @@ import WebKit
 /// over the page, and WebKit finds and selects the match.
 extension MarkdownTab {
     @objc func performFindPanelAction(_ sender: Any?) {
-        finding.perform(NSFindPanelAction(rawValue: UInt((sender as? NSMenuItem)?.tag ?? 1)))
+        let action = NSFindPanelAction(rawValue: UInt((sender as? NSMenuItem)?.tag ?? 1))
+        // Its text finds in itself, also with the keys on something else in the tab.
+        if writesOnPage { return editor.find(action ?? .showFindPanel) }
+        finding.perform(action)
     }
 }

@@ -71,7 +71,10 @@ extension ChatModel {
 
     /// What the empty field says: what words do while the agent asks something, and else that they are a message.
     var fieldSays: String {
-        let message = String(localized: "Message \(app.catalog.name(session?.agent))")
+        let message =
+            session?.role == .overview
+            ? String(localized: "Write to the manager")
+            : String(localized: "Message \(app.catalog.name(session?.agent))")
         return switch asks {
         case .permission? where asksPlan, .choices? where asksPlan: String(localized: "Or say what to change")
         case .choices? where waitsToStart: message   // it waits for the answer
@@ -92,6 +95,10 @@ extension ChatModel {
         else { return nil }
         return AskedChange.step(asked: session.summary, in: steps, path: fullPath)
     }
+
+    /// One part in so many of the chat's height, in whole points: `ViewThatFits` takes a card a fraction of a point
+    /// higher than it is drawn for one that doesn't fit.
+    func most(_ part: CGFloat) -> CGFloat { (height / part).rounded(.down) }
 
     /// The change on the card.
     var asking: AskedChange? { change.flatMap { $0.step == wanted?.id ? $0 : nil } }
@@ -115,6 +122,7 @@ extension ChatModel {
 /// The file an agent asks to edit, how much changes in it, and the lines.
 struct AskedLines: View {
     let model: ChatModel, change: AskedChange
+    var part: CGFloat = 2
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
@@ -131,7 +139,7 @@ struct AskedLines: View {
                         lines: change.whole ? change.lines : Array(change.lines.prefix(few)), inset: Metrics.gapWide)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(maxHeight: model.height / 2).fixedSize(horizontal: false, vertical: true)
+                .frame(maxHeight: model.most(part)).fixedSize(horizontal: false, vertical: true)
                 if !change.whole, change.lines.count > few {
                     Button(String(localized: "Show All (\(change.lines.count) lines)")) { model.change?.whole = true }
                         .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row))

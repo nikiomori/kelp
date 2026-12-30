@@ -7,11 +7,12 @@ extension MarkdownHTML {
     /// A page of the things an editor's page draws whole (`PageMap.Object`), one under another, each in a box of its
     /// own (`section`, `width` wide) and as wide as it wants to be: the editor takes a picture of each. `definitions`
     /// are the document's link definitions, which any of them can use, and `link` the colour links have on the page
-    /// around them, whose `text` has this size and line height.
+    /// around them, whose `text` has this size and line height. `readsFiles`: whether one shows something from the
+    /// disk.
     public static func objects(
         _ objects: [(source: String, width: Double)], definitions: String, baseURL: URL?, look: ObjectLook,
         text: (size: Double, line: Double) = (16, 28)
-    ) -> (html: String, scripts: [String]) {
+    ) -> (html: String, scripts: [String], readsFiles: Bool) {
         let body = objects.map { object in
             "<section style=\"width:\(object.width)px\">\(render(object.source + "\n\n" + definitions))</section>"
         }.joined(separator: "\n")
@@ -26,12 +27,18 @@ extension MarkdownHTML {
             section>table{overflow:visible}
             </style>
             """
-        let sources = objects.map(\.source).joined(separator: "\n")
+        let sources = objects.map(\.source).joined(separator: "\n"), diagrams = mermaid(for: sources, dark: look.dark)
         return (
             self.page(body: style + body, baseURL: baseURL, dark: look.dark, page: look.page, reading: true),
-            [mermaid(for: sources, dark: look.dark), math(for: body)].compactMap { $0 }
+            [diagrams, math(for: body)].compactMap { $0 },
+            // A diagram shows a picture with `img:` or a tag of its own, and is an error without it.
+            body.range(of: fromDisk, options: .regularExpression) != nil
+                || diagrams != nil && sources.range(of: "img", options: .caseInsensitive) != nil
         )
     }
+    /// A picture that may not be from the web. `HTMLWriter` lets nothing else through that is read from the disk, and
+    /// writes every attribute so.
+    private static let fromDisk = #"src="(?!https?:|data:)|srcset="#
 
     /// The JavaScript that says where each object of `objects` is once its diagrams and pictures are in: the box of
     /// what it shows, then its links, each with its address and boxes. A picture that doesn't come in `wait`
