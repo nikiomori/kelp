@@ -45,7 +45,10 @@ extension ChatModel {
     /// seen, or the place where the agent was stopped. One without either is over a second later.
     func ends(opens: Bool = false) {
         guard isThrough else { return }
-        let isWhole = last?.over == false || last?.role == .agent && saying.isEmpty
+        // Claude Code tells of its words by the paragraph. Stopped amid one, it writes that down a moment later: until
+        // then the answer is what the daemon kept of it (`StoppedWords`).
+        let goesOn = isClaude && session?.status == .idle && last?.id.hasPrefix("stopped-") == true
+        let isWhole = !goesOn && (last?.over == false || last?.role == .agent && saying.isEmpty)
         let rested = session?.statusAt.map { Date().timeIntervalSince($0) } ?? 1
         if opens || isWhole || rested >= 1 { lastOver = last?.id }
     }
