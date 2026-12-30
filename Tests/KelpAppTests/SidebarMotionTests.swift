@@ -7,11 +7,21 @@ import Testing
 
 @testable import KelpKit
 
-// The sidebar's rows and the line over them as they change under a still pointer, and as questions come and go.
+// The sidebar's rows and the line over them as the pointer moves over them or stands still, and as questions come and
+// go.
 
 private let project = Repo(id: "r1", name: "Atlas", path: "/tmp/kelp-screen-atlas")
 private func workspace(_ id: String, _ branch: String) -> Worktree {
     Worktree(id: id, repoId: "r1", branch: branch, path: "/tmp/kelp-screen-atlas/\(id)")
+}
+/// The pointer's move to the middle of a row.
+@MainActor private func move(over row: Int, of o: NSOutlineView, at time: TimeInterval = 0) throws -> NSEvent {
+    let rect = o.rect(ofRow: row)
+    return try #require(
+        NSEvent.mouseEvent(
+            with: .mouseMoved, location: o.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil), modifierFlags: [],
+            timestamp: time, windowNumber: o.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 0,
+            pressure: 0))
 }
 @MainActor private func texts(_ v: NSView) -> [String] {
     let own = (v as? NSTextField).map { $0.isHidden || $0.stringValue.isEmpty ? [] : [$0.stringValue] } ?? []
@@ -38,6 +48,56 @@ extension OneAtATime {
                 row.recheckPointer()   // as a scroll does
                 #expect(cell.hovering == over, "pointer over the row: \(over)")
             }
+        }
+    }
+
+    /// A card or popover over the sidebar (the plan limits') is another window: the row hidden under it neither
+    /// glows nor opens its card, though the pointer's moves still come to the sidebar. Nor does a row scrolled out
+    /// of the list, under the foot.
+    @Test func aRowUnderAnotherWindowTakesNoHover() throws {
+        let many = (1...40).map { workspace("w\($0)", "feat/\($0)") }
+        let cases: [(underAnother: Bool, hidden: Bool, glowing: String?)] = [
+            (false, false, "p:r1"), (true, false, nil), (false, true, nil)
+        ]
+        for (underAnother, hidden, glowing) in cases {
+            try withSidebar(repos: [project], worktrees: many, sessions: []) { vc, o in
+                let own = o.window?.windowNumber ?? 0
+                vc.windowUnderPointer = { underAnother ? own + 1 : own }
+                // The list's own window is never shown, so its rows in view come from the scroll view's.
+                let clip = try #require(o.enclosingScrollView?.contentView)
+                let seen = o.convert(clip.bounds, from: clip)
+                #expect(o.frame.height > seen.height)   // the list runs on under the foot
+                let row = o.row(at: NSPoint(x: seen.midX, y: hidden ? seen.maxY + 12 : seen.midY))
+                vc.mouseMoved(with: try move(over: row, of: o))
+                #expect(vc.glowing == glowing, "under another window: \(underAnother), hidden row: \(hidden)")
+                vc.card.close()
+            }
+        }
+    }
+
+    /// The window server is asked what's under the pointer once for a row, and again after a moment: a card may have
+    /// come over a part of it.
+    @Test func whatsUnderThePointerIsAskedOnceForARow() throws {
+        try withSidebar(
+            repos: [project], worktrees: (1...4).map { workspace("w\($0)", "feat/\($0)") }, sessions: []
+        ) { vc, o in
+            let own = o.window?.windowNumber ?? 0
+            var asked = 0, isCovered = false
+            vc.windowUnderPointer = {
+                asked += 1
+                return isCovered ? own + 1 : own
+            }
+            let moves: [(row: Int, at: TimeInterval, isCovered: Bool, asked: Int, glows: Bool)] = [
+                (1, 10, false, 1, true), (1, 10.02, false, 1, true), (2, 10.04, false, 2, true),
+                (2, 10.06, true, 2, true), (2, 10.2, true, 3, false), (3, 10.22, true, 4, false),
+                (3, 10.4, false, 5, true)
+            ]
+            for step in moves {
+                isCovered = step.isCovered
+                vc.mouseMoved(with: try move(over: step.row, of: o, at: step.at))
+                #expect(asked == step.asked && (vc.glowing != nil) == step.glows, "\(step)")
+            }
+            vc.card.close()
         }
     }
 
