@@ -51,6 +51,15 @@ final class ChromiumLogins: LoginSource {
     /// Whether the browser keeps passwords on this Mac, and its key is where Kelp looks. Asks the user nothing.
     var isHere: Bool { !files().isEmpty && hasSecret(item) }
     let isOpen = true
+    private(set) var saved: [BrowserPasswords.Login]?
+    var home: URL? {
+        Self.apps[name].flatMap(NSWorkspace.shared.urlForApplication(withBundleIdentifier:))
+    }
+    private static let apps = [
+        "Arc": "company.thebrowser.Browser", "Brave": "com.brave.Browser", "Chrome": "com.google.Chrome",
+        "Chromium": "org.chromium.Chromium", "Dia": "company.thebrowser.dia", "Edge": "com.microsoft.edgemac",
+        "Opera": "com.operasoftware.Opera", "Vivaldi": "com.vivaldi.Vivaldi"
+    ]
 
     private(set) var isConnected: Bool {
         get {
@@ -86,7 +95,7 @@ final class ChromiumLogins: LoginSource {
         } catch { Banner.show(AppModel.message(error), style: .error) }
         return isConnected
     }
-    func disconnect() { isConnected = false }
+    func disconnect() { (isConnected, saved) = (false, nil) }
     func unlock(_ password: String) {}
 
     @concurrent private nonisolated static func read(_ item: String) async throws -> String? {
@@ -110,6 +119,9 @@ final class ChromiumLogins: LoginSource {
     /// The rows for the site of `origin` in all of its files, the last changed first.
     private func rows(at origin: String) async throws -> [JSONValue] {
         guard let site = PageOrigin.of(URL(string: origin)).flatMap({ URL(string: $0)?.host }) else { return [] }
+        return try await rows(for: site)
+    }
+    private func rows(for site: String?) async throws -> [JSONValue] {
         var rows: [JSONValue] = []
         for file in files() { rows += try await saved(for: site, in: file) }
         return rows.sorted { $0["changed"]?.int ?? 0 > $1["changed"]?.int ?? 0 }
@@ -123,6 +135,11 @@ final class ChromiumLogins: LoginSource {
     func accounts(at origin: String) async throws -> [BrowserPasswords.Login] {
         let locked = try await rows(at: origin).map { Self.login($0, $0["locked"]?.string) }
         return FoundLogin.usable(locked, at: origin).map(\.login)
+    }
+
+    func list() async throws {
+        let logins = FoundLogin.listed(try await rows(for: nil).map { Self.login($0, nil) })
+        if isConnected, saved != logins { saved = logins }
     }
 
     func logins(at origin: String) async throws -> [FoundLogin] {
@@ -140,10 +157,10 @@ final class ChromiumLogins: LoginSource {
         return FoundLogin.usable(opened, at: origin)
     }
 
-    /// The logins whose address has `site` in it, their passwords still locked. Those of a sign-in with another
-    /// account, and the sites the user never saves for, have none.
-    private func saved(for site: String, in file: URL) async throws -> [JSONValue] {
-        let hex = Data(site.utf8).map { String(format: "%02x", $0) }.joined()
+    /// The logins whose address has `site` in it, or all of them, their passwords still locked. Those of a sign-in with
+    /// another account, and the sites the user never saves for, have none.
+    private func saved(for site: String?, in file: URL) async throws -> [JSONValue] {
+        let hex = Data((site ?? "").utf8).map { String(format: "%02x", $0) }.joined()   // "" is in every address
         let query = """
             select origin_url, username_value, hex(password_value) as locked,
             max(date_password_modified, date_created) as changed from logins

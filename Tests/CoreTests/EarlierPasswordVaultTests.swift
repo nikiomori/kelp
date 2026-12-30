@@ -86,8 +86,7 @@ func kelp0282ReadsThePasswordsAndIsReadAgain(_ undecided: BrowserPasswords.Rule)
             if let rule { try await vault.set(rule, for: [login]) }
         }
         let theirs = try #require(BrowserPasswords.Login(site: "example.test", username: "theirs"))
-        try await vault.lend(theirs, from: "Bitwarden")
-        try await vault.set(.hidden, for: [theirs])
+        try await vault.set(.hidden, for: [theirs], in: [theirs: "Bitwarden"])
         try await vault.wait(try #require(try await vault.logins().first), for: "Bitwarden")
         try await vault.setUndecided(undecided)
         let expected = Dictionary(uniqueKeysWithValues: decided.map { ($0, $1 ?? undecided) })
