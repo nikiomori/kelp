@@ -9,6 +9,7 @@ public struct WorkLog: Sendable {
     static let exitCodeLine = HeldRegex(/^Exit code (-?\d+)/)
     static let processExited = HeldRegex(/Process exited with code (-?\d+)/)
     static let exitCodeColon = HeldRegex(/^Exit code: (-?\d+)/)
+    private static let shellPatch = HeldRegex(/(?s)\*\*\* Begin Patch.*\*\*\* End Patch/)
     static let scriptPatch = HeldRegex(/"\*\*\* Begin Patch(?:[^"\\]|\\.)*"|`\*\*\* Begin Patch[^`]*`/)
     private static let aborted = HeldRegex(
         /(?:Wall time: [\d.]+ seconds\n)?aborted by user(?: after [\d.]+s)?/)
@@ -226,10 +227,8 @@ public struct WorkLog: Sendable {
             if name == "apply_patch" {
                 // The JSON tool's patch is its `input`; the freeform tool's is the call's text itself.
                 call.patch = args["input"] as? String ?? args["patch"] as? String ?? raw as? String
-            } else if let argv = command as? [String], argv.first == "apply_patch", argv.count > 1 {
-                // Older rollouts ran it through the shell: `["apply_patch", "<patch>"]`.
-                call.tool = "apply_patch"
-                call.patch = argv[1]
+            } else if let patch = Self.patch(inShell: args) {
+                (call.tool, call.patch, call.command) = ("apply_patch", patch, nil)
             }
             if name == "exec", let script = raw as? String { Self.read(script: script, into: &call) }
             call.path = args["path"] as? String
@@ -278,7 +277,6 @@ public struct WorkLog: Sendable {
     /// What became of what a call asked to do, which the call's own result doesn't tell: a command that the user said
     /// no to, or that Codex left out after one, and a patch that is in. What a script asked to do has a name that isn't
     /// the call's, so it is known by its command or its files.
-    /// Limit: a patch that Codex sends through its shell has only what a stopped command has.
     private mutating func codexItem(_ item: [String: Any]) {
         let command = item["command"] as? [String]
         let files = (item["changes"] as? [String: Any]).map { Array($0.keys) } ?? []
@@ -312,6 +310,15 @@ public struct WorkLog: Sendable {
         } else if let command = script.firstMatch(of: Self.scriptCommand.regex) {
             (call.tool, call.command) = ("exec_command", text(command.1))
         }
+    }
+
+    /// The patch a call hands to `apply_patch` through the shell, as a model without that tool does and older rollouts
+    /// have it: `apply_patch <<'EOF'`, `["apply_patch", "<patch>"]`. Codex takes it as an edit, too.
+    static func patch(inShell args: [String: Any]?) -> String? {
+        let sent = args?["command"] ?? args?["cmd"]
+        guard let command = (sent as? [String]).map(unwrapShell) ?? sent as? String, command.hasPrefix("apply_patch")
+        else { return nil }
+        return command.firstMatch(of: shellPatch.regex).map { String($0.output) }
     }
 
     /// The patch a script holds, whole.

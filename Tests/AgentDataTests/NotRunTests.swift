@@ -35,6 +35,9 @@ private func codex(_ call: String, _ item: String?, _ output: String = "aborted 
 private let codexRuns = #""type":"function_call","name":"exec_command","arguments":"{\"cmd\":\"touch b\"}""#
 private let codexPatch = #"*** Begin Patch\n*** Update File: /p/a.swift\n@@\n-two\n+2\n*** End Patch"#
 private let codexEdits = #""type":"custom_tool_call","name":"apply_patch","input":"\#(codexPatch)""#
+private let codexSends =
+    #""type":"function_call","name":"exec_command","arguments":"{\"cmd\":\"apply_patch <<'E'\\n"#
+    + codexPatch.replacingOccurrences(of: #"\n"#, with: #"\\n"#) + #"\\nE\"}""#
 private func codexScript(_ body: String) -> String { #""type":"custom_tool_call","name":"exec","input":"\#(body)""# }
 private let codexScriptRuns = codexScript(#"await tools.exec_command({\"cmd\": \"touch b\"})"#)
 private let codexScriptEdits = codexScript("await tools.apply_patch(`\(codexPatch)`)")
@@ -103,6 +106,7 @@ private let chats: [(agent: String, path: String, lines: [String], why: WorkLog.
     ("Claude Code, failed", "c.jsonl", claude(own, ""), nil),
     ("Codex", "c.jsonl", codex(codexRuns, shell + #","id":"a""#), .denied),
     ("Codex, an edit", "c.jsonl", codex(codexEdits, nil, #"Wall time: 7.2 seconds\naborted by user"#), .denied),
+    ("Codex, an edit through its shell", "c.jsonl", codex(codexSends, nil), .denied),
     ("Codex, in a script", "c.jsonl", codex(codexScriptRuns, shell + #","id":"exec-1""#), .denied),
     (
         "Codex, an edit in a script", "c.jsonl",
