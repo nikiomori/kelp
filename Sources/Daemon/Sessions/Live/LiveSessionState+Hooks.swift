@@ -97,12 +97,16 @@ extension LiveSession.State {
                 detector.override(question.before, because: "the question it reported is over")
             }
         }
-        // Esc at a question may end the turn too, with nothing but this to say so (Claude Code's plan).
+        // Esc at a question may end the turn too, with nothing but this to say so (Claude Code's plan). A turn cut
+        // short that was held for the agents it started is through with them.
+        let isHeldCut = kept.holding && kept.cut
         let isStopped =
-            report.state == "idle" && (stopsNow || kept.ownTurn == .cut && interruptArmed != nil)
-        guard report.id == nil, detector.status == .working || isStopped && detector.status == .waiting, !kept.holding
+            report.state == "idle" && (isHeldCut || stopsNow || kept.ownTurn == .cut && interruptArmed != nil)
+        guard report.id == nil, detector.status == .working || isStopped && detector.status == .waiting,
+            !kept.holding || isHeldCut && isStopped
         else { return }
         if isStopped {
+            kept.holding = false
             nothingAsked()
             interruptArmed = nil
             record.summary = "Stopped by you"
