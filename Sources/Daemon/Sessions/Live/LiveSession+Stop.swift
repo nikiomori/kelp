@@ -204,11 +204,9 @@ extension LiveSession.State {
     var stopsNow: Bool { stopKeyAt > lastSentAt && Date().timeIntervalSince(stopKeyAt) < 10 }
 
     /// Whether the turn is over and only its subagents go on, which no key of the agent's ends. Esc would take Codex
-    /// back into what was said, Kilo's keys do nothing, and Grok's would be on its way to quit it. Grok reports then
-    /// what is "still running".
+    /// back into what was said, Kilo's keys do nothing, and Grok's would be on its way to quit it.
     /// Limit: a Stop amid a turn of Codex's leaves them at work too, and the row says so.
     fileprivate var onlyHelpersWork: Bool {
-        guard agent.id != "grok" else { return record.summary.hasSuffix(" still running") }
-        return kept.holding && !waits && ![Session.claudeAgent, "opencode"].contains(agent.id)
+        kept.holding && !waits && ![Session.claudeAgent, "opencode"].contains(agent.id)
     }
 }
