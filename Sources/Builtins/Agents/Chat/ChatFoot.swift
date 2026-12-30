@@ -218,7 +218,7 @@ struct ChatField: NSViewRepresentable {
             prompt?.focus()
         }
         /// Puts a message taken back before what is typed, as if typed there: ⌘Z still knows the rest. A field that
-        /// isn't on screen starts with it later. Who went on to another pane while the agent was at it stays there.
+        /// isn't on screen starts with it later. Who types on meanwhile, here or in another pane, stays where they are.
         func putBack(_ message: ChatDraft, _ model: ChatModel) {
             let typed = model.draft.text
             model.draft.putBack(message)
@@ -228,7 +228,7 @@ struct ChatField: NSViewRepresentable {
             } else {
                 prompt.replace(NSRange(), with: String(model.draft.text.dropLast(typed.count)))
             }
-            if !isElsewhere { prompt.focus() }
+            if !isElsewhere { prompt.focus(atEnd: typed.isEmpty) }
         }
         /// Whether something outside the chat has the keys.
         private var isElsewhere: Bool {
@@ -328,16 +328,12 @@ struct ChatField: NSViewRepresentable {
                 model.draft = ChatDraft()
                 guard !here else { return }
                 Task {
-                    // Not taken: the banner says why, and the words are back to send again.
-                    var taken = false
-                    if let text = await model.written(draft) {
-                        taken = await model.send(
-                            text, words: words, now: now, pasted: model.pasted(in: text, of: draft))
+                    if let text = await model.written(draft),
+                        await model.send(text, words: words, now: now, pasted: model.pasted(in: text, of: draft))
+                    {
+                        return
                     }
-                    if !taken, model.draft.isEmpty {
-                        prompt?.value = draft.text
-                        model.draft = draft
-                    }
+                    handle.putBack(draft, model)   // not taken: the banner says why
                 }
             }
             if asksHere { return go(draft) }

@@ -288,3 +288,20 @@ func aChatTurnsToItsTerminalWithItsOwnKeysOnly(byHand: Bool, hadThem: Bool, gets
     #expect(field(of: pane)?.value == "Look at the queue")
     #expect(hasKeys(field(of: pane)) == !elsewhere && hasKeys(other) == elsewhere)
 }
+
+/// So does a message that couldn't be sent, over what was typed since, whose caret stays in its place.
+@MainActor @Test(arguments: ["", "And the tests"]) func aMessageNotTakenIsBackInTheField(typed: String) async throws {
+    let (_, pane, _, _) = chatBesideAField(.idle), sent = "Look at the queue"   // no kelpd takes it
+    #expect(try await waitFor(5) { field(of: pane)?.window != nil })
+    let chat = try #require(pane.chat), field = try #require(field(of: pane))
+    chat.field.focus()
+    field.type(sent)
+    chat.field.send()
+    #expect(field.value.isEmpty)
+    field.type(typed)
+    let caret = NSRange(location: typed.isEmpty ? 0 : 3, length: 0)
+    field.allSubviews(of: NSTextView.self).first?.setSelectedRange(caret)
+    #expect(try await waitFor(5) { field.value == (typed.isEmpty ? sent : sent + "\n" + typed) })
+    #expect(field.caret == (typed.isEmpty ? sent : sent + "\nAnd").utf16.count)
+    #expect(chat.model.draft.text == field.value)
+}
