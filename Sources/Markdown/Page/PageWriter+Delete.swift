@@ -174,7 +174,9 @@ extension PageWriter {
     private func cut(_ first: Int, _ last: Int, _ from: Int, _ to: Int) -> Edit? {
         let top = map.rows[first], bottom = map.rows[last]
         if first == last {
-            guard top.kind == .rule || top.kind.isObject else { return nil }
+            // A part of what's drawn is selected only while it's open as its Markdown: that part goes, as in any text.
+            let isWhole = from <= top.text.location && to >= NSMaxRange(top.text)
+            guard top.kind == .rule || top.kind.isObject && isWhole else { return nil }
             return remove(first)
         }
         let block = blockEnd(first), sameBlock = top.kind.isCode && last <= block
