@@ -299,13 +299,26 @@ extension OneAtATime {
     }
 }
 
+private func mark(_ id: String, _ at: Double) -> SessionTurns.Mark {
+    .init(
+        id: id, session: "s", tree: "t", head: "h", folder: "/tmp", prompt: "", at: Date(timeIntervalSince1970: at))
+}
+
+/// A changed file opens against the copy its own turn began with. Kelp dates that when it is finished: the turn's first
+/// step may have come before.
+@Test(
+    arguments: [
+        (100.1, "own"), (105, "own"), (99, "before"), (201, "woken"), (300.05, "next"),
+        (5, nil)   // from before the first copy
+    ] as [(Double, String?)])
+func aFileOpensAgainstTheCopyOfItsOwnTurn(step: Double, copy: String?) {
+    let marks = [mark("next", 300.2), mark("woken", 200), mark("own", 100.2), mark("before", 40)]   // newest first
+    let sent = [0, 39.9, 100, 300].map(Date.init(timeIntervalSince1970:))
+    #expect(ChatModel.mark(marks, before: Date(timeIntervalSince1970: step), sent: sent)?.id == copy)
+}
+
 /// The files go back to where the message's own turn began, also when a turn the chat went back from began near it.
 @Test func theTurnOfAMessageIsTheOneThatBeganWithIt() {
-    func mark(_ id: String, _ at: Double) -> SessionTurns.Mark {
-        .init(
-            id: id, session: "s", tree: "t", head: "h", folder: "/tmp", prompt: "",
-            at: Date(timeIntervalSince1970: at))
-    }
     let marks = [mark("new", 200), mark("left", 100.2), mark("first", 10)]   // newest first
     #expect(ChatEdit.mark(marks, at: Date(timeIntervalSince1970: 99))?.id == "left")
     #expect(ChatEdit.mark(marks, at: Date(timeIntervalSince1970: 201))?.id == "new")
