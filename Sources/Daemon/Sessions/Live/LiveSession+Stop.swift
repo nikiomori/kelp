@@ -175,6 +175,11 @@ extension LiveSession {
 }
 
 extension LiveSession.State {
+    /// Whether an idle the agent reports now is the stop the user asked for. What was sent since is another turn's, and
+    /// a stop pressed before the agent took a message up is still that message's.
+    /// Limit: a line typed by hand in the agent's terminal isn't known as sent, so its turn may read as stopped.
+    var stopsNow: Bool { stopKeyAt > lastSentAt && Date().timeIntervalSince(stopKeyAt) < 10 }
+
     /// Whether the turn is over and only its subagents go on, which no key of the agent's ends. Esc would take Codex
     /// back into what was said, and Kilo's keys do nothing.
     /// Limit: a Stop amid a turn of Codex's leaves them at work too, and the row says so.

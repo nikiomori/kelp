@@ -97,7 +97,8 @@ extension SessionHook: Handled {
         guard
             let (verdict, stoppedAt) = ls.stop(
                 tasks, crons: sessionCrons ?? [], goal: asked ?? last, serving: ls.serving(tasks), failure: failure,
-                passes: notification.map(Hooks.passes) ?? false, asks: reply.map(TurnEnd.asks) ?? false,
+                passes: notification.map(Hooks.passes) ?? false, cutShort: notification.map(Hooks.cutShort) ?? false,
+                asks: reply.map(TurnEnd.asks) ?? false,
                 run: isRun ? reply.flatMap(RunVerdict.init) : nil,
                 // What Agents Overview says by itself is told as it stands, on the phone too.
                 says: isRun && ls.snapshot.role == .overview ? reply.map(Routines.firstLine) : nil, at: at)
