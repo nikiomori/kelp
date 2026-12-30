@@ -6,7 +6,8 @@ import Foundation
 /// and what an agent it started asks beside them: their hooks all come at the start, and then the agent's screen shows
 /// one dialog after another, in an order of its own. The row asks the one that is there, which the agent's own report
 /// names, and never the one whose hook came last (`askNext`). An answer goes to that question's own hook
-/// (`PermissionWaits`), and in keys only where no other can be on the screen (`takesKeys`).
+/// (`PermissionWaits`), and in keys only where no other can be on the screen (`takesKeys`). The one that the report
+/// names alone has the agent's own answers, read off its menu (`isNamedAlone`).
 ///
 /// Only what a hook told is here, and `State.asked` is about that. What an agent without hooks reports (Crush, Muse,
 /// Hermes), what no hook told of (`Kept.reportAsked`) and what is read off the screen stand on the row alone.
@@ -68,13 +69,26 @@ extension LiveSession.State {
         kept.named.flatMap { $0.isOver ? nil : ask.told?.isNamed(by: $0.words) }
     }
 
-    /// Whether a key answers the question on the row and no other: the agent's report names it, and no other that is
-    /// open. Of an agent whose report named none so far, one that is alone.
+    /// Whether the agent's report says that the dialog on its screen is for the question on the row, and for no other
+    /// that is open. Then its menu's own answers are there: one kept for the project, the mode a plan goes on in.
+    var isNamedAlone: Bool {
+        guard reportsName, let front, isNamed(front) == true else { return false }
+        return kept.open.filter { isNamed($0) == true }.count == 1
+    }
+    /// Whether a key answers the question on the row and no other. Of an agent whose report named none so far, one that
+    /// is alone.
     var takesKeys: Bool {
         guard reportsName else { return true }
-        guard let front else { return kept.open.isEmpty }
-        guard kept.named != nil else { return kept.open.count == 1 }
-        return isNamed(front) == true && kept.open.filter { isNamed($0) == true }.count == 1
+        guard front != nil else { return kept.open.isEmpty }
+        return kept.named == nil ? kept.open.count == 1 : isNamedAlone
+    }
+    /// Takes the agent's own answers off the row once its report no longer names the question alone. Kelp's are back,
+    /// which its hook takes.
+    mutating func dropsOwnAnswers() {
+        guard let front, dialog.menu != nil, !isNamedAlone else { return }
+        dialogOver()
+        front.says.put(on: &record)
+        stopKeys()
     }
 
     /// Takes a hook that asks something, and returns whether the row's words are settled by it. Of an agent whose menu
@@ -139,6 +153,7 @@ extension LiveSession.State {
     /// `ask` has its answer, or is over some other way. `lasts`: the answer may be the one to more of the same agent's,
     /// which then asks only what it isn't.
     mutating func over(_ ask: OpenAsk, lasts: Bool = false) {
+        if ask.id == kept.front { dialogAnswered() }
         if isNamed(ask) != false { nameOver() }
         kept.open.removeAll { $0.id == ask.id }
         if lasts, kept.named != nil {
@@ -147,18 +162,24 @@ extension LiveSession.State {
         goOn()
     }
 
-    /// The hook of the question on the row has the answer given in Kelp.
-    mutating func answeredInKelp(lasts: Bool) {
+    /// The question on the row has the answer given in Kelp, through its hook or its menu. `stops`: that was a No which
+    /// ends the turn, so all else that was asked in it is over.
+    mutating func answeredInKelp(lasts: Bool, stops: Bool = false) {
         detector.input()
         record.unread = false
-        detector.override(.working, because: "an answer from Kelp, through its hook")
+        detector.override(.working, because: "an answer from Kelp")
         if let front { over(front, lasts: lasts) }
+        if stops {
+            _ = over(allOf: [""])
+            interruptArmed = (Date(), "")   // no hook says that the turn is over: its report does
+        }
         _ = sync()
     }
 
     /// Everything these asked is over: their tools ran, their turn ended. Returns whether they had asked anything.
     mutating func over(allOf these: [String]) -> Bool {
         let theirs = kept.open.filter { these.contains($0.by) }
+        if theirs.contains(where: { $0.id == kept.front }) { dialogAnswered() }
         if theirs.contains(where: { isNamed($0) == true }) { nameOver() }
         kept.open.removeAll { these.contains($0.by) }
         goOn()
@@ -185,6 +206,7 @@ extension LiveSession.State {
         guard let index = kept.open.firstIndex(where: { $0.id == kept.front }) else { return }
         kept.open[index].left = true
         kept.front = nil
+        dialogAnswered()
         detector.override(.working, because: why)
     }
 
@@ -197,10 +219,13 @@ extension LiveSession.State {
     }
 
     /// Takes the words of `who`'s report for the dialog that came on the screen. What was there before is gone then,
-    /// and keys on their way to it stop. Returns false for the dialog that is there already.
-    mutating func names(_ words: String?, by who: String) -> Bool {
-        guard reportsName, let words, !words.isEmpty else { return false }
-        if let named = kept.named, named.words == words, named.by == who, !named.isOver { return false }
+    /// and keys on their way to it stop. Returns false for the dialog that is there already, also on the way to its
+    /// answer, and nil without words for it.
+    mutating func names(_ words: String?, by who: String) -> Bool? {
+        guard reportsName, let words, !words.isEmpty else { return nil }
+        if let named = kept.named, named.words == words, named.by == who, !named.isOver || dialog.goal != nil {
+            return false
+        }
         if kept.named?.isOver == false, let front, isNamed(front) != false, front.told?.isNamed(by: words) != true {
             leaves("its report names another")
         }

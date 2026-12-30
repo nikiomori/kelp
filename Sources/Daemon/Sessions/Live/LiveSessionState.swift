@@ -271,6 +271,7 @@ extension LiveSession {
 
         /// Ended is final, so a hook or a keystroke that arrives after the exit doesn't bring the session back.
         private mutating func settle() -> Session? {
+            dropsOwnAnswers()
             record.subagentsAsk(kept.asking.keys)
             let status = kelpQuestion == nil || detector.status == .exited ? detector.status : .waiting
             var said = wordQuestion()

@@ -191,7 +191,7 @@ extension SessionChoose: Handled {
             let words = try SessionPermissionWait.encoded([ls.snapshot.summary: [answer]])
             if ls.snapshot.bot != nil {
                 asked = ls.answeredThroughHook(question, menuID: token) {
-                    sessions.permissions.answerPermission(id, words, to: $0)
+                    sessions.permissions.answerPermission(id, words, to: $0?.id)
                 }
             } else if ls.choose(answer, to: question, menuID: token) == nil {
                 asked = nil
@@ -217,16 +217,21 @@ extension SessionChoose: Handled {
             return true
         }
         // The question's own hook waits for the answer (`session.permissionWait`), so the answer goes there, not into
-        // the menu. A banner's answer goes only to the question it showed.
-        let shown = ls.snapshot
+        // the menu. A banner's answer goes only to the question it showed. A No ends the turn, as in Claude Code's own
+        // menu, unless words follow it. An agent it started goes on without what it asked for: a No that ended its turn
+        // would end that agent.
+        let shown = ls.snapshot, ends = answer == "deny" && wordsFollow != true && shown.agent == Session.claudeAgent
         let asked =
             ls.answeredThroughHook(
-                question, menuID: token, lasts: answer == "session",
-                take: { sessions.permissions.answerPermission(id, answer, to: $0) })
+                question, menuID: token, lasts: answer == "session", ends: ends,
+                take: {
+                    sessions.permissions.answerPermission(id, ends && $0?.by == "" ? "stop" : answer, to: $0?.id)
+                })
             ?? ls.choose(answer, to: question, menuID: token).map { _ in shown }
         guard let asked else { return false }
         ls.note(asked, denied: answer == "deny")
         sessions.publish(ls)
+        sessions.permissions.endOver(ls)   // a No that ended the turn is the end of all it asked
         return true
     }
 }

@@ -76,9 +76,10 @@ extension LiveSession.State {
         if who.isEmpty { turnReported(report.state) }
         guard detector.hooked else { return }
         if report.state == "blocked" {
-            if names(report.msg, by: who) { reportOver(by: who) }
-            guard !asksOne, !kept.questionOpen, detector.status != .waiting, record.subagents?[who] == nil,
-                !answersItself
+            let isNew = names(report.msg, by: who)
+            if isNew == true { reportOver(by: who) }
+            guard isNew != false || dialog.goal == nil, !asksOne, !kept.questionOpen, detector.status != .waiting,
+                record.subagents?[who] == nil, !answersItself
             else { return }
             kept.reportAsked = .init(by: who, before: detector.status)
             kept.questionOpen = true
@@ -92,9 +93,11 @@ extension LiveSession.State {
         }
         namesNone(by: who, isWorking: report.state == "working")
         reportOver(by: who)
-        // Esc at a question may end the turn too, with nothing but this to say so (Claude Code's plan).
+        // Esc at a question may end the turn too, with nothing but this to say so (Claude Code's plan), and so does a
+        // "No" to its own that was given elsewhere (a hook of the user's, another device).
         let isStopped =
-            report.state == "idle" && (stopsNow || kept.ownTurn == .cut && interruptArmed != nil)
+            report.state == "idle"
+            && (stopsNow || kept.ownTurn == .cut && (interruptArmed != nil || kept.asking[""] != nil))
         guard report.id == nil, detector.status == .working || isStopped && detector.status == .waiting, !kept.holding
         else { return }
         if isStopped {

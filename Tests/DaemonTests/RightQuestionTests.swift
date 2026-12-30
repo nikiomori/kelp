@@ -2,85 +2,12 @@ import Agents
 import Core
 import Foundation
 import Testing
-import os
 
 @testable import Daemon
 
 // Claude Code asks about several calls of one message at once: their hooks all come at the start, and its screen shows
 // one dialog after another, in an order of its own. The card asks the one on the screen, which the terminal's report
 // names, and an answer goes to that one alone.
-
-private let claude = AgentManifest(
-    id: "claude", name: "Claude Code", command: "claude", hooks: .settingsFlag("--settings"))
-private let form = JSONValue.obj([
-    "questions": .array([
-        .obj([
-            "question": "Which limit?", "header": "Limit", "multiSelect": false,
-            "options": .array([.obj(["label": "Three"]), .obj(["label": "Five"])])
-        ])
-    ])
-])
-private func asks(_ tool: String, _ input: JSONValue) -> JSONValue {
-    .obj(["notification_type": "permission_request", "tool_name": .string(tool), "tool_input": input])
-}
-private func report(_ words: String?) -> String {
-    let message = words.map { Data($0.utf8).base64EncodedString() }
-    return message.map { "\u{1B}]7501;state=blocked:kind=permission:msg=\($0):app=claude-code\u{1B}\\" }
-        ?? "\u{1B}]7501;state=working:app=claude-code\u{1B}\\"
-}
-
-/// What Kelp hears of a chat with Claude Code, a letter a step, and the letter of what its row asks after it.
-private struct Heard {
-    var s = LiveSession.State(
-        record: Session(cwd: "/", command: "claude", agent: "claude"), manifest: claude, logSize: 0,
-        callbacks: .init(), trail: .init(history: tmp(), session: "s"))
-    private var hooks = 0.0
-
-    init() {
-        s.hook(.working)
-        s.record.subagents = ["helper": ""]
-    }
-
-    /// - `A` to `D`: the hook of a command, `S`: of one that an agent in the background asks for, `F`: those of a form;
-    /// - `a` to `d`, `f`: the report that names it, `x`: one that names what no hook told, `w`: that it works;
-    /// - `y`, `Y`: Allow and This Session in Kelp, `k`: Return in the terminal, `z`: the form's answers are in;
-    /// - `t`: a moment later, `n`: the notice that a dialog is open, `P`: the tools of the message ran, `p`: a prompt.
-    mutating func hears(_ step: Character) -> Character {
-        hooks += 1
-        switch step {
-        case "A"..."D", "S":
-            let ask = asks("Bash", .obj(["command": .string("touch \(step.lowercased()).txt")]))
-            s.hook(
-                .waiting, message: Hooks.permissionAsk(ask), asker: step == "S" ? "helper" : "", asks: ToldAsk(ask),
-                at: hooks)
-        case "F":
-            s.hook(.waiting, question: true, at: hooks)
-            let ask = asks("AskUserQuestion", form)
-            s.hook(
-                .waiting, message: "Which limit?", asker: "", choices: ["Three", "Five"],
-                questions: Hooks.questions(ask), asks: ToldAsk(ask), at: hooks + 0.5)
-        case "y", "Y": s.answeredInKelp(lasts: step == "Y")
-        case "k": if s.answeredOne() { s.detector.override(.working) }
-        case "z": s.hook(.working, answered: true, at: hooks)
-        case "n": s.hook(.waiting, message: s.record.status == .waiting ? nil : "Claude needs your permission")
-        case "P": s.tool("PostToolBatch", agent: nil)
-        case "p": s.hook(.working)
-        case "t":
-            s.namesNextBy = .distantPast
-            s.askNext()
-        case "f": reads(report("answer: Which limit? (Three · Five)"))
-        default: reads(report(step == "w" ? nil : "approve Bash: touch \(step).txt"))
-        }
-        _ = s.sync()
-        guard s.record.status == .waiting else { return "-" }
-        return s.record.summary.firstMatch(of: /touch (.)\.txt/)?.1.first
-            ?? (s.record.summary == "Which limit?" ? "f" : "?")
-    }
-    private mutating func reads(_ text: String) {
-        _ = s.readReports(text, Data(text.utf8))
-        s.dialog.since = .distantPast   // the moment its answers are looked for is over (`defers`)
-    }
-}
 
 @Test(arguments: [
     // Whichever comes first, a hook or the report: the row asks what the report names.
@@ -107,29 +34,33 @@ private struct Heard {
     ("ABan", "aaaa"), ("ABayn", "aaa--"), ("ABaynb", "aaa--b"), ("Aayn", "aa--"), ("xn", "xx"), ("nA", "?a"),
     // Their tools ran, or the next prompt went in: nothing is asked, whoever answered.
     ("ABaP", "aaa-"), ("ABaPt", "aaa--"), ("ASaPt", "aaa-s"), ("ABapt", "aaa--"), ("ABapCt", "aaa--c"),
+    // Esc or a No in the terminal, or anywhere else, and an agent in the background that is stopped: no hook says so.
+    ("Aai", "aa-"), ("ABait", "aaa--"), ("SAe", "ssa"), ("ASayet", "aaa---"), ("ASae", "aaaa"),
     // An agent that never reports: one after another, as their hooks came.
     ("AByy", "aab-"), ("ABkk", "aab-")
 ])
 func theRowAsksWhatIsOnTheScreen(steps: String, asks: String) {
-    var heard = Heard()
+    var heard = HeardAsks()
     #expect(String(steps.map { heard.hears($0) }) == asks)
 }
 
 /// A key answers what is on the screen, so it is pressed for the row's question only where the report names that one
-/// and no other that is open, or where one alone is open and the agent reports nothing.
+/// and no other that is open, or where one alone is open and the agent reports nothing. The agent's own answers are
+/// read off the screen in the first case only.
 @Test(arguments: [
-    ("A", true), ("AB", false), ("Aa", true), ("ABa", true), ("ABb", true), ("AAa", false), ("Ax", false),
-    ("ABx", false), ("ABay", false), ("ASayt", false), ("Aaw", false), ("x", true), ("bA", false)
+    ("A", true, false), ("AB", false, false), ("Aa", true, true), ("ABa", true, true), ("ABb", true, true),
+    ("AAa", false, false), ("Ax", false, false), ("ABx", false, false), ("ABay", false, false),
+    ("ASayt", false, false), ("Aaw", false, false), ("x", true, false), ("bA", false, false)
 ])
-func aKeyIsPressedOnlyForWhatTheReportNames(steps: String, taken: Bool) {
-    var heard = Heard()
+func aKeyIsPressedOnlyForWhatTheReportNames(steps: String, taken: Bool, own: Bool) {
+    var heard = HeardAsks()
     for step in steps { _ = heard.hears(step) }
-    #expect(heard.s.takesKeys == taken)
+    #expect(heard.s.takesKeys == taken && heard.s.isNamedAlone == own)
 }
 
 /// The same command asked about twice: once the first went from the screen, an answer is for the second.
 @Test func theSecondOfTwoAlikeIsAskedNext() {
-    var heard = Heard()
+    var heard = HeardAsks()
     for step in "AAawa" { _ = heard.hears(step) }
     #expect(heard.s.front?.at == 2)
 }
@@ -141,7 +72,7 @@ func aKeyIsPressedOnlyForWhatTheReportNames(steps: String, taken: Bool) {
     ("A", "a", true), ("A", "B", true), ("ABa", "a", true), ("ABa", "n", true)
 ])
 func anAnswerIsForWhatWasAskedAsItWasGiven(before: String, then next: Character, holds: Bool) {
-    var heard = Heard()
+    var heard = HeardAsks()
     for step in before { _ = heard.hears(step) }
     let given = heard.s.menuID
     _ = heard.hears(next)
@@ -150,7 +81,7 @@ func anAnswerIsForWhatWasAskedAsItWasGiven(before: String, then next: Character,
 
 /// What the report said first is its hook's question once that comes, with Kelp's answers, and it ends with it.
 @Test func aHookTakesOverWhatTheReportSaid() {
-    var heard = Heard()
+    var heard = HeardAsks()
     for step in "aA" { _ = heard.hears(step) }
     #expect(heard.s.kept.reportAsked == nil && heard.s.asked)
     _ = heard.hears("y")
@@ -159,8 +90,8 @@ func anAnswerIsForWhatWasAskedAsItWasGiven(before: String, then next: Character,
 
 /// The row's answers, and all of a command it cuts, are those of the question it asks, back and forth.
 @Test func everyQuestionBringsItsOwnWords() {
-    var heard = Heard()
-    let first = asks("Bash", .obj(["command": "touch a.txt\ntouch b.txt"]))
+    var heard = HeardAsks()
+    let first = permissionHook("Bash", .obj(["command": "touch a.txt\ntouch b.txt"]))
     heard.s.hook(
         .waiting, message: Hooks.permissionAsk(first), asker: "", allows: "Yes, for this session",
         whole: Hooks.asksWhole(first), asks: ToldAsk(first), at: 0.5)
@@ -181,7 +112,7 @@ func anAnswerIsForWhatWasAskedAsItWasGiven(before: String, then next: Character,
 /// The open questions go over an update of Kelp, with the one that is on the screen. A hook that says again what it told
 /// the kelpd before tells nothing new.
 @Test func openQuestionsGoOverAnUpdate() throws {
-    var old = Heard(), new = Heard()
+    var old = HeardAsks(), new = HeardAsks()
     for step in "ABb" { _ = old.hears(step) }
     new.s.kept = try JSONDecoder().decode(LiveSession.Kept.self, from: JSONEncoder().encode(old.s.kept))
     new.s.record = old.s.record
@@ -195,59 +126,9 @@ func anAnswerIsForWhatWasAskedAsItWasGiven(before: String, then next: Character,
 
 // MARK: - The answer's way
 
-/// A chat whose terminal prints what `prints` it, with the hooks of the commands it asks about, and what each was told.
-private struct Chat {
-    let w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession, keys = tmp().path + "-keys"
-    private let answers = OSAllocatedUnfairLock<[String: String]>(initialState: [:])
-    /// What the hooks that wait were told, by command. "none" for one that was let go without an answer.
-    var told: [String: String] { answers.withLock { $0 } }
-    var pressed: String? { FileManager.default.contents(atPath: keys).map { String(decoding: $0, as: UTF8.self) } }
-
-    init(_ script: String = "stty raw -echo; printf ready; exec cat", _ screen: String = "") async throws {
-        w = try daemon(agents: [
-            AgentManifest(
-                id: "asker", name: "Asker", command: "/bin/bash", args: ["-c", script, screen], env: ["KEYS": keys],
-                hooks: .settingsFlag("--settings"))
-        ])
-        id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "asker")).id
-        live = try #require(w.d.sessions.existing(id))
-        try await waitFor { try await w.c.call(SessionRead(id: id)).contains("ready") }
-    }
-    /// The hook of `command` tells it, and waits for the answer unless it is gone.
-    func asks(_ command: String, at: Double, by agent: String? = nil, waits: Bool = true) async throws {
-        let payload = JSONValue.obj([
-            "hook_event_name": "PermissionRequest", "tool_name": "Bash",
-            "tool_input": .obj(["command": .string(command)])
-        ])
-        var hook = SessionHook(
-            id: id, event: "waiting", notification: SessionHook.notification(of: payload),
-            hookName: "PermissionRequest", at: at)
-        hook.agentId = agent
-        _ = try await w.c.call(hook)
-        if waits { self.waits(command, at: at) }
-    }
-    func waits(_ command: String, at: Double) {
-        w.d.sessions.permissions.listen(id, at: at, within: 60) { [answers] answer in
-            answers.withLock { $0[command] = answer ?? "none" }
-        }
-    }
-    func reports(_ words: String?) async throws {
-        let before = live.state.withLock(\.logSize), text = Data(report(words).utf8)
-        live.write(text)
-        try await waitFor { live.state.withLock(\.logSize) >= before + text.count }
-    }
-    func row() async throws -> Session? { try await w.c.call(SessionList()).first { $0.id == id } }
-    func choose(_ answer: String, _ question: String?) async throws -> Bool {
-        try await w.c.call(SessionChoose(id: id, answer: answer, question: question))
-    }
-    func choose(_ answer: String, on card: Session) async throws -> Bool {
-        try await w.c.call(SessionChoose(answer, to: card))
-    }
-}
-
 /// Allow goes to the hook of the command on the card, whichever came last, and never to one that isn't on it any more.
 @Test func anAnswerGoesToTheQuestionOnTheCard() async throws {
-    let chat = try await Chat()
+    let chat = try await AskingChat()
     defer { chat.w.d.stop() }
     try await chat.asks("touch a.txt", at: 1)
     try await chat.asks("touch b.txt", at: 2)
@@ -271,7 +152,7 @@ private struct Chat {
 /// isn't for the next.
 @Test(arguments: ["allow", "deny", "session", "Yes"])
 func anAnswerToOneIsNotForTheNextInTheSameWords(answer: String) async throws {
-    let chat = try await Chat()
+    let chat = try await AskingChat()
     defer { chat.w.d.stop() }
     var cards: [Session] = []
     for at in [1.0, 2] {
@@ -289,7 +170,7 @@ func anAnswerToOneIsNotForTheNextInTheSameWords(answer: String) async throws {
 /// The hook whose question was answered in the terminal goes without an answer, also when it comes only then. The other
 /// waits on, and its question is asked a moment later, though no report names it.
 @Test func aHookGoesWithItsQuestion() async throws {
-    let chat = try await Chat()
+    let chat = try await AskingChat()
     defer { chat.w.d.stop() }
     try await chat.asks("touch a.txt", at: 1)
     try await chat.asks("touch b.txt", at: 2)
@@ -306,7 +187,7 @@ func anAnswerToOneIsNotForTheNextInTheSameWords(answer: String) async throws {
 /// The notice of one dialog doesn't make another's hook old, which is heard after it. Qwen Code sends one for each of
 /// several, and the third was asked nowhere.
 @Test func aNoticeLeavesTheOtherQuestionsOpen() async throws {
-    let chat = try await Chat()
+    let chat = try await AskingChat()
     defer { chat.w.d.stop() }
     try await chat.asks("touch a.txt", at: 10)
     _ = try await chat.w.c.call(SessionHook(id: chat.id, event: "waiting", hookName: "Notification", at: 30))
@@ -316,7 +197,7 @@ func anAnswerToOneIsNotForTheNextInTheSameWords(answer: String) async throws {
 
 /// `kelp agents` and an older page on the phone answer without saying what: that is for the only question there is.
 @Test func anAnswerThatDoesntSayWhatToIsForTheOnlyQuestion() async throws {
-    let chat = try await Chat()
+    let chat = try await AskingChat()
     defer { chat.w.d.stop() }
     try await chat.asks("touch a.txt", at: 1)
     try await chat.asks("touch b.txt", at: 2)
@@ -335,22 +216,19 @@ func anAnswerToOneIsNotForTheNextInTheSameWords(answer: String) async throws {
     ("touch a.txt", "approve Bash: touch b.txt", nil)
 ])
 func withoutItsHookAKeyAnswers(asked: String, reported: String, pressed: String?) async throws {
-    let script = """
-        stty -icanon -echo; printf '%b' "$0"; printf 'Do you want to proceed?\\n❯ 1. Yes\\n  2. No\\nready'
-        while IFS= read -rsn1 k; do if [ -z "$k" ]; then k=RET; fi; printf '%s;' "$k" >> "$KEYS"; done
-        """
-    let chat = try await Chat(script)
+    let chat = try await AskingChat(screens: ["Do you want to proceed?\n❯ 1. Yes\n  2. No\nready"])
     defer { chat.w.d.stop() }
     try await chat.asks(asked, at: 1, waits: false)
     try await chat.asks("touch b.txt", at: 2, waits: false)
-    chat.live.state.withLock { _ = $0.readReports(report(reported), Data(report(reported).utf8)) }
+    let report = claudesReport(reported)
+    chat.live.state.withLock { _ = $0.readReports(report, Data(report.utf8)) }
     #expect(try await chat.choose("allow", "Allow \(asked)?") == (pressed != nil))
     if pressed != nil { try await waitFor(10) { chat.pressed == pressed } } else { #expect(chat.pressed == nil) }
 }
 
 /// A question of Kelp's own stands over the agent's, whose words are back once that one is answered.
 @Test func theAgentsQuestionComesBackAfterKelps() async throws {
-    let chat = try await Chat()
+    let chat = try await AskingChat()
     defer { chat.w.d.stop() }
     try await chat.asks("touch a.txt", at: 1)
     let permissions = chat.w.d.sessions.permissions, live = chat.live, card = try #require(try await chat.row())
@@ -367,7 +245,7 @@ func withoutItsHookAKeyAnswers(asked: String, reported: String, pressed: String?
 
 /// What an agent in the background asked goes with it, and its hook too.
 @Test func aQuestionGoesWithTheAgentThatAskedIt() async throws {
-    let chat = try await Chat()
+    let chat = try await AskingChat()
     defer { chat.w.d.stop() }
     _ = chat.live.subagent("helper", kind: "general-purpose", task: nil)
     try await chat.asks("touch s.txt", at: 1, by: "helper")

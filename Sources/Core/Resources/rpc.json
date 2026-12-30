@@ -18292,6 +18292,14 @@
           "schema" : {
             "type" : "string"
           }
+        },
+        {
+          "description" : "The user's own words come next (`SessionSend`), so a No doesn't end the agent's turn.",
+          "name" : "wordsFollow",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
         }
       ],
       "result" : {

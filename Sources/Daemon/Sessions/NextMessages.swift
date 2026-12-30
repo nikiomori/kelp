@@ -134,7 +134,7 @@ extension SessionAnswer: Handled {
         let answer = try SessionPermissionWait.encoded(answers)
         guard
             ls.answeredThroughHook(
-                ls.snapshot.summary, take: { permissions.answerPermission(id, answer, to: $0) }) != nil
+                ls.snapshot.summary, take: { permissions.answerPermission(id, answer, to: $0?.id) }) != nil
         else { return false }
         ls.state.withLock { ls.emit($0.record) }
         return true

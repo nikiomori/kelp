@@ -113,17 +113,18 @@ extension LiveSession {
     }
 
     /// Takes the hook's answer while the same question is current, then updates the session before a new hook can run.
-    /// `take` gives it to the hook of the question on the row. `menuID` is what it was as the question was shown, and
-    /// `lasts` whether the answer is one for the others too. Returns the row as it asked, or nil for no answer.
+    /// `take` gives it to the hook of the question on the row. `menuID` is what it was as the question was shown,
+    /// `lasts` whether the answer is one for the others too, and `ends` whether it ends the turn, where the chat's own
+    /// agent asked. Returns the row as it asked, or nil for no answer.
     func answeredThroughHook(
-        _ question: String?, menuID: UUID? = nil, lasts: Bool = false, take: (UUID?) -> Bool
+        _ question: String?, menuID: UUID? = nil, lasts: Bool = false, ends: Bool = false, take: (OpenAsk?) -> Bool
     ) -> Session? {
         state.withLockUnchecked { state in
             guard state.kelpQuestion == nil, question.map(state.asksNow) ?? true,
-                menuID == nil || menuID == state.menuID, take(state.front?.id)
+                menuID == nil || menuID == state.menuID, take(state.front)
             else { return nil }
             let asked = state.record
-            state.answeredInKelp(lasts: lasts)
+            state.answeredInKelp(lasts: lasts, stops: ends && state.front?.by == "")
             return asked
         }
     }

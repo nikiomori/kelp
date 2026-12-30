@@ -213,11 +213,11 @@ private func says(_ states: String) -> String {
     states.split(separator: " ").map { "\u{1B}]7501;state=\($0)\u{07}" }.joined()
 }
 
-/// The answers of a question that no hook told are read off the screen. One that a hook told has Kelp's, which go to
-/// the menu once that hook is gone ("deny"), or is answered with a key in the terminal. No hook says that a "No" in the
-/// menu ended the turn. Claude Code's and Codex's reports do, with an "idle" that no "done" came before: the screen
-/// words it by the tool, and shows an older stop again after a Yes. Of others the screen says it, whatever they report:
-/// "working" after a "No" too, or "idle" after every turn.
+/// Claude Code and Codex report their question beside the hook, so its answers are read off the screen. No hook says
+/// that a "No" ended the turn. Their reports do, with an "idle" that no "done" came before: the screen words it by the
+/// tool, and shows an older stop again after a Yes. Of others the screen says it, whatever they report: "working" after
+/// a "No" too, or "idle" after every turn. The answer is given in the chat, from a notification ("deny") or with a key
+/// in the terminal.
 @Test(arguments: [
     ("claude", "No", "idle", "⎿ Rejected update to notes.txt", true),
     ("claude", "deny", "idle", "⎿ Rejected write to notes.txt", true),
@@ -235,7 +235,8 @@ func aNoInItsMenuEndsTheTurnAndAYesDoesnt(
     let keys = ["3": "3;", "Yes": "RET;"][answer] ?? "ARROW;ARROW;RET;"
     let menus = keys.split(separator: ";").indices.map { at in
         let answers = ["1. Yes", "2. Yes, and don’t ask again for: touch *", "3. No"].enumerated()
-        return says("blocked:kind=permission") + " Bash command\n\n   touch notes.txt\n\n Do you want to proceed?\n"
+        return claudesReport("approve Bash: " + one.0)
+            + " Bash command\n\n   touch notes.txt\n\n Do you want to proceed?\n"
             + answers.map { ($0 == at ? " ❯ " : "   ") + $1 }.joined(separator: "\n")
     }
     var asks = asker(says("working") + "ready")
@@ -247,11 +248,8 @@ func aNoInItsMenuEndsTheTurnAndAYesDoesnt(
     let chat = try #require(a.w.d.sessions.existing(a.id))
     chat.write(Data("\r".utf8))
     try #require(try await waitFor(10) { try await a.row()?.status == .waiting })
-    if ["deny", "3"].contains(answer) {
-        try await a.hears("PermissionRequest", "waiting", command(one.0, one.1))
-    } else {
-        try #require(try await waitFor(15) { try await a.row()?.choices?.count == 3 })
-    }
+    try await a.hears("PermissionRequest", "waiting", command(one.0, one.1))
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 3 })
     if answer == "3" {
         _ = try await a.w.c.call(SessionWrite(id: a.id, base64: Data(answer.utf8).base64EncodedString()))
     } else {

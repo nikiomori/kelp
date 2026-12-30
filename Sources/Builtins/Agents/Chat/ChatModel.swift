@@ -316,7 +316,8 @@ final class ChatModel {
         if let said { sending.append(said) }
         switch isBot ? nil : asks {   // kelpd takes what is said to a bot as its answer
         case .permission?:
-            let no = session.map { SessionChoose("deny", to: $0, whole: $0.asksWhole) }
+            var no = session.map { SessionChoose("deny", to: $0, whole: $0.asksWhole) }
+            no?.wordsFollow = true
             if let no, await app.call(no) != true { await stop() }
         case .choices?, .look?:   // before the start ⎋ quits the agent
             // What it had for its next step goes in ahead of the words that stopped it.
