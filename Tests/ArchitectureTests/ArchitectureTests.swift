@@ -180,9 +180,10 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: the servers that don't answer (`Workbench.unreachable`), as their terminals find out: the panes follow it.
     // +2: whether what waits is new tasks, which the chat shows and the page's list names, and a project's icon, which
     // stands beside each of them.
+    // +2: Close Chat over a finished chat's field, which closes it with its workspace (`WorkspaceActions.archive`).
     // +1: the database card gives its link its place itself, and an override is `package` as its class is.
     // +3: how often the user gave each agent something to hear (`AppModel.given`), which takes its chat to the end.
-    #expect(declared == 784, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 786, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
