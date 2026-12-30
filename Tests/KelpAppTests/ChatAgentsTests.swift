@@ -66,6 +66,16 @@ private func helper(_ id: String, ended: Bool = false, failed: Bool = false, at:
     #expect(model.state(of: helper("Finder")) == .left)
 }
 
+/// Grok asks before it starts one, and the turn goes on for as long.
+@Test @MainActor func anAgentThatIsAskedAboutHasNotEnded() {
+    let (model, app) = chat("grok", [helper("call 0")], status: .waiting)
+    app.sessions[0].summary = #"Start subagent "Review it"?"#
+    app.sessions[0].choices = ["Yes, start this subagent", "No, reject"]
+    #expect(model.state(of: helper("call 0")).works)
+    (app.sessions[0].status, app.sessions[0].choices) = (.idle, nil)
+    #expect(model.state(of: helper("call 0")) == .left)
+}
+
 /// A click on an agent at work opens what it did, where its program keeps that.
 @Test(arguments: [
     ("claude", true), ("opencode", true), ("kilo", true), ("codex", true), ("grok", true), ("qwen", false)

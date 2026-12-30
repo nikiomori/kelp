@@ -32,7 +32,7 @@ extension ChatModel {
         guard session.agent != Session.claudeAgent else { return .left }
         let grows = app.latest(SubagentsEvent.self, id)?.steps[helper.id] != nil
         let asked = turns.last { $0.role == .user && $0.amid != true }?.at ?? .distantPast
-        return grows || working && helper.started >= asked ? .working(run: nil) : .left
+        return grows || isOn && helper.started >= asked ? .working(run: nil) : .left
     }
 
     /// One that was given more to do once it was done has a row for each time, and only the last is at work.

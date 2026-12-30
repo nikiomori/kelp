@@ -70,12 +70,15 @@ private func read(
         finished(4, "completed", ["output": "**Nothing** found.\n\nMore."]), result("b", "Nothing. subagent_id: x"),
         finished(5, "failed", ["error": error]), result("Fail", "Tool `spawn_subagent` failed", "failed"),
         finished(6, "cancelled", ["error": "Subagent was cancelled"]), finished(7, "completed", ["output": "A plan."]),
+        call("c", "get_command_or_subagent_output", ["task_ids": [id(1)]]),
+        call("d", "wait_commands_or_subagents", ["task_ids": [id(1)]]),
         said("agent_message_chunk", "They are at work."), finished(1, "completed", ["output": "All read."])
     ])
+    #expect(chat.turns.flatMap { $0.steps ?? [] }.count == 8)   // waiting for one is no work
     let all = chat.turns.flatMap { $0.steps ?? [] }.flatMap { $0.helpers ?? [] }
     #expect(all.map(\.task) == ["Read", "Write", "Same", "Same", "Fail", "Stop", "Refused", "Begun"])
     #expect(all.map(\.id) == (1...6).map(id) + ["Refused 0", "Begun 0"])
-    let ends = [27, nil, nil, 20, 22, 24, 19, nil].map { $0.map { began.addingTimeInterval($0) } }
+    let ends = [29, nil, nil, 20, 22, 24, 19, nil].map { $0.map { began.addingTimeInterval($0) } }
     #expect(all.map(\.ended) == ends)
     #expect(all.map { $0.failed == true } == [false, false, false, false, true, true, true, false])
     let refused = "User rejected the execution for tool `spawn_subagent`"
