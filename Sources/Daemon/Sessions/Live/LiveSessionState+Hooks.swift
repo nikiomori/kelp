@@ -26,7 +26,7 @@ extension LiveSession.State {
         }
         if report.state == "working", ![.working, .waiting].contains(detector.status) { kept.turnRights.began() }
         let worked = detector.status == .working && record.tmux == nil
-        detector.program(report.state, cutShort: Date().timeIntervalSince(stopKeyAt) < 10, by: report.app)
+        detector.program(report.state, cutShort: stopsNow, by: report.app)
         lastHookAt = Date()
         // A new turn has to clear what the last one left. Hooks on a host say nothing of a turn but its state.
         let fresh = report.state == "idle" || report.state == "clear" || (report.state == "working" && !worked)
@@ -101,8 +101,7 @@ extension LiveSession.State {
         }
         // Esc at a question may end the turn too, with nothing but this to say so (Claude Code's plan).
         let isStopped =
-            report.state == "idle"
-            && (Date().timeIntervalSince(stopKeyAt) < 10 || kept.ownTurn == .cut && interruptArmed != nil)
+            report.state == "idle" && (stopsNow || kept.ownTurn == .cut && interruptArmed != nil)
         guard report.id == nil, detector.status == .working || isStopped && detector.status == .waiting, !kept.holding
         else { return }
         if isStopped {
@@ -168,8 +167,9 @@ extension LiveSession.State {
             // A new dialog comes with PermissionRequest (`asker`) or a status change (`sync`). Claude Code's
             // Notification about the same open dialog, six seconds on, keeps the question the phone shows.
             if asker != nil, !stays { menuID = UUID() }
-            // An agent that reports itself tells the one dialog on its screen (`Hooks.extensionJS`).
-            if let asker { kept.asking[asker] = hooked ? kept.asking[asker, default: 0] + 1 : 1 }
+            // What Kelp's own script in the agent tells is the one dialog on its screen, maybe told again.
+            let tellsOne = agent.hooks?.tellsOneDialog != false
+            if let asker { kept.asking[asker] = tellsOne ? 1 : kept.asking[asker, default: 0] + 1 }
             if question { kept.questionOpen = true }
             if let asks {
                 tells(asks)

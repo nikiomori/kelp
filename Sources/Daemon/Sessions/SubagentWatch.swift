@@ -51,9 +51,10 @@ enum SubagentWatch {
         of ls: LiveSession, known: Set<String>, _ sessions: Sessions, turnEnds: Bool
     ) -> [String: String]? {
         let session = ls.snapshot, conversations = sessions.agentUsage.conversations
+        let began = Conversations.began(session)
         if session.agent == Session.codexAgent {
             return ls.transcriptPath.map {
-                SubagentTranscript.codexAtWork(parent: URL(fileURLWithPath: $0), known: known)
+                SubagentTranscript.codexAtWork(parent: URL(fileURLWithPath: $0), known: known, since: began)
             }
         }
         guard ["crush", "hermes"].contains(session.agent), conversations.host(of: session) == nil else { return nil }
@@ -62,7 +63,6 @@ enum SubagentWatch {
         let now = turnEnds || before == nil ? conversations.chatFile(of: session, live: ls) : nil
         guard var chat = now.map({ Chat(file: $0) }) ?? before else { return nil }
         if let before, before.file == chat.file { chat = before }
-        let began = Conversations.began(session)
         let work =
             session.agent == "crush"
             ? chat.crush.atWork(chat.file, since: began) : HermesChat.atWork(chat.file, since: began)
@@ -130,6 +130,7 @@ extension LiveSession {
             if isNew {
                 st.trail.add("its turn is over, and agents it sent go on")
                 (st.record.unread, st.kept.unheard) = (true, [])
+                if st.stopsNow { st.record.nextHeld = st.record.next?.count }   // what waited is the user's to send now
             }
             emit(st.sync() ?? st.record)
             return true

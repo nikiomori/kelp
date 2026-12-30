@@ -139,6 +139,29 @@ func anAgentRestsAfterANo(agent: String, reports: String, answered: Bool, ends: 
     #expect(s.record.summary == (ends ? "Stopped by you" : ""))
 }
 
+/// A stop is of what was sent before it, also when the agent hadn't begun with that yet. What is sent after it is
+/// another turn, whose idle is no stop: where a Stop follows it waits for that, else it is the turn's end.
+@Test(arguments: [("working stop idle", true), ("send stop working idle", true), ("stop send working idle", false)])
+func aStopIsOfWhatWasSentBeforeIt(steps: String, stopped: Bool) {
+    for hooks in [HookTransport.settingsFlag("--settings"), nil] {
+        var s = LiveSession.State(
+            record: Session(cwd: "/", command: "grok", agent: "grok"),
+            manifest: AgentManifest(id: "grok", name: "Grok", command: "grok", hooks: hooks), logSize: 0,
+            callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+        s.hook(.working)
+        for (index, step) in steps.split(separator: " ").enumerated() {
+            let at = Date(timeIntervalSinceNow: Double(index) / 10 - 1)
+            switch step {
+            case "stop": s.stopKeyAt = at
+            case "send": s.lastSentAt = at
+            default: s.reports("state=\(step)")
+            }
+        }
+        #expect(s.record.status == (stopped ? .idle : hooks == nil ? .done : .working))
+        #expect(s.record.summary == (stopped && hooks != nil ? "Stopped by you" : ""))
+    }
+}
+
 /// Esc turns Claude Code's plan down and ends the turn, and only its report says so. The row waited on, with the
 /// answers of a menu that was gone, and what was sent then waited behind it. Without the key a report that comes late
 /// ends no question.

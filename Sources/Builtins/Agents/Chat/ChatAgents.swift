@@ -26,13 +26,19 @@ extension ChatModel {
         let run =
             runs.first { $0.id == helper.id }
             ?? (helper.ended == nil ? runs.first { SubagentWork($0, of: id, in: app).task == helper.task } : nil)
-        if run != nil { return .working(run: run) }
+        if run != nil, !isGivenMore(helper) { return .working(run: run) }
         if let over = helper.over { return over }
         guard session.agent != Session.claudeAgent else { return .left }
         let grows = app.latest(SubagentsEvent.self, id)?.steps[helper.id] != nil
         let asked = turns.last { $0.role == .user && $0.amid != true }?.at ?? .distantPast
         return grows || working && helper.started >= asked ? .working(run: nil) : .left
     }
+
+    /// One that was given more to do once it was done has a row for each time, and only the last is at work.
+    private func isGivenMore(_ helper: ChatHelper) -> Bool {
+        helper.ended != nil && helpers.last { $0.id == helper.id }.map { $0.started > helper.started } == true
+    }
+    private var helpers: [ChatHelper] { turns.flatMap { $0.steps ?? [] }.flatMap { $0.helpers ?? [] } }
 
     /// What an agent at work does now.
     func does(_ helper: ChatHelper, _ state: ChatHelperState) -> String? {
@@ -43,10 +49,7 @@ extension ChatModel {
 
     /// The runs with a row where they were started.
     var toldRuns: Set<String> {
-        Set(
-            turns.flatMap { $0.steps ?? [] }.flatMap { $0.helpers ?? [] }.compactMap {
-                if case .working(let run?) = state(of: $0) { run.id } else { nil }
-            })
+        Set(helpers.compactMap { if case .working(let run?) = state(of: $0) { run.id } else { nil } })
     }
 }
 

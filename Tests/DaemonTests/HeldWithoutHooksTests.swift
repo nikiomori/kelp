@@ -31,6 +31,7 @@ private struct Untold {
         let script = """
             echo ready; stty -echo; exec 3>>'\(home.path)/logs/agent.log'
             while IFS= read -r line; do
+              line=${line//$'\\033'/}
               case $line in draw*) printf '%b' "${line#draw}" ;; *) printf '\\033]7501;%s\\007' "$line" ;; esac
             done
             """
@@ -142,6 +143,21 @@ func aTurnWithoutHooksGoesOnWhileItsSubagentsWork(agent: String, woken: Bool) as
     for name in ["One", "Two"] { try chat.ended(name) }
     #expect(try await waitFor(20) { chat.row?.status == .done })
     #expect(chat.states == [.working, .done])
+}
+
+/// What waited for the end of a turn stays the user's to send after a stop, which leaves them at work.
+@Test func aMessageWaitsOnAfterAStopThatLeavesSubagentsAtWork() async throws {
+    let chat = try await Untold("crush"), later = "state=error"
+    defer { chat.w.d.stop() }
+    chat.says("state=working")
+    #expect(try await waitFor(20) { chat.row?.answered == nil })
+    _ = try await chat.w.c.call(SessionNext(id: chat.id, add: later))
+    _ = try await chat.w.c.call(SessionStop(id: chat.id))
+    chat.says("state=idle")
+    #expect(try await waitFor(20) { chat.row?.answeredAtWork == true })
+    for name in ["One", "Two"] { try chat.ended(name) }
+    #expect(try await waitFor(20) { chat.tasks.isEmpty && chat.row?.status != .working })
+    #expect(chat.row?.next == [later] && chat.states == [.working, .done])
 }
 
 /// The kelpd that takes over goes on with it.
