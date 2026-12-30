@@ -72,8 +72,9 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   failed check's log and any conflict with the base, three times at most, and asks the user once it's green. What
   reviewers write never goes to the chat by itself. A bigger goal is a task tree (`TaskTree`, `tree.*`, `kelp tree`),
   which Overview's agent splits up and kelpd keeps and works through (`Trees`, every 15 s and after each change): it starts
-  a task in a worktree of its own once what it needs is merged, three at a time, has its pull request followed, and
-  wakes the agent only for a stuck task, an answer and the end. No task starts without the user's OK, which covers the
+  a task in a worktree of its own once what it needs is merged and there is a place for it, has its pull request
+  followed, and wakes the agent only for a stuck task, an answer and the end. The places are counted over every goal,
+  a third of this Mac's cores, and while the Mac is busy only one task runs (`AgentPlaces`, `overview.load`). No task starts without the user's OK, which covers the
   tasks as they were at one `revision`; so the agent may change a tree in any turn, and `tree.new`, `allow`, `turn`,
   `answer` and `say` are the user's alone. Work the user writes about in the chat becomes a tree too, which the agent
   begins itself (`tree.begin`, only in a turn of the user's). Its tasks may be in several projects, and one whose tasks

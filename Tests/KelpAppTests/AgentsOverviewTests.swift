@@ -209,6 +209,7 @@ private let dayChats = [
 func thePageKeepsInsideTheTab(width: CGFloat) {
     let (app, model) = madeUpDay()
     model.work = madeUpWork()
+    app.land(AgentPlacesEvent(places: [AgentPlaces(most: 8, isBusy: true, working: 8, waiting: 1)]))
     let (goals, theirs) = madeUpGoals()
     changeGoal(goals, "night") { ($0.state, $0.changed) = (.done, Date()) }
     app.sessions[5].status = .done
@@ -220,7 +221,7 @@ func thePageKeepsInsideTheTab(width: CGFloat) {
         #expect(needs.count >= 3)
         pages += needs.map { on(.desk, $0, app, model) }
         pages += app.trees.map { on(.goal($0.id), nil, app, model) }
-        pages += [OverviewPlace.Page.today, .week].map { on($0, nil, app, model) }
+        pages += [OverviewPlace.Page.today, .week, .helpers].map { on($0, nil, app, model) }
     }
     let room = NSSize(width: width, height: 5000)
     for (at, page) in pages.enumerated() {

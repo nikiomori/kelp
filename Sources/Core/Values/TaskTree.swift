@@ -4,8 +4,8 @@ import Foundation
 /// not that agent's chat, so another agent can take over in the middle. Which task may start is decided here, with no
 /// model.
 public struct TaskTree: Codable, Sendable, Equatable, Identifiable {
-    /// The most tasks at work at once in one tree, and the most tasks it holds.
-    public static let atOnce = 3, most = 8
+    /// The most tasks one tree holds.
+    public static let most = 8
 
     public enum State: String, Codable, Sendable, CaseIterable {
         /// Its tasks are being made, or wait for the user's first OK. Nothing runs.
@@ -106,14 +106,12 @@ public struct TaskTree: Codable, Sendable, Equatable, Identifiable {
         questions.first { $0.answer == nil && $0.holds.contains(task.id) }
     }
 
-    /// The tasks to start now, as many as there are places free.
+    /// The tasks that wait for nothing but a place (`AgentPlaces`).
     public var startable: [TreeTask] {
         guard state == .running else { return [] }
-        let free = Self.atOnce - tasks.count { $0.state == .working }
-        let can = tasks.filter {
+        return tasks.filter {
             $0.state == .planned && $0.allowed && lacks($0).isEmpty && question(holding: $0) == nil
         }
-        return Array(can.prefix(max(0, free)))
     }
 
     /// Whether the user's OK is still missing for a task.

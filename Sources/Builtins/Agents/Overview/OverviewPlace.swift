@@ -15,6 +15,8 @@ final class OverviewPlace {
         case chat
         case goal(String)
         case today, week
+        /// What looks after the tasks beside the manager.
+        case helpers
     }
     /// What was typed and picked for a goal and isn't sent yet, so going to another question loses nothing.
     struct Draft: Equatable {

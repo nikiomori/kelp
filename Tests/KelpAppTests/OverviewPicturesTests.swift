@@ -7,6 +7,9 @@ import Testing
 @testable import BuiltinAgents
 @testable import KelpKit
 
+/// The window the user works in: a switch that is on is blue there.
+private final class WindowInUse: NSWindow { override var isKeyWindow: Bool { true } }
+
 /// Writes a picture of the page where KELP_SHOT says, and nothing without it.
 @MainActor func picture(_ name: String, _ page: some View, width: CGFloat = 1044, height: CGFloat = 760) throws {
     let knobs = ProcessInfo.processInfo.environment
@@ -16,7 +19,7 @@ import Testing
     let view = NSHostingView(
         rootView: page.frame(width: width, height: height).environment(\.controlActiveState, .key))
     view.frame = NSRect(x: 0, y: 0, width: width, height: height)
-    let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
+    let window = WindowInUse(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
     window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     window.contentView = view
     RunLoop.main.run(until: Date().addingTimeInterval(0.6))
@@ -91,6 +94,16 @@ func thePageInPictures() throws {
     try shoot("planning")
     app.sessions.removeAll { ["ask", "merge"].contains($0.id) }
     app.land(TreesEvent(trees: [app.trees[1]]))
+    place.show(.helpers)
+    for (name, now) in [
+        ("helpers", AgentPlaces(most: 4, working: 2)),
+        ("helpers-busy", .init(most: 4, isBusy: true, working: 1, waiting: 2)),
+        ("helpers-off", .init(most: nil, working: 6))
+    ] {
+        app.settings.apply([SettingKeys.overviewLoad.key: .bool(now.most != nil)])
+        app.land(AgentPlacesEvent(places: [now]))
+        try shoot(name)
+    }
     place.show(.desk)
     try shoot("quiet")
     app.settings.apply([SettingKeys.overviewTalk.key: .string("off")])

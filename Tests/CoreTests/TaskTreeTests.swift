@@ -73,13 +73,10 @@ private func refuses(_ body: () throws -> Void) -> Bool {
     #expect(tree.startable.map(\.id) == ["night"])
 }
 
-@Test func onlySoManyWorkAtOnce() throws {
-    var tree = try running(["a", "b", "c", "d", "e"].map { ($0, []) })
-    #expect(tree.startable.map(\.id) == ["a", "b", "c"])
-    for id in ["a", "b", "c"] { tree.move(id) { $0.state = .working } }
-    #expect(tree.startable.isEmpty)
-    tree.move("a") { $0.state = .ready }   // waits for the user and takes no place
-    #expect(tree.startable.map(\.id) == ["d"])
+@Test func aTreeOnHoldStartsNothing() throws {
+    var tree = try running([("a", []), ("b", [])])
+    tree.move("a") { $0.state = .working }
+    #expect(tree.startable.map(\.id) == ["b"])
     tree.state = .paused
     #expect(tree.startable.isEmpty)
 }

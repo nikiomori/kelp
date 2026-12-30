@@ -59,7 +59,7 @@ struct OverviewView: View {
             case .desk: need?.id
             case .chat: desk.needs.first(where: \.isNewTasks)?.id
             case .goal(let id): id
-            case .today, .week: nil
+            case .today, .week, .helpers: nil
             }
         var stage = Stage(
             app: app, model: model, place: place, answers: answers, desk: desk, costs: model.costs(with: cards),
@@ -116,6 +116,7 @@ struct OverviewStage: View {
                 question   // it is gone: stopped, or over for two weeks
             }
         case .today, .week: OverviewDays(stage: stage)
+        case .helpers: OverviewHelpers(stage: stage)
         case .chat:
             if let manager = stage.app.workbench.overviewChat {
                 ManagerChat(stage: stage, chat: manager)

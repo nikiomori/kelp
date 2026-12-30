@@ -20,6 +20,7 @@ private let fake = {
     let r = try await world(agents: [fake])
     defer { r.d.stop() }
     _ = try r.d.settings.set(SettingKeys.defaultAgent.key, .string("fake"))
+    _ = try r.d.settings.set(SettingKeys.overviewLoad.key, .bool(false))   // however busy this Mac is
     let site = try r.d.store.save(Repo(name: "site", path: try makeRepo())), trees = r.d.follows.trees
     await #expect(throws: RPCError.self) { try await r.c.call(TreeBegin(repoId: "none", title: "Two", words: "Do")) }
     await #expect(throws: RPCError.self) { try await r.c.call(TreeBegin(repoId: site.id, title: " ", words: "Do")) }
@@ -55,6 +56,7 @@ private let fake = {
     let r = try await world(agents: [fake])
     defer { r.d.stop() }
     _ = try r.d.settings.set(SettingKeys.defaultAgent.key, .string("fake"))
+    _ = try r.d.settings.set(SettingKeys.overviewLoad.key, .bool(false))   // however busy this Mac is
     var tree = TaskTree(repoId: r.repo.id, words: "Share, and the typo")
     try tree.add(.init(id: "share", title: "Share", words: "Share it.", done: "It shares."))
     try tree.add(.init(id: "typo", title: "Typo", words: "Fix it.", done: "It reads well.", repoId: "gone"))
