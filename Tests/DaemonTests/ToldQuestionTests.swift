@@ -68,6 +68,7 @@ private let which = JSONValue.obj([
     #expect(try await f.row()?.status == .working)
     try await f.report("working")
     try await f.report("blocked", "Trust this folder?")   // no hook told this one
+    try #require(try await waitFor { try await f.row()?.status == .waiting })   // once its menu was looked for
     let next = try await f.row()
     #expect(next?.summary == "Trust this folder?" && next?.choices == nil && next?.questions == nil)
 }

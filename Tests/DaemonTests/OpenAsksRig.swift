@@ -40,6 +40,7 @@ struct HeardAsks {
         self.holds = holds
         s.hook(.working)
         reads(claudesReport(nil))
+        _ = s.sync()
         s.record.subagents = ["helper": ""]
     }
 

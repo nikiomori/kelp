@@ -134,14 +134,14 @@ func anAnswerIsForWhatWasAskedAsItWasGiven(before: String, then next: Character,
     try await chat.asks("touch b.txt", at: 2)
     #expect(try await chat.row()?.summary == "Allow touch a.txt?")
     try await chat.reports("approve Bash: touch b.txt")
-    #expect(try await chat.row()?.summary == "Allow touch b.txt?")
+    #expect(try await waitFor { try await chat.row()?.summary == "Allow touch b.txt?" })   // once its menu was looked for
     #expect(try await !chat.choose("allow", "Allow touch a.txt?"))
     #expect(chat.told.isEmpty)
     #expect(try await chat.choose("allow", "Allow touch b.txt?"))
     #expect(try await !chat.choose("allow", "Allow touch b.txt?"))   // a second click
     #expect(chat.told == ["touch b.txt": "allow"])
     try await chat.reports("approve Bash: touch a.txt")
-    #expect(try await chat.row()?.summary == "Allow touch a.txt?")
+    #expect(try await waitFor { try await chat.row()?.summary == "Allow touch a.txt?" })
     #expect(try await chat.choose("deny", "Allow touch a.txt?"))
     #expect(chat.told == ["touch b.txt": "allow", "touch a.txt": "deny"])
     let noted = chat.live.state.withLock(\.kept.permissions)

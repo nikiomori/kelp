@@ -182,7 +182,7 @@ private func told(_ tool: String, _ input: JSONValue) throws -> ToldAsk {
 @Test(arguments: [(40, []), (52, ["Grok Build may run or modify contents in this directory, posing security risks."])])
 func groksQuestionAboutAFolderIsReadWhole(columns: Int, risk: [String]) throws {
     let menu = try #require(AgentMenu.read(narrow("grok", "folder", columns), of: "grok", columns: columns))
-    #expect(menu.question == "Do you trust the contents of this directory?")
+    #expect(menu.question == "Trust this folder?")
     #expect(menu.words == ["/private/tmp/kproj/uploads"] + risk && menu.labels == ["Yes, proceed", "No, quit"])
 }
 
