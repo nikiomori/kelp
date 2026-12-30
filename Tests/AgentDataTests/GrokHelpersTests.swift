@@ -72,19 +72,21 @@ private func read(
         finished(6, "cancelled", ["error": "Subagent was cancelled"]), finished(7, "completed", ["output": "A plan."]),
         call("c", "get_command_or_subagent_output", ["task_ids": [id(1)]]),
         call("d", "wait_commands_or_subagents", ["task_ids": [id(1)]]),
-        said("agent_message_chunk", "They are at work."), finished(1, "completed", ["output": "All read."])
+        said("agent_message_chunk", "They are at work."), finished(1, "completed", ["output": "All read."]),
+        start("Refused", call: "again"), spawned(8, "Refused")
     ])
-    #expect(chat.turns.flatMap { $0.steps ?? [] }.count == 8)   // waiting for one is no work
+    // Waiting for one is no work.
+    #expect(chat.turns.map(\.text) == ["Send some", "Started 8 agents", "They are at work.", "Started 1 agent"])
     let all = chat.turns.flatMap { $0.steps ?? [] }.flatMap { $0.helpers ?? [] }
-    #expect(all.map(\.task) == ["Read", "Write", "Same", "Same", "Fail", "Stop", "Refused", "Begun"])
-    #expect(all.map(\.id) == (1...6).map(id) + ["Refused 0", "Begun 0"])
-    let ends = [29, nil, nil, 20, 22, 24, 19, nil].map { $0.map { began.addingTimeInterval($0) } }
+    #expect(all.map(\.task) == ["Read", "Write", "Same", "Same", "Fail", "Stop", "Refused", "Begun", "Refused"])
+    #expect(all.map(\.id) == (1...6).map(id) + ["Refused 0", "Begun 0", id(8)])
+    let ends = [29, nil, nil, 20, 22, 24, 19, nil, nil].map { $0.map { began.addingTimeInterval($0) } }
     #expect(all.map(\.ended) == ends)
-    #expect(all.map { $0.failed == true } == [false, false, false, false, true, true, true, false])
+    #expect(all.map { $0.failed == true } == [false, false, false, false, true, true, true, false, false])
     let refused = "User rejected the execution for tool `spawn_subagent`"
     let reports = [
         "All read.", nil, nil, "**Nothing** found.", "Unauthorized (401): a wrong key", "Subagent was cancelled",
-        refused, nil
+        refused, nil, nil
     ]
     #expect(all.map(\.report) == reports)
 }
