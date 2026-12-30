@@ -52,7 +52,7 @@ private func helper(_ id: String, ended: Bool = false, failed: Bool = false, at:
         .map { Subagent(id: $0.0, kind: $0.1, task: $0.2, started: start) }
     runs[4].asks = true
     app.sessions[0].subagentRuns = runs
-    #expect(model.untoldRuns.map(\.id) == ["c", "d", "e"])
+    #expect(model.untoldRuns.map(\.id) == ["e", "c", "d"])   // who asks comes first
 }
 
 /// One that was given more to do has a row for each time, and one is at work.
