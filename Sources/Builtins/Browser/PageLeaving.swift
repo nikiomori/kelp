@@ -69,10 +69,11 @@ extension BrowserTab {
         }
     }
 
-    /// The page says nothing, and can't be asked whether what was typed on it is saved.
+    /// The page says nothing, and can't be asked whether what was typed on it is saved. The user is asked, unless the
+    /// tab has gone meanwhile.
     private func hangs() {
         let leaving = asked.leaving
-        guard !holds.typed.isEmpty else { return _ = leaving.answer(true) }
+        guard !holds.typed.isEmpty, !leaving.agreed else { return _ = leaving.answer(true) }
         guard leaving.quietly == nil else { return _ = leaving.answer(false) }
         Task { leaving.answer(await askUser()) }
     }

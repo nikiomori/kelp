@@ -197,6 +197,25 @@ extension OneAtATime {
             #expect(try await waitFor { place.tabs[id] == nil })
         }
 
+        /// A page that says nothing is asked about after three seconds. If its tab has gone by then, nobody is asked.
+        @Test(.timeLimit(minutes: 1)) func aTabThatHasGoneAsksNothing() async throws {
+            let (rig, server, _) = try await drafted(), place = rig.place, tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                if let pid = tab.webProcess { kill(pid, SIGKILL) }
+            }
+            let id = try #require(place.tabs.front)
+            place.tabs.open(PlaceTabs.blank, inFront: false)
+            try await type(on: tab)
+            _ = try await tab.web.evaluateJavaScript("setTimeout(() => { for (;;); }, 0); 0")
+            place.finish(id)
+            #expect(try await waitFor { tab.asked.leaving.decides })
+            place.drop(id)
+            #expect(try await waitFor { !tab.asked.leaving.decides })
+            #expect(rig.window.attachedSheet == nil)
+        }
+
         /// One that was silent for long, so that the user is asked for it, waits for them also once it answers.
         @Test(.timeLimit(minutes: 1)) func aPageThatWakesMeanwhileWaitsForTheAnswer() async throws {
             let (rig, server, address) = try await drafted(), place = rig.place, tab = rig.tab
