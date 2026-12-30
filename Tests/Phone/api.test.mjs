@@ -23,6 +23,14 @@ test('This Session is offered only for a permission, and only in words', () => {
   assert.equal(ask({ kind: 'permission', session: 'npm test commands' }).session, null);   // no id: a question
 });
 
+test('a question keeps the command it is about, a note and the keys of its answers', () => {
+  const about = { choices: ['Yes', 'No'], whole: 'touch a &&\nls', note: 'Not reviewed', keys: ['y', 'n'] };
+  const { choices, whole, note, keys } = ask({ kind: 'question', ...about });
+  assert.deepEqual({ choices, whole, note, keys }, about);
+  const none = ask({ kind: 'question', whole: 1, keys: ['y'] });   // keys of no answers
+  assert.deepEqual([none.whole, none.note, none.keys], [null, null, null]);
+});
+
 test('an OpenBot bot is told from the agents Kelp runs', () => {
   assert.equal(agentFrom({ agent: 'openbot:ada' }).bot, true);
   for (const agent of ['claude', 'openbot', undefined]) assert.equal(agentFrom({ agent }).bot, false);

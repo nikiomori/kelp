@@ -1,14 +1,18 @@
 import Agents
+import Core
 import Foundation
 import os
 
-/// Permission questions' hooks waiting for Allow or Deny, by session (`session.permissionWait`).
+/// Permission questions' hooks waiting for Allow or Deny, by session (`session.permissionWait`): several, where an
+/// agent asks for several calls at once.
 final class PermissionWaits: Sendable {
     let live: SessionTable
     struct HookWait: Sendable {
-        let token: UUID, menuID: UUID?, answer: @Sendable (String?) -> Void
+        /// `question` is the one its hook told (`OpenAsk.id`), and no other's answer goes to it. An older `kelp`
+        /// doesn't say which (nil): that takes the answer to a question that no other hook waits for.
+        let token: UUID, question: UUID?, answer: @Sendable (String?) -> Void
     }
-    let waits = OSAllocatedUnfairLock<[String: HookWait]>(initialState: [:])
+    let waits = OSAllocatedUnfairLock<[String: [HookWait]]>(initialState: [:])
 
     init(live: SessionTable) { self.live = live }
 
@@ -27,21 +31,6 @@ final class PermissionWaits: Sendable {
     let kelpWaits = OSAllocatedUnfairLock<[String: [KelpWait]]>(initialState: [:])
     /// What `waitForKelp` gives when the asking program ended first.
     static let askerGone = "gone"
-
-    /// The wait that owns the question shown on the phone, or the current terminal menu when it has no waiting hook.
-    func questionId(_ session: LiveSession, for question: String) -> UUID? {
-        session.state.withLock { state in
-            guard state.record.asksPermission, state.record.summary == question else { return nil }
-            let id = state.record.id
-            if let asked = state.kelpQuestions.first { return asked.id }
-            guard state.asksOnly(question) else { return nil }
-            let menu = state.menuID
-            return waits.withLock { waits in
-                guard let wait = waits[id], wait.menuID == menu else { return menu }
-                return wait.token
-            }
-        }
-    }
 
     /// Waits for the answer (Allow or Deny) to Kelp's question `question` for `id`. Returns nil when nobody answered,
     /// or `askerGone` when `asker` (the program the command runs in) ended before an answer. `run` is the database run
@@ -115,7 +104,7 @@ final class PermissionWaits: Sendable {
         }
     }
 
-    /// Waits for Allow or Deny for the hook of `id`'s permission question; a newer wait lets the older go unanswered.
+    /// Waits for Allow or Deny for the hook of `id`'s permission question that ran at `at`.
     func waitForPermission(_ id: String, at: TimeInterval?, within seconds: TimeInterval) async -> String? {
         await withCheckedContinuation { continuation in
             listen(id, at: at, within: seconds) { continuation.resume(returning: $0) }
@@ -129,35 +118,129 @@ final class PermissionWaits: Sendable {
     ) {
         guard let session = live[id] else { return answered(nil) }
         let token = UUID()
-        let registered = session.state.withLock { state in
-            if let at, at != state.permissionHookAt || state.record.status != .waiting { return false }
-            return waits.withLockUnchecked { waits in
-                // An older CLI has no hook timestamp. Its wait is still answerable from the desktop.
-                if at == nil, let current = waits[id]?.menuID, current == state.menuID { return false }
-                if at != nil { state.menuID = UUID() }
-                let wait = HookWait(token: token, menuID: at == nil ? nil : state.menuID, answer: answered)
-                waits.updateValue(wait, forKey: id)?.answer(nil)
-                if state.record.status == .waiting { session.emit(state.record) }
-                return true
+        let older = session.state.withLock { state -> [HookWait]? in
+            let question = at.flatMap { at in state.kept.open.first { $0.at == at }?.id }
+            guard at == nil || question != nil else { return nil }   // it is over
+            let older = take(id) { $0.question == question }
+            waits.withLockUnchecked {
+                $0[id, default: []].append(HookWait(token: token, question: question, answer: answered))
             }
+            return older
         }
-        guard registered else { return answered(nil) }
+        guard let older else { return answered(nil) }
+        older.forEach { $0.answer(nil) }
         DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { [weak self] in
-            self?.answerPermission(id, nil, only: token)
+            self?.take(id) { $0.token == token }.forEach { $0.answer(nil) }
         }
     }
 
-    /// Hands `answer` to the hook waiting for `id`'s question (nil means no answer: the question went on some other
-    /// way). Returns whether one was waiting.
+    /// Hands `answer` to the hook of `question`. Returns whether it waits.
     @discardableResult
-    func answerPermission(_ id: String, _ answer: String?, only token: UUID? = nil, menuID: UUID? = nil) -> Bool {
-        let waiting = waits.withLock { waits -> (@Sendable (String?) -> Void)? in
-            guard let wait = waits[id], token == nil || wait.token == token, menuID == nil || wait.menuID == menuID
-            else { return nil }
-            waits[id] = nil
-            return wait.answer
+    func answerPermission(_ id: String, _ answer: String?, to question: UUID?) -> Bool {
+        let its = take(id) { $0.question == question }, waiting = its.isEmpty ? take(id) { $0.question == nil } : its
+        waiting.forEach { $0.answer(answer) }
+        return !waiting.isEmpty
+    }
+
+    /// Lets the hooks go whose questions are over some other way: answered in the terminal, or by the end of the turn.
+    func endOver(_ session: LiveSession) {
+        let over = session.state.withLock { state in
+            take(state.record.id) { wait in
+                wait.question.map { id in !state.kept.open.contains { $0.id == id } }
+                    ?? (state.record.status != .waiting)
+            }
         }
-        waiting?(answer)
-        return waiting != nil
+        over.forEach { $0.answer(nil) }
+    }
+
+    private func take(_ id: String, _ which: (HookWait) -> Bool) -> [HookWait] {
+        waits.withLockUnchecked { waits in
+            guard let all = waits[id] else { return [] }
+            let left = all.filter { !which($0) }
+            waits[id] = left.isEmpty ? nil : left
+            return all.filter(which)
+        }
+    }
+}
+
+extension SessionChoose: Handled {
+    var fence: Fence { Fence(actsOn: id, answersQuestion: true) }
+    func handle(_ sessions: Sessions) throws -> Bool {
+        guard let ls = sessions.existing(id) else { return false }
+        // An answer that doesn't say what to (`kelp agents`, an older page) is for the only question there is.
+        if question == nil, questionId == nil, run == nil, ls.state.withLock(\.asksSeveral) {
+            throw RPCError.refused("This chat asks several things at once: say which one the answer is for.")
+        }
+        // The question it was given to is over, though the next may have the same words.
+        if let questionId, questionId != ls.snapshot.questionId { return false }
+        let token = questionId.flatMap(UUID.init(uuidString:))
+        // Not Allow, Deny or This Session but one of a question's answers (`Session.choices`): it goes to the hook that
+        // waits for it, or is picked in its menu, by its label.
+        // A command read off the screen is allowed only from where all of it was shown.
+        let unseen = ls.snapshot.asksWhole != nil && whole != ls.snapshot.asksWhole
+        guard ["allow", "deny", "session"].contains(answer) else {
+            if unseen { return false }
+            var asked: Session? = ls.snapshot
+            if ls.snapshot.bot == nil, question == nil || question == ls.snapshot.summary,
+                let asked = ls.snapshot.questions, asked.count == 1,
+                try SessionAnswer(id: id, answers: [asked[0].question: [answer]]).handle(sessions.permissions)
+            {
+                return true
+            }
+            // A bot has no menu: its answer goes the way Allow does.
+            let words = try SessionPermissionWait.encoded([ls.snapshot.summary: [answer]])
+            if ls.snapshot.bot != nil {
+                asked = ls.answeredThroughHook(question, menuID: token) {
+                    sessions.permissions.answerPermission(id, words, to: $0?.id)
+                }
+            } else if ls.choose(answer, to: question, menuID: token) == nil {
+                asked = nil
+            }
+            guard let asked else { return false }
+            ls.note(asked, picked: answer)
+            sessions.publish(ls)
+            return true
+        }
+        // Kelp's own question (a database change): its command waits on it, whatever the screen says meanwhile. An
+        // answer shown for one run's change goes to that change alone.
+        if let run { return sessions.permissions.answerKelp(id, question: nil, answer, only: token, run: run) }
+        if answer != "session", sessions.permissions.answerKelp(id, question: question, answer, only: token) {
+            return true
+        }
+        // A question cut short (a long or many-line command) is answered where it shows whole: in the agent's dialog.
+        if unseen || question.map(Hooks.shownWhole) == false && whole == nil { return false }
+        // oh-my-pi has no "no" to its plan but Esc, which closes its review: the agent waits for what the user says.
+        if answer == "deny", ls.snapshot.agent == "omp", ls.snapshot.summary == PlanAsk.question,
+            question == nil || question == PlanAsk.question
+        {
+            ls.write(Data([0x1B]))
+            return true
+        }
+        // The question's own hook waits for the answer (`session.permissionWait`), so the answer goes there, not into
+        // the menu. A banner's answer goes only to the question it showed. A No ends the turn, as in Claude Code's own
+        // menu, unless words follow it. An agent it started goes on without what it asked for: a No that ended its turn
+        // would end that agent.
+        let shown = ls.snapshot, ends = answer == "deny" && wordsFollow != true && shown.agent == Session.claudeAgent
+        let asked =
+            ls.answeredThroughHook(
+                question, menuID: token, lasts: answer == "session", ends: ends,
+                take: {
+                    sessions.permissions.answerPermission(id, ends && $0?.by == "" ? "stop" : answer, to: $0?.id)
+                })
+            ?? ls.choose(answer, to: question, menuID: token).map { _ in shown }
+        guard let asked else { return false }
+        ls.note(asked, denied: answer == "deny")
+        sessions.publish(ls)
+        sessions.permissions.endOver(ls)   // a No that ended the turn is the end of all it asked
+        return true
+    }
+}
+
+extension SessionPermissionWait: AsyncHandled {
+    static let agents = AgentAccess.acts
+    static let within: TimeInterval = 600   // for Kelp's answer; the hook's own timeout is longer (`Hooks.listens`)
+    var fence: Fence { Fence(reportsFor: id) }   // only the session's own hook waits for its answer
+    func handle(_ permissions: PermissionWaits) async throws -> String? {
+        await permissions.waitForPermission(id, at: at, within: Self.within)
     }
 }

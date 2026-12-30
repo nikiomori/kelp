@@ -9,8 +9,9 @@ const isQuestion = one => typeof one?.question === 'string' && Array.isArray(one
   && one.options.every(option => typeof option?.label === 'string');
 
 /** An Agent as the page uses it: an unknown status is idle, an unknown kind of ask is a question (answered by text).
-    A question may list `choices`, the labels of its answers, one of which `choose` takes; a permission may say what
-    This Session would allow (`session`). A dialog of several questions lists them (`questions`: {question, several,
+    A question may list `choices`, the labels of its answers, one of which `choose` takes, with their `keys`, the command
+    it is about (`whole`, which goes back with the answer) and a `note`; a permission may say what This Session would
+    allow (`session`). A dialog of several questions lists them (`questions`: {question, several,
     options: [{label, about}]}), and `answer` takes them all. `next` is what waits for the agent's turn to end, but for
     the first `held` of them, which are the user's to send. `bot`: one of the user's OpenBot bots, which takes only text:
     it has no terminal, and Kelp can't stop, name or close it. */
@@ -21,8 +22,10 @@ export function agentFrom(raw) {
   const notes = choices && Array.isArray(raw.ask.notes) ? raw.ask.notes : null;
   const questions = !permission && Array.isArray(raw.ask?.questions) && raw.ask.questions.length && raw.ask.questions.every(isQuestion)
     ? raw.ask.questions : null;
+  const words = value => (typeof value === 'string' ? value : null);
   const ask = raw.ask && typeof raw.ask.text === 'string'
     ? { kind: permission ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices, notes, questions, session,
+        whole: words(raw.ask.whole), note: words(raw.ask.note), keys: choices && Array.isArray(raw.ask.keys) ? raw.ask.keys : null,
         later: permission && raw.ask.later === true }
     : null;
   const next = Array.isArray(raw.next) ? raw.next.filter(text => typeof text === 'string') : [];

@@ -245,19 +245,20 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         guard Self.banners(session, after: old, away: away) else { return }
         sayInSight(session)
         let turn = NotifyRule.turn(session, after: old)
-        // What the agent said with this change (a permission request, an error) is shown instead of its last reply. A
-        // question asked again in the same turn has the same words.
-        let asks = session.asksPermission || session.choices != nil || session.questions != nil
-        if session.status != .done, !session.summary.isEmpty, asks || session.summary != old?.summary {
-            tell(session, turn: turn)
-            return
-        }
+        if Self.saysWhy(session, after: old) { return tell(session, turn: turn) }
         // What Overview says by itself is the news as it stands (kelpd put it in the summary), however short its turn.
         if session.status == .done, session.planned(app) != nil {
             tell(session, turn: nil)
             return
         }
         Task { await summarizeThenNotify(session, turn: turn) }
+    }
+
+    /// Whether the agent said something with this change (a permission request, an error), which is shown instead of
+    /// its last reply. A question asked again in the same turn has the same words.
+    private static func saysWhy(_ session: Session, after old: Session?) -> Bool {
+        session.status != .done && !session.summary.isEmpty
+            && (session.asksInWords || session.summary != old?.summary)
     }
 
     /// Whether a change of status gets a banner: a chat that asks, failed (unless Kelp goes on by itself) or finished,
@@ -312,6 +313,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         try? await Task.sleep(for: .milliseconds(1200))
         // A turn that ended with a question (Codex, whether to build its plan) is told as the question.
         if session.status == .done, app.session(session.id)?.status == .waiting { return }
+        if session.status == .waiting {
+            guard let now = app.session(session.id), now.status == .waiting else { return }   // it has its answer
+            if Self.saysWhy(now, after: session) { return tell(now, turn: turn) }   // its words came since
+        }
         // When nobody is at the Mac, a recap made from a fork of the conversation (what it did, what's left) waits for
         // whoever comes back. It is made only for a banner that will show, because a recap is a run of Claude and isn't
         // worth it for a muted row or a short turn.
@@ -373,6 +378,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.subtitle = app.arrangement.place(of: s)
         content.sound = sound(s.limitHit == nil ? s.status : .waiting)
         content.userInfo = ["session": s.id, "question": s.summary]
+        content.userInfo["questionId"] = s.questionId
         if let cat = Self.category(s) { content.categoryIdentifier = cat }
         // Each banner gets its own id, because macOS may silently show a notification added again under the same id.
         let rid = again ? "\(s.id)-again-\(s.status.rawValue)" : "\(s.id)-\(s.status.rawValue)"

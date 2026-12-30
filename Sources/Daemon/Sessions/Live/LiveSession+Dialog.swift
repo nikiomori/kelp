@@ -51,11 +51,12 @@ extension LiveSession.State {
     }
 
     private var readsDialogs: Bool { record.isAgent && record.bot == nil && record.tmux == nil }
-    /// Whether what the agent asks is looked for on its screen: no hook told it with its answers, and Kelp isn't in its
-    /// menus itself.
+    /// Whether what the agent asks is looked for on its screen: no hook told it with its answers, or it is there with
+    /// more of them, and Kelp isn't in its menus itself. So is an answer on its way, whatever else is asked meanwhile.
     private var looksForDialog: Bool {
         readsDialogs && steering == nil && !tuning && kelpQuestion == nil && record.questions == nil
-            && (!asked || kept.reportAsked != nil || menuFollows)
+            && (!asked || kept.reportAsked != nil || menuFollows || isNamedAlone || dialog.goal != nil
+                || dialog.answered != nil)
     }
     /// Whether a hook told what the agent asks, and only its menu has the answers.
     var menuFollows: Bool { asked && kept.reportAsked == nil && agent.hooks?.menuFollows == true }
@@ -172,6 +173,7 @@ extension LiveSession.State {
                 record.summary = report   // it asks still, where only its terminal answers
             }
             dialogOver()
+            front?.says.put(on: &record)   // with Kelp's answers
             return true
         }
         dialog.isMissing = false
@@ -261,18 +263,22 @@ extension LiveSession {
         state.withLock { if $0.holdForAnswer() { emit($0.record) } }
         giveFieldBack()
         guard let size = pty.size,
-            let (drawn, told) = state.withLock({ st in st.dialogDue().map { ($0, st.menusWords) } })
+            let (drawn, told, front) = state.withLock({ st in st.dialogDue().map { ($0, st.menusWords, st.front) } })
         else { return }
         let read = menu(drawn, size, told)
         // A question whose answer didn't get through is asked again.
         if state.withLock({ $0.dialog.goal != nil }), !walk(read) { return }
-        // The agent's file has all of a command its dialog cuts. One that can't be shown whole is the terminal's.
+        // Its hook has all of a command its dialog cuts, or the agent's file. One that can't be shown whole is the
+        // terminal's.
         let command =
-            told == nil
-            ? read.flatMap { Self.whole($0, callbacks.chatFile(self).map(OpenCall.commands) ?? []) } : read?.command
-        let menu = read?.isCut == true && command == nil ? nil : read
+            front.map(\.says.whole)
+            ?? (told == nil
+                ? read.flatMap { Self.whole($0, callbacks.chatFile(self).map(OpenCall.commands) ?? []) }
+                : read?.command)
+        let isCut = front.map { !Hooks.shownWhole($0.says.summary ?? "") } ?? (read?.isCut == true)
         state.withLock { st in
-            if st.show(menu, command: command) { emit(st.sync() ?? st.record) }
+            guard st.front?.id == front?.id else { return }   // another is asked by now
+            if st.show(isCut && command == nil ? nil : read, command: command) { emit(st.sync() ?? st.record) }
         }
     }
 
@@ -328,6 +334,10 @@ extension LiveSession {
             st.dialogSettled = true
             if st.menuFollows {
                 st.answeredInItsMenu()
+            } else if st.front != nil {
+                // Only a yes to this time leaves the others to be asked. A "No" ends the turn, as below.
+                st.answeredInKelp(lasts: now.option(for: "allow")?.label != answer)
+                st.interruptArmed = (Date(), "")
             } else if let before {
                 st.record.summary = ""
                 st.detector.override(before, because: "an answer from Kelp")

@@ -77,11 +77,8 @@ extension LiveSession.State {
         record.agent == Session.claudeAgent && !text.hasPrefix("/") && !text.contains("@")
     }
 
-    /// Whether `question` is what the session asks now, and nothing else, because with several dialogs open the summary
-    /// is the newest and the screen shows the oldest.
-    func asksOnly(_ question: String) -> Bool {
-        record.status == .waiting && record.summary == question && kept.asking.values.reduce(0, +) <= 1
-    }
+    /// Whether `question` is what the session asks now.
+    func asksNow(_ question: String) -> Bool { record.status == .waiting && record.summary == question }
 
     /// Whether a child's report can be typed now. It waits until the agent rests at an empty prompt, because in a turn
     /// its Enter could land on a dialog that opened meanwhile, which nobody sent it to answer. ↑ leaves an old prompt

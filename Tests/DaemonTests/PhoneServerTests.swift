@@ -88,7 +88,6 @@ private func phoneBridge(_ daemon: Daemon, program: URL) -> PhoneBridge {
     PhoneBridge(
         store: daemon.store, settings: daemon.settings, setup: daemon.sessions.setup, live: daemon.sessions.live,
         conversations: daemon.agentUsage.conversations, offloads: daemon.offloads, root: daemon.sessions.root,
-        permissions: daemon.sessions.permissions,
         tailscale: PhoneTailscale(store: daemon.store, executable: { program.path }))
 }
 

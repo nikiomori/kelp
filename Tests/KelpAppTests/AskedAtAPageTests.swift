@@ -146,6 +146,28 @@ extension OneAtATime {
             #expect(rig.notifier.posted["s2"] == nil)
         }
 
+        /// An agent may say that it asks before it says what. It is told a moment later, in the words that came by
+        /// then, unless it has its answer.
+        @Test func aQuestionIsToldInTheWordsThatCameAfterIt() async throws {
+            let rig = try PageRig(), app = rig.app
+            defer { rig.end() }
+            var told: [String: String] = [:]
+            rig.bench.answerHere = { chat, _ in
+                told[chat.id] = chat.summary
+                return true
+            }
+            for chat in [2, 1] {
+                let before = app.sessions[chat]
+                app.sessions[chat].status = .waiting
+                rig.notifier.statusChanged(app.sessions[chat], before)
+            }
+            #expect(told.isEmpty)
+            (app.sessions[1].summary, app.sessions[1].choices) = ("Which limit?", ["Three", "Five"])
+            app.sessions[2].status = .working
+            #expect(try await waitFor(10) { !told.isEmpty })
+            #expect(told == ["s2": "Which limit?"])
+        }
+
         /// The chat in front of the user gets no banner, so VoiceOver says what it came to, once.
         @Test func whatTheChatInSightCameToIsSaid() throws {
             let rig = try PageRig(.chats), app = rig.app
