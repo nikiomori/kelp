@@ -313,6 +313,20 @@ private func counted(_ what: String, _ sent: Int) -> [String: Any] {
     #expect(StepResult.read("d", picture: nil, in: url)?.text == "No such folder")
 }
 
+/// Copilot's own last line goes, after a long output too. Such a line among what a program printed stays.
+@Test(arguments: [
+    String(repeating: "0001 let slot = queue.free(at: 1)\n", count: 900) + "the end",
+    "<shellId: 3 completed with exit code 0>\nwas in the log", "in the log:\n<shellId: 3 completed with exit code 0>"
+])
+func aCommandsOutputIsWithoutCopilotsLastLine(printed: String) throws {
+    let result = ["content": printed + "\n<shellId: 4 completed with exit code 0>\n"]
+    let url = try copilot([
+        ("assistant.message", ["content": "", "toolRequests": [calls("a", "bash", ["command": "make"])]]),
+        ("tool.execution_complete", ["toolCallId": "a", "success": true, "result": result])
+    ])
+    #expect(StepResult.read("a", picture: nil, in: url)?.text == printed)
+}
+
 /// A copy ends before a message by what its agent calls that one: an event of Copilot's, the number Grok gives a
 /// prompt, or Qwen Code's own id of it, but not of one in the turns it went back from, nor of one it took no snapshot
 /// for, which it can't go back to.
