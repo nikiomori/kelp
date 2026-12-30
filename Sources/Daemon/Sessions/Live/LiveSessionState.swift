@@ -270,10 +270,7 @@ extension LiveSession {
             // says "working" again ends the guess, and a hooked row read off the screen becomes one.
             let src = detector.source, wasGuess = record.guessed == true
             let guessed = ["screen", "no hook", "no sign of life"].contains(where: src.hasPrefix) ? true : nil
-            if record.status != .exited, guessed != record.guessed {
-                record.guessed = guessed
-                said = true
-            }
+            if record.status != .exited, guessed != record.guessed { (record.guessed, said) = (guessed, true) }
             guard status != record.status, record.status != .exited, !defers(status) else { return said ? record : nil }
             trail.add("\(record.status.rawValue) → \(status.rawValue)  \(detector.source)")
             if status == .waiting { menuID = UUID() } else { approval = nil }
@@ -296,6 +293,7 @@ extension LiveSession {
             } else {
                 (record.limitHit, record.continueAt) = (nil, nil)   // it moved on
             }
+            holdNext()
             return record
         }
 

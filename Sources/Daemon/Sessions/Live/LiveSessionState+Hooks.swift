@@ -159,7 +159,7 @@ extension LiveSession.State {
         case .compacted:
             told = nil   // the summary may not name them
             compactionOver()
-            if compactManual { detector.override(.idle, because: "/compact finished") }   // back at the prompt; an auto one carries on
+            if compactManual { detector.override(.idle, because: Self.compacted) }   // back at the prompt; an auto one carries on
             compactManual = false
         case .waiting:
             // A new dialog comes with PermissionRequest (`asker`) or a status change (`sync`). Claude Code's
