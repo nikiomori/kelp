@@ -74,9 +74,11 @@ public enum Subprocess {
     /// so the program ends as it would have, but the rest is dropped and the output is marked `truncated`: a caller
     /// that needs all of it fails, and one that can show a part says so. `started` gets the pid once the program runs,
     /// to stop it with `stopTree`, and `heard` each piece of its output as it comes, on the thread that reads it.
+    /// `more` may write on after `stdin`, on the thread that writes, and the input ends once it returns.
     public static func run(
         _ argv: [String], cwd: String, env: [String: String], stdin: Data? = nil, timeLimit: TimeInterval,
-        limit: Int = outputLimit, started: ((pid_t) -> Void)? = nil, heard: (@Sendable (Data) -> Void)? = nil
+        limit: Int = outputLimit, started: ((pid_t) -> Void)? = nil, heard: (@Sendable (Data) -> Void)? = nil,
+        more: (@Sendable ((Data) -> Void) -> Void)? = nil
     ) throws -> Output {
         if Thread.current.threadDictionary[quickOnlyKey] != nil {
             let name = argv.first.map { ($0 as NSString).lastPathComponent } ?? "A program"
@@ -108,7 +110,9 @@ public enum Subprocess {
             let writer = inp.fileHandleForWriting
             _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
             Thread.detachNewThread {
-                try? writer.write(contentsOf: stdin)
+                let write: (Data) -> Void = { try? writer.write(contentsOf: $0) }
+                write(stdin)
+                more?(write)
                 try? writer.close()
             }
         }
@@ -116,18 +120,15 @@ public enum Subprocess {
         if exited.wait(timeout: .now() + timeLimit) == .timedOut {
             timedOut = true
             stopTree(process.processIdentifier)
-            // SIGKILL comes 2 s after SIGTERM. A process stuck in the kernel (a hung network mount) may outlast even
-            // that.
+            // SIGKILL comes 2 s after SIGTERM. A process stuck in the kernel (a hung mount) may outlast even that.
             ended = exited.wait(timeout: .now() + 5) == .success
         }
         // Whatever is still in the pipes arrives at once, so only a child holding them open makes this wait run out.
-        // The readers are then let go, or a reader thread and a pipe would stay as long as that child (an ssh master,
-        // a daemon).
+        // The readers are then let go, or a reader thread and a pipe would stay as long as that child (a daemon).
         // One deadline for both: a child holding stdout and stderr costs 2 s, not 2 s each.
         let pipesDeadline = DispatchTime.now() + 2
         for reader in [out, err] where reader.done.wait(timeout: pipesDeadline) == .timedOut { reader.abandon() }
-        // The status is read only once the program has exited. Asking a Process that still runs raises an exception,
-        // which would take the daemon down.
+        // Read only once the program has exited: a Process that still runs raises an exception, the daemon's end.
         return Output(
             status: ended ? process.terminationStatus : -1, stdout: out.data, stderr: err.data, timedOut: timedOut,
             truncated: out.truncated || err.truncated)
@@ -376,8 +377,7 @@ public enum Subprocess {
                     if polled == 0 || (polled < 0 && errno == EINTR) { continue }
                     let count = read(fd, &buf, buf.count)
                     if count > 0 {
-                        // Past the limit, output is still read and then dropped, because a full pipe would stop the
-                        // program.
+                        // Past the limit, output is still read and dropped: a full pipe would stop the program.
                         let keep = min(count, room)
                         room -= keep
                         if keep > 0 {

@@ -29,10 +29,8 @@ final class CIHistoryStrip: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     func show(_ history: CIRuns.History?) {
-        let tall = history == nil ? 0 : TextSize.of(Metrics.row)
-        if tall != height?.constant {   // it opens, so the runs under it move down rather than jump
-            height?.slide(to: tall, in: superview)
-        }
+        // It opens, so the runs under it move down rather than jump.
+        height?.slide(to: history == nil ? 0 : TextSize.of(Metrics.row), in: superview)
         guard let history else { return }
         // A ⌘-click opens the run on its site, as on the run's row (decision 112).
         let shown = history.runs.map { r in

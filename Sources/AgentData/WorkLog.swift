@@ -49,8 +49,18 @@ public struct WorkLog: Sendable {
     public private(set) var offset: UInt64 = 0
     private var byId: [String: Int] = [:]
     private var lastAt = Date.distantPast
+    /// Whether commands are kept as they were written (`add`).
+    private var whole = false
 
     public init() {}
+
+    /// The command of the call `id`, whole, from the line its agent wrote the call in.
+    static func command(of id: String, in line: Data) -> String? {
+        var log = WorkLog()
+        log.whole = true
+        log.read(line + [10])
+        return log.calls.first { $0.id == id }?.command
+    }
 
     /// Reads the bytes that follow what was read before. A last line without its newline is left for next time.
     public mutating func read(_ data: Data) {
@@ -268,7 +278,7 @@ public struct WorkLog: Sendable {
     /// lines and one character of each changed line (what `WorkMap.patchFiles` counts).
     mutating func add(_ call: Call) {
         var call = call
-        if let command = call.command {
+        if !whole, let command = call.command {
             call.command = String(ShellTouches.withoutHeredocs(command).prefix(Self.longest))
         }
         call.task = call.task.map { String($0.prefix(200)) }

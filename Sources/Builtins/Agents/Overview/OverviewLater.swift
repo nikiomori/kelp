@@ -3,6 +3,23 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
+/// Tasks the user keeps for later: a click shows them, to start them.
+struct KeptRow: View {
+    let tree: TaskTree, project: String, app: AppModel, selected: Bool, show: () -> Void
+
+    var body: some View {
+        StageRow(selected: selected, filled: true, show: show) {
+            HStack(spacing: Metrics.gapWide) {
+                Text(verbatim: tree.name).font(.ui(TextSize.row, weight: .medium))
+                Spacer(minLength: 0)
+                Text(verbatim: project).font(.ui(TextSize.caption)).foregroundStyle(.secondary).fixedSize()
+            }
+            .lineLimit(1)
+        }
+        .contextMenu { StopGoal(tree: tree, app: app) }
+    }
+}
+
 /// Something Agents Overview comes back to by itself: its name and when. A click opens it to change.
 struct LaterRow: View {
     let routine: Routine, app: AppModel

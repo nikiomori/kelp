@@ -27,8 +27,7 @@ final class PageLine: NSView {
         if subviews.isEmpty, !words.isEmpty { build() }
         // Going away it keeps its words, as it closes over them.
         if !words.isEmpty { label.attributedStringValue = Self.text(look.said, words) }
-        // Not `reveal`: while the line still opens, its height reads as closed, and it would stay open.
-        height.slide(to: words.isEmpty ? 0 : subviews.first?.fittingSize.height ?? 0, in: superview)
+        reveal(height, open: !words.isEmpty)
     }
 
     /// `said` in `color`, then each of the words, which stand out.

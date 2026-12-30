@@ -97,6 +97,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     var held: [Session] = []   // finished or failed agents, each with its latest status
     /// Whether anyone is at the Mac: tests say.
     var isAnyoneHere: @MainActor () -> Bool = Presence.here
+    /// Whether the user looks at a chat, and what says words aloud (`sayInSight`): tests say.
+    lazy var looksAt: @MainActor (Session) -> Bool = { [app] in
+        NSApp.isActive && app.workbench.isViewing(session: $0.id)
+    }
+    var speak: @MainActor (String) -> Void = { Banner.speak($0) }
     private var heldAlerts: [(id: String, post: () -> Void)] = []   // limit warnings, posted as they were made
     private var quietWait: Task<Void, Never>?
 
@@ -238,6 +243,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let away = app.arrangement.isParked(session.id) || app.isChore(session)
         if session.followAsks, session.follow?.state != old?.follow?.state { return followAsks(session) }
         guard Self.banners(session, after: old, away: away) else { return }
+        sayInSight(session)
         let turn = NotifyRule.turn(session, after: old)
         // What the agent said with this change (a permission request, an error) is shown instead of its last reply. A
         // question asked again in the same turn has the same words.
@@ -363,24 +369,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         let content = UNMutableNotificationContent()
-        let name = app.catalog.displayName(s), plans = app.extensions.all.plans
-        content.title =
-            (s.limitHit == nil ? nil : plans?.title(name, s))
-            ?? name
-            + (again
-                ? String(localized: " still needs you")
-                : s.status == .waiting
-                    ? String(localized: " needs you")
-                    : s.status == .error ? String(localized: " ran into an error") : String(localized: " finished"))
+        (content.title, content.body) = words(of: s, again: again)
         content.subtitle = app.arrangement.place(of: s)
-        // What Overview says by itself goes by the name it was planned under.
-        if s.status == .done, s.limitHit == nil, let planned = s.planned(app) { content.title = planned.routine.name }
-        content.body =
-            s.limitHit.flatMap { plans?.banner($0) }
-            ?? (s.summary.isEmpty
-                ? (s.status == .waiting
-                    ? String(localized: "Waiting for your answer")
-                    : String(localized: "Ready for review")) : s.summary)
         content.sound = sound(s.limitHit == nil ? s.status : .waiting)
         content.userInfo = ["session": s.id, "question": s.summary]
         if let cat = Self.category(s) { content.categoryIdentifier = cat }

@@ -1,6 +1,8 @@
 import AppKit
 import Core
+import DesignKit
 import Foundation
+import TestSupport
 import Testing
 import WorkbenchKit
 
@@ -96,6 +98,111 @@ extension OneAtATime {
         tab.title = "Three"
         try await settle()
         #expect(strip.buttons.first?.item?.title == "Three")   // on screen: as it changes
+    }
+
+    /// An agent's step leaves its tab as it was, as the card under the pointer says it. A new state doesn't.
+    @Test func anAgentsStepLeavesItsTabAlone() async throws {
+        let rig = try await AppRig(files: [:])
+        defer { rig.done() }
+        let (area, window) = shownArea(rig)
+        defer { window.orderOut(nil) }
+        let agent = try await workingAgent(rig)
+        area.open(TabURI.session(agent.id))
+        let button = try #require(area.groupViews.values.first?.strip.buttons.first)
+        let at = try #require(rig.app.sessions.firstIndex { $0.id == agent.id })
+        try await settle()
+        button.toolTip = "probe"
+        rig.app.sessions[at].summary = "Running the tests"
+        try await settle()
+        #expect(button.toolTip == "probe")
+        rig.app.sessions[at].status = .waiting
+        try await settle()
+        #expect(button.toolTip == nil && button.item?.badge?.status == .waiting)
+    }
+
+    /// News that changes no tab leaves the strip as it was laid out, also with a file in front, which has no control of
+    /// its own to stand beside the tabs.
+    @Test func newsThatChangesNoTabLaysOutNoStrip() async throws {
+        let rig = try await AppRig(files: ["a.txt": "a\n"])
+        defer { rig.done() }
+        let (area, window) = shownArea(rig)
+        defer { window.orderOut(nil) }
+        area.open(TabURI.file(rig.repo + "/a.txt"))
+        let strip = try #require(area.groupViews.values.first?.strip)
+        #expect(try await waitFor { strip.measured != nil && !strip.needsLayout })
+        area.groupViews.keys.forEach { area.refreshGroup($0) }
+        #expect(strip.measured != nil && !strip.needsLayout)
+    }
+
+    /// A file's icon is one image in each theme. A fresh one equals no other: its tab would look changed, and be set
+    /// anew, at every agent's step.
+    @Test func aFilesIconIsOneImage() {
+        _ = testHome
+        let app = AppModel(builtins: [])
+        defer { app.settings.set(SettingKeys.iconTheme, nil) }
+        for theme in [FileIcon.plain, FileIcon.colorful, FileIcon.system] {
+            app.settings.set(SettingKeys.iconTheme, theme)
+            for folder in [false, true] {
+                let icon = { app.fileIcons.image("a.txt", folder: folder) }
+                #expect(icon() === icon(), "\(theme), folder: \(folder)")
+            }
+        }
+    }
+
+    /// News of an agent at work in another workspace leaves the panes on screen alone. A chat's of this one doesn't.
+    @Test func newsFromElsewhereLeavesThePanesAlone() async throws {
+        _ = testHome
+        let app = AppModel(builtins: []), host = EditorHost(app: app)
+        let chat = { (id: String, place: String) in
+            Session(id: id, worktreeId: place, cwd: "/", command: "claude", agent: "claude", status: .working)
+        }
+        app.repos = [Repo(id: "r", name: "r", path: "/tmp/r")]
+        app.worktrees = ["here", "there"].map { Worktree(id: $0, repoId: "r", branch: $0, path: "/tmp/r/\($0)") }
+        app.sessions = [chat("a", "here"), chat("b", "there")]
+        _ = host.view   // before anything is on screen, as at launch
+        try await settle()
+        host.show("here")
+        let area = try #require(host.current), strip = try #require(area.groupViews.values.first?.strip)
+        try await settle()
+        for (at, redrawn) in [(1, false), (0, true)] {
+            strip.canZoom = true   // there is one pane: a redraw puts it back
+            app.sessions[at].summary = "Reads"
+            try await settle()
+            #expect(strip.canZoom != redrawn, "\(app.sessions[at].id)")
+        }
+        app.sessions += [chat("c", "here"), chat("d", "there")]
+        try await settle()
+        #expect(area.layout.allTabs.map(\.uri) == ["a", "c"].map(TabURI.session))
+    }
+
+    /// Who asks for one session by its id hears of that one alone, of one that comes later too.
+    @Test func oneSessionIsFollowedByItself() async throws {
+        _ = testHome
+        let app = AppModel(builtins: [])
+        let a = Session(id: "a", worktreeId: nil, cwd: "/", command: "claude", agent: "claude", status: .working)
+        let b = Session(id: "b", worktreeId: nil, cwd: "/", command: "claude", agent: "claude", status: .working)
+        app.sessions = [a, b]
+        var heard: [String?] = [], looks = 0
+        track(owner: app) {
+            looks += 1
+            return app.session("a")?.summary
+        } changed: {
+            heard.append($0)
+        }
+        let changes: [(String, () -> Void, [String?])] = [
+            ("another one's step", { app.sessions[1].summary = "Reads" }, []),
+            ("its own", { app.sessions[0].summary = "Tests" }, ["Tests"]),
+            ("another one goes", { app.sessions.removeLast() }, []),
+            ("it goes", { app.sessions = [] }, [nil]),
+            ("another one comes", { app.sessions = [b] }, []),
+            ("it's back", { app.sessions.append(a) }, [""])
+        ]
+        for (name, change, news) in changes {
+            (heard, looks) = ([], 0)
+            change()
+            try await settle()
+            #expect(heard == news && looks == news.count, "\(name): \(heard), \(looks) looks")
+        }
     }
 
     /// A session's news asks again for the heights of its own rows only; the others keep theirs.

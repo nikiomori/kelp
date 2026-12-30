@@ -88,6 +88,21 @@ package final class DatabaseAskCard: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    /// Where even without Allow All the line is too short for the link and the buttons, the link stands over them.
+    override package func layout() {
+        super.layout()
+        guard let stack = buttons.superview as? NSStackView else { return }
+        let line = buttons.views.filter { ![showButton, allowAll].contains($0) } + [showButton]
+        let asked = line.reduce(-buttons.spacing) { $0 + $1.fittingSize.width + buttons.spacing }
+        let fits = asked <= bounds.width - 2 * Metrics.inset   // the stack inside gets its width later
+        guard fits != (showButton.superview === buttons) else { return }
+        if fits {
+            buttons.insertView(showButton, at: 0, in: .leading)
+        } else {
+            stack.insertArrangedSubview(showButton, at: stack.arrangedSubviews.firstIndex(of: buttons) ?? 0)
+        }
+    }
+
     /// Shows the question `run` asks, or goes when it is nil. It is filled in before it comes in, so it doesn't grow
     /// when the rows arrive, and goes the way a row does.
     package func show(_ run: DatabaseRun?) {
@@ -113,6 +128,7 @@ package final class DatabaseAskCard: NSView {
         let who =
             run.session.flatMap(app.session).map { app.catalog.name($0.agent) } ?? String(localized: "the agent")
         allowAll.isHidden = run.alwaysAsks == true || run.session == nil
+        needsLayout = true   // the link's other words can need another place, though the card stays as tall
         sql.attributedStringValue =
             CodeGrammar(fileName: "statement.sql")?.colored(run.sql, font: .uiMono(TextSize.caption))
             ?? NSAttributedString(string: run.sql, attributes: [.font: NSFont.uiMono(TextSize.caption)])

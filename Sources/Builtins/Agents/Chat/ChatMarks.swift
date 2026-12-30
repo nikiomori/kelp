@@ -9,7 +9,7 @@ import SwiftUI
 @MainActor @Observable
 final class ChatPlaces {
     enum Place { case above, at, below }
-    /// What has no place isn't drawn (`ChatDrawn`): it is over the page.
+    /// What has no place is over the page: it hasn't been drawn (`ChatDrawn`).
     private(set) var places: [String: Place] = [:]
 
     static func place(_ top: CGFloat) -> Place {
@@ -19,6 +19,12 @@ final class ChatPlaces {
     /// A message is there now. One drawn over the page has been there all along, and isn't worth new marks.
     func put(_ turn: String, _ place: Place) {
         if place != places[turn, default: .above] { places[turn] = place }
+    }
+
+    /// All but `range` isn't drawn: it is over the page, or under it.
+    func leaves(_ items: [ChatItem], but range: Range<Int>) {
+        for item in items[..<range.lowerBound] { put(item.id, .above) }
+        for item in items[range.upperBound...] { put(item.id, .below) }
     }
 
     /// The message whose answer is read now: the last at the page's top or over it, and at the chat's end its last.
@@ -42,6 +48,11 @@ struct ChatMarks: View {
     @State private var pointed: String?
     /// The most messages a chat has without marks.
     static let few = 3
+    /// The marks stand clear of a scroll bar that always shows.
+    static var edge: CGFloat {
+        let style = NSScroller.preferredScrollerStyle
+        return Metrics.gap + (style == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: style) : 0)
+    }
 
     var body: some View {
         let now = places.now(prompts.map(\.id), atEnd: atEnd)

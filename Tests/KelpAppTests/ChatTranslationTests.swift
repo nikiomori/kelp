@@ -398,12 +398,14 @@ extension OneAtATime {
             let hit = host.hitTest(spot)
             return (text, hit, hit?.menu(for: event)?.items ?? [])
         }
-        #expect(try await waitFor(5) { (try? click(.rightMouseDown).menu.count) == 2 })
+        let edit = mine ? ["Edit"] : []
+        #expect(try await waitFor(5) { (try? click(.rightMouseDown).menu.count) == 2 + edit.count })
         let menu = try click(.rightMouseDown).menu
-        #expect(menu.map(\.title) == ["Copy", "Translate"])
+        #expect(menu.map(\.title) == ["Copy", "Translate"] + edit)
         menu.last?.menu?.performActionForItem(at: 1)
         #expect(try await waitFor(5) { model.translation(of: turn)?.blocks != nil })
-        #expect(try await waitFor(5) { try click(.rightMouseDown).menu.map(\.title) == ["Copy", "Show Original"] })
+        #expect(
+            try await waitFor(5) { try click(.rightMouseDown).menu.map(\.title) == ["Copy", "Show Original"] + edit })
         let plain = try click(.leftMouseDown)
         #expect(plain.hit === plain.text)
         window.makeFirstResponder(plain.text)

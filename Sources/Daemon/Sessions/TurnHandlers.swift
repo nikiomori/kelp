@@ -26,19 +26,18 @@ extension SessionTurnUndo: AsyncHandled {
         // Only those the sheet listed go back: one changed since it was shown isn't put back unasked
         let listed = self.databases   // the request's names; `databases` here is the project's
         let dbs = apply == true ? found.filter { listed?.contains(Turns.sheetName($0)) ?? true } : found
+        guard plan.now == state || apply != true && state == nil else {
+            throw RPCError.invalidParams("The files changed since you looked; nothing was put back.")
+        }
         guard apply == true else {
             return Plan(
                 files: plan.files, state: plan.now, databases: dbs.isEmpty ? nil : Turns.sheet(dbs, agent: agent))
-        }
-        let before = state ?? ""
-        guard plan.now == before else {
-            throw RPCError.invalidParams("The files changed since you looked; nothing was put back.")
         }
         try await databases?.undoTurn(dbs, undone: Turns.undoneKey(id))
         do {
             return Plan(
                 files: plan.files,
-                state: try await turns.offloads.run { [self] in try undoFiles(turns, mark, dir, plan.files, before) }
+                state: try await turns.offloads.run { [self] in try undoFiles(turns, mark, dir, plan.files, plan.now) }
             )
         } catch {
             let stuck = await databases?.redoTurn(Turns.undoneKey(id)) ?? []

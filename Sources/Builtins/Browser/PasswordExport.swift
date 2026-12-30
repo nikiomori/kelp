@@ -18,7 +18,7 @@ struct PasswordExportSheet: View {
             .fixedSize(horizontal: false, vertical: true)
             Divider()
             Text(
-                "Bitwarden, Chrome, Firefox and Kelp read this file. Tags go along as folders. Kelp asks for Touch ID next."
+                "Bitwarden, Chrome, Firefox and Kelp read this file. Kelp asks for Touch ID next."
             )
             .font(.ui(TextSize.caption)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: Metrics.gapWide) {

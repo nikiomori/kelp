@@ -184,8 +184,9 @@ public enum BrowserWords {
                     let purpose = account["for"]?.string.map { " (\($0))" } ?? ""
                     return "\(at + 1) \(account["user"]?.string ?? "")\(purpose)"
                 }
-                let more = fields["manager"]?.string.map {
-                    ["the user may have others in \($0): kelp browser login \($0.lowercased()) asks them"]
+                let more = fields["others"]?.string.map { places in
+                    let first = places.prefix { $0 != " " }.lowercased()
+                    return ["the user may have others in \(places): kelp browser login \(first) asks them"]
                 }
                 return ((rows.isEmpty ? ["no accounts for \(site)"] : ["accounts for \(site):"] + rows) + (more ?? []))
                     .joined(separator: "\n")
@@ -227,13 +228,14 @@ public enum BrowserWords {
         switch form["kind"]?.string {
         case "signIn":
             let count = form["accounts"]?.int ?? 0
-            if count == 0, let manager = form["manager"]?.string {
-                return "sign-in form · no accounts in Kelp: kelp browser login asks the user for theirs in \(manager)"
+            if count == 0, let others = form["others"]?.string {
+                return
+                    "sign-in form · none you may use yet: kelp browser login asks the user for theirs in \(others)"
             }
             guard count > 0 else {
                 return "sign-in form · no accounts here: kelp browser signup on its sign-up page, or kelp browser ask"
             }
-            return "sign-in form · Kelp keeps \(count) account\(count == 1 ? "" : "s") here: kelp browser login"
+            return "sign-in form · \(count) account\(count == 1 ? "" : "s") you may use: kelp browser login"
         case "signUp": return "sign-up form · kelp browser signup --user … --for … makes an account Kelp keeps"
         default: return nil
         }

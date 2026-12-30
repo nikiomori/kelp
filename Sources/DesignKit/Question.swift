@@ -108,7 +108,9 @@ extension NSScrollView {
 }
 
 extension NSTextView {
-    /// Plain text in `font`, with undo and without smart quotes or dashes: what is typed is what is kept.
+    /// Plain text in `font`, with undo: what is typed is what is kept. macOS makes no smart quotes or dashes of it, and
+    /// where the person has the spelling checked it underlines words, but corrects none and writes nothing on in grey,
+    /// a word or a sum. Their own text replacements stay.
     public func plain(font: NSFont, inset: NSSize) {
         isRichText = false
         self.font = font
@@ -116,5 +118,8 @@ extension NSTextView {
         allowsUndo = true
         isAutomaticQuoteSubstitutionEnabled = false
         isAutomaticDashSubstitutionEnabled = false
+        isAutomaticSpellingCorrectionEnabled = false
+        inlinePredictionType = .no
+        if #available(macOS 15, *) { mathExpressionCompletionType = .no }
     }
 }

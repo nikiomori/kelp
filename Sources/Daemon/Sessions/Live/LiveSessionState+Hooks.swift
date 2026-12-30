@@ -67,12 +67,14 @@ extension LiveSession.State {
     /// - a question without a hook: Codex's own, its MCP servers', a sign-in, a dialog at start (a record of its own,
     ///   `startup/hooks`). It is over when the same record says anything else, not at a key, because one question may
     ///   have more to ask;
-    /// - a turn the user just stopped, which each agent words differently on screen;
+    /// - a turn the user just stopped, with a key or a "No", which each agent words differently on screen;
     /// - a turn of Codex's that failed, which ends with no Stop. Claude Code and Qwen Code have StopFailure.
-    /// Limit: with hooks that never spoke (`hooksSilent`) the screen is read, not this.
+    /// Limit: with hooks that never spoke (`hooksSilent`) the screen is read, not this. So it is on a host, where tmux
+    /// passes on only what hooks write: a "No" to an edit there is over when the screen stood still (`releaseStale`).
     mutating func besideHooks(_ report: ProgramStatus.Report) {
-        guard detector.hooked else { return }
         let who = report.id ?? ""
+        if who.isEmpty { turnReported(report.state) }
+        guard detector.hooked else { return }
         if report.state == "blocked" {
             guard !asked, detector.status != .waiting, record.subagents?[who] == nil, !answersItself else { return }
             kept.reportAsked = .init(by: who, before: detector.status)
@@ -96,7 +98,9 @@ extension LiveSession.State {
             }
         }
         // Esc at a question may end the turn too, with nothing but this to say so (Claude Code's plan).
-        let isStopped = report.state == "idle" && Date().timeIntervalSince(stopKeyAt) < 10
+        let isStopped =
+            report.state == "idle"
+            && (Date().timeIntervalSince(stopKeyAt) < 10 || kept.ownTurn == .cut && interruptArmed != nil)
         guard report.id == nil, detector.status == .working || isStopped && detector.status == .waiting, !kept.holding
         else { return }
         if isStopped {

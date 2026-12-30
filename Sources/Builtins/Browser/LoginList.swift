@@ -188,9 +188,7 @@ struct LoginListView: View {
 
     private func detail(_ row: LoginChoices.Row) -> String? {
         switch row {
-        case .account(let entry):
-            choices.managed || !entry.tags.isEmpty
-                ? ((choices.managed ? ["Kelp"] : []) + entry.tags.map(PasswordTag.title)).joined(separator: ", ") : nil
+        case .account: choices.managed ? "Kelp" : nil
         case .theirs(let one): one.manager
         case .strong(let site): String(localized: "\(BrowserPasswords.strongLength) characters, saved for \(site)")
         case .unlock, .all: nil

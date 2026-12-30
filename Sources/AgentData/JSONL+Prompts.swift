@@ -81,6 +81,10 @@ extension JSONL {
         texts(content).lazy.compactMap(typed).first
     }
 
+    /// Whether Claude Code noted there, as a message of the user's, that they stopped it.
+    static func isStop(_ content: Any?) -> Bool { texts(content).first?.hasPrefix(stopped) == true }
+    private static let stopped = "[Request interrupted"
+
     /// Codex puts an opening and closing text block around an attachment. The same tags alone can be genuine HTML.
     static func texts(_ content: Any?) -> [String] {
         if let text = content as? String { return [text] }
@@ -124,7 +128,7 @@ extension JSONL {
                 return nil
             }
         }
-        guard !text.isEmpty, !text.hasPrefix("# AGENTS.md"), !text.hasPrefix("[Request interrupted") else { return nil }
+        guard !text.isEmpty, !text.hasPrefix("# AGENTS.md"), !text.hasPrefix(stopped) else { return nil }
         return String(text)
     }
 }

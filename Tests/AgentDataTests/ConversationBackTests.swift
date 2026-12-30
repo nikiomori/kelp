@@ -36,7 +36,7 @@ private func pi(_ line: String, _ second: Int) -> [String: Any] {
     let (id, parent, kind, words) = parts(line)
     let entry: [String: Any] = ["id": id, "parentId": parent, "timestamp": at(second)]
     let roles = ["ask": "user", "say": "assistant"]
-    guard let role = roles[kind] else { return entry.merging(["type": kind]) { $1 } }
+    guard let role = roles[kind] else { return entry.merging(["type": kind, "customType": words]) { $1 } }
     let message: [String: Any] = ["role": role, "content": [["type": "text", "text": words]]]
     return entry.merging(["type": "message", "message": message]) { $1 }
 }
@@ -82,6 +82,8 @@ func whatClaudeCodeLeftBehindIsNotInTheChat(lines: [String], shown: [String]) {
         ["a - ask Look", "b a say Fine", "c b ask Do it", "d c say Done", "e b branch_summary", "f e ask Do that"],
         ["Look", "Fine", "Do that"]
     ),
+    // A copy that oh-my-pi took back holds the turns after too, and says so only as it ends.
+    (["a - ask Look", "b a say Fine", "c b ask Do it", "d c say Done", "e b custom session_exit"], ["Look", "Fine"]),
     // One beside the conversation takes nothing back.
     (
         ["a - ask Look", "b a say Fine", "c b ask Do it", "d b model_usage", "e c say Done"],
