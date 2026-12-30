@@ -387,14 +387,4 @@ final class ChatModel {
             if isArmed { showTerminal() }   // its menu can't be read, or no hook waits any more: the terminal has it
         }
     }
-
-    /// Goes on to the next question, or sends all the answers after the last.
-    func nextQuestion() {
-        guard let sheet, isArmed, sheet.isAnswered else { return }
-        guard sheet.isLast, let answers = sheet.answers else { return self.sheet?.forward() ?? () }
-        Task {
-            // No hook waits for them any more: the terminal has the dialog.
-            if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal() }
-        }
-    }
 }
