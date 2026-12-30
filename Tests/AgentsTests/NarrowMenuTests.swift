@@ -23,7 +23,7 @@ private let claudesPage = [
 ]
 private let codexs = [
     "Yes, proceed",
-    "Yes, and don't ask again for commands that start with `touch narrow-66577-notes-of-the-upload-queue.txt`",
+    "Yes, and don't ask again for commands that start with touch narrow-66577-notes-of-the-upload-queue.txt",
     "No, and tell Codex what to do differently"
 ]
 private let everything = "Yes, and don't ask again for anything (always-approve mode)"
