@@ -232,6 +232,7 @@ private struct Plugin {
     /// A no ends Kilo's turn with nothing but its idle, and that is a stop, unless the agent goes on after it.
     @Test(arguments: [
         ("permission.replied", "reject", "ends()", true), ("permission.replied", "once", "ends()", false),
+        ("permission.replied", "reject", #"event("session.idle", { sessionID: "a" })"#, true),   // an older Kilo
         ("question.rejected", "", "ends()", true), ("question.rejected", "", "works(); ends()", false)
     ])
     func aNoEndsKilosTurn(answer: String, reply: String, then: String, isCut: Bool) throws {
