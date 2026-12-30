@@ -28,6 +28,19 @@ struct ChatNext: View {
         }
     }
 
+    /// What Send Now does, as each agent was seen to take a message amid a command and amid its own words. No command
+    /// stops for one. `agent` is nil when it rests, after a Stop or a No.
+    /// Limit: how Cursor, Antigravity and Droid take one is unknown.
+    static func sends(to agent: String?) -> String {
+        switch agent {
+        case Session.codexAgent, "fx", "hermes":
+            String(localized: "The agent reads it at its next step, and breaks off an answer it is writing")
+        case Session.claudeAgent, "copilot", "crush", "grok", "kilo", "muse", "omp", "opencode", "pi", "qwen":
+            String(localized: "The agent reads it at its next step, without stopping")
+        default: String(localized: "The agent gets it now")
+        }
+    }
+
     private func row(_ text: String, first: Bool) -> some View {
         let pictures = ChatPicture.split(text).pictures
         let asks = model.asks != nil, agent = model.app.catalog.name(model.session?.agent)
@@ -55,7 +68,7 @@ struct ChatNext: View {
                     .help(
                         asks
                             ? String(localized: "\(agent) waits for your answer first")
-                            : String(localized: "The agent reads it at its next step, without stopping"))
+                            : Self.sends(to: model.holdsMessages ? model.session?.agent : nil))
                 Button {
                     Task { await model.takeBack(text) }
                 } label: {

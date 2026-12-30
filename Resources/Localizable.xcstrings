@@ -32237,6 +32237,74 @@
         }
       }
     },
+    "The agent reads it at its next step, and breaks off an answer it is writing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент прочтёт его на следующем шаге, а ответ, который сейчас пишет, прервёт"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Agent liest sie beim nächsten Schritt und bricht eine Antwort ab, die er gerade schreibt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El agente lo lee en su siguiente paso e interrumpe la respuesta que esté escribiendo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントは次のステップで読み、書いている途中の回答は打ち切ります"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体会在下一步读到它，并中断正在写的回答"
+          }
+        }
+      }
+    },
+    "The agent gets it now": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент получит его сразу"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Agent bekommt sie jetzt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El agente lo recibe ahora"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントに今すぐ届きます"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体现在就会收到它"
+          }
+        }
+      }
+    },
     "Leaves the chat when you send": {
       "localizations": {
         "ru": {
