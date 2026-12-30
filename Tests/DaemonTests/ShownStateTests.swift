@@ -62,8 +62,9 @@ private let box = [
     #expect(try await waitFor(10) { live.snapshot.status == .done })
 }
 
-/// Told more while it works, Hermes ends the turn, and drops a message unread whose turn only begins. So the second of
-/// two waits for the end of the first one's turn, whether both came before it was up or one right after the other.
+/// Told more while it works, Hermes breaks off its answer, and drops a message unread whose turn only begins. So the
+/// second of two waits for the end of the first one's turn, whether both came before it was up or one right after the
+/// other.
 @Test(arguments: [true, false]) func aSecondMessageWaitsForHermes(atStart: Bool) async throws {
     let agent = try await DrawingAgent("hermes"), live = agent.live
     defer { agent.w.d.stop() }
