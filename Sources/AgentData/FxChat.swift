@@ -130,6 +130,7 @@ private struct FxLog {
             if entry["reason"] as? String == "failed", !isExplained { out.failed("fx says why in its terminal") }
         case .dropped:
             out.cut(from: turn.from)
+            stepped()
             isExplained = true
         case .compacted:
             let summary = data["summary"] as? String ?? ""

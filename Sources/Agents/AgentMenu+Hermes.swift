@@ -65,7 +65,8 @@ extension AgentMenu {
 
     /// Whether to run a command that may do harm, or one of Hermes' own that the user typed.
     private static func permission(_ box: [String]) -> AgentMenu? {
-        guard let (places, options) = answers(box), let title = box.first else { return nil }
+        // A box that a command printed may have its answers in the first row.
+        guard let (places, options) = answers(box), places.lowerBound > 0, let title = box.first else { return nil }
         var menu = AgentMenu(options: options)
         menu.question = String(title.drop { !$0.isLetter && $0 != "/" })
         // Of a long command it shows the first rows, and "… (choose Show full command)" under them.
