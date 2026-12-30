@@ -181,7 +181,8 @@ export const choose = (agent, answer, question, questionId, whole) => api('POST'
 export const answer = (agent, answers) => api('POST', `agents/${id(agent)}/answer`, { answers });
 /** Takes back a message that waits for the turn's end, or with `now` sends it at once. {ok: false}: it waits no more. */
 export const next = (agent, text, now) => api('POST', `agents/${id(agent)}/next`, { text, now });
-export const reply = (agent, text) => api('POST', `agents/${id(agent)}/reply`, { text });
+/** Words for the agent. `questionId`: what it asked as they were sent, which they answer while it still asks that. */
+export const reply = (agent, text, questionId) => api('POST', `agents/${id(agent)}/reply`, { text, questionId });
 export const read = agent => api('POST', `agents/${id(agent)}/read`);
 /** A photo's bytes (a JPEG) for the agent, in parts one after another: a call is at most 128 KB, sealed and in base64.
     Resolves with the words that name it in a message; with nothing where an older Mac typed them into the agent. */

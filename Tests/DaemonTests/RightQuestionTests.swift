@@ -209,6 +209,29 @@ func anAnswerToOneIsNotForTheNextInTheSameWords(answer: String) async throws {
     #expect(chat.told == ["touch a.txt": "allow", "touch b.txt": "allow"])
 }
 
+/// Words typed on the phone at a permission say No to the one its page showed, and come next, so the turn goes on with
+/// them. Words for one that is over answer nothing. An older page doesn't say which it showed.
+@Test func wordsFromThePhoneDontWaitBehindThePermissionTheyAnswer() async throws {
+    let chat = try await AskingChat(agent: Session.claudeAgent)
+    defer { chat.w.d.stop() }
+    for (at, name) in ["a", "b", "c"].enumerated() { try await chat.asks("touch \(name).txt", at: Double(at + 2)) }
+    func says(_ words: String, at card: Session?) async throws {
+        var sent: JSONValue = .obj(["text": .string(words)])
+        if let id = card?.questionId { sent = .obj(["text": .string(words), "questionId": .string(id)]) }
+        let asked = PhoneBridge.Ask(n: 1, method: "POST", path: "agents/\(chat.id)/reply", body: sent)
+        #expect(await chat.w.d.sessions.phone.answer(asked, from: "phone").status == 204)
+    }
+    let first = try #require(try await chat.row())
+    try await says("Use a folder", at: first)
+    #expect(chat.told == ["touch a.txt": "deny"])
+    try #require(try await waitFor(10) { try await chat.row()?.summary == "Allow touch b.txt?" })
+    try await says("With a date", at: first)
+    #expect(chat.told == ["touch a.txt": "deny"])
+    try await says("And no more", at: nil)
+    #expect(chat.told == ["touch a.txt": "deny", "touch b.txt": "deny"])
+    #expect(chat.live.state.withLock(\.pendingPrompts).map(\.text) == ["Use a folder", "With a date", "And no more"])
+}
+
 /// Its hook is gone (after ten minutes, or with the kelpd it waited on): Allow is a key then, and only where the report
 /// says that the dialog on the screen is this one.
 @Test(arguments: [
