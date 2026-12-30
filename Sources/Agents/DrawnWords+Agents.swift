@@ -27,7 +27,8 @@ extension DrawnWords {
                 if row.looks.dropFirst().first.map({ $0.isBold && $0.ink == nil }) == true {
                     return row.text == "• Proposed Plan" ? Part(below, begins: true) : nil
                 }
-                guard !row.text.contains(note.regex) else { return nil }
+                // A note of its own: some by their words, the rest say more in grey after them.
+                guard !row.text.contains(note.regex), row.looks.last?.ink != "5;8" else { return nil }
                 return Part(below + [row.dropping(2)], begins: true)
             case "•", "─": below = []   // its status, what waits to be sent, and the edge of the field
             case "›": return Part(below, begins: false)   // what was asked last stays at the top
