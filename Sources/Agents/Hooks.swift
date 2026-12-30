@@ -254,9 +254,10 @@ public enum Hooks {
         \(tuning(.opencode))
         \(tuningTUI)
         // The call that needs the permission says what it would do, as in OpenCode's own dialog.
-        const permission = ({ session }, { id: requestID, sessionID, action, resources = [], source }) => {
+        const permission = ({ session }, { id: requestID, sessionID, action, resources = [], source, metadata }) => {
           const call = session.message.get(sessionID, source?.messageID)?.content?.find((one) => one.id === source.id);
-          return permit(requestID, sessionID, action, call?.state?.input ?? {}, resources, (decision) =>
+          const input = { ...call?.state?.input, files: metadata?.files };
+          return permit(requestID, sessionID, action, input, resources, (decision) =>
             session.permission.reply({ sessionID, requestID, decision }));
         };
         const form = ({ session }, { id: formID, sessionID, fields = [], metadata, location }) => {

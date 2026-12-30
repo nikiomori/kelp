@@ -41,10 +41,10 @@ private struct Plugin {
                   } },
                 });
                 const event = (type, data) => heard({ details: { type, data } });
-                const permission = (id, action, input, resources, sessionID = "a") => {
+                const permission = (id, action, input, resources, sessionID = "a", more = {}) => {
                   calls["m" + id] = input;
                   const source = { messageID: "m" + id, id: "call" };
-                  event("permission.asked", { id, sessionID, action, resources, source });
+                  event("permission.asked", { id, sessionID, action, resources, source, ...more });
                 };
                 const asks = (id, title, fields, kind = "question") => event("form.created", {
                   form: { id, sessionID: "a", title, fields, metadata: { kind }, location: "here" } });
@@ -140,6 +140,51 @@ private struct Plugin {
         #expect(plugin.value("hooks[1].args + hooks[1].said.hook_event_name") == "hook commandPostToolBatch")
         try plugin.answer("deny", to: 2)
         #expect(plugin.value("log.filter((one) => !one.startsWith('killed')).join()") == #"a p "once",a q "reject""#)
+        #expect(plugin.js.exception == nil)
+    }
+
+    /// Both call it an edit when an agent makes a file or deletes one. What is asked says which it does, from what each
+    /// tells of the files.
+    @Test(arguments: [
+        (true, #"{ path: "/p/new.txt" }"#, #"[{ file: "new.txt", patch: made, status: "added" }]"#, "writing new.txt"),
+        (
+            true, #"{ path: "/q/a.txt" }"#, #"[{ file: "../q/a.txt", patch: changed, status: "modified" }]"#,
+            "editing /q/a.txt"
+        ),
+        (
+            true, #"{ patchText: "" }"#,
+            """
+            [{ file: "new.txt", patch: made, status: "added" }, { file: "a.txt", patch: changed, status: "modified" },
+              { file: "b.txt", patch: gone, status: "deleted" }]
+            """, "deleting b.txt, editing a.txt, writing new.txt"
+        ),
+        (false, #"{ filepath: "/p/new.txt", diff: made }"#, "", "writing new.txt"),
+        (false, #"{ filepath: "/p/a.txt", diff: changed }"#, "", "editing a.txt"),
+        (false, #"{ filepath: "/p/a.txt", diff: gone }"#, "", "editing a.txt"),   // it is empty then
+        (
+            false, #"{ filepath: "q/b.txt", files: [{ filePath: "/p/b.txt", patch: gone, type: "delete" }] }"#, "",
+            "deleting b.txt"
+        ),
+        (
+            false,
+            """
+            { filepath: "p/new.txt, p/b.txt", diff: made + gone, files: [
+              { filePath: "/p/new.txt", patch: made, type: "add" },
+              { filePath: "/p/b.txt", patch: gone, type: "delete" }] }
+            """, "", "deleting b.txt, writing new.txt"
+        )
+    ])
+    func anEditSaysWhatItDoesToEachFile(openCode2: Bool, input: String, files: String, asks: String) throws {
+        let plugin = try Plugin(openCode2: openCode2), more = openCode2 ? "{ metadata: { files: \(files) } }" : "{}"
+        plugin.run(
+            """
+            {
+              const made = "+++ a\\n@@ -0,0 +1,1 @@\\n+one\\n", gone = "+++ b\\n@@ -1,1 +0,0 @@\\n-one\\n",
+                changed = "+++ a\\n@@ -1,2 +1,2 @@\\n-one\\n+two\\n";
+              permission("p", "edit", \(input), ["a.txt"], "a", \(more));
+            }
+            """)
+        #expect(Hooks.permissionAsk(try plugin.asked()) == "Allow \(asks)?")
         #expect(plugin.js.exception == nil)
     }
 

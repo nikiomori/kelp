@@ -165,15 +165,23 @@ extension Hooks {
     /// writes it into the user's own settings.
     static let questions = """
         const kinds = {
-          bash: "Bash", shell: "Bash", edit: "Edit", write: "Write", read: "Read", webfetch: "WebFetch",
+          bash: "Bash", shell: "Bash", edit: "apply_patch", write: "Write", read: "Read", webfetch: "WebFetch",
           websearch: "WebSearch", external_directory: "access outside the project",
           doom_loop: "going on after repeated failures", task: "a subagent", subagent: "a subagent",
         };
+        // Their "edit" may make a file or delete it. What it does to each is told as in a patch of Codex's.
+        const patch = ({ files = [], diff }, path) =>
+          (files.length > 1 ? files : [{ patch: diff, filePath: path, ...files[0] }])
+            .map(({ file, filePath = file, patch, status, type = status }) => {
+              const does = /^del/.test(type) ? "Delete" : /^@@ -0,0 /m.test(patch) ? "Add" : "Update";
+              return `*** ${does} File: ${filePath}`;
+            }).join("\\n");
         const permit = (id, session_id, kind, input, about, reply) => {
           const tool_name = kinds[kind] ?? kind, all = about.filter((one) => one !== "*").join(", ");
           if (tool_name === "Bash" && !input.command) return report("waiting");   // it can't be shown whole
+          const file_path = input.filepath ?? input.filePath ?? input.path ?? all;
           return through(id, { session_id, tool_name, tool_input: {
-            command: input.command, file_path: input.filepath ?? input.filePath ?? input.path ?? all,
+            command: kind === "edit" ? patch(input, file_path) : input.command, file_path,
             url: input.url ?? all, query: input.query ?? all, details: all,
           } }, ({ behavior }) => reply(behavior === "allow" ? "once" : "reject"));
         };
