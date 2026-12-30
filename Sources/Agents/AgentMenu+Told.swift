@@ -49,8 +49,8 @@ extension AgentMenu {
     /// The menu on `screen` in the words its hook told, of all those that are open. An agent asks them in an order of
     /// its own, so it is the one the menu names: nil when it names none, or none is there. Nothing else of the screen
     /// is in it, which goes on changing.
-    public static func read(_ screen: String, told: [ToldAsk]) -> AgentMenu? {
-        let found = found(on: screen)
+    public static func read(_ screen: String, told: [ToldAsk], columns: Int? = nil) -> AgentMenu? {
+        let found = found(on: screen, columns: columns)
         guard let ask = ask(told, over: found?.above ?? words(on: screen)) else { return nil }
         if ask.isForm { return page(ask.pages, found, on: screen) }
         guard var menu = found?.menu else { return nil }

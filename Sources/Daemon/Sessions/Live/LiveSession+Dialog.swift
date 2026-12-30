@@ -296,7 +296,7 @@ extension LiveSession {
         }
         return Log.session.attempt("reading a question off the screen") {
             let screen = try Screen.text(of: drawn, cols: size.cols, rows: size.rows)
-            if let told { return AgentMenu.read(screen, told: told) }
+            if let told { return AgentMenu.read(screen, told: told, columns: Int(size.cols)) }
             let own =
                 start.flatMap { StartupQuestion.signIn(on: screen, agent: agent, typed: $0) }
                 ?? AgentMenu.crushsForm(on: screen, asked: asked)

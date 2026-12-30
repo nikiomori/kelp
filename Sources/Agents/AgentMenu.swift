@@ -110,7 +110,8 @@ extension AgentMenu {
         let screen = screen.replacing(/Approval request · keys active in a moment(?=\s+\$ )/, with: runs)
         guard !screen.contains("· keys active in a moment") else { return nil }
         let lines = screen.split(separator: "\n", omittingEmptySubsequences: false)
-        let rows = lines.map { Row($0.count == columns && runs.hasPrefix($0) ? runs : String($0)) }
+        let edge = agent == "muse" ? columns : nil
+        let rows = lines.map(String.init).map { Row(cut($0, edge) != "" && runs.hasPrefix($0) ? runs : $0) }
         let width = columns ?? lines.map(\.count).max() ?? 0
         guard let found = rows.indices.reversed().lazy.compactMap({ group(at: $0, rows, width) }).first else {
             return nil
@@ -119,10 +120,10 @@ extension AgentMenu {
         if rows[first].words.contains(/^[❯›] +\d/), StartupQuestion.inputBoxIsLast(on: screen) { return nil }
         var menu = AgentMenu(options: found.options)
         for (at, own) in found.rows.enumerated() where own.count == 1 {
-            menu.options[at].label += cut(rows[own.lowerBound].text, columns)
+            menu.options[at].label += cut(rows[own.lowerBound].text, edge)
         }
         menu.runsOn = found.rows.contains { $0.count > 1 } || menu.labels.contains { $0.hasSuffix("…") }
-        menu.readWords(above: first, rows)
+        menu.readWords(above: first, rows, width)
         let below = rows[(first + menu.options.count)...]
         menu.isAway = below.contains { $0.text.contains(/Tab:(permission|question)\b/) }
         if below.contains(where: { $0.isHint && $0.words.contains("space toggle") }) {
@@ -261,19 +262,20 @@ extension AgentMenu {
             goesOn(end), kind != .numbers || rows[end].indent >= at
         { end += 1 }
         var options: [Option] = [], places: [Range<Int>] = [], pointers = 0
-        var rest = rows[(index + 1)..<end].reversed().reduce("") { joined($1.words, $0) }
+        var rest = rows[(index + 1)..<end].reversed().reduce("") { $1.words + gap($1.text, $0, wide: width) + $0 }
         var restAt = end > index + 1 ? rows[index + 1].indent : 0
         for row in stride(from: index, through: 0, by: -1) {
             guard !rows[row].isRule else { break }
             // Words alone are the answers the cursor isn't on.
             let answers = [rows[row].answer, plain(rows[row])].compactMap(\.self)
             if var option = answers.first(where: { $0.at == at && $0.kind == kind })?.option {
+                rest = gap(rows[row].text, rest, wide: width) + rest
                 // What an answer means goes on under itself.
                 let note = option.note.isEmpty ? nil : rows[row].text.range(of: option.note, options: .backwards)
                 if !rest.isEmpty, let note, rows[row].text[..<note.lowerBound].count <= restAt {
-                    option.note = joined(option.note, rest)
+                    option.note += rest
                 } else {
-                    option.label = joined(option.label, rest)
+                    option.label += rest
                 }
                 rest = ""
                 options.insert(option.withoutItsAside, at: 0)
@@ -281,7 +283,7 @@ extension AgentMenu {
                 pointers += option.marked ? 1 : 0
                 if kind == .numbers, rows[row].words.contains(/^(\W\ +)?1(?:[.)]|\ )\ /) { break }   // the first one
             } else if row > 0, goesOn(row) {
-                rest = rows[row].isNote ? "" : joined(rows[row].words, rest)
+                rest = rows[row].isNote ? "" : rows[row].words + gap(rows[row].text, rest, wide: width) + rest
                 restAt = rows[row].indent
             } else {
                 break
@@ -338,7 +340,7 @@ extension AgentMenu {
     }
 
     /// Reads what stands above the answers: up to the top of their frame, or as far as a line across the screen.
-    private mutating func readWords(above first: Int, _ rows: [Row]) {
+    private mutating func readWords(above first: Int, _ rows: [Row], _ width: Int) {
         var code: [String] = [], said: [String] = [], isNew = true   // a new paragraph, counted from below
         let run = Self.run(above: first, rows)
         if let run { (code, isCut) = (run.lines, run.isCut) }
@@ -369,7 +371,7 @@ extension AgentMenu {
                 let words = words.replacing(/\ *Ctrl\+F to expand$/, with: "").replacing(/^› +/, with: "")
                     .replacing(/\?:$/, with: "?")
                 if !isNew, !words.contains(/[?…]$/), let next = said.first {
-                    said[0] = words + " " + next
+                    said[0] = words + Self.gap(row.text, next, wide: width) + next
                 } else {
                     said.insert(words, at: 0)
                 }

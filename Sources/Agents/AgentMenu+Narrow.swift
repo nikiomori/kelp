@@ -19,12 +19,18 @@ extension AgentMenu {
     /// What Muse and fx ask before a command. A window less wide than that cuts it.
     static let runs = "Would you like to run the following command?"
 
-    /// "…" for a `row` as wide as the window, whose edge cuts Muse's and fx's answers without a word.
-    static func cut(_ row: String, _ columns: Int?) -> String { row.count == columns && !row.hasSuffix("…") ? "…" : "" }
+    /// "…" for a `row` that reaches the edge of a window so many `columns` wide, where Muse's and fx's words are cut
+    /// without a sign. One cut at a space ends before it.
+    static func cut(_ row: String, _ columns: Int?) -> String {
+        row.count >= (columns ?? .max) - 1 && !row.hasSuffix("…") ? "…" : ""
+    }
 
-    /// The words of an answer's row and of the `next`, where a long word goes on after its "-" or "/".
-    static func joined(_ words: String, _ next: String) -> String {
-        words + (next.isEmpty || words.contains(/\w[-\/]$/) ? "" : " ") + next
+    /// What parts the words of a `row` from the `next` ones, which go on under it. Nothing within a word: one too long
+    /// for a row goes on after its "-" or "/", or where the window ends, so many columns `wide`.
+    static func gap(_ row: String, _ next: String, wide: Int) -> String {
+        let last = row.split(separator: " ").last?.count ?? 0, first = next.prefix { $0 != " " }.count
+        let isFull = row.count > wide - 3 && row.prefix { $0 == " " }.count + last + first > wide
+        return next.isEmpty || isFull || row.contains(/\w[-\/]$/) ? "" : " "
     }
 
     /// Whether some of what is `said` stops short. That hides a part of what is asked about, as a command's missing

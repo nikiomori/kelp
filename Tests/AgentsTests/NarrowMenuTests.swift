@@ -47,6 +47,10 @@ private let pis = [
 @Test(
     arguments: [
         ("claude", "command", 40, claudes, "Yes"), ("claude", "command", 60, claudes, "Yes"),
+        (
+            "claude", "command", 47,
+            claudes.map { $0.replacing("kproj/", with: "kproj-which-has-a-long-name-too/") }, "Yes"
+        ),
         ("claude", "page", 40, claudesPage, "Yes"),
         ("codex", "command", 40, codexs, "Yes, proceed"), ("codex", "command", 60, codexs, "Yes, proceed"),
         ("grok", "command", 40, groks, "Yes, proceed"), ("grok", "command", 60, groks, "Yes, proceed"),
@@ -60,6 +64,7 @@ private let pis = [
         ),
         ("muse", "command", 60, muses, "Allow this stage once"),
         ("fx", "command", 40, fxs.map { $0.replacing(" exact command", with: "…") }, "Yes"),
+        ("fx", "command", 47, fxs.map { $0.replacing(" command", with: "…") }, "Yes"),
         ("fx", "command", 60, fxs, "Yes"),
         ("pi", "question", 30, pis, "Yes"), ("pi", "question", 40, pis, "Yes"), ("pi", "question", 60, pis, "Yes")
     ] as [(String, String, Int, [String], String)])
@@ -82,10 +87,21 @@ func aLongAnswerIsReadWhole(
     #expect(run.words == ["Safety review unavailable: the reviewe…"])
 }
 
-/// An answer's first row may be as wide as the window. One cut there has no second.
-@Test func anAnswerThatFillsItsRowIsWhole() throws {
-    let screen = "Trust it?\n\n❯ 1. Yes\n  2. Yes, and always\n     for this folder\n  3. No"
-    #expect(AgentMenu.read(screen, columns: 20)?.labels == ["Yes", "Yes, and always for this folder", "No"])
+/// An answer's first row may be as wide as the window. One of Muse's that is cut there has no second.
+@Test(arguments: [("muse", 20, ""), ("muse", 13, "…"), ("muse", 14, "…"), ("codex", 13, "")])
+func anAnswerThatFillsItsRowIsWhole(_ agent: String, columns: Int, sign: String) {
+    let screen = "Trust it?\n\n❯ 1. Yes\n  2. Yes, and always\n     for this folder\n  3. No, stop"
+    let labels = ["Yes", "Yes, and always for this folder", "No, stop" + sign]
+    #expect(AgentMenu.read(screen, of: agent, columns: columns)?.labels == labels)
+}
+
+/// A long path is broken where the window ends. A word that fits in a row is not.
+@Test(arguments: [
+    ("     /private/tmp/the-upload", "s-of-today from here", ""), ("     /private/tmp/", "the-uploads", ""),
+    ("  2. Yes, and allow access to", "/private/tmp/the-uploads", " "), ("  3. Yes, and ask no more of", "it", " "),
+    ("     /private/tmp/the-upload", "", "")
+]) func aBrokenWordHasNoSpaceInIt(_ row: String, next: String, gap: String) {
+    #expect(AgentMenu.gap(row, next, wide: 29) == gap)
 }
 
 /// A yes that is cut may be one for good, and any other answer may say something else than it seems to.
@@ -147,7 +163,8 @@ private func told(_ tool: String, _ input: JSONValue) throws -> ToldAsk {
     let run = "touch narrow-66577-notes-of-the-upload-queue.txt && ls -la"
     let command = try #require(
         AgentMenu.read(
-            narrow("codex", "command", columns), told: [told("Bash", .obj(["command": .string(run)]))]))
+            narrow("codex", "command", columns), told: [told("Bash", .obj(["command": .string(run)]))],
+            columns: columns))
     #expect(command.labels == codexs && command.options.map(\.key) == ["y", "p", "\u{1B}"] && !command.isCut)
     let options = failing.options.map {
         JSONValue.obj(["label": .string($0.label), "description": .string($0.about)])

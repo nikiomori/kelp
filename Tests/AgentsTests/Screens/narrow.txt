@@ -19,6 +19,27 @@
    4. No
 
  tab to amend · esc to cancel
+== claude command 47
+───────────────────────────────────────────────
+ Bash command
+ Make the note of the upload queue
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ touch
+  narrow-64016-notes-of-the-upload-queue.txt
+  && ls -la
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and always allow access to
+      /private/tmp/kproj-which-has-a-long-name
+      -too/uploads from this project
+   3. Yes, and switch to auto mode · auto mode
+      handles these prompts for you
+   4. No
+
+ tab to amend · esc to cancel
 == claude command 60
 ────────────────────────────────────────────────────────────
  Bash command
@@ -453,6 +474,23 @@ Change approval defaults in /permissions
 
 ────────────────────────────────────────
 enter confirm    esc cancel
+== fx command 47
+───────────────────────────────────────────────
+  Permission needed · Choose one      Command
+
+  Would you like to run the following command?
+  Safety review unavailable: the reviewer did n
+  $ # runs in your shell (/bin/zsh)
+    touch
+    narrow-64016-notes-of-the-upload-queue.txt
+    && ls -la
+
+  ❯ 1. Yes
+    2. Yes, and don't ask again for this exact
+    3. No
+
+───────────────────────────────────────────────
+1–3 choose now    enter confirm    esc cancel
 == fx command 60
 ────────────────────────────────────────────────────────────
   Permission needed · Choose one                   Command

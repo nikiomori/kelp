@@ -350,6 +350,12 @@ private enum Dialogs {
 
           Queue.swift          m
           Retry.swift          a
+        """,
+        """
+        ❯ 1. Free the slot
+        This comes first.
+          2. Put the file back
+          3. Say so to the user when both are done and the tests have passed
         """, ""
     ]
 }
@@ -515,7 +521,7 @@ func aNumberedMessageOverTheInputBoxIsNoMenu(_ message: String, box: String) {
             == "rm -f notes.txt the-notes-of-the-day-before.txt && echo \"a slot stays taken\" > notes.txt")
     #expect(
         command.words == [
-            #"Stage 1/2 Current argv: ["rm","-f","notes.txt","the-notes-of-the-day- before.txt"]"#
+            #"Stage 1/2 Current argv: ["rm","-f","notes.txt","the-notes-of-the-day-before.txt"]"#
         ])
     // At first it doesn't say what it asks, nor take keys.
     let first = Dialogs.museCommand.replacing(
