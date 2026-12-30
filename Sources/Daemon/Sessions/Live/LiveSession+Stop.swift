@@ -218,8 +218,10 @@ extension LiveSession.State {
     /// Limit: not on a host, where tmux swallows their reports.
     private static let endsAtNo: Set = ["copilot", "crush", "grok"]
     /// Whether that is one of theirs. Crush reports only the first of several in a row, but its forms are told apart.
+    /// What a command of the user's made it ask is none.
     var endsAtNo: Bool {
-        Self.endsAtNo.contains(agent.id) && (agent.id == "crush" ? dialog.menu?.isForm == false : !dialog.isOwnQuestion)
+        Self.endsAtNo.contains(agent.id) && !isUsers
+            && (agent.id == "crush" ? dialog.menu?.isForm == false : !dialog.isOwnQuestion)
     }
 
     /// Notes what a permission of theirs was answered. In Grok's terminal Esc is no answer yet, so a "Yes" may follow.
