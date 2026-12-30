@@ -160,9 +160,9 @@ public enum CrushChat {
         _ data: [String: Any], _ detail: [String: Any], said: String, _ agents: inout [String: String]
     ) -> ChatLines.Helper? {
         guard startsAgent(data), let id = data["tool_call_id"] as? String else { return nil }
-        let isSent = data["name"] as? String == "agent_dispatch"
-        guard let name = detail["label"] as? String, isSent || detail["backgrounded"] as? Bool == true else {
-            return .init(id: id, done: !isSent && data["is_error"] as? Bool != true, report: said)
+        let worksOn = data["name"] as? String == "agent_dispatch" || detail["backgrounded"] as? Bool == true
+        guard worksOn, let name = detail["label"] as? String else {
+            return .init(id: id, done: data["is_error"] as? Bool != true, report: said)
         }
         agents[name] = id
         return .init(id: id, kind: String(name.prefix { $0 != "-" }))
