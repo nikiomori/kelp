@@ -5,7 +5,7 @@ import Foundation
 // A dialog of the agent's own that the user left open over its field ("/config", "/model"). No agent tells of it. What
 // is typed then is lost in it, and the Return may change a setting. The field is known by what stands before the cursor
 // in it ("❯"), as it was when a message last stood there, and a menu with numbers by those.
-// OpenCode, Kilo and Grok hide the cursor under what asks something by itself (a new version, a plan's limit). Such a
+// OpenCode and Kilo hide the cursor under what asks something by itself (a new version, a plan's limit). Such a
 // box gets no key at all.
 // Limit: not known until this kelpd has sent the agent something, nor in tmux on a host, nor of one that a key (⌃R)
 // opened while the agent worked. It is typed as ever then.

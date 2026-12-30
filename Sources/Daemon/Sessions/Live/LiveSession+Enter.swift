@@ -33,8 +33,9 @@ extension LiveSession.State {
 
     /// Looks whether the last `count` bytes such an agent printed show its field: the cursor is there once a frame is
     /// whole, with the field's mark before it. As they start they may show it for a moment on a screen that is empty.
+    /// Limit: not Grok's, which may hide it at rest without the focus too. That wasn't tried.
     mutating func noteField(in count: Int) {
-        guard !kept.showedField, readsDialogs, hidesCursorOverField, let size,
+        guard !kept.showedField, readsDialogs, hidesCursorOverField, record.agent != "grok", let size,
             ring.suffix(count + 8).range(of: Self.frameEnd) != nil,   // it may be cut in two
             let end = ring.range(of: Self.frameEnd, options: .backwards),
             Self.lastSaid(of: "25", in: ring[..<end.lowerBound]) == UInt8(ascii: "h")

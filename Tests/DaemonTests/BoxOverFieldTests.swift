@@ -6,7 +6,7 @@ import Testing
 
 @testable import Daemon
 
-// What comes up by itself over an agent's field at rest (a new version, a plan's limit): OpenCode, Kilo and Grok hide
+// What comes up by itself over an agent's field at rest (a new version, a plan's limit): OpenCode and Kilo hide
 // the cursor under it, and nothing else tells.
 
 /// A stand-in for OpenCode, whose cursor is in its field, behind a bar. A box is over that while the file `box` is
@@ -198,7 +198,7 @@ func aBoxOverTheFieldTakesNothing(when: String) async throws {
 /// The field was shown once a whole frame has the cursor behind the field's mark: on an empty screen, which some starts
 /// have for a moment, it is no field. That goes over an update of Kelp's.
 @Test(arguments: [
-    ("opencode", "\u{2503}  \u{1B}[?25h\u{1B}[?2026l", true), ("grok", "\u{276F} \u{1B}[?25h\u{1B}[?2026l", true),
+    ("opencode", "\u{2503}  \u{1B}[?25h\u{1B}[?2026l", true), ("grok", "\u{276F} \u{1B}[?25h\u{1B}[?2026l", false),
     ("opencode", "\u{1B}[?25h\u{1B}[?2026l", false), ("opencode", "\u{2503}  \u{1B}[?25h", false),
     ("opencode", "\u{2503}  \u{1B}[?25l\u{1B}[?2026l", false), ("opencode", "\u{2503}  \u{1B}[?2026l", false),
     ("copilot", "\u{276F} \u{1B}[?25h\u{1B}[?2026l", false)
