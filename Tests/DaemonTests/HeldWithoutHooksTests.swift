@@ -147,8 +147,8 @@ func aTurnWithoutHooksGoesOnWhileItsSubagentsWork(agent: String, wakes: String) 
     #expect(chat.states == [.working, .done])
 }
 
-/// What waited for the end of a turn stays the user's to send after a stop, which leaves them at work. The agent
-/// reports it, or only prints it.
+/// A stop leaves them at work. The turn isn't done once they are, and what waited for its end stays the user's to send.
+/// The agent reports the stop, or only prints it.
 @Test(arguments: ["state=idle", "draw Interrupted"])
 func aMessageWaitsOnAfterAStopThatLeavesSubagentsAtWork(stopped: String) async throws {
     let chat = try await Untold("crush"), later = "state=error"
@@ -161,7 +161,8 @@ func aMessageWaitsOnAfterAStopThatLeavesSubagentsAtWork(stopped: String) async t
     #expect(try await waitFor(20) { chat.row?.answeredAtWork == true })
     for name in ["One", "Two"] { try chat.ended(name) }
     #expect(try await waitFor(20) { chat.tasks.isEmpty && chat.row?.status != .working })
-    #expect(chat.row?.next == [later] && chat.states == [.working, .done])
+    #expect(chat.row?.next == [later] && chat.row?.nextHeld == 1 && chat.states == [.working, .idle])
+    #expect(chat.row?.summary == "Stopped by you" && chat.row?.unread == false)
 
     chat.says("state=working")
     #expect(try await waitFor(20) { chat.row?.status == .working })

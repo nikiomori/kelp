@@ -138,8 +138,12 @@ extension LiveSession {
             (st.shown.unsettled, st.kept.holding, st.record.answered) = (nil, true, true)
             if isNew {
                 st.trail.add("its turn is over, and agents it sent go on")
-                (st.record.unread, st.kept.unheard) = (true, [])
-                if st.stopsNow { st.record.nextHeld = st.record.next?.count }   // what waited is the user's to send now
+                (st.kept.cut, st.kept.unheard) = (st.stopsNow, [])
+                if st.kept.cut {
+                    st.record.nextHeld = st.record.next?.count   // what waited is the user's to send now
+                } else {
+                    st.record.unread = true
+                }
             }
             emit(st.sync() ?? st.record)
             return true
