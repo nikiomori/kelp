@@ -290,11 +290,11 @@ func withoutItsHookAKeyAnswers(asked: String, reported: String, pressed: String?
     #expect(chat.told == ["touch a.txt": "deny"])
 }
 
-/// What an agent in the background asked goes with it, and its hook too.
-@Test func aQuestionGoesWithTheAgentThatAskedIt() async throws {
+/// What an agent in the background asked goes with it, and its hook too, also where the row doesn't have that agent.
+@Test(arguments: [true, false]) func aQuestionGoesWithTheAgentThatAskedIt(onTheRow: Bool) async throws {
     let chat = try await AskingChat()
     defer { chat.w.d.stop() }
-    _ = chat.live.subagent("helper", kind: "general-purpose", task: nil)
+    if onTheRow { _ = chat.live.subagent("helper", kind: "general-purpose", task: nil) }
     try await chat.asks("touch s.txt", at: 1, by: "helper")
     #expect(try await chat.row()?.summary == "Allow touch s.txt?")
     _ = chat.live.subagent("helper", kind: nil, task: nil)

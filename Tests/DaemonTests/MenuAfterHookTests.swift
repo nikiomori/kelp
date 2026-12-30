@@ -48,16 +48,16 @@ private let one = ("touch notes.txt", "May I add a notes file?"), two = ("touch 
 
 extension Asked {
     fileprivate func hears(
-        _ hook: String, _ event: String, _ payload: JSONValue = .object([:]), at: TimeInterval? = nil
+        _ hook: String, _ event: String, _ payload: JSONValue = .object([:]), at: TimeInterval? = nil,
+        by agent: String? = nil
     ) async throws {
         guard case .object(var fields) = payload else { return }
         fields["hook_event_name"] = .string(hook)
         let said = JSONValue.object(fields)
-        _ = try await w.c.call(
-            SessionHook(
-                id: id, event: event,
-                notification: SessionHook.notification(of: said),
-                hookName: hook, at: at))
+        var heard = SessionHook(
+            id: id, event: event, notification: SessionHook.notification(of: said), hookName: hook, at: at)
+        heard.agentId = agent
+        _ = try await w.c.call(heard)
     }
     /// The agent's prompt went in and it is up, so its hooks can come.
     fileprivate func working() async throws {
@@ -268,6 +268,55 @@ func aNoInItsMenuEndsTheTurnAndAYesDoesnt(
     #expect(a.pressed == "RET;" + keys)
 }
 
+/// Words in place of an answer to Codex's own question go in though an agent that it started asks too: the No ended its
+/// turn, and its prompt is free. What that agent asks stays on the row, for the terminal to answer. Stop presses
+/// nothing then: Esc would take Codex back into what was said.
+@Test func wordsGoInWhileAnAgentItStartedAsks() async throws {
+    var codex = asker(says("working") + menu(one.0, one.1), says("working idle") + "› Ask Codex to do anything")
+    (codex.id, codex.hooks) = (Session.codexAgent, .codexConfig)
+    codex.args += CodexHooks.args   // as if it agreed on Kelp's hooks
+    let a = try await Asked(codex)
+    defer { a.w.d.stop() }
+    try await a.working()
+    let chat = try #require(a.w.d.sessions.existing(a.id))
+    _ = chat.subagent("helper", kind: "", task: "Add the second")
+    try await a.hears("PermissionRequest", "waiting", command(two.0, two.1), at: 2, by: "helper")
+    try await a.hears("PermissionRequest", "waiting", command(one.0, one.1), at: 3)
+    try #require(try await waitFor(15) { try await a.row()?.choices?.count == 3 })
+    let card = try #require(try await a.row())
+    var no = SessionChoose("deny", to: card)
+    no.wordsFollow = true
+    #expect(try await a.w.c.call(no))
+    _ = try await a.w.c.call(SessionSend(id: a.id, text: "Use a folder"))
+    #expect(try await waitFor(15) { a.pressed?.replacing(";", with: "") == "EUse a folderRET" })
+    let row = try #require(try await a.row())
+    #expect(row.status == .waiting && row.summary == "Add the second asks: \(two.0)" && row.choices == nil)
+    #expect(row.next == nil)
+    _ = try await a.w.c.call(SessionStop(id: a.id))
+    _ = try await a.w.c.call(SessionSend(id: a.id, text: "And a date"))
+    #expect(try await waitFor(15) { a.pressed?.replacing(";", with: "") == "EUse a folderRETAnd a dateRET" })
+}
+
+/// What an agent that Qwen Code started asks is told once a notice says that its dialog is there. Of one that it runs
+/// in the background no notice comes, as it turns that down by itself.
+@Test func whatAnAgentItStartedAsksWaitsForTheNoticeOfItsDialog() async throws {
+    let a = try await Asked(asker("busy", menu(one.0, one.1)))
+    defer { a.w.d.stop() }
+    try await a.working()
+    let chat = try #require(a.w.d.sessions.existing(a.id))
+    try await a.hears("PermissionRequest", "waiting", command(one.0, one.1), at: 2, by: "helper")
+    try await a.hears("PermissionRequest", "waiting", command(two.0, two.1), at: 3, by: "another")
+    chat.state.withLock { $0.dialog.since = .distantPast }
+    chat.tick()
+    #expect(try await a.row()?.status == .working && a.told.isEmpty)
+    chat.write(Data("\r".utf8))
+    try await a.hears(
+        "Notification", "waiting", .obj(["notification_type": "permission_prompt", "message": "Permission needed"]),
+        at: 4, by: "helper")
+    try #require(try await waitFor(15) { !a.told.isEmpty })
+    #expect(a.told.first?.summary == "Allow touch notes.txt?" && a.told.first?.choices?.count == 3)
+}
+
 /// A report that comes late ends no turn by itself. Stop does then: its key means nothing to an agent at rest.
 @Test func stopEndsTheTurnOfAnAgentAtRest() async throws {
     var claude = asker("ready", says("working idle") + "at its prompt", "still there")
@@ -467,7 +516,8 @@ func ownWordsAnswerAPage(words: String, typed: String) async throws {
 }
 
 /// A menu that is about something else, or a command nobody told, isn't shown as the question, and its "Yes" isn't
-/// pressed for that. Nor is one's that is too long to show: what is cut off could be anything.
+/// pressed for that. Nor is one's that is too long to show: what is cut off could be anything. The row says what is
+/// asked, with no answers.
 @Test(
     arguments: [
         ("  Select Model\n\n› 1. gpt-6-luna\n  2. gpt-6-terra\n\n  Press enter to confirm or esc to go back", one.0),
@@ -480,7 +530,8 @@ func anotherMenuIsNotTheQuestions(_ screen: String, asked: String) async throws 
     try await a.hears("PermissionRequest", "waiting", command(asked, one.1))
     try #require(try await waitFor(15) { try await a.row()?.status == .waiting })
     let row = try #require(try await a.row())
-    #expect(row.choices == nil && row.asksPermission == (asked == one.0))
+    #expect(
+        row.choices == nil && !row.asksPermission && row.summary.hasPrefix("Asker asks: \(asked.prefix(12))"))
     for answer in ["allow", "deny", "Yes, proceed"] {
         #expect(try await !a.w.c.call(SessionChoose(id: a.id, answer: answer, question: row.summary)))
     }

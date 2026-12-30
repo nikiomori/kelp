@@ -187,11 +187,14 @@ extension LiveSession.State {
             "", ProgramStatus.ask("question"), ProgramStatus.ask("permission"), AgentMenu.crushsReport,
             AgentMenu.crushsQuestion, AgentMenu.groksPlanReport, AgentMenu.claudesReport
         ]
-        if empty.contains(record.summary) || record.summary.contains(" [1] ") { dialog.report = record.summary }
+        if empty.contains(record.summary) || record.summary.contains(" [1] ") || kept.hostAsks.count > 1 {
+            dialog.report = record.summary
+        }
         if dialog.before != nil || menusWords != nil || dialog.report != nil {
             record.summary = menu.question ?? menu.words.first ?? ProgramStatus.ask("question") ?? ""
         }
-        if dialog.menu != nil { menuID = UUID() }   // its report, or its status, gave the first one its own
+        // Its report, or its status, gave the first one its own, but for one told while its menu wasn't there.
+        if dialog.menu != nil || menusName && record.status == .waiting { menuID = UUID() }
         (dialog.menu, dialog.saysSignIn) = (menu, menu.isSignIn)
         (record.choices, record.asksWhole) = (menu.isTerminals ? nil : menu.labels, command)
         record.choiceNotes = menu.options.allSatisfy(\.note.isEmpty) ? nil : menu.options.map(\.note)
@@ -233,7 +236,7 @@ extension LiveSession.State {
         if answeredOne() {
             detector.override(.working, because: "an answer from Kelp")
         } else {
-            (record.status, record.summary) = (.working, "")
+            tellsAnother()
         }
     }
 
