@@ -31,6 +31,7 @@ document.head.append(imports);
 
 function check(ok, message) { if (!ok) throw Error(message); }
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+const stood = () => new Promise(resolve => setTimeout(resolve, 650));   // a question takes no answer before
 async function run() {
   localStorage.clear();
   const html = await fetch(phone + 'index.html').then(r => r.text());
@@ -117,6 +118,9 @@ async function run() {
   await settle();
   event({ ...base, status: 'waiting', ask: { kind: 'permission', text: 'Allow ls?', id: 'q' } });
   say('Not that');
+  check($('text').value === 'Not that' && replies.length === 1, 'Words at once stay in the field here too');
+  await stood();
+  say('Not that');
   await settle();
   check(replies.join() === 'Go on (),Not that (q)', 'Words say which question the page showed, or that it showed none');
 
@@ -134,7 +138,7 @@ async function run() {
   ];
   for (const [what, agent, act, goes] of cases) {
     row(agent);
-    await settle();
+    await (agent.ask ? stood() : settle());
     body.scrollTop = 100;
     body.dispatchEvent(new Event('scroll'));
     const sent = replies.length + moved.length;

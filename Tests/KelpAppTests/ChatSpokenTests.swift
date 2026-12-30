@@ -106,9 +106,10 @@ extension OneAtATime {
             for window in [window(answer), window(files)] {
                 for (index, name) in names.enumerated() {
                     first = nil
+                    // Pressed again while it isn't there yet, so one of the picture before may still come.
                     let opened = try await waitFor {
                         read(window).filter { $0.spokenWords == name }.forEach { $0.spokenPress() }
-                        return first != nil
+                        return first == index
                     }
                     #expect(opened && row == names && first == index, "\(name): \(row) \(first ?? -1)")
                 }
