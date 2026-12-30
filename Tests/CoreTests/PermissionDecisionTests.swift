@@ -3,13 +3,14 @@ import Foundation
 import Testing
 
 /// What the permission hook tells the agent for Kelp's answer. This Session allows and hands back the agent's own
-/// offers, each kept for this session only, even one that would have saved a rule in the project's settings; an
-/// answer Kelp doesn't know denies.
+/// offers, each kept for this session only, even one that would have saved a rule in the project's settings; a No that
+/// ends the turn says so too, as the agent's menu means it; an answer Kelp doesn't know denies.
 @Test(
     arguments: [
         ("allow", nil, #"{"behavior":"allow"}"#),
         ("deny", nil, #"{"behavior":"deny","message":"Denied in Kelp"}"#),
         ("later", nil, #"{"behavior":"deny","message":"Denied in Kelp"}"#),
+        ("stop", nil, #"{"behavior":"deny","interrupt":true,"message":"Denied in Kelp"}"#),
         (
             "session",
             [

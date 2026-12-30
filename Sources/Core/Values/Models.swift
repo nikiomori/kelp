@@ -187,8 +187,8 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var allowsForSession: String?
     /// The whole command a permission asks to run, when `summary` has only its first line.
     public var asksWhole: String?
-    /// What else its dialog says, for an agent whose question is read off its screen.
-    public var asksNote: String?
+    /// What else its dialog says, read off its screen, and which question it is ("": only its terminal has answers).
+    public var asksNote: String?, questionId: String?
     /// True while the program waits for a password (its terminal reads without echo, as sudo, ssh and `read -s` do):
     /// the app types there in Secure Keyboard Entry and shows a lock. nil otherwise, and once the line is sent.
     public var passwordPrompt: Bool?

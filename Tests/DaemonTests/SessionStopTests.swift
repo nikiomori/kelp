@@ -14,9 +14,9 @@ private struct Chat {
     /// `keys` are those Kelp presses, and `ends` those the agent takes.
     init(
         _ gives: AgentManifest.GivesBack?, as name: String = "asker", keys: [String] = ["\u{1B}"],
-        ends: [String]? = nil, mark: String = ">", queue: FieldAgent.Queue? = nil
+        ends: [String]? = nil, mark: String = ">", queue: FieldAgent.Queue? = nil, after: String = "idle"
     ) async throws {
-        agent = FieldAgent(stops: ends ?? keys, givesBack: gives != nil, mark: mark, queue: queue)
+        agent = FieldAgent(stops: ends ?? keys, givesBack: gives != nil, mark: mark, queue: queue, after: after)
         let manifest = AgentManifest(
             id: name, name: "Asker", command: "/bin/bash", args: agent.args, env: agent.env, stopKeys: keys,
             givesBack: gives)
@@ -46,6 +46,20 @@ func theNextMessageGoesAloneAfterAStop(_ gives: AgentManifest.GivesBack?, mark: 
     #expect(try await chat.stop() == back)
     #expect(chat.live.tookBack(sent) == (back != nil) && !chat.live.tookBack(Date()))
     #expect(try await waitFor { chat.live.snapshot.status == .idle })
+    try await chat.say("only its name")
+    #expect(chat.agent.lines == ["fix the queue", "only its name"])
+}
+
+/// Claude Code says that it works as long as an agent it started does. Stopped before its first word it says nowhere
+/// that it was, but for the message in its field again. The next one goes in at once then, and what waited stays.
+@Test func aMessageTakenBackEndsTheTurnBesideItsAgent() async throws {
+    let chat = try await Chat(.taken, as: "claude", after: "working")
+    defer { chat.w.d.stop() }
+    try await chat.say("fix the queue")
+    _ = chat.live.subagent("a", kind: "", task: "Look at the tests")
+    _ = try await chat.w.c.call(SessionNext(id: chat.id, add: "and its links"))
+    #expect(try await chat.stop() == "fix the queue")
+    #expect(chat.live.snapshot.answeredAtWork && chat.live.snapshot.nextHeld == 1)
     try await chat.say("only its name")
     #expect(chat.agent.lines == ["fix the queue", "only its name"])
 }
@@ -129,6 +143,38 @@ func whatCrushKeptForLaterComesBack(count: Int, queue: FieldAgent.Queue) async t
     #expect(chat.agent.lines == ["fix the queue"] + kept + ["only its name"])
 }
 
+/// OpenCode's own keys end its turn only, so one more ends the agents it left at work: Kelp's plugin in it hears that
+/// one. It is no text in the field, so the next message goes.
+@Test(arguments: [true, false]) func aStopOfOpenCodeEndsItsAgentsToo(atWork: Bool) async throws {
+    let chat = try await Chat(nil, as: "opencode", keys: ["\u{1B}", "\u{1B}"])
+    defer { chat.w.d.stop() }
+    try await chat.say("fix the queue")
+    if atWork { _ = chat.live.subagent("b", kind: "general", task: "Look at the tests") }
+    #expect(try await chat.stop() == nil)
+    #expect(try await waitFor { chat.live.snapshot.status == .idle })
+    try await chat.say("only its name")
+    // The agent here knows no such key and takes all of it but the Esc for text.
+    #expect(chat.agent.lines.last == (atWork ? "[34~" : "") + "only its name")
+}
+
+/// Once the turn is over, no key of Codex's or Kilo's ends the agents that go on: Esc would lead Codex back into what
+/// was said.
+@Test(arguments: ["codex", "kilo"]) func onlyTheAgentStopsWhatItStarted(agent: String) async throws {
+    let chat = try await Chat(nil, as: agent)
+    defer { chat.w.d.stop() }
+    try await chat.say("fix the queue")
+    _ = chat.live.subagent("b", kind: "general", task: "Look at the tests")
+    _ = try await chat.w.c.call(SessionHook(id: chat.id, event: "done", hookName: "Stop"))
+    await #expect(throws: RPCError.refused("Only Asker can stop the agents it started: ask it to.")) {
+        try await chat.stop()
+    }
+    chat.live.stopClosing()
+    _ = chat.live.subagent("b", kind: nil, task: nil)
+    #expect(try await chat.stop() == nil)
+    #expect(try await waitFor(20) { chat.live.snapshot.status == .done })
+    #expect(chat.agent.keys.isEmpty)
+}
+
 /// What is typed right after a stop isn't read as one key with it. Crush takes what follows an Esc within 50 ms so, as
 /// this one does: it loses the Esc and the "/".
 @Test func aCommandAfterAStopIsWhole() async throws {
@@ -203,7 +249,9 @@ func aStopClosesAQuestionButNotTheOneAtTheStart(agent: String, keys: [String], p
     ("see [1]", "[2]", false), ("/p/a.png /p/b.png fix it", "[Image #1] [Image #2] fix it", true),
     ("/p/a.png fix it", "[Image #1] fix that", false), ("a\nb\nc\nd", "📄 #1", true),
     ("/p/a.png fix it", "📷 #1 fix it", true), ("look at it", "look at \u{F03E} #2", true), ("a\nb", "txt #1", true),
-    ("fix the queue", "issue #1", false), ("fix the\nqueue", " ::: queue", true), ("fix the queue", "  ┃  ", false)
+    ("fix the queue", "issue #1", false), ("fix the\nqueue", " ::: queue", true), ("fix the queue", "  ┃  ", false),
+    ("fix the queue", "☤ ❯ fix the queue", true), ("/p/a.png is dark", "❯ @/p/a.png is dark", true),
+    ("/p/a.png /p/b.png fix it", "❯ [Image #1] [Image #2] @/p/b.png fix it", true)
 ])
 func theFieldHoldsTheMessage(_ text: String, row: String, is held: Bool) {
     #expect(LiveSession.ends(text, with: LiveSession.field(row)) == held)

@@ -480,6 +480,9 @@ async function run() {
   check(document.getElementById('a-about').hidden && document.getElementById('a-about-note').hidden, 'A question without a command should show none');
   check(document.getElementById('a-choices').hidden && field.placeholder === (ru ? 'Ответить' : 'Answer'),
     'A question without answers is answered by typing alone');
+  event({ ...asking, agentName: 'Codex', ask: { kind: 'question', text: 'Codex asks: ls', elsewhere: true } });
+  check(field.placeholder === (ru ? 'Сообщение для Codex' : 'Message Codex'), 'Words are a message where only the terminal takes an answer');
+  event({ ...asking, ask: { kind: 'question', text: 'CSV or JSON?' } });
 
   // Scrolled up, the new turns show as "↓ N new"; a tap goes down to them, and the end reads them.
   const pill = document.getElementById('a-new');

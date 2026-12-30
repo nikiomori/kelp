@@ -239,9 +239,9 @@ private func onHost() -> LiveSession.State {
 
     s.hook(.waiting, asker: "")
     s.hook(.waiting, asker: "a1")
-    _ = s.sync()
+    let first = s.sync()?.questionId
     s.tool("PostToolBatch", agent: nil)
-    #expect(s.sync() == nil)   // the subagent's dialog is still open
+    #expect(s.sync()?.status == .waiting && s.record.questionId != first)   // the subagent's dialog is still open
     s.tool("PostToolBatch", agent: "a1")
     #expect(s.sync()?.status == .working)
 

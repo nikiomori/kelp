@@ -4,8 +4,8 @@ import Foundation
 /// The lines an edit would change, from its call alone: what an agent asks to be allowed, before anything came of it.
 enum AskedEdit {
     /// What the agents call the text an edit looks for, the text it puts there, and all of a file it writes.
-    private static let before = ["old_string", "old_str", "oldString", "oldText", "TargetContent"]
-    private static let after = ["new_string", "new_str", "newString", "newText", "ReplacementContent"]
+    private static let before = ["old_string", "old_str", "oldString", "oldText", "TargetContent", "find"]
+    private static let after = ["new_string", "new_str", "newString", "newText", "ReplacementContent", "replace"]
     private static let whole = ["content", "contents", "file_text", "CodeContent"]
     /// Lines past which two versions are compared by their start and end only, which stays quick.
     private static let most = 2000
@@ -66,11 +66,14 @@ enum AskedEdit {
     }
 
     private static func changed(from old: String, to new: String) -> [String] {
+        numbered(from: old, to: new).map(WorkLog.unnumbered)
+    }
+
+    /// The same with the lines' numbers, as pi has them.
+    static func numbered(from old: String, to new: String) -> [String] {
         let new = new.hasSuffix("\n") ? String(new.dropLast()) : new,
             old = old.hasSuffix("\n") ? String(old.dropLast()) : old
         let many = [old, new].reduce(0) { $0 + $1.utf8.count { $0 == 10 } } > most
-        let lines =
-            old.isEmpty || many ? GrokChat.changed(from: old, to: new) : ChatLines.numbered(from: old, to: new)
-        return lines.map(WorkLog.unnumbered)
+        return old.isEmpty || many ? GrokChat.changed(from: old, to: new) : ChatLines.numbered(from: old, to: new)
     }
 }

@@ -156,6 +156,9 @@ extension SessionOffers: Handled {
         // A paused chat is asked for as it's opened, before it runs.
         guard let session = try addons.live[id]?.snapshot ?? addons.store.session(id), session.tmux == nil
         else { return Offers() }
+        if let files = TuningFiles(session, in: addons.setup.root.appendingPathComponent("history")) {
+            return files.offers?.listed ?? Offers()
+        }
         if let tuning = AgentTuning(agent: session.agent) {
             let asked = AgentsModels(agent: tuning.rawValue, worktreeId: session.worktreeId)
             return Offers(models: try asked.offered(tuning, addons.setup), modes: tuning.modes)
@@ -209,10 +212,20 @@ extension SessionTune: AsyncHandled {
         guard let session = try chats.sessions.existing(id)?.snapshot ?? chats.sessions.store.session(id),
             session.tmux == nil
         else { return false }
+        let live = chats.sessions.existing(id), conversations = chats.sessions.agentUsage.conversations
+        if let files = conversations.tuning(of: session) {
+            if let live {
+                return try await live.pick(self, files, in: conversations.conversation(of: session, live: live))
+            }
+            guard files.offers != nil else { return false }
+            // A chat that sleeps takes it as it wakes.
+            try files.put(.init(ChatChoice(self, after: files.pick?.due(nil)), in: nil, over: nil))
+            return true
+        }
         guard session.agent == Session.claudeAgent else {
             return AgentTuning(agent: session.agent) == nil ? false : try await chats.tune(self)
         }
-        guard let live = chats.sessions.existing(id) else { return false }
+        guard let live else { return false }
         defer { chats.sessions.publish(live) }   // with what was chosen
         return try await live.tune(self)
     }

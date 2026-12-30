@@ -9,10 +9,13 @@ const isQuestion = one => typeof one?.question === 'string' && Array.isArray(one
   && one.options.every(option => typeof option?.label === 'string');
 
 /** An Agent as the page uses it: an unknown status is idle, an unknown kind of ask is a question (answered by text).
-    A question may list `choices`, the labels of its answers, one of which `choose` takes; a permission may say what
-    This Session would allow (`session`). A dialog of several questions lists them (`questions`: {question, several,
-    options: [{label, about}]}), and `answer` takes them all. `next` is what waits for the agent's turn to end. `bot`: one of
-    the user's OpenBot bots, which takes only text: it has no terminal, and Kelp can't stop, name or close it. */
+    A question may list `choices`, the labels of its answers, one of which `choose` takes, with their `keys`, the command
+    it is about (`whole`, which goes back with the answer) and a `note`; a permission may say what This Session would
+    allow (`session`). A dialog of several questions lists them (`questions`: {question, several,
+    options: [{label, about}]}), and `answer` takes them all. `elsewhere`: only the agent's terminal, or OpenBot, takes
+    an answer, and words are a message. `next` is what waits for the agent's turn to end, but for
+    the first `held` of them, which are the user's to send. `bot`: one of the user's OpenBot bots, which takes only text:
+    it has no terminal, and Kelp can't stop, name or close it. */
 export function agentFrom(raw) {
   const choices = Array.isArray(raw.ask?.choices) && raw.ask.choices.every(c => typeof c === 'string') ? raw.ask.choices : null;
   const permission = raw.ask?.kind === 'permission' && typeof raw.ask.id === 'string' && !!raw.ask.id;
@@ -20,12 +23,15 @@ export function agentFrom(raw) {
   const notes = choices && Array.isArray(raw.ask.notes) ? raw.ask.notes : null;
   const questions = !permission && Array.isArray(raw.ask?.questions) && raw.ask.questions.length && raw.ask.questions.every(isQuestion)
     ? raw.ask.questions : null;
+  const words = value => (typeof value === 'string' ? value : null);
   const ask = raw.ask && typeof raw.ask.text === 'string'
     ? { kind: permission ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices, notes, questions, session,
-        later: permission && raw.ask.later === true }
+        whole: words(raw.ask.whole), note: words(raw.ask.note), keys: choices && Array.isArray(raw.ask.keys) ? raw.ask.keys : null,
+        later: permission && raw.ask.later === true, elsewhere: raw.ask.elsewhere === true }
     : null;
   const next = Array.isArray(raw.next) ? raw.next.filter(text => typeof text === 'string') : [];
-  return { ...raw, status: STATUSES.includes(raw.status) ? raw.status : 'idle', ask, next, bot: String(raw.agent).startsWith('openbot:') };
+  const held = Number.isInteger(raw.held) ? raw.held : 0;
+  return { ...raw, status: STATUSES.includes(raw.status) ? raw.status : 'idle', ask, next, held, bot: String(raw.agent).startsWith('openbot:') };
 }
 
 /** `GET agents/<id>` may carry `turns`, the conversation's last ones in order: {role: "user", text, at?} what you
@@ -176,7 +182,9 @@ export const choose = (agent, answer, question, questionId, whole) => api('POST'
 export const answer = (agent, answers) => api('POST', `agents/${id(agent)}/answer`, { answers });
 /** Takes back a message that waits for the turn's end, or with `now` sends it at once. {ok: false}: it waits no more. */
 export const next = (agent, text, now) => api('POST', `agents/${id(agent)}/next`, { text, now });
-export const reply = (agent, text) => api('POST', `agents/${id(agent)}/reply`, { text });
+/** Words for the agent. `questionId`: what it asked as they were sent, which they answer while it still asks that, or
+    '' for nothing. */
+export const reply = (agent, text, questionId) => api('POST', `agents/${id(agent)}/reply`, { text, questionId });
 export const read = agent => api('POST', `agents/${id(agent)}/read`);
 /** A photo's bytes (a JPEG) for the agent, in parts one after another: a call is at most 128 KB, sealed and in base64.
     Resolves with the words that name it in a message; with nothing where an older Mac typed them into the agent. */

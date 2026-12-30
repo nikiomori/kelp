@@ -272,13 +272,14 @@ func aSendThatLooksLikeAMenuIsStillSent(text: String) async throws {
     #expect(event["method"]?.string == CIEvent.name && event["params"]?["error"]?.string?.isEmpty == false)
 }
 
-/// A banner answers the question it showed. Its session asks something else by now, or several things (the summary is the
-/// newest, the screen the oldest): nothing is pressed, and the caller shows the agent.
+/// A banner answers the question it showed. Its session asks something else by now, or several things, and nothing says
+/// which of them is on its screen: nothing is pressed, and the caller shows the agent.
 @Test func aBannerAnswersOnlyTheQuestionItShowed() async throws {
     let script =
         #"stty -icanon -echo; printf 'Do you want to proceed?\n\xe2\x9d\xaf 1. Yes\n  2. No\n'; IFS= read -rsn1 k; [[ -z "$k" ]] && echo ALLOWED; sleep 30"#
     let p = try daemon(agents: [
-        AgentManifest(id: "menu", name: "Menu", command: "/bin/bash", args: ["-c", script])
+        AgentManifest(
+            id: "menu", name: "Menu", command: "/bin/bash", args: ["-c", script], hooks: .settingsFlag("--settings"))
     ])
     defer { p.d.stop() }
     let s = try await p.c.call(SessionCreate(cwd: p.root.path, agent: "menu"))
@@ -291,7 +292,7 @@ func aSendThatLooksLikeAMenuIsStillSent(text: String) async throws {
     #expect(try await p.c.call(SessionChoose(id: s.id, answer: "allow", question: "Allow rm -rf build?")) == false)
     #expect(ls.state.withLock { $0.steering == nil })   // nothing set to press it later either
     #expect(!(try await screen()).contains("ALLOWED"))
-    ls.state.withLock { $0.kept.asking["a subagent"] = nil }
+    ls.tool("PostToolBatch", agent: "a subagent")
     #expect(try await p.c.call(SessionChoose(id: s.id, answer: "allow", question: "Allow rm -rf build?")))
     #expect(try await waitFor(5) { try await screen().contains("ALLOWED") })
 }
@@ -437,21 +438,17 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
         try d.store.save(s)
         try Data("out".utf8).write(to: history.appendingPathComponent("\(s.id).log"))
     }
-    let trail = history.appendingPathComponent("\(old.id).trail")
-    let orphan = history.appendingPathComponent("orphan.log"),
-        orphanTrail = history.appendingPathComponent("orphan.trail")
-    let fresh = history.appendingPathComponent("fresh.log")
-    for f in [trail, orphan, orphanTrail, fresh] { try Data().write(to: f) }
-    for f in [orphan, orphanTrail] {
+    let endings = ["log", "trail", "offers", "choice"], fresh = history.appendingPathComponent("fresh.log")
+    let gone = endings.map { history.appendingPathComponent("\(old.id).\($0)") }
+    let orphans = endings.map { history.appendingPathComponent("orphan.\($0)") }
+    for f in gone + orphans + [fresh] { try Data().write(to: f) }
+    for f in orphans {
         try fm.setAttributes([.modificationDate: Date() - 2 * 86400], ofItemAtPath: f.path)
     }
     d.sessions.pruneEnded()
     #expect(try d.store.sessions().map(\.id).sorted() == [recent.id, paused.id].sorted())
-    #expect(!fm.fileExists(atPath: history.appendingPathComponent("\(old.id).log").path))
+    #expect(!(gone + orphans).contains { fm.fileExists(atPath: $0.path) })
     #expect(fm.fileExists(atPath: history.appendingPathComponent("\(recent.id).log").path))
-    #expect(
-        !fm.fileExists(atPath: orphan.path) && !fm.fileExists(atPath: orphanTrail.path)
-            && !fm.fileExists(atPath: trail.path))
     #expect(fm.fileExists(atPath: fresh.path))   // a session being created writes its log before its record
 }
 

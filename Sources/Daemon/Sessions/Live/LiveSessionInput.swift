@@ -33,7 +33,8 @@ extension LiveSession.State {
     /// because typed text's Enter would answer it. So does one that reports itself (Pi's "Trust project folder?"). A
     /// terminal's program doesn't: what is sent to it may be the answer.
     var asks: Bool {
-        waits && (reportsTurns || record.reportedBy != nil && (record.isAgent || record.typed != nil))
+        waits && !onlyHelpersAsk
+            && (reportsTurns || record.reportedBy != nil && (record.isAgent || record.typed != nil))
     }
 
     /// Whether the session's status comes from the agent turn by turn: hooks, or what they write in tmux on a host
@@ -77,11 +78,8 @@ extension LiveSession.State {
         record.agent == Session.claudeAgent && !text.hasPrefix("/") && !text.contains("@")
     }
 
-    /// Whether `question` is what the session asks now, and nothing else, because with several dialogs open the summary
-    /// is the newest and the screen shows the oldest.
-    func asksOnly(_ question: String) -> Bool {
-        record.status == .waiting && record.summary == question && kept.asking.values.reduce(0, +) <= 1
-    }
+    /// Whether `question` is what the session asks now.
+    func asksNow(_ question: String) -> Bool { record.status == .waiting && record.summary == question }
 
     /// Whether a child's report can be typed now. It waits until the agent rests at an empty prompt, because in a turn
     /// its Enter could land on a dialog that opened meanwhile, which nobody sent it to answer. ↑ leaves an old prompt
@@ -193,7 +191,8 @@ extension LiveSession {
             }
             if enter, state.sentLine() { emit(state.record) }   // `kelp wait --for prompt` waits from here
             if callbacks.say != nil
-                || state.startedUp && state.pendingPrompts.isEmpty && state.readyForText(submits: enter)
+                || state.startedUp && state.pendingPrompts.isEmpty && !state.beginsTurn
+                    && state.readyForText(submits: enter)
             {
                 type(text, enter: enter, paste: false, &state)
             } else {
@@ -316,6 +315,29 @@ extension LiveSession {
             pty.write(Data("\r".utf8))
             waitForDialog(after: typed)
         }
+    }
+
+    /// Writes bytes into the program after anything Kelp is still typing (`sends`), so a key never lands between a
+    /// send's text and its Enter.
+    func write(_ data: Data, menuID: UUID? = nil) {
+        let answers = TerminalReplies.isReply(data)
+        sends.async { [state, pty] in
+            guard let menuID else { return pty.write(data, answers: answers) }
+            let check = { @Sendable (send: () -> Int) -> Int? in
+                state.withLockUnchecked { $0.menuID == menuID && $0.kelpQuestion == nil ? send() : nil }
+            }
+            pty.write(data, guardedBy: check)
+        }
+    }
+
+    /// For a hand-over, stops taking input (a caller is refused, not told it went in), then waits until what was taken
+    /// is written to the program (a program that doesn't read is given up on after `within` seconds).
+    func drainInput(within seconds: TimeInterval) {
+        let end = Date().addingTimeInterval(seconds)
+        _ = letGo()
+        while state.withLock({ $0.inputsInFlight }) > 0, Date() < end { usleep(10_000) }
+        sends.sync {}
+        while pty.queued.withLock({ $0 }) > 0, Date() < end { usleep(10_000) }
     }
 
     /// Text from elsewhere (an issue, a recipe, a review comment) as plain text: no escape sequences and no control keys but

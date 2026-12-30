@@ -50,15 +50,16 @@ public enum CrushChat {
     }
 
     /// Returns the last messages of the chat that take `count` bytes as pi's, and whether those are all. `slim` leaves
-    /// out the pictures' bytes, which then don't count.
-    static func read(_ url: URL, count: Int, slim: Bool) -> (data: Data, whole: Bool)? {
+    /// out the pictures' bytes, which then don't count. `withAgents` puts those of the agents it sent among them.
+    static func read(_ url: URL, count: Int, slim: Bool, withAgents: Bool = false) -> (data: Data, whole: Bool)? {
         guard let id = url.fragment, UUID(uuidString: id) != nil else { return nil }
+        let sent = withAgents ? "OR session_id IN (SELECT id FROM sessions WHERE parent_session_id = '\(id)')" : ""
         return AgentDatabases.copied(url) { db in
             var messages: [[[String: Any]]] = [], size = 0, whole = true, model: String?
             // A summary is what the model goes on from after /compact: the person sees the chat go on.
             let sql = """
                 SELECT role, json_object('parts', json(parts)), created_at, model FROM messages
-                WHERE session_id = '\(id)' AND is_summary_message = 0 ORDER BY created_at DESC, rowid DESC
+                WHERE (session_id = '\(id)' \(sent)) AND is_summary_message = 0 ORDER BY created_at DESC, rowid DESC
                 """
             AgentDatabases.query(db, sql) { st in
                 guard size < count else { return whole = false }

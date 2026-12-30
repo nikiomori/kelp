@@ -80,7 +80,7 @@ extension ChatModel {
         case .choices? where waitsToStart: message   // it waits for the answer
         case .choices? where session?.asksPermission == true || session?.asksWhole != nil, .permission?:
             String(localized: "Or tell it what to do instead")
-        case .look? where isBot && sheet == nil: message
+        case .look? where session?.asksInWords == false: message   // only its terminal, or OpenBot, has the answers
         case .look? where sheet?.question.options.isEmpty == true || session?.choices == []:
             String(localized: "Your answer")
         case .choices?, .look?: String(localized: "Or type another answer")
@@ -91,7 +91,7 @@ extension ChatModel {
     /// The edit the agent waits to be allowed. nil for anything else it asks, and for an agent that writes a call down
     /// only once it is allowed.
     var wanted: SessionConversation.Step? {
-        guard let session, asks == .permission || session.asksPermission, let steps = turns.last?.steps
+        guard let session, asks == .permission || session.asksPermission, let steps = last?.steps
         else { return nil }
         return AskedChange.step(asked: session.summary, in: steps, path: fullPath)
     }
@@ -113,7 +113,7 @@ extension ChatModel {
 
     /// The line of a run of tools: what it did, and what it waits to be allowed.
     func line(of turn: Turn) -> String {
-        let asks = turn.id == turns.last?.id && session?.status == .waiting && turn.asking != nil
+        let asks = turn.id == last?.id && session?.status == .waiting && turn.asking != nil
         // A chat that another version of Kelp's daemon read has the English words alone.
         return (asks ? turn.askingDeeds : turn.deeds).map(ChatDeed.line) ?? (asks ? turn.asking : nil) ?? turn.text
     }

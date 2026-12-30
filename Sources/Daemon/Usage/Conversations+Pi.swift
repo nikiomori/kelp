@@ -23,16 +23,11 @@ extension Conversations {
     }
 
     /// The file oh-my-pi noted for its terminal, which `--continue` goes on with there. nil until its first answer
-    /// makes the file, and for a note from before it started: its terminal's name was another's then.
+    /// makes the file.
     private static func noted(by pid: Int32, root: URL?) -> URL? {
-        guard let root, let started = Subprocess.started(pid), let device = Subprocess.terminal(pid),
-            let terminal = devname(dev_t(device), S_IFCHR).map({ String(cString: $0) })
-        else { return nil }
-        let files = FileManager.default
-        let note = root.deletingLastPathComponent().appendingPathComponent("terminal-sessions/" + terminal).path
-        guard let at = files.modified(note), at.timeIntervalSince1970 * 1e6 >= Double(started),
-            let words = files.contents(atPath: note).map({ String(decoding: $0, as: UTF8.self) }),
-            let file = words.split(separator: "\n").dropFirst().first.map(String.init), files.fileExists(atPath: file)
+        let note = root.flatMap { note(by: pid, in: $0.deletingLastPathComponent()) }
+        guard let file = note?.split(separator: "\n").dropFirst().first.map(String.init),
+            FileManager.default.fileExists(atPath: file)
         else { return nil }
         return URL(fileURLWithPath: file)
     }

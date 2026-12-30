@@ -50,6 +50,11 @@ extension Store {
                 t.add(column: "allProjects", .boolean)
             }
         }
+        addSinceBranchMaker(to: &migrator)
+    }
+
+    /// The last ones. A new one goes at the end.
+    private static func addSinceBranchMaker(to migrator: inout DatabaseMigrator) {
         migrator.registerMigration("branchMaker") { db in   // the agent each branch was made by (`BranchMaker`)
             try db.create(table: "branchMaker") { t in
                 t.column("repoId", .text).notNull().references("repo", onDelete: .cascade)
@@ -129,6 +134,9 @@ extension Store {
             }
             // Nobody knows what was written in the chats there are, so none of them closes by itself.
             try db.execute(sql: "UPDATE session SET userWrote = 1 WHERE status <> 'exited'")
+        }
+        migrator.registerMigration("session.questionId") { db in   // `Session.questionId`
+            try db.alter(table: "session") { t in t.add(column: "questionId", .text) }
         }
     }
 }

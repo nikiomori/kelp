@@ -18,7 +18,11 @@ extension Conversations {
             }
         }
         let pages = ChatPages(roots: [session.cwd] + [session.workDir].compactMap { $0 })
-        return chatFile(of: session, live: live).flatMap { chats.chat(in: $0, limit: limit, page: pages.page) }
+        guard let file = chatFile(of: session, live: live),
+            let chat = chats.chat(in: file, limit: limit, page: pages.page)
+        else { return nil }
+        guard session.agent == Session.codexAgent else { return chat }
+        return SubagentTranscript.codexEnds(chat, parent: file, atWork: Set((session.subagents ?? [:]).keys))
     }
 
     /// Something that changes whenever the end of a conversation on a host does.
@@ -99,6 +103,8 @@ final class ChatFile: Sendable {
         if read.isEmpty, live.startedUp {
             read = "started \(AgentTuning(agent: session.agent).flatMap { live.setupOnScreen(of: $0) } as Any)"
         }
+        let files = conversations.tuning(of: session)
+        if let setup = files.flatMap({ live.setup($0, nil, said: .distantPast) }) { read += " \(setup)" }
         return read + asks + (live.startedUp ? "" : " starts")
     }
 
@@ -131,19 +137,31 @@ final class ChatFile: Sendable {
 extension Conversations {
     /// The transcript of an agent that `session`'s started.
     func helper(_ id: String, of session: Session?, live: LiveSession?) -> URL? {
-        guard let session else { return nil }
-        if let parent = live.flatMap(transcript(of:)) ?? transcript(of: session) {
-            return SubagentTranscript.file(parent: parent, id: id)
+        guard let session, let parent = live.flatMap(transcript(of:)) ?? chatFile(of: session, live: live) else {
+            return nil
         }
-        guard session.agent == "omp" else { return nil }
-        return chatFile(of: session, live: live).flatMap { SubagentTranscript.piFile(parent: $0, id: id) }
+        return switch session.agent {
+        case let agent where Self.keepsHelpers.contains(agent): SubagentTranscript.helperFile(parent: parent, id: id)
+        case "opencode", "kilo": OpenCodeChat.helper(id, of: parent)
+        case Session.codexAgent: SubagentTranscript.codexFile(parent: parent, id: id)
+        default: SubagentTranscript.file(parent: parent, id: id)
+        }
     }
 
-    /// oh-my-pi's agents that may be at work: it doesn't say which are, so those whose files changed lately.
-    /// Limit: one that ended without a word in the chat counts as at work for half an hour more.
-    func piHelpers(of live: LiveSession) -> [String: URL] {
-        let session = live.snapshot
-        guard session.agent == "omp", let parent = chatFile(of: session, live: live) else { return [:] }
-        return SubagentTranscript.piFiles(parent: parent, since: Date(timeIntervalSinceNow: -1800))
+    /// When the program of `session` began. What its agent left at work before is over.
+    static func began(_ session: Session) -> Date {
+        Date(timeIntervalSince1970: Double(Subprocess.started(session.pid) ?? 0) / 1_000_000)
     }
+
+    /// A chat's agents that may be at work. Hermes notes which ended; oh-my-pi, Muse and fx don't say, so theirs are
+    /// those whose files changed lately.
+    /// Limit: one that ended without a word in the chat counts as at work for half an hour more.
+    func helpers(of live: LiveSession) -> [String: URL] {
+        let session = live.snapshot
+        guard Self.keepsHelpers.contains(session.agent), let parent = chatFile(of: session, live: live) else {
+            return [:]
+        }
+        return SubagentTranscript.helperFiles(parent: parent, since: Date(timeIntervalSinceNow: -1800))
+    }
+    private static let keepsHelpers: Set<String?> = ["omp", "muse", "fx", "hermes"]
 }

@@ -32,9 +32,20 @@ extension SessionNext: Handled {
 }
 
 extension LiveSession.State {
-    /// Whether the agent's turn is over by itself. One the user stopped, or that failed or hit a limit, leaves the
-    /// message held: what comes next is the user's to say.
-    var turnEnded: Bool { record.status == .done && record.limitHit == nil || record.answeredAtWork }
+    /// Whether the agent's turn is over by itself, or a /compact of the user's, which ends at the prompt. A turn they
+    /// stopped, or that failed or hit a limit, leaves the message held: what comes next is the user's to say.
+    var turnEnded: Bool {
+        record.status == .done && record.limitHit == nil || record.answeredAtWork
+            || record.status == .idle && detector.source == Self.compacted
+    }
+    static let compacted = "/compact finished"
+
+    /// Leaves what waits to the user from now on, as its turn comes to rest and didn't end by itself: the end of a
+    /// later one doesn't send it. A turn that Kelp goes on with by itself (`retry`) isn't over.
+    mutating func holdNext() {
+        guard [.idle, .error].contains(record.status), !turnEnded, record.continueAt == nil else { return }
+        record.nextHeld = record.next?.count
+    }
 
     /// Whether the first held message can be typed now, at an empty prompt, with the turn of the last one sent begun.
     /// It is for the agent as it was chosen by then, so an agent about to be opened again gets it after.
@@ -52,7 +63,7 @@ extension LiveSession.State {
             giveHeld()
             return true
         }
-        guard record.status == .waiting, typedYet || signsIn, !pendingPrompts.isEmpty,
+        guard record.status == .waiting, !onlyHelpersAsk, typedYet || signsIn, !pendingPrompts.isEmpty,
             Date().timeIntervalSince(stopKeyAt) > 2
         else { return false }
         let held = record.nextHeld ?? 0
@@ -72,7 +83,7 @@ extension LiveSession.State {
     /// leaves.
     var answerCame: Bool {
         !dialog.held.isEmpty && !dialog.isForSignIn && dialog.goal == nil && dialog.answered == nil
-            && [.working, .done, .idle, .error].contains(record.status)
+            && ([.working, .done, .idle, .error].contains(record.status) || onlyHelpersAsk)
     }
 
     /// The agent reports that the sign-in it asked for is over.
@@ -97,14 +108,9 @@ extension LiveSession.State {
 }
 
 extension LiveSession {
-    /// Types the first message held for the turn's end once it has ended. Those there when a turn was stopped, or
-    /// failed, are the user's to send from then on. Call it inside `state.withLock`.
+    /// Types the first message held for the turn's end once it has ended. Call it inside `state.withLock`.
     func typeNext(_ state: inout State) {
         let all = state.record.next ?? [], held = state.record.nextHeld ?? 0
-        if [.idle, .error].contains(state.record.status), all.count > held {
-            state.record.nextHeld = all.count
-            return emit(state.record)
-        }
         guard !state.letGo, state.takesNext() else { return }
         let text = all[held], rest = all[..<held] + all[(held + 1)...]
         state.record.next = rest.isEmpty ? nil : Array(rest)
@@ -130,12 +136,14 @@ extension SessionAnswer: Handled {
             Set(asked.map(\.question)) == Set(answers.keys), !answers.values.contains([])
         else { return false }
         let answer = try SessionPermissionWait.encoded(answers)
-        let answered = ls.answeredThroughHook(
-            ls.snapshot.summary, take: { _ in permissions.answerPermission(id, answer) })
-        if answered { ls.state.withLock { ls.emit($0.record) } }
+        guard
+            ls.answeredThroughHook(
+                ls.snapshot.summary, take: { permissions.answerPermission(id, answer, to: $0?.id) }) != nil
+        else { return false }
+        ls.state.withLock { ls.emit($0.record) }
         // An answer picked by its label isn't writing.
         let picked = asked.flatMap { $0.options.map(\.label) }
-        if answered, !answers.values.joined().allSatisfy(picked.contains) { ls.userWrote() }
-        return answered
+        if !answers.values.joined().allSatisfy(picked.contains) { ls.userWrote() }
+        return true
     }
 }

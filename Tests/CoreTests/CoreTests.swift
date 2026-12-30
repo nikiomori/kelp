@@ -564,7 +564,7 @@ final class Flag: @unchecked Sendable {   // the bool under lock
 /// agents report goes out first, before tmux takes over the terminal.
 @Test func aConnectionToAHostStartsWithTheReportItMissed() throws {
     let c = RemoteHost(host: "box", path: "~/p").command(["claude"], inTmux: "kelp-tab-1")
-    #expect(c.contains("allow-passthrough"))
+    #expect(c.contains("allow-passthrough") && c.contains(":again=1"))
     #expect(
         try #require(c.range(of: "set-titles-string")).lowerBound
             < #require(c.range(of: "allow-passthrough")).lowerBound)

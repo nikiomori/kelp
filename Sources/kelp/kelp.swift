@@ -201,7 +201,7 @@ func printDecision(on payload: JSONValue?, of hook: SessionHook) async throws {
                 guard let id = ProcessInfo.processInfo.environment["KELP_SESSION"], let ev = args.first else {
                     fail("hook: needs KELP_SESSION and an event")
                 }
-                var hook = SessionHook(id: id, event: ev, at: ProcessInfo.processInfo.systemUptime)
+                var hook = SessionHook(id: id, event: ev, at: SessionHook.time())
                 var hookPayload: JSONValue?
                 // Claude Code hooks pass a JSON payload on stdin (session id, transcript path).
                 if isatty(0) == 0, let data = try? FileHandle.standardInput.readToEnd(),
@@ -213,6 +213,11 @@ func printDecision(on payload: JSONValue?, of hook: SessionHook) async throws {
                     hook.hookName = payload["hook_event_name"]?.string
                     hook.agentId = payload["agent_id"]?.string
                     hook.agentType = payload["agent_type"]?.string
+                    // Codex tells what a subagent is there for as that one's own prompt.
+                    let prompt = hook.agentId == nil ? nil : payload["prompt"]?.string
+                    hook.agentTask =
+                        payload["agent_task"]?.string
+                        ?? prompt?.split(whereSeparator: \.isNewline).first.map { String($0.prefix(300)) }
                     hook.transcript = payload["transcript_path"]?.string
                     hook.cwd = payload["cwd"]?.string   // Where the agent works now, maybe its own worktree.
                     hook.trigger = payload["trigger"]?.string   // PreCompact: manual (/compact) or auto
@@ -223,9 +228,8 @@ func printDecision(on payload: JSONValue?, of hook: SessionHook) async throws {
                         hook.command = AgentCommand(hook: payload)
                         hook.step = SessionStep(hook: payload)
                         hook.plan = SessionPlan(hook: payload)
-                        hook.notification = SessionHook.question(of: payload)
                     }
-                    hook.notification = hook.notification ?? SessionHook.notification(of: payload)
+                    hook.notification = SessionHook.notification(of: payload)
                     hook.goal = SessionHook.goal(of: payload)
                     hook.endedTasks = SessionHook.endedTasks(of: payload)
                     hook.endedExits = SessionHook.endedExits(of: payload)
@@ -235,7 +239,7 @@ func printDecision(on payload: JSONValue?, of hook: SessionHook) async throws {
                     if hook.hookName == "Stop" { hook.reply = payload["last_assistant_message"]?.string }
                 }
                 try await hook.send(socket: ProcessInfo.processInfo.environment["KELP_SOCKET"] ?? Paths.socket.path)
-                if let name = hook.hookName, SessionGiven.hooks.contains(name) {
+                if let name = hook.hookName, hook.agentId == nil, SessionGiven.hooks.contains(name) {
                     do {
                         let words = try await connect().call(SessionGiven(id: id))
                         if let words { print(try SessionGiven.answer(words, to: name)) }

@@ -167,28 +167,19 @@ extension PhoneBridge {
                     return try await merge(session, answer, to: question) ?? no
                 }
                 // One of the question's own answers, by its label, as a click on Kelp's banner picks it.
-                if session.choices?.contains(answer) == true {
-                    let whole = sent?["whole"]?.string   // the command its card showed
-                    let chose = SessionChoose(id: id, answer: answer, question: question, whole: whole)
-                    return Reply(status: 200, body: .object(["ok": .bool(try await call(chose))]))
-                }
-                guard ["allow", "deny", "session"].contains(answer), let questionId = sent?["questionId"]?.string,
-                    let token = UUID(uuidString: questionId)
+                let isOwn = session.choices?.contains(answer) == true, questionId = sent?["questionId"]?.string
+                // This Session only where the agent offers it.
+                guard isOwn || questionId != nil && ["allow", "deny", "session"].contains(answer),
+                    answer != "session" || session.allowsForSession != nil
                 else { return no }
-                var chose = SessionChoose(id: id, answer: answer, question: question, questionId: questionId)
-                if answer == "session" {
-                    // This Session only where the agent offers it, and only to the question the phone showed: the
-                    // Mac answers it as Kelp's own card does, which names no question id.
-                    guard session.allowsForSession != nil, session.summary == question,
-                        live[id].flatMap({ permissions.questionId($0, for: question) }) == token
-                    else { return no }
-                    chose = SessionChoose(id: id, answer: answer, question: question)
-                }
+                let chose = SessionChoose(
+                    id: id, answer: answer, question: question, questionId: questionId,
+                    whole: isOwn ? sent?["whole"]?.string : nil)   // the command its card showed
                 return Reply(status: 200, body: .object(["ok": .bool(try await call(chose))]))
             case "photo": return await photo(sent, from: device, to: session)
             case "reply":
                 guard let text = sent?["text"]?.string else { return .failed(400, "Send {\"text\"}.") }
-                try await say(text, to: session)
+                try await say(text, to: session, at: sent?["questionId"]?.string)
                 return Reply(status: 204)
             case "next": return try await next(sent, of: session)
             case "changes": return try await changes(sent, of: session)
@@ -257,18 +248,27 @@ extension PhoneBridge {
     static let ofAgent: Set = ["changes", "pull", "screen"]
 
     /// Sends what was typed. While the agent works it is held until the turn ends, as Kelp's own chat does, but not a
-    /// slash command, nor for an agent whose turns Kelp can't read: it may never hear that the turn ended.
+    /// slash command, nor for an agent whose turns Kelp can't read: it may never hear that the turn ended. While the
+    /// agent asks `question`, the one the page showed, the words answer that, as in Kelp's chat: in a question with
+    /// answers to pick they are the user's own, and to a permission they say No and come next. "": the page showed
+    /// none, so words that meet one wait until it is answered. A page from before doesn't say which it showed.
     /// Limit: the page doesn't say what was pasted, so neither does this (`SessionSend.pasted`), and Claude Code tells
     /// its model of four lines or more that the user may not have written them. So it does of a chat's first message.
-    private func say(_ text: String, to session: Session) async throws {
+    private func say(_ text: String, to session: Session, at question: String?) async throws {
         let command = ClaudeCommands.parse(text) != nil && !text.contains("\n")   // a photo's path is none
-        // An answer of the user's own to a question with answers to pick, as in Kelp's chat.
-        if !command, session.status == .waiting, let asked = session.oneQuestion,
-            try await call(SessionAnswer(id: session.id, answers: [asked: [text]]))
-        {
-            return
+        let asks = session.status == .waiting, showed = question == nil || question == session.questionId
+        if !command, asks, showed {
+            if let asked = session.oneQuestion {
+                if try await call(SessionAnswer(id: session.id, answers: [asked: [text]])) { return }
+            } else if session.asksPermission || session.asksWhole != nil, session.bot == nil {
+                var no = SessionChoose("deny", to: session, whole: session.asksWhole)
+                no.wordsFollow = true
+                _ = try await call(no)
+            }
         }
-        if session.status == .working, !session.answeredAtWork, !command, Session.readsTurns(of: session.agent) {
+        // What is sent to a bot that asks is its answer.
+        let waits = asks ? !showed && session.bot != nil : session.status == .working && !session.answeredAtWork
+        if waits, !command, Session.readsTurns(of: session.agent) {
             _ = try await call(SessionNext(id: session.id, add: text))
         } else {
             _ = try await call(SessionSend(id: session.id, text: text))

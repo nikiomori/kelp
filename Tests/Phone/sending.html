@@ -17,7 +17,7 @@ export const read = async () => ({});
 export const get = async id => ({ ...window.rows.find(row => row.id === id), turns: [{ role: 'user', text: 'See @/var/x/kelp-0a1b2c3d.jpg here' }] });
 export const answer = (id, answers) => new Promise(resolve => window.answered.push({ id, answers, resolve }));
 export const next = (id, text, now) => new Promise(resolve => window.moved.push({ id, text, now, resolve }));
-export const reply = async (id, text) => { window.replies.push(text); };
+export const reply = async (id, text, at) => { window.replies.push(`${text} (${at})`); };
 export const replyNodes = text => [text || ''];
 export const icon = async () => null;
 </script>
@@ -98,8 +98,23 @@ async function run() {
   check(!moved[1].now && $('text').value === 'go on\ntyped', 'Taken back, the words come before what is typed');
   event({ ...works, next: ['go on'], status: 'waiting', ask: { kind: 'question', text: 'Sure?' } });
   check(move(0, 0).disabled && !move(0, 1).disabled, 'While it asks, a held message would answer: only Take Back');
+  // Those a stop or a No left are the user's to send: the end of a later turn doesn't.
+  const says = row => held.children[row].querySelector('small').textContent;
+  event({ ...works, held: 2, status: 'idle' });
+  const unsent = says(0);
+  event({ ...works, held: 1 });
+  check(says(0) === unsent && says(1) !== unsent, 'Of two, only the one added since goes in when this turn ends');
+  event({ ...works, held: 2 });
+  check(says(1) === unsent, 'Stopped meanwhile, it is not sent either');
   event({ ...base, status: 'done' });
   check(held.hidden, 'With nothing held the list goes');
+  // One that comes while they are on their way isn't what they answer.
+  say('Go on');
+  await settle();
+  event({ ...base, status: 'waiting', ask: { kind: 'permission', text: 'Allow ls?', id: 'q' } });
+  say('Not that');
+  await settle();
+  check(replies.join() === 'Go on (),Not that (q)', 'Words say which question the page showed, or that it showed none');
   localStorage.clear();
 }
 run().then(() => { document.body.textContent = 'PASS'; }, error => { document.body.textContent = 'FAIL: ' + error.message; });

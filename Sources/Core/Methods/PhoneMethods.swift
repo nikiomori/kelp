@@ -229,7 +229,7 @@ extension Session {
     public static func readsTurns(of agent: String?) -> Bool {
         [
             claudeAgent, codexAgent, "omp", "pi", "grok", "antigravity", "copilot", "opencode", "kilo", "droid", "qwen",
-            "crush", "cursor"
+            "crush", "cursor", "muse", "fx", "hermes"
         ].contains(agent) || Bot.id(ofAgent: agent) != nil
     }
 }

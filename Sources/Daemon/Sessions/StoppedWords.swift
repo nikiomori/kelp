@@ -57,6 +57,8 @@ extension SessionConversation.Conversation {
                 let asked = turns[prompt].at, asked > one.began - 5   // Kelp hears of it within the second
             else { continue }
             let answer = turns[(prompt + 1)...].prefix { $0.role != .user }, said = answer.filter { $0.role == .agent }
+            // Its turn was over before this one began, whose prompt has left the chat.
+            if said.contains(where: { $0.over != nil && ($0.ended ?? $0.at ?? one.began) < one.began }) { continue }
             var kept: [SessionConversation.Turn] = []
             func keep(_ role: SessionConversation.Role, _ text: String) {
                 let id = "stopped-\(role)-\(one.at.timeIntervalSince1970)"

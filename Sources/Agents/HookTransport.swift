@@ -28,6 +28,14 @@ public enum HookTransport: Sendable, Equatable {
         }
     }
 
+    /// Whether that hook runs before the agent knows if there will be a dialog, and a notice comes for each that is
+    /// there. Qwen Code turns down at once what an agent asks that it runs in the background.
+    public var noticesDialogs: Bool { if case .settingsFile = self { true } else { false } }
+
+    /// Whether Kelp's plugin says what the agent asks (`Hooks.asking`): the one dialog on its screen, and that again
+    /// after ten minutes or an update of Kelp. Claude Code's hooks tell of each dialog that is open, once.
+    public var tellsOneDialog: Bool { if case .pluginDir = self { true } else { false } }
+
     /// The environment variable that the transport is set through, if any.
     public var env: String? {
         switch self {

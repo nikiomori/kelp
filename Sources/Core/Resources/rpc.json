@@ -2088,9 +2088,21 @@
           "mode" : {
             "$ref" : "#/components/schemas/ChatSetup.Mode"
           },
+          "modeName" : {
+            "description" : "The name of a mode that is none of those: one the user made.",
+            "type" : "string"
+          },
           "model" : {
             "description" : "The model as the agent writes it: an id (\"claude-opus-5-6\", \"gpt-5.6-terra\") or its name (\"Opus 5.6\").",
             "type" : "string"
+          },
+          "next" : {
+            "$ref" : "#/components/schemas/ChatChoice",
+            "description" : "What was picked and goes with the next message."
+          },
+          "takes" : {
+            "description" : "The agent takes another model, effort or mode while it runs, and has said which there are.",
+            "type" : "boolean"
           }
         },
         "required" : [
@@ -6703,7 +6715,7 @@
             "type" : "array"
           },
           "asksNote" : {
-            "description" : "What else its dialog says, for an agent whose question is read off its screen.",
+            "description" : "What else its dialog says, read off its screen, and which question it is (\"\": only its terminal has answers).",
             "type" : "string"
           },
           "asksWhole" : {
@@ -6885,6 +6897,9 @@
           "progress" : {
             "description" : "How far the session's program has got, from 0 to 100, when the program reports it (the `progress` field of OSC 7501, `kelp report`, or ConEmu's OSC 9;4).",
             "type" : "integer"
+          },
+          "questionId" : {
+            "type" : "string"
           },
           "questions" : {
             "description" : "What a dialog of several questions, or one that takes several answers, asks: `session.answer` answers it whole.",
@@ -18754,7 +18769,7 @@
           }
         },
         {
-          "description" : "The instance of the permission shown on the phone. A newer question can have the same text.",
+          "description" : "Which question that was (`Session.questionId`): a newer one can have the same text.",
           "name" : "questionId",
           "required" : false,
           "schema" : {
@@ -18774,6 +18789,14 @@
           "required" : false,
           "schema" : {
             "type" : "string"
+          }
+        },
+        {
+          "description" : "The user's own words come next (`SessionSend`), so a No doesn't end the agent's turn.",
+          "name" : "wordsFollow",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
           }
         }
       ],
@@ -19596,6 +19619,13 @@
           }
         },
         {
+          "name" : "agent_task",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
           "name" : "agent_type",
           "required" : false,
           "schema" : {
@@ -20043,7 +20073,7 @@
       "x-internal" : true
     },
     {
-      "description" : "The hook for a permission question (Claude Code's PermissionRequest) waits here for Allow or Deny given in Kelp. It answers \"allow\" or \"deny\", or nil once the question was answered in the terminal or ten minutes passed. The agent's own menu stays on screen meanwhile (Claude Code shows it while the hook runs), so the terminal can answer too.",
+      "description" : "The hook for a permission question (Claude Code's PermissionRequest) waits here for Allow or Deny given in Kelp. It answers \"allow\", \"deny\" or \"stop\" (denied, and the turn is over), or nil once the question was answered in the terminal or ten minutes passed. The agent's own menu stays on screen meanwhile (Claude Code shows it while the hook runs), so the terminal can answer too.",
       "name" : "session.permissionWait",
       "paramStructure" : "by-name",
       "params" : [
@@ -20547,7 +20577,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of its subagents: only Claude Code and oh-my-pi do.",
+      "description" : "Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of its subagents: only Claude Code, Codex, oh-my-pi, OpenCode, Kilo, Muse Code, fx and Hermes do.",
       "name" : "session.subagentSteps",
       "paramStructure" : "by-name",
       "params" : [
@@ -20618,7 +20648,7 @@
       }
     },
     {
-      "description" : "Changes one of a chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, also while it works, and another agent's by opening the same conversation again with it, once its turn is over. The call waits for that. It returns false when that screen didn't do as expected, or the agent didn't come up, and fails with what the agent said of it (`RPCError.notStarted`); the chat then goes on as it was. It fails with `.halfTyped` or `.stillRuns` for a chat that would lose that.",
+      "description" : "Changes one of a chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, also while it works, OpenCode's and Kilo's by Kelp's plugin in them (`ChatSetup.takes`), and another agent's by opening the same conversation again with it, once its turn is over. The call waits for that. It returns false when that screen or plugin didn't do as expected, or the agent didn't come up, and fails with what the agent said of it (`RPCError.notStarted`); the chat then goes on as it was. It fails with `.halfTyped` or `.stillRuns` for a chat that would lose that.",
       "name" : "session.tune",
       "paramStructure" : "by-name",
       "params" : [

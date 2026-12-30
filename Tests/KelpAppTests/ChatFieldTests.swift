@@ -50,9 +50,9 @@ func theNearestCommandComesFirst(query: String, found: [String]) {
 @Test(
     arguments: [
         ("antigravity", "compact", false), ("codex", "review", false), ("copilot", "plan", false),
-        ("crush", "init", false), ("cursor", "commit", false), ("droid", "compress", false), ("grok", "goal", false),
-        ("kilo", "review", true), ("omp", "commit", false), ("opencode", "init", true), ("pi", "compact", false),
-        ("qwen", "commit", true)
+        ("crush", "init", false), ("cursor", "commit", false), ("droid", "compress", false), ("fx", "compact", false),
+        ("grok", "goal", false), ("hermes", "plan", false), ("kilo", "review", true), ("muse", "init", false),
+        ("omp", "commit", false), ("opencode", "init", true), ("pi", "compact", false), ("qwen", "commit", true)
     ])
 func anAgentsCommandsAreListedOnce(agent: String, both: String, isUsers: Bool) {
     let users = [SessionOffers.Command(name: both, about: "Mine"), .init(name: "ship", about: "Mine")]

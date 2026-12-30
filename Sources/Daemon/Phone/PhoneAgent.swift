@@ -14,12 +14,12 @@ enum PhoneAgent {
     /// Returns the page's record for the session. `name` is the agent's name from its manifest, `project` is the
     /// project's name, and `workspace` is the workspace's `Worktree.displayName`.
     static func from(
-        _ session: Session, name: String, project: String, projectId: String? = nil, workspace: String,
-        questionId: UUID? = nil
+        _ session: Session, name: String, project: String, projectId: String? = nil, workspace: String
     ) -> [String: JSONValue] {
         let follow = session.followAsks ? session.follow : nil
         let waiting = session.status == .waiting || follow != nil
         var ask: [String: JSONValue] = ["kind": .string("question"), "text": .string(session.summary)]
+        ask["id"] = session.questionId.map(JSONValue.string)
         if let follow {
             ask = asked(follow)
         } else if let choices = session.choices, !choices.isEmpty {
@@ -31,11 +31,12 @@ enum PhoneAgent {
             if let note = session.asksNote { ask["note"] = .string(note) }
         } else if let questions = session.questions, !questions.isEmpty {
             ask["questions"] = .array(questions.map(\.shown))
-        } else if let questionId, session.asksPermission {
+        } else if session.questionId != nil, session.asksPermission {
             ask["kind"] = .string("permission")
-            ask["id"] = .string(questionId.uuidString)
             // What This Session would allow, in words ("npm test commands"), where the agent offers it.
             if let words = session.allowsForSession { ask["session"] = .string(words) }
+        } else if !session.asksInWords {
+            ask["elsewhere"] = true
         }
         return [
             "id": .string(session.id), "title": .string(session.displayTitle),
@@ -49,7 +50,8 @@ enum PhoneAgent {
             "statusAt": iso(follow?.since ?? session.statusAt),
             "unread": .bool(session.unread), "summary": .string(session.summary),
             // The page offers Allow / Deny only for a permission question whose text is shown whole, as Kelp's own
-            // banner does, and a question's answers where it lists them. The user answers any other question with text.
+            // banner does, and a question's answers where it lists them. The user answers any other question with text,
+            // unless only the agent's terminal, or OpenBot, takes an answer (`elsewhere`): then text is a message.
             "ask": waiting ? .object(ask) : .null,
             "running": session.running.map(JSONValue.string) ?? .null,
             "progress": session.progress.map(JSONValue.int) ?? .null,
@@ -62,8 +64,9 @@ enum PhoneAgent {
             "plan": session.plan.map { plan in
                 .array(plan.items.map { .object(["text": .string($0.text), "state": .string($0.state.rawValue)]) })
             } ?? .null,
-            // What was sent while it works and waits for its turn to end, oldest first.
-            "next": .array((session.next ?? []).map(JSONValue.string))
+            // What was sent while it works and waits for its turn to end, oldest first. The first `held` of them are
+            // the user's to send: no turn's end does (`Session.nextHeld`).
+            "next": .array((session.next ?? []).map(JSONValue.string)), "held": .int(session.nextHeld ?? 0)
         ]
     }
 

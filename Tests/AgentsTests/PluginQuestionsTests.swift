@@ -18,19 +18,24 @@ private struct Plugin {
         js.evaluateScript(
             openCode2
                 ? """
-                var heard, calls = {}, fails = false;
+                var heard, calls = {}, fails = false, onScreen = [], isNew = false;
                 const answered = (words, value) => {
                   log.push(words + " " + JSON.stringify(value));
                   return fails ? Promise.reject(new Error("gone")) : Promise.resolve();
                 };
+                var stop;
                 exported.setup({
                   ui: { router: { current: () => ({ type: "session", sessionID: "a" }) } },
+                  client: { session: { interrupt: ({ sessionID }) => answered("interrupt", sessionID) } },
+                  keymap: { layer: (make) => { stop = make().commands[0]; } },
                   data: { listen: (then) => { heard = then; }, session: {
-                    root: (id) => id === "child" ? "a" : id,
+                    root: (id) => id === "child" ? "a" : id, get: () => undefined,
                     message: { get: (_, id) =>
                       ({ content: [{ type: "text" }, { id: "call", state: { input: calls[id] } }] }) },
                     permission: { reply: ({ sessionID, requestID, decision }) =>
-                      answered([sessionID, requestID].join(" "), decision) },
+                      answered([sessionID, requestID].join(" "), decision),
+                      list: () => onScreen, invalidate: () => { isNew = true; },
+                      sync: (id) => answered("reads again", isNew && id) },
                     form: { reply: ({ formID, answer }, place) => answered(formID + " " + place, answer),
                       cancel: ({ formID }, place) => answered(formID + " " + place, "cancelled") },
                   } },
@@ -44,8 +49,14 @@ private struct Plugin {
                 const asks = (id, title, fields, kind = "question") => event("form.created", {
                   form: { id, sessionID: "a", title, fields, metadata: { kind }, location: "here" } });
                 const closed = (id, sessionID = "a") => event("permission.replied", { sessionID, requestID: id });
-                const works = () => event("session.execution.started", { sessionID: "a" });
-                const ends = () => event("session.execution.interrupted", { sessionID: "a" });
+                const works = (sessionID = "a") => event("session.execution.started", { sessionID });
+                const ends = (sessionID = "a") => event("session.execution.interrupted", { sessionID });
+                const made = (sessionID, title, parentID = "a") =>
+                  event("session.created", { sessionID, parentID, title, agent: "general" });
+                const says = (delta) =>
+                  event("session.text.delta", { sessionID: "a", assistantMessageID: delta, ordinal: 0, delta });
+                const next = (sessionID, childID) => event("session.inbox.enqueued", { sessionID, item: childID
+                  ? { type: "synthetic", payload: { text: "", metadata: { childID } } } : { type: "user", payload: {} } });
                 """
                 : """
                 var plugin, fails = false;
@@ -64,13 +75,29 @@ private struct Plugin {
                   event("permission.asked", { id, sessionID, permission, metadata, patterns, ...more });
                 const asks = (id, _, questions) => event("question.asked", { id, sessionID: "a", questions });
                 const closed = (id, sessionID = "a") => event("permission.replied", { sessionID, requestID: id });
-                const works = () => event("session.status", { sessionID: "a", status: { type: "busy" } });
-                const ends = () => event("session.status", { sessionID: "a", status: { type: "idle" } });
+                const status = (type) => (sessionID = "a") => event("session.status", { sessionID, status: { type } });
+                const works = status("busy"), ends = status("idle");
+                const made = (id, title, parentID = "a") => event("session.created",
+                  { sessionID: id, info: { id, parentID, title: title + " (@general subagent)", agent: "general" } });
+                const says = (delta) => {
+                  event("message.part.updated", { sessionID: "a", part: { type: "text", id: delta } });
+                  event("message.part.delta", { sessionID: "a", partID: delta, field: "text", delta });
+                };
                 """)
     }
 
     func run(_ script: String) { js.evaluateScript(script) }
     func value(_ script: String) -> String? { js.evaluateScript(script).toString() }
+    /// The hooks from the one at `index` on that say something of a turn or of an agent it started, each as its
+    /// event, who it is about, and the turn's last words.
+    func told(from index: Int = 0) -> String? {
+        value(
+            """
+            hooks.slice(\(index)).filter((one) => one.args !== "hook saying").map(({ args, said }) =>
+              [args.slice(5), said.agent_id, said.agent_type, said.agent_task, said.last_assistant_message]
+                .filter(Boolean).join(" ")).join("; ")
+            """)
+    }
     /// What the hook at `index` asks, as Kelp reads it.
     func asked(_ index: Int = 0) throws -> JSONValue {
         let said = try #require(value("JSON.stringify(hooks[\(index)].said)"))
@@ -204,6 +231,35 @@ private struct Plugin {
         #expect(plugin.js.exception == nil)
     }
 
+    /// A "No" to one of two dialogs ends OpenCode 2's turn, which leaves the other on its screen, in the way of the
+    /// next message: it has to ask its server which are open. With none left there is nothing to ask.
+    @Test func whatATurnLeavesAskedGoesOffItsScreen() throws {
+        let plugin = try Plugin(openCode2: true)
+        plugin.run(#"works(); for (const id of ["p", "q"]) permission(id, "bash", { command: id }, [])"#)
+        try plugin.answer("deny", to: 1)
+        plugin.run(#"closed("p"); log = []; onScreen = ["q"]; ends()"#)
+        #expect(plugin.value("log.filter((one) => !one.startsWith('killed')).join()") == #"reads again "a""#)
+        plugin.run("log = []; onScreen = []; works(); ends()")
+        #expect(plugin.value("log.join()") == "")
+        #expect(plugin.js.exception == nil)
+    }
+
+    /// A no ends Kilo's turn with nothing but its idle, and that is a stop, unless the agent goes on after it.
+    @Test(arguments: [
+        ("permission.replied", "reject", "ends()", true), ("permission.replied", "once", "ends()", false),
+        ("permission.replied", "reject", #"event("session.idle", { sessionID: "a" })"#, true),   // an older Kilo
+        ("question.rejected", "", "ends()", true), ("question.rejected", "", "works(); ends()", false)
+    ])
+    func aNoEndsKilosTurn(answer: String, reply: String, then: String, isCut: Bool) throws {
+        let plugin = try Plugin(openCode2: false)
+        plugin.run(#"works(); event("\#(answer)", { sessionID: "a", requestID: "p", reply: "\#(reply)" }); \#(then)"#)
+        #expect(plugin.told() == "working; done")
+        let said = try JSONDecoder().decode(
+            JSONValue.self, from: Data(try #require(plugin.value("JSON.stringify(hooks.at(-1).said)")).utf8))
+        #expect((SessionHook.notification(of: said).map(Hooks.cutShort) ?? false) == isCut)
+        #expect(plugin.js.exception == nil)
+    }
+
     /// An answer the agent doesn't take leaves its dialog to the terminal.
     @Test(arguments: [true, false]) func anAnswerItDoesNotTakeIsTheTerminals(openCode2: Bool) throws {
         let plugin = try Plugin(openCode2: openCode2)
@@ -212,5 +268,57 @@ private struct Plugin {
         plugin.run(#"closed("p")"#)
         #expect(
             plugin.value("hooks.slice(1).map((one) => one.args).join()") == "hook command,hook waiting,hook working")
+    }
+
+    /// The agents it starts are named while they work. OpenCode 2 ends its own turn at once, as Kilo does for those in
+    /// the background, and the end of each starts it again.
+    @Test(arguments: [true, false]) func theAgentsItStartsAreNamedWhileTheyWork(openCode2: Bool) throws {
+        let plugin = try Plugin(openCode2: openCode2)
+        plugin.run(#"works(); made("b", "Look at the tests"); works("b"); made("c", "Look deeper", "b"); works("c")"#)
+        plugin.run(#"made("other", "Elsewhere", "else")"#)
+        if openCode2 { plugin.run(#"works("other")"#) }   // a chat of another terminal's
+        plugin.run(#"says("Both are at work."); ends()"#)
+        #expect(
+            plugin.told() == """
+                working; subagent b general Look at the tests; subagent c general Look deeper; done Both are at work.
+                """)
+        plugin.run(#"ends("c"); works(); ends(); ends("b"); works(); says("They pass."); ends()"#)
+        #expect(plugin.told(from: 5) == "subagent c; working; done; subagent b; working; done They pass.")
+        #expect(plugin.value("hooks[4].said.hook_event_name + hooks[5].said.hook_event_name") == "StopSubagentStop")
+        #expect(plugin.js.exception == nil)
+    }
+
+    /// What an agent that it started asks says whose it is, and goes on being asked as the turn ends.
+    @Test(arguments: [true, false]) func aQuestionOfItsAgentOutlivesTheTurn(openCode2: Bool) throws {
+        let plugin = try Plugin(openCode2: openCode2)
+        plugin.run(#"works(); for (const id of ["b", "c"]) { made(id, "Look"); works(id); }"#)
+        plugin.run(
+            #"permission("p", "bash", { command: "ls" }, [], "b"); permission("q", "bash", { command: "pwd" }, [], "c")"#
+        )
+        plugin.run("ends()")
+        #expect(plugin.told(from: 3) == "waiting --told b; done")
+        plugin.run(#"closed("p", "b")"#)
+        plugin.run(#"hooks[5].data("\n")"#)
+        #expect(plugin.told(from: 5) == "waiting --told c; command b")
+        plugin.run(#"closed("q", "c")"#)
+        #expect(plugin.told(from: 7) == "command c")
+        #expect(plugin.js.exception == nil)
+    }
+
+    /// Kelp's Stop ends the agents OpenCode 2 left at work too. What they start as they end doesn't begin, but what
+    /// the user says next does.
+    @Test func kelpsStopEndsItsAgents() throws {
+        let plugin = try Plugin(openCode2: true)
+        plugin.run(#"works(); made("b", "Look"); works("b"); made("c", "Deeper", "b"); works("c"); ends(); stop.run()"#)
+        #expect(plugin.value("stop.bind") == "f20" && Hooks.stopsHelpers == "\u{1B}[34~")
+        #expect(plugin.value("log.join()") == #"interrupt "b",interrupt "c""#)
+        plugin.run(#"log = []; ends("c"); next("b", "c"); works("b"); ends("b"); next("a", "b"); works(); ends()"#)
+        #expect(plugin.value("log.join()") == #"interrupt "b",interrupt "a""#)
+        #expect(plugin.told(from: 4) == "subagent c; subagent b")
+        plugin.run(
+            #"log = []; next("a", "b"); next("a"); works(); next("b"); works("b"); ends("b"); next("a", "b"); works()"#)
+        #expect(plugin.value("log.join()") == "")
+        #expect(plugin.told(from: 6) == "working; subagent b general Look; subagent b")
+        #expect(plugin.js.exception == nil)
     }
 }

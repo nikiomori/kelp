@@ -160,74 +160,27 @@ public enum Hooks {
         #"t=$(readlink /proc/$PPID/fd/0 2>/dev/null)||t=/dev/$(ps -o tty= -p $PPID|tr -d ' ');"#
         + #"printf '\033]7501;%s\007' "$r">"$t""#
 
-    /// Notifications that ask the user nothing, by Claude Code's `notification_type`. They are the "waiting for your
-    /// input" that it repeats a minute after a turn ends (Qwen Code too), a login that went through, a background agent
-    /// that finished, a push Claude sent, computer use starting or ending, a resume after a plan limit, a refusal
-    /// fallback, a keychain that failed, a plugin's notification, and an MCP server's question that was answered or
-    /// declined. Any other type, or none, is a permission or a question.
-    static let informational: Set<String> = [
-        "idle_prompt", "auth_success", "agent_completed", "push_notification", "computer_use_enter",
-        "computer_use_exit",
-        "quota_auto_resume_fired", "quota_auto_resume_stale", "quota_auto_resume_disabled", "model_refusal_fallback",
-        "auth_storage_failure", "plugin_notification", "elicitation_complete", "elicitation_response"
-    ]
-    public static func isInformational(_ payload: JSONValue) -> Bool {
-        payload["notification_type"]?.string.map(informational.contains) == true || atPrompt(payload)
-    }
-
-    /// The agent says it has been sitting at its prompt.
-    public static func atPrompt(_ payload: JSONValue) -> Bool {
-        payload["notification_type"]?.string == "idle_prompt"
-            || payload["message"]?.string?.hasPrefix("Claude is waiting for your input") == true
-    }
-
-    /// Returns what a StopFailure says ended the turn (an overloaded API, a lost login). It becomes the row's error,
-    /// unless it's a plan limit. Qwen Code has it in brackets. Claude Code's stays as its conversation has it.
-    public static func failure(_ payload: JSONValue) -> String? {
-        guard payload["notification_type"]?.string == "stop_failure" else { return nil }
-        let words = payload["message"]?.string ?? ""
-        return words.hasPrefix("[") ? ProviderError.words(words) : words
-    }
-
-    /// Whether a StopFailure passes by itself: the API overloaded or failing, or a dropped connection. A login, a bill
-    /// or a request the API refused doesn't pass, and a "continue" only repeats it. The agent has already retried for a
-    /// while by then.
-    public static func passes(_ payload: JSONValue) -> Bool {
-        guard payload["notification_type"]?.string == "stop_failure" else { return false }
-        switch payload["error"]?.string {
-        case "overloaded", "server_error", "rate_limit": return true
-        case "unknown":
-            let text = payload["message"]?.string?.lowercased() ?? ""
-            return text.contains("connection") || text.contains("timed out")
-        default: return false
-        }
-    }
-
-    /// Returns the plan limit that a StopFailure says ended the turn. Only a StopFailure counts, because the same words
-    /// in a reply or a file stop nothing.
-    public static func limitHit(_ payload: JSONValue) -> LimitScreens.Reading? {
-        guard payload["notification_type"]?.string == "stop_failure", let text = payload["message"]?.string else {
-            return nil
-        }
-        return LimitScreens.parse(text).first { $0.percent >= 100 }
-    }
-
     /// The Kilo Code and OpenCode plugin (`HookTransport.pluginDir`): busy means working, and idle means done. Kilo's
     /// "offline" is still work: it goes on by itself once there is a network (`FailingRequest` tells it). What it asks
-    /// goes to Kelp whole, and Kelp's answer back (`questions`). A subagent's session (one with a parent) goes
-    /// idle before the turn ends, so it is skipped, but it asks in the chat's terminal. The `kelp hook` runs happen one
-    /// after another, so they arrive in order.
+    /// goes to Kelp whole, and Kelp's answer back (`questions`). A subagent's session (one with a parent) says nothing
+    /// of the turn: it is one of the `helpers`, and asks in the chat's terminal. The `kelp hook` runs happen one after
+    /// another, so they arrive in order.
+    /// Limit: Kelp's Stop doesn't end Kilo's agents in the background, which only its own list of them does.
     public static let pluginJS = """
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
-        const children = new Set(), texts = new Set();
-        \(reporter(skip: "!process.env.KELP_SESSION || state === last && chat === lastChat"))
+        import { readFileSync, writeFileSync } from "node:fs";
+        let refused = false;   // the person's no, which ends the turn with an idle like any other
+        const children = new Map(), texts = new Set();
+        \(reporter(skip: "state === last && chat === lastChat"))
         \(asking)
         \(questions)
-        // A turn that failed is over in its error's words, and the idle after it says no more. One the person stopped
-        // is only over.
+        \(helpers)
+        \(tuning(.kilo))
+        \(tuningMessages)
+        // A turn that failed is over in its error's words, and the idle after it says no more.
         const failed = (error) => {
-          if (!process.env.KELP_SESSION || !error || error.name === "MessageAbortedError") return report("done");
+          if (!error || error.name === "MessageAbortedError") return report("done", error && cutShort);
           [last, lastChat] = ["done", chat];
           run("done", { transcript_path: chat, hook_event_name: "StopFailure",
             last_assistant_message: error.data?.message ?? error.name });
@@ -236,7 +189,9 @@ public enum Hooks {
         const own = ({ permission, metadata, approval }) => permission === "sandbox_escalation" ||
           metadata?.skillShell || metadata?.sandboxEscalation || approval?.capabilities?.automatic === false;
         export const KelpStatus = async ({ client } = {}) => ({
+          ...tunes(client),
           event: async ({ event }) => {
+            if (!process.env.KELP_SESSION) return;
             const p = event?.properties ?? {}, id = p.id, sessionID = p.sessionID;
             switch (event?.type) {
               case "permission.asked":
@@ -254,18 +209,26 @@ public enum Hooks {
                   id, sessionID, several, (answers) => answer("reply", { answers }), () => answer("reject"));
               }
               case "permission.replied": case "question.replied": case "question.rejected":
+                refused = p.reply === "reject" || event.type === "question.rejected";
                 return asked.has(p.requestID) ? over(p.requestID) : report("working");
             }
             if (event?.type === "session.error" || p.status?.type === "idle") ended(sessionID);
-            if (p.info?.parentID) children.add(p.info.id);
-            if (children.has(p.sessionID ?? p.info?.id)) return;
+            if (p.info?.parentID) children.set(p.info.id, p.info);
+            const child = children.get(p.sessionID ?? p.info?.id);
+            if (child) {
+              // Its title is "Look at the tests (@general subagent)".
+              const task = child.title?.replace(/ \\(@\\S+ subagent\\)$/, "");
+              if (p.status?.type === "busy") started(child.id, child.agent, task);
+              if (p.status?.type === "idle") stopped(child.id);
+              return;
+            }
             if (p.sessionID && event?.type?.startsWith("session.")) chat = p.sessionID;
             switch (event?.type) {
               case "session.status":
-                if (p.status?.type === "busy") report("working");
-                if (p.status?.type === "idle") report("done");   // newer versions send only this
+                if (p.status?.type === "busy") { refused = false; report("working"); }
+                if (p.status?.type === "idle") report("done", refused && cutShort);   // newer versions send only this
                 break;
-              case "session.idle": report("done"); break;
+              case "session.idle": report("done", refused && cutShort); break;
               case "session.error": failed(p.error); break;
               // A thought's pieces come the same way, so the parts that are words are kept by their id.
               case "message.part.updated": if (p.part?.type === "text") texts.add(p.part.id); break;
@@ -278,14 +241,18 @@ public enum Hooks {
 
     /// OpenCode 2's hooks, as a plugin of its terminal UI, because the UI's process belongs to the session. Its server
     /// may be shared by every terminal and started with the first terminal's environment. Only the session the terminal
-    /// shows counts, because the server sends every terminal's events. A subagent's run ends before its parent's, so
-    /// only the shown session's own start and end count, while a subagent's questions do count.
+    /// shows counts, and the agents it started (`helpers`), because the server sends every terminal's events. Their
+    /// runs go on after its own, which the end of each starts again. A no ends its turn as a stop does, by the "user".
     public static let tuiPluginJS = """
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
+        import { readFileSync, watch, writeFileSync } from "node:fs";
         \(reporter(skip: "state === last && chat === lastChat"))
         \(asking)
         \(questions)
+        \(helpers)
+        \(tuning(.opencode))
+        \(tuningTUI)
         // The call that needs the permission says what it would do, as in OpenCode's own dialog.
         const permission = ({ session }, { id: requestID, sessionID, action, resources = [], source }) => {
           const call = session.message.get(sessionID, source?.messageID)?.content?.find((one) => one.id === source.id);
@@ -309,19 +276,55 @@ public enum Hooks {
           id: "kelp.status",
           setup(api) {
             if (!process.env.KELP_SESSION) return;
+            const offers = tunes(api);
+            const made = new Map();   // the subagents' sessions, which its own list has only later
+            const root = (id) => made.has(id) ? root(made.get(id).parentID) : api.data.session.root(id);
+            // Esc ends only the turn, so this key of Kelp's Stop ends the agents at work too. The end of each starts
+            // the one that sent it all the same, which is ended as it starts.
+            const cut = new Set(), woken = new Set();
+            const interrupt = (sessionID) => api.client.session.interrupt({ sessionID }).catch(() => {});
+            api.keymap?.layer?.(() => ({ mode: "global", commands: [{
+              id: "kelp.stop", title: "Stop the subagents", bind: "f20",
+              run: () => { for (const id of helpers) { cut.add(id); interrupt(id); } },
+            }] }));
             return api.data.listen(({ details: event }) => {
+              if (/^(model|agent)\\.updated$/.test(event?.type)) offers();
               const route = api.ui.router.current(), d = event?.data ?? {}, answered = d.requestID ?? d.id;
               if (/\\.(replied|rejected|cancelled)$/.test(event?.type) && asked.has(answered)) return over(answered);
-              if (/^session\\.execution\\.(succeeded|interrupted|failed)$/.test(event?.type)) ended(d.sessionID);
+              if (event?.type === "session.created" && d.parentID) made.set(d.sessionID, d);
+              if (/^session\\.execution\\.(succeeded|interrupted|failed)$/.test(event?.type)) {
+                ended(d.sessionID);
+                stopped(d.sessionID);
+                // A "No" to one of several ends the turn, and OpenCode leaves the next dialog on its screen, dead,
+                // where it takes the user's next message. Its server knows which are still open.
+                const { permission } = api.data.session;
+                if (permission?.list?.(d.sessionID)?.length) {
+                  permission.invalidate(d.sessionID);
+                  permission.sync(d.sessionID).catch(() => {});
+                }
+              }
               const id = d.form?.sessionID ?? d.sessionID;
               if (route?.type !== "session" || !id) return;
-              const shown = api.data.session.root(route.sessionID), own = id === shown;
-              if (!own && api.data.session.root(id) !== shown) return;
+              const shown = root(route.sessionID), own = id === shown;
+              if (!own && root(id) !== shown) return;
               chat = shown;
               switch (event.type) {
-                case "session.execution.started": if (own) report("working"); break;
-                case "session.execution.succeeded": case "session.execution.interrupted":
-                  if (own) report("done"); break;
+                case "session.inbox.enqueued":   // what it goes on for next
+                  if (cut.has(d.item?.payload?.metadata?.childID)) {
+                    woken.add(id);
+                  } else {
+                    woken.delete(id);
+                    cut.delete(id);
+                  }
+                  break;
+                case "session.execution.started": {
+                  if (woken.delete(id)) return interrupt(id);
+                  if (own) return report("working");
+                  const { agent, title } = made.get(id) ?? api.data.session.get(id) ?? {};
+                  return started(id, agent, title);
+                }
+                case "session.execution.succeeded": if (own) report("done"); break;
+                case "session.execution.interrupted": if (own) report("done", d.reason === "user" && cutShort); break;
                 case "session.execution.failed": if (own) report("error"); break;
                 case "permission.asked": permission(api.data, d); break;
                 case "form.created": form(api.data, d.form); break;
@@ -334,41 +337,6 @@ public enum Hooks {
         };
 
         """
-
-    /// The plugins' `report(state)`: it runs `kelp hook state` for each new state, one run after another, unless
-    /// `skip`, and names the chat shown (`chat`). `say(message, words)` brings the words an answer goes on with, for
-    /// the chat view: those that come while a run is on its way go together in the next one.
-    static func reporter(skip: String) -> String {
-        """
-        let last, chat, lastChat, queue = Promise.resolve();
-        const report = (state) => {
-          if (\(skip)) return;
-          last = state;
-          lastChat = chat;
-          run(state, { transcript_path: chat });
-        };
-        const run = (state, said) => queue = queue.then(() => new Promise((done) => {
-          const c = spawn("kelp", ["hook", state], { stdio: ["pipe", "ignore", "ignore"] });
-          c.on("exit", done); c.on("error", done);
-          c.stdin.on("error", () => {});   // it ended before it read
-          c.stdin.end(JSON.stringify(said));
-        }));
-        let message, index = 0, words = "", sending = false;
-        const say = (id, more) => {
-          if (!process.env.KELP_SESSION) return;
-          if (id !== message) [message, index, words] = [id, 0, ""];
-          words += more;
-          if (!sending) send();
-        };
-        const send = () => {
-          sending = words !== "";
-          if (!sending) return;
-          const said = { hook_event_name: "MessageDisplay", message_id: message, index: index++, delta: words };
-          words = "";
-          run("saying", said).then(() => setTimeout(send, 150));
-        };
-        """
-    }
 
     /// Writes the config dir for `HookTransport.pluginDir`: the plugin, and OpenCode 2's plugin in `tuiPlugin(in:)`.
     public static func writePlugin(dir: URL) throws {

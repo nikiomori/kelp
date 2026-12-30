@@ -146,12 +146,17 @@ struct ChatReopening {
                 manifest.afresh(old.argv) + (manifest.sessionIdFlag.map { [$0, UUID().uuidString.lowercased()] } ?? [])
             }
         let left = EarlierChat(conversation: conversation, at: at, answers: back.answers, files: back.files)
+        let files = sessions.agentUsage.conversations.tuning(of: old), pick = files.flatMap(ls.pickAgain)
         return try startAgain(
             ls, argv, held: true,
             change: {
                 ($0.earlier, $0.plan) = (($0.earlier ?? []) + [left], nil)   // the plan was the turn's that left
                 $0.nextHeld = $0.next?.count   // what waited for that turn's end is the user's to send now
-            }, started: { again, _ in again.state.withLock { $0.tuning = back.undo != nil } })
+            },
+            started: { again, _ in
+                again.state.withLock { $0.tuning = back.undo != nil }
+                if let pick { Log.session.attempt("keeping what \(old.id) runs with") { try files?.put(pick) } }
+            })
     }
 
     /// Stops the agent of a resting chat and starts it with `argv` at once, as a pause and a wake do. Nobody hears of

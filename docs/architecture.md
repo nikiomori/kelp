@@ -56,9 +56,10 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   kelp-agents skill are the way in. In the sidebar children take no rows: dots on the parent's stand for them and for its
   own subagents of this turn (`Session.subagentRuns`, following `subagents` and `subagentTasks` from hooks and OSC 7501),
   filled at work, hollow finished, orange asking; past four, one dot and a number. The row's hover card lists them with
-  its commands, and a click on a subagent opens `subagent:<session>/<id>`, a journal read from Claude Code's transcript
-  (it has no terminal, and other agents keep no such file). What a child asks is the row's second line, and its result is
-  the parent's to read, so a finished child neither notifies nor needs you.
+  its commands, and a click on a subagent opens `subagent:<session>/<id>`, a journal read from what the agent writes
+  down of it (Claude Code's and Codex's transcripts, OpenCode's and Kilo's database: it has no terminal). What a child
+  asks is the row's second line, and its result is the parent's to read, so a finished child neither notifies nor needs
+  you.
   Agents Overview can be talked to (`overview.talk`, off until the user turns it on, never by an agent). What is asked
   on its page (`overview.send`) goes to one session for every project, with the role `overview` and a folder of its
   own (`$KELP_HOME/overview`: its guide, and the user's `notes.md`), which opens beside the page as a chat or as its

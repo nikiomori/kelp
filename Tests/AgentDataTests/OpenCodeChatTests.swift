@@ -58,7 +58,7 @@ func anOpenCodeChatHasItsSteps(parts: Bool) throws {
             (
                 "assistant",
                 [
-                    "model": ["id": "gpt-6", "variant": "high"],
+                    "model": ["id": "gpt-6", "variant": "high"], "agent": "plan",
                     "time": ["created": start, "completed": start + 25_000],
                     "content": [
                         ["type": "reasoning", "text": "Look first.", "time": ["completed": start + 2000]],
@@ -97,7 +97,7 @@ func anOpenCodeChatHasItsSteps(parts: Bool) throws {
     #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Read", "Read", "Grep"])
     #expect(run.steps?.map(\.failed) == [true, nil, nil, true, nil] && run.steps?[2].pictures == 1)
     #expect(run.files == [.init(path: "/p/a.swift", added: 1, removed: 1)])
-    #expect(chat.setup?.model == "gpt-6" && chat.setup?.effort == "high")
+    #expect(chat.setup == ChatSetup(model: "gpt-6", effort: "high", mode: .plan))
     #expect(StepResult.read("a", picture: nil, in: url) == .init(text: "no rule", command: "make"))
     #expect(StepResult.read("b", picture: nil, in: url)?.lines == [" one", "-two", "+3 apples"])
     #expect(StepResult.read("c", picture: 0, in: url)?.picture == chatPNG)
@@ -216,7 +216,7 @@ func anOlderOpenCodeChatHasItsSteps(both: Bool) throws {
         INSERT INTO message VALUES
           ('m1', 'ses_1', 1, '{"role":"user","model":{"modelID":"glm-5","variant":"high"},"time":{"created":1}}'),
           ('m2', 'ses_1', 2, '{"role":"assistant","modelID":"glm-5","time":{"created":2}}'),
-          ('m3', 'ses_1', 3, '{"role":"user","model":{"modelID":"glm-5","variant":"high"},"time":{"created":3}}'),
+          ('m3', 'ses_1', 3, '{"role":"user","model":{"modelID":"glm-5","variant":"high"},"agent":"code","time":{"created":3}}'),
           ('m4', 'ses_3', 4, '{"role":"user","time":{"created":4}}');
 
         """
@@ -236,7 +236,7 @@ func anOlderOpenCodeChatHasItsSteps(both: Bool) throws {
     #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Read"])
     #expect(run.steps?.map(\.failed) == [true, nil, true])
     #expect(run.files == [.init(path: "/p/a.swift", added: 1, removed: 1)])
-    #expect(chat.setup?.model == "glm-5" && chat.setup?.effort == "high")
+    #expect(chat.setup == ChatSetup(model: "glm-5", effort: "high", mode: .manual))
     #expect(StepResult.read("b", picture: nil, in: url)?.lines == ["-two", "+2"])
     #expect(StepResult.read("c", picture: nil, in: url)?.text == "No such file")
 }

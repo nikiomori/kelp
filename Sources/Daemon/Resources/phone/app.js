@@ -850,6 +850,7 @@ async function answering(agent, send) {
 async function send(text, fromField) {
   const id = open?.id, pictures = fromField ? photos.get(id) ?? [] : [];
   if (!id || !(text.trim() || pictures.length) || sending) return;
+  const asked = agents.get(id)?.ask?.id ?? '';   // before the pictures go up
   sending = { id, clearDraft: fromField };
   $('send-error').textContent = '';
   renderAgent();
@@ -858,7 +859,7 @@ async function send(text, fromField) {
     const names = pictures.map(picture => picture.name).join(' ').trim();
     // The pictures first, as the Mac's chat sends them, but after a slash command.
     const message = !names ? text : text.startsWith('/') ? `${text} ${names}` : `${names} ${text}`.trim();
-    if (message.trim()) await kelp.reply(id, message);
+    if (message.trim()) await kelp.reply(id, message, asked);
     sentAt = performance.now();
     for (const picture of pictures) URL.revokeObjectURL(picture.address);
     photos.delete(id);
@@ -2055,7 +2056,7 @@ function renderAgent() {
     set($(id), question && words || '');
   }
   renderChoices(question ? a : null, off);
-  text.placeholder = question ? (a.ask.choices || sheet ? S.orType : S.answer) : overview ? S.askOrStart : a?.agentName ? S.messageTo(a.agentName) : S.message;
+  text.placeholder = question && !a.ask.elsewhere ? (a.ask.choices || sheet ? S.orType : S.answer) : overview ? S.askOrStart : a?.agentName ? S.messageTo(a.agentName) : S.message;
   renderLive(working ? a : null);
   renderNext(ended ? null : a);
   const { count = 0, added: plus, removed: minus } = open.changes ?? {};
@@ -2177,14 +2178,15 @@ function renderSheet(a, sheet, off) {
     the start ("[Image #1]"). */
 const withoutPaths = words => words.replace(/@?\/\S*\/kelp-\w{8}\.(?:jpg|png)/g, `[${S.photo}]`)
   .replace(/^(?:\s*\[(?:Image #?\d+|image: [^\]\n]+)\])+/, marks => marks.replace(/\[[^\]]+\]/g, `[${S.photo}]`));
-/** What waits for the turn's end, over the field. */
+/** What waits, over the field: for the turn's end, or for the user to send it. */
 function renderNext(a) {
-  const box = $('a-next'), held = a?.next ?? [], still = !!a && moving.has(a.id);
-  const sig = JSON.stringify([a?.id, held, still, online, !!a?.ask, a?.status]);
-  box.hidden = !held.length;
+  const box = $('a-next'), next = a?.next ?? [], held = a?.held ?? 0, still = !!a && moving.has(a.id);
+  const sig = JSON.stringify([a?.id, next, held, still, online, !!a?.ask, a?.status]);
+  box.hidden = !next.length;
   if (box.sig === sig) return;
   box.sig = sig;
-  box.replaceChildren(...held.map(words => {
+  box.replaceChildren(...next.map((words, i) => {
+    const goesIn = a.status === 'working' && i >= held;
     const move = (label, now, off) => {
       const button = el('button', '', label);
       button.type = 'button';
@@ -2192,7 +2194,7 @@ function renderNext(a) {
       button.onclick = () => moveHeld(a.id, words, now);
       return button;
     };
-    return el('li', '', el('div', '', el('p', '', withoutPaths(words)), el('small', '', a.status === 'working' ? S.held : S.heldOver)),
+    return el('li', '', el('div', '', el('p', '', withoutPaths(words)), el('small', '', goesIn ? S.held : S.heldOver)),
       move(S.sendNow, true, !!a.ask), move(S.takeBack, false));
   }));
 }

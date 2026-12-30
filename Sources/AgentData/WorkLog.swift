@@ -77,7 +77,9 @@ public struct WorkLog: Sendable {
             case "session_meta", "turn_context":
                 if cwd == nil { cwd = (entry["payload"] as? [String: Any])?["cwd"] as? String }
             case "event_msg":
-                if let payload = entry["payload"] as? [String: Any], payload["type"] as? String == "user_message",
+                let payload = entry["payload"] as? [String: Any] ?? [:]
+                if let item = payload["item"] as? [String: Any] { codexHelper(item, at: at) }
+                if payload["type"] as? String == "user_message",
                     let text = (payload["message"] as? String).flatMap(JSONL.typed)
                 {
                     note(prompt: text, at: at)
@@ -94,7 +96,7 @@ public struct WorkLog: Sendable {
     mutating func note(prompt text: String, at: Date) {
         prompts.append(Prompt(text: String(text.prefix(500)), at: at))
     }
-    /// Which call started each agent, by the agent's id.
+    /// Which call started each agent, by the agent's id, and by the path Codex names it by.
     var starters: [String: String] = [:]
     mutating func change(_ id: String, _ body: (inout Call) -> Void) { if let index = byId[id] { body(&calls[index]) } }
     func call(_ id: String) -> Call? { byId[id].map { calls[$0] } }
@@ -192,6 +194,7 @@ public struct WorkLog: Sendable {
         case "function_call", "custom_tool_call", "local_shell_call":
             let id = payload["call_id"] as? String ?? payload["id"] as? String ?? UUID().uuidString
             let name = payload["name"] as? String ?? (type == "local_shell_call" ? "shell" : "tool")
+            guard !ConversationTurns.asides.contains(name) else { return }
             let raw = payload["arguments"] ?? payload["input"] ?? payload["action"]
             let args = (raw as? String).flatMap { JSONL.object(Data($0.utf8)) } ?? raw as? [String: Any] ?? [:]
             let folder = (args["workdir"] ?? args["working_directory"]) as? String
@@ -208,11 +211,19 @@ public struct WorkLog: Sendable {
             }
             if name == "exec", let script = raw as? String { Self.read(script: script, into: &call) }
             call.path = args["path"] as? String
+            call.helpers = Self.codexHelpers(args, of: call)
+            if !call.helpers.isEmpty { call.tool = "Agent" }
             add(call)
+        case "message", "agent_message": codexReport(payload, at: at)
         case "function_call_output", "custom_tool_call_output":
             guard let id = payload["call_id"] as? String, let index = byId[id] else { return }
             calls[index].done = at
             let output = payload["output"]
+            if calls[index].helpers.first?.id == id {   // none was started
+                calls[index].helpers[0].ended = at
+                calls[index].helpers[0].failed = true
+                calls[index].helpers[0].report = Self.firstLine(output as? String)
+            }
             calls[index].pictures = Self.pictures(output)
             let meta =
                 ((output as? String).flatMap { JSONL.object(Data($0.utf8)) } ?? output as? [String: Any])?[

@@ -50,15 +50,18 @@ private func twoAgents(_ w: (d: Daemon, c: RPCClient, root: URL)) async throws -
     #expect(try d.store.session(resting.id)?.status == .paused)   // only the one named went on
 }
 
-/// With "Continue working agents after a crash" on, the next daemon has them go on by itself.
+/// With "Continue working agents after a crash" on, the next daemon has them go on by itself, and what waited for the
+/// turn's end goes in at that end.
 @Test func agentsKelpCutShortGoOnByThemselvesWithTheSetting() async throws {
     let w = try daemon(agents: [echo])
     let (busy, _) = try await twoAgents(w)
+    _ = try await w.c.call(SessionNext(id: busy.id, add: "what waited"))
     _ = try await w.c.call("settings.set", .obj(["key": .string(SettingKeys.resumeAfterCrash.key), "value": true]))
     w.d.stop()
     let d = try await restarted(w.root)
     defer { d.stop() }
     let c = try client(w.root)
-    #expect(
-        try await waitFor(30) { try await c.call(SessionRead(id: busy.id)).contains("GOT:" + Session.goOnText) })
+    for words in [Session.goOnText, "what waited"] {
+        #expect(try await waitFor(30) { try await c.call(SessionRead(id: busy.id)).contains("GOT:" + words) })
+    }
 }
