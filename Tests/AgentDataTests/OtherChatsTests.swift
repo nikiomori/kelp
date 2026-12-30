@@ -313,6 +313,23 @@ private func counted(_ what: String, _ sent: Int) -> [String: Any] {
     #expect(StepResult.read("d", picture: nil, in: url)?.text == "No such folder")
 }
 
+@Test(arguments: [("in_progress", ["✓ Read", "• Free", "Test"]), ("done", ["✓ Read", "✓ Free", "Test"])])
+func aCopilotsListIsItsPlan(free: String, marks: [String]) throws {
+    let url = try copilot([("user.message", ["content": "Make a list"])])
+    #expect(try readChat(url).aims == nil)
+    let made = try chatDatabase(
+        "session.db",
+        """
+        CREATE TABLE todos (id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT, status TEXT);
+        INSERT INTO todos VALUES ('z', 'Read', '', 'done'), ('b', 'Free', 'At last', '\(free)'),
+            ('a', 'Test', '', 'blocked')
+        """)
+    try FileManager.default.moveItem(
+        at: made, to: url.deletingLastPathComponent().appendingPathComponent("session.db"))
+    let items = try #require(try readChat(url).aims).steps.items
+    #expect(items.map { ($0.state == .done ? "✓ " : $0.state == .now ? "• " : "") + $0.text } == marks)
+}
+
 /// A copy ends before a message by what its agent calls that one: an event of Copilot's, the number Grok gives a
 /// prompt, or Qwen Code's own id of it, but not of one in the turns it went back from, nor of one it took no snapshot
 /// for, which it can't go back to.

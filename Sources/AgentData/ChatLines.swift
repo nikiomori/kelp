@@ -23,7 +23,9 @@ public enum ChatLines {
         if isMuse { return (MuseChat.messages(tail, of: url, slim: slim), whole) }
         if url.lastPathComponent == FxChat.file { return (FxChat.messages(tail, of: url, slim: slim), whole) }
         if slim { tail = ChatTail.withoutPictures(tail) }
-        if url.lastPathComponent == CopilotChat.file { return (CopilotChat.messages(tail), whole) }
+        if url.lastPathComponent == CopilotChat.file {
+            return (CopilotChat.messages(tail, list: CopilotChat.list(beside: url)), whole)
+        }
         if DroidChat.reads(url) {
             let settings = FileManager.default.contents(atPath: DroidChat.settings(url).path)
             return (DroidChat.messages(tail, settings: settings), whole)

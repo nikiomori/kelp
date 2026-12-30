@@ -46,6 +46,14 @@ struct ChatAimsReader: Sendable {
             plan = [.init(items: steps.compactMap { Self.item($0["step"], $0["status"]) })]
         case "message" where message?["toolName"] as? String == "todo" && message?["isError"] as? Bool != true:
             phases(message?["details"])
+        case "message" where message?["role"] as? String == "assistant":
+            // Those whose files are rewritten as pi's send the whole list each time.
+            for call in message?["content"] as? [[String: Any]] ?? [] where call["name"] as? String == "todo" {
+                let sent = call["arguments"] as? [String: Any]
+                if let list = sent?["todos"] as? [[String: Any]], sent?["merge"] as? Bool != true {
+                    phases(["phases": [["tasks": list]]])
+                }
+            }
         case "custom" where entry["customType"] as? String == "user_todo_edit": phases(entry["data"])
         case "mode_change": mode(entry, at: at)
         default: break

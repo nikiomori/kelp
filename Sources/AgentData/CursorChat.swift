@@ -153,6 +153,7 @@ public enum CursorChat {
             let answers = name == "AskQuestion" ? Self.answers(good?["answers"], &args) : []
             if let todos = good?["todos"] as? [[String: Any]] {
                 // It sends only the lines that changed, and is told the whole list.
+                args["merge"] = nil
                 args["todos"] = todos.map { todo in
                     let status = (todo["status"] as? String ?? "").replacing("TODO_STATUS_", with: "").lowercased()
                     return ["content": todo["content"] ?? "", "status": status]
