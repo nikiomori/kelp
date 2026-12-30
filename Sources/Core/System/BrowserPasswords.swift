@@ -107,9 +107,7 @@ package actor BrowserPasswords {
         items.map { item in
             Entry(
                 login: item.login, made: item.made, used: item.used, maker: item.maker, purpose: item.purpose,
-                user: item.user,
-                rule: item.rule ?? (item.manager == nil ? vault.untagged : vault.untaggedElsewhere),
-                manager: item.manager, waits: item.waits)
+                user: item.user, rule: vault.rule(of: item), manager: item.manager, waits: item.waits)
         }.sorted { ($0.login.origin, $0.login.username) < ($1.login.origin, $1.login.username) }
     }
 

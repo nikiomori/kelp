@@ -15,10 +15,12 @@ struct PasswordImport {
     /// How many Bitwarden and Kelp have already, and how many with another password, which stays.
     let had: [Had]
     struct Had: Equatable { let place: String, same: Int, other: Int }
-    /// What agents may do with the new ones: as with any the user hasn't decided on.
+    /// What agents may do with a login of Kelp's that the user hasn't decided on.
     let rule: BrowserPasswords.Rule
     /// The manager they can go to: Bitwarden, where it is open.
     let manager: String?
+    /// What agents may do with the new ones: in Kelp (`stays`), or in the manager, where they ask at the least.
+    func rule(stays: Bool) -> BrowserPasswords.Rule { stays || manager == nil ? rule : max(.ask, rule) }
 
     /// What is in the file and nowhere in Kelp; nil for nothing.
     var staying: String? { left.isEmpty ? nil : left.joined(separator: ", ") }
@@ -126,7 +128,7 @@ struct PasswordImportSheet: View {
             if !found.new.isEmpty {
                 line(found.new.count) {
                     Text("new")
-                    detail(Text(verbatim: found.rule.heading))
+                    detail(Text(verbatim: found.rule(stays: stays).heading))
                 }
             }
             ForEach(found.had, id: \.place) { had in

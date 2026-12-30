@@ -39,6 +39,10 @@ extension BrowserPasswords {
         var untagged = Rule.ask
         /// The same with one of a password manager: agents ask at the least, as it has all the user's logins at once.
         var untaggedElsewhere: Rule { max(.ask, untagged) }
+        /// What agents may do with `item`. One on its way to a manager is that one's already.
+        func rule(of item: Item) -> Rule {
+            item.rule ?? (item.manager == nil && item.waits == nil ? untagged : untaggedElsewhere)
+        }
         /// The sites the user never wants to be asked about saving for. Optional, as a vault from before has none.
         var never: [String]?
         /// Where the user signed in, the latest first. Optional for the same reason.

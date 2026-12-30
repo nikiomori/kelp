@@ -268,8 +268,14 @@ extension OneAtATime {
         let found = try await PasswordImport.read(file, for: nil, beside: bitwarden)
         #expect(found.manager == "Bitwarden" && found.new.count == 5)
         #expect(found.had == [.init(place: "Bitwarden", same: 1, other: 0), .init(place: "Kelp", same: 0, other: 0)])
+        // Agents ask about what goes to Bitwarden, also before it is there, and the sheet says so.
+        try await passwords.setUndecided(.use)
+        let opened = try await PasswordImport.read(file, for: nil, beside: bitwarden)
+        #expect(opened.rule(stays: false) == .ask && opened.rule(stays: true) == .use)
         try await passwords.add(found.new, for: found.manager)
-        #expect(try await passwords.entries().count == 5)   // all are safe before the first one moves
+        let waiting = try await passwords.entries()
+        #expect(waiting.count == 5 && waiting.allSatisfy { $0.rule == .ask })   // safe before the first one moves
+        try await passwords.setUndecided(.ask)
         bitwarden.moveIn()
         #expect(try await waitFor(20) { try await passwords.entries().isEmpty })
         #expect(
