@@ -46,15 +46,30 @@ public enum CrushChat {
     }
 
     public static func url(_ id: String, in db: URL) -> URL? {
-        UUID(uuidString: id) == nil ? nil : URL(string: db.absoluteString + "#" + id)
+        id.wholeMatch(of: ids.regex) == nil ? nil : URL(string: db.absoluteString + "#" + id)
+    }
+    /// A chat's id, and that of an agent's: the message and the call that started it.
+    private static let ids = HeldRegex(/[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}(?:\$\$[0-9A-Za-z_.:-]+)?/)
+
+    /// The chat of the agent that a call in the chat `parent` started.
+    public static func helper(_ call: String, of parent: URL) -> URL? {
+        guard let own = parent.fragment, UUID(uuidString: own) != nil else { return nil }
+        return AgentDatabases.copied(parent) { copy in
+            var found: URL?
+            AgentDatabases.query(copy, "SELECT id FROM sessions WHERE parent_session_id = '\(own)'") {
+                let id = AgentDatabases.text($0, 0)
+                if id.hasSuffix("$$" + call) { found = url(id, in: URL(fileURLWithPath: parent.path)) }
+            }
+            return found
+        } ?? nil
     }
 
     /// Returns the last messages of the chat that take `count` bytes as pi's, and whether those are all. `slim` leaves
     /// out the pictures' bytes, which then don't count.
     static func read(_ url: URL, count: Int, slim: Bool) -> (data: Data, whole: Bool)? {
-        guard let id = url.fragment, UUID(uuidString: id) != nil else { return nil }
+        guard let id = url.fragment, id.wholeMatch(of: ids.regex) != nil else { return nil }
         return AgentDatabases.copied(url) { db in
-            var messages: [[[String: Any]]] = [], size = 0, whole = true, model: String?
+            var rows: [Row] = [], size = 0, whole = true, model: String?
             // A summary is what the model goes on from after /compact: the person sees the chat go on.
             let sql = """
                 SELECT role, json_object('parts', json(parts)), created_at, model FROM messages
@@ -64,26 +79,44 @@ public enum CrushChat {
                 guard size < count else { return whole = false }
                 let raw = AgentDatabases.blob(st, 1), data = slim ? ChatTail.withoutPictures(raw) : raw
                 size += data.count
-                let blocks = (JSONL.object(data)?["parts"] as? [[String: Any]] ?? []).compactMap { block in
-                    (block["data"] as? [String: Any]).map { (block["type"] as? String ?? "", $0) }
-                }
-                let named = AgentDatabases.text(st, 3)
+                let blocks = parts(data), named = AgentDatabases.text(st, 3)
                 if model == nil, !named.isEmpty { model = named }
-                messages.append(
-                    lines(
+                rows.append(
+                    (
                         AgentDatabases.text(st, 0), blocks,
-                        at: Date(timeIntervalSince1970: TimeInterval(AgentDatabases.int(st, 2)))))
+                        Date(timeIntervalSince1970: TimeInterval(AgentDatabases.int(st, 2)))
+                    ))
             }
-            let setup = ChatLines.setup(model: model, effort: nil)
-            return (ChatLines.data(messages.reversed().flatMap { $0 } + setup), whole)
+            // A report names its agent, not the call that sent it, and that one is in an older row.
+            var agents: [String: String] = [:]
+            var all = start(of: id, in: db)
+            for row in rows.reversed() { all += lines(row.role, row.blocks, at: row.at, &agents) }
+            return (ChatLines.data(all + ChatLines.setup(model: model, effort: nil)), whole)
+        }
+    }
+    private typealias Row = (role: String, blocks: [(type: String, data: [String: Any])], at: Date)
+
+    private static func parts(_ row: Data) -> [(type: String, data: [String: Any])] {
+        (JSONL.object(row)?["parts"] as? [[String: Any]] ?? []).compactMap { block in
+            (block["data"] as? [String: Any]).map { (block["type"] as? String ?? "", $0) }
         }
     }
 
+    /// What the agent whose chat this is was sent for, and the first name it was given.
+    private static func start(of id: String, in db: URL) -> [[String: Any]] {
+        var title = ""
+        AgentDatabases.query(db, "SELECT title FROM sessions WHERE id = '\(id)'") { title = AgentDatabases.text($0, 0) }
+        guard let sent = title.wholeMatch(of: titled.regex) else { return [] }
+        return [["type": "session_init", "agent": String(sent.1), "task": String(sent.2)]]
+    }
+    private static let titled = HeldRegex(/(?s)Subagent: ([^-]+)-(.+)/)
+
+    /// The lines of a row. `agents` has the calls that started the chat's agents, by the agents' names.
     private static func lines(
-        _ role: String, _ blocks: [(type: String, data: [String: Any])], at: Date
+        _ role: String, _ blocks: [(type: String, data: [String: Any])], at: Date, _ agents: inout [String: String]
     ) -> [[String: Any]] {
         if role == "tool" {
-            return blocks.filter { $0.type == "tool_result" }.compactMap { result($0.data) }
+            return blocks.filter { $0.type == "tool_result" }.compactMap { result($0.data, &agents) }
                 .map { ChatLines.message($0, at: at) }
         }
         let content = blocks.compactMap { type, data -> [String: Any]? in
@@ -107,10 +140,35 @@ public enum CrushChat {
             let words = [end.data["message"], end.data["details"]].compactMap { $0 as? String }
             return ChatLines.failed(words.filter { !$0.isEmpty }.joined(separator: ": "), at: at)
         }
-        return (content.isEmpty ? [] : [ChatLines.message(["role": role, "content": content], at: at)]) + failed
+        let started = blocks.filter { $0.type == "tool_call" && startsAgent($0.data) }
+            .compactMap { $0.data["id"] as? String }.map { ChatLines.started(.init(id: $0), by: $0, at: at) }
+        let ended = blocks.filter { $0.type == "sub_agent_report" }.compactMap { _, data -> [String: Any]? in
+            guard let agent = (data["label"] as? String).flatMap({ agents[$0] }) else { return nil }
+            let report = data["output"] as? String
+            return ChatLines.ended(.init(id: agent, done: data["failed"] as? Bool != true, report: report), at: at)
+        }
+        let said = content.isEmpty ? [] : [ChatLines.message(["role": role, "content": content], at: at)]
+        return said + started + ended + failed
     }
 
-    private static func result(_ data: [String: Any]) -> [String: Any]? {
+    private static func startsAgent(_ call: [String: Any]) -> Bool {
+        (call["name"] as? String).flatMap { ChatLines.tools[$0] } == "task"
+    }
+
+    /// The agent that a call started, named as the call is. It works on in the background, unless the call waited.
+    private static func helper(
+        _ data: [String: Any], _ detail: [String: Any], said: String, _ agents: inout [String: String]
+    ) -> ChatLines.Helper? {
+        guard startsAgent(data), let id = data["tool_call_id"] as? String else { return nil }
+        let isSent = data["name"] as? String == "agent_dispatch"
+        guard let name = detail["label"] as? String, isSent || detail["backgrounded"] as? Bool == true else {
+            return .init(id: id, done: !isSent && data["is_error"] as? Bool != true, report: said)
+        }
+        agents[name] = id
+        return .init(id: id, kind: String(name.prefix { $0 != "-" }))
+    }
+
+    private static func result(_ data: [String: Any], _ agents: inout [String: String]) -> [String: Any]? {
         guard let id = data["tool_call_id"] as? String else { return nil }
         let detail = JSONL.object(Data((data["metadata"] as? String ?? "").utf8)) ?? [:]
         var output = detail["output"] as? String ?? data["content"] as? String ?? "", failed = false
@@ -128,7 +186,8 @@ public enum CrushChat {
             diff = ChatLines.numbered(from: old, to: new)
         }
         return ChatLines.result(
-            id, content, diff: diff, failed: failed || data["is_error"] as? Bool == true, answers: answers(detail))
+            id, content, diff: diff, failed: failed || data["is_error"] as? Bool == true, answers: answers(detail),
+            helper: helper(data, detail, said: output, &agents))
     }
 
     /// What was answered in its form, as the form's last page has it: the answers picked, one's own words, Yes or No.

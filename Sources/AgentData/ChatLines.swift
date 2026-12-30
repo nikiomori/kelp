@@ -68,6 +68,7 @@ public enum ChatLines {
         "Task": "task", "TodoWrite": "todo", "run_shell_command": "bash", "list_directory": "ls", "agent": "task",
         // Crush
         "multiedit": "edit", "fetch": "web_extract", "agentic_fetch": "web_extract", "todos": "todo",
+        "agent_dispatch": "task",
         // Cursor
         "Shell": "bash", "StrReplace": "edit", "WebFetch": "web_extract",
         // Muse and fx
@@ -85,7 +86,7 @@ public enum ChatLines {
         "CommandLine": "command", "Cwd": "cwd", "Query": "pattern", "Pattern": "pattern", "Url": "url",
         "toolSummary": "title", "Role": "title", "filePath": "path", "patchText": "input",
         "glob_pattern": "pattern", "search_term": "query", "working_directory": "cwd", "workdir": "cwd",
-        "patch": "input"
+        "patch": "input", "label": "title"
     ]
 
     static func call(_ id: String, _ name: String, _ sent: [String: Any]) -> [String: Any] {

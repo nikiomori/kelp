@@ -303,11 +303,11 @@ func anAgentReadsTheLogItIsInNow(agent: String, day: String, file: String, helpe
 }
 
 /// Runs `sql` in the database of the Hermes at `home`.
-private func write(_ sql: String, to home: URL) throws {
+private func write(_ sql: String, to home: URL, file: String = "state.db") throws {
     try Paths.ensure(home)
     var handle: OpaquePointer?
     defer { sqlite3_close(handle) }
-    try #require(sqlite3_open(home.appendingPathComponent("state.db").path, &handle) == SQLITE_OK)
+    try #require(sqlite3_open(home.appendingPathComponent(file).path, &handle) == SQLITE_OK)
     try #require(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
 }
 
@@ -388,4 +388,28 @@ private func write(_ sql: String, to home: URL) throws {
         try await waitFor(20) { try await steps().mapValues(\.step.detail) == ["one": "a.swift", "two": "b.swift"] })
     #expect(try await steps().mapValues(\.touched.timeIntervalSince1970) == ["one": 5, "two": 6])
     #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "old"))?.steps.map(\.detail) == ["c.swift"])
+}
+
+/// An agent that a Crush started is found by the call that sent it: its chat has that in its id.
+@Test func aCrushAgentIsReadFromItsChat() async throws {
+    let (mine, message) = (UUID().uuidString.lowercased(), UUID().uuidString.lowercased())
+    let agent = AgentManifest(
+        id: "crush", name: "Crush", command: "/bin/zsh", args: ["-c", "sleep 60", "--session", mine])
+    let w = try await world(agents: [agent])
+    defer { w.d.stop() }
+    let place = try await firstWorkspace(w)
+    try write(
+        """
+        CREATE TABLE sessions (id TEXT, parent_session_id TEXT, title TEXT);
+        CREATE TABLE messages (session_id TEXT, role TEXT, parts TEXT, model TEXT, created_at INTEGER,
+            is_summary_message INTEGER);
+        INSERT INTO sessions VALUES ('\(mine)', NULL, 'Queue'),
+            ('\(message)$$call_1', '\(mine)', 'Subagent: amy-Look at the tests');
+        INSERT INTO messages VALUES
+            ('\(message)$$call_1', 'assistant', '[{"type":"text","data":{"text":"They pass."}}]', 'glm-5', 5, 0);
+        """, to: URL(fileURLWithPath: place.path).appendingPathComponent(".crush"), file: "crush.db")
+    let id = try await w.c.call(SessionCreate(worktreeId: place.id, agent: "crush")).id
+    let journal = try #require(try await w.c.call(SessionSubagentJournal(id: id, subagent: "call_1")))
+    #expect(journal.kind == "amy" && journal.task == "Look at the tests" && journal.report == "They pass.")
+    #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "call_2")) == nil)
 }

@@ -5,8 +5,8 @@ import os
 /// Reads what an agent keeps of a subagent beside its parent's conversation. Claude Code's is
 /// `<conversation>/subagents/agent-<id>.jsonl`, and a `.meta.json` with the subagent's kind and task; Qwen Code has both
 /// in a folder of its own (`QwenChat.helper`); oh-my-pi's is `<conversation>/<id>.jsonl`, Muse's
-/// `subagent/<id>/session.jsonl`, and fx's a chat among the others. OpenCode's, Kilo's and Hermes' is a chat of its own
-/// in the same database, and Codex's one in a file of its own (`CodexHelpers`).
+/// `subagent/<id>/session.jsonl`, and fx's a chat among the others. That of OpenCode, Kilo, Crush and Hermes is a chat
+/// of its own in the same database, and Codex's one in a file of its own (`CodexHelpers`).
 /// Thinking and what tools printed are left out, because the steps and the final report say enough.
 public enum SubagentTranscript {
     /// Returns the subagent's transcript, found from the parent's transcript or from a sibling subagent's transcript,
@@ -90,7 +90,7 @@ public enum SubagentTranscript {
     /// The whole transcript as pi's lines, for an agent that keeps other ones. nil for the rest.
     private static func rewritten(_ url: URL) -> Data? {
         guard !ChatLines.plain(url) else { return nil }
-        return url.fragment != nil && url.lastPathComponent != HermesChat.file
+        return url.fragment != nil && ![CrushChat.file, HermesChat.file].contains(url.lastPathComponent)
             ? OpenCodeChat.whole(url) : ChatLines.read(url, count: ChatTail.most, slim: true)?.data
     }
 
