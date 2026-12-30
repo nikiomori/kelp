@@ -15,6 +15,8 @@ final class BrowserBox: NSView {
     var isHeard: () -> Bool = { false }
     /// Stops a load. Returns whether there was one.
     var stop: () -> Bool = { false }
+    /// Whether the page has just given the pointer back at Esc (PagePointer.swift).
+    var freed: () -> Bool = { false }
     /// Whether a key of an extension's was pressed. ⌘ alone with a letter is Kelp's.
     var command: (NSEvent) -> Bool = { _ in false }
     /// Called when the tab came on screen or left it.
@@ -52,6 +54,7 @@ final class BrowserBox: NSView {
     }
     /// Esc gets here once the page had no use for it. It closes the card that the tab lies on, or else stops the load.
     override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53, freed() { return }
         let isOnCard = sequence(first: self as NSView, next: \.superview).contains { $0 is PlaceGlance }
         if event.keyCode != 53 || isOnCard || !stop() { super.keyDown(with: event) }
     }
