@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import DesignKit
 import Foundation
 import Testing
 import WorkbenchKit
@@ -116,6 +117,36 @@ extension OneAtATime {
         rig.app.sessions[at].status = .waiting
         try await settle()
         #expect(button.toolTip == nil && button.item?.badge?.status == .waiting)
+    }
+
+    /// Who asks for one session by its id hears of that one alone, of one that comes later too.
+    @Test func oneSessionIsFollowedByItself() async throws {
+        _ = testHome
+        let app = AppModel(builtins: [])
+        let a = Session(id: "a", worktreeId: nil, cwd: "/", command: "claude", agent: "claude", status: .working)
+        let b = Session(id: "b", worktreeId: nil, cwd: "/", command: "claude", agent: "claude", status: .working)
+        app.sessions = [a, b]
+        var heard: [String?] = [], looks = 0
+        track(owner: app) {
+            looks += 1
+            return app.session("a")?.summary
+        } changed: {
+            heard.append($0)
+        }
+        let changes: [(String, () -> Void, [String?])] = [
+            ("another one's step", { app.sessions[1].summary = "Reads" }, []),
+            ("its own", { app.sessions[0].summary = "Tests" }, ["Tests"]),
+            ("another one goes", { app.sessions.removeLast() }, []),
+            ("it goes", { app.sessions = [] }, [nil]),
+            ("another one comes", { app.sessions = [b] }, []),
+            ("it's back", { app.sessions.append(a) }, [""])
+        ]
+        for (name, change, news) in changes {
+            (heard, looks) = ([], 0)
+            change()
+            try await settle()
+            #expect(heard == news && looks == news.count, "\(name): \(heard), \(looks) looks")
+        }
     }
 
     /// A session's news asks again for the heights of its own rows only; the others keep theirs.

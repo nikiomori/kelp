@@ -115,8 +115,14 @@ package final class AppModel {
             startedBy = nil
             commandsOf = nil
             untitled = nil
+            for (id, one) in each {
+                let now = sessionIndex(id).map { _sessions[$0] }
+                if one.now != now { one.now = now }
+            }
         }
     }
+    /// The sessions asked for by id, each followed by itself (`session(_:)`).
+    @ObservationIgnored private var each: [String: OneSession] = [:]
     /// The index of each session in `sessions`, built on the first lookup after a change. `session(_:)` is called for
     /// every row and tab on every session event, and a scan per lookup (copying each 45-field record) took half the
     /// main thread.
@@ -629,9 +635,16 @@ package final class AppModel {
         if repoBy == nil { repoBy = Dictionary(all.map { ($0.id, $0) }) { first, _ in first } }
         return id.flatMap { repoBy?[$0] }
     }
-    package func session(_ id: String) -> Session? { sessionIndex(id).map { sessions[$0] } }
+    /// A session by its id. Who asks follows this one alone: with dozens of agents at work, each tab and row would look
+    /// again at every step of all the others.
+    package func session(_ id: String) -> Session? {
+        if let one = each[id] { return one.now }
+        let one = OneSession(sessionIndex(id).map { _sessions[$0] })
+        each[id] = one
+        return one.now
+    }
     private func sessionIndex(_ id: String) -> Int? {
-        let all = sessions   // read through the observed property, so a `track` that asks follows `sessions`
+        let all = _sessions
         if sessionAt == nil { sessionAt = Dictionary(all.indices.map { (all[$0].id, $0) }) { first, _ in first } }
         return sessionAt?[id]
     }
