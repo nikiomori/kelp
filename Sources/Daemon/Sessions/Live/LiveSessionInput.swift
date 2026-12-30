@@ -257,7 +257,7 @@ extension LiveSession {
         _ text: String, enter: Bool, paste: Bool, from: TypedFrom = .user, answers: Bool = false,
         _ locked: inout State
     ) {
-        let left = locked.leftOpen
+        let left = locked.leftOpen, wasEmpty = locked.kept.boxEmpty || !locked.typedYet
         locked.detector.input()
         locked.typedYet = true
         locked.inputs += 1
@@ -287,7 +287,7 @@ extension LiveSession {
         let isSaid = takesPastes && !answers && locked.record.isAgent
         let isShown = enter && isSaid && [Session.claudeAgent, Session.codexAgent, "grok"].contains(locked.record.agent)
         let isQuick = locked.showsTextAtOnce(text), typed = text
-        let sent = TypedText(said: said, from: from, notOwn: notOwn)
+        let sent = TypedText(said: said, from: from, notOwn: notOwn, text: typed, wasEmpty: wasEmpty)
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,
         // Enter, Enter.
         locked.inputsInFlight += 1

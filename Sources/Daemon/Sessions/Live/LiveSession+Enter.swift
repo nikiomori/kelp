@@ -5,8 +5,9 @@ import Foundation
 // The Enter after a text: when it is pressed, and what becomes of the text when a question came up that would take it
 // for an answer, usually "Yes".
 
-/// A text that was given to `LiveSession.type`: whose words it is, and what in it isn't the user's own (`wrote`).
-struct TypedText { let said: OwedInput, from: TypedFrom, notOwn: [String]? }
+/// A text that was given to `LiveSession.type`: whose words it is, what in it isn't the user's own (`wrote`), all of it
+/// as it is typed, and whether the field was empty before.
+struct TypedText { let said: OwedInput, from: TypedFrom, notOwn: [String]?, text: String, wasEmpty: Bool }
 
 extension LiveSession.State {
     /// Whether nothing came up on screen since a send's `text` went in. A dialog that opens in those moments would take
@@ -74,7 +75,9 @@ extension LiveSession.State {
     mutating func hold(_ text: String, of typed: TypedText, isNext: Bool) {
         let said = typed.said
         kept.unheard.removeAll { $0.text == said.text }
-        (kept.boxEmpty, lineSentUp) = (false, nil)
+        // What was typed of it is taken out of the field again, but for a picture.
+        kept.boxEmpty = kept.boxEmpty && typed.wasEmpty && text == typed.text
+        lineSentUp = nil
         if said.draft { kept.draftWaiting = false }
         trail.add("a question is open, or the user types: what was sent waits")
         switch typed.from {
