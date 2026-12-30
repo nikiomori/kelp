@@ -99,8 +99,8 @@ extension LiveSession {
         /// The /goal set by the prompt that started this turn: its first Stop comes before a check is written.
         var goalAsked: String?
         /// When Esc or ⌃C was pressed while the agent worked. An idle it reports in the seconds after is that stop, not
-        /// a finished turn.
-        var stopKeyAt = Date.distantPast
+        /// a finished turn. `refusedAt`: when the user said "No" to one whose turn that ends (`endsAtNo`).
+        var stopKeyAt = Date.distantPast, refusedAt = Date.distantPast
         // Typing into it (LiveSessionInput).
         var autoAnswers: [(NSRegularExpression, AgentManifest.AutoAnswer)]
         /// Auto-answers whose key isn't pressed yet: text typed now would go into their question (`readyForText`).

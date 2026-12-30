@@ -64,7 +64,7 @@ extension LiveSession.State {
         guard record.agent == "crush", let before = dialog.before, ["idle", "done", "error"].contains(state),
             dialog.menu?.isProgram != true
         else { return false }
-        if before == .working { dialog.before = state == "error" ? .error : .done }
+        if before == .working { dialog.before = state == "error" ? .error : refusesNow ? .idle : .done }
         return true
     }
 }

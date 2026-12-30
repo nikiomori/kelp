@@ -177,6 +177,17 @@ extension LiveSession {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
+    /// The answer that `keys` typed in the terminal give a permission whose "No" ends the turn: the one with that key,
+    /// the "No" at Esc, and at Return the one the cursor is on, which only the screen tells.
+    /// Limit: Crush shows its cursor by color alone, so a "No" it is moved to isn't seen, and neither is a click.
+    func answer(by keys: Data) -> String? {
+        let asked = state.withLock { st in st.endsAtNo ? st.dialog.menu.map { ($0, st.drawn) } : nil }
+        guard let (menu, drawn) = asked, let size = pty.size else { return nil }
+        if Self.isStopKey(keys) { return menu.option(for: "deny")?.label }
+        if keys.contains(0x0D) { return self.menu(drawn, size, nil)?.options.first(where: \.marked)?.label }
+        return menu.options.first { $0.key.map { Data($0.utf8) } == keys }?.label
+    }
+
     /// What an agent prints once its turn was cut short: Claude Code's "Interrupted · What should Claude do instead?"
     /// (for Esc on its question, which ends the turn with no hook, "Declined to answer Claude's questions"), Codex's
     /// "■ Conversation interrupted - tell the model what to do differently." Words placed one by one come with odd spacing.
@@ -195,7 +206,26 @@ extension LiveSession.State {
     /// Whether an idle the agent reports now is the stop the user asked for. What was sent since is another turn's, and
     /// a stop pressed before the agent took a message up is still that message's.
     /// Limit: a line typed by hand in the agent's terminal isn't known as sent, so its turn may read as stopped.
-    var stopsNow: Bool { stopKeyAt > lastSentAt && Date().timeIntervalSince(stopKeyAt) < 10 }
+    var stopsNow: Bool { isJustAfter(stopKeyAt) || refusesNow }
+    /// Whether the end of a turn it reports now is the user's "No" to what it asked.
+    var refusesNow: Bool { isJustAfter(refusedAt) }
+    private func isJustAfter(_ key: Date) -> Bool { key > lastSentAt && Date().timeIntervalSince(key) < 10 }
+
+    /// Those whose turn a "No" to a permission ends, and whose report of that reads like the end of any turn: Crush's
+    /// "done", Copilot's and Grok's "idle". Claude Code, Codex, Qwen Code, OpenCode and Kilo Code tell the two apart,
+    /// and oh-my-pi, fx, Hermes and Muse go on with their turn.
+    /// Limit: not on a host, where tmux swallows their reports.
+    private static let endsAtNo: Set = ["copilot", "crush", "grok"]
+    /// Whether that is one of theirs. Crush reports only the first of several in a row, but its forms are told apart.
+    var endsAtNo: Bool {
+        Self.endsAtNo.contains(agent.id) && (agent.id == "crush" ? dialog.menu?.isForm == false : !dialog.isOwnQuestion)
+    }
+
+    /// Notes what a permission of theirs was answered. In Grok's terminal Esc is no answer yet, so a "Yes" may follow.
+    mutating func noteAnswer(_ answer: String?) {
+        guard endsAtNo, let answer else { return }
+        refusedAt = AgentMenu.isNo(answer) ? Date() : .distantPast
+    }
 
     /// Whether the turn is over and only its subagents go on, which no key of the agent's ends. Esc would take Codex
     /// back into what was said, and Kilo's keys do nothing.

@@ -17,6 +17,8 @@ extension LiveSession.State {
         var report: String?
         /// It is a sign-in, which only the terminal does.
         var isSignIn = false
+        /// The agent reported a question of its own, where a "No" refuses nothing.
+        var isOwnQuestion = false
         /// The answer the cursor is moved to, or words of the user's own, the question it is for and the words that was
         /// read with, what was on screen when the last key for it was pressed, and when.
         var goal: (answer: String, own: Bool, of: AgentMenu, told: [ToldAsk]?, seen: AgentMenu?, at: Date)?
@@ -290,7 +292,7 @@ extension LiveSession {
         }
     }
 
-    private func menu(_ drawn: Data, _ size: (cols: UInt16, rows: UInt16), _ told: [ToldAsk]?) -> AgentMenu? {
+    func menu(_ drawn: Data, _ size: (cols: UInt16, rows: UInt16), _ told: [ToldAsk]?) -> AgentMenu? {
         let (agent, start, isClaudes, isUntold, atWork, report) = state.withLock {
             (
                 $0.agent.id, $0.dialog.saysSignIn ? $0.typedYet : nil, $0.asksOfClaudesOwn, $0.isCrushsUntold,
@@ -328,6 +330,7 @@ extension LiveSession {
             else { return nil }
             // Before its first prompt no turn goes on: "idle" after an answer there isn't one that ended.
             let before = st.dialog.before ?? (st.typedYet ? nil : .idle)
+            if !own { st.noteAnswer(answer) }
             st.dialogOver()
             st.dialog.goal = (answer, own, now, told, nil, Date())
             st.dialogSettled = true
