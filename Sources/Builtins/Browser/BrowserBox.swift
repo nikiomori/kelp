@@ -10,8 +10,11 @@ final class BrowserBox: NSView {
     var find: (NSFindPanelAction?) -> Void = { _ in }
     /// ⌘+, ⌘− and ⌘0 in the tab size the page (`PageZoom`); elsewhere they size the code and the terminals.
     var zoom: (Int) -> Void = { _ in }
-    /// Whether a page is there to hear a key: none under Kelp's own word about a failure, nor one whose process quit.
+    /// Whether a page is there to hear a key: none under Kelp's own word about a failure, nor one whose process quit or
+    /// hangs.
     var isHeard: () -> Bool = { false }
+    /// Stops a load. Returns whether there was one.
+    var stop: () -> Bool = { false }
     /// Whether a key of an extension's was pressed. ⌘ alone with a letter is Kelp's.
     var command: (NSEvent) -> Bool = { _ in false }
     /// Called when the tab came on screen or left it.
@@ -37,11 +40,20 @@ final class BrowserBox: NSView {
             focus.isDescendant(of: self) || focus is PlaceGlance && isDescendant(of: focus)
         else { return super.performKeyEquivalent(with: event) }
         if mods != .command, command(event) { return true }
-        guard let own = own(event, mods) else { return super.performKeyEquivalent(with: event) }
+        guard let own = own(event, mods) else {
+            // WebKit takes every key for its page first. One that isn't there gives none back.
+            if focus is WKWebView, !isHeard(), NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return true }
+            return super.performKeyEquivalent(with: event)
+        }
         // WebKit sends a key that the page has no use for once more, and doesn't take it then.
         if focus is WKWebView, isHeard(), super.performKeyEquivalent(with: event) { return true }
         own()
         return true
+    }
+    /// Esc gets here once the page had no use for it. It closes the card that the tab lies on, or else stops the load.
+    override func keyDown(with event: NSEvent) {
+        let isOnCard = sequence(first: self as NSView, next: \.superview).contains { $0 is PlaceGlance }
+        if event.keyCode != 53 || isOnCard || !stop() { super.keyDown(with: event) }
     }
     /// What a key does in the tab.
     private func own(_ event: NSEvent, _ mods: NSEvent.ModifierFlags) -> (() -> Void)? {

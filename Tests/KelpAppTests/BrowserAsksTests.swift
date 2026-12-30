@@ -48,6 +48,24 @@ import WebKit
     }
 }
 
+extension BrowserTab {
+    /// The page's own frame, as a word of its script names it.
+    func frameNow() async -> WKFrameInfo? {
+        final class Hears: NSObject, WKScriptMessageHandler {
+            var frame: WKFrameInfo?
+            func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
+                frame = message.frameInfo
+            }
+        }
+        let hears = Hears(), content = web.configuration.userContentController
+        content.add(hears, name: "frame")
+        defer { content.removeScriptMessageHandler(forName: "frame") }
+        _ = try? await web.evaluateJavaScript("webkit.messageHandlers.frame.postMessage(1); 0")
+        _ = try? await waitFor { hears.frame != nil }
+        return hears.frame
+    }
+}
+
 /// A server on this Mac that answers each path with what `reply` says for the request. An answer to a path in `slow`
 /// never ends.
 func serving(slow: String? = nil, _ reply: @escaping @Sendable (String) -> String) async throws -> (NWListener, String)

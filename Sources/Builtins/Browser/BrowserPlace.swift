@@ -73,7 +73,9 @@ final class BrowserPlace: WindowPlace {
         self.app = app
         isAway = away
         app.part { Opened() }.place = self
-        pages.onPick = { [weak self] tab in self?.id(of: tab).map { self?.tabs.front = $0 } }
+        pages.onPick = { [weak self] tab in   // not under a quick look, which lies over all of them
+            if let self, glance == nil, let id = id(of: tab) { tabs.front = id }
+        }
         pages.onUse = { [weak self] tab in self?.id(of: tab).map { self?.use($0) } }
         pages.onShare = { [weak self] in self?.tabs.share($0) }
         pages.strip = { [weak self] in self?.strip(for: $0) ?? NSView() }
