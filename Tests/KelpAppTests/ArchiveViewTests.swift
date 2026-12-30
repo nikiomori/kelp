@@ -162,9 +162,12 @@ extension AppOfItsOwn {
         try choose("docs/notes.txt", in: view)
         view.outline.onReturn?()
         let copy = try #require(await view.opening?.value)
+        rig.app.settings.set(SettingKeys.breadcrumbs, true)
+        defer { rig.app.settings.set(SettingKeys.breadcrumbs, false) }
         let tab = await fileTab(copy, in: rig)
         #expect(tab.editor?.text == "one\n" && tab.editor?.textView.isEditable == false)
-        #expect(tab.view.allSubviews(of: Breadcrumbs.self).first.map(words) == ["site.zip", "docs", "notes.txt"])
+        let crumbs = tab.view.allSubviews(of: Breadcrumbs.self).first?.allSubviews(of: NSButton.self).map(\.title)
+        #expect(crumbs == ["site.zip", "docs", "notes.txt"])
         var layout = WorkspaceLayout()
         let tabs = [layout.add(TabURI.file(copy))]
         let item = TabStrip.Item(id: tabs[0].id, title: "notes.txt", icon: nil, toolTip: nil)

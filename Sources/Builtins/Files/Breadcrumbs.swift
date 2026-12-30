@@ -49,12 +49,14 @@ final class Breadcrumbs: NSView {
             settings[SettingKeys.breadcrumbs, language: language] && !workbench.inFocusMode
         } changed: { [weak self] on in
             guard let self else { return }
-            if on { isHidden = false }
-            rebuild()
+            if on {
+                isHidden = false
+                rebuild()
+            }
             // When focus mode or the setting shows or hides the bar, the file below slides into or out of the bar's
             // room, so it doesn't jump by the bar's height at once. It leaves in two thirds of the time it came in.
             self.height?.slide(to: on ? TextSize.of(Metrics.statusBar) : 0, in: superview) { [weak self] in
-                if let self, self.height?.constant == 0 { self.isHidden = true }
+                if let self, self.height?.animator().constant == 0 { self.isHidden = true }
             }
         }
     }
