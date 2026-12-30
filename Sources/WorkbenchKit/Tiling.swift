@@ -63,8 +63,8 @@ extension WorkspaceLayout {
             group.tabs = group.tabs.compactMap { old in now.first { $0.id == old.id } }
             return group
         }
-        if let front { select(front) }
+        if let front { bringForward(front) }
         for tab in now where !before.contains(tab.id) { take(tab) }
-        if let front { select(front) }
+        if let front { bringForward(front) }
     }
 }

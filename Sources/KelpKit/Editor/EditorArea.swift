@@ -213,7 +213,13 @@ final class EditorArea: NSViewController {
     /// Makes one of the panes as a web page comes beside them, and brings them back once it's gone.
     func reshape() { if let shownRoot, arrange() || shownRoot != shape { render() } }
     func render() {
-        if let pane = zoomed, layout.groups[pane] == nil || layout.root?.sessions.count == 1 { zoomed = nil }
+        if let pane = zoomed {
+            if layout.groups[pane] == nil || layout.root?.sessions.count == 1 {
+                zoomed = nil
+            } else if staying == nil, layout.focused != pane {
+                layout.focused = pane   // a tab closed in it: nothing else is in sight to type in
+            }
+        }
         // A pane opened or closed: everything in the area changes place at once, so it fades into its new shape. A
         // zoomed pane moves instead (`ZoomMove`).
         let panes = hidesPanes ? nil : Set(layout.paneTabs.isEmpty ? [] : layout.root?.sessions ?? [])
@@ -327,7 +333,7 @@ final class EditorArea: NSViewController {
         }
         group.strip.addMenu = { [weak self] in self?.newTabMenu(group: gid) ?? NSMenu() }
         group.strip.onNewAgent = { [weak self] in
-            self?.layout.focused = gid
+            self?.layout.focus(pane: gid)
             self?.startAgent()
         }
         group.strip.onZoom = { [weak self] in self?.toggleZoom(gid) }
@@ -371,7 +377,7 @@ final class EditorArea: NSViewController {
             return app.workbench.gift(on: drag)?.goes(to: chat) == true
         }
         group.onDropFiles = { [weak self] urls in
-            self?.layout.focused = gid
+            self?.layout.focus(pane: gid)
             self?.app.workbench.open(files: urls) { self?.open($0) }
         }
         groupViews[gid] = group

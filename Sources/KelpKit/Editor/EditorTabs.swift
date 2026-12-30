@@ -216,7 +216,9 @@ extension EditorArea {
         app.workbench.asleep[id] = nil
         let pane = layout.group(of: id).flatMap { layout.groups[$0]?.selected == id ? $0 : nil }
         layout.remove(id)
-        pane.map(passOverPaused)
+        // A file closed over the chat it was opened from gives way to that chat, paused meanwhile or not.
+        let back = sid == nil ? layout.seen?.last : nil
+        if let pane, layout.groups[pane]?.selected != back { passOverPaused(pane) }
         if layout.allTabs.isEmpty {
             let manual = layout.manual
             layout = WorkspaceLayout()
@@ -296,7 +298,7 @@ extension EditorArea {
     /// Make.
     func newTabMenu(group: String?) -> NSMenu {
         let app = self.app
-        let focus: @MainActor () -> Void = { [weak self] in if let group { self?.layout.focused = group } }
+        let focus: @MainActor () -> Void = { [weak self] in if let group { self?.layout.focus(pane: group) } }
         let menu = NSMenu()
         let agents = NewTabChoices.agents(app, in: worktree), def = app.catalog.defaultAgent(in: worktree)
         menu.addItem(.sectionHeader(title: String(localized: "Agents")))

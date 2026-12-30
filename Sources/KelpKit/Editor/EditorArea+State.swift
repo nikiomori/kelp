@@ -12,7 +12,7 @@ extension EditorArea {
         while let current = candidate, !(current is GroupView) { candidate = current.superview }
         guard let group = candidate as? GroupView, layout.focused != group.groupId else { return }
         let old = layout.focused
-        layout.focused = group.groupId
+        layout.focus(pane: group.groupId)
         if let old { refreshGroup(old) }
         refreshGroup(group.groupId)
         // A click into another pane brings its tab to the front, which Back comes back to.
