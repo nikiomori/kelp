@@ -12,7 +12,7 @@ import os
 
 private let crushID = "bf5182b0-49dd-4771-8390-bda060cd8126"
 
-/// An agent that reports the lines it gets, and has sent two others.
+/// An agent that reports the lines it gets, or draws them, and has sent two others.
 private struct Untold {
     let agent: String, w: (d: Daemon, c: RPCClient, root: URL), id: String, home = tmp()
     var live: LiveSession
@@ -30,7 +30,9 @@ private struct Untold {
         try Paths.ensure(home.appendingPathComponent(".crush"))
         let script = """
             echo ready; stty -echo; exec 3>>'\(home.path)/logs/agent.log'
-            while IFS= read -r line; do printf '\\033]7501;%s\\007' "$line"; done
+            while IFS= read -r line; do
+              case $line in draw*) printf '%b' "${line#draw}" ;; *) printf '\\033]7501;%s\\007' "$line" ;; esac
+            done
             """
         let chat = agent == "crush" ? ["--session", crushID] : ["--resume", "mine"]
         w = try daemon(agents: [
@@ -174,4 +176,18 @@ func aTurnWithoutHooksIsHeldThroughAnUpdate(agent: String) async throws {
     chat.says("state=error")
     #expect(try await waitFor(20) { chat.states == [.working, .waiting, .working, .error] })
     #expect(chat.tasks.isEmpty)
+}
+
+/// Its own turn is over, so what Crush asks at rest is told meanwhile. The turn is held until that is over too.
+@Test func whatCrushAsksAtRestIsToldWhileItsTurnIsHeld() async throws {
+    let chat = try await Untold("crush")
+    defer { chat.w.d.stop() }
+    chat.says(
+        #"draw\033[2J\033[H    ?  Keep this checkpoint?\n\n      Keep       Discard       Redo with notes\033[?25l"#)
+    #expect(try await waitFor(20) { chat.row?.status == .waiting && chat.row?.choices == ["Keep", "Discard"] })
+    for name in ["One", "Two"] { try chat.ended(name) }
+    #expect(try await waitFor(20) { chat.tasks.isEmpty })
+    #expect(chat.row?.status == .waiting)
+    chat.says(#"draw\033[2J\033[H   > Ready...\033[?25h"#)
+    #expect(try await waitFor(20) { chat.states == [.working, .waiting, .working, .done] })
 }

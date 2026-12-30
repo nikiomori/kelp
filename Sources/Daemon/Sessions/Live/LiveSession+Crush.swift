@@ -13,9 +13,11 @@ extension LiveSession.State {
         guard record.agent == "crush" else { return false }
         if dialog.before != nil { return true }
         guard !waits else { return false }
-        return [.idle, .done, .error].contains(record.status)
-            || dialog.answered == nil && (!pendingPrompts.isEmpty || dialog.program != nil)
+        return isOver || dialog.answered == nil && (!pendingPrompts.isEmpty || dialog.program != nil)
     }
+
+    /// Whether its turn is over, also one that is held for the agents it sent.
+    private var isOver: Bool { [.idle, .done, .error].contains(record.status) || kept.holding }
 
     /// Whether its turn isn't over, though what only its screen shows may have put that aside.
     var isAtWork: Bool { (dialog.before ?? record.status) == .working && !kept.holding }
@@ -36,7 +38,7 @@ extension LiveSession.State {
             kept.typing.isEmpty, !kept.draftWaiting, Date().timeIntervalSince(lastInputAt ?? .distantPast) > 2
         else { return false }
         let hasNext = turnEnded && (record.next?.count ?? 0) > (record.nextHeld ?? 0)
-        let rests = [.idle, .done, .error].contains(record.status) && (kept.boxEmpty || !typedYet)
+        let rests = isOver && (kept.boxEmpty || !typedYet)
         return (!pendingPrompts.isEmpty || rests && (hasNext || !reports.isEmpty)) && isAway
     }
 
