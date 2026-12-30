@@ -191,7 +191,6 @@ extension LiveSession.State {
             // the dialog (`asked`). The dialog ends with its answer: a key, Kelp's Allow or Deny, its tools' batch
             // (`tool`), or the turn's end.
             if answered { kept.questionOpen = false } else { kept.turnRights.began() }
-            if !answered { turnToldAt = nil }
             if answered { kept.toldAsks.removeAll(where: \.isForm) }
             goalAsked = goal
             compactSummary = nil

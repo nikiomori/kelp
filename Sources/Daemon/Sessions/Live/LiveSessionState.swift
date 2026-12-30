@@ -95,7 +95,7 @@ extension LiveSession {
         var menuID = UUID() { didSet { permissionHookAt = nil } }
         var permissionHookAt: TimeInterval?
         var approval: ApprovalSource?
-        /// When Codex reported something of its turn that no hook has told yet (`missesTurn`).
+        /// When Codex reported something of its turn that is still to be looked into (`followReport`).
         var turnToldAt: Date?
         /// When the goals of Codex's changed that were read last (`followGoal`).
         var goalsSeen: Date?

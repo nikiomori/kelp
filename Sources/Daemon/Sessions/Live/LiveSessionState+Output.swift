@@ -46,7 +46,8 @@ extension LiveSession.State {
         case "idle" where kept.ownTurn == nil: kept.ownTurn = .over   // at its first prompt
         default: break
         }
-        turnToldAt = missesTurn ? Date() : nil
+        // A turn toward a goal begins with no prompt, though maybe with a tool's hook.
+        turnToldAt = missesTurn || record.agent == Session.codexAgent && kept.ownTurn == .runs ? Date() : nil
     }
 
     /// Whether Codex reports that it works while the row rests, or that it rests while the row works.

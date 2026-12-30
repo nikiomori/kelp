@@ -91,6 +91,24 @@ private struct Chat {
     #expect(try other.row.status == .done && other.row.goal == nil)
 }
 
+/// A tool that starts at once tells that Codex works before Codex reports it, or while that is looked into. Neither
+/// hides what it works toward.
+@Test(arguments: [true, false]) func aToolsHookHidesNoGoal(comesFirst: Bool) async throws {
+    let w = try Chat.kelp(), chat = try await Chat(w)
+    defer { w.d.stop() }
+    try chat.codex.goal("Uploads survive")
+    try chat.codex.turn("task_started")
+    if !comesFirst { try chat.reports("working", byItself: false) }
+    try await chat.hook("command", "PreToolUse")
+    #expect(try chat.row.status == .working && chat.row.goal == nil)
+    if comesFirst {
+        try chat.reports("working")
+    } else {
+        try chat.live.settle(by: chat.codex.chat, heard: .distantPast)
+    }
+    #expect(try await waitFor { try chat.row.goal == "Uploads survive" })
+}
+
 /// A chat closed with its goal open goes on with it when it is opened again. One that was met before, or paused, stays
 /// what it is, and the next turn ends with its Stop. The chat shows the goal as Codex keeps it.
 @Test(arguments: ["active", "complete", "paused"]) func aChatOpenedAgainKeepsItsGoal(status: String) async throws {
@@ -134,7 +152,7 @@ func aTurnOfCodexsEndsWithNoStop(command: String, report: String, written: Strin
     if hasGoal { try chat.codex.goal("Uploads survive") }
     try chat.codex.turn("task_started")
     try chat.live.settle(by: file, heard: .distantFuture)
-    #expect(try chat.row.status == .idle)
+    #expect(try chat.row.status == .idle && chat.row.goal == nil)
     if command == "/review" {
         try await chat.hook("working", "UserPromptSubmit")
     } else {

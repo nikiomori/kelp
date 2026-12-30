@@ -39,16 +39,20 @@ extension LiveSession {
         }
     }
 
-    /// Looks into what Codex reported of its turn when no hook told it within a moment (`State.missesTurn`).
+    /// Looks into what Codex reported of its turn a moment before: whether a hook told it too (`State.missesTurn`), and
+    /// which goal it works toward.
     private func followReport() {
-        let heard = state.withLock { st -> Date? in
+        let look = state.withLock { st -> (misses: Bool, chat: String?, heard: Date)? in
             guard let at = st.turnToldAt, at.timeIntervalSinceNow < -0.7 else { return nil }
             st.turnToldAt = nil
-            return st.missesTurn || st.kept.ownTurn == .runs ? st.lastHookAt : nil
+            return (st.missesTurn, st.kept.transcript, st.lastHookAt)
         }
-        guard let heard else { return }
-        // Two programs find its file.
-        DispatchQueue.global().async { [self] in callbacks.chatFile(self).map { settle(by: $0, heard: heard) } }
+        guard let look else { return }
+        DispatchQueue.global().async { [self] in
+            // Where no hook told whose turn it is, two programs find its file.
+            let chat = look.misses ? callbacks.chatFile(self) : look.chat.map(URL.init(fileURLWithPath:))
+            chat.map { settle(by: $0, heard: look.heard) }
+        }
     }
 
     /// Takes over what Codex reported of its turn if `chat`, its file, and its goal say the same: it reports of the
@@ -56,10 +60,9 @@ extension LiveSession {
     func settle(by chat: URL, heard: Date? = nil) {
         let goal = CodexGoal.atWork(in: chat), runs = goal != nil || SubagentTranscript.codexEnd(chat) == nil
         state.withLock { st in
-            guard heard ?? st.lastHookAt == st.lastHookAt, let turn = st.kept.ownTurn, runs == (turn == .runs) else {
-                return
-            }
-            if st.missesTurn {
+            guard let turn = st.kept.ownTurn, runs == (turn == .runs) else { return }
+            let before = st.record
+            if st.missesTurn, heard ?? st.lastHookAt == st.lastHookAt {
                 switch turn {
                 case .runs:
                     st.hook(.working)
@@ -69,8 +72,8 @@ extension LiveSession {
                 case .cut: st.stoppedByUser()
                 }
             }
-            if runs { st.record.goal = goal }
-            emit(st.sync() ?? st.record)
+            if [.working, .waiting].contains(st.detector.status) { st.record.goal = goal }
+            emit(st.sync() ?? (st.record == before ? nil : st.record))
         }
     }
 }
