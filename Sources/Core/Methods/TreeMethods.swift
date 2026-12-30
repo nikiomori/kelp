@@ -29,6 +29,17 @@ public struct TreeNew: RPCMethod {
     }
 }
 
+/// Begins a tree for what the user asked for in Agents Overview's chat, which its agent makes itself. Its tasks wait
+/// for the user's OK as any tree's do. `words` are the user's own.
+public struct TreeBegin: RPCMethod {
+    public static let name = "tree.begin"
+    public typealias Result = TaskTree
+    public var repoId: String, title: String, words: String
+    public init(repoId: String, title: String, words: String) {
+        (self.repoId, self.title, self.words) = (repoId, title, words)
+    }
+}
+
 /// Gives a tree's agent the user's words about it: what to add or change. With no words it plans anew what hasn't
 /// started.
 public struct TreeSay: RPCMethod {
@@ -58,7 +69,8 @@ public struct TreeAllow: RPCMethod {
     }
 }
 
-/// Holds a tree (`paused`), lets it go on (`running`) or ends it (`stopped`). A task at work goes on in its chat.
+/// Holds a tree (`paused`), lets it go on (`running`), ends it (`stopped`), or keeps one that hasn't started for later
+/// (`later`). A task at work goes on in its chat.
 public struct TreeTurn: RPCMethod {
     public static let name = "tree.turn"
     public typealias Result = TaskTree
@@ -77,18 +89,18 @@ public struct TreeAnswer: RPCMethod {
 }
 
 /// Adds a task, or rewrites the one of that id while it hasn't started: a field left out stays as it is. Either way it
-/// waits for the user's OK.
+/// waits for the user's OK. `repoId` is the project it is in, when that isn't the tree's.
 public struct TreePut: RPCMethod {
     public static let name = "tree.put"
     public typealias Result = TaskTree
     public var id: String, task: String
-    public var title: String?, words: String?, done: String?, needs: [String]?, agent: String?
+    public var title: String?, words: String?, done: String?, needs: [String]?, agent: String?, repoId: String?
     public init(
         id: String, task: String, title: String? = nil, words: String? = nil, done: String? = nil,
-        needs: [String]? = nil, agent: String? = nil
+        needs: [String]? = nil, agent: String? = nil, repoId: String? = nil
     ) {
         (self.id, self.task, self.title, self.words) = (id, task, title, words)
-        (self.done, self.needs, self.agent) = (done, needs, agent)
+        (self.done, self.needs, self.agent, self.repoId) = (done, needs, agent, repoId)
     }
 }
 

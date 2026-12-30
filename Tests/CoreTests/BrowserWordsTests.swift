@@ -51,11 +51,11 @@ import Testing
 /// A new page with a sign-in or sign-up form gets a line under its address that says what the agent signs in with.
 @Test(
     arguments: [
-        (["kind": "signIn", "accounts": 2], "sign-in form · Kelp keeps 2 accounts here: kelp browser login"),
-        (["kind": "signIn", "accounts": 1], "sign-in form · Kelp keeps 1 account here: kelp browser login"),
+        (["kind": "signIn", "accounts": 2], "sign-in form · 2 accounts you may use: kelp browser login"),
+        (["kind": "signIn", "accounts": 1], "sign-in form · 1 account you may use: kelp browser login"),
         (
-            ["kind": "signIn", "accounts": 0, "manager": "Bitwarden"],
-            "sign-in form · no accounts in Kelp: kelp browser login asks the user for theirs in Bitwarden"
+            ["kind": "signIn", "accounts": 0, "others": "Kelp or Bitwarden"],
+            "sign-in form · none you may use yet: kelp browser login asks the user for theirs in Kelp or Bitwarden"
         ),
         (
             ["kind": "signIn", "accounts": 0],
@@ -176,6 +176,12 @@ func aSwitchIsTakenOnce(words: [String], name: String, found: Bool, left: [Strin
                 "site": "shop.example",
                 "accounts": .array([.object(["user": "sam"]), .object(["user": "buyer", "for": "an empty cart"])])
             ], "accounts for shop.example:\n1 sam\n2 buyer (an empty cart)"
+        ),
+        (
+            .login,
+            ["site": "shop.example", "accounts": .array([.object(["user": "sam"])]), "others": "Kelp or Bitwarden"],
+            "accounts for shop.example:\n1 sam\n"
+                + "the user may have others in Kelp or Bitwarden: kelp browser login kelp asks them"
         ),
         (
             .login, ["site": "shop.example", "title": "Home", "url": "https://shop.example/", "page": "- text: Hi"],

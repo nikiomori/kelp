@@ -31,6 +31,9 @@ final class ChatModel {
     /// can't answer it. `answered`: when one was answered here.
     private(set) var armed: Card?
     @ObservationIgnored private var answered = Date.distantPast
+    /// When the newest tasks came up (`startNewTasks`), nil once the user wrote something since.
+    @ObservationIgnored var tasksCame: Date?
+    @ObservationIgnored var endInSight = true   // the chat's end, where they stand
     /// The answer the arrows went to, or the one whose number was typed.
     var moved: Int?
     /// The answer ↩ picks while the field is empty.

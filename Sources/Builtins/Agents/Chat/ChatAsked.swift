@@ -71,7 +71,10 @@ extension ChatModel {
 
     /// What the empty field says: what words do while the agent asks something, and else that they are a message.
     var fieldSays: String {
-        let message = String(localized: "Message \(app.catalog.name(session?.agent))")
+        let message =
+            session?.role == .overview
+            ? String(localized: "Write to the manager")
+            : String(localized: "Message \(app.catalog.name(session?.agent))")
         return switch asks {
         case .permission? where asksPlan, .choices? where asksPlan: String(localized: "Or say what to change")
         case .choices? where waitsToStart: message   // it waits for the answer

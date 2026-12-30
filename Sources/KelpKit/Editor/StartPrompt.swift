@@ -164,7 +164,8 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
     package func textView(_ view: NSTextView, doCommandBy sel: Selector) -> Bool {
         if onCommand?(sel) == true { return true }
         switch sel {
-        case #selector(NSResponder.insertNewline(_:)) where !text.shiftHeld: onReturn?(view.string)
+        case #selector(NSResponder.insertNewline(_:)) where !text.shiftHeld:
+            if !text.isHeld { onReturn?(view.string) }   // the words went at the first, and the rest would answer more
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)),
             #selector(NSResponder.insertLineBreak(_:)):
             newLine()
@@ -189,8 +190,9 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
     }
 
     /// Return and ⇧Return reach the delegate as the same command, so the text view notes whether Shift was held.
+    /// It also notes a key held down, which repeats.
     private final class Text: NSTextView {
-        var shiftHeld = false
+        var shiftHeld = false, isHeld = false
         private var isNow = false   // ⌘↩, while it is the input method's
         var onFocus: ((Bool) -> Void)?
         var onPaste: ((NSPasteboard) -> Bool)?
@@ -201,7 +203,7 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
             guard isReturnNow(event), !hasMarkedText(), window?.firstResponder === self else {
                 return super.performKeyEquivalent(with: event)
             }
-            onReturnNow?()
+            if !event.isARepeat { onReturnNow?() }   // held down, it sends once, as ↩ does
             return true
         }
         private func isReturnNow(_ event: NSEvent) -> Bool {
@@ -211,7 +213,7 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         /// The input method let ⌘↩ through (as a command that means nothing): it sends if the word is whole now.
         override func doCommand(by selector: Selector) {
             guard isNow else { return super.doCommand(by: selector) }
-            if !hasMarkedText() { onReturnNow?() }
+            if !isHeld, !hasMarkedText() { onReturnNow?() }
         }
         /// AppKit tells nobody of a word while it is composed. It is in the field all the same: the grey words would
         /// stay over it, and the message would go without it.
@@ -257,7 +259,7 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
             return gave
         }
         override func keyDown(with event: NSEvent) {
-            shiftHeld = event.modifierFlags.contains(.shift)
+            (shiftHeld, isHeld) = (event.modifierFlags.contains(.shift), event.isARepeat)
             isNow = isReturnNow(event)
             super.keyDown(with: event)
             isNow = false

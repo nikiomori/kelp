@@ -55,7 +55,7 @@ extension Builtins {
             custom: { AnyView(BrowserSettings(app: app)) },
             keywords: [
                 "Default Browser", "Downloads", "History", "Extensions", "Add-ons", "Translate", "Memory", "Sleep",
-                "Saved Passwords", "Password Tags", "Password", "Login", "Cookies", "Sign Out", "Cache",
+                "Saved Passwords", "Password", "Login", "Cookies", "Sign Out", "Cache",
                 "Clear Browsing Data",
                 "Your login for agents", "--shared", "Password Managers", "Bitwarden", "1Password",
                 "Google", "Chrome", "Arc", "Brave", "Dia", "Edge"

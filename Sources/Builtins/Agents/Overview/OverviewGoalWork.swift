@@ -12,6 +12,8 @@ struct GoalWork: View {
     var body: some View {
         if tree.state == .done {
             finished
+        } else if tree.state == .later {
+            kept
         } else if tree.tasks.isEmpty || tree.state == .draft {
             planning
         } else {
@@ -27,7 +29,7 @@ struct GoalWork: View {
 
     private var planning: some View {
         // Whole while the user writes something here, the plan is the next question and waits for them.
-        let isWhole = own != nil, project = stage.project(tree.repoId)
+        let isWhole = own != nil, project = stage.project(tree)
         return StageFrame(below: stage.below) {
             head(
                 isWhole
@@ -55,11 +57,22 @@ struct GoalWork: View {
         }
     }
 
+    // MARK: Kept for later
+
+    private var kept: some View {
+        StageFrame(below: stage.below) {
+            head(String(localized: "Later"))
+        } content: {
+            NewTasks(app: app, tree: tree) { [place = stage.place] in place.back() }
+        } foot: {
+        }
+    }
+
     // MARK: At work
 
     private var atWork: some View {
         StageFrame(below: stage.below) {
-            head(String(localized: "\(stage.project(tree.repoId)), \(stage.manager) manages it"))
+            head(String(localized: "\(stage.project(tree)), \(stage.manager) manages it"))
         } content: {
             StageTitle(words: tree.name)
             StageWords(words: Self.words(tree, dollars: stage.dollars(tree)))
@@ -95,7 +108,7 @@ struct GoalWork: View {
 
     private var finished: some View {
         StageFrame(below: stage.below) {
-            head(Self.finished(stage.project(tree.repoId), at: tree.changed ?? tree.made, since: stage.model.today))
+            head(Self.finished(stage.project(tree), at: tree.changed ?? tree.made, since: stage.model.today))
         } content: {
             StageTitle(words: tree.name)
             if let told = tree.told { StageWords(words: told) }

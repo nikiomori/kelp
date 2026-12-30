@@ -77,11 +77,10 @@ struct FoundLogin: Equatable, Sendable {
     }
     static func connected(_ app: AppModel) -> [any LoginSource] { all(app).filter(\.isConnected) }
 
-    /// The managers a sign-in at `origin` would ask, for the agent to read; nil when there is none.
-    static func names(at origin: String, _ app: AppModel) -> String? {
+    /// The managers a sign-in at `origin` would ask, for the agent to read.
+    static func names(at origin: String, _ app: AppModel) -> [String] {
         let may = all(app).filter { $0.mayHelp(at: origin) }, connected = may.filter(\.isConnected)
-        let asked = connected.isEmpty ? Array(may.prefix(1)) : connected
-        return asked.isEmpty ? nil : asked.map(\.name).joined(separator: " or ")
+        return (connected.isEmpty ? Array(may.prefix(1)) : connected).map(\.name)
     }
 
     /// Those whose accounts belong under the fields of the user's own pages. A manager's own extension shows its own.
@@ -123,7 +122,7 @@ struct FoundLogin: Equatable, Sendable {
         ["Bitwarden": "shield.lefthalf.filled", "1Password": "1.circle"][manager] ?? "globe"
     }
 
-    /// The logins agents were let use from managers that are still connected.
+    /// The logins the user decided on in managers that are still connected.
     static func lent(_ passwords: BrowserPasswords, _ app: AppModel) async throws -> [BrowserPasswords.Entry] {
         let names = connected(app).map(\.name)
         return names.isEmpty ? [] : try await passwords.lent().filter { names.contains($0.manager ?? "") }

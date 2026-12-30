@@ -228,3 +228,28 @@ func aPlanIsShownOnceItIsWhole(changed: TimeInterval?, status: AgentStatus?, now
     try tree.allow(seen: tree.revision, without: ["dial"])   // nothing is left to do
     #expect(tree.state == .done && tree.asks(in: nil) == nil)
 }
+
+/// Tasks that build on nothing are a list, whatever projects they are in. The user starts it now, or keeps it for
+/// later, where it asks for nothing until they start it.
+@Test func aListIsStartedNowOrKeptForLater() throws {
+    var tree = TaskTree(repoId: "tide", words: "Share a station, and fix the typo")
+    #expect(!tree.isList && tree.projects == ["tide"])
+    #expect(throws: RPCError.self) { try tree.putOff() }   // there is nothing to keep
+    try tree.add(task("share"))
+    try tree.add(.init(id: "typo", title: "Typo", words: "Fix it.", done: "It reads well.", repoId: "site"))
+    #expect(tree.isList && tree.projects == ["tide", "site"])
+    #expect(tree.tasks.map(tree.project) == ["tide", "site"])
+
+    (tree.asked, tree.changed) = (.distantPast, Date())
+    #expect(tree.asks(in: nil) == .plan)
+    try tree.putOff()
+    #expect(tree.state == .later && tree.asks(in: nil) == nil && tree.startable.isEmpty)
+    try tree.allow(seen: tree.revision)
+    #expect(tree.state == .running && tree.startable.map(\.id) == ["share", "typo"])
+    #expect(throws: RPCError.self) { try tree.putOff() }
+
+    try tree.add(task("watch", needs: ["share"]))
+    #expect(!tree.isList)
+    try tree.drop("watch")
+    #expect(tree.isList)
+}

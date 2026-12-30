@@ -96,6 +96,8 @@ struct PageEditingTests {
             ("# One\n\n‸two", "↑x", "# x‸One\n\ntwo"),
             // deleting
             ("one\n\ntwo‸", "⌫⌫⌫⌫", "one‸"),
+            // in a block shown as its Markdown the word goes, and not the block
+            ("<p>one two‸</p>", "⌥", "<p>one ‸</p>"),
             ("# Plan\n\n‸Words", "⌫", "# Plan‸Words"),
             ("- one\n- ‸two", "⌫", "- one\n\n‸two"),
             ("one two‸", "⌥", "one ‸"),
