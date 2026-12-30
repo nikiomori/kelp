@@ -91,8 +91,8 @@ private struct Chat {
     #expect(try other.row.status == .done && other.row.goal == nil)
 }
 
-/// A tool that starts at once tells that Codex works before Codex reports it, or while that is looked into. Neither
-/// hides what it works toward.
+/// A tool that starts at once tells that Codex works before Codex reports it, and any hook may come while that is
+/// looked into. Neither hides what it works toward.
 @Test(arguments: [true, false]) func aToolsHookHidesNoGoal(comesFirst: Bool) async throws {
     let w = try Chat.kelp(), chat = try await Chat(w)
     defer { w.d.stop() }
@@ -104,7 +104,7 @@ private struct Chat {
     if comesFirst {
         try chat.reports("working")
     } else {
-        try chat.live.settle(by: chat.codex.chat, heard: .distantPast)
+        try chat.live.settle(by: chat.codex.chat, heard: .distantFuture)
     }
     #expect(try await waitFor { try chat.row.goal == "Uploads survive" })
 }
