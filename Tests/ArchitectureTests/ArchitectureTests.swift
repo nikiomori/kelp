@@ -729,6 +729,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             6, "a picture sent, shown, or one from a chat, for Quick Look, copied, or saved where the user picked"
         ),
         "Builtins/Agents/Chat/ChatBlock.swift": (2, "a picture an answer names, shown: its date, and an SVG's bytes"),
+        "Builtins/Agents/Chat/ChatWords.swift": (1, "whether a project has git, before a name is looked for in it"),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),
         "Builtins/Browser/BrowserDownloads.swift": (
             2, "a download's folder (~/Downloads, or Kelp's temporary one) and a name not taken there"

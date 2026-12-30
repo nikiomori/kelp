@@ -1,6 +1,7 @@
 import Agents
 import AppKit
 import Core
+import DesignKit
 import KelpKit
 import WorkbenchKit
 
@@ -12,6 +13,8 @@ final class ChatModel {
     typealias Turn = SessionConversation.Turn
     let id: String
     @ObservationIgnored let app: AppModel
+    /// The project's files by their names (`files`), read again once the chat went on.
+    @ObservationIgnored let byName = Kept<String?, Task<[String: String], Never>>()
     private(set) var conversation: SessionConversation.Conversation?
     private(set) var loaded = false
     /// Since when the agent was in the status it had as the conversation was read last.

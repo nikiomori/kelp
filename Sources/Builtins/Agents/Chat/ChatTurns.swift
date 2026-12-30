@@ -279,7 +279,10 @@ struct AnswerText: View {
         }
         .textSelection(.enabled)
         .background { ChatSelection(blocks: blocks, pictures: Set(files.filter { ChatBlock.isPicture($1) }.keys)) }
-        .task(id: blocks) { files = await model.files(blocks) }
+        .task(id: blocks) {
+            let found = await model.files(blocks)
+            if !Task.isCancelled { files = found }   // more was said meanwhile, and is looked up
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

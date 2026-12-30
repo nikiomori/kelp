@@ -44,6 +44,12 @@ enum ChatWords {
             })
     }
 
+    /// `word` with the path of the one file that has its name: "Queue.swift:3" as "Sources/Queue.swift:3".
+    nonisolated static func path(_ word: String, in byName: [String: String]) -> String? {
+        let (name, line) = TerminalPaths.split(word)
+        return byName[name].map { $0 + (line.map { ":\($0)" } ?? "") }
+    }
+
     static func linked(_ text: AttributedString, _ files: [String: URL]) -> AttributedString {
         guard !files.isEmpty else { return text }
         var text = text
@@ -86,14 +92,41 @@ enum ChatWords {
 }
 
 extension ChatModel {
-    /// The files the words of an answer name.
+    /// The files the words of an answer name. Its name alone is enough for one whose name no other in the project has.
     /// Limit: none on a host, where each would be a question over the network.
     func files(_ blocks: [ChatMarkdown.Block]) async -> [String: URL] {
         guard let cwd = session?.currentDir, TerminalPaths.host(cwd) == nil else { return [:] }
         let elsewhere = app.repos.map(\.path)
-        return await Task.detached {
+        let (found, names) = await Task.detached {
             let words = blocks.flatMap(\.pictures) + blocks.flatMap(\.texts).flatMap(ChatWords.paths).map(\.word)
-            return ChatWords.files(Set(words.prefix(ChatWords.most)), cwd: cwd, elsewhere: elsewhere)
+            let all = Set(words.prefix(ChatWords.most))
+            let found = ChatWords.files(all, cwd: cwd, elsewhere: elsewhere)
+            return (found, all.filter { found[$0] == nil && !$0.contains("/") })
+        }.value
+        guard !names.isEmpty, let project = app.worktree(workspace) else { return found }
+        let byName = await self.byName.value(from: conversation?.turns.last?.id) { [app] in
+            Task { await Self.byName(project, app) }
+        }.value
+        return await Task.detached {
+            let paths = names.compactMap { word in ChatWords.path(word, in: byName).map { (word, $0) } }
+            // From the agent's own folder first: it may work in a copy of the project.
+            let links = ChatWords.files(Set(paths.map(\.1)), cwd: cwd, elsewhere: [project.path])
+            return paths.reduce(into: found) { $0[$1.0] = links[$1.1] }
+        }.value
+    }
+
+    /// The path of each file whose name no other in `project` has, by that name.
+    private static func byName(_ project: Worktree, _ app: AppModel) async -> [String: String] {
+        // Without git every folder in it would be walked, and that may be the user's home.
+        let hasGit = await Task.detached {
+            sequence(first: project.path) { $0.count > 1 ? ($0 as NSString).deletingLastPathComponent : nil }
+                .contains { FileManager.default.fileExists(atPath: $0 + "/.git") }
+        }.value
+        guard hasGit, let paths = await app.quiet(FilesList(id: project.id)) else { return [:] }
+        return await Task.detached {
+            Dictionary(grouping: paths) { ($0 as NSString).lastPathComponent }.compactMapValues {
+                $0.count == 1 ? $0[0] : nil
+            }
         }.value
     }
 }
