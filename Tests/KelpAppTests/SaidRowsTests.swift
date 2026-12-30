@@ -48,6 +48,12 @@ struct SaidRowsTests {
         #expect(open.rows.contains { if case .heading("In Chats") = $0 { true } else { false } })
         #expect(row.title.hasPrefix("Where did the lantern go?") && row.line == "You: Where did the lantern go?")
 
+        let cell = QuickLineCell()
+        cell.frame = NSRect(x: 0, y: 0, width: 640, height: 40)
+        cell.show(row, try #require(row.line), typed: "the LANTERN")
+        cell.layoutSubtreeIfNeeded()
+        #expect(cell.note.convert(cell.note.bounds, to: cell).maxX > 620)   // the day is at the row's end
+
         row.action()
         let tab = { rig.app.workbench.focusedContent as? SessionTab }
         #expect(try await waitFor(10) { tab()?.pane.chat?.model.found.spot != nil })

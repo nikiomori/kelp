@@ -21,11 +21,12 @@ final class QuickLineCell: PaletteCell {
         for label in [title, line] {
             label.lineBreakMode = .byTruncatingTail
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            label.setContentHuggingPriority(.init(1), for: .horizontal)   // so the note sits at the row's end
         }
-        words.setContentHuggingPriority(.init(1), for: .horizontal)   // so the note sits at the row's end
         note.setContentHuggingPriority(.required, for: .horizontal)
         note.setContentCompressionResistancePriority(.required, for: .horizontal)
         let row = NSStackView(views: [image, words, note])
+        row.distribution = .fill
         row.spacing = Metrics.gapWide
         row.edgeInsets = NSEdgeInsets(top: 0, left: Metrics.gapWide, bottom: 0, right: Metrics.gapWide)
         image.widthAnchor.constraint(equalToConstant: TextSize.of(Metrics.iconMenu)).isActive = true
