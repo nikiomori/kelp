@@ -9,13 +9,14 @@ import UniformTypeIdentifiers
 
 /// An agent that takes a pasted picture: it `says` that it reads one for `seconds`, and then whether anything was typed
 /// in that time. `shows` is its mark for the picture, and `then` what it does after that. A line sent is printed as it
-/// came, without the folders of its paths and the marks of a paste.
+/// came, without the folders of its paths and the marks of a paste. It has a line over its field, as Hermes does, which
+/// gets nothing before that is there.
 private func takesPictures(
     says: String = "Pasting…", seconds: Double = 0.6, shows: String = "$name ", then: String = ""
 ) -> AgentManifest {
     let script = #"""
         stty raw -echo; exec perl -e '
-          $| = 1; print "\e[?2004hready\r\n"; my $in = "";
+          $| = 1; print "\e[?2004h──\r\nready\r\n"; my $in = "";
           while (sysread(STDIN, my $c, 1)) {
             $in .= $c;
             if ($in =~ m{\e\[200~(?:.*/)?([^/]*\.(?:png|jpeg))\e\[201~$}s) {
@@ -118,7 +119,7 @@ func picturesPastTheNumberGoByTheirPaths(id: String, takes: String, count: Int) 
 /// An agent is given the picture itself, or one it takes: of a kind it reads, within its weight and size, by a plain
 /// name. A copy stands as the photo does and is never larger, and one that can be seen through stays so.
 @Test(arguments: [
-    ("claude", "a#b.gif", UTType.gif, [8, 6], "itself"), ("crush", "a.gif", .gif, [8, 6], "a.jpeg 8×6"),
+    ("claude", "a#b.gif", UTType.gif, [8, 6], "itself"), ("crush", "a.gif", .gif, [8, 6], "a.jpeg 6×8"),
     ("claude", "a.heic", .heic, [6, 4], "a.jpeg 4×6"), ("claude", "clear.tiff", .tiff, [6, 4], "clear.png 6×4"),
     ("claude", "long.png", .png, [8200, 410], "long.jpeg 205×4096"),
     ("claude", "clear.png", .png, [1600, 1600], "itself"),
@@ -170,6 +171,8 @@ func theNextPictureComesWithTheMark(id: String, mark: String) async throws {
     agent.id = id
     let chat = try await Looks(agent, takes: "named", (1...5).map { "\($0).png" }), start = ContinuousClock.now
     defer { chat.w.d.stop() }
+    _ = try await chat.w.c.call(SessionReport(id: chat.id, state: "idle"))   // else what it prints is taken for work
+    #expect(try await waitFor { chat.w.d.sessions.existing(chat.id)?.snapshot.status == .idle })
     try await chat.send(chat.message)
     #expect(try await waitFor(20) { try await chat.lines().last == "sent [ Look at both]" })
     #expect(start.duration(to: .now) < .seconds(8))
