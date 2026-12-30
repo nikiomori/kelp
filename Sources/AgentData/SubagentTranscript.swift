@@ -3,8 +3,8 @@ import Foundation
 import os
 
 /// Reads what an agent keeps of a subagent beside its parent's conversation. Claude Code's is
-/// `<conversation>/subagents/agent-<id>.jsonl`, and a `.meta.json` with the subagent's kind and task; Qwen Code has both
-/// in a folder of its own (`QwenChat.helper`); oh-my-pi's is `<conversation>/<id>.jsonl`, Muse's
+/// `<conversation>/subagents/agent-<id>.jsonl`, and a `.meta.json` with the subagent's kind and task; Qwen Code's is in
+/// a folder of its own (`QwenChat.helper`), oh-my-pi's `<conversation>/<id>.jsonl`, Muse's
 /// `subagent/<id>/session.jsonl`, and fx's a chat among the others. That of OpenCode, Kilo, Crush and Hermes is a chat
 /// of its own in the same database, and Codex's one in a file of its own (`CodexHelpers`).
 /// Thinking and what tools printed are left out, because the steps and the final report say enough.
