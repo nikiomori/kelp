@@ -1,5 +1,5 @@
-/// The "@" before a picture's path or address that a message to Muse starts with. Without it Muse opens the picture, and
-/// when it can't, as none is there or it is too large, it keeps the whole message in its field and says nothing.
+/// The "@" before a picture's path or address that a message to Muse starts with. Without it Muse opens the picture,
+/// and when it can't, as none is there or it is too large, it keeps the whole message in its field and says nothing.
 public enum MusePath {
     public static func marked(_ words: String) -> String {
         words.replacing(start.regex, with: "@", maxReplacements: 1)

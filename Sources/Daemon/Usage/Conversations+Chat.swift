@@ -148,6 +148,11 @@ extension Conversations {
         }
     }
 
+    /// When the program of `session` began. What its agent left at work before is over.
+    static func began(_ session: Session) -> Date {
+        Date(timeIntervalSince1970: Double(Subprocess.started(session.pid) ?? 0) / 1_000_000)
+    }
+
     /// A chat's agents that may be at work. Hermes notes which ended; oh-my-pi, Muse and fx don't say, so theirs are
     /// those whose files changed lately.
     /// Limit: one that ended without a word in the chat counts as at work for half an hour more.

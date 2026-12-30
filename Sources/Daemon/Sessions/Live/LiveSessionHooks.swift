@@ -41,6 +41,7 @@ extension LiveSession {
     ) {
         state.withLock { st in
             if let at, at < (asker == nil ? st.newestHook : st.newestSaid), !st.isAtWork(asker) { return }
+            if event == .working, !answered, st.goesOnBesideQuestion(goal: goal) { return emit(st.record) }
             let said = st.record.summary, awaited = st.record.awaiting, offered = st.record.choices
             let allowed = st.record.allowsForSession, over = st.record.answered
             st.hook(
@@ -356,5 +357,17 @@ extension LiveSession {
             st.detector.override(.done, because: "what the last Stop was held for is over")
             emit(st.sync())
         }
+    }
+}
+
+extension LiveSession.State {
+    /// What a subagent asks stays open while the chat's own agent goes on beside it (the end of another woke it), as it
+    /// does over a Stop. Returns whether the turn that begins is one like that, which nothing holds yet.
+    fileprivate mutating func goesOnBesideQuestion(goal: String?) -> Bool {
+        guard detector.status == .waiting, kept.asking.keys.contains(where: { isAtWork($0) }) else { return false }
+        heard()
+        (kept.holding, record.awaiting, record.answered, goalAsked) = (false, nil, nil, goal)
+        kept.turnRights.began()
+        return true
     }
 }
