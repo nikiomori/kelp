@@ -77,9 +77,9 @@ private struct Chats {
     }
 }
 
-/// The old conversation is the chat's until something is said in the new one. From then on the page, the phone and
-/// the next wake have the new one. pi's extension names its file as a turn begins, Grok notes what it has open, and
-/// Qwen Code's hooks name the new one at once.
+/// The old conversation is the chat's until something is said in the new one. From then on the page and the phone have
+/// the new one, also before the turn ends, and so has the next wake. pi's extension names its file as a turn begins,
+/// Grok notes what it has open, and Qwen Code's hooks name the new one at once.
 @Test(arguments: ["pi", "omp", "grok", "qwen"])
 func aChatGoesOnInTheConversationBegunWithNew(agent: String) async throws {
     let chats = try Chats(agent), (d, c, _) = try daemon(agents: [chats.agent])
@@ -100,6 +100,7 @@ func aChatGoesOnInTheConversationBegunWithNew(agent: String) async throws {
         let told = agent == "qwen" ? file : nil
         _ = try await c.call(SessionHook(id: id, event: "working", transcript: told))
         try chats.write(words, in: conversation)
+        try await shows(words)
         _ = try await c.call(SessionHook(id: id, event: "done", transcript: told))
         #expect(try await waitFor(10) { d.sessions.existing(id)?.snapshot.argv.last?.contains(conversation) == true })
     }
@@ -194,8 +195,7 @@ func aConversationJustBegunHoldsOverAPause(agent: String) async throws {
     try await turn(["One", "Last", "By itself"])
     try await wakes(with: ["Last"])
     try await send("/new")
-    try #require(d.sessions.existing(id)).userInput(Data("/resume\r".utf8))
-    #expect(try await waitFor(10) { chats.notes.last == "/resume" })
+    try #require(d.sessions.existing(id)).userInput(Data([0x18]))   // ⌃X and a letter opens another in OpenCode
     try await wakes(with: ["Last"])
 }
 
