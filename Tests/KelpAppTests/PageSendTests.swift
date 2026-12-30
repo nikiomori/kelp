@@ -18,7 +18,7 @@ private let drawing =
 private let photo = "GIF89a\u{01}\0\u{01}\0\0\0\0,\0\0\0\0\u{01}\0\u{01}\0\0\u{02}\u{02}D\u{01}\0;"
 
 /// What the banners in the app's windows say.
-@MainActor private func said() -> String {
+@MainActor func bannersSay() -> String {
     func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
     let views = NSApp.windows.compactMap { $0.contentView?.superview ?? $0.contentView }.flatMap(all)
     let cards = views.filter { "\(type(of: $0))" == "BannerCard" }.flatMap(all)
@@ -179,7 +179,7 @@ extension OneAtATime {
             click(field.send)
             #expect(try await waitFor { !field.isSending })
             #expect(rig.field === field && field.typed == "Like this")
-            #expect(said().contains("Chat s1 waits for your answer first"))
+            #expect(bannersSay().contains("Chat s1 waits for your answer first"))
         }
 
         /// A picture in a frame is where the click was, not where one clicked before on the page itself was.
@@ -244,7 +244,7 @@ extension OneAtATime {
             rig.halves.window.orderFront(nil)
             rig.halves.app.worktrees.removeAll()
             #expect(await rig.bench.startChatBehind(repo: "r1", prompt: "Hello") == nil)
-            #expect(said().contains("Couldn’t start a chat in Atlas"))
+            #expect(bannersSay().contains("Couldn’t start a chat in Atlas"))
         }
 
         /// The file comes with the page's own cookie. One that isn't a picture agents read, that the site doesn't give or
