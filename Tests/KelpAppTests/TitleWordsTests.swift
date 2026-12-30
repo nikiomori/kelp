@@ -164,12 +164,9 @@ func aSqueezedStripSharesItsRoom(room: Double, titles: [(Double, Double, [CGFloa
     }
 }
 
-/// A strip of chats settles at every width, with the chat's own control at its end and without. Its tabs once asked for
-/// more than they were given, so the chevron that lists them came and went on every pass, and the window froze.
-@MainActor @Test(arguments: ["compact", "auto"], [false, true])
-func aStripOfChatsSettlesAtEveryWidth(tabWidth: String, control: Bool) {
+/// A strip of `count` chats, with the chat's own control at its end or without.
+@MainActor private func stripOfChats(_ count: Int, control: Bool) -> TabStrip {
     let strip = TabStrip()
-    strip.tabWidth = tabWidth
     if control {
         let language = TextButton("Russian", symbol: "translate") {}
         let wide = NSStackView(views: [language, CapsuleSegments(labels: ["Chat", "Terminal"], name: "Show As")])
@@ -177,13 +174,52 @@ func aStripOfChatsSettlesAtEveryWidth(tabWidth: String, control: Bool) {
         strip.setNewAgent(icon: .symbol("sparkle"), grey: nil, name: "Claude Code")
     }
     strip.set(
-        (0..<6).map { TabStrip.Item(id: "\($0)", title: "Some longer chat title \($0)", card: .agent("\($0)")) },
+        (0..<count).map { TabStrip.Item(id: "\($0)", title: "Some longer chat title \($0)", card: .agent("\($0)")) },
         selected: "0")
+    return strip
+}
+
+/// A strip of chats settles at every width, with the chat's own control at its end and without. Its tabs once asked for
+/// more than they were given, so the chevron that lists them came and went on every pass, and the window froze.
+@MainActor @Test(arguments: ["compact", "auto"], [false, true])
+func aStripOfChatsSettlesAtEveryWidth(tabWidth: String, control: Bool) {
+    let strip = stripOfChats(6, control: control)
+    strip.tabWidth = tabWidth
     let unsettled = stride(from: 300.0, through: 1200, by: 1).filter { width in
         strip.setFrameSize(NSSize(width: width, height: 40))
         // By hand: a strip that never settles would hang the test. `measured` is nil after a pass that needs another.
         for pass in 0..<6 where pass == 0 || strip.measured == nil { strip.layout() }
         return strip.measured == nil
+    }
+    #expect(unsettled == [])
+}
+
+/// So does a strip whose width nothing holds but its own "+", as between panes that a third one squeezes, whatever width
+/// it comes to and from which side. The chevron once made such a strip wider by its own room: then all tabs fitted and
+/// it went, then they didn't and it came back, and the window froze.
+@MainActor @Test(arguments: [(1, true), (2, false)])
+func aStripThatNothingHoldsSettlesAtEveryWidth(tabs: Int, control: Bool) {
+    let strip = stripOfChats(tabs, control: control)
+    strip.canZoom = true
+    func pass(_ width: CGFloat) {
+        strip.setFrameSize(NSSize(width: width, height: 40))
+        strip.layout()
+    }
+    pass(0)
+    let least = strip.fittingSize.width
+    var unsettled: [String] = []
+    for width in stride(from: least, through: 400, by: 1) {
+        for before in [least, 500] {
+            pass(before)
+            pass(width)
+            // By hand, as above: the strip gets the width it asks for.
+            var passes = 0, asks = strip.fittingSize.width
+            while passes < 6, strip.measured == nil || abs(asks - strip.frame.width) > 0.5 {
+                pass(asks)
+                (passes, asks) = (passes + 1, strip.fittingSize.width)
+            }
+            if passes == 6 { unsettled.append("\(before) to \(width)") }
+        }
     }
     #expect(unsettled == [])
 }

@@ -94,6 +94,7 @@ public struct SessionKill: RPCMethod {
 }
 /// Stops an agent's turn, or closes what it asks, with its own keys. Some agents take a message back for it that they
 /// had not begun to answer. With `takes` its words are the answer, and nowhere else; else the chat still shows it.
+/// Several come in the order they were sent, each on lines of its own.
 public struct SessionStop: InternalMethod {
     public static let name = "session.stop"
     public typealias Result = String?

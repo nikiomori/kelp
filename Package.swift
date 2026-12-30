@@ -107,7 +107,7 @@ let package = Package(
         .target(
             name: "KelpKit",
             dependencies: [
-                "Core", "DesignKit", "Agents", "TerminalKit", "EditorKit", "WorkbenchKit",
+                "Core", "DesignKit", "Agents", "TerminalKit", "EditorKit", "Markdown", "WorkbenchKit",
                 .product(name: "Sparkle", package: "Sparkle")
             ],
             resources: [
@@ -118,7 +118,9 @@ let package = Package(
         // The built-in extensions: each sees only what KelpKit declares `package`, never the shell's own parts, nor another.
         .target(
             name: "BuiltinAgents",
-            dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "TerminalKit", "WorkbenchKit"],
+            dependencies: [
+                "KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "Markdown", "TerminalKit", "WorkbenchKit"
+            ],
             path: "Sources/Builtins/Agents"),
         .target(
             name: "BuiltinFiles",
@@ -208,15 +210,20 @@ let package = Package(
     ]
 )
 
-// KELP_BUILD="KelpAppTests KelpApp": only these targets and what they need, the rest of the package left out. For CI,
-// where a job that runs one bundle's tests spent a third of its build on the others'.
+// KELP_BUILD="CoreTests ArchitectureTests": only these targets and what they need, the rest of the package left out, so
+// `swift test` builds and runs just them. A new declaration in Core compiles again every file that imports it: 1,487 s of
+// processor time with all the tests, 120 s with CoreTests alone.
 if let named = Context.environment["KELP_BUILD"], !named.isEmpty {
+    // What a test module needs and doesn't import: the programs DaemonTests start; for MarkdownTests a target that uses our
+    // Markdown, as without one SwiftPM takes it and swift-markdown's for one name.
+    let alsoNeeds = ["DaemonTests": ["kelp", "kelpd", "KelpResume"], "MarkdownTests": ["EditorKit"]]
     var kept: Set<String> = [], next = named.split(separator: " ").map(String.init)
     while let name = next.popLast() {
         guard let target = package.targets.first(where: { $0.name == name }) else {
             fatalError("KELP_BUILD: no target \(name)")
         }
         guard kept.insert(name).inserted else { continue }
+        next += alsoNeeds[name] ?? []
         for dependency in target.dependencies {
             switch dependency {
             case .targetItem(let name, _): next.append(name)

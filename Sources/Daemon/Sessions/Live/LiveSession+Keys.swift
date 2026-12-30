@@ -62,7 +62,7 @@ extension LiveSession {
                 ofPlan || st.trustQuestionOpen() || st.menuOpen()
                 || (st.waits && keys.count == 1 && (0x31...0x39).contains(keys[0]))
             st.typedYet = true
-            st.lastInputAt = Date()
+            (st.lastInputAt, st.dialog.way) = (Date(), nil)
             // Moving through "trust this folder?" doesn't answer it: a launch prompt typed then would land its Enter on
             // whichever option the cursor reached ("No, exit"), and its text would be lost.
             if !(st.trustQuestionOpen() && Self.movesInMenu(keys)) { st.dialogSettled = true }
@@ -96,6 +96,8 @@ extension LiveSession {
                     if st.answeredOne() { st.detector.override(.working, because: "an answer typed in the terminal") }
                 }
             } else if st.waits, !st.asked, !ofPlan,   // one a hook told has its end told too
+                !(st.isAway && st.detector.reported),
+                st.record.agent != "crush",   // so has Crush's, whose form stays open at Esc, or its screen ends it
                 Self.answersMenu(keys) || Self.isStopKey(keys) || Self.saysYesOrNo(keys)
             {
                 st.detector.answered()
@@ -106,7 +108,9 @@ extension LiveSession {
                 st.kept.typing = ""
                 return nil
             }
-            return st.noteTyping(keys)
+            // What answers (Crush's "a"), moves in the chat or goes into a dialog isn't in the field: its line stays as
+            // it is.
+            return st.isAway || st.dialog.before != nil ? nil : st.noteTyping(keys)
         }
         if let line = firstPrompt {
             let cb = callbacks.firstPrompt

@@ -1,13 +1,17 @@
 import AppKit
+import WebKit
 
 /// Holds a browser tab. While the focus is in the tab (the page or its address field), ⌘R reloads the page before the
-/// menu bar can give the key to Run, as in Safari. Elsewhere ⌘R stays Run. ⌘F in the tab finds on the page. The keys of
-/// the card the tab lies on (`PlaceGlance`) are the tab's too.
+/// menu bar can give the key to Run, as in Safari. Elsewhere ⌘R stays Run. ⌘F in the tab finds on the page. A page with
+/// a use of its own for these keys has it: Google Docs finds with ⌘F, Figma zooms with ⌘+. The keys of the card the tab
+/// lies on (`PlaceGlance`) are the tab's too.
 final class BrowserBox: NSView {
     var reload: () -> Void = {}
     var find: (NSFindPanelAction?) -> Void = { _ in }
     /// ⌘+, ⌘− and ⌘0 in the tab size the page (`PageZoom`); elsewhere they size the code and the terminals.
     var zoom: (Int) -> Void = { _ in }
+    /// Whether a page is there to hear a key: none under Kelp's own word about a failure, nor one whose process quit.
+    var isHeard: () -> Bool = { false }
     /// Whether a key of an extension's was pressed. ⌘ alone with a letter is Kelp's.
     var command: (NSEvent) -> Bool = { _ in false }
     /// Called when the tab came on screen or left it.
@@ -33,21 +37,19 @@ final class BrowserBox: NSView {
             focus.isDescendant(of: self) || focus is PlaceGlance && isDescendant(of: focus)
         else { return super.performKeyEquivalent(with: event) }
         if mods != .command, command(event) { return true }
-        if let way = PageZoom.way(event) {
-            zoom(way)
-            return true
-        }
-        guard mods == .command else { return super.performKeyEquivalent(with: event) }
+        guard let own = own(event, mods) else { return super.performKeyEquivalent(with: event) }
+        // WebKit sends a key that the page has no use for once more, and doesn't take it then.
+        if focus is WKWebView, isHeard(), super.performKeyEquivalent(with: event) { return true }
+        own()
+        return true
+    }
+    /// What a key does in the tab.
+    private func own(_ event: NSEvent, _ mods: NSEvent.ModifierFlags) -> (() -> Void)? {
+        if let way = PageZoom.way(event) { return { self.zoom(way) } }
+        guard mods == .command else { return nil }
         // ⌘F is matched by key code, because a Russian layout sends another letter. Otherwise the address field's
         // editor would take it.
-        if event.keyCode == 3 {
-            find(nil)
-            return true
-        }
-        guard event.charactersIgnoringModifiers?.lowercased() == "r" else {
-            return super.performKeyEquivalent(with: event)
-        }
-        reload()
-        return true
+        if event.keyCode == 3 { return { self.find(nil) } }
+        return event.charactersIgnoringModifiers?.lowercased() == "r" ? reload : nil
     }
 }

@@ -1,6 +1,5 @@
 import Core
 import Foundation
-import GitKit
 
 extension GitEvent {
     /// The git state of a folder that holds several repositories (`RepoKey`): each one read by `read` (its key and
@@ -34,18 +33,5 @@ extension GitEvent {
         }
         if errors.count == names.count { event = GitEvent(worktree: key, error: errors.joined(separator: "\n")) }
         return event
-    }
-    /// Counts the lines of each section, when some changes are staged and others aren't. The counts are a decoration: a
-    /// read that fails leaves them out.
-    mutating func countSections(in path: String, remote: Bool, _ remotes: Remotes, _ offloads: Slots) async {
-        let changes = changes ?? [], groups = changes.grouped
-        guard !groups.staged.isEmpty, !(groups.changes + groups.merge).isEmpty else { return }
-        // The new files the status listed, unless it listed only `FileChange.limit`; a host counts its own.
-        let untracked = remote || changes.count >= FileChange.limit ? nil : changes.filter(\.untracked).map(\.path)
-        do {
-            (staged, unstaged) = try await offloads.run {
-                try Git.sectionStats(path, untracked: untracked, remotes: remotes)
-            }
-        } catch { (staged, unstaged) = (nil, nil) }
     }
 }

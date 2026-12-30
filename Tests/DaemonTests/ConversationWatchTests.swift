@@ -20,6 +20,7 @@ private final class Heard: Sendable {
     var saying: String? { all.withLock { $0.last?.saying } }
     var earlier: [String]? { all.withLock { $0.last?.earlier } }
     var running: ConversationEvent.Running? { all.withLock { $0.last?.running } }
+    var failing: ConversationEvent.Failing? { all.withLock { $0.last?.failing } }
 }
 
 /// Whoever shows a chat hears of each line its agent writes, and reads the conversation with it.
@@ -122,6 +123,19 @@ private final class Heard: Sendable {
     #expect(try await waitFor(5) { heard.saying == "Again." })
     _ = try await w.c.call(SessionHook(id: s.id, event: "working"))   // as OpenCode's plugin says it
     #expect(try await waitFor(5) { heard.saying == nil })
+}
+
+/// What a request to the model fails with is pushed while its agent tries it again.
+@Test func aChatHearsThatARequestFails() async throws {
+    let agent = try await DrawingAgent("kilo"), heard = Heard()
+    defer { agent.w.d.stop() }
+    heard.listen(agent.w.c)
+    agent.w.c.notify(WatchStart(.conversation, agent.id))
+    try await agent.turn("working")
+    try await agent.draw(["⬝⬝⬝■■■■■ Rate limited [retrying attempt #2]"])
+    #expect(try await waitFor(10) { heard.failing == .init(why: "Rate limited", times: 2) })
+    try await agent.turn("done")
+    #expect(try await waitFor(10) { heard.failing == nil })
 }
 
 /// A chat's first turn may be over before its file, which wasn't there, is looked for again: its end says to look.

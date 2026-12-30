@@ -156,8 +156,10 @@ struct PictureFace: View {
                 RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous)
                     .strokeBorder(Color(nsColor: .separatorColor))
             }
-            // No ideal height: in a column narrower than the picture it would stay, with empty room over and under it.
+            // No ideal height, and none of what a short chat has to give: in a column narrower than the picture it
+            // would stay, with empty room over and under it.
             .frame(idealWidth: size.width, maxWidth: size.width, maxHeight: size.height)
+            .fixedSize(horizontal: false, vertical: true)
             .contentShape(Rectangle())
             .onHover { inside in
                 if inside, ready == nil { Task { ready = await file() } }

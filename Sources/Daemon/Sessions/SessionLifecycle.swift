@@ -20,6 +20,7 @@ extension Sessions {
     /// pauses and updates, which touch sessions at rest too and only read flags). Returns the count of sessions ticked.
     @discardableResult
     func tick(now: Date = Date()) -> Int {
+        if !hasNetwork.withLock(\.self) { live.all.forEach { $0.waitForNetwork(now: now) } }
         let ticked = live.all.count { $0.tick() }
         applyKeepAwake()
         if idlePauseDue(now) { hibernateIdle(now: now) }
@@ -178,14 +179,12 @@ extension Sessions {
         let held = live.holds.hides(session)   // a closed tab's session, kept for Undo: nobody hears of it
         if !held { notify(session) }
         turns.databases.databases?.agents.heard(session, closed: held)   // its turn's work, and Allow All
+        if let folder = session.branchFolder { watches.follow(.init(topic: .git, key: session.branchKey), in: folder) }
         let turn = session.status.rawValue   // a turn ended or began: news for its context and its (slowed) work map
         let read: [WatchTopic] = [.context, .work, .conversation]
         read.forEach { watches.touched(.init(topic: $0, key: session.id), tag: turn) }
         if let ls = existing(session.id) { touchCommands(ls) }   // a command may end with its turn or its program
-        if let agent = session.agent, [.working, .done, .waiting].contains(session.status) {
-            agentUsage.planSeen(agent, working: session.status == .working)
-            if session.status != .working { agentUsage.planUsed(agent) }
-        }
+        agentUsage.heard(session)
         familyHeard(session)
         guard !held else { return }
         events.heard(session)
@@ -359,7 +358,9 @@ extension Sessions {
             self?.keepArtifactVersions(session: sid, worktree: rec.worktreeId, prompt: prompt, sent: sent)
             if let self, let ls = existing(sid), setup.noteConversation(of: ls, among: live.all) { publish(ls) }
         }
-        callbacks.openCommands = { [weak self] ls in self.map { ls.openCommands($0.agentUsage) } ?? [] }
+        callbacks.chatFile = { [weak self] ls in
+            self?.agentUsage.conversations.chatFile(of: ls.snapshot, live: ls)
+        }
         if let bot = rec.bot {
             callbacks.say = { [weak self] text in if let self { bots.say(text, in: sid, to: bot, self) } }
         }

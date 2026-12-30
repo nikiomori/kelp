@@ -8,7 +8,12 @@ const el = (tag, ...children) => {
   return node;
 };
 
-const INLINE = /`([^`]+)`|\*\*(.+?)\*\*|\*([^*\s][^*]*?)\*|\[([^\]\n]+)\]\((?:<([^<>\n]+)>|((?:[^()\s]|\([^()\s]*\))+))\)/g;
+// A file's path with spaces in it, as agents write it: it starts at a folder, or ends in an extension and maybe a line.
+const PATH = /(?:file:\/\/|~?\/|\.{1,2}\/)(?:[^()<>"\n]|\([^()<>"\n]*\))+?|(?:[^(),<>"\n]|\([^()<>"\n]*\))+?\.[A-Za-z]\w*(?:[:#][-:L\d]+)?/;
+const INLINE = new RegExp([
+  /`([^`]+)`/, /\*\*(.+?)\*\*/, /~~(.+?)~~/, /\*([^*\s][^*]*?)\*/,
+  /!?\[([^\]\n]+)\]\((?:<([^<>\n]+)>|((?:[^()\s]|\([^()\s]*\))+|PATH))(?: +"[^"\n]*")?\)/,
+].map(mark => mark.source.replace('PATH', () => PATH.source)).join('|'), 'g');
 
 function inline(text) {
   const out = [];
@@ -18,8 +23,9 @@ function inline(text) {
     last = m.index + m[0].length;
     if (m[1] != null) out.push(el('code', m[1]));
     else if (m[2] != null) out.push(el('strong', ...inline(m[2])));
-    else if (m[3] != null) out.push(el('em', ...inline(m[3])));
-    else out.push(...link(m[4], m[5] ?? m[6]));
+    else if (m[3] != null) out.push(el('del', ...inline(m[3])));
+    else if (m[4] != null) out.push(el('em', ...inline(m[4])));
+    else out.push(...link(m[5], m[6] ?? m[7]));
   }
   out.push(text.slice(last));
   return out;

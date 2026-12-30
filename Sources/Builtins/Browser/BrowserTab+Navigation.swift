@@ -44,6 +44,7 @@ extension BrowserTab {
         }
         drive?.nameDocument += 1
         drive?.names.removeAll()
+        finding.left()
         if strayed != nil { giving.strays += 1 }
         asked.unsaid = nil
         if navigation == nil || navigation !== asked.errorPage {   // Kelp's own page about a failure keeps it
@@ -58,7 +59,9 @@ extension BrowserTab {
             readNext()
             holds = PageHolds(posted: sendsForm)
             if sendsForm { asked.sentForm = true }
+            noteSoon()
         }
+        if navigation === asked.going { asked.going = nil }
         if !ports.isHidden || !meter.cover.plate.isHidden { hideUndrawn(answered: true) }
         slowDown()   // another site's document comes in a process of its own
         showPage()
@@ -78,7 +81,8 @@ extension BrowserTab {
         }
         return Self.downloads(navigationResponse) ? .download : .allow
     }
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finished() }
+    func finished() {
         showDrawn()
         showPage()
         logins.arrived()
@@ -91,11 +95,15 @@ extension BrowserTab {
             Task { await translation.arrived() }
             Task { await reader.arrived() }
         }
-        if designOn { webView.evaluateJavaScript(Self.designJS(accent: .themeAccent)) }
-        if drive != nil { webView.evaluateJavaScript(Self.watchJS) }   // a load begun before watch(): watch it from now
+        if designOn { web.evaluateJavaScript(Self.designJS(accent: .themeAccent)) }
+        if drive != nil { web.evaluateJavaScript(Self.watchJS) }   // a load begun before watch(): watch it from now
     }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { showError(error) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if navigation === asked.going { asked.going = nil }
+        cameInPart(error as NSError)
+    }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if navigation === asked.going { asked.going = nil }
         showError(error)
     }
     /// Reloads the page when WebKit's page process quits (a crash, memory pressure), because the pane stays white until
@@ -153,6 +161,7 @@ extension BrowserTab {
         let trouble = PageTrouble.of(ns, at: failed, isCut: conditions.offline)
         show(trouble)
         say(Self.page(about: trouble))
+        if trouble.kind == .site, !conditions.offline, drive == nil { openOnceOnline() }
     }
     /// Where what was typed leads once the address Kelp made of it failed: to the same site without https, which it may
     /// not have, or to a search for a name that is no site's. Never past a certificate that can't be checked.
@@ -193,15 +202,20 @@ extension BrowserTab {
     }
 
     /// Completes the address as it's typed from the pages visited (`BrowserHistory`), with the completed part selected,
-    /// as Safari does.
+    /// as Safari does. Only one more letter is typing: an address that was pasted is whole, and what a deletion took
+    /// away doesn't come back. A word that an input method still composes would be lost.
     func controlTextDidChange(_ notification: Notification) {
         home?.suggest(under: self)
-        guard let editor = address.currentEditor() as? NSTextView, !deleting else { return }
+        guard let editor = address.currentEditor() as? NSTextView, !editor.hasMarkedText() else { return }
         let typed = address.stringValue, end = (typed as NSString).length
-        guard editor.selectedRange == NSRange(location: end, length: 0), let rest = BrowserHistory.completion(typed)
+        let isTyped = typedLast.contains(String(typed.dropLast()))
+        typedLast = [typed]
+        guard isTyped, editor.selectedRange == NSRange(location: end, length: 0),
+            let rest = BrowserHistory.completion(typed)
         else { return }
         address.stringValue = typed + rest
         editor.selectedRange = NSRange(location: end, length: (rest as NSString).length)
+        typedLast = [typed, typed + rest]
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -212,12 +226,7 @@ extension BrowserTab {
             if !words.takeKeys() { view.window?.makeFirstResponder(web) }
             return true
         }
-        if home?.suggestions?.take(selector) == true { return true }
-        deleting = [
-            #selector(NSText.delete(_:)), #selector(NSTextView.deleteBackward(_:)),
-            #selector(NSTextView.deleteForward(_:)), #selector(NSTextView.deleteWordBackward(_:))
-        ].contains(selector)
-        return false
+        return home?.suggestions?.take(selector) == true
     }
 }
 
@@ -227,7 +236,7 @@ extension BrowserTab {
     func load(_ raw: String, byItself: Bool = false) {
         guard !awaitsHostNetwork, signInCover == nil else { return }
         if let previewFile, raw == start { return loadPreview(previewFile) }
-        let typed = raw.trimmingCharacters(in: .whitespaces)
+        let typed = BrowserHistory.oneLine(raw)
         guard !typed.isEmpty, typed != "https:", !typed.hasPrefix("about:blank") else {
             guard home != nil, web.url != nil else { return showStart(true) }
             address.abortEditing()   // no address: the page stays, and so does its own
@@ -244,7 +253,8 @@ extension BrowserTab {
         if needsNewPage(for: url) { return home?.renew(self, at: url.absoluteString) ?? () }
         asked.typed = agent || agentAnswers || typed.contains("://") ? nil : typed
         if raw == start, web.url == nil { hideUndrawn() }   // opened by a link: the start page never was there
-        web.load(URLRequest(url: url))
+        asked.going = web.load(URLRequest(url: url))
+        showPage()
         if !byItself || address.currentEditor() == nil { address.stringValue = url.absoluteString }
     }
 
@@ -258,8 +268,8 @@ extension BrowserTab {
 
     /// Shows the page's address and title in the bar and the tab. The bar keeps what the user is typing in it.
     func showPage() {
-        let blank = ["about:blank", Self.errorAddress].contains(web.url?.absoluteString)
-        guard let whole = blank ? failed ?? web.url : web.url else { return }
+        let at = whereItIs, blank = ["about:blank", Self.errorAddress].contains(at?.absoluteString)
+        guard let whole = blank ? failed ?? at : at else { return }
         let url = whole.withoutWords
         page = (url, blank ? nil : web.title)
         reader.moved()
@@ -301,6 +311,7 @@ extension BrowserTab {
 
     /// Left without Return, the field shows the page's address again. Return's own action comes after this call.
     func controlTextDidEndEditing(_ notification: Notification) {
+        typedLast = []
         guard address.isPlain else { return }
         Task { [weak self] in self?.showPage() }
     }
@@ -308,7 +319,7 @@ extension BrowserTab {
     @objc func go() {
         if giving.grant != nil { userTakes() }   // they go somewhere themselves, as with a click in the page
         asked.refused = []
-        let to = BrowserHistory.address(for: address.stringValue)
+        let to = BrowserHistory.address(for: BrowserHistory.oneLine(address.stringValue))
         if let home { return home.go(to, in: self) }
         load(to)
         view.window?.makeFirstResponder(web)

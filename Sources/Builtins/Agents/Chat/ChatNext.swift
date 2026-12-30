@@ -10,14 +10,24 @@ struct ChatNext: View {
 
     var body: some View {
         if let next = model.session?.next {
+            let rows = Self.rows(next)
             VStack(spacing: Metrics.gapTight) {
-                ForEach(Array(next.enumerated()), id: \.offset) { index, text in row(text, first: index == 0) }
+                ForEach(rows, id: \.id) { row($0.text, first: $0.id == rows.first?.id) }
             }
+        }
+    }
+
+    /// Each message is a row of its own, known by its words and by how many of the same are left. A press on one isn't
+    /// lost when the one before it goes in meanwhile.
+    static func rows(_ next: [String]) -> [(id: String, text: String)] {
+        next.indices.map { index in
+            (id: "\(next[index...].count { $0 == next[index] }) \(next[index])", text: next[index])
         }
     }
 
     private func row(_ text: String, first: Bool) -> some View {
         let pictures = ChatPicture.split(text).pictures
+        let asks = model.asks != nil, agent = model.app.catalog.name(model.session?.agent)
         return HStack(spacing: Metrics.gapWide) {
             Text("Next", comment: "Before a message that waits for the agent's turn to end").foregroundStyle(.secondary)
                 .opacity(first ? 1 : 0).accessibilityHidden(!first)
@@ -31,7 +41,9 @@ struct ChatNext: View {
             Button(String(localized: "Edit")) {
                 Task { if await model.takeBack(text) { field.putBack(ChatDraft(sent: text), model) } }
             }
-            Button(String(localized: "Send Now")) { Task { await model.sendNow(text) } }.disabled(model.asks != nil)
+            Button(String(localized: "Send Now")) { Task { await model.sendNow(text) } }
+                .disabled(asks).foregroundStyle(asks ? .tertiary : .primary)   // the style alone doesn't show it's off
+                .help(asks ? String(localized: "\(agent) waits for your answer first") : "")
             Button {
                 Task { await model.takeBack(text) }
             } label: {

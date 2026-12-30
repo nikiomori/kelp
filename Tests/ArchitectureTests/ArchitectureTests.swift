@@ -171,7 +171,14 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +5: a document that is no file yet, which a chat opens as (`NewDocument`, `Workbench.openDocument`).
     // +4: the app a file opens in by itself (`WorkspaceActions.ownApp`), first in Open In and in a preview's bar.
     // +1: a tab's own zoom, which most tabs don't have (`TabContent.zoomContent`).
-    #expect(declared == 763, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: whether a link to another app is Kelp's, clicked on a page or the page's own (`AppLinkSource`), as each is
+    // asked about differently; and that the page whose matches the find card counted is gone (`WebFind.left`).
+    // +9: what waits for the user in every project (`OverviewNeed`), which Agents Overview shows and its row in the
+    // sidebar counts, the goals behind it, and the chat that works on a goal's task.
+    // +1: when a paste is more than words (`StartPrompt.isMuch`), one rule for the start page and a chat's field.
+    // +1: the steps ⌘Z takes back in a field for words to an agent, which go with it (`StartPrompt.undoManager`).
+    // +2: the servers that don't answer (`Workbench.unreachable`), as their terminals find out: the panes follow it.
+    #expect(declared == 778, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -555,8 +562,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         in: sessions.text, range: NSRange(sessions.text.startIndex..., in: sessions.text))
     // 23: the user's OpenBot bots (`Bots`), told to their chats as hooks tell an agent's, and typed to through them.
     // 24: questions asked beside the chats' work (`Asides`), answered by copies of their conversations.
-    #expect(held <= 24, "Sessions' stored properties: \(held)")
-    #expect(held >= 24, "fewer now: lower the ceiling")
+    // 25: whether this Mac has a network (`hasNetwork`), which kelpd tells and a chat that goes on by itself waits for.
+    #expect(held <= 25, "Sessions' stored properties: \(held)")
+    #expect(held >= 25, "fewer now: lower the ceiling")
     // Nor its methods: a feature gets a type of its own that's handed what it uses, not one more `extension Sessions`.
     let grown = try matches(#"^extension Sessions\b"#, in: ["Sources/Daemon"])
     #expect(grown.count <= 6, "extensions of Sessions: \(grown.count)")
@@ -724,7 +732,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Agents/Chat/ChatBlock.swift": (2, "a picture an answer names, shown: its date, and an SVG's bytes"),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),
         "Builtins/Browser/BrowserDownloads.swift": (
-            2, "a download's folder (~/Downloads, or Kelp's temporary one) and a name not taken there"
+            3, "a download's folder (~/Downloads, or Kelp's temporary one), a name not taken there, a PDF saved in it"
         ),
         "Builtins/Browser/AskAgent.swift": (2, "a long page's text for a chat to read, in the temporary folder"),
         "Builtins/Browser/Managers/ChromiumLogins.swift": (3, "whether another browser keeps passwords here"),
@@ -748,7 +756,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/PageSend.swift": (
             1, "a page's picture on its way to an agent, downloaded to the temporary folder and removed once it's read"
         ),
-        "Builtins/Browser/PageStates.swift": (4, "where each tab was, kept in Kelp's home until the tab is forgotten"),
+        "Builtins/Browser/PageStates.swift": (5, "where each tab was, kept in Kelp's home until the tab is forgotten"),
         "Builtins/Browser/PlaceNotes.swift": (3, "the notes beside pages, in Kelp's own folder"),
         "Builtins/Browser/SiteIcons.swift": (4, "the sites' icons, kept in Kelp's home until the history is cleared"),
         "Builtins/Browser/WebExtensionFiles.swift": (
@@ -816,7 +824,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 /// feature's data needn't live in KelpKit. And the model's own observed state stays what every part reads: the
 /// connection, projects, workspaces, sessions and the sidebar's arrangement.
 /// AppModel mirrors the daemon; what a feature does is its own type's. The files that add to it outside AppModel.swift
-/// only read the daemon's records (the watch, a workspace's git folder, the projects by server).
+/// only read the daemon's records (the watch, a workspace's git folder, the projects by server, the goals and the chats
+/// at their tasks).
 @Test func appModelIsTheDaemonsMirror() {
     let names = sources(["Sources/KelpKit", "Sources/Builtins"]).filter { file in
         !file.path.hasSuffix("/AppModel.swift")
@@ -824,8 +833,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             && file.text.range(of: #"(?m)^(@\w+ +)*(\w+ +)?extension AppModel\b"#, options: .regularExpression)
                 != nil
     }.map(\.path).sorted()
-    #expect(names.count <= 3, "files extending AppModel: \(names)")
-    #expect(names.count >= 3, "fewer now (\(names)): lower the ceiling")
+    #expect(names.count <= 4, "files extending AppModel: \(names)")
+    #expect(names.count >= 4, "fewer now (\(names)): lower the ceiling")
 }
 
 @Test func pushedStateLandsInOneStore() throws {

@@ -186,6 +186,11 @@ package final class Workbench {
     @ObservationIgnored var windowInFront: @MainActor () -> NSWindow? = { NSApp.isActive ? NSApp.mainWindow : nil }
     /// The chat whose question that card shows: no macOS notification repeats it meanwhile.
     @ObservationIgnored package var answering: String?
+    /// The servers that don't answer, as the terminals trying to reach them say (the Agents built-in's `HostHeal`).
+    package var unreachable: Set<String> = []
+    package func isUnreachable(_ session: Session) -> Bool {
+        !unreachable.isEmpty && AgentCatalog.host(app.worktree(session.worktreeId)).map(unreachable.contains) == true
+    }
     /// The file last looked at there (an extension's `{file}`). It stays while a terminal has the focus.
     var focusedFile: String?
 

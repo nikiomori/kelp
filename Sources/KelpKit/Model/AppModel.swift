@@ -358,13 +358,14 @@ package final class AppModel {
         func newer() -> Set<String> { Set(recordEvents.keys.filter { recordEvents[$0] != records[$0] }) }
         async let repoList = quiet(RepoList()), worktreeList = quiet(WorktreeList())
         async let sessionList = quiet(SessionList()), routineList = quiet(RoutineList())
-        async let profileList = quiet(RepoProfiles())
+        async let profileList = quiet(RepoProfiles()), treeList = quiet(TreeList())
         // The profiles before the workspaces, because a browser tab is built for a workspace with its project's
         // profile's logins (`profile(ofWorkspace:)`), which it keeps.
         if let bound = await profileList, bound != arrangement.projectProfiles { arrangement.projectProfiles = bound }
         // The routines before the workspaces and chats, because which groups are Kelp's own chores (`choreGroups`)
         // decides whether a list shows a group and where a chat's tab stays.
         if let routines = await routineList { land(routines) }
+        if let trees = await treeList { land(TreesEvent(trees: trees)) }
         if let listed = await repoList {
             let merged = Self.merge(list: listed, local: repos, newer: newer())
             if merged != repos { repos = merged }

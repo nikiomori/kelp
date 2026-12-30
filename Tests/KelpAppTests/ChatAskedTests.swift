@@ -159,7 +159,8 @@ extension OneAtATime {
         (PlanAsk.question, ["Approve", "Quit plan"], "Or say what to change"),
         (PlanAsk.question, nil, "Or say what to change"),
         ("Allow ls?", nil, "Or tell it what to do instead"),
-        ("Which limit?", ["Three", "Five"], "Or type another answer")
+        ("Which limit?", ["Three", "Five"], "Or type another answer"),
+        ("What is it called?", [], "Your answer")   // only words answer it
     ] as [(String, [String]?, String)])
 @MainActor private func theFieldSaysWhatWordsDo(summary: String, choices: [String]?, says: String) {
     let app = BareApp().app
