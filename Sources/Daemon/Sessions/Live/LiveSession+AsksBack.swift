@@ -49,7 +49,7 @@ extension LiveSession.State {
         if state == "working" {
             dialog.before = .working
         } else if before == .working {
-            dialog.before = state == "error" ? .error : .done
+            dialog.before = state == "error" ? .error : refusesNow ? .idle : .done
         }
         return true
     }
