@@ -27,7 +27,6 @@ extension EditorTextView {
         page.grid = PageGrid(table, left: left, widths: widths, sizes: page.look.sizes)
         fitContainer()
         relayOut(table.range)
-        layoutManager?.ensureLayout(forCharacterRange: table.range)
     }
 
     /// How wide a table can be, drawn whole or open: past the page's column, to the pane's right side.

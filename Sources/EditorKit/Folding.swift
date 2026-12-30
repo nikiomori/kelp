@@ -153,6 +153,7 @@ extension EditorTextView: NSLayoutManagerDelegate {
             lm.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
             lm.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
         }
+        if page.isOn || page.isWritten { sizeToFit() }
         needsDisplay = true
         enclosingScrollView?.verticalRulerView?.needsDisplay = true
     }

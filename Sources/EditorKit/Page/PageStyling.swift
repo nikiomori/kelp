@@ -6,9 +6,14 @@ import Markdown
 extension EditorTextView {
     /// Styles the rows that read differently since they were last styled; all of them at first and in a new look.
     func stylePage() {
-        guard page.isOn || page.isWritten, let storage = textStorage else { return }
+        // An edit moves the selection before it's done, and what's set then never reaches the layout manager:
+        // `didChangeText` is still to come.
+        guard page.isOn || page.isWritten, let storage = textStorage, storage.editedMask.isEmpty else { return }
         // An input method's letters keep their own look until they're done; the cells after them still move.
-        guard !hasMarkedText() else { return page.isOn ? fitGrid() : () }
+        guard !hasMarkedText() else {
+            if page.map.table != nil { fitGrid() } else { sizeToFit() }
+            return fitField()
+        }
         let all = NSRange(location: 0, length: storage.length)
         var part = all
         if let styled = page.styled {
@@ -23,17 +28,22 @@ extension EditorTextView {
         page.styledLength = storage.length
         page.edited = nil
         if page.isWritten { return styleWritten(part, in: storage) }
+        let isHeld = page.isHeld
+        page.isHeld = true
+        // Both before the rows change: the caret's line is laid out right then.
+        styleLastLine()
+        editor?.placePictures()
         storage.beginEditing()
         for index in page.rows(in: part) { style(index, in: storage) }
         storage.endEditing()
-        styleLastLine()
-        editor?.placePictures()
-        // From the row above: a line break that's hidden, or shown as a space, gets a line of its own when the layout
-        // starts at it.
-        let above = page.map.rows[max(0, page.map.row(at: part.location) - 1)].text.location
-        let from = min(above, part.location)
-        relayOut(NSRange(location: from, length: NSMaxRange(part) - from))
-        if page.map.table != nil { fitGrid() } else { fitContainer() }
+        page.isHeld = isHeld
+        if page.map.table != nil {
+            fitGrid()
+        } else {
+            fitContainer()
+            sizeToFit()
+        }
+        needsDisplay = true
         fitField()
     }
 
@@ -147,14 +157,30 @@ extension EditorTextView {
         fitField()
     }
 
+    // In the middle of an edit the layout manager makes the view as high as what's laid out by then, and scrolls to
+    // where it takes the first line that showed to be. A page keeps its height and its place until it's laid out again.
+    private var isHeld: Bool { (layoutManager as? EditorLayoutManager)?.isHeld == true }
+    public override func setConstrainedFrameSize(_ size: NSSize) {
+        if !isHeld { super.setConstrainedFrameSize(size) }
+    }
+    /// Asked to draw anew, a text view lays out what shows, also when it's told not to. Lines laid out in the middle of
+    /// a change would stay as they are, though not all glyphs were there. It's asked for again once it's done.
+    public override func setNeedsDisplay(_ rect: NSRect, avoidAdditionalLayout: Bool) {
+        if !isHeld { super.setNeedsDisplay(rect, avoidAdditionalLayout: avoidAdditionalLayout) }
+    }
+    public override func scrollRangeToVisible(_ range: NSRange) {
+        if !isHeld { super.scrollRangeToVisible(range) }
+    }
+    public override func scroll(_ point: NSPoint) {
+        if !isHeld { super.scroll(point) }
+    }
+
     /// The rows as the text is after an edit, before the app hears of it.
     public override func didChangeText() {
+        stylePage()
         if page.isOn {
-            stylePage()
             hidePointed()
             slash.refresh()
-        } else {
-            stylePage()
         }
         super.didChangeText()
     }
@@ -241,10 +267,7 @@ extension CodeEditor {
             reveal()   // it may still be waiting for its pictures
         }
         page.isWritten = face == .written   // the reader asks
-        // A page is laid out from its top on, never only near the screen. That leaves the layout manager to guess how
-        // high the rest is, and with a table's Markdown hidden in one line each guess moved the page and asked for the
-        // next: a click never returned.
-        tv.layoutManager?.allowsNonContiguousLayout = face == .code
+        page.isHeld = true
         if face != .code { page.read(tv.string) }
         page.isOn = face == .page
         if face == .code {
@@ -260,6 +283,7 @@ extension CodeEditor {
         (scroll as? EditorScrollView)?.marks.isHidden = face != .code
         refreshAppearance()
         refreshSticky()
+        page.isHeld = false
         tv.relayOut(NSRange(location: 0, length: tv.length))
         if face == .page { tv.settleCaret() }
         tv.restore(kept)
@@ -295,9 +319,10 @@ extension EditorTextView {
     }
 
     func restore(_ place: (location: Int, y: CGFloat, isTop: Bool)) {
-        guard !page.isField, let scroll = enclosingScrollView, let lm = layoutManager, let tc = textContainer else {
-            return
-        }
+        // A tab that opens has no width yet: its text is laid out once it has one.
+        guard !page.isField, let scroll = enclosingScrollView, scroll.contentSize.width > 0, let lm = layoutManager,
+            let tc = textContainer
+        else { return }
         lm.ensureLayout(for: tc)
         sizeToFit()
         scroll.tile()

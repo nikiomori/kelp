@@ -244,11 +244,12 @@ extension EditorTextView {
     /// Opens a drawn row to be changed, a table in its cells and anything else as its Markdown; with nil, draws again
     /// the one that was open.
     func open(_ row: PageMap.Row?) {
-        let was = page.map.rows.first(where: page.isOpened), from = page.from?.location
+        // Several were open, once blocks were pasted into one.
+        let was = page.map.rows.filter(page.isOpened), from = page.from?.location
         page.open(row, in: string)
         defer { if page.map.table != nil { enterTable(from: from) } }
         guard page.draws, let storage = textStorage else { return }
-        for row in [was, row].compactMap({ $0 }) {
+        for row in was + [row].compactMap({ $0 }) {
             page.edited = page.edited.map { NSUnionRange($0, row.range) } ?? row.range
         }
         guard page.edited.map({ NSMaxRange($0) <= storage.length }) == true else { return }
