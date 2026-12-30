@@ -267,7 +267,8 @@ public enum CrushChat {
             diff = ChatLines.numbered(from: old, to: new)
         }
         return ChatLines.result(
-            id, content, diff: diff, failed: failed || data["is_error"] as? Bool == true, answers: answers(detail),
+            id, content, diff: diff, failed: failed || data["is_error"] as? Bool == true,
+            notRun: data["outcome"] as? String == "denied" ? .denied : nil, answers: answers(detail),
             helper: helper(data, detail, said: output, &agents))
     }
 

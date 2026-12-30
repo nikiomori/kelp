@@ -106,6 +106,21 @@ private func fx(_ records: [String], at path: String = "sessions/v2/mine/log.jso
     #expect(output("g")?.text == "1\n2")   // its start stands in the log, and ends amid a sign
 }
 
+/// Why fx ran nothing is in its result, where a rule's no has another reason.
+@Test func whatFxWasntAllowedIsToldFromWhatFailed() throws {
+    func refused(_ reason: String) throws -> String {
+        try json(["error": ["type": "tool_permission_denied", "message": "Permission denied", "reason": reason]])
+    }
+    let printed = try json(["state": "completed", "exit_code": 1, "output_delta": try refused("user_denied")])
+    let results = try [refused("user_denied"), refused("rule_denied"), printed]
+    let url = try fx(
+        all(
+            asked("Go"),
+            results.indices.map { try item("tool_call", call("\($0)", "shell", ["action": "run", "command": "make"])) },
+            results.enumerated().map { try came("\($0)", $1, ["status": "failure"]) }))
+    try expectNotRun(url, [.denied, nil, nil])
+}
+
 /// The words and the calls of a step are written down as the calls begin, all that was said so far each time, and once
 /// more when they are through.
 @Test func anFxStepIsSaidOnceAsItGoes() throws {

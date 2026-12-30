@@ -7315,6 +7315,10 @@
             "description" : "The call's own id, and how many pictures it showed the agent. nil when it showed none.",
             "type" : "string"
           },
+          "notRun" : {
+            "$ref" : "#/components/schemas/SessionConversation.Step.NotRun",
+            "description" : "Why one that is `failed` never ran: the user said no to it, or its agent left it out."
+          },
           "pictures" : {
             "type" : "integer"
           },
@@ -7336,6 +7340,13 @@
           "tool"
         ],
         "type" : "object"
+      },
+      "SessionConversation.Step.NotRun" : {
+        "enum" : [
+          "denied",
+          "skipped"
+        ],
+        "type" : "string"
       },
       "SessionConversation.Thought" : {
         "description" : "The agent's thinking, and how long it took.",

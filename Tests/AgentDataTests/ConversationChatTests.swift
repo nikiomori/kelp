@@ -52,24 +52,48 @@ private var claude: [[String: Any]] {
     #expect(ConversationTurns.last(inTail: try data(claude)).allSatisfy { $0.steps == nil && $0.deeds == nil })
 }
 
-/// Codex's patch names several files, each with its own lines.
-@Test func aCodexPatchCountsEachFilesLines() throws {
+/// Codex's patch names several files, each with its own lines. A model without the tool for it sends it to the shell.
+@Test(arguments: ["apply_patch", "exec_command", "shell"]) func aCodexPatchCountsEachFilesLines(tool: String) throws {
     let patch = "*** Begin Patch\n*** Update File: a.swift\n@@\n+x\n-y\n*** Add File: b.swift\n+1\n+2\n*** End Patch"
+    let sent: [String: Any] =
+        switch tool {
+        case "shell": ["command": ["apply_patch", patch]]
+        case "exec_command": ["cmd": "apply_patch <<'EOF'\n\(patch)\nEOF"]
+        default: ["input": patch]
+        }
+    let args = String(decoding: try JSONSerialization.data(withJSONObject: sent), as: UTF8.self)
     let chat = ConversationTurns.chat(
         inTail: try data([
             [
                 "type": "response_item", "timestamp": at(1),
-                "payload": ["type": "custom_tool_call", "name": "apply_patch", "call_id": "c", "input": patch]
+                "payload": ["type": "function_call", "name": tool, "call_id": "c", "arguments": args]
             ],
             [
                 "type": "response_item", "timestamp": at(2),
-                "payload": ["type": "custom_tool_call_output", "call_id": "c", "output": "Done"]
+                "payload": ["type": "function_call_output", "call_id": "c", "output": "Done"]
             ]
         ]), cut: false)
     #expect(chat.turns.first?.steps == [.init(tool: "apply_patch", detail: "a.swift, b.swift", id: "c")])
+    #expect(chat.turns.first?.text == "Edited a.swift, b.swift")
     #expect(
         chat.turns.first?.files
             == [.init(path: "a.swift", added: 1, removed: 1), .init(path: "b.swift", added: 2, removed: 0)])
+}
+
+/// A patch in the shell is an edit only alone. What else its command does would be told nowhere: it stays a command.
+@Test(arguments: [
+    ("apply_patch <<'EOF'\nPATCH\nEOF", true), ("apply_patch <<EOF\nPATCH\nEOF\n", true),
+    ("apply_patch <<'EOF' && rm -r build\nPATCH\nEOF", false), ("apply_patch <<'EOF'; rm -r build\nPATCH\nEOF", false),
+    ("apply_patch <<'EOF' | tee log\nPATCH\nEOF", false), ("apply_patch <<'EOF'\nPATCH\nEOF\nrm -r build", false),
+    ("apply_patch <<'EOF'\nPATCH\nEOF\nrm -r build\napply_patch <<'EOF'\nPATCH\nEOF", false),
+    ("cd src && apply_patch <<'EOF'\nPATCH\nEOF", false)
+]) func aPatchInTheShellIsAnEditAlone(sent: String, isEdit: Bool) {
+    let patch = "*** Begin Patch\n*** Update File: a.swift\n@@\n-y\n+x\n*** End Patch"
+    let command = sent.replacingOccurrences(of: "PATCH", with: patch), found = isEdit ? patch : nil
+    #expect(WorkLog.patch(inShell: ["cmd": command]) == found)
+    #expect(WorkLog.patch(inShell: ["command": ["bash", "-lc", command]]) == found)
+    #expect(WorkLog.patch(inShell: ["command": ["apply_patch", patch]]) == patch)
+    #expect(WorkLog.patch(inShell: ["command": ["apply_patch", patch + "\nrm -r build"]]) == nil)
 }
 
 /// Codex writes the plan it proposes between tags of its own, which aren't words of the plan.

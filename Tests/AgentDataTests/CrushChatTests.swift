@@ -97,6 +97,19 @@ private func crushTurns(_ chat: URL) throws -> SessionConversation.Conversation 
     #expect(read.turns.map(\.text) == ["Fix it", "Done.", said[3].1])
 }
 
+/// Crush marks what the user said no to. What was cut off may have run, and a command's own words are no mark.
+@Test func whatCrushWasntAllowedIsToldFromWhatFailed() throws {
+    func ended(_ id: String, _ outcome: String?) -> (type: String, data: [String: Any]) {
+        let result = gave(id, "write", "User denied permission")
+        return (result.type, result.data.merging(["is_error": true, "outcome": outcome].compactMapValues { $0 }) { $1 })
+    }
+    let calls = ["a", "b", "c"].map { called($0, "write", #"{"file_path":"/p/a.swift"}"#) }
+    let db = try crush([
+        ("assistant", calls), ("tool", [ended("a", "denied"), ended("b", "cancelled"), ended("c", nil)])
+    ])
+    try expectNotRun(#require(CrushChat.newest(since: .distantPast, in: db)), [.denied, nil, nil])
+}
+
 /// What Crush asks is in its file before it is on the screen, and nothing is asked once an answer is there.
 @Test func whatCrushAsksIsReadUntilItIsAnswered() throws {
     let sent = #"""

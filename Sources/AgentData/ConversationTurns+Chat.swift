@@ -27,6 +27,7 @@ extension ConversationTurns {
         var step = SessionConversation.Step(
             tool: call.tool, detail: String(line.prefix(300)), failed: call.failed ? true : nil, id: call.id,
             pictures: call.pictures > 0 ? call.pictures : nil, waits: call.done == nil ? true : nil)
+        step.notRun = call.notRun
         step.since = call.done == nil ? call.at : nil
         step.helpers = call.helpers.isEmpty ? nil : call.helpers
         return step

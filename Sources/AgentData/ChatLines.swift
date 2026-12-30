@@ -100,15 +100,19 @@ public enum ChatLines {
         ]
     }
 
-    /// `answers` is what the user said to what the call asked, and `helper` the agent it started.
+    /// `answers` is what the user said to what the call asked, `helper` the agent it started, and `notRun` why one that
+    /// failed never ran.
     static func result(
-        _ id: String, _ content: [[String: Any]], diff: [String], failed: Bool, answers: [Answer] = [],
-        helper: Helper? = nil
+        _ id: String, _ content: [[String: Any]], diff: [String], failed: Bool, notRun: WorkLog.NotRun? = nil,
+        answers: [Answer] = [], helper: Helper? = nil
     ) -> [String: Any] {
         var details = helper?.details ?? [:]
         details["diff"] = diff.joined(separator: "\n")
         details["answers"] = answers.map { ["question": $0.question, "answer": $0.answer] }
-        return ["role": "toolResult", "toolCallId": id, "content": content, "isError": failed, "details": details]
+        return [
+            "role": "toolResult", "toolCallId": id, "content": content, "isError": failed,
+            "notRun": notRun?.rawValue, "details": details
+        ].compactMapValues { $0 }
     }
 
     /// What a chat runs on now, as pi's lines, and how full its context is.
@@ -354,9 +358,11 @@ enum GrokChat {
         let answers = ChatLines.answers((output?["UserAnswered"] as? [String: Any])?["answers"]) { one in
             ((one["picked"] as? [String] ?? []) + [one["typed"] as? String].compactMap { $0 }).joined(separator: ", ")
         }
+        let left = (update["_meta"] as? [String: Any])?["toolNotRun"] as? String
         return ChatLines.result(
             id, blocks, diff: diff, failed: failed || output?["type"] as? String == "Bash" && code != 0,
-            answers: answers, helper: work.helper(of: id, blocks))
+            notRun: left.flatMap { ["rejected": .denied, "cancelled": .skipped][$0] }, answers: answers,
+            helper: work.helper(of: id, blocks))
     }
 
     /// The lines that differ, as pi has them: a sign, a number and the line.

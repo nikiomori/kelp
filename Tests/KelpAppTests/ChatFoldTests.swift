@@ -111,6 +111,15 @@ func theWorkBeforeAnAnswerFolds(turns: [SessionConversation.Turn], working: Bool
     #expect(answer.words.count == 2 && answer.timed(false).words.count == 1)   // said once
 }
 
+/// What the user said no to, and what its agent then left out, didn't go wrong.
+@Test func aFoldCountsWhatFailedWithoutWhatNeverRan() throws {
+    var run = did("d", [("Bash", "a", true), ("Bash", "b", true), ("Bash", "c", true)])
+    run.steps?[0].notRun = .denied
+    run.steps?[1].notRun = .skipped
+    let fold = ChatFold(work: [run], began: nil, ended: nil, before: "a")
+    #expect(fold.words == "3 commands" && fold.failed == 1)
+}
+
 @Test(arguments: [
     ("Please run /login · API Error: 401", true), ("OAuth token has expired", true),
     ("API Error: Connection lost mid-response.", false)

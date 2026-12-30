@@ -263,6 +263,7 @@ extension PhoneBridge {
                 left -= step.tool.utf8.count + detail.utf8.count + 32   // the names of its fields
                 var line: [String: JSONValue] = ["tool": .string(step.tool), "detail": .string(detail)]
                 if step.failed == true { line["failed"] = .bool(true) }
+                line["notRun"] = (step.notRun?.rawValue).map(JSONValue.string)
                 return .object(line)
             }
             guard left >= 0 else { return turn.shown }

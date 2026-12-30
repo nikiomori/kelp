@@ -26,6 +26,15 @@ enum ChatSteps {
     }
 }
 
+extension SessionConversation.Step.NotRun {
+    var words: String {
+        switch self {
+        case .denied: String(localized: "Denied")
+        case .skipped: String(localized: "Skipped")
+        }
+    }
+}
+
 /// One step of a run of tools, on a line. A click opens its command whole, and what it printed or the lines it changed
 /// under it.
 struct ChatStepRow: View {
@@ -48,7 +57,11 @@ struct ChatStepRow: View {
                     Text(verbatim: shown.joined(separator: "\n"))
                         .lineLimit(open ? nil : 1).truncationMode(.middle)
                         .fixedSize(horizontal: false, vertical: true)
-                    if step.failed == true { Text("Failed").foregroundStyle(Color.textRed).fixedSize() }
+                    if let left = step.notRun {
+                        Text(verbatim: left.words).fixedSize()
+                    } else if step.failed == true {
+                        Text("Failed").foregroundStyle(Color.textRed).fixedSize()
+                    }
                 }
                 .font(.ui(TextSize.row)).foregroundStyle(.secondary)
             }

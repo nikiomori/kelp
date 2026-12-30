@@ -341,11 +341,13 @@ private struct HermesLog {
         for lot in [given] + (given["units"] as? [[String: Any]] ?? []) {
             if let name = lot["delegation_id"] as? String { lots[name] = ids }
         }
+        let error = given["error"] as? String ?? ""
         out.change(row.call) { call in
             call.words = given.isEmpty ? words : Self.text(given, of: call.name)
             call.failed =
-                given["error"] as? String ?? "" != "" || given["success"] as? Bool == false
+                error != "" || given["success"] as? Bool == false
                 || (given["exit_code"] as? NSNumber)?.intValue ?? 0 != 0
+            call.notRun = error.contains(Self.no.regex) ? .denied : error.contains(Self.gone.regex) ? .skipped : nil
             call.diff = ChatLines.numbered(diff: given["diff"] as? String ?? "")
             call.helpers = ids
             call.answers = ChatLines.answers(given["responses"]) { one in
@@ -355,6 +357,10 @@ private struct HermesLog {
         }
         if let steps = given["todos"] { out.plan(steps, words: "content") }
     }
+    /// How it words the user's no, and that its question was taken back. A rule's no is worded in another way.
+    private static let no = HeldRegex(
+        /^BLOCKED: (?:User denied |[\w ]+ denied by user\.|write to [^\n]* was denied by the user\.)/)
+    private static let gone = HeldRegex(/^BLOCKED: [\w ]+ approval was withdrawn before/)
     /// What came from elsewhere stands between words for its model.
     private static let outside = HeldRegex(
         /[^\n]*\nThe following content [^\n]*\n\n([\s\S]*)\n<\/untrusted_tool_result>/)

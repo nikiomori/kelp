@@ -303,7 +303,8 @@ public enum OpenCodeChat {
                     continue
                 }
                 at = ended ?? at
-                out.append(ChatLines.message(result(id, state, failed: failed, helper: helper), at: at))
+                let came = result(id, state, failed: failed, notRun: notRun(name, state), helper: helper)
+                out.append(ChatLines.message(came, at: at))
             default: break
             }
         }
@@ -322,8 +323,22 @@ public enum OpenCodeChat {
         return out
     }
 
+    /// Why a call never ran, which only its words tell. Those of one left out are those of one stopped amid its work:
+    /// a command that began has its shell in its details, and a file is written in no time.
+    private static func notRun(_ name: String, _ state: [String: Any]) -> WorkLog.NotRun? {
+        let no = "The user rejected permission to use this specific tool call"   // Kilo's, with what the user said
+        switch (state["error"] as? [String: Any])?["message"] as? String ?? "" {
+        case "The user declined this tool call", no + ".": return .denied
+        case let words where words.hasPrefix(no + " with the following feedback: "): return .denied
+        case "Permission request cancelled because the location shut down.": return .skipped
+        case "Tool execution interrupted" where ["shell", "write", "edit"].contains(name) && state["metadata"] == nil:
+            return .skipped
+        default: return nil
+        }
+    }
+
     private static func result(
-        _ id: String, _ state: [String: Any], failed: Bool, helper: ChatLines.Helper?
+        _ id: String, _ state: [String: Any], failed: Bool, notRun: WorkLog.NotRun?, helper: ChatLines.Helper?
     ) -> [String: Any] {
         let detail = state["metadata"] as? [String: Any]
         var content = (state["content"] as? [[String: Any]] ?? []).compactMap { block in
@@ -339,7 +354,8 @@ public enum OpenCodeChat {
         let asked = ChatLines.answers((state["input"] as? [String: Any])?["questions"]) { _ in "" }.map(\.question)
         let answers = (detail?["answers"] as? [[String]] ?? []).map { $0.joined(separator: ", ") }
         return ChatLines.result(
-            id, content, diff: diff, failed: failed || code != 0, answers: Array(zip(asked, answers)), helper: helper)
+            id, content, diff: diff, failed: failed || code != 0, notRun: notRun, answers: Array(zip(asked, answers)),
+            helper: helper)
     }
 
     /// A picture's bytes, as they are or in a data: link.

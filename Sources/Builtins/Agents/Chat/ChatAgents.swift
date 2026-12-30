@@ -10,29 +10,46 @@ enum ChatHelperState: Equatable {
     /// `run` is what Kelp knows of it from the hooks, which Claude Code, Codex, OpenCode, Kilo and Qwen Code have, or
     /// from what Grok reports.
     case working(run: Subagent?), done, failed
-    /// Its conversation never says how it ended: its agent was stopped or closed first.
-    case left
+    /// Its conversation never says how it ended: its agent was stopped or closed first. Or the user said no to it.
+    case left(SessionConversation.Step.NotRun? = nil)
 
     var works: Bool { if case .working = self { true } else { false } }
     var asks: Bool { if case .working(let run?) = self { run.asks == true } else { false } }
+    /// What stands for a report where there is none.
+    var words: String? {
+        switch self {
+        case .working, .done: nil
+        case .failed: String(localized: "Failed")
+        case .left(let why): why?.words ?? String(localized: "Didn’t finish")
+        }
+    }
 }
 
 extension ChatModel {
     /// The hooks of Claude Code, Codex, OpenCode, Kilo and Qwen Code, and Grok's reports, say which agents run. One of
     /// any other's works while its file grows, or while the turn that started it goes on.
     func state(of helper: ChatHelper) -> ChatHelperState {
-        guard let session, session.status != .exited, session.status != .paused else { return helper.over ?? .left }
+        let over = over(helper)
+        guard let session, session.status != .exited, session.status != .paused else { return over ?? .left() }
         let runs = session.runningSubagents
         // Until its call's result tells its id, only its task does.
         let run =
             runs.first { $0.id == helper.id }
             ?? (helper.ended == nil ? runs.first { SubagentWork($0, of: id, in: app).task == helper.task } : nil)
         if run != nil, !isGivenMore(helper) { return .working(run: run) }
-        if let over = helper.over { return over }
-        guard session.agent != Session.claudeAgent else { return .left }
+        if let over { return over }
+        guard session.agent != Session.claudeAgent else { return .left() }
         let grows = app.latest(SubagentsEvent.self, id)?.steps[helper.id] != nil
         let asked = turns.last { $0.role == .user && $0.amid != true }?.at ?? .distantPast
-        return grows || isOn && helper.started >= asked ? .working(run: nil) : .left
+        return grows || isOn && helper.started >= asked ? .working(run: nil) : .left()
+    }
+
+    /// How it ended, as its conversation says. nil while that doesn't.
+    private func over(_ helper: ChatHelper) -> ChatHelperState? {
+        guard helper.ended != nil else { return nil }
+        guard helper.failed == true else { return .done }
+        let step = turns.flatMap { $0.steps ?? [] }.first { $0.helpers?.contains(helper) == true }
+        return step?.notRun.map { .left($0) } ?? .failed
     }
 
     /// One that was given more to do once it was done has a row for each time, and only the last is at work.
@@ -60,11 +77,6 @@ extension ChatModel {
             return isKnown && !told.contains(run.id)
         }
     }
-}
-
-extension ChatHelper {
-    /// How it ended, as its conversation says.
-    fileprivate var over: ChatHelperState? { ended == nil ? nil : failed == true ? .failed : .done }
 }
 
 /// The agents that the chat's agent gave parts of its work, a row for each. The rows stay once they are done.
@@ -118,7 +130,7 @@ struct ChatHelperMark: View {
         case .working: SpinnerView(mini: true)
         case .done: mark("checkmark", .textGreen).accessibilityLabel("Done")
         case .failed: mark("xmark", .textRed).accessibilityLabel("Failed")
-        case .left: mark("minus", .secondary).accessibilityLabel("Didn’t finish")
+        case .left: mark("minus", .secondary).accessibilityLabel(Text(verbatim: state.words ?? ""))
         }
     }
     private func mark(_ symbol: String, _ color: Color) -> some View {
@@ -191,9 +203,8 @@ struct ChatAgentRow: View {
     private func line(_ state: ChatHelperState) -> AttributedString? {
         switch state {
         case .working: return model.does(helper, state).map { AttributedString($0) }
-        case .left: return AttributedString(String(localized: "Didn’t finish"))
-        case .done, .failed:
-            return report ?? (state == .failed ? AttributedString(String(localized: "Failed")) : nil)
+        case .left: return state.words.map { AttributedString($0) }
+        case .done, .failed: return report ?? state.words.map { AttributedString($0) }
         }
     }
     /// How its report begins. Its Markdown's marks are read, not shown.

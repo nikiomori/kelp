@@ -94,6 +94,7 @@ const EN = {
   recommended: 'Recommended',
   planCount: (n, all) => `${n} of ${all}`,
   stepFailed: 'Failed', stepWords: { read: 'Read', edited: 'Edited', ran: 'Ran', searched: 'Searched', opened: 'Opened' },
+  notRun: { denied: 'Denied', skipped: 'Skipped' },
   // A run of steps in one line, as the Mac's chat says it.
   deeds: {
     searched: n => `searched for ${many(n, 'pattern')}`, read: n => `read ${many(n, 'file')}`,
@@ -234,6 +235,7 @@ const RU = {
   recommended: 'Рекомендуется',
   planCount: (n, all) => `${n} из ${all}`,
   stepFailed: 'Ошибка', stepWords: { read: 'Прочитал', edited: 'Изменил', ran: 'Выполнил', searched: 'Искал', opened: 'Открыл' },
+  notRun: { denied: 'Отклонено', skipped: 'Пропущено' },
   deeds: {
     searched: n => was(n, 'выполнен', 'выполнено', 'поиск', 'поиска', 'поисков'),
     read: n => was(n, 'прочитан', 'прочитано', 'файл', 'файла', 'файлов'),
@@ -1961,7 +1963,8 @@ function didNode(turn, key) {
   const words = el('span', '', didWords(turn));
   if (!turn.steps?.length) return el('p', 'did', words);
   const node = el('details', 'did', el('summary', '', words, iconNode('back')), el('ul', '', ...turn.steps.map(step =>
-    el('li', '', el('b', '', stepWord(step.tool)), el('span', '', step.detail), step.failed && el('i', '', S.stepFailed)))));
+    el('li', '', el('b', '', S.notRun[step.notRun] ?? stepWord(step.tool)), el('span', '', step.detail),
+      step.failed && !step.notRun && el('i', '', S.stepFailed)))));
   const unfolded = open.unfolded ??= new Set();
   node.run = key;
   node.open = unfolded.has(key);
