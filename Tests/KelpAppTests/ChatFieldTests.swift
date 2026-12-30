@@ -736,7 +736,7 @@ extension OneAtATime {
         app.sessions[0].summary = "Allow touch?"
         if asksFirst { press() }
         #expect(try await waitFor(5) { text.string == "And the docs" && model.draft.text == "And the docs" })
-        #expect(!isSent.withLock(\.self))
+        #expect(isSent.withLock { !$0 })
         await model.arm(model.card?.question)
         press()
         #expect(try await waitFor(5) { isSent.withLock(\.self) })
