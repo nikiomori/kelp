@@ -51,16 +51,17 @@ private struct Chat {
     if !woken { #expect(try await chat.ends()) }
 }
 
+private let make = JSONValue.obj([
+    "notification_type": "permission_request", "tool_name": "Bash", "tool_input": .obj(["command": "make"])
+])
+
 /// What a subagent asks stays on the row over its parent's Stop, whichever of the two came first, and the turn is as it
 /// was once that is answered.
 @Test(arguments: [("before", 1), ("after", 3), ("after, sent before", 1)] as [(String, TimeInterval)])
 func aSubagentsQuestionOutlivesTheTurn(_ when: String, at: TimeInterval) async throws {
     let chat = try await Chat()
     defer { chat.w.d.stop() }
-    let ask: JSONValue = .obj([
-        "notification_type": "permission_request", "tool_name": "Bash", "tool_input": .obj(["command": "make"])
-    ])
-    func asks() async throws { try await chat.hook("waiting", "PermissionRequest", by: "a", asks: ask, at: at) }
+    func asks() async throws { try await chat.hook("waiting", "PermissionRequest", by: "a", asks: make, at: at) }
     try await chat.hook("subagent", "SubagentStart", by: "a")
     if when == "before" { try await asks() }
     try await chat.hook("done", "Stop", at: 2)
@@ -70,6 +71,20 @@ func aSubagentsQuestionOutlivesTheTurn(_ when: String, at: TimeInterval) async t
     #expect(chat.row.status == .working && chat.row.answered == true && chat.live.holds)
     try await chat.hook("subagent", "SubagentStop", by: "a")
     #expect(try await chat.ends())
+}
+
+/// So it does while the end of another subagent wakes the agent, whose hook says that it works.
+@Test func aSubagentsQuestionOutlivesTheNextTurn() async throws {
+    let chat = try await Chat()
+    defer { chat.w.d.stop() }
+    for id in ["a", "b"] { try await chat.hook("subagent", "SubagentStart", by: id) }
+    try await chat.hook("done", "Stop")
+    try await chat.hook("waiting", "PermissionRequest", by: "a", asks: make)
+    try await chat.hook("subagent", "SubagentStop", by: "b")
+    try await chat.hook("working", "UserPromptSubmit")
+    #expect(chat.row.status == .waiting && chat.row.summary == "Allow make?" && !chat.live.holds)
+    try await chat.hook("command", "PostToolBatch", by: "a")
+    #expect(chat.row.status == .working && chat.row.answered == nil)
 }
 
 /// A subagent of Codex's starts with a prompt, which is no turn of the chat's, and names a file of its own.

@@ -166,8 +166,9 @@ extension LiveSession.State {
             // A new dialog comes with PermissionRequest (`asker`) or a status change (`sync`). Claude Code's
             // Notification about the same open dialog, six seconds on, keeps the question the phone shows.
             if asker != nil, !stays { menuID = UUID() }
-            // An agent that reports itself tells the one dialog on its screen (`Hooks.extensionJS`).
-            if let asker { kept.asking[asker] = hooked ? kept.asking[asker, default: 0] + 1 : 1 }
+            // What Kelp's own script in the agent tells is the one dialog on its screen, maybe told again.
+            let tellsOne = agent.hooks?.tellsOneDialog != false
+            if let asker { kept.asking[asker] = tellsOne ? 1 : kept.asking[asker, default: 0] + 1 }
             if question { kept.questionOpen = true }
             if let asks {
                 tells(asks)
