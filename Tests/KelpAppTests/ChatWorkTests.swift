@@ -112,13 +112,17 @@ func aStepInAListSaysWhatItWasGiven(tool: String, detail: String, words: String)
     #expect(ChatSteps.row(tool, detail) == words)
 }
 
-/// The words stand beside the settings while they fit there, and take the whole width when they need more.
-@Test @MainActor func theFieldIsOneLineUntilMoreIsWritten() throws {
-    let short = try #require(ChatField.width(of: "Yes", or: "Message Claude Code"))
-    let empty = try #require(ChatField.width(of: "", or: "Message Claude Code"))
-    #expect(short < empty && ChatField.width(of: "Yes\n", or: "") == nil)
-    #expect(ChatFieldLine(typed: 100).beside(400, 288) == 100)
-    #expect(ChatFieldLine(typed: 101).beside(400, 288) == nil && ChatFieldLine(typed: nil).beside(900, 288) == nil)
+/// The words stand beside the settings while they fit there, and take the whole width when they need more, or when the
+/// field's own had no room beside the settings at rest.
+@Test(
+    arguments: [
+        (90, 100, 288, 288, 100), (90, 101, 288, 288, nil), (101, 10, 288, 288, nil), (90, nil, 100, 288, nil),
+        (90, 160, 228, 288, 160), (101, 10, 228, 288, nil), (90, 10, 340, 288, 48)
+    ] as [(CGFloat, CGFloat?, CGFloat, CGFloat, CGFloat?)])
+@MainActor func theFieldIsOneLineUntilMoreIsWritten(
+    says: CGFloat, typed: CGFloat?, settings: CGFloat, atRest: CGFloat, left: CGFloat?
+) {
+    #expect(ChatFieldLine(says: says, typed: typed).beside(400, settings, atRest: atRest) == left)
 }
 
 extension OneAtATime {
@@ -149,6 +153,23 @@ extension OneAtATime {
         #expect(foot(model, 400) > 60)
         model.draft.text = String(repeating: "word ", count: 30)
         #expect(foot(model, 492) > 60)
+    }
+
+    /// Whichever form the field has in a pane, the first letter leaves it that one, and it only grows with what is
+    /// typed. So at work too, where the words that say when it is sent take the settings' place, be they longer or not.
+    @Test(arguments: [AgentStatus.idle, .working], ["claude-opus-5-6", "gpt-6-luna"])
+    func typingKeepsTheFieldsForm(status: AgentStatus, name: String) {
+        let model = chat(status), isLong = name.hasPrefix("claude")
+        let setup = ChatSetup(
+            model: name, effort: isLong ? "high" : nil, mode: isLong ? .auto : nil, context: .init(used: 1, window: 10))
+        model.show(.init(turns: [], more: false, known: true, setup: setup))
+        for width in stride(from: 270, through: 530, by: 20) as StrideThrough<CGFloat> {
+            let heights = ["", "a", "a few of them", "a few of them, and then some more words"].map { text in
+                model.draft.text = text
+                return foot(model, width)
+            }
+            #expect(heights[1] == heights[0] && heights == heights.sorted(), "\(width) wide: \(heights)")
+        }
     }
 
     /// Deny and Allow stand on a short command's line. Under one that is longer, or has lines of its own, they have a
