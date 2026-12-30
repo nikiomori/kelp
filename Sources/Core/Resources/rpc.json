@@ -18918,6 +18918,14 @@
           }
         },
         {
+          "description" : "The folder's state the user saw (`SessionTurnUndo.state`). The files go back only while it is still at that: it takes the agent a while to come up in the copy, and what the user saves meanwhile isn't undone.",
+          "name" : "state",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
           "description" : "The turn whose files go back with the chat (`SessionTurnUndo.turn`), and which of its databases. They go back last, so a chat that can't go back leaves them as they are. When they can't, the chat is back all the same.",
           "name" : "undo",
           "required" : false,
@@ -20187,7 +20195,7 @@
       }
     },
     {
-      "description" : "Undoes one of the agent's turns by putting the folder back as it was when `turn` began. Without `apply`, it returns what would go back and the folder's state now. With `apply`, it undoes only while the folder is still at that `state`, and returns the state afterwards (for `session.turnRedo`). It is refused while the agent works, when there are commits since the turn began, and when another agent is in the folder. `.env` files stay as they are. The databases the turn changed (`Plan.databases`) go back with the files. With `apply`, `databases` names those the sheet listed (their `Plan.databases` names): only those go back, so one that changed since isn't put back unasked. nil puts back each the turn changed, as found now.",
+      "description" : "Undoes one of the agent's turns by putting the folder back as it was when `turn` began. Without `apply`, it returns what would go back and the folder's state now; given a `state` it was looked at in before, it fails when something changed since. With `apply`, it undoes only while the folder is still at that `state`, and returns the state afterwards (for `session.turnRedo`). It is refused while the agent works, when there are commits since the turn began, and when another agent is in the folder. `.env` files stay as they are. The databases the turn changed (`Plan.databases`) go back with the files. With `apply`, `databases` names those the sheet listed (their `Plan.databases` names): only those go back, so one that changed since isn't put back unasked. nil puts back each the turn changed, as found now.",
       "name" : "session.turnUndo",
       "paramStructure" : "by-name",
       "params" : [

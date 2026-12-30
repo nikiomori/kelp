@@ -236,8 +236,9 @@ extension OneAtATime {
         #expect(text.string.isEmpty)
     }
 
-    /// The message's files go back with the chat, and then it goes in. When the chat is back and they can't be, as the
-    /// agent that came made a commit, the message isn't sent over them: its words are in the field under the chat.
+    /// The message's files go back with the chat, and then it goes in. When the user saved one since they pressed Edit,
+    /// it is sent once more. When the chat is back and the files can't be, as the agent that came made a commit, the
+    /// message isn't sent over them: its words are in the field under the chat.
     @Test(arguments: [true, false]) func anEditedMessageGoesInWithItsFilesBack(can: Bool) async throws {
         let rig = try await AppRig(files: ["queue.txt": "one\n"]), agent = FieldAgent(givesBack: false),
             projects = tmp()
@@ -271,10 +272,13 @@ extension OneAtATime {
         #expect(model.editing?.files?.count == 1)
         if !can { FileManager.default.createFile(atPath: commits, contents: nil) }
         model.editing?.draft.text = "Fix it twice"
+        try rig.write("queue.txt", "two of them\n")
+        await model.sendEdited()
+        #expect(model.editing?.sends == nil && model.editing?.files?.count == 1 && agent.lines.count == 1)
         await model.sendEdited()
         #expect(model.editing == nil && model.draft.text == (can ? "" : "Fix it twice"))
         let text = try String(contentsOfFile: rig.repo + "/queue.txt", encoding: .utf8)
-        #expect(text == (can ? "one\n" : "two\n"))
+        #expect(text == (can ? "one\n" : "two of them\n"))
         #expect(try await waitFor(20) { agent.lines.count == (can ? 2 : 1) })
         #expect(agent.lines.last == (can ? "Fix it twice" : "Fix the queue"))
     }

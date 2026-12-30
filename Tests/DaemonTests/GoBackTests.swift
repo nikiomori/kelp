@@ -70,6 +70,13 @@ private struct Fixture {
     func has(_ name: String) -> Bool {
         FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path)
     }
+    /// A turn, at whose end `text` goes in once the agent was silent for a moment. For one that is `loud` it never is.
+    func turn(waits text: String, loud: Bool = false) async throws {
+        if loud { d.sessions.existing(chat.id)?.state.withLock { $0.lastOutputAt = .distantFuture } }
+        _ = try await c.call(SessionHook(id: chat.id, event: "working", hookName: "UserPromptSubmit"))
+        _ = try await c.call(SessionNext(id: chat.id, add: text))
+        _ = try await c.call(SessionHook(id: chat.id, event: "done", hookName: "Stop"))
+    }
     /// What was typed to the agent that runs now.
     func typed() -> String {
         (try? String(contentsOf: dir.appendingPathComponent("typed"), encoding: .utf8)) ?? ""
@@ -131,18 +138,11 @@ private struct Fixture {
 @Test func whatWaitedStaysTheUsersToSend() async throws {
     let f = try await Fixture()
     defer { f.d.stop() }
-    func turn(waits text: String) async throws {
-        _ = try await f.c.call(SessionHook(id: f.chat.id, event: "working", hookName: "UserPromptSubmit"))
-        _ = try await f.c.call(SessionNext(id: f.chat.id, add: text))
-        _ = try await f.c.call(SessionHook(id: f.chat.id, event: "done", hookName: "Stop"))
-    }
-    // It goes in when the agent was silent for a moment, which is not to come before the chat goes back.
-    f.d.sessions.existing(f.chat.id)?.state.withLock { $0.lastOutputAt = .distantFuture }
-    try await turn(waits: "So, shall we?")
+    try await f.turn(waits: "So, shall we?", loud: true)
     #expect(try await f.c.call(SessionGoBack(id: f.chat.id, after: "a0", answers: 1, files: 0)))
     #expect(try await f.row()?.next == ["So, shall we?"])
     _ = try await f.c.call(SessionSend(id: f.chat.id, text: "Keep the timer", enter: true))
-    try await turn(waits: "And test it")
+    try await f.turn(waits: "And test it")
     #expect(try await waitFor(20) { f.typed().contains("And test it") })
     let row = try #require(try await f.row())
     #expect(row.next == ["So, shall we?"] && row.nextHeld == 1 && !f.typed().contains("shall we"))
@@ -167,24 +167,30 @@ private struct Fixture {
     _ = try await f.c.call(SessionKill(id: f.chat.id))
 }
 
-/// Whatever fails, the chat is in the conversation it was in: no copy was made, or the agent quits in it.
+/// Whatever fails, the chat is as it was: in its conversation, with its plan, and with what waits for its turn's end
+/// waiting for that. No copy was made, or the agent quits in it.
 @Test(arguments: ["broken", "quits"]) func aChatThatCantGoBackStaysAsItWas(why: String) async throws {
     let f = try await Fixture()
     defer { f.d.stop() }
     try f.put(why)
+    try await f.turn(waits: "And test it", loud: true)
+    let plan = SessionPlan([.init("Move the timer", .done), .init("Test it", .todo)])
+    _ = f.d.sessions.existing(f.chat.id)?.update { $0.plan = plan }
     let back = SessionGoBack(id: f.chat.id, after: "a0", answers: 1, files: 0)
     let refused = await #expect(throws: RPCError.self) { try await f.c.call(back) }
     #expect(refused?.isNotStarted == (why == "quits"))
     #expect(try await f.rests())
     #expect(try await f.shown() == ["Add a retry", "Move the timer"])
-    #expect(try await f.row()?.earlier == nil)
+    let row = try #require(try await f.row())
+    #expect(row.earlier == nil && row.plan == plan && row.nextHeld == nil)
+    if why == "quits" { #expect(try await waitFor(20) { f.typed().contains("And test it") }) }
     _ = try await f.c.call(SessionKill(id: f.chat.id))
 }
 
 /// What is sent while the chat goes back, from the phone or by another agent, is for the agent that comes: the one
 /// that leaves would begin a turn with it. The files go back with the chat, before that agent hears anything. Whatever
-/// fails, they stay as they are.
-@Test(arguments: ["slow", "broken", "quits"]) func theFilesGoBackWithTheChatAlone(why: String) async throws {
+/// fails, they stay as they are, and so do they with what the user `saved` while the copy was made.
+@Test(arguments: ["slow", "broken", "quits", "saved"]) func theFilesGoBackWithTheChatAlone(why: String) async throws {
     let f = try await Fixture(cwd: makeRepo()), file = URL(fileURLWithPath: f.cwd + "/a.txt")
     defer { f.d.stop() }
     let ls = try #require(f.d.sessions.existing(f.chat.id))
@@ -194,15 +200,20 @@ private struct Fixture {
     try "a retry\n".write(to: file, atomically: true, encoding: .utf8)
     ls.noteTurn(.idle)
     for name in ["slow", why] { try f.put(name) }
-    async let went = f.c.call(SessionGoBack(id: f.chat.id, after: "a0", answers: 1, files: 1, undo: turn.id))
+    let seen = try await f.c.call(SessionTurnUndo(id: f.chat.id, turn: turn.id)).state
+    let back = SessionGoBack(id: f.chat.id, after: "a0", answers: 1, files: 1, undo: turn.id, state: seen)
+    async let went = f.c.call(back)
     #expect(try await waitFor(20) { f.has("named") })
     _ = try await f.c.call(SessionSend(id: f.chat.id, text: "Keep the timer", enter: true))
     func text() throws -> String { try String(contentsOf: file, encoding: .utf8) }
     #expect(try text() == "a retry\n")
+    let kept = why == "saved" ? "two retries\n" : "a retry\n"
+    try kept.write(to: file, atomically: true, encoding: .utf8)
     try FileManager.default.removeItem(at: f.dir.appendingPathComponent("slow"))
     let isBack = (try? await went) == true
     #expect(isBack == (why == "slow") && f.d.sessions.existing(f.chat.id) != nil)
-    #expect(try text() == (isBack ? "hello\n" : "a retry\n"))
+    #expect(try text() == (isBack ? "hello\n" : kept))
+    #expect(try await (f.row()?.earlier != nil) == ["slow", "saved"].contains(why))
     #expect(try await waitFor(20) { f.typed().contains("Keep the timer") })
     if isBack {
         let sent = f.d.sessions.existing(f.chat.id)?.state.withLock(\.lastSentAt) ?? .distantPast

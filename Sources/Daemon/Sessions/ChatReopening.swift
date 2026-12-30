@@ -185,7 +185,8 @@ struct ChatReopening {
             if let again, sessions.live.remove(again) { end(again) }
             guard sessions.live[old.id] == nil else { return }   // someone started it meanwhile
             try sessions.store.update(Session.self, old.id) {
-                ($0.argv, $0.status, $0.earlier) = (old.argv, .paused, old.earlier)
+                ($0.argv, $0.status, $0.earlier, $0.plan) = (old.argv, .paused, old.earlier, old.plan)
+                if $0.next == old.next { $0.nextHeld = old.nextHeld }
             }
             _ = try sessions.wake(old.id, size: size, argv: back, as: status).transcriptPath = ls.transcriptPath
         }
@@ -260,8 +261,7 @@ extension SessionGoBack: AsyncHandled {
         guard try await sessions.offloads.run({ try chats.goBack(self) }) else { return false }
         guard let undo else { return true }
         defer { sessions.existing(id)?.state.withLock { $0.tuning = false } }
-        let now = try await SessionTurnUndo(id: id, turn: undo).handle(sessions.turns)
-        let files = SessionTurnUndo(id: id, turn: undo, apply: true, state: now.state, databases: databases)
+        let files = SessionTurnUndo(id: id, turn: undo, apply: true, state: state, databases: databases)
         _ = try await files.handle(sessions.turns)
         return true
     }
