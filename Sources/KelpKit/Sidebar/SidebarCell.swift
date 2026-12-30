@@ -345,7 +345,6 @@ final class SidebarCell: NSTableCellView {
             } else {
                 icon.image = missing ? .symbol("questionmark.folder") : nil
             }
-            icon.contentTintColor = ink(.dim)
             // Leave the name alone during a rename, because a status change re-reads the row. A remote project's
             // server heads its card, so the name leaves the server out.
             if !title.isEditable {

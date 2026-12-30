@@ -223,8 +223,8 @@ extension OneAtATime {
                 #expect(bench.workspaceId == "b")
             case "several groups close":
                 rig.halves.window.orderFrontRegardless()   // a window never on screen gets no sheet
+                let asking = windowAsking()
                 WorkspaceActions(app).close([app.worktrees[1]])
-                let asking = { NSApp.windows.first { $0.attachedSheet != nil } }
                 #expect(try await waitFor(10) { asking() != nil })
                 let parent = try #require(asking())
                 parent.endSheet(try #require(parent.attachedSheet), returnCode: .alertFirstButtonReturn)

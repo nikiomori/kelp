@@ -69,7 +69,9 @@ final class TabStrip: NSView {
     /// The chosen tab's own control (`SwitchingTab`), before the zoom button.
     var control: TabControl? {
         didSet {
-            guard control?.wide !== oldValue?.wide || control?.wide.superview !== trailing else { return }
+            // It may have left with its tab for another strip. A tab with none, a file's say, has nothing to put back.
+            let isHere = control.map { $0.wide.superview === trailing } ?? true
+            guard control?.wide !== oldValue?.wide || !isHere else { return }
             for view in [oldValue?.wide, oldValue?.narrow] where view?.superview === trailing {
                 view?.removeFromSuperview()
             }

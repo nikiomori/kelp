@@ -184,6 +184,8 @@ struct ChatField: NSViewRepresentable {
         fileprivate weak var prompt: StartPrompt?
         fileprivate(set) weak var list: ChatPicker?
         fileprivate var wantsFocus = false
+        /// Where the caret was as the field went with the keyboard: its program ended or its host dropped.
+        fileprivate var left: Int?
         /// Takes files and images pasted into the field.
         var paste: ((NSPasteboard) -> Bool)?
         /// Asks for files to go with the message.
@@ -226,9 +228,14 @@ struct ChatField: NSViewRepresentable {
         func hold(_ prompt: StartPrompt, _ list: ChatPicker) {
             (self.prompt, self.list) = (prompt, list)
             prompt.onWindow = { [weak self, weak prompt] in
-                guard self?.wantsFocus == true else { return }
-                self?.wantsFocus = false
-                prompt?.focus()
+                guard let self, let prompt, let window = prompt.window else { return }
+                if wantsFocus {
+                    prompt.focus()
+                } else if let left, window.firstResponder === window {   // nothing else took the keyboard since
+                    prompt.focus()
+                    prompt.caret = left
+                }
+                (wantsFocus, left) = (false, nil)
             }
         }
         func send() { if let prompt { prompt.onReturn?(prompt.value) } }
@@ -252,6 +259,7 @@ struct ChatField: NSViewRepresentable {
 
     /// Goes back through the messages sent.
     @MainActor final class Coordinator {
+        fileprivate weak var handle: Handle?
         private var history = ChatHistory()
         /// The pictures of the message shown, among the files that go with what is typed.
         private var files: [String] = []
@@ -279,6 +287,12 @@ struct ChatField: NSViewRepresentable {
         }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
+
+    /// The field goes. AppKit takes the keyboard from it right after this, without a word to it.
+    static func dismantleNSView(_ prompt: StartPrompt, coordinator: Coordinator) {
+        guard let keys = prompt.window?.firstResponder as? NSView, keys.isDescendant(of: prompt) else { return }
+        coordinator.handle?.left = prompt.caret
+    }
 
     func makeNSView(context: Context) -> StartPrompt {
         let prompt = StartPrompt(
@@ -335,6 +349,7 @@ struct ChatField: NSViewRepresentable {
             handle.now = false
         }
         let coordinator = context.coordinator
+        coordinator.handle = handle
         prompt.onCommand = { [weak prompt, model, picker, handle] command in
             guard let prompt else { return false }
             if picker.isOpen, Self.steer(picker, command, handle) { return true }
