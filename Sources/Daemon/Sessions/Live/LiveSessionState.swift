@@ -92,8 +92,9 @@ extension LiveSession {
         var kelpQuestion: String? { kelpQuestions.first?.text }
         var askedWords: String?   // the agent's own question, as the row says it (`wordQuestion`)
         /// Rotates when a terminal permission is reported, including a repeat of the same question.
-        var menuID = UUID() { didSet { permissionHookAt = nil } }
-        var permissionHookAt: TimeInterval?
+        var menuID = UUID()
+        /// Until when the agent's report may still name the question that comes next (`askNext`).
+        var namesNextBy = Date.distantPast
         var approval: ApprovalSource?
         /// The /goal set by the prompt that started this turn: its first Stop comes before a check is written.
         var goalAsked: String?
@@ -254,7 +255,7 @@ extension LiveSession {
                 && (!showsState || logSize == shown.read)
                 && interruptArmed == nil && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil
                 && kelpQuestions.isEmpty && commandDue == nil && (record.next == nil || !turnEnded) && !answerCame
-                && kept.asking.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
+                && kept.open.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
                 && (detector.status == record.status || record.status == .exited) && dialog.entered == nil
         }
 

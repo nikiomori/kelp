@@ -76,7 +76,10 @@ extension LiveSession.State {
         if who.isEmpty { turnReported(report.state) }
         guard detector.hooked else { return }
         if report.state == "blocked" {
-            guard !asked, detector.status != .waiting, record.subagents?[who] == nil, !answersItself else { return }
+            if names(report.msg, by: who) { reportOver(by: who) }
+            guard !asksOne, !kept.questionOpen, detector.status != .waiting, record.subagents?[who] == nil,
+                !answersItself
+            else { return }
             kept.reportAsked = .init(by: who, before: detector.status)
             kept.questionOpen = true
             dialogOver()   // but for what the hook of Codex's question told, just before
@@ -87,16 +90,8 @@ extension LiveSession.State {
             detector.program(report.state, by: report.app)
             return
         }
-        if let question = kept.reportAsked, question.by == who {
-            kept.reportAsked = nil
-            kept.questionOpen = false
-            kept.toldAsks.removeAll(where: \.isForm)
-            if dialog.isSignIn { signedIn() }
-            if detector.status == .waiting, kept.asking.isEmpty {
-                record.summary = ""
-                detector.override(question.before, because: "the question it reported is over")
-            }
-        }
+        namesNone(by: who, isWorking: report.state == "working")
+        reportOver(by: who)
         // Esc at a question may end the turn too, with nothing but this to say so (Claude Code's plan).
         let isStopped =
             report.state == "idle" && (stopsNow || kept.ownTurn == .cut && interruptArmed != nil)
@@ -113,6 +108,25 @@ extension LiveSession.State {
         }
     }
 
+    /// The question `who` reported is over, by its next report.
+    private mutating func reportOver(by who: String) {
+        guard let question = kept.reportAsked, question.by == who else { return }
+        reportTold()
+        leavesUnnamed(by: who)
+        kept.toldAsks.removeAll(where: \.isForm)
+        if dialog.isSignIn { signedIn() }
+        if detector.status == .waiting, !asksOne {
+            record.summary = ""
+            detector.override(question.before, because: "the question it reported is over")
+        }
+    }
+
+    /// Nothing is asked in a report's words any more: it is over, or a hook told it after all.
+    mutating func reportTold() {
+        guard kept.reportAsked != nil else { return }
+        (kept.reportAsked, kept.questionOpen) = (nil, false)
+    }
+
     /// Whether Kelp answers the agent's first question itself (`autoAnswers`), so nobody needs to be called for it.
     var answersItself: Bool {
         steering != nil || answersDue > 0 || (!autoAnswers.isEmpty && !typedYet && trustQuestionOpen())
@@ -126,14 +140,26 @@ extension LiveSession.State {
     /// - `question`: an AskUserQuestion dialog opened; `answered`: its result came back.
     /// - `goal`: what the prompt set as a /goal.
     /// - `choices`, `notes`, `questions`, `allows`, `whole`: what the question offers (`Session`).
-    /// - `asks`: a question whose menu comes after this hook, instead of `message` and what it offers.
+    /// - `asks`: the call it asks about, by which a menu that comes after this hook, or the agent's report, names it.
+    /// - `at`: when the hook ran.
     mutating func hook(
         _ event: HookEvent, trigger: String? = nil, message: String? = nil, asker: String? = nil,
         question: Bool = false, answered: Bool = false,
         goal: String? = nil, choices: [String]? = nil, notes: [String]? = nil, questions: [SessionQuestion]? = nil,
-        allows: String? = nil, whole: String? = nil, asks: ToldAsk? = nil
+        allows: String? = nil, whole: String? = nil, asks: ToldAsk? = nil, at: TimeInterval? = nil
     ) {
         heard()
+        if answered {
+            formOver()
+            if front != nil { return }   // the next one is on the screen by now
+        }
+        let who = asker ?? (question && !menusName ? "" : nil)
+        let ask = who.map {
+            let says = OpenAsk.Words(
+                summary: message, choices: choices, notes: notes, questions: questions, allows: allows, whole: whole)
+            return OpenAsk(by: $0, at: at, says: says, told: asks, isForm: question || questions != nil)
+        }
+        if event == .waiting, takes(ask) { return }
         // A question's answers hold only while the agent waits on it; what it says next (another dialog, its work) has
         // its own. A menu read off the screen stays while it is there, whatever the agent comes to ask after it.
         let stays = event == .waiting && menuFollows && (dialog.menu != nil || asker == nil && !question)
@@ -162,12 +188,8 @@ extension LiveSession.State {
             if compactManual { detector.override(.idle, because: Self.compacted) }   // back at the prompt; an auto one carries on
             compactManual = false
         case .waiting:
-            // A new dialog comes with PermissionRequest (`asker`) or a status change (`sync`). Claude Code's
-            // Notification about the same open dialog, six seconds on, keeps the question the phone shows.
+            // A new dialog comes with PermissionRequest (`asker`) or a status change (`sync`).
             if asker != nil, !stays { menuID = UUID() }
-            // What Kelp's own script in the agent tells is the one dialog on its screen, maybe told again.
-            let tellsOne = agent.hooks?.tellsOneDialog != false
-            if let asker { kept.asking[asker] = tellsOne ? 1 : kept.asking[asker, default: 0] + 1 }
             if question { kept.questionOpen = true }
             if let asks {
                 tells(asks)
@@ -186,8 +208,10 @@ extension LiveSession.State {
             // session can say "working" (`kelp report`, a hook run by hand), after which an Enter typed in would answer
             // the dialog (`asked`). The dialog ends with its answer: a key, Kelp's Allow or Deny, its tools' batch
             // (`tool`), or the turn's end.
-            if answered { kept.questionOpen = false } else { kept.turnRights.began() }
-            if answered { kept.toldAsks.removeAll(where: \.isForm) }
+            if !answered {
+                kept.turnRights.began()
+                leavesItsOwn()
+            }
             goalAsked = goal
             compactSummary = nil
             if record.summary != compacting { record.summary = "" }   // the last turn's words, or the question just answered
@@ -240,10 +264,7 @@ extension LiveSession.State {
             }
             return stepped
         case "PostToolBatch":
-            guard kept.asking.removeValue(forKey: agent ?? "") != nil, kept.asking.isEmpty, detector.status == .waiting
-            else {
-                return false
-            }
+            guard over(allOf: [agent ?? ""]), !asksOne, detector.status == .waiting else { return false }
             detector.override(.working, because: "the tools it asked about ran")
         default: break
         }
@@ -300,20 +321,6 @@ extension LiveSession.State {
         record.summary = Self.noHooks
     }
 
-    /// Counts a dialog as answered by a key, and returns whether none is left open. Several are shown one after
-    /// another, and a question still on screen must not read as work. Which one the key answered doesn't matter,
-    /// because a batch's tools clear them all (`tool`).
-    mutating func answeredOne() -> Bool {
-        if let (who, open) = kept.asking.first { kept.asking[who] = open > 1 ? open - 1 : nil }
-        let menu = dialog.menu ?? dialog.goal?.of ?? dialog.answered?.menu
-        if let told = kept.toldAsks.firstIndex(where: {
-            !$0.isForm && $0.question == menu?.question ?? record.summary && (menu == nil || $0.whole == menu?.command)
-        }) {
-            kept.toldAsks.remove(at: told)
-        }
-        return kept.asking.isEmpty && !kept.questionOpen
-    }
-
     /// Puts Kelp's question on the row, and takes the agent's own off it once that is over, however it was answered:
     /// not every agent's hooks say so. What was said since stays. Returns whether the row's words changed.
     mutating func wordQuestion() -> Bool {
@@ -332,13 +339,13 @@ extension LiveSession.State {
     /// says since. While it is, an agent's keystrokes are kept out (`asksSomething`).
     /// Limit: hooks are the session's own word, so a program in the session that sends an answer's hooks
     /// (PostToolBatch, Stop) by hand still clears its question.
-    var asked: Bool { !kept.asking.isEmpty || kept.questionOpen }
+    var asked: Bool { !kept.open.isEmpty || kept.questionOpen }
 
     /// Clears every open question: whatever the agent asked is over.
     mutating func nothingAsked() {
-        kept.asking.removeAll()
+        (kept.open, kept.front, kept.reportAsked) = ([], nil, nil)
         kept.questionOpen = false
-        kept.reportAsked = nil
+        kept.named?.isOver = true
         dialogOver()
     }
 

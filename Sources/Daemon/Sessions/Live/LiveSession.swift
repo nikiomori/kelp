@@ -306,8 +306,9 @@ final class LiveSession: Sendable {
                     st.interruptArmed = nil
                 }
             }
-            let named = st.nameAfterShell()
-            if st.noteQuiet() || st.commandRanLong() || named { emit(st.record) }
+            let named = st.nameAfterShell(), menu = st.menuID
+            st.askNext()
+            if st.noteQuiet() || st.commandRanLong() || named || st.menuID != menu { emit(st.record) }
             emit(st.sync())
             continueIfDue(&st)
             if st.dialog.entered != nil { sends.async { [weak self] in self?.enterAgain() } }

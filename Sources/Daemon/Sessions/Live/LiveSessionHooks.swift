@@ -9,8 +9,8 @@ extension LiveSession {
     /// `says` means the hook says what the status is. A tool's hook doesn't, and it runs side by side with
     /// AskUserQuestion's own hook for the same event. When the tool's hook was taken for the latest, it dropped that
     /// one, and the row kept asking.
-    /// `asks` means it tells of a permission dialog. Several can be open at once, and one's hook heard first doesn't
-    /// make another's old: with that one dropped, its menu was taken for the first one's. Nor does what the chat's own
+    /// `asks` means it tells of a dialog, or that one is open. Several can be, and one's hook heard first doesn't make
+    /// another's old: with that one dropped, its menu was taken for the first one's. Nor does what the chat's own
     /// agent said since make the question of a subagent (`helper`) old, which goes on beside it.
     func newest(_ at: TimeInterval?, says: Bool, asks: Bool = false, by helper: String? = nil) -> Bool {
         state.withLock { st in
@@ -40,14 +40,14 @@ extension LiveSession {
         at: TimeInterval? = nil, permission: JSONValue? = nil
     ) {
         state.withLock { st in
-            if let at, at < (asker == nil ? st.newestHook : st.newestSaid), !st.isAtWork(asker) { return }
+            if let at, at < (asker == nil && !question ? st.newestHook : st.newestSaid), !st.isAtWork(asker) { return }
             if event == .working, !answered, st.goesOnBesideQuestion(goal: goal) { return emit(st.record) }
             let said = st.record.summary, awaited = st.record.awaiting, offered = st.record.choices
             let allowed = st.record.allowsForSession, over = st.record.answered
             st.hook(
                 event, trigger: trigger, message: message, asker: asker, question: question, answered: answered,
                 goal: goal, choices: choices, notes: notes, questions: questions, allows: allows, whole: whole,
-                asks: st.toldAsk(permission))
+                asks: permission.flatMap(ToldAsk.init), at: at)
             let changed =
                 event == .waiting || st.record.summary != said || st.record.awaiting != awaited
                 || st.record.choices != offered || st.record.allowsForSession != allowed
@@ -55,7 +55,6 @@ extension LiveSession {
             // A question told only once its menu is read (`defers`) isn't half told before that.
             let snapshot = st.sync() ?? (changed && st.dialog.since == nil ? st.record : nil)
             if event == .waiting, asker != nil {
-                st.permissionHookAt = at
                 st.approval = permission.flatMap { ApprovalSource.hook($0, agent: st.record.agent) }
             }
             emit(snapshot)
@@ -81,6 +80,7 @@ extension LiveSession {
             guard let index = st.kelpQuestions.firstIndex(where: { $0.id == id }) else { return }
             let question = st.kelpQuestions.remove(at: index).text
             if st.kelpQuestions.isEmpty, st.record.summary == question { st.record.summary = "" }
+            st.front?.says.put(on: &st.record)
             emit(st.sync() ?? st.record)
         }
     }
@@ -160,8 +160,9 @@ extension LiveSession {
             case .goal, .done: st.kept.askedAtWork = false   // a goal's check goes on by itself, with no answer
             }
             // A subagent that goes on still asks what it asked.
-            let asked = verdict == .done ? [:] : st.kept.asking.filter { st.isAtWork($0.key) }
-            if asked.isEmpty { st.nothingAsked() } else { st.kept.asking = asked }
+            _ = st.over(allOf: st.kept.asking.keys.filter { verdict == .done || !st.isAtWork($0) })
+            let asked = st.kept.open
+            if asked.isEmpty { st.nothingAsked() }
             if st.kept.askedAtWork, asked.isEmpty { verdict = .done }
             st.compactionOver()
             st.endCommands(at: now)
@@ -180,7 +181,7 @@ extension LiveSession {
             } else if goal?.met != false {
                 st.record.goal = nil
             }
-            if asked.isEmpty { st.detector.hook(verdict != .done ? .working : failure == nil ? .done : .error) }
+            if !st.asksOne { st.detector.hook(verdict != .done ? .working : failure == nil ? .done : .error) }
             if verdict == .done, let words = failure ?? says, !words.isEmpty { st.record.summary = words }
             if verdict == .done, failure == nil { st.retries = 0 }   // it ended well: the count starts again
             if verdict == .done, failure != nil, passes { retry(now: now, &st) }
@@ -213,6 +214,10 @@ extension LiveSession {
             st.record.subagents = running.isEmpty ? nil : running
             if kind == nil { st.record.subagentTasks?[id] = nil }
             if st.record.subagentTasks?.isEmpty == true { st.record.subagentTasks = nil }
+            if kind == nil, st.kept.asking[id] != nil {   // it asks nothing more
+                st.tool("PostToolBatch", agent: id)
+                emit(st.sync() ?? st.record)
+            }
             return true
         }
     }
@@ -229,8 +234,9 @@ extension LiveSession {
     ) {
         state.withLock { st in
             if agent == nil, let last = st.saying.indices.last { st.saying[last].isWhole = true }
+            let menu = st.menuID
             let stepped = st.tool(hook, agent: agent, step: step, plan: plan, asks: st.toldAsk(asks))
-            emit(st.sync() ?? (stepped ? st.record : nil))
+            emit(st.sync() ?? (stepped || st.menuID != menu ? st.record : nil))
         }
     }
 

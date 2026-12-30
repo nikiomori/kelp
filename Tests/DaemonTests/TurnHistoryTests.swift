@@ -278,7 +278,8 @@ import Testing
         try await w.c.call(SessionChoose(id: id, answer: "allow", question: question, questionId: old.uuidString))
             == false)
     let second = Task { await waits.waitForPermission(id, at: 2, within: 5) }
-    try #require(try await waitFor { waits.waits.withLock { $0[id]?.token != old && $0[id] != nil } })
+    let shown = live.state.withLock(\.front)?.id
+    try #require(try await waitFor { waits.waits.withLock { $0[id]?.map(\.question) == [shown] } })
     #expect(await first.value == nil)
     #expect(try await w.c.call(SessionPermissionWait(id: id, at: 1)) == nil)
     let current = try #require(waits.questionId(live, for: question))

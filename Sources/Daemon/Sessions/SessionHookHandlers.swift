@@ -57,7 +57,7 @@ extension SessionHook: Handled {
             if changed || own { sessions.publish(ls) }
             return Done()
         }
-        guard ls.newest(at, says: event != .command, asks: hookName == "PermissionRequest", by: agentId) else {
+        guard ls.newest(at, says: event != .command, asks: event == .waiting, by: agentId) else {
             ls.trail.add("\(trailLine): older than what it said since")
             return Done()
         }

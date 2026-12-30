@@ -13,7 +13,7 @@ extension SessionStop: AsyncHandled {
         guard let session = permissions.live[id] else { return nil }
         // Over a permission Kilo's key only opens a field for what to do instead. Its plugin turns the permission down.
         if session.snapshot.agent == "kilo",
-            session.answeredThroughHook(nil, take: { _ in permissions.answerPermission(id, "deny") })
+            session.answeredThroughHook(nil, take: { permissions.answerPermission(id, "deny", to: $0) }) != nil
         {
             return nil
         }

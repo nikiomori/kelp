@@ -15,6 +15,8 @@ public struct ToldAsk: Codable, Equatable, Sendable {
     fileprivate var command: String?
     /// Whether its name comes last in the dialog, not in its title.
     fileprivate var standsLast: Bool { command != nil || isForm || question == PlanAsk.question }
+    /// What Claude Code's own report calls its dialog (`isNamed`). nil for a tool whose words Kelp doesn't know.
+    fileprivate var reported: String?
 
     public init?(_ notification: JSONValue) {
         guard notification["notification_type"]?.string == "permission_request" else { return nil }
@@ -38,6 +40,42 @@ public struct ToldAsk: Codable, Equatable, Sendable {
         if said.isEmpty { said = [note ?? tool.components(separatedBy: "__").last ?? tool] }
         names = said.map(AgentMenu.flat)
         self.command = run.map(AgentMenu.flat)
+        reported = Self.report(of: tool, saying: text).map(Self.oneLine).map {
+            $0.utf16.count > 800 ? "permission prompt" : $0   // it leaves out what is longer
+        }
+    }
+
+    /// Whether `words`, by which an agent reports the dialog on its screen (OSC 7501), are of this question. nil: they
+    /// don't say, as of a tool whose words Kelp doesn't know.
+    /// Limit: of a tool from an MCP server, a notebook, a skill and a search on the web they say no more than the tool.
+    public func isNamed(by words: String) -> Bool? {
+        let said = Self.oneLine(words)
+        if isForm { return pages.contains { said.hasPrefix(Self.oneLine("answer: " + $0.question)) } }
+        // In a tool's name its server's has "_" for whatever isn't a letter, a digit, "_" or "-".
+        let tool = said.wholeMatch(of: /approve (.+) - (.+) \(MCP\)/).map {
+            "mcp__\($0.1.replacing(/[^A-Za-z0-9_-]/, with: "_"))__\($0.2)"
+        }
+        return reported.map { $0 == tool ?? said }
+    }
+    private static func oneLine(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// Claude Code's words (2.1.358): the whole call on one line, or the tool alone.
+    private static func report(of tool: String, saying text: (String) -> String?) -> String? {
+        switch tool {
+        case "Bash": text("command").map { "approve Bash: " + $0 }
+        case "Read": text("file_path").map { "approve Read: " + $0 }
+        case "Edit", "MultiEdit": text("file_path").map { "approve Update: " + $0 }
+        case "Write": text("file_path").map { "approve Write: " + $0 }
+        case "WebFetch": text("url").map { "approve Fetch: " + $0 }
+        case "WebSearch": "approve Web Search"
+        case "NotebookEdit": "approve Edit Notebook"
+        case "Skill": "approve Skill"
+        case PlanAsk.tool: "approve plan"
+        case _ where tool.hasPrefix("mcp__"): tool
+        default: nil
+        }
     }
 }
 
