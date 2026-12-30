@@ -18,6 +18,7 @@ let fakeGh: (log: String, script: String) = {
         [ -n "$GH_CONFIG_DIR" ] && echo "GH_CONFIG_DIR=$GH_CONFIG_DIR in $(pwd -P): $*" >> '\(log)'
         own="$(pwd -P)/.gh-says/$1-$2"   # a test's own answers, in its workspace
         [ -f "$own" ] && { cat "$own"; [ -f "$own-then" ] && mv "$own-then" "$own"; exit 0; }
+        [ -f "$own-fails" ] && { cat "$own-fails" >&2; exit 1; }
         case "$1 $2" in
           "pr list") case "$*" in *"--head gh/down"*) echo "error connecting to api.github.com" >&2; exit 1;; esac
                      echo '[{"author":{"login":"ada"},"headRefName":"feat/x","isDraft":false,"number":7,"reviewDecision":"APPROVED","state":"OPEN","title":"Add login","url":"https://github.com/o/r/pull/7","createdAt":"2100-01-01T00:00:00Z","statusCheckRollup":[]}]';;
@@ -70,8 +71,9 @@ private func ghLog() -> [String] {
     ((try? String(contentsOfFile: fakeGh.log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
 }
 /// What gh was asked in `r`'s folders (its repository and its workspaces), not another test's.
-func calls(_ r: World) -> [String] {
-    let mine = [r.repo.path, r.root.path].compactMap { path in
+func calls(_ r: World) -> [String] { calls(in: [r.repo.path, r.root.path]) }
+func calls(in folders: [String]) -> [String] {
+    let mine = folders.compactMap { path in
         realpath(path, nil).map { real in
             defer { free(real) }
             return String(cString: real) + "/"

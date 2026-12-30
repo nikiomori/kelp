@@ -56,6 +56,8 @@ final class OnePassword: LoginSource {
     var account: String? { connected?.name }
     var isConnected: Bool { connected != nil }
     var isOpen: Bool { items != nil }
+    var saved: [BrowserPasswords.Login]? { items.map { FoundLogin.listed($0.map(Self.named)) } }
+    var home: URL? { Self.installed }
 
     @ObservationIgnored var isInstalled = { OnePassword.installed != nil }
     static var installed: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.1password.1password") }
@@ -128,10 +130,10 @@ final class OnePassword: LoginSource {
     /// From what was read last: asking 1Password now could bring up its window over the page.
     /// Limit: once the user locks 1Password itself, the names stay listed until the 10 minutes are over.
     func accounts(at origin: String) async throws -> [BrowserPasswords.Login] {
-        let here = (items ?? []).map {
-            FoundLogin.Saved(addresses: $0.addresses, username: $0.username, password: "-")
-        }
-        return FoundLogin.usable(here, at: origin).map(\.login)
+        FoundLogin.usable((items ?? []).map(Self.named), at: origin).map(\.login)
+    }
+    private static func named(_ item: Item) -> FoundLogin.Saved {
+        .init(addresses: item.addresses, username: item.username, password: "-")
     }
 
     @discardableResult private func read(within seconds: TimeInterval = moment) async throws -> [Item] {

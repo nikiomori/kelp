@@ -25,31 +25,40 @@ struct Dropped {
         self.words = words.isEmpty ? nil : words
     }
 
+    /// Where what is given goes: `files` in the message (a `late` one comes after the drop and moves no keys), `words`
+    /// in its field, and the keys at once.
+    @MainActor struct Taker {
+        var files: ([String], _ late: Bool) -> Void, words: (String) -> Void, keys: () -> Void
+        /// Hears that the words are in, or that a promised file didn't come.
+        var told: (Bool) -> Void
+    }
+
     /// Takes what is dropped on a message: its files, and its words or a link's address. False when there is neither.
-    @MainActor static func take(
-        _ pb: NSPasteboard, inTerminal: Bool, files put: @escaping @MainActor ([String]) -> Void,
-        words insert: (String) -> Void, failed: @escaping @MainActor () -> Void
-    ) -> Bool {
-        if receive(pb, put, failed) { return true }
+    @MainActor static func take(_ pb: NSPasteboard, inTerminal: Bool, _ taker: Taker) -> Bool {
+        if receive(pb, taker) { return true }
         let given = Dropped(pb, inTerminal: inTerminal)
-        put(given.files)
+        if !given.files.isEmpty { taker.files(given.files, false) }
         // A link says its address, not its words.
-        let words = given.files.isEmpty ? NSURL(from: pb)?.absoluteString ?? given.words : given.words
-        if let words { insert(words) }
-        return !given.files.isEmpty || words != nil
+        guard let words = given.files.isEmpty ? NSURL(from: pb)?.absoluteString ?? given.words : given.words else {
+            return !given.files.isEmpty
+        }
+        taker.words(words)
+        if given.files.isEmpty { taker.told(true) }
+        return true
     }
 
     /// Takes the files that a program writes only once they are dropped (Photos, Mail): each goes in when it is there.
     /// A browser promises a file too, beside the picture itself.
     /// Limit: nothing shows meanwhile, and a photo that is only in iCloud takes a while.
-    @MainActor private static func receive(
-        _ pb: NSPasteboard, _ put: @escaping @MainActor ([String]) -> Void, _ failed: @escaping @MainActor () -> Void
-    ) -> Bool {
+    @MainActor private static func receive(_ pb: NSPasteboard, _ taker: Taker) -> Bool {
         guard pb.availableType(from: [.fileURL, .URL]) == nil,
             let promised = pb.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver],
             !promised.isEmpty, let folder = Self.folder()
         else { return false }
-        PaneView.receive(promised, folder) { if let file = $0 { put([file.path]) } else { failed() } }
+        taker.keys()   // now, as any drop does: when a file comes, the user may type elsewhere
+        PaneView.receive(promised, folder) {
+            if let file = $0 { taker.files([file.path], true) } else { taker.told(false) }
+        }
         return true
     }
 
@@ -82,12 +91,13 @@ struct Dropped {
         else { return [] }
         var files: [String] = []
         rich.enumerateAttribute(.attachment, in: NSRange(location: 0, length: rich.length)) { held, _, _ in
-            guard let file = (held as? NSTextAttachment)?.fileWrapper, let bytes = file.regularFileContents,
+            guard let file = (held as? NSTextAttachment)?.fileWrapper, !file.isSymbolicLink,
                 let url = Self.file(named: file.preferredFilename ?? "Picture.png")
             else { return }
-            HostDrop.log.attempt("saving a file out of words") { try bytes.write(to: url) }.map {
-                files.append(url.path)
-            }
+            // TextEdit keeps folders and bundles too.
+            HostDrop.log.attempt("saving a file out of words") {
+                try file.write(to: url, originalContentsURL: nil)
+            }.map { files.append(url.path) }
         }
         return files
     }

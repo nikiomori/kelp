@@ -13,8 +13,9 @@ import Testing
 /// there. It takes every key, and they are written down: "E" for Esc, "R" for Return, "P" for a paste, "k" for any
 /// other. A line sent from the field is `heard`; "Work" ends its turn a second after a box came. "/themes" opens a list
 /// that Esc closes, unless it `stays`, and so does ⌃P. One that `blinks` hides its cursor for a second as it starts and
-/// after a turn, one that `never` shows it has none, and with a `late` one the box waits for the words. Every 3 s it
-/// draws its screen again, and says for which time ("look 1"), counted from its start or from what came over the field.
+/// after a turn, one that `never` shows it has none, with a `late` one the box waits for the words, and one that `moves`
+/// has a box that does. Every 3 s it draws its screen again, and says for which time ("look 1"), counted from its start
+/// or from what came over the field.
 private func agent(_ kind: String = "") async throws -> (a: Asked, live: LiveSession, box: URL) {
     let script = #"""
         use IO::Select; $| = 1; system('stty raw -echo');
@@ -34,6 +35,7 @@ private func agent(_ kind: String = "") async throws -> (a: Asked, live: LiveSes
                 over('Update');
                 if ($work) { select(undef, undef, undef, 1); says('done'); $work = 0 }
             }
+            if ($over eq 'Update' && $kind eq 'moves') { frame("\e7\e[9;1H" . $looks % 9 . "\e8", 0) }
             if (++$looks % 60 == 0) { frame("\e7\e[20;1Hlook " . $looks / 60 . "\e8", !$over) }
             $in->can_read(0.05) or next;
             sysread(STDIN, my $key, 1) or last;
@@ -89,9 +91,11 @@ extension Asked {
 
 /// The row says that something is asked in the terminal, also when nobody sends anything. A message gets no key into it,
 /// and goes in once by itself when the box is gone. One that comes amid a turn is told when that is over.
-@Test(arguments: ["before the first message", "at rest", "amid a turn"])
-func aBoxOverTheFieldTakesNothing(when: String) async throws {
-    let (a, _, box) = try await agent(), isFirst = when.hasPrefix("before")
+@Test(arguments: [
+    ("before the first message", ""), ("at rest", ""), ("at rest", "moves"), ("amid a turn", "")
+])
+func aBoxOverTheFieldTakesNothing(when: String, kind: String) async throws {
+    let (a, _, box) = try await agent(kind), isFirst = when.hasPrefix("before")
     defer { a.w.d.stop() }
     if !isFirst {
         let line = when == "at rest" ? "Hello" : "Work"

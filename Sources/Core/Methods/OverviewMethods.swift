@@ -44,3 +44,31 @@ public struct OverviewNotes: InternalMethod {
     public typealias Result = String
     public init() {}
 }
+
+/// Returns what the manager knows about a project (`ProjectNotes`), with the file it is in. `changed` is nil while
+/// nobody has written anything there.
+public struct ProjectPage: RPCMethod {
+    public static let name = "overview.page"
+    public struct Result: Codable, Sendable, Equatable {
+        public var path: String, text: String, changed: Date?
+        public init(path: String, text: String, changed: Date? = nil) {
+            (self.path, self.text, self.changed) = (path, text, changed)
+        }
+    }
+    public var repoId: String
+    public init(repoId: String) { self.repoId = repoId }
+}
+
+/// Writes on that page. What the manager found out takes the place of what stood in its part, and `told`, what the user
+/// said about the project, is added to what they said before. With nothing to write, the file is made if it isn't
+/// there.
+public struct ProjectKnow: RPCMethod {
+    public static let name = "overview.know"
+    public typealias Result = ProjectPage.Result
+    public var repoId: String, what: String?, places: [String]?, lands: [String]?, told: String?
+    public init(
+        repoId: String, what: String? = nil, places: [String]? = nil, lands: [String]? = nil, told: String? = nil
+    ) {
+        (self.repoId, self.what, self.places, self.lands, self.told) = (repoId, what, places, lands, told)
+    }
+}

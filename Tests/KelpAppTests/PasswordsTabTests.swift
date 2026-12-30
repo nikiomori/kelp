@@ -104,7 +104,8 @@ private func entry(_ site: String, _ user: String, _ rule: BrowserPasswords.Rule
 }
 
 /// What the sheet says before anything is saved: the new ones, those Kelp has already, what stays behind.
-@Test func anImportSaysWhatWillComeAndWhatStaysInTheFile() async throws {
+@MainActor @Test func anImportSaysWhatWillComeAndWhatStaysInTheFile() async throws {
+    let bitwarden = Bitwarden(AppModel())
     let folder = URL(fileURLWithPath: TestIsolation.root)
     let store = UUID(), vault = BrowserPasswords(store: store)
     let file = folder.appendingPathComponent("import-\(UUID().uuidString).csv")
@@ -113,19 +114,50 @@ private func entry(_ site: String, _ user: String, _ rule: BrowserPasswords.Rule
     Shops,login,a,,https://shop.example,ada,p1,
     Shops,login,b,a note,https://pay.example,ada,p2,JBSW
     Private,login,c,,https://bank.example,ada,p3,
+    ,login,f,,https://club.example,ada,same,
     Home,login,d,,http://router.example,admin,p4,
     ,login,e,,https://mail.example,ada,theirs,
     """.write(to: file, atomically: true, encoding: .utf8)
     try await vault.save("mine", for: #require(Login(site: "mail.example", username: "ada")))
-    let found = try await PasswordImport.read(file, for: store)
-    #expect(found.new.map(\.password) == ["p1", "p2", "p3"] && found.differing == 1)
-    #expect(found.rule == .ask && found.file.hasFolders)
-    #expect(found.staying?.components(separatedBy: ", ").count == 4)   // http, the code, the note, the folders
-    #expect(try await vault.entries().count == 1)   // reading saved nothing
+    try await vault.save("same", for: #require(Login(site: "club.example", username: "ada")))
+    let found = try await PasswordImport.read(file, for: store, beside: bitwarden)
+    #expect(found.new.map(\.password) == ["p1", "p2", "p3"] && found.manager == nil)
+    #expect(found.had == [.init(place: "Kelp", same: 1, other: 1)] && found.rule == .ask && found.file.hasFolders)
+    // http, the code, the note, the folders; and, before the file goes, the one with another password in Kelp
+    #expect(found.staying?.components(separatedBy: ", ").count == 4)
+    #expect(found.onlyThere?.components(separatedBy: ", ").count == 5)
+    #expect(try await vault.entries().count == 2)   // reading saved nothing
     try "name,url,username,password\na,https://a.example,ada,p\n".write(to: file, atomically: true, encoding: .utf8)
-    let plain = try await PasswordImport.read(file, for: store)
-    #expect(plain.staying == nil && !plain.file.hasFolders)
+    let plain = try await PasswordImport.read(file, for: store, beside: bitwarden)
+    #expect(plain.staying == nil && plain.onlyThere == nil && !plain.file.hasFolders)
     try await vault.removeAll()
+}
+
+/// Open Google takes the sheet away, as the page is a tab of the same window. It is back, at the same step, once the
+/// Passwords tab is; one that was closed isn't.
+@MainActor @Test func theSheetGoesOnAfterTheUserWasAtGoogle() async throws {
+    _ = TestIsolation.root
+    let app = AppModel(), adding = AddingPasswords(), size = NSSize(width: 700, height: 400)
+    let window = NSWindow(
+        contentRect: NSRect(origin: .zero, size: size), styleMask: [], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    let page = NSHostingView(rootView: PasswordsPage(app: app, store: UUID(), adding: adding))
+    window.orderFront(nil)
+    defer { window.close() }
+    for (step, returns) in [(AddingPasswords.Step.google, true), (.sources, false)] {
+        window.contentView = page
+        (adding.step, adding.isOpen) = (step, true)
+        #expect(try await waitFor { window.attachedSheet != nil })
+        adding.isOpen = false
+        #expect(try await waitFor { window.attachedSheet == nil })
+        window.contentView = NSView()   // another tab
+        await mainActorTurns()
+        window.contentView = page
+        await mainActorTurns()
+        #expect(adding.isOpen == returns)
+        adding.isOpen = false
+        #expect(try await waitFor { window.attachedSheet == nil })
+    }
 }
 
 @MainActor @Test func aPasswordIsRevealedOnlyToTheMacsOwner() async throws {
@@ -186,8 +218,10 @@ private func entry(_ site: String, _ user: String, _ rule: BrowserPasswords.Rule
 /// An agent may ask for the window's picture. The Passwords tab is painted over in it, also just after it went.
 @MainActor @Test func thePasswordsTabIsPaintedOverInTheWindowsPicture() throws {
     let tab = passwordsTab(uri: "passwords:", workspace: nil, app: AppModel())
+    // Not deferred: those all have the number -1, and what another test's window just had there would count here too.
     let window = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false
+    )
     let content = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
     window.contentView = content
     #expect(PrivateView.places(in: window).isEmpty)

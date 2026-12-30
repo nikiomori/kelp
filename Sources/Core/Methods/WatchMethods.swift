@@ -76,6 +76,9 @@ public enum WatchTopic: String, Codable, Sendable, CaseIterable {
     /// Where an agent worked (`WorkEvent`): its conversations' sizes, read every 2 s while the Work panel or the Map
     /// tab is on screen. Key: session id.
     case work
+    /// How many of the tasks' agents work on each machine (`AgentPlacesEvent`), read every 5 s while Agents Overview's
+    /// page of helpers is on screen. No key.
+    case agentPlaces
 }
 
 /// Starts watching for this connection. The last value comes at once (or the first one, once it is read), then each

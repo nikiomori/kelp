@@ -245,9 +245,25 @@ let usage = """
                                            <n> is the number `show` ends with: an OK covers only what you read
       tree begin "<name>" --words "<what the user wrote>" [--repo id]   a goal it makes tasks for itself
       tree put <id> <task> [--title "…"] [--words "…"] [--done "…"] [--needs a,b] [--agent id] [--repo id]
+                           [--lands draft|pull|main]   draft: you look at a draft before anything is built;
+                                           main: pushed to main once its tests pass, with no pull request
       tree drop <id> <task> | ask <id> "…" [--choice "…"]… [--holds a,b] | tell <id> "…" | name <id> "…"
                                            from `begin` on for Agents Overview's agent, or you
-      tree say <id> "…"                    your words about a goal to its agent: what to add or change
+      tree say <id> "…" [--task t]         your words about a goal to its agent: what to add or change, or about the
+                                           draft of a task
+      tree approve <id> <task> <n> [--option "…"] [--part "…"]…   your OK for its draft <n>: what is built
+      tree revise <id> <task> "…"          has a task's draft drawn again (Agents Overview's agent, or you)
+      tree prove [--before f] [--after f] [--video f]   from a task's chat: how its work looks now
+      tree review <id> <task> [--part n]   what a task's pull request is judged by: what was asked for, and its change
+      tree judge <id> <task> <commit> right|wrong "…"   Agents Overview's agent has it merged, or sends it back
+      tree about [--repo id] [--what "…"] [--where "Folder: what for"]… [--lands "…"]… [--told "…"]
+                                           what Agents Overview's agent knows about each project, or one's whole page;
+                                           with more it writes there: --told adds what you said, the rest is replaced
+      tree draft "…" [--option "Name: why"]… [--view "…"]… [--picture f]… [--part "…"]… [--part-off "…"]… [--page f]
+                                           from a task's own chat: shows you its draft, a picture for each option and
+                                           then for each view
+      tree main "<command that tests it>"  from the chat of a task that lands in main: takes in what main got since,
+                                           runs the command here and pushes what passed
       client create <name> [--repo <id|name>]… [--approvals]
                                            let a background program start agents in these projects (default: this one).
                                            --approvals also lets it answer one-time tool permissions in any OMP, Codex

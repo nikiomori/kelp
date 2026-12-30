@@ -102,10 +102,14 @@ private final class ChatStartView: GrownView {
     override func draggingExited(_ sender: NSDraggingInfo?) { dropHint.hide() }
     override func draggingEnded(_ sender: NSDraggingInfo) { dropHint.hide() }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        Dropped.take(sender.draggingPasteboard, inTerminal: false, files: put, words: insert) { [weak self] in
-            guard let model = self?.model else { return }
-            PaneView.notAdded(to: model.app.catalog.name(model.session?.agent))
-        }
+        Dropped.take(
+            sender.draggingPasteboard, inTerminal: false,
+            .init(
+                files: { [weak self, model] in $1 ? model.draft.add($0) : self?.put($0) }, words: insert,
+                keys: { [field] in field.focus() }
+            ) { [model] isIn in
+                if !isIn { PaneView.notAdded(to: model.app.catalog.name(model.session?.agent)) }
+            })
     }
 
     private func put(_ files: [String]) {

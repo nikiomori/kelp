@@ -359,7 +359,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         ChatSharing.of(app).follow()
         track(owner: self) { [app] in
             Values(
-                app.latest(SharedChatsEvent.self)?.chats ?? [], OverviewNeed.all(app).count,
+                app.latest(SharedChatsEvent.self)?.chats ?? [], OverviewNeed.all(app).map(\.id),
                 app.sessions.filter { $0.status == .waiting }.map(app.asks))
         } changed: { [weak self] _ in
             self?.updateRowsSoon()

@@ -288,7 +288,7 @@ extension WatchStart: Handled {
         case .bots: "The OpenBot bots are the user's."
         case .git, .ports, .activity, .ci, .pr, .context, .limits, .commands, .running, .subagents, .conversation,
             .edits, .file, .files, .host, .hostDetail, .machines, .machineDetail, .artifacts, .prs, .issues, .work,
-            .tasks:
+            .tasks, .agentPlaces:
             nil
         }
     }

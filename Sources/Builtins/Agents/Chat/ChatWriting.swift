@@ -11,9 +11,10 @@ struct ChatWriting: View {
     var body: some View {
         let starts = model.beginning != nil, lead = starts ? Self.logo + Metrics.gapWide : 0
         VStack(alignment: .leading, spacing: starts ? Metrics.gapWide : Metrics.lineGap) {
-            if isTold {
+            if isTold {   // on the page, in line with the logo
                 VStack(alignment: .leading, spacing: Metrics.gapWide) { told }
-                    .padding(.top, starts ? 0 : Metrics.inset).padding(.horizontal, starts ? -Metrics.gapWide : Metrics.gap)   // under the logo on the page
+                    .padding(.top, starts ? 0 : Metrics.inset)
+                    .padding(.horizontal, starts ? -Metrics.gapWide : Metrics.gap)
             }
             ChatFieldLine(
                 says: (ChatField.width(of: model.fieldSays) ?? 0) + lead,
@@ -60,7 +61,7 @@ struct ChatWriting: View {
             }
             .padding(.horizontal, Metrics.gapWide)
         }
-        if let missing = model.missing(model.draft.files) {
+        if let missing = model.missing(model.draft) {
             Text(verbatim: missing)
                 .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
         }

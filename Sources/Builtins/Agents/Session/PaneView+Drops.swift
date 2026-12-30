@@ -38,12 +38,18 @@ extension PaneView {
         }
         return take(pb)
     }
-    /// Puts files, an image, a page's link or words in the message.
-    func take(_ pb: NSPasteboard) -> Bool {
-        Dropped.take(pb, inTerminal: chat == nil, files: { [weak self] in self?.put($0) }, words: insert) {
-            [app, sessionId] in
-            Self.notAdded(to: app.session(sessionId).map(app.catalog.displayName) ?? "")
-        }
+    /// Puts files, an image, a page's link or words in the message. False when it takes nothing of them. `told` hears
+    /// once something is in, or that a promised file didn't come: both can be long after the drop.
+    func take(_ pb: NSPasteboard, told: (@MainActor (Bool) -> Void)? = nil) -> Bool {
+        Dropped.take(
+            pb, inTerminal: chat == nil,
+            .init(
+                files: { [weak self] files, late in late ? self?.add(files, told) : self?.put(files, told) },
+                words: insert, keys: keepKeys
+            ) { [app, sessionId] isIn in
+                if let told { return told(isIn) }
+                if !isIn { Self.notAdded(to: app.session(sessionId).map(app.catalog.displayName) ?? "") }
+            })
     }
     static func notAdded(to name: String) {
         Banner.show(String(localized: "Couldn’t add it to the message to \(name)"), style: .error)
@@ -59,28 +65,36 @@ extension PaneView {
     }
 
     private var isOnHost: Bool { app.session(sessionId).map { TerminalPaths.host($0.cwd) != nil } ?? false }
-    /// Puts files in the message, on a host once they are copied there.
-    private func put(_ files: [String]) {
+    /// Puts files in the message and the keys with them.
+    private func put(_ files: [String], _ told: (@MainActor (Bool) -> Void)? = nil) {
         guard !files.isEmpty else { return }
-        guard isOnHost else { return attach(files.map(TerminalPaths.onHost)) }
-        Task { [weak self] in await self?.insertFiles(files) }
+        keepKeys()
+        add(files, told)
+    }
+    /// Puts files in the message, on a host once they are copied there. The keys stay where they are by then.
+    private func add(_ files: [String], _ told: (@MainActor (Bool) -> Void)?) {
+        guard isOnHost else {
+            attach(files.map(TerminalPaths.onHost))
+            told?(true)
+            return
+        }
+        Task { [weak self] in if await self?.insertFiles(files) != nil { told?(true) } }   // else its banner says why
     }
 
     /// Files and an image for the message: the chat view shows them as tiles, and the terminal gets their paths.
     private func attach(_ paths: [String]) {
-        if let chat { return chat.attach(paths) }
-        insert(TerminalPaste.paths(paths))
-        keepKeys()
+        if let chat { chat.attach(paths) } else { insert(TerminalPaste.paths(paths)) }
     }
     /// The keys go to the message, or stay with the page that hides it.
     private func keepKeys() {
-        if isHiddenOrHasHiddenAncestor { app.workbench.focusTab() } else { focus() }
+        if isHiddenOrHasHiddenAncestor { return app.workbench.focusTab() }
+        if let chat { chat.focusTaker() } else { focus() }
     }
 
     /// Takes the files or the image pasted into the chat view's field; false for words, which the field takes itself.
     func pasteInChat(_ pb: NSPasteboard) -> Bool {
         giveCopiedChat()
-        return Dropped.paste(pb, put)
+        return Dropped.paste(pb) { put($0) }
     }
 
     /// ⌘V in a session on a host, for files or an image (`pasteFiles`); the terminal pastes everything else itself.
@@ -147,13 +161,16 @@ extension PaneView {
     @discardableResult func insertFile() async -> String? {
         let urls = await Self.choose(window)
         guard !urls.isEmpty else { return nil }
+        keepKeys()
         return await insertFiles(urls.map(\.path))
     }
 
     /// The files chosen in the picker go with the chat's message.
     func attachFiles() async {
         let paths = await Self.choose(window).map(\.path)
-        if !paths.isEmpty { await insertFiles(paths) }
+        guard !paths.isEmpty else { return }
+        keepKeys()
+        await insertFiles(paths)
     }
 
     /// Gives files to the session as a drop of them does: here as they are (a remote project's by their paths there),

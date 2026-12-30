@@ -13,18 +13,29 @@ struct BrowserPasswordSettings: View {
     @State private var undecided: BrowserPasswords.Rule?
     @State private var failed = false
     @State private var retries = 0
+    /// How many passwords Kelp keeps, for the question before they are exported.
+    @State private var saved = 0
+    @State private var exporting = false
 
     var body: some View {
-        TitledSection("Saved Passwords") {
+        TitledSection("Passwords") {
             LabeledContent {
+                Button("Export…") { exporting = true }.disabled(saved == 0)
+                    .accessibilityLabel(Text("Export Passwords…"))
                 Button("Open Passwords") {
                     app.workbench.open("passwords:")
                     app.workbench.bringToFront()
                 }
             } label: {
-                if let profileName { Text("Browser for \(profileName)") } else { Text("Shared browser") }
-                Text("Stored in your Mac’s Keychain. Use ⋯ › Fill Saved Password in your own tab.")
-                    .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                if let profileName { Text("Browser for \(profileName)") } else { Text("Passwords") }
+                Group {
+                    if Bitwarden.of(app).isConnected {
+                        Text("Kelp’s own and Bitwarden’s, and what agents may do")
+                    } else {
+                        Text("Kelp’s own and those of your managers, and what agents may do")
+                    }
+                }
+                .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
             }
             if failed {
                 LabeledContent {
@@ -39,6 +50,9 @@ struct BrowserPasswordSettings: View {
             }
         }
         .task(id: [book.changes, retries]) { await read() }
+        .sheet(isPresented: $exporting) {
+            PasswordExportSheet(count: saved) { Task { await book.export(store) } }
+        }
     }
 
     private func choice(_ now: BrowserPasswords.Rule) -> Binding<BrowserPasswords.Rule> {
@@ -51,8 +65,9 @@ struct BrowserPasswordSettings: View {
 
     private func read() async {
         do {
-            let rule = try await BrowserPasswords(store: store).undecided()
-            if !Task.isCancelled { (undecided, failed) = (rule, false) }
+            let passwords = BrowserPasswords(store: store)
+            let rule = try await passwords.undecided(), count = try await passwords.logins().count
+            if !Task.isCancelled { (undecided, saved, failed) = (rule, count, false) }
         } catch {
             if !Task.isCancelled { failed = true }
         }

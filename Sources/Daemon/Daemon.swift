@@ -87,7 +87,7 @@ public final class Daemon: Sendable {
             settings: settings, agentUsage: agentUsage, clients: clients, watches: watches, offloads: offloads)
         self.callers = Callers(live: sessions.live, clients: clients, store: self.store)
         workspaces = Workspaces(root: root, store: self.store, remotes: remotes, sessions: sessions, clients: clients)
-        self.settingsEvents = SettingsEvents(store: settings, clients: clients) { [sessions] in
+        self.settingsEvents = SettingsEvents(store: settings, clients: clients, watches: watches) { [sessions] in
             sessions.applyKeepAwake()
             sessions.phone.hear(.settings)
         }

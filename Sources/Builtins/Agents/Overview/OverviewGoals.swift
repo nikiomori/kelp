@@ -249,7 +249,7 @@ private struct GoalQuestion: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                Text(verbatim: question.text).font(.ui(TextSize.body, weight: .semibold))
+                Text(verbatim: question.shown).font(.ui(TextSize.body, weight: .semibold))
                 Text(verbatim: Self.waits(question, tree)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -264,7 +264,7 @@ private struct GoalQuestion: View {
                 )
                 .textFieldStyle(.roundedBorder).font(.ui(TextSize.body)).onSubmit(send)
             } else {
-                StageChoices(choices: question.choices, picked: picked, wide: wide) {
+                StageChoices(choices: question.choices, picked: picked, wide: wide, words: question.shown(_:)) {
                     picked = picked == $0 ? nil : $0
                 }
             }
@@ -279,11 +279,20 @@ private struct GoalQuestion: View {
     /// What stands still without an answer.
     static func waits(_ question: TreeQuestion, _ tree: TaskTree) -> String {
         let held = question.holds.compactMap { tree[$0] }.filter { !$0.state.isOver }
-        let only = String(localized: "Only you know this.")
+        let only = question.connects == nil ? String(localized: "Only you know this.") : ""
         guard let first = held.first else { return only }
-        return only + " "
+        return (only.isEmpty ? "" : only + " ")
             + (held.count == 1
                 ? String(localized: "Without an answer, “\(first.title)” waits, the rest goes on.")
                 : String(localized: "Without an answer, \(held.count) tasks wait, the rest goes on."))
+    }
+}
+
+/// Kelp's own question, whether to connect to a server, reads in the user's language. The manager writes the others.
+extension TreeQuestion {
+    var shown: String { connects.map { String(localized: "Connect to \($0)?") } ?? text }
+    func shown(_ choice: String) -> String {
+        guard connects != nil else { return choice }
+        return choice == TaskTree.connect ? String(localized: "Connect") : String(localized: "Not Now")
     }
 }

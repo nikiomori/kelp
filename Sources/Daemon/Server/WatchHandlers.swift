@@ -93,10 +93,10 @@ extension Daemon {
     /// - the interval from which its reads back off while nothing changes, for network topics (gh, glab, ssh).
     /// A topic's reads hold the daemon until the watch stops.
     func topic(_ watch: Watches.Key) -> Watches.Topic {
-        let key = watch.key, bots = sessions.bots
+        let key = watch.key, bots = sessions.bots, first = FirstRead()
         switch watch.topic {
         case .git:
-            let first = FirstRead(), memo = BranchMemo()
+            let memo = BranchMemo()
             return Watches.Topic(
                 folder: workspaceFolder(key, ignoring: { Git.touchesStatus($0.map(\.path)) }), backsOffFrom: 10
             ) {
@@ -147,6 +147,7 @@ extension Daemon {
             }
         case .work: return Watches.Topic(backsOffFrom: 2) { [self, reader = WorkReader.of(self)] _ in   // see `touched`
                 ((await logged(.work, key) { try await offload { try reader.event(key) } } ?? nil).flatMap(line), 2) }
+        case .agentPlaces: return follows.trees.placesTopic
         case .phone, .shares, .bots: return watch.topic == .bots ? bots.topic : sessions.phone.topic(watch.topic)
         case .limits:
             // Read from memory (the probes read the plans on their own clock), so cheap. Token totals are read again
@@ -159,14 +160,12 @@ extension Daemon {
         case .file:
             guard key.hasPrefix("/") else { return Watches.Topic { _ in (nil, nil) } }
             if let located = remotes.containing(key) {   // no file events from a host: the digest is read there
-                let first = FirstRead()
                 return Watches.Topic(backsOffFrom: 10) { [self] _ in
                     await hostFileRead(key, located.remote, located.remotePath, first: first.take())
                 }
             }
             return Watches.Topic(folder: Watches.fileFolder(key)) { [self] _ in await fileRead(key) }
         case .files:
-            let first = FirstRead()
             return Watches.Topic(folder: workspaceFolder(key, ignoring: Git.touchesFileList), backsOffFrom: 10) {
                 [self] _ in await filesRead(key, first: first.take())
             }

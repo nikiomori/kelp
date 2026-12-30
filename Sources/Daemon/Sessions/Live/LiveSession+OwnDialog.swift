@@ -5,8 +5,8 @@ import Foundation
 // A dialog of the agent's own that the user left open over its field ("/config", "/model"). No agent tells of it. What
 // is typed then is lost in it, and the Return may change a setting. The field is known by what stands before the cursor
 // in it ("❯"), as it was when a message last stood there, and a menu with numbers by those.
-// OpenCode and Kilo hide the cursor under what asks something by itself (a new version, a plan's limit). Such a
-// box gets no key at all.
+// OpenCode and Kilo hide the cursor under what asks something by itself (a new version, a plan's limit). Kelp
+// types nothing into such a box. Once it is told, a message closes it as it does any question (`SessionStop`).
 // Limit: not known until this kelpd has sent the agent something, nor in tmux on a host, nor of one that a key (⌃R)
 // opened while the agent worked. It is typed as ever then.
 
@@ -58,10 +58,11 @@ extension LiveSession.State {
         kept.showedField && dialog.own == nil && startedUp && isAtRest && isAway && nothingAsks && leftOpen == nil
             && (!pendingPrompts.isEmpty || lastInputAt ?? .distantPast <= record.statusAt ?? .distantPast)
     }
-    /// Tells it once it stands still: an agent that starts, or draws its screen anew, hides the cursor for a moment.
+    /// Tells it once it stayed for 2 s, still or not (OpenCode's offer of its plan moves all the time): an agent that
+    /// starts, or draws its screen anew, hides the cursor for a moment.
     /// Limit: one that opens in the moments before the agent reads a Return takes that.
     mutating func tellBox() {
-        guard boxCame, Date().timeIntervalSince(lastOutputAt ?? .distantPast) > 2 else { return }
+        guard boxCame, Date().timeIntervalSince(awaySince ?? lastOutputAt ?? .distantPast) > 2 else { return }
         dialog.own = LeftOpen(
             name: ProgramStatus.ask("question") ?? "", since: Date(), overEmpty: false, atWork: false)
         dialog.read = -1   // told from this look on
