@@ -7,8 +7,8 @@ import SwiftUI
 /// The chat view in a pane: what draws it, its state, and its field.
 @MainActor
 struct ChatSurface {
-    let model: ChatModel, field: ChatField.Handle, view: NSView, finder: ChatFinder
-    func focus() { field.focus() }
+    let model: ChatModel, field: ChatField.Handle, view: ChatHost, finder: ChatFinder
+    func focus() { view.focus() }
     func insert(_ text: String) {
         if !field.insert(text) { model.draft.text += (model.draft.text.isEmpty ? "" : " ") + text }
     }
@@ -55,8 +55,17 @@ final class ChatHost: NSHostingView<ChatView> {
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
         guard (window?.firstResponder as? NSView)?.isDescendant(of: self) != true else { return }
+        focus()
+    }
+
+    /// Gives the keys to the field. An ended chat has none and takes them itself, so that ⌘W closes it and not the tab
+    /// beside it. The field has them again once its agent runs.
+    func focus() {
+        if hasEnded { window?.makeFirstResponder(self) }
         rootView.field.focus()
     }
+    override var acceptsFirstResponder: Bool { hasEnded || super.acceptsFirstResponder }
+    private var hasEnded: Bool { rootView.model.session?.status == .exited }
 
     func menu(for words: String) -> NSMenu { rootView.model.menu(for: words, rootView.field) }
     override func menu(for event: NSEvent) -> NSMenu? { pointed.map { menu(for: $0) } ?? super.menu(for: event) }
@@ -114,6 +123,10 @@ final class ChatHost: NSHostingView<ChatView> {
 /// notices nothing, and ends above the pane's own bars and cards (ended, plan limit, database change).
 extension PaneView {
     func focus() { if let chat { chat.focus() } else { ghostty?.focus() } }
+    /// A click on a bar of the pane's own ("Ended") gives the pane the keys, unless something in it has them.
+    override func mouseDown(with event: NSEvent) {
+        if (window?.firstResponder as? NSView)?.isDescendant(of: self) != true { focus() }
+    }
 
     /// Inserts text dropped or dictated into the prompt.
     func insert(_ text: String) { if let chat { chat.insert(text) } else { ghostty?.insert(text) } }

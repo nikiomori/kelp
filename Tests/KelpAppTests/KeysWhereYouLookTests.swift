@@ -251,6 +251,18 @@ func aChatTurnsToItsTerminalWithItsOwnKeysOnly(byHand: Bool, hadThem: Bool, gets
     #expect(hasKeys(field(of: pane)) == !elsewhere && hasKeys(other) == elsewhere)
 }
 
+/// An ended chat has no field and takes the keys itself, so ⌘W closes it after a click in it, not the tab beside it.
+@MainActor @Test func anEndedChatTakesTheKeysItself() async throws {
+    let (_, pane, other, window) = chatBesideAField(.exited), chat = try #require(pane.chat?.view)
+    window.makeFirstResponder(other)
+    pane.focus()
+    #expect(window.firstResponder === chat)
+
+    window.makeFirstResponder(other)
+    pane.endedBar.mouseDown(with: Hand(window: window).event(.leftMouseDown, .zero))
+    #expect(window.firstResponder === chat, "a click on its bar")
+}
+
 /// A message that a stopped agent gave back lands in its field. Who went on to another chat meanwhile goes on there.
 @MainActor @Test(arguments: [true, false]) func aMessageGivenBackLeavesTheKeysToWhoTypes(elsewhere: Bool) async throws {
     let (_, pane, other, window) = chatBesideAField(.working)
