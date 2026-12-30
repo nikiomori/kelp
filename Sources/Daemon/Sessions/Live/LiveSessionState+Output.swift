@@ -35,7 +35,8 @@ extension LiveSession.State {
 
     /// Notes what Claude Code or Codex reports of its turn. Both say "done" or "error" when one ends by itself, and
     /// only "idle" when a stop or a "No" cut it short, so that needs no look at the screen, which shows the words of an
-    /// older stop again. OpenCode says "idle" after every turn.
+    /// older stop again. OpenCode says "idle" after every turn. Where Codex's hooks said otherwise, its files are asked
+    /// (`followReport`).
     mutating func turnReported(_ state: String) {
         guard [Session.claudeAgent, Session.codexAgent].contains(record.agent) else { return }
         switch state {
@@ -45,6 +46,16 @@ extension LiveSession.State {
         case "idle" where kept.ownTurn == nil: kept.ownTurn = .over   // at its first prompt
         default: break
         }
+        turnToldAt = missesTurn ? Date() : nil
+    }
+
+    /// Whether Codex reports that it works while the row rests, or that it rests while the row works.
+    var missesTurn: Bool {
+        guard let turn = kept.ownTurn, record.agent == Session.codexAgent, record.tmux == nil, detector.hooked else {
+            return false
+        }
+        return turn == .runs
+            ? [.idle, .done, .error].contains(detector.status) : detector.status == .working && !kept.holding
     }
 
     /// The answers to what a chunk asks its terminal (`TerminalReplies.answers`). Nothing while one is attached, which

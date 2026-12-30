@@ -95,6 +95,10 @@ extension LiveSession {
         var menuID = UUID() { didSet { permissionHookAt = nil } }
         var permissionHookAt: TimeInterval?
         var approval: ApprovalSource?
+        /// When Codex reported something of its turn that no hook has told yet (`missesTurn`).
+        var turnToldAt: Date?
+        /// When the goals of Codex's changed that were read last (`followGoal`).
+        var goalsSeen: Date?
         /// The /goal set by the prompt that started this turn: its first Stop comes before a check is written.
         var goalAsked: String?
         /// When Esc or ⌃C was pressed while the agent worked. An idle it reports in the seconds after is that stop, not
@@ -253,6 +257,7 @@ extension LiveSession {
             startedUp && pendingPrompts.isEmpty && reports.isEmpty && steering == nil && !dialogAwaited
                 && (!showsState || logSize == shown.read)
                 && interruptArmed == nil && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil
+                && turnToldAt == nil
                 && kelpQuestions.isEmpty && commandDue == nil && (record.next == nil || !turnEnded) && !answerCame
                 && kept.asking.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
                 && (detector.status == record.status || record.status == .exited) && dialog.entered == nil
@@ -283,6 +288,8 @@ extension LiveSession {
             }
             // A plan with every step done goes with its turn; one left unfinished stays for the next.
             if status != .working, status != .waiting, record.plan?.finished == true { record.plan = nil }
+            // Codex goes on with an open goal by itself, so one it rests from is met, paused or gone.
+            if status != .working, status != .waiting, record.agent == Session.codexAgent { record.goal = nil }
             if status != .working, status != .waiting { kept.turnRights.ended() }
             if [.done, .idle, .error].contains(status) { heard(guessed: guessed == true, before: wasGuess) }
             if status == .done || status == .waiting || status == .exited || status == .error {

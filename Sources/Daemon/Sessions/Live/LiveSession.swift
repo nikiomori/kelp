@@ -293,6 +293,7 @@ final class LiveSession: Sendable {
         steer()
         readScreen()
         endCutTurn()
+        followCodex()
         state.withLock { st in
             st.detector.tick()
             st.releaseStale()

@@ -1,0 +1,162 @@
+import Agents
+import Core
+import Foundation
+import TestSupport
+import Testing
+
+@testable import Daemon
+
+// What Codex does and its hooks don't tell: its turns toward a goal, and a turn that ends with no Stop.
+
+/// A chat with a stand-in for Codex, which has the chat's file open and says nothing by itself.
+private struct Chat {
+    typealias Kelp = (d: Daemon, c: RPCClient, root: URL)
+    let w: Kelp, codex: StandInCodex, id: String
+    var live: LiveSession { get throws { try #require(w.d.sessions.existing(id)) } }
+    var row: Session { get throws { try live.snapshot } }
+
+    static func kelp() throws -> Kelp {
+        try daemon(agents: [
+            AgentManifest(
+                id: "codex", name: "Codex", command: "/bin/bash", args: ["-c", "exec 3>>chat; " + staysUp],
+                hooks: .settingsFlag("--settings"), resumeArgs: ["resume"])
+        ])
+    }
+    /// A chat in Codex's `home`, which another one may be in too.
+    init(_ w: Kelp, in home: URL = tmp()) async throws {
+        let folder = tmp()
+        (self.w, codex) = (w, try StandInCodex(in: home))
+        try FileManager.default.createSymbolicLink(
+            at: folder.appendingPathComponent("chat"), withDestinationURL: codex.chat)
+        id = try await w.c.call(SessionCreate(cwd: folder.path, agent: "codex")).id
+        try await isUp()
+    }
+    /// It has the chat's file open by now, which says whose it is.
+    func isUp() async throws {
+        #expect(try await waitFor { try w.d.agentUsage.conversations.chatFile(of: row, live: live) != nil })
+    }
+    func hook(_ event: String, _ name: String, by agent: String? = nil) async throws {
+        var hook = SessionHook(
+            id: id, event: event, transcript: codex.chat.path, hookName: name, agentId: agent)
+        hook.agentType = agent == nil ? nil : "default"
+        _ = try await w.c.call(hook)
+    }
+    /// Codex tells its terminal how the chat on its screen stands. Kelp looks into that a moment later by itself, or
+    /// the test does (`settle`).
+    func reports(_ state: String, byItself: Bool = true) throws {
+        let text = "\u{1B}]7501;state=\(state):app=codex\u{1B}\\", live = try live
+        live.state.withLock { st in
+            _ = st.readReports(text, Data(text.utf8))
+            if !byItself { st.turnToldAt = nil }
+            live.emit(st.sync())
+        }
+    }
+    /// A turn begins that no hook tells of.
+    func begins() throws {
+        try codex.turn("task_started")
+        try reports("working")
+    }
+}
+
+/// A turn toward the goal begins with no prompt, and the next follows its end at once, whatever agent Codex started is
+/// still at work. The row says so, with the goal as it is then, until the turn that meets it is over. Another chat of
+/// the same home has a goal of its own.
+@Test func codexWorksUntilItsGoalIsMet() async throws {
+    let w = try Chat.kelp(), home = tmp(), chat = try await Chat(w, in: home), other = try await Chat(w, in: home)
+    defer { w.d.stop() }
+    try chat.codex.goal("Uploads survive")
+    try other.codex.goal("Drafts survive")
+    try chat.live.state.withLock { $0.expectHook(after: "/goal Uploads survive") }
+    for one in [chat, other] { try one.begins() }
+    #expect(try await waitFor { try [chat.row.goal, other.row.goal] == ["Uploads survive", "Drafts survive"] })
+    #expect(try chat.live.state.withLock { $0.lineSentUp } == nil)   // its hooks aren't off
+    try await chat.hook("subagent", "SubagentStart", by: "a")
+    for one in [chat, other] {
+        try await one.hook("done", "Stop")
+        #expect(try one.row.status == .working && one.row.goal != nil && !one.live.holds)
+    }
+    try await chat.hook("subagent", "SubagentStop", by: "a")
+    try chat.codex.goal("Uploads and drafts survive")
+    #expect(try await waitFor { try chat.row.goal == "Uploads and drafts survive" })
+    try chat.codex.goal("Uploads and drafts survive", "complete")
+    #expect(try await waitFor { try chat.row.goal == nil })
+    #expect(try chat.row.status == .working)
+    try await chat.hook("done", "Stop")
+    #expect(try chat.row.status == .done && chat.row.goal == nil)
+    #expect(try other.row.status == .working && other.row.goal == "Drafts survive")
+    try other.codex.goal("Drafts survive", "complete")   // just before its turn ends
+    try await other.hook("done", "Stop")
+    #expect(try other.row.status == .done && other.row.goal == nil)
+}
+
+/// A chat closed with its goal open goes on with it when it is opened again. One that was met before, or paused, stays
+/// what it is, and the next turn ends with its Stop.
+@Test(arguments: ["active", "complete", "paused"]) func aChatOpenedAgainKeepsItsGoal(status: String) async throws {
+    let w = try Chat.kelp(), chat = try await Chat(w), goesOn = status == "active"
+    defer { w.d.stop() }
+    try chat.codex.goal("Uploads survive", status, seconds: 90)
+    try chat.codex.turn("task_complete")
+    w.d.sessions.pauseOne(chat.id)
+    _ = try w.d.sessions.wake(chat.id)
+    try await chat.isUp()
+    if goesOn {
+        try chat.begins()
+        #expect(try await waitFor { try chat.row.status == .working && chat.row.goal == "Uploads survive" })
+    } else {
+        try chat.reports("idle")
+        #expect(try chat.row.status != .working)
+        try await chat.hook("working", "UserPromptSubmit")
+        try chat.begins()
+    }
+    try await chat.hook("done", "Stop")
+    #expect(try chat.row.status == (goesOn ? .working : .done) && chat.row.goal == (goesOn ? "Uploads survive" : nil))
+}
+
+/// A turn begins or ends as Codex reports when the chat's own file has that too, and no hook told more since. The
+/// report may be of one of its agents, which the user looks at: then the turn goes on as it was. Of these commands,
+/// only a /review begins with a prompt's hook.
+@Test(arguments: [
+    ("/goal", "idle", "turn_aborted", AgentStatus.idle), ("/review", "done", "task_complete", .done),
+    ("/compact", "done", "task_complete", .done)
+])
+func aTurnOfCodexsEndsWithNoStop(command: String, report: String, written: String, status: AgentStatus) async throws {
+    let w = try Chat.kelp(), chat = try await Chat(w), file = chat.codex.chat, hasGoal = command == "/goal"
+    defer { w.d.stop() }
+    try chat.codex.turn("task_complete")
+    try chat.reports("working", byItself: false)
+    try chat.live.settle(by: file)
+    #expect(try chat.row.status == .idle)
+    if hasGoal { try chat.codex.goal("Uploads survive") }
+    try chat.codex.turn("task_started")
+    try chat.live.settle(by: file, heard: .distantFuture)
+    #expect(try chat.row.status == .idle)
+    if command == "/review" {
+        try await chat.hook("working", "UserPromptSubmit")
+    } else {
+        try chat.live.settle(by: file)
+    }
+    #expect(try chat.row.status == .working && chat.row.goal == (hasGoal ? "Uploads survive" : nil))
+    try chat.reports(report, byItself: false)
+    try chat.live.settle(by: file)
+    #expect(try chat.row.status == .working)
+    try chat.reports("working")
+    if hasGoal { try chat.codex.goal("Uploads survive", "paused") }
+    try chat.codex.turn(written)
+    try chat.reports(report)
+    #expect(try await waitFor { try chat.row.status == status })
+    #expect(try chat.row.summary == (status == .idle ? "Stopped by you" : "") && chat.row.goal == nil)
+}
+
+/// Codex reports that it is done while an agent that it started works on. What holds the row outlasts that.
+@Test func aHeldTurnOfCodexsOutlastsItsReport() async throws {
+    let w = try Chat.kelp(), chat = try await Chat(w)
+    defer { w.d.stop() }
+    try await chat.hook("working", "UserPromptSubmit")
+    try chat.begins()
+    try await chat.hook("subagent", "SubagentStart", by: "a")
+    try await chat.hook("done", "Stop")
+    try chat.codex.turn("task_complete")
+    try chat.reports("done", byItself: false)
+    try chat.live.settle(by: chat.codex.chat)
+    #expect(try chat.row.status == .working && chat.live.holds)
+}

@@ -44,7 +44,8 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "commandChanges", "lastEdit", "edits",
         "readFiles",   // the step's count of Reads starts again
         "interruptArmed",
-        "goalAsked",
+        "goalAsked", "goalsSeen",
+        "turnToldAt",   // its next hook tells of a turn that began or ended in the second before an update
         "stopKeyAt",
         "steering", "answersDue", "updatedTo", "turnTree", "turnFolder", "turnResult", "turnStart", "turnDrawn",
         "inTurn",
