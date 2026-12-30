@@ -10,7 +10,7 @@ import os
 
 /// An agent that draws `screen`, notes each key it gets, draws `then` after the first that isn't `ends`, and says it is
 /// `after` once `ends` is one of them.
-private func asker(
+func asker(
     _ id: String, _ screen: String, reports: String = "", then: String = "", ends: String, after: String = "working"
 ) -> AgentManifest {
     let script = """
@@ -51,7 +51,7 @@ struct Asked {
     var pressed: String? { FileManager.default.contents(atPath: keys).map { String(decoding: $0, as: UTF8.self) } }
 }
 
-private func blocked(_ message: String, kind: String = "permission") -> String {
+func blocked(_ message: String, kind: String = "permission") -> String {
     "\u{1B}]7501;state=blocked:kind=\(kind):app=grok:msg=\(Data(message.utf8).base64EncodedString())\u{07}"
 }
 private let command = """

@@ -17,7 +17,7 @@ extension AgentMenu {
     private static func permission(_ rows: [Substring]) -> AgentMenu? {
         guard let box = box(rows),
             let top = box.firstIndex(where: { $0.hasPrefix(" Tool ") }),
-            let hint = box.lastIndex(where: { $0.hasPrefix(" ←/→") }), top < hint,
+            let hint = box.lastIndex(where: { $0.contains(" ←/→ ") }), top < hint,
             // Below each other in a narrow window, where a long name takes two rows.
             let (answers, forSession) = (top..<hint).reversed().lazy.compactMap({ row in
                 joined(box[row..<hint]).wholeMatch(of: /Allow (Allow (?:.+ )?for Session) Deny/).map {

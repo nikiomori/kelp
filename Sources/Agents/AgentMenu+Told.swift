@@ -44,7 +44,7 @@ public struct ToldAsk: Codable, Equatable, Sendable {
 extension AgentMenu {
     /// What Qwen Code asks after the last page of its questions, under the answers given.
     fileprivate static let sends = "Ready to submit your answers?"
-    fileprivate static func flat(_ text: String) -> String { text.filter { !$0.isWhitespace } }
+    static func flat(_ text: String) -> String { text.filter { !$0.isWhitespace } }
 
     /// The menu on `screen` in the words its hook told, of all those that are open. An agent asks them in an order of
     /// its own, so it is the one the menu names: nil when it names none, or none is there. Nothing else of the screen

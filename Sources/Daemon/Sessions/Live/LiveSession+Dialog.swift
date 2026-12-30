@@ -285,23 +285,28 @@ extension LiveSession {
     }
 
     private func menu(_ drawn: Data, _ size: (cols: UInt16, rows: UInt16), _ told: [ToldAsk]?) -> AgentMenu? {
-        let (agent, start, isClaudes, isUntold, atWork) = state.withLock {
+        let (agent, start, isClaudes, isUntold, atWork, report) = state.withLock {
             (
                 $0.agent.id, $0.dialog.saysSignIn ? $0.typedYet : nil, $0.asksOfClaudesOwn, $0.isCrushsUntold,
-                $0.isAtWork
+                $0.isAtWork, $0.dialog.report ?? $0.record.summary
             )
+        }
+        func asked() -> [(question: SessionQuestion, about: String)] {
+            callbacks.chatFile(self).map(OpenCall.questions) ?? []
         }
         return Log.session.attempt("reading a question off the screen") {
             let screen = try Screen.text(of: drawn, cols: size.cols, rows: size.rows)
             if let told { return AgentMenu.read(screen, told: told) }
             let own =
                 start.flatMap { StartupQuestion.signIn(on: screen, agent: agent, typed: $0) }
-                ?? AgentMenu.crushsForm(on: screen) { callbacks.chatFile(self).map(OpenCall.questions) ?? [] }
+                ?? AgentMenu.crushsForm(on: screen, asked: asked)
             if isUntold {
                 if !AgentMenu.hasProgram(on: screen) { state.withLock { $0.programEnded() } }
                 return own ?? AgentMenu.crushs(untold: screen, atWork: atWork)
             }
-            return own ?? AgentMenu.read(screen, of: agent) ?? (isClaudes ? AgentMenu.claudes(screen) : nil)
+            let read = own ?? AgentMenu.read(screen, of: agent, columns: Int(size.cols))
+            return read?.told(by: report).worded { asked().map(\.question) }
+                ?? (isClaudes ? AgentMenu.claudes(screen) : nil)
         } ?? nil
     }
 

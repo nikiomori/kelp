@@ -15,4 +15,61 @@ extension AgentMenu {
         let short = question.map { $0.trimmingCharacters(in: ["?", "…", " "]) + " …?" }
         return AgentMenu(options: [], question: asks ?? short, isCut: true)
     }
+
+    /// What Muse and fx ask before a command. A window less wide than that cuts it.
+    static let runs = "Would you like to run the following command?"
+
+    /// "…" for a `row` as wide as the window, whose edge cuts Muse's and fx's answers without a word.
+    static func cut(_ row: String, _ columns: Int?) -> String { row.count == columns && !row.hasSuffix("…") ? "…" : "" }
+
+    /// The words of an answer's row and of the `next`, where a long word goes on after its "-" or "/".
+    static func joined(_ words: String, _ next: String) -> String {
+        words + (next.isEmpty || words.contains(/\w[-\/]$/) ? "" : " ") + next
+    }
+
+    /// Whether some of what is `said` stops short. That hides a part of what is asked about, as a command's missing
+    /// rows do. Why Grok asks hides nothing.
+    static func stopShort(_ said: [String]) -> Bool {
+        said.contains { $0.contains(/…\W*$/) && !$0.hasPrefix("Auto-review blocked ") }
+    }
+
+    /// The menu with its question in the words of `report`, what the agent itself says it asks: its dialog has one row
+    /// for it, and cuts it (Grok's).
+    public func told(by report: String) -> AgentMenu {
+        guard question == nil, command == nil, let cut = words.first, cut.hasSuffix("…"), !report.hasSuffix("…"),
+            report.hasPrefix(cut.dropLast())
+        else { return self }
+        var menu = self
+        (menu.question, menu.words) = (report, Array(words.dropFirst()))
+        menu.isCut = Self.stopShort(menu.words)
+        return menu
+    }
+
+    /// The menu with its answers in the words of the questions `asked`, which are open in the agent's own file.
+    public func worded(by asked: () -> [SessionQuestion]) -> AgentMenu {
+        guard runsOn, command == nil, isForm || ownWords != nil else { return self }
+        let pages = asked().filter { page in
+            !page.options.isEmpty && page.options.count <= options.count
+                && zip(options, page.options).allSatisfy { shown, whole in
+                    let (said, label) = (Self.flat(shown.label), Self.flat(whole.label))
+                    return said.hasSuffix("…")
+                        ? label.hasPrefix(said.dropLast()) : (said + Self.flat(shown.note)).hasPrefix(label)
+                }
+        }
+        guard let page = pages.first(where: { $0.question == question }) ?? pages.last else { return self }
+        var menu = self
+        for (at, option) in page.options.enumerated() {
+            (menu.options[at].label, menu.options[at].note) = (option.label, option.about)
+        }
+        return menu
+    }
+}
+
+extension AgentMenu.Option {
+    /// Without what a key does there: "No (Esc to stop)". The end of that may be cut off (Grok's).
+    var withoutItsAside: Self {
+        var option = self
+        option.label = label.replacing(/\ \((Esc|(Esc|type)\ to\ [^)]*)\)?$/, with: "")
+        return option
+    }
 }
