@@ -175,7 +175,14 @@ private struct ChatWorkTitle: View {
             if open { model.unfolded.remove(fold.id) } else { model.unfolded.insert(fold.id) }
         } label: {
             HStack(spacing: Metrics.gap) {
-                Text(verbatim: fold.title)
+                if let seconds = fold.seconds {
+                    ViewThatFits(in: .horizontal) {
+                        Text(verbatim: fold.title)
+                        Text(verbatim: ChatAnswer.took(seconds)).lineLimit(1)
+                    }
+                } else {
+                    Text(verbatim: fold.title)
+                }
                 if fold.failed > 0 { Text("\(fold.failed) failed").foregroundStyle(Color.textRed).fixedSize() }
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).rotationEffect(
                     .degrees(open ? 90 : 0))

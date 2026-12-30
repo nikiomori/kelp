@@ -80,11 +80,21 @@ struct ChatActs: View {
     var translate: (on: Bool, toggle: () -> Void)?
 
     var body: some View {
-        HStack(spacing: Metrics.gapWide) {
-            HStack(spacing: Metrics.inset) { ForEach(answer.words, id: \.self) { Text(verbatim: $0) } }
-                .font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
+        HStack(spacing: 0) {
+            // In a narrow chat the buttons stay, and how long it took goes before when it came.
+            ViewThatFits(in: .horizontal) {
+                said(answer.words)
+                said([answer.words[0]])
+                Color.clear.frame(width: 0, height: 0)
+            }
             HStack(spacing: Metrics.iconGap) { icons }.control(of: model)
         }
+    }
+
+    private func said(_ words: [String]) -> some View {
+        HStack(spacing: Metrics.inset) { ForEach(words, id: \.self) { Text(verbatim: $0) } }
+            .font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
+            .padding(.trailing, Metrics.gapWide)
     }
 
     @ViewBuilder private var icons: some View {
