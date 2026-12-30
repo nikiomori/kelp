@@ -5,12 +5,15 @@ import Testing
 
 @testable import Agents
 
-/// Runs the generated command with a stand-in for tmux and with fd 3 as the agent's tty.
+/// Runs the generated command in `shell`, with a stand-in for tmux and with fd 3 as the agent's tty.
 private struct HostHookRunner {
-    let bin = tmp()
+    /// A host's login shells: Codex runs a hook in the account's.
+    static let shells = ["sh", "dash", "bash", "zsh"]
+    let bin = tmp(), shell: String
     var kept: URL { bin.appendingPathComponent("kept") }
 
-    init() throws {
+    init(_ shell: String) throws {
+        self.shell = shell
         for (name, body) in [("tmux", "echo \"$@\" > \(kept.path)"), ("ps", "echo fd/3")] {
             let f = bin.appendingPathComponent(name)
             try "#!/bin/sh\n\(body)\n".write(to: f, atomically: true, encoding: .utf8)
@@ -22,10 +25,10 @@ private struct HostHookRunner {
         let tty = bin.appendingPathComponent("tty")
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", "printf %s \"$PAYLOAD\" | /bin/sh -c \"$HOOK\" 3>\(tty.path)"]
+        p.arguments = ["-c", "printf %s \"$PAYLOAD\" | /bin/\(shell) -c \"$HOOK\" 3>\(tty.path)"]
         p.environment = [
             "PATH": "\(bin.path):/usr/bin:/bin", "PAYLOAD": payload, "HOOK": command, "TMUX": inTmux ? "x" : "",
-            "CODEX_HOME": bin.path
+            "CODEX_HOME": bin.path, "HOME": bin.path   // no zshenv of the person's
         ]
         try p.run()
         p.waitUntilExit()
@@ -36,8 +39,8 @@ private struct HostHookRunner {
 
 private func wrapped(_ report: String) -> String { "\u{1B}Ptmux;\u{1B}\u{1B}]7501;\(report)\u{07}\u{1B}\\" }
 
-@Test func aHostsHooksWriteThroughTmuxAndKeepTheReport() throws {
-    let runner = try HostHookRunner()
+@Test(arguments: HostHookRunner.shells) func aHostsHooksWriteThroughTmuxAndKeepTheReport(shell: String) throws {
+    let runner = try HostHookRunner(shell)
     let settings = try JSONDecoder().decode(JSONValue.self, from: Data(Hooks.hostSettingsJSON().utf8))
     func run(_ event: String, _ payload: String, inTmux: Bool = true) throws -> String {
         let command = try #require(settings["hooks"]?[event]?.array?.first?["hooks"]?.array?.first?["command"]?.string)
@@ -82,8 +85,8 @@ private func wrapped(_ report: String) -> String { "\u{1B}Ptmux;\u{1B}\u{1B}]750
     #expect(try Hooks.hostSettingsJSON().utf8.count < 6000)
 }
 
-@Test func aHostsCodexReportsOnlyTheRootTurn() throws {
-    let runner = try HostHookRunner()
+@Test(arguments: HostHookRunner.shells) func aHostsCodexReportsOnlyTheRootTurn(shell: String) throws {
+    let runner = try HostHookRunner(shell)
     let parent = "019f0001-3030-751b-8451-063a514b7b14", child = "019f0002-4033-721c-a711-1c42eaca2641"
     let resumed = "019f0003-176c-7649-8121-a7eda120236e"
     let quoted = #"Check {"session_id":"\#(child)","agent_id":"\#(child)"}"#
