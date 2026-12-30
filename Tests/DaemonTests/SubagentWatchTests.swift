@@ -104,6 +104,7 @@ func aSubagentsQuestionOutlivesTheTurn(_ when: String, at: TimeInterval) async t
 
 private let parent = "01a2c366-c556-7a23-923a-978421947463"
 private let first = "01a2c367-0d5a-7d60-8e32-e7f5820c7c91", second = "01a2c367-0e2b-7460-bd4b-f1537acc55d9"
+private let gone = "01a2c367-0c11-7b20-9c44-5d0f1c2a7e63"
 
 /// A Codex chat's files in the folder of their day: its own, and one for each of its subagents.
 private struct Files {
@@ -129,18 +130,23 @@ private func event(_ payload: String) -> String {
 private let begins = event(#""type":"task_started""#)
 private let fails = event(#""type":"task_complete","error":{"message":"401: No key"}"#)
 
-/// Codex's hooks don't say that a subagent's request failed, nor that one was given more to do. Its files do.
+/// Codex's hooks don't say that a subagent's request failed, nor that one was given more to do. Its files do, but not
+/// that one ended with the Codex before this one.
 @Test func aCodexTurnGoesByTheFilesOfItsSubagents() async throws {
     let chat = try await Chat("codex"), files = try Files(in: chat.w.root)
     defer { chat.w.d.stop() }
-    let gives = [
-        #"{"type":"response_item","payload":{"type":"function_call","name":"followup_task","call_id":"c","arguments":"{\"target\":\"/root/read_docs\"}"}}"#,
-        event(
-            #""type":"item_completed","item":{"type":"SubAgentActivity","id":"c","kind":"interacted","agent_thread_id":"\#(second)"}"#
-        )
-    ]
+    let gives = [("c", second), ("d", gone)].flatMap { call, id in
+        [
+            #"{"type":"response_item","payload":{"type":"function_call","name":"followup_task","call_id":"\#(call)","arguments":"{\"target\":\"/root/read_docs\"}"}}"#,
+            event(
+                #""type":"item_completed","item":{"type":"SubAgentActivity","id":"\#(call)","kind":"interacted","agent_thread_id":"\#(id)"}"#
+            )
+        ]
+    }
     try files.write(parent, gives)
-    for id in [first, second] { try files.write(id, [begins]) }
+    for id in [first, second, gone] { try files.write(id, [begins]) }
+    let before = Date(timeIntervalSinceNow: -3600)
+    try FileManager.default.setAttributes([.modificationDate: before], ofItemAtPath: files.url(gone).path)
     try await chat.hook("subagent", "SubagentStart", by: first, file: files.url(first))
     #expect(chat.row.subagentTasks == [first: "Check tests"])
     try await chat.hook("done", "Stop", file: files.url(parent))

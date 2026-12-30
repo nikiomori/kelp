@@ -67,13 +67,15 @@ extension SubagentTranscript {
 
     /// The agents at work that Codex's chat `parent` started, by id, each with what it is there for. `known` are those
     /// whose start was heard. No hook tells of one given more to do, nor that one was stopped or its request failed.
-    public static func codexAtWork(parent: URL, known: Set<String>) -> [String: String] {
+    /// `since` is when this Codex began: the file of one that ended with the Codex before doesn't say so.
+    public static func codexAtWork(parent: URL, known: Set<String>, since: Date) -> [String: String] {
         var log = WorkLog()
         log.read(ChatLines.read(parent, count: 262_144, slim: true)?.data ?? Data())
         let said = log.calls.flatMap(\.helpers).filter { $0.ended == nil }
         let tasks = Dictionary(said.map { ($0.id, $0.task) }) { $1 }.merging(known.map { ($0, "") }) { task, _ in task }
         return tasks.filter { id, _ in
-            codexFile(parent: parent, id: id).map { codexEnd($0) == nil } ?? known.contains(id)
+            guard let file = codexFile(parent: parent, id: id) else { return known.contains(id) }
+            return (FileManager.default.modified(file.path) ?? .distantPast) >= since && codexEnd(file) == nil
         }
     }
 
