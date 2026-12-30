@@ -498,6 +498,7 @@ extension AppOfItsOwn {
             tab.view.layoutSubtreeIfNeeded()
             let body = try #require(tab.csv?.view ?? tab.editor?.view)
             let crumbs = try #require(tab.view.allSubviews(of: Breadcrumbs.self).first)
+            #expect(crumbs.isHidden && crumbs.allSubviews(of: NSButton.self).isEmpty)   // off: none are made
             func frame(_ v: NSView) -> NSRect { v.convert(v.bounds, to: nil) }
             let gap = frame(crumbs).minY - frame(body).maxY
             let conflictBar = try #require(tab.conflicts?.bar)

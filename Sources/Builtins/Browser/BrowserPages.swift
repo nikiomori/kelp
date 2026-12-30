@@ -179,8 +179,7 @@ extension NSView {
 
     /// Opens the slot (`height`) to its view's height, or closes it, so what is under it moves rather than jumps.
     func reveal(_ height: NSLayoutConstraint, open: Bool) {
-        let tall = open ? subviews.first?.fittingSize.height ?? 0 : 0
-        if tall != height.constant { height.slide(to: tall, in: superview) }
+        height.slide(to: open ? subviews.first?.fittingSize.height ?? 0 : 0, in: superview)
     }
 }
 

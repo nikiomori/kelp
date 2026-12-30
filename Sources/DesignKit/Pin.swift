@@ -75,10 +75,17 @@ extension NSStackView {
 extension NSLayoutConstraint {
     /// Moves the constant to `constant` while `host` lays out, so what is under it slides rather than jumps: growing,
     /// over `Motion.base` easing out, and shrinking in about two thirds of that, easing in. Off screen it just changes.
+    /// One that stands there, or is on its way there, is left alone. The animator says where it is going: `constant`
+    /// reads as before until the screen refreshes, which it doesn't while the lid is closed.
     public func slide(to constant: CGFloat, in host: NSView?, then done: (@MainActor @Sendable () -> Void)? = nil) {
+        if host?.window == nil { self.constant = constant }
+        guard constant != animator().constant else {
+            done?()
+            return
+        }
         let grows = constant > self.constant
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = host?.window == nil ? 0 : Motion.duration(grows ? Motion.base : Motion.fast)
+            ctx.duration = Motion.duration(grows ? Motion.base : Motion.fast)
             ctx.timingFunction = CAMediaTimingFunction(name: grows ? .easeOut : .easeIn)
             ctx.allowsImplicitAnimation = true
             animator().constant = constant

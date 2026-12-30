@@ -639,7 +639,7 @@ extension OneAtATime {
             _ = try await page.offered().take(36)
             try #require(try await waitFor { page.tab.logins.made?.login != nil })
             // Asks once more, so the change above is through.
-            try await page.passwords.set(.ask, for: nil)
+            try await page.passwords.setUndecided(.ask)
             #expect(try await page.saved("ada") == "old")
             try await page.send([:])
             try await page.load("<p>Welcome back</p>", path: "/home")
