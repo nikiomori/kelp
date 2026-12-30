@@ -38,7 +38,8 @@ extension DrawnWords {
     }
     private static let asks = HeldRegex(/^(› \d+\.|\ +›|•)/)
     private static let waits = HeldRegex(/^• (Messages to be submitted|Queued follow-up)/)
-    private static let note = HeldRegex(/^• (Context compacted|Model changed to|Auto-reviewer)/)
+    private static let note = HeldRegex(
+        /^• (Context compacted|Model changed to|Auto-reviewer|Goal [a-z ]+ Objective:|Goal cleared$)/)
 
     /// The whole message by Codex's colours. Code has one, and so do words that are bold or italic, a list's marks and
     /// a quote. A block of code in a language Codex doesn't know has none.

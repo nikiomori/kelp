@@ -440,6 +440,8 @@ private let notMessages: [(String, [String])] = [
     ("codex", ["\(faint("• "))\(bold("Added")) notes.txt (+2 -0)", "    1 +one"]),
     ("codex", ["\(faint("• "))\(bold("Questions")) 2/2 answered"]),
     ("codex", ["\(faint("• "))Context compacted"]),
+    ("codex", ["\(faint("• "))Goal paused \(faint("Objective: Uploads survive Time: 51s."))"]),
+    ("codex", ["\(faint("• "))Goal cleared"]),
     ("codex", ["  Explored", "    ▸ Ran make test"]),
     ("codex", ["\(faint("• "))Messages to be submitted after next tool call", "  ↳ Also keep a log"]),
     ("codex", ["  Would you like to run it?", "› 1. Yes, proceed (y)", "  2. No (n)"]),
