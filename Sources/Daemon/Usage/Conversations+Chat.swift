@@ -180,7 +180,8 @@ extension Conversations {
         guard Self.keepsHelpers.contains(session.agent), let parent = chatFile(of: session, live: live) else {
             return [:]
         }
-        return SubagentTranscript.helperFiles(parent: parent, since: Date(timeIntervalSinceNow: -1800))
+        let since = session.agent == "hermes" ? Self.began(session) : Date(timeIntervalSinceNow: -1800)
+        return SubagentTranscript.helperFiles(parent: parent, since: since)
     }
     private static let keepsHelpers: Set<String?> = ["omp", "muse", "fx", "hermes"]
 }

@@ -33,6 +33,11 @@ extension LiveSession.State {
         return probe
     }
 
+    /// What a chunk may change on the row beside its status.
+    var rowSays: (String, Int?, LimitHit?, UUID?, UUID, [String: String]?) {
+        (record.summary, record.progress, record.limitHit, record.codexThread, menuID, record.subagents)
+    }
+
     /// Notes what Claude Code or Codex reports of its turn. Both say "done" or "error" when one ends by itself, and
     /// only "idle" when a stop or a "No" cut it short, so that needs no look at the screen, which shows the words of an
     /// older stop again. OpenCode says "idle" after every turn. Where Codex's hooks said otherwise, its files are asked
@@ -207,6 +212,8 @@ extension LiveSession.State {
     /// OpenCode for the conversation itself. fx's socket (`herdr`) doesn't tell, so its records do.
     /// A clear takes the records under its id along ("a1/b2" under "a1"), and one with no id takes them all.
     private mutating func subagentReported(_ report: ProgramStatus.Report) {
+        // Muse tells the same way of its own turn after a subagent's end, and of each command that runs, a server too.
+        if agent.id == "muse", let id = report.id, !id.hasPrefix("agent-") { return }
         var running = record.subagents ?? [:], tasks = record.subagentTasks ?? [:]
         if let id = report.id, report.state == "working" || report.state == "blocked" {
             if running[id] == nil, !hooked || agent.hooks == .herdr { running[id] = "" }

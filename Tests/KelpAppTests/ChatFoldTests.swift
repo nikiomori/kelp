@@ -48,6 +48,18 @@ private func say(_ id: String, _ second: Double, over: Bool? = nil) -> Turn {
             ["q", "work a", "a", "work b", "b"]
         ),
         ([ask("q", 0), did("d"), say("a", 9, over: true), did("e")], true, ["q", "work a", "a", "e"]),
+        // It was stopped in its words, and the agents it had sent woke it. Words an error cut short are no answer.
+        (
+            [ask("q", 0), did("d"), say("a", 9, over: false), did("e"), say("w", 15), did("f"), say("b", 20)], false,
+            ["q", "work a", "a", "work b", "b"]
+        ),
+        ([ask("q", 0), did("d"), say("a", 9, over: false), say("b", 20, over: true)], true, ["q", "work a", "a", "b"]),
+        ([ask("q", 0), did("d"), say("a", 9, over: false)], true, ["q", "work d", "a"]),
+        // Stopped, and told something else: its words stay in their own turn.
+        (
+            [ask("q", 0), did("d"), say("a", 9, over: false), ask("r", 10), did("e"), say("b", 20)], false,
+            ["q", "work a", "a", "r", "work b", "b"]
+        ),
         // What the user sent amid the work stays in sight, and the work on both its sides folds.
         (
             [ask("q", 0), did("d"), ask("m", 4, amid: true), did("e"), say("a", 9)], false,

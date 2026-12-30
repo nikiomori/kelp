@@ -43,6 +43,17 @@ private func helper(_ id: String, ended: Bool = false, failed: Bool = false, at:
     #expect(model.state(of: helper("a1", ended: true)).works)   // sent on with more to do
 }
 
+/// One that nothing is known of is only counted, until it asks for something, and one with a row where it was started
+/// isn't named twice.
+@Test @MainActor func theAgentsAtWorkAreNamedOnce() {
+    let (model, app) = chat("muse", [helper("a1")])
+    var runs = [("a1", "", "Review it"), ("b", "", nil), ("c", "explorer", nil), ("d", "", "Count it"), ("e", "", nil)]
+        .map { Subagent(id: $0.0, kind: $0.1, task: $0.2, started: start) }
+    runs[4].asks = true
+    app.sessions[0].subagentRuns = runs
+    #expect(model.untoldRuns.map(\.id) == ["c", "d", "e"])
+}
+
 /// One that was given more to do has a row for each time, and one is at work.
 @Test @MainActor func anAgentGivenMoreToDoWorksInItsLastRow() {
     let first = helper("a1", ended: true), more = helper("a1", at: start + 90)

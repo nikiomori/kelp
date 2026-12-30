@@ -195,8 +195,6 @@ extension LiveSession {
         }
     }
 
-    /// Whether the turn is over and the row says working all the same, for what goes on after it.
-    var holds: Bool { state.withLock { $0.kept.holding } }
     /// When something was last heard of a turn that was held for subagents and has none left. nil for any other.
     var subagentsDone: Date? {
         state.withLock { $0.kept.holding && $0.record.subagents == nil ? $0.lastHookAt : nil }

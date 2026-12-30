@@ -63,10 +63,7 @@ public enum CrushChat {
                 guard size < count else { return whole = false }
                 let raw = AgentDatabases.blob(st, 1), data = slim ? ChatTail.withoutPictures(raw) : raw
                 size += data.count
-                let blocks = (JSONL.object(data)?["parts"] as? [[String: Any]] ?? []).compactMap { block in
-                    (block["data"] as? [String: Any]).map { (block["type"] as? String ?? "", $0) }
-                }
-                let named = AgentDatabases.text(st, 3)
+                let blocks = parts(data), named = AgentDatabases.text(st, 3)
                 if model == nil, !named.isEmpty { model = named }
                 // An answer is there from its first word on. When it was done is said at its end.
                 let ended = blocks.last { $0.0 == "finish" }?.1["time"] as? Double ?? 0
@@ -88,6 +85,64 @@ public enum CrushChat {
         return [
             ChatLines.compacted((words as? String)?.components(separatedBy: "\n\n<compaction_info ").first, at: at)
         ]
+    }
+
+    private static func parts(_ row: Data) -> [(type: String, data: [String: Any])] {
+        (JSONL.object(row)?["parts"] as? [[String: Any]] ?? []).compactMap { block in
+            (block["data"] as? [String: Any]).map { (block["type"] as? String ?? "", $0) }
+        }
+    }
+
+    /// The agents that a chat sent, as Crush counts them itself: one is at work until its report. A call that takes
+    /// over a minute goes on as one too, and one that reported may be given more to do. Each look reads on from the
+    /// one before, for a chat's messages may be many megabytes.
+    public struct Sent: Sendable {
+        private var read: Int?   // the last row read, of those that Crush doesn't take back
+        private var sent: [String: (call: String, task: String)] = [:], working: Set<String> = []   // by their names
+
+        public init() {}
+
+        /// Those at work of what the chat in `url` sent since `since`, by their calls' ids, each with what it is there
+        /// for.
+        public mutating func atWork(_ url: URL, since: Date) -> [String: String] {
+            guard let id = url.fragment, UUID(uuidString: id) != nil else { return [:] }
+            _ = AgentDatabases.copied(url) { db in
+                if read == nil {
+                    let last = """
+                        SELECT rowid FROM messages WHERE created_at < ? ORDER BY created_at DESC, rowid DESC LIMIT 1
+                        """
+                    AgentDatabases.query(db, last, Int64(since.timeIntervalSince1970)) {
+                        read = AgentDatabases.int($0, 0)
+                    }
+                }
+                let sql = #"""
+                    SELECT rowid, CASE WHEN instr(parts, 'sub_agent_report') OR instr(parts, '\"label\":')
+                     THEN json_object('parts', json(parts)) END FROM messages
+                    WHERE session_id = '\#(id)' AND rowid > ? AND role IN ('tool', 'user') ORDER BY rowid
+                    """#
+                AgentDatabases.query(db, sql, Int64(read ?? 0)) { st in
+                    read = AgentDatabases.int(st, 0)
+                    for (type, data) in parts(AgentDatabases.blob(st, 1)) { hear(type, data) }
+                }
+            }
+            return Dictionary(working.compactMap { sent[$0] }) { $1 }
+        }
+
+        private mutating func hear(_ type: String, _ data: [String: Any]) {
+            let told = JSONL.object(Data((data["metadata"] as? String ?? "").utf8)) ?? data
+            guard let name = told["label"] as? String else { return }
+            if type == "sub_agent_report" { working.remove(name) }
+            let isNew = data["name"] as? String == "agent_dispatch" || told["backgrounded"] as? Bool == true
+            guard type == "tool_result", isNew || told["reopened"] as? Bool == true,
+                let call = data["tool_call_id"] as? String
+            else { return }
+            if isNew || sent[name] == nil {
+                // Crush puts a first name before the label it was given: "amy-tests".
+                let label = name.split(separator: "-", maxSplits: 1).last.map(String.init) ?? name
+                sent[name] = (call, told["task"] as? String ?? label)
+            }
+            working.insert(name)
+        }
     }
 
     private static func lines(

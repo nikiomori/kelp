@@ -8,6 +8,10 @@ import Testing
 
 // A turn whose subagents go on isn't over, for the agents whose Stop doesn't say so (`SubagentWatch`).
 
+extension LiveSession {
+    var isHeld: Bool { state.withLock(\.kept.holding) }
+}
+
 private struct Chat {
     let w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession
     var row: Session { live.snapshot }
@@ -48,7 +52,7 @@ func aTurnGoesOnWhileItsSubagentsWork(woken: Bool, isCut: Bool) async throws {
     try await chat.hook("subagent", "SubagentStop", by: "b")
     #expect(chat.row.status == .working && chat.live.subagentsDone != nil)
     if woken { try await chat.hook("working", "UserPromptSubmit") }
-    #expect(chat.live.holds != woken && chat.row.answered == (woken ? nil : true))
+    #expect(chat.live.isHeld != woken && chat.row.answered == (woken ? nil : true))
     if !woken { #expect(try await chat.ends(isCut ? .idle : .done)) }
     #expect((chat.row.summary == "Stopped by you") == isCut)
 }
@@ -103,7 +107,7 @@ func aSubagentsQuestionOutlivesTheTurn(_ when: String, at: TimeInterval) async t
     if when != "before" { try await asks() }
     #expect(chat.row.status == .waiting && chat.row.subagentRuns?.map(\.asks) == [true])
     try await chat.hook("command", "PostToolBatch", by: "a", at: 4)
-    #expect(chat.row.status == .working && chat.row.answered == true && chat.live.holds)
+    #expect(chat.row.status == .working && chat.row.answered == true && chat.live.isHeld)
     try await chat.hook("subagent", "SubagentStop", by: "a")
     #expect(try await chat.ends())
 }
@@ -117,7 +121,7 @@ func aSubagentsQuestionOutlivesTheTurn(_ when: String, at: TimeInterval) async t
     try await chat.hook("waiting", "PermissionRequest", by: "a", asks: make)
     try await chat.hook("subagent", "SubagentStop", by: "b")
     try await chat.hook("working", "UserPromptSubmit")
-    #expect(chat.row.status == .waiting && chat.row.summary == "Allow make?" && !chat.live.holds)
+    #expect(chat.row.status == .waiting && chat.row.summary == "Allow make?" && !chat.live.isHeld)
     try await chat.hook("command", "PostToolBatch", by: "a")
     #expect(chat.row.status == .working && chat.row.answered == nil)
 }

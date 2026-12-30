@@ -368,13 +368,15 @@ private func write(_ sql: String, to home: URL) throws {
     try write(
         """
         CREATE TABLE sessions (id TEXT, source TEXT, parent_session_id TEXT, model TEXT, model_config TEXT,
-            ended_at REAL);
+            title TEXT, started_at REAL, ended_at REAL);
         CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT,
             tool_call_id TEXT, timestamp REAL, finish_reason TEXT, reasoning TEXT, reasoning_content TEXT,
             _compressed_summary INTEGER, active INTEGER DEFAULT 1, compacted INTEGER, display_kind TEXT,
             display_metadata TEXT, display_order INTEGER);
-        INSERT INTO sessions (id, source, parent_session_id, ended_at) VALUES ('mine', 'local', NULL, NULL),
-            ('one', 'subagent', 'mine', NULL), ('two', 'subagent', 'mine', NULL), ('old', 'subagent', 'mine', 7);
+        INSERT INTO sessions (id, source, parent_session_id, started_at, ended_at) VALUES
+            ('mine', 'local', NULL, 1, NULL), ('one', 'subagent', 'mine', 9e9, NULL),
+            ('two', 'subagent', 'mine', 9e9, NULL), ('old', 'subagent', 'mine', 9e9, 7),
+            ('lost', 'subagent', 'mine', 2, NULL);
         INSERT INTO messages (session_id, role, content, tool_calls, timestamp, display_order) VALUES
             ('one', 'assistant', '', '\(read("a.swift"))', 5, 1), ('two', 'assistant', '', '\(read("b.swift"))', 6, 2),
             ('old', 'assistant', '', '\(read("c.swift"))', 7, 3);

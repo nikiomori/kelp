@@ -264,7 +264,7 @@ extension LiveSession {
         mutating func sync() -> Session? {
             record.subagentsAsk(kept.asking.keys)
             let status = kelpQuestion == nil || detector.status == .exited ? detector.status : .waiting
-            var said = wordQuestion()
+            var said = wordQuestion() || shown.unsettled != nil   // the callback settles it (`SubagentWatch`)
             // A status read off the screen is a guess and is marked as one (`Session.guessed`); hooks and the program's
             // own reports aren't. So is one from `releaseStale` ("no sign of life"), because a still screen is all it
             // had, whatever the agent reported before. It follows the source even when the status stays: a hook that

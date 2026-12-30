@@ -75,7 +75,7 @@ private struct Chat {
     try await chat.hook("subagent", "SubagentStart", by: "a")
     for one in [chat, other] {
         try await one.hook("done", "Stop")
-        #expect(try one.row.status == .working && one.row.goal != nil && !one.live.holds)
+        #expect(try one.row.status == .working && one.row.goal != nil && !one.live.isHeld)
     }
     try await chat.hook("subagent", "SubagentStop", by: "a")
     try chat.codex.goal("Uploads and drafts survive")
@@ -182,7 +182,7 @@ func aTurnOfCodexsEndsWithNoStop(command: String, report: String, written: Strin
     try chat.codex.turn("task_complete")
     try chat.reports("done", byItself: false)
     try chat.live.settle(by: chat.codex.chat)
-    #expect(try chat.row.status == .working && chat.live.holds)
+    #expect(try chat.row.status == .working && chat.live.isHeld)
 }
 
 /// Once the plan's limit has reset, a goal that it stopped goes on with Codex's own command for that. Codex would

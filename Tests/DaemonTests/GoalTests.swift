@@ -74,7 +74,7 @@ func anAgentThatSaysItGoesOnWorksTowardItsGoal(end: String, status: AgentStatus)
     _ = try await p.c.call(SessionHook(id: s.id, event: "subagent", hookName: "SubagentStart", agentId: "a"))
     for goal in ["tests pass", "tests and docs pass"] {
         _ = try await p.c.call(SessionHook(id: s.id, event: "done", hookName: "Stop", goal: goal))
-        #expect(live.snapshot.status == .working && live.snapshot.goal == goal && !live.holds)
+        #expect(live.snapshot.status == .working && live.snapshot.goal == goal && !live.isHeld)
     }
     _ = try await p.c.call(SessionHook(id: s.id, event: "subagent", hookName: "SubagentStop", agentId: "a"))
     _ = try await p.c.call(SessionHook(id: s.id, event: end, hookName: end == "done" ? "Stop" : nil))

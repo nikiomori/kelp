@@ -30,7 +30,13 @@ final class StateOnScreen: Sendable {
 }
 
 /// The state an agent's screen showed last (`LiveSession.readState`), and what was printed by then.
-struct ShownState { var state: ProgramStatus.Report?, read = -1 }
+struct ShownState {
+    var state: ProgramStatus.Report?, read = -1
+    /// What an agent without hooks told of its turn, until its subagents are looked at (`SubagentWatch.settle`).
+    var unsettled: ProgramStatus.Report?
+    /// Whether subagents are looked after since (`SubagentWatch.start`), and the chat that sent them.
+    var isWatched = false, chat: SubagentWatch.Chat?
+}
 
 extension LiveSession.State {
     var showsState: Bool { ProgramStatus.showing.contains(agent.id) }
@@ -38,8 +44,11 @@ extension LiveSession.State {
     /// Whether Hermes was told something in the last 10 s and isn't seen at work yet. Told more, it ends that turn as
     /// it begins, and drops the first message unread.
     var beginsTurn: Bool {
-        showsState && record.status != .working && !kept.unheard.isEmpty && Date().timeIntervalSince(lastSentAt) < 10
+        showsState && !turnRuns && !kept.unheard.isEmpty && Date().timeIntervalSince(lastSentAt) < 10
     }
+
+    /// Whether the agent itself is at work. A turn that is held for its subagents is over.
+    var turnRuns: Bool { record.status == .working && !kept.holding }
 
     /// Whether anything was printed since the last look at the state its screen shows.
     fileprivate mutating func stateDue() -> Bool {
