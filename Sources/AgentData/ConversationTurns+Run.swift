@@ -50,7 +50,7 @@ extension ConversationTurns {
             case "agent", "task": helpers += (args?["tasks"] as? [Any])?.count ?? 1
             case _ where WorkLog.codexStarts.contains(name): helpers += 1
             case "todowrite", "update_plan", "todo", "wait", "taskcreate", "taskupdate", "tasklist", "taskget",
-                "wait_agent", "list_agents", "close_agent", "interrupt_agent":
+                "wait_agent", "list_agents", "close_agent", "interrupt_agent", "get_goal", "create_goal", "update_goal":
                 break
             default: others += 1
             }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a chat's agent works toward, as its conversation's file says: the goal it was set and the plan it keeps.
+/// What a chat's agent works toward, as its conversation says: the goal it was set and the plan it keeps.
 public struct ChatAims: Codable, Sendable, Equatable {
     /// A part of the plan. Only oh-my-pi names its parts; another agent's plan is one part with no name.
     public struct Phase: Codable, Sendable, Equatable {

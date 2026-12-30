@@ -104,6 +104,7 @@ public enum ConversationTurns {
         private var settled = Run(), plans = PlanFiles(), places = Places()
         /// What was asked and isn't answered yet, by the call, and the form that the next message answers.
         var asked: [String: [Asked]] = [:], closed: [SessionQuestion]?
+        var goal = Goal()   // Codex's
         private(set) var at: String?   // the entry's being read
         private var before: String?   // the entry's before it
         private var thought: SessionConversation.Thought?   // not followed by a step or words yet
@@ -171,6 +172,7 @@ public enum ConversationTurns {
                 }
             default: break
             }
+            if let payload { noteGoal(payload) }
         }
 
         /// Reads a line about one of Claude Code's slash commands: the command, or what it printed. A command that

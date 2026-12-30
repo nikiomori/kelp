@@ -90,7 +90,7 @@ private struct Chat {
 }
 
 /// A chat closed with its goal open goes on with it when it is opened again. One that was met before, or paused, stays
-/// what it is, and the next turn ends with its Stop.
+/// what it is, and the next turn ends with its Stop. The chat shows the goal as Codex keeps it.
 @Test(arguments: ["active", "complete", "paused"]) func aChatOpenedAgainKeepsItsGoal(status: String) async throws {
     let w = try Chat.kelp(), chat = try await Chat(w), goesOn = status == "active"
     defer { w.d.stop() }
@@ -108,6 +108,9 @@ private struct Chat {
         try await chat.hook("working", "UserPromptSubmit")
         try chat.begins()
     }
+    let shown = try await w.c.call(SessionConversation(id: chat.id))?.aims?.goal
+    #expect(shown?.text == (status == "complete" ? nil : "Uploads survive"))
+    #expect(shown?.paused == (status == "paused" ? 90 : nil))
     try await chat.hook("done", "Stop")
     #expect(try chat.row.status == (goesOn ? .working : .done) && chat.row.goal == (goesOn ? "Uploads survive" : nil))
 }
@@ -159,4 +162,11 @@ func aTurnOfCodexsEndsWithNoStop(command: String, report: String, written: Strin
     try chat.reports("done", byItself: false)
     try chat.live.settle(by: chat.codex.chat)
     #expect(try chat.row.status == .working && chat.live.holds)
+}
+
+/// The window reads a chat again when its goal changed. The chat's file doesn't say that it got stuck.
+@Test func aChatIsReadAgainWhenItsGoalChanged() throws {
+    let codex = try StandInCodex(), before = ChatFile.version(of: codex.chat)
+    try codex.goal("Uploads survive", "blocked")
+    #expect(ChatFile.version(of: codex.chat) != before)
 }

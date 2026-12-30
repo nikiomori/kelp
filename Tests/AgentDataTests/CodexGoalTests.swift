@@ -5,7 +5,7 @@ import Testing
 
 @testable import AgentData
 
-// The goal of a Codex chat, as its database has it.
+// The goal of a Codex chat: as its database has it, and what its chat shows of it.
 
 private let changed = Date(timeIntervalSince1970: 1_798_000_000)
 
@@ -38,4 +38,54 @@ func codexsGoalIsShownUntilItIsMet(status: String, seconds: Int, shown: ChatAims
     try newer.goal("New")
     #expect(CodexGoal.atWork(in: newer.chat) == "New")
     #expect(CodexGoal.database(beside: home.appendingPathComponent("sessions/2026/12/30/chat.jsonl")) == nil)
+}
+
+// Lines of a chat's file.
+private func item(_ fields: String) -> String { #"{"type":"response_item","payload":{\#(fields)}}"# }
+private func event(_ type: String, _ more: String = "") -> String {
+    #"{"type":"event_msg","payload":{"type":"\#(type)"\#(more)}}"#
+}
+private func said(_ role: String, _ text: String) -> String {
+    item(#""type":"message","role":"\#(role)","content":[{"type":"\#(role)_text","text":"\#(text)"}]"#)
+}
+private func told(_ words: String, _ source: String = "user_goal") -> String {
+    said("user", #"<codex_internal_context source=\"\#(source)\">\n\#(words)\n</codex_internal_context>"#)
+}
+private func stands(_ status: String) -> String {
+    event("thread_goal_updated", #","goal":{"objective":"Uploads survive","status":"\#(status)"}"#)
+}
+/// The model says how the goal went, and Codex answers with how it stands now.
+private func updates(_ status: String) -> [String] {
+    [
+        item(#""type":"function_call","name":"update_goal","namespace":"goals","call_id":"u","arguments":"{}""#),
+        item(#""type":"function_call_output","call_id":"u","output":"{\"goal\":{\"status\":\"\#(status)\"}}""#)
+    ]
+}
+// Codex tells its model only the start of a long goal.
+private let set = [
+    told(#"User set the goal: \"[objective omitted]\"\nUser set goal status: \"active\"."#), stands("active")
+]
+private let begins = [event("task_started"), told("Continue working toward the active thread goal.", "goal")]
+private let ends = event("task_complete")
+
+private let met: [String] =
+    set + begins + [said("assistant", "One is left."), ends] + begins + updates("complete")
+    + [said("assistant", "All survive."), ends]
+private let stuck: [String] = set + begins + updates("blocked") + [said("assistant", "The key is missing."), ends]
+private let dropped: [String] =
+    set + begins + [
+        said("assistant", "One is left."), told(#"User set goal status: \"paused\"."#), stands("paused"),
+        event("turn_aborted"), told("User cleared the goal.")
+    ]
+
+/// The goal stands in the chat as the user typed it, and that it is met after what Codex says of that. How Codex tells
+/// its model to go on doesn't, nor what else the user did to it: the line over the field shows how it stands.
+@Test(arguments: [
+    (met, ["agent One is left.", "agent All survive.", "did Goal met"]), (stuck, ["agent The key is missing."]),
+    (dropped, ["agent One is left."])
+])
+func theChatShowsCodexsGoal(lines: [String], shown: [String]) {
+    let turns = ConversationTurns.chat(inTail: Data(lines.joined(separator: "\n").utf8), cut: false).turns
+    #expect(turns.map { "\($0.role.rawValue) \($0.note?.words ?? $0.text)" } == ["user /goal Uploads survive"] + shown)
+    #expect(turns.allSatisfy { $0.steps == nil })
 }

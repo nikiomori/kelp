@@ -22,7 +22,9 @@ extension Conversations {
             let chat = chats.chat(in: file, limit: limit, page: pages.page)
         else { return nil }
         guard session.agent == Session.codexAgent else { return chat }
-        return SubagentTranscript.codexEnds(chat, parent: file, atWork: Set((session.subagents ?? [:]).keys))
+        var whole = SubagentTranscript.codexEnds(chat, parent: file, atWork: Set((session.subagents ?? [:]).keys))
+        if let goal = CodexGoal.open(in: file)?.aim { whole.aims = ChatAims(plan: chat.aims?.plan ?? [], goal: goal) }
+        return whole
     }
 
     /// Something that changes whenever the end of a conversation on a host does.
@@ -110,7 +112,10 @@ final class ChatFile: Sendable {
 
     static func version(of file: URL) -> String {
         // A database's newest rows are in its WAL, which is written over from its start.
-        let beside = file.pathExtension == "db" ? file.path + "-wal" : ChatLines.planMode(beside: file)?.path
+        let beside =
+            file.pathExtension == "db"
+            ? file.path + "-wal"
+            : ChatLines.planMode(beside: file)?.path ?? CodexGoal.database(beside: file).map { $0.path + "-wal" }
         let parts = [file.path] + [beside].compactMap(\.self)
         let sizes = parts.compactMap { path -> String? in
             var info = stat()
