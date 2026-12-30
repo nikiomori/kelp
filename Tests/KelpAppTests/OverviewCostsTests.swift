@@ -23,24 +23,20 @@ private func part(
         days: days.sorted { $0.key < $1.key }.map { .init(day: $0.key, cost: $0.value) })
 }
 
-private func pull(
-    _ number: Int, _ branch: String, state: String = "OPEN", merged: String? = nil, merge: String = "CLEAN"
-)
-    -> GitHub.PullRequest
-{
+private func pull(_ number: Int, _ branch: String, merged: String? = nil) -> GitHub.PullRequest {
     var pr = GitHub.PullRequest(
         number: number, title: "PR \(number)", url: "", author: "ada", headRefName: branch, isDraft: false,
-        state: state,
-        checks: .init(passed: 6))
+        state: merged == nil ? "OPEN" : "MERGED", checks: .init(passed: 6))
     pr.mergedAt = merged
-    pr.mergeState = merge
     return pr
 }
 
 private func costs(
     _ parts: [UsageTasks.Part], committed: [String: Date] = [:], _ known: OverviewCosts.Known = .init()
 ) -> OverviewCosts {
-    OverviewCosts(.init(parts: parts, committed: committed), days: week, known: known)
+    var known = known
+    for repo in parts.compactMap(\.repo) where known.projects[repo] == nil { known.projects[repo] = repo }
+    return OverviewCosts(.init(parts: parts, committed: committed), days: week, known: known)
 }
 
 /// Everything done on a branch is one piece of work, whichever chat and agent did it, and it costs all that. A chat on
@@ -55,11 +51,10 @@ private func costs(
             part("a", on: ["2026-12-22": 0.5])
         ], known)
     let emails = try #require(made.tasks.first { $0.pr?.number == 128 })
-    #expect(emails.title == "PR 128" && emails.state == .ready && emails.chats.map(\.id) == ["a", "b"])
+    #expect(emails.title == "PR 128" && emails.isOpen && emails.chats.map(\.id) == ["a", "b"])
     #expect(emails.spent(\.all).dollars == 10 && emails.spent(\.week).dollars == 9)
     #expect(emails.spent(\.today).dollars == 7)
     #expect(made.tasks.first { $0.pr == nil }?.spent(\.all).dollars == 0.5)
-    #expect(made.days.map(\.cost) == [0, 0, 0, 0, 2, 0, 7.5] && made.spentToday == 7.5)
     #expect(made.dollars(of: "a") == 6.5)
 }
 
@@ -84,7 +79,7 @@ private func costs(
 func aBranchShowsItsOpenPullRequestOrTheLastMerged(open: [Int], merged: [(Int, String?)], shown: Int?) {
     var known = OverviewCosts.Known()
     known.open = ["shop": [pull(1, "y")] + open.map { pull($0, "x") }, "docs": [pull(2, "x")]]
-    known.merged["shop"] = merged.map { pull($0, "x", state: "MERGED", merged: $1) }
+    known.merged["shop"] = merged.map { pull($0, "x", merged: $1) }
     #expect(costs([part("a", branch: "x", on: ["2026-12-22": 1])], known).tasks.map(\.pr?.number) == [shown])
 }
 
@@ -118,130 +113,141 @@ func aBranchShowsItsOpenPullRequestOrTheLastMerged(open: [Int], merged: [(Int, S
             part("c", "codex", api: false, on: ["2026-12-20": 4]), part("d", "kimi", api: nil, on: ["2026-12-22": 9]),
             part("e", "kimi", api: false, on: ["2026-12-22": 9])
         ], known)
-    #expect(made.groups.map(\.pay) == [.api, .plan("codex"), .unknown("kimi")])
-    #expect(made.groups[0].total == 5 && abs(made.groups[1].total - 0.3) < 1e-9)
-    #expect(made.groups[1].rows.map { OverviewSpent.percent($0.amount.share) } == ["10 %", "20 %"])
-    #expect(made.groups[1].rows.map { made.groups[1].pay.words($0.amount.price) } == ["≈ $102.00", "≈ $4.00"])
+    let codex = try #require(made.tasks.first { $0.id == "c" }).spent(\.week)
+    #expect(codex.words == "≈ $4.00" && codex.ofWeeks { $0 } == "20 % of your codex week")
     let shared = try #require(made.tasks.first { $0.chats.count == 2 })
     #expect(shared.spent(\.all).words == "$5.00 · ≈ $102.00" && shared.spent(\.today).words == "$5.00 · ≈ $1.00")
     #expect(shared.spent(\.today).ofWeeks { $0 } == "5.00 % of your codex week")
-    let kimi = try #require(made.tasks.first { $0.chats[0].agent == "kimi" }).spent(\.all)
+    let kimi = try #require(made.tasks.first { $0.id == "e" }).spent(\.all)
     #expect(kimi.words == "≈ $9.00" && kimi.ofWeeks { $0 } == nil)
-    #expect(made.spentToday == 5)
+    // What was paid and what wasn't stand side by side for the whole week too.
+    #expect(made.facts(since: midnight, \.today, inProjects: true) == "Nothing merged yet, $5.00 · ≈ $19.00.")
 }
 
-/// A piece of work is done once it is merged, or committed with nothing left over and no pull request.
+/// A piece of work is done once it is merged, or committed with nothing left over, nobody at it and no pull request.
 @MainActor @Test func workIsDoneOnceMergedOrCommitted() {
     let at = midnight.addingTimeInterval(3600)
-    func state(
+    func task(
         pr: GitHub.PullRequest? = nil, status: AgentStatus = .idle, committed: Bool = false, left: Bool = false
-    ) -> OverviewTask.State? {
+    ) -> OverviewTask? {
         var known = OverviewCosts.Known()
         if let pr {
             known.open["shop"] = pr.mergedAt == nil ? [pr] : []
             known.merged["shop"] = [pr]
         }
-        known.chats["a"] = .init(title: "t", status: status, uncommitted: left ? .init(added: 3, removed: 1) : nil)
+        known.chats["a"] = .init(title: "t", status: status, uncommitted: left)
         return costs(
             [part("a", branch: pr?.headRefName, on: ["2026-12-22": 1])], committed: committed ? ["a": at] : [:], known
-        ).tasks.first?.state
+        ).tasks.first
     }
-    let merged = pull(1, "x", state: "MERGED", merged: at.formatted(.iso8601))
-    #expect(state(pr: merged) == .done(at) && state(pr: merged, status: .working) == .done(at))
-    #expect(state(pr: pull(1, "x")) == .ready)
-    #expect(state(pr: pull(1, "x", merge: "BLOCKED")) == .open)
-    #expect(state(status: .waiting) == .asks && state(status: .working, committed: true) == .working)
-    #expect(state(committed: true) == .done(at) && state(committed: true, left: true) == .open)
-    #expect(state() == .open)
+    let merged = task(pr: pull(1, "x", merged: at.formatted(.iso8601)), status: .working)
+    #expect(merged?.mergedAt == at && merged?.isOpen == false && merged?.committedAt == nil)
+    #expect(task(pr: pull(1, "x"))?.isOpen == true)
+    #expect(task()?.isOpen == false && task()?.committedAt == nil)
+    #expect(task(committed: true)?.committedAt == at)
+    #expect(task(committed: true, left: true)?.committedAt == nil)
+    #expect(task(status: .working, committed: true)?.committedAt == nil)
 }
 
-/// Today shows a project for what got done, for what waits there, or for what it spent, the busiest first; what was
-/// done before today isn't today's.
+/// Today has a line for each project where something was merged or committed, or that took time or money, the dearest
+/// first. What was done before today isn't today's, and a project nobody was at isn't there.
 @MainActor @Test func todayIsByProject() {
     var known = OverviewCosts.Known()
     let at = midnight.addingTimeInterval(3600)
     known.merged["shop"] = [
-        pull(1, "a", state: "MERGED", merged: at.formatted(.iso8601)),
-        pull(2, "b", state: "MERGED", merged: midnight.addingTimeInterval(-3600).formatted(.iso8601))
+        pull(1, "a", merged: at.formatted(.iso8601)),
+        pull(2, "b", merged: midnight.addingTimeInterval(-3600).formatted(.iso8601))
     ]
-    known.open["docs"] = [pull(3, "c")]
+    known.open = ["shop": [pull(4, "f")], "docs": [pull(3, "c")]]
+    known.trails["g"] = [.init(at: at, status: .working), .init(at: at.addingTimeInterval(600), status: .done)]
     let made = costs(
         [
-            part("a", branch: "a", on: ["2026-12-22": 1]), part("b", branch: "b", on: ["2026-12-21": 1]),
+            part("a", branch: "a", on: ["2026-12-22": 1]), part("b", branch: "b", on: ["2026-12-21": 4]),
+            part("f", branch: "f", on: ["2026-12-22": 0.5]),
             part("c", branch: "c", project: "docs", on: ["2026-12-20": 1]),
-            part("d", project: "site", on: ["2026-12-22": 2]),
-            part("e", project: "quiet", on: ["2026-12-20": 1])
-        ], known)
-    let projects = made.projects(since: midnight)
-    #expect(projects.map(\.id) == ["shop", "site", "docs"])
+            part("d", project: "site", on: ["2026-12-22": 2]), part("e", project: "notes", on: ["2026-12-20": 8]),
+            part("g", project: "wiki", on: ["2026-12-20": 1])
+        ], committed: ["e": at], known)
+    let lines = made.today(since: midnight, now: at)
     #expect(
-        projects.map { "\($0.done.count) \($0.open.count) \($0.spent.words ?? "-")" } == [
-            "1 0 $1.00", "0 0 $2.00", "0 1 -"
+        lines.map { "\($0.name): \($0.words), \($0.spent.words ?? "-")" } == [
+            "site: Nothing merged yet, $2.00", "shop: 1 merged, 1 open, $1.50", "wiki: Nothing merged yet, -",
+            "notes: 1 committed, -"
         ])
-    // Asked for another day, the page isn't given this one's.
-    #expect(made.projects(since: midnight.addingTimeInterval(-86400)).first?.done.count == 2)
-    #expect(made.projects(since: midnight).first?.done.count == 1)
-    #expect(OverviewToday.facts(made, since: midnight) == "1 done · 1 ready to merge")
-    #expect(OverviewWeek.facts(made) == "2 done · $6.00 this week")
+    #expect(lines.allSatisfy { $0.goal == nil && $0.task == nil })
+}
+
+/// The week has a line for each goal with all that was done for it, and one for every other piece of work, the dearest
+/// first. A click shows the goal, or the piece itself. A test has no catalog, so it reads "1 chats" for "1 chat".
+@MainActor @Test func theWeekIsByGoalAndPiece() {
+    let start = midnight.addingTimeInterval(-6 * 86400)
+    let made = costs([
+        part("a", branch: "a", on: ["2026-12-15": 50, "2026-12-20": 1]), part("b", branch: "b", on: ["2026-12-21": 3]),
+        part("b2", branch: "b", on: ["2026-12-21": 1]), part("c", branch: "c", on: ["2026-12-22": 2]),
+        part("old", branch: "old", on: ["2026-12-15": 9])
+    ])
+    let goal = OverviewCosts.Goal(id: "goal", name: "Day and night", project: "shop", chats: ["a", "b"])
+    let lines = made.week(since: start, goals: [goal], now: midnight)
+    #expect(
+        lines.map { "\($0.name): \($0.words), \($0.spent.words ?? "-")" } == [
+            "Day and night: shop, 3 chats, $5.00", "Title of c: shop, 1 chats, $2.00"
+        ])
+    #expect(lines.map(\.goal) == ["goal", nil] && lines.map(\.task?.id) == [nil, "shop|c"])
+}
+
+/// The line under the title counts what was merged in the span, with the projects on the day's page only.
+@MainActor
+@Test(
+    arguments: [
+        ([Double](), true, "Nothing merged yet, $3.00."), ([1], true, "1 pull requests merged in 1 projects, $3.00."),
+        ([1, 2, -30], true, "2 pull requests merged in 1 projects, $3.00."),
+        ([1, 2, -30], false, "3 pull requests merged, $3.00."), ([1, -900], false, "1 pull requests merged, $3.00.")
+    ] as [([Double], Bool, String)])
+func theDayInOneLine(hours: [Double], inProjects: Bool, says: String) {
+    var known = OverviewCosts.Known()
+    known.merged["shop"] = hours.enumerated().map { at, hour in
+        pull(at, "b\(at)", merged: midnight.addingTimeInterval(hour * 3600).formatted(.iso8601))
+    }
+    let branches = hours.indices.map { part("c\($0)", branch: "b\($0)", on: [:]) }
+    let made = costs(branches + [part("d", on: ["2026-12-22": 3])], known)
+    let start = inProjects ? midnight : midnight.addingTimeInterval(-6 * 86400)
+    #expect(made.facts(since: start, inProjects ? \.today : \.week, inProjects: inProjects) == says)
+}
+
+/// The time at work is what lies between a turn's start and its end, in the span only. One still going lasts until
+/// now, and waiting for an answer is no work.
+@Test(
+    arguments: [
+        ([(AgentStatus, Double)](), 0.0), ([(.working, 10), (.done, 40)], 30),
+        ([(.working, -60), (.done, 20)], 20), ([(.working, -60), (.done, -20)], 0),
+        ([(.working, 10), (.waiting, 20), (.working, 50), (.done, 55)], 15), ([(.done, 5), (.working, 90)], 30)
+    ] as [([(AgentStatus, Double)], Double)])
+@MainActor func timeAtWork(changes: [(AgentStatus, Double)], minutes: Double) {
+    let trail = changes.map { SessionHistory.Change(at: midnight.addingTimeInterval($1 * 60), status: $0) }
+    let end = midnight.addingTimeInterval(120 * 60)
+    #expect(OverviewCosts.worked(trail, since: midnight, until: end) == minutes * 60)
+}
+
+/// A chat's time counts once in a project, however many branches it was on, and one whose trail ends at work counts no
+/// longer than that once nobody works there.
+@MainActor @Test(arguments: [(AgentStatus.working, 60.0), (.paused, 0)])
+func aChatsTimeCountsOnce(status: AgentStatus, minutes: Double) {
+    var known = OverviewCosts.Known()
+    known.trails["a"] = [.init(at: midnight, status: .working)]
+    known.chats["a"] = .init(title: "t", status: status)
+    let made = costs(
+        [part("a", branch: "x", on: ["2026-12-22": 1]), part("a", branch: "y", on: ["2026-12-22": 1])], known)
+    #expect(made.today(since: midnight, now: midnight.addingTimeInterval(3600)).map(\.worked) == [minutes * 60])
 }
 
 /// Two small tasks don't read the same in their tooltips.
 @Test(arguments: [(0.00004, "<0.01 %"), (0.0012, "0.12 %"), (0.034, "3.40 %"), (0.23, "23 %")])
 func aSmallShareKeepsItsDigits(share: Double, says: String) { #expect(OverviewSpent.exactly(share) == says) }
 
-/// The day's work in no pull request is told apart, unless the lists have it: committed, or lying uncommitted.
-@MainActor @Test func workInNoPullRequestIsItsOwnSum() throws {
-    var known = OverviewCosts.Known()
-    known.open["shop"] = [pull(3, "c")]
-    known.chats["left"] = .init(title: "t", status: .idle, uncommitted: .init(added: 3, removed: 1))
-    let made = costs(
-        [
-            part("pr", branch: "c", on: ["2026-12-22": 1]), part("left", on: ["2026-12-22": 2]),
-            part("committed", on: ["2026-12-22": 4]), part("review", on: ["2026-12-22": 8]),
-            part("question", on: ["2026-12-22": 16]), part("yesterday", on: ["2026-12-21": 32])
-        ], committed: ["committed": midnight.addingTimeInterval(3600)], known)
-    let shop = try #require(made.projects(since: midnight).first)
-    #expect(Set(shop.other.flatMap(\.chats).map(\.id)) == ["review", "question"])
-    #expect(shop.spent.dollars == 31)
-}
-
-/// What got done last is first, so the few that stay unfolded are the latest.
-@MainActor @Test func theLatestDoneTaskIsFirst() {
-    var known = OverviewCosts.Known()
-    known.merged["shop"] = [9, 15, 11].map {
-        pull($0, "b\($0)", state: "MERGED", merged: midnight.addingTimeInterval(Double($0) * 3600).formatted(.iso8601))
-    }
-    let made = costs([9, 15, 11].map { part("c\($0)", branch: "b\($0)", on: ["2026-12-22": 1]) }, known)
-    #expect(made.projects(since: midnight).first?.done.map(\.pr?.number) == [15, 11, 9])
-}
-
 /// A list folds only when that hides more than the line it folds behind.
 @Test(arguments: [(0, 0), (5, 5), (6, 6), (7, 5), (40, 5)])
 @MainActor func aFoldedListShowsItsFirstRows(count: Int, shown: Int) {
     #expect(FoldLine.shown(count, most: 5) == shown)
-}
-
-/// A plan that won't last says so in orange, with how long before its reset.
-@MainActor
-@Test(arguments: [
-    (PlanOutlook.atReset(80), "lasts until its reset on Fri"),
-    (
-        .fullBefore(day("2026-12-23").addingTimeInterval(43200)),
-        "runs out on Wed, 2 days before its reset"
-    ),
-    (
-        .fullBefore(day("2026-12-24").addingTimeInterval(43200)),
-        "runs out on Thu, a day before its reset"
-    ),
-    (
-        .fullBefore(day("2026-12-25").addingTimeInterval(3600)),
-        "runs out on Fri, just before its reset"
-    ),
-    (.usedUp(back: nil), "used up until Fri"), (.unknown, "resets on Fri")
-])
-func aPlansWeekInWords(outlook: PlanOutlook, says: String) {
-    let reset = day("2026-12-25").addingTimeInterval(64800)
-    #expect(PlanWeek(outlook, reset: reset)?.text == says)
 }
 
 /// The merged pull requests are read again once an open one is gone, not when one opens or a project isn't read yet.
@@ -285,12 +291,17 @@ private func turn(added: Int) -> SessionTurn.Turn {
     .init(parts: [part("a", branch: "emails", api: false, on: [OverviewModel.day(Date()): cost])], committed: [:])
 }
 
-/// What the rows say of the work: "Emails · Shop · working · +3 −1 · ≈ $4.00".
-private func says(_ costs: OverviewCosts) -> String {
-    costs.tasks.map { task in
-        let left = task.uncommitted.map { "+\($0.added) −\($0.removed)" }, spent = task.spent(\.all)
-        return [task.title, task.project, task.waits ?? "done", left, spent.words, spent.ofWeeks { $0 }]
-            .compactMap { $0 }.joined(separator: " · ")
+/// What the rows say of the work: "Emails · Shop · ≈ $4.00 · 20 min".
+private func says(_ costs: OverviewCosts, _ now: Date) -> String {
+    let worked = costs.today(since: now.addingTimeInterval(-7200), now: now).reduce(0) { $0 + $1.worked }
+    return costs.tasks.map { task in
+        let state = task.mergedAt != nil ? "merged" : task.isOpen ? "open" : task.committedAt.map { _ in "committed" }
+        let spent = task.spent(\.all)
+        return [
+            task.title, task.project, state, spent.words, spent.ofWeeks { $0 },
+            worked > 0 ? "\(Int(worked / 60)) min" : nil
+        ]
+        .compactMap { $0 }.joined(separator: " · ")
     }
     .joined(separator: "\n")
 }
@@ -305,33 +316,40 @@ extension OneAtATime {
             kept.merging(["agents.available": ["claude"]]) { $1 }, forName: UserDefaults.argumentDomain)
         let plan = LimitsEvent(
             usage: .init(claude: [], codex: [], plans: ["claude": [.init(kind: "week", percent: 40, resets: "in 3d")]]))
+        let now = Date()
         let rows: [(name: String, says: String?, change: (OverviewModel) -> Void)] = [
             ("a step", nil, { $0.app.sessions[0].summary = "Editing a.swift" }),
             ("a terminal at work", nil, { ($0.app.sessions[1].title, $0.app.sessions[1].status) = ("make", .working) }),
             ("a file its turn didn't touch", nil, { $0.app.land(changed("a.swift", "b.swift")) }),
-            ("a commit", "Emails · Shop · working · ≈ $4.00", { $0.app.land(changed()) }),
-            ("more lines", "Emails · Shop · working · +9 −1 · ≈ $4.00", { $0.turns["a"] = turn(added: 9) }),
-            ("a question", "Emails · Shop · asks you · +3 −1 · ≈ $4.00", { $0.app.sessions[0].status = .waiting }),
-            ("a chat's name", "Mails · Shop · working · +3 −1 · ≈ $4.00", { $0.app.sessions[0].title = "Mails" }),
-            ("a project's name", "Emails · Store · working · +3 −1 · ≈ $4.00", { $0.app.repos[0].name = "Store" }),
-            ("more used", "Emails · Shop · working · +3 −1 · ≈ $6.00", { $0.work = used(6) }),
+            ("more lines in it", nil, { $0.turns["a"] = turn(added: 9) }),
+            // These two say the same until the work is in a commit.
+            ("a commit", "Emails · Shop · ≈ $4.00", { $0.app.land(changed()) }),
+            ("a question", "Emails · Shop · ≈ $4.00", { $0.app.sessions[0].status = .waiting }),
+            ("a chat's name", "Mails · Shop · ≈ $4.00", { $0.app.sessions[0].title = "Mails" }),
+            ("a project's name", "Emails · Store · ≈ $4.00", { $0.app.repos[0].name = "Store" }),
+            ("more used", "Emails · Shop · ≈ $6.00", { $0.work = used(6) }),
             (
-                "a pull request", "PR 5 · Shop · ready to merge · +3 −1 · ≈ $4.00",
+                "time at work", "Emails · Shop · ≈ $4.00 · 20 min",
+                {
+                    $0.trails["a"] = [
+                        .init(at: now.addingTimeInterval(-1800), status: .working),
+                        .init(at: now.addingTimeInterval(-600), status: .done)
+                    ]
+                }
+            ),
+            (
+                "a pull request", "PR 5 · Shop · open · ≈ $4.00",
                 { $0.app.land(PRsEvent(repo: "shop", prs: [pull(5, "emails")])) }
             ),
             (
-                "its merge", "PR 5 · Shop · done · +3 −1 · ≈ $4.00",
-                { $0.merged["shop"] = [pull(5, "emails", state: "MERGED", merged: "2026-12-22T09:00:00Z")] }
+                "its merge", "PR 5 · Shop · merged · ≈ $4.00",
+                { $0.merged["shop"] = [pull(5, "emails", merged: "2026-12-22T09:00:00Z")] }
             ),
-            (
-                "a plan's week", "Emails · Shop · working · +3 −1 · ≈ $4.00 · 40 % of your claude week",
-                { $0.app.land(plan) }
-            )
+            ("a plan's week", "Emails · Shop · ≈ $4.00 · 40 % of your claude week", { $0.app.land(plan) })
         ]
-        let now = Date()
         for row in rows {
             let model = chatAtWork(), first = try #require(model.costs(with: model.cards, now: now))
-            #expect(says(first) == "Emails · Shop · working · +3 −1 · ≈ $4.00")
+            #expect(says(first, now) == "Emails · Shop · ≈ $4.00")
             nonisolated(unsafe) var heard = false   // set on main, where the change is made
             withObservationTracking {
                 #expect(model.costs(with: model.cards, now: now) === first, "\(row.name)")
@@ -342,7 +360,7 @@ extension OneAtATime {
             let next = try #require(model.costs(with: model.cards, now: now))
             #expect(heard, "\(row.name)")
             #expect((next === first) == (row.says == nil), "\(row.name)")
-            #expect(says(next) == row.says ?? says(first), "\(row.name)")
+            #expect(says(next, now) == row.says ?? says(first, now), "\(row.name)")
         }
     }
 
@@ -358,7 +376,6 @@ extension OneAtATime {
         #expect(costs(start.addingTimeInterval(60)) !== first)
         let next = try #require(costs(tomorrow))
         #expect(first.tasks.first?.spent(\.today).worth == 4 && next.tasks.first?.spent(\.today).worth == 0)
-        #expect(next.days.map(\.day) == OverviewModel.week(tomorrow))
         defer { TextSize.apply(nil) }
         TextSize.apply("larger")
         let larger = try #require(costs(tomorrow))

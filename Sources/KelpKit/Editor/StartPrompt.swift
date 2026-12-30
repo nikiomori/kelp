@@ -1,8 +1,9 @@
 import AppKit
 import DesignKit
+import Markdown
 
 /// A field for words to an agent (the empty workspace's first task, a chat Kelp draws): it grows with the text up to
-/// six lines and then scrolls, ↩ sends them and ⇧↩ goes to a new line.
+/// six lines and then scrolls, ↩ sends them and ⇧↩ goes to a new line, which goes on with a list.
 @MainActor
 package final class StartPrompt: NSView, NSTextViewDelegate {
     private static let mostLines: CGFloat = 6
@@ -68,8 +69,17 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         get { text.string }
         set {
             text.string = newValue
+            pasted = newValue.isEmpty ? [] : nil
+            steps.removeAllActions()   // of words that are gone: AppKit would fail at the first of them
             changed()
         }
+    }
+    /// What was pasted or dropped into the text, each as it was then. nil once the text was set from outside: what of
+    /// that was pasted isn't known.
+    private(set) var pasted: [String]? = []
+    /// Whether a paste is more than words: one of a few lines is as good as typed.
+    package nonisolated static func isMuch(_ text: String) -> Bool {
+        text.count > 800 || text.count(where: \.isNewline) > 2
     }
 
     package init(placeholder: String, accessibilityLabel: String, size: CGFloat = TextSize.heading) {
@@ -80,6 +90,9 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         text.textContainer?.lineFragmentPadding = 0
         text.delegate = self
         text.setAccessibilityLabel(accessibilityLabel)
+        text.onTaken = { [weak self] in
+            if Self.isMuch($0) { self?.pasted?.append($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }
         scroll.documentView = text
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
@@ -121,6 +134,10 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         text.setSelectedRange(NSRange(location: (text.string as NSString).length, length: 0))
     }
 
+    /// Its own steps for ⌘Z, which go with it: the window would keep them, and one of a field that's gone ends the app.
+    private let steps = UndoManager()
+    package func undoManager(for view: NSTextView) -> UndoManager? { steps }
+
     package func textDidChange(_ notification: Notification) { changed() }
 
     private func changed() {
@@ -144,9 +161,29 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
 
     package func textView(_ view: NSTextView, doCommandBy sel: Selector) -> Bool {
         if onCommand?(sel) == true { return true }
-        guard sel == #selector(NSResponder.insertNewline(_:)) else { return false }
-        if text.shiftHeld { view.insertNewlineIgnoringFieldEditor(nil) } else { onReturn?(view.string) }
+        switch sel {
+        case #selector(NSResponder.insertNewline(_:)) where !text.shiftHeld: onReturn?(view.string)
+        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)),
+            #selector(NSResponder.insertLineBreak(_:)):
+            newLine()
+        default: return false
+        }
         return true
+    }
+
+    /// Goes to a new line, which goes on with the list the caret is in. An item without words ends it.
+    private func newLine() {
+        let all = text.string as NSString, at = text.selectedRange()
+        let line = all.lineRange(for: NSRange(location: at.location, length: 0))
+        let words = all.substring(with: line).trimmingCharacters(in: .newlines)
+        guard let mark = words.prefixMatch(of: /[ \t]*(?:[-*]|\d{1,3}\.)[ \t]+(?:\[[ xX]\][ \t]+)?/)?.output,
+            at.location >= line.location + mark.utf16.count, let next = PageWriter.next(String(mark))
+        else { return text.insertNewlineIgnoringFieldEditor(nil) }
+        if mark.endIndex == words.endIndex {
+            replace(NSRange(location: line.location, length: words.utf16.count), with: "")
+        } else {
+            type("\n" + next)
+        }
     }
 
     /// Return and ⇧Return reach the delegate as the same command, so the text view notes whether Shift was held.
@@ -154,6 +191,7 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         var shiftHeld = false
         var onFocus: ((Bool) -> Void)?
         var onPaste: ((NSPasteboard) -> Bool)?
+        var onTaken: ((String) -> Void)?
         var onReturnNow: (() -> Void)?
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
             let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
@@ -165,6 +203,12 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         }
         override func paste(_ sender: Any?) {
             if onPaste?(.general) != true { super.paste(sender) }
+        }
+        /// A paste and a drop both come through here.
+        override func readSelection(from board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+            let took = super.readSelection(from: board, type: type)
+            if took, let words = board.string(forType: .string) { onTaken?(words) }
+            return took
         }
         /// Plain text turns Paste off for an image alone.
         /// ⌘F looks through what the field stands in (a chat), not through the few words typed here.

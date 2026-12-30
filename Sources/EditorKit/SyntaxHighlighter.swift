@@ -58,7 +58,7 @@ final class SyntaxHighlighter {
             lastBreak.location == NSNotFound
             ? Point(row: Int(start.row), column: Int(start.column) + newText.length * 2)
             : Point(
-                row: Int(start.row) + text.utf16.lazy.filter { $0 == 10 }.count,
+                row: Int(start.row) + LineIndex.breaks(in: newText),
                 column: (newText.length - NSMaxRange(lastBreak)) * 2)
         pending.append(
             InputEdit(

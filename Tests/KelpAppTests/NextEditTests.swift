@@ -176,6 +176,27 @@ extension OneAtATime {
         #expect(asked.last?.earlier == [NextEdit.Change(old: "a = 1", new: "a = 10")])   // only the user's
     }
 
+    /// A paste or a cut of thousands of lines isn't the edit being made: it was compared with the text before it at
+    /// every pause for a minute. What is typed next is one of its own. Forty lines may be the same but for a word.
+    @Test func aLongPasteIsNoEditBeingMade() {
+        let (e, tv) = editing("a = 1\nb = 2\n")
+        e.nextEditProvider = { _ in nil }
+        func type(_ text: String, over range: NSRange) {
+            tv.setSelectedRange(range)
+            tv.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        let line = "c = 3\n", lines = String(repeating: line, count: 5000)
+        type("0", over: NSRange(location: 5, length: 0))
+        for (text, length) in [(lines, 0), ("", lines.utf16.count + 1)] {   // cut with the 9 typed before it
+            type(text, over: NSRange(location: 7, length: length))
+            #expect(e.nextEdit.base == nil && e.nextEdit.earlier.first == .init(old: "a = 1", new: "a = 10"))
+            type("9", over: NSRange(location: 7, length: 0))
+            #expect(e.nextEdit.base != nil && e.nextEdit.region == 1...1)
+        }
+        type(String(repeating: line, count: 40), over: NSRange(location: 7, length: 0))
+        #expect(e.nextEdit.base != nil)
+    }
+
     @Test func aBigFileIsAskedAboutTheSameLinesAsTheWholeFileGives() async throws {
         let text = (0..<50_000).map { "let value\($0) = \($0)" }.joined(separator: "\n") + "\n"
         let (e, tv) = editing(text)

@@ -147,6 +147,10 @@ extension OneAtATime {
         let place = { (text: String) in text.replacingOccurrences(of: "SITE", with: word + ".example") }
         let tab = try await rig.page("<p>Cart</p>", at: place(page) + "/cart")
         _ = try await tab.web.evaluateJavaScript(keeps + "; 0")
+        // WebKit lists what a page keeps a moment after the page kept it.
+        let store = tab.web.configuration.websiteDataStore, site = word + ".example"
+        let kinds: Set = [WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeIndexedDBDatabases]
+        #expect(try await waitFor { await store.dataRecords(ofTypes: kinds).contains { $0.displayName == site } })
         tab.hand(to: "c1")
         await tab.checkLogin()?.value
         #expect(tab.agentLabel.stringValue == "Claude Code has this page")

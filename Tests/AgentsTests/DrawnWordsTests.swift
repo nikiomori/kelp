@@ -376,7 +376,7 @@ private let underMessages: [(String, [String])] = [
     ("codex", ["\(faint("• "))Queued follow-up inputs", "  ↳ Also keep a log"]),
     ("codex", [faint("  Worked for 14s • 10:00 AM")]),
     ("grok", ["    #1 Also keep a log"]),
-    ("copilot", [" ❯ Also keep a log", "   └ [pending]"])
+    ("copilot", [" ❯ Also keep a log", "   └ [pending]"]), ("copilot", [" " + style("33", "Incomplete response")])
 ]
 
 /// What stands under the message while it is written isn't of it.
@@ -385,6 +385,14 @@ func whatStandsUnderAMessageIsLeftOut(agent: String, below: [String]) {
     var words = DrawnWords(agent)
     words.read(screen(agent, step(agent) + message(agent, ["The queue is short."]) + [""] + below), columns: 60)
     #expect(words.texts == ["The queue is short."])
+}
+
+/// An answer that broke off is written anew under what came of it, each with its time.
+@Test func whatGrokBeginsAnewIsReadOnce() {
+    var words = DrawnWords("grok")
+    let tries = message("grok", ["The queue is"]) + [""] + message("grok", ["The queue is short.", "", "It ends."])
+    words.read(screen("grok", tries), columns: 60)
+    #expect(words.texts == ["The queue is short.\n\nIt ends."])
 }
 
 /// Codex's plan is one of its messages, under a heading of the program's own.

@@ -59,6 +59,24 @@ extension OneAtATime {
         #expect(try await waitFor(10) { old == nil })   // freed, not kept
     }
 
+    /// A large change's line breaks are counted in one go, in each place that counts them: the editor, the language's
+    /// tree and the suggestions. Counted one character at a time they took most of the time an agent's version of a
+    /// long file, a paste or ⌘Z held the window.
+    @Test(arguments: ["long.txt", "long.swift"]) func aLargeChangesLinesTakeNoTime(name: String) {
+        let e = shown("one\ntwo\n", name), line = String(repeating: "x", count: 99) + "\n"
+        e.nextEditProvider = { _ in nil }
+        let text = String(repeating: line, count: 100_000)
+        /// The time this thread worked, which a busy Mac doesn't stretch as it does a clock's.
+        func cost(_ work: () -> Void) -> UInt64 {
+            let from = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            work()
+            return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - from
+        }
+        let oneByOne = cost { #expect(text.utf16.lazy.filter { $0 == 10 }.count == 100_000) }
+        let took = cost { e.willReplace([NSRange(location: 4, length: 4)], with: [text]) }
+        #expect(e.lineCount == 100_002 && took * 2 < oneByOne, "\(took) ns against \(oneByOne)")
+    }
+
     /// The same look again (a setting read back, a tab's own wrap at open) leaves the text's attributes alone: they went
     /// over the whole of a 5 MB file each time.
     @Test func theSameLookAgainTouchesNoText() {

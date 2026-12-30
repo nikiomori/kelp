@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import KelpKit
 import Network
 import TestSupport
@@ -89,7 +90,7 @@ extension OneAtATime {
                 rig.window.orderOut(nil)
                 try? FileManager.default.removeItem(at: folder)
             }
-            #expect(tab.responds(to: Selector(("_webView:contextMenuDidCreateDownload:"))))   // WebKit's name for it
+            #expect(tab.responds(to: NSSelectorFromString("_webView:contextMenuDidCreateDownload:")))   // WebKit's name for it
             let url = try #require(URL(string: address + "/tide.png"))
             // WebKit asks where the file goes right after this: a word that comes a turn later is too late.
             func begin() { tab.web.startDownload(using: URLRequest(url: url)) { tab.webView(tab.web, menuBegan: $0) } }
@@ -108,7 +109,7 @@ extension OneAtATime {
             }
             #expect(
                 tab.responds(
-                    to: Selector(("_webView:saveDataToFile:suggestedFilename:mimeType:originatingURL:"))))
+                    to: NSSelectorFromString("_webView:saveDataToFile:suggestedFilename:mimeType:originatingURL:")))
             let from = URL(string: "https://a.example/tide.pdf")
             for text in ["one", "two"] {
                 tab.webView(tab.web, saves: Data(text.utf8), as: "tide.pdf", type: "application/pdf", from: from)

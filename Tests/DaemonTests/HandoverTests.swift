@@ -1,10 +1,10 @@
-import Agents
 import Core
 import Foundation
 import TestSupport
 import Testing
 import os
 
+@testable import Agents
 @testable import Daemon
 
 private let readAndEcho = "echo before; while read l; do echo got-$l; done"
@@ -31,7 +31,8 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "againTyped",   // Run Again's line typed just before an update shows as typed, its way back unkept: rare
         "resumeTimes",   // a report replayed within the minute over an update may replace a later one: rare, harmless
         "commandDue",   // made again from the record's `shellCommand`
-        "drewAt",   // made again from the history (`settled`)
+        "drewAt", "saidItRests",   // made again from the history (`settled`), or only for its start
+        "size",   // read again from the terminal (`start`)
         "shellFolder",   // read again at the shell's next prompt; the name it gave stays in the record's title
         "ranSinceLine",   // a line pending over an update ends at the prompt after the next command: rare
         "heldKeys", "promptReady",   // a shell taken over is past its first prompt; keys held in those seconds are lost
@@ -45,12 +46,14 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "interruptArmed",
         "goalAsked",
         "stopKeyAt",
-        "steering", "answersDue", "updatedTo", "turnTree", "turnFolder", "turnResult", "turnStart", "turnDrawn", "inTurn",
+        "steering", "answersDue", "updatedTo", "turnTree", "turnFolder", "turnResult", "turnStart", "turnDrawn",
+        "inTurn",
         "turnMark", "turnEndTree",
         "stoppedWords",   // tells who watches the chat that there are more of them; the store has them
         "lastSent", "lastSentAt", "turnPrompt", "turnSent",
         "retries",   // its `continueAt` is the record's: an update only starts the count of retries again
         "menuID", "permissionHookAt", "approval", "kelpQuestions",   // its commands' waits end with the daemon they waited on
+        "askedWords",   // noted again at the next look, while the question stands (`wordQuestion`)
         "told",   // the project's pages are told once more
         "saying",   // shown again from the conversation's file once the message is over
         "tuning",   // a change of the model under way ends with the daemon that presses its keys
@@ -90,6 +93,27 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
                 .utf8))
     new.adopted(modes: "\u{1B}[?2004h", bytes: 0, status: older)
     #expect(new.state.withLock { $0.kept.pasteMode })
+}
+
+/// A question that only the screen tells is over with it, and the turn it came after is done: in the next kelpd too.
+@Test func aQuestionReadOffTheScreenGoesOverAnUpdate() async throws {
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let from = try await c.call(SessionCreate(cwd: root.path, command: "cat")),
+        to = try await c.call(SessionCreate(cwd: root.path, command: "cat"))
+    let old = try #require(d.sessions.existing(from.id)), new = try #require(d.sessions.existing(to.id))
+    old.state.withLock {
+        $0.detector.program("done")
+        _ = $0.sync()
+        _ = $0.show(AgentMenu(options: [], question: "Keep this checkpoint?"), command: nil)
+        _ = $0.sync()
+        #expect($0.record.status == .waiting)
+    }
+    let handed = try JSONDecoder().decode(Handover.Session.self, from: JSONEncoder().encode(old.handedOver(fd: 0)))
+    new.state.withLock { $0.record.status = .waiting }
+    new.adopted(modes: handed.modes, bytes: 0, status: handed.status)
+    let ends = new.state.withLock { [$0.show(nil, command: nil), $0.show(nil, command: nil)] }
+    #expect(ends == [false, true] && new.snapshot.status == .done)
 }
 
 /// What a kelpd wrote before a session's kept state went over whole (each field on its own, the newer ones optional)

@@ -4,7 +4,8 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The page's ••• menu: where Agents Overview can be talked to, who answers, and what they should know.
+/// The menu of the manager's logo at the page's foot: where Agents Overview can be talked to, who answers, and what
+/// they should know.
 @MainActor
 enum OverviewMenu {
     /// The choices of `SettingKeys.overviewTalk`, in order, with their names.
@@ -31,13 +32,6 @@ enum OverviewMenu {
                 "workbench.openSettings",
                 ["section": .string("agents"), "group": .string(Builtins.overviewGroup)])
         }
-        return menu
-    }
-
-    /// The menu of the name in the field: who answers, with what is used of each plan, and what they should know.
-    static func answers(_ app: AppModel) -> NSMenu {
-        let menu = NSMenu()
-        addAnswers(menu, app)
         return menu
     }
 
@@ -73,20 +67,24 @@ enum OverviewMenu {
         }
     }
 
-    /// The button in the page's bar.
+    /// The logo of who answers, which opens the menu.
     struct Button: NSViewRepresentable {
         let app: AppModel
         func makeNSView(context: Context) -> IconButton {
-            let more = IconButton(.symbol("ellipsis.circle"), tip: String(localized: "More Actions")) {}
+            let more = IconButton(nil, tip: String(localized: "More Actions")) {}
             more.onClick = { [weak more, app] in more?.popUpMenuBelow(OverviewMenu.make(app)) }
             return more
         }
-        func updateNSView(_ view: IconButton, context: Context) {}
+        func updateNSView(_ view: IconButton, context: Context) {
+            view.image =
+                app.catalog.icon(app.settings[SettingKeys.overviewAgent], size: TextSize.of(Metrics.markMenu))
+                ?? .symbol("person.crop.circle")
+        }
     }
 }
 
 /// In the field's place while Agents Overview can't be talked to: what it would do, and the two ways to turn it on. ✕
-/// puts it away for good; the ••• menu and Settings keep the choice.
+/// puts it away for good; the menu at the page's foot and Settings keep the choice.
 struct OverviewOffer: View {
     let app: AppModel
     /// Turned on here, the field takes this one's place and the keyboard.
@@ -100,14 +98,12 @@ struct OverviewOffer: View {
         // In a narrow page the buttons stand under the words.
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Metrics.gapWide) {
-                prompt
                 words.fixedSize()
                 Spacer(minLength: 0)
                 buttons
                 close
             }
             HStack(alignment: .top, spacing: Metrics.gapWide) {
-                prompt
                 VStack(alignment: .leading, spacing: Metrics.gapWide) {
                     words.fixedSize(horizontal: false, vertical: true)
                     buttons
@@ -118,10 +114,6 @@ struct OverviewOffer: View {
         }
         .padding(.leading, Metrics.inset).padding(.trailing, Metrics.gap).padding(.vertical, Metrics.gapWide)
         .fieldBox()
-    }
-
-    private var prompt: some View {
-        Text(verbatim: "❯").font(.uiMono(TextSize.body)).foregroundStyle(.secondary).accessibilityHidden(true)
     }
 
     private var words: some View {

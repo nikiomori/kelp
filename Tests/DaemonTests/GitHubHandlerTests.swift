@@ -17,7 +17,7 @@ let fakeGh: (log: String, script: String) = {
         [ -n "$GH_REPO" ] && echo "GH_REPO=$GH_REPO in $(pwd -P): $*" >> '\(log)'
         [ -n "$GH_CONFIG_DIR" ] && echo "GH_CONFIG_DIR=$GH_CONFIG_DIR in $(pwd -P): $*" >> '\(log)'
         own="$(pwd -P)/.gh-says/$1-$2"   # a test's own answers, in its workspace
-        [ -f "$own" ] && { cat "$own"; exit 0; }
+        [ -f "$own" ] && { cat "$own"; [ -f "$own-then" ] && mv "$own-then" "$own"; exit 0; }
         case "$1 $2" in
           "pr list") case "$*" in *"--head gh/down"*) echo "error connecting to api.github.com" >&2; exit 1;; esac
                      echo '[{"author":{"login":"ada"},"headRefName":"feat/x","isDraft":false,"number":7,"reviewDecision":"APPROVED","state":"OPEN","title":"Add login","url":"https://github.com/o/r/pull/7","createdAt":"2100-01-01T00:00:00Z","statusCheckRollup":[]}]';;
@@ -239,7 +239,42 @@ private func rig() async throws -> World {
     #expect(calls(r).contains("workflow run --ref feat/x -- -Fx=@/etc/passwd.yml"))
 }
 
-/// A stand-in for `glab`: logs its arguments, answers the merge-request API.
+/// CI is asked for every 10 s while a run goes on, queued for a runner too, because that ends by itself. A run that
+/// waits for someone's approval may wait for days, so it is asked for once a minute. That doesn't slow down while
+/// nothing changes, as the two minutes after a finished run do.
+@Test func aRunWaitingForApprovalIsAskedForOnceAMinute() async throws {
+    _ = fakeGlab
+    let r = try await rig()
+    defer { r.d.stop() }
+    let wt = try await firstWorkspace(r), says = URL(fileURLWithPath: wt.path).appendingPathComponent(".gh-says")
+    try FileManager.default.createDirectory(at: says, withIntermediateDirectories: true)
+    /// When CI is asked for again while its workflows' newest runs, as gh and glab both write them, are at `statuses`,
+    /// and have been for a few readings.
+    func again(_ statuses: [String]) async throws -> TimeInterval? {
+        let runs = statuses.enumerated().map { n, status in
+            #"{"status":"\#(status)","databaseId":\#(n),"displayTitle":"","workflowName":"\#(n)","event":"push","url":"","#
+                + #""createdAt":"","id":\#(n),"web_url":"","created_at":"","ref":"\#(n)"}"#
+        }
+        try "[\(runs.joined(separator: ","))]".write(
+            to: says.appendingPathComponent("run-list"), atomically: true, encoding: .utf8)
+        let topic = r.d.topic(.init(topic: .ci, key: wt.id)), (sent, next) = await topic.read(false)
+        let event = try JSONDecoder().decode(JSONValue.self, from: try #require(sent))
+        #expect(event["params"]?["result"]?["runs"]?.array?.count == statuses.count, "\(event)")
+        return next.map { Watches.slowed($0, quiet: 3, from: topic.backsOffFrom) }
+    }
+    let gitHub: [([String], TimeInterval)] = [
+        (["in_progress"], 10), (["queued"], 10), (["pending"], 10), (["completed"], 960), (["waiting"], 60),
+        (["waiting", "completed"], 60), (["waiting", "queued"], 10)
+    ]
+    for (statuses, wait) in gitHub { #expect(try await again(statuses) == wait, "GitHub: \(statuses)") }
+    try Git.run(["remote", "add", "origin", "git@gitlab.example.com:g/r.git"], cwd: wt.path, remotes: .none)
+    let gitLab: [(String, TimeInterval)] = [
+        ("running", 10), ("pending", 10), ("waiting_for_resource", 10), ("success", 960), ("manual", 60)
+    ]
+    for (status, wait) in gitLab { #expect(try await again([status]) == wait, "GitLab: \(status)") }
+}
+
+/// A stand-in for `glab`: logs its arguments, answers the merge-request API, and a test's own pipelines.
 private let fakeGlab: String = {
     let log = tmp().appendingPathComponent("glab.log").path,
         script = ProcessInfo.processInfo.environment["KELP_GLAB"] ?? ""
@@ -254,6 +289,7 @@ private let fakeGlab: String = {
       *"merge_requests?source_branch=feat%2Fgl"*) echo '[{"iid":9,"title":"GL","web_url":"u","author":{"username":"bo"},"source_branch":"feat/gl","state":"merged"}]';;
       *"merge_requests/9"*) echo '{"iid":9,"title":"GL","web_url":"u","author":{"username":"bo"},"source_branch":"feat/gl","state":"merged",\
     "head_pipeline":{"status":"running"}}';;
+      *"pipelines?ref="*) cat .gh-says/run-list;;
       "auth status") echo "✓ Logged in to gitlab.example.com as ada (/x/config.yml)" >&2;;
       *"issues?state=opened"*) echo '[{"iid":2,"title":"Bug","description":null,"web_url":"w","labels":["p1"],"assignees":[{"username":"bo"}],"state":"opened"}]';;
       *) echo "unexpected: $*" >&2; exit 1;;

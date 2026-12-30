@@ -326,13 +326,18 @@ extension Daemon {
             builds: settings[SettingKeys.cleanBuildsAfterDays], scratch: settings[SettingKeys.cleanScratchAfterDays])
     }
 
+    /// Whether this Mac has a network now, for the chats that wait to go on by themselves.
+    public func network(isThere: Bool) { sessions.hasNetwork.withLock { $0 = isThere } }
+
     /// Sends every client a project or workspace record that changed, or a record that went (clients keep their lists
     /// from these).
     func recordChanged(_ change: Store.Change) {
         switch change {
         case .repo(let repo): notify(repo)
         case .worktree(let worktree): notify(worktree)
-        case .repoRemoved(let id): notify(RemovedEvent(repo: id))
+        case .repoRemoved(let id):
+            notify(RemovedEvent(repo: id))
+            follows.trees.told()   // its goals went with it
         case .worktreeRemoved(let id): notify(RemovedEvent(worktree: id))
         case .sessionRemoved(let id, _):
             notify(RemovedEvent(session: id))

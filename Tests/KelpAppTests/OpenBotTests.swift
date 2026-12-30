@@ -117,6 +117,7 @@ extension OpenBotTests {
         #expect(ChatViews(app: app).isChat(chat("a", ada)) && own.isBot && own.botSleeps)
         #expect(!own.canGoBack && !own.canTune)
         #expect(await own.commands().map(\.title) == ["/clear"])
+        #expect(await own.commands(anywhere: true).isEmpty)
         #expect(await job.commands().isEmpty)   // it would clear the user's own talk with the bot
         app.land(BotsEvent(bots: [ada], open: true))
         #expect(!own.botSleeps)

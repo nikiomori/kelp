@@ -114,8 +114,10 @@ extension Git {
     }
 
     /// Whether a merge is under way in this checkout (MERGE_HEAD exists). Its conflicts and resolutions are the user's.
+    /// Each read of a folder's git asks it, so where the checkout is on this Mac its git folder says it, no git run.
     public static func isMerging(_ path: String, remotes: Remotes) -> Bool {
-        succeeds(["rev-parse", "-q", "--verify", "MERGE_HEAD"], cwd: path, remotes: remotes)
+        if let gitDir = gitDir(path) { return FileManager.default.fileExists(atPath: gitDir.path + "/MERGE_HEAD") }
+        return succeeds(["rev-parse", "-q", "--verify", "MERGE_HEAD"], cwd: path, remotes: remotes)
     }
 
     /// Merge `branch` into the branch checked out in `target` (usually the main checkout). Aborts on conflict

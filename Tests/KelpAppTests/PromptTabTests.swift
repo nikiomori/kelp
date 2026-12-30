@@ -73,6 +73,27 @@ extension OneAtATime {
     }
 }
 
+/// The empty workspace's field says what of a first message was pasted, as the message has it: without the space round
+/// it. Of a text set from outside, a draft kept, that isn't known.
+@MainActor
+@Test func theFieldTellsWhatWasPastedIntoIt() throws {
+    let field = StartPrompt(placeholder: "", accessibilityLabel: "")
+    let views = field.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSTextView }
+    let text = try #require(views.first)
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    for words in ["a few words, ", "1\n2\n3\n4\n"] {
+        board.clearContents()
+        board.setString(words, forType: .string)
+        #expect(text.readSelection(from: board, type: .string))
+    }
+    #expect(field.value == "a few words, 1\n2\n3\n4\n" && field.pasted == ["1\n2\n3\n4"])
+    field.value = "from a draft"
+    #expect(field.pasted == nil)
+    field.value = ""
+    #expect(field.pasted == [])
+}
+
 extension AppOfItsOwn {
     /// A server's change: the tab's own file in its buffer, for its undo; another file written; one with unsaved edits holds it all.
     @Test func aServersChangeReachesTheBufferAndOtherFiles() async throws {

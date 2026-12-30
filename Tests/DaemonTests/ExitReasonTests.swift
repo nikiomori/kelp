@@ -48,3 +48,24 @@ import Testing
     #expect(live.state.withLock { $0.pendingPrompts.map(\.text) } == ["Look at the queue"])
     #expect(try await w.d.store.db.read { try OwedInput.fetchCount($0) } == 0)
 }
+
+/// A session that ends while the list is being read is listed as ended, with its reason.
+@Test func aSessionThatEndsAsItIsListedHasEnded() async throws {
+    let w = try daemon(agents: [])
+    defer { w.d.stop() }
+    try await w.d.store.db.write { db in   // enough to read that an end comes in the middle of it
+        for i in 0..<1000 { try Session(id: "old\(i)", cwd: "/", command: "x", status: .exited).insert(db) }
+    }
+    let id = try await w.c.call(SessionCreate(cwd: w.root.path, command: "read line; exit 2")).id
+    let live = try #require(w.d.sessions.existing(id)), saving = DispatchSemaphore(value: 0)
+    live.inOrder { saving.wait() }   // its end isn't saved until the first list is here
+    _ = try await w.c.call(SessionSend(id: id, text: "", enter: true))
+    #expect(try await waitFor(10) { live.snapshot.status == .exited })
+    try await withThrowingTaskGroup(of: Session?.self) { lists in
+        for _ in 0..<8 { lists.addTask { try await w.c.call(SessionList()).first { $0.id == id } } }
+        for try await row in lists {
+            saving.signal()
+            #expect(row?.status == .exited && row?.summary == ExitReason.unsaid(2) && row?.exitCode == 2)
+        }
+    }
+}

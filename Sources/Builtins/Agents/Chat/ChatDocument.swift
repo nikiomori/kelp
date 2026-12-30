@@ -2,6 +2,7 @@ import Core
 import DesignKit
 import Foundation
 import KelpKit
+import Markdown
 
 /// A whole chat as a Markdown document: what was asked and said, under the name of who said it, and each run of the
 /// agent's steps as one line. It is made from the chat's file, so it holds what isn't on the page too.
@@ -123,18 +124,22 @@ struct ChatDocument {
         .joined(separator: "\n")
     }
 
-    /// `text` with the block of code ended that it leaves open: all that comes after it would be code too.
+    /// `text` as every program reads it: a path with a space stands in `<…>`, and the block of code that it leaves open
+    /// is ended, or all that comes after it would be code too.
     private static func closed(_ text: String) -> String {
         var open: (margin: String, mark: Substring)?
-        for line in text.split(separator: "\n") {
-            let margin = line.prefix { " >-*+.)".contains($0) || $0.isNumber }, line = line.dropFirst(margin.count)
-            let mark = line.prefix { $0 == line.first && "`~".contains($0) }, rest = line.dropFirst(mark.count)
+        let lines = text.components(separatedBy: "\n").map { line in
+            let margin = line.prefix { " >-*+.)".contains($0) || $0.isNumber }, words = line.dropFirst(margin.count)
+            let mark = words.prefix { $0 == words.first && "`~".contains($0) }, rest = words.dropFirst(mark.count)
             if let begun = open?.mark {
                 if mark.hasPrefix(begun), rest.allSatisfy(\.isWhitespace) { open = nil }
             } else if mark.count >= 3, !rest.contains("`") {
                 open = (String(margin.map { $0 == ">" ? $0 : " " }), mark)
+            } else {
+                return AsWritten.bracketed(line)
             }
+            return line
         }
-        return open.map { "\(text)\n\($0.margin)\($0.mark)" } ?? text
+        return lines.joined(separator: "\n") + (open.map { "\n\($0.margin)\($0.mark)" } ?? "")
     }
 }

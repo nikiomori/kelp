@@ -411,12 +411,14 @@ extension OneAtATime {
             let (free, address) = try await serving { _ in "" }   // a port nobody has
             free.cancel()
             let port = try #require(URL(string: address)?.port)
-            let server = try openssl("s_server -accept \(port) -cert c.pem -key k.pem -www")
+            let serves = "s_server -accept \(port) -cert c.pem -key k.pem -www"
+            var server = try openssl(serves)
             defer { server.terminate() }
             let rig = try AskRig()
             defer { rig.window.orderOut(nil) }
             #expect(
                 try await waitFor {
+                    if !server.isRunning { server = try openssl(serves) }   // the port wasn't free yet
                     if rig.tab.web.isLoading { return false }
                     if try await rig.read("document.body.innerText").contains("can’t be checked") { return true }
                     rig.tab.load("https://localhost:\(port)/")   // until the server listens
@@ -453,8 +455,9 @@ extension OneAtATime {
             // Its files come too.
             rig.app.settings.set(SettingKeys.downloads, folder.appendingPathComponent("down").path)
             rig.tab.asked.usersLoad = true
-            let file = try #require(URL(string: "https://localhost:\(port)/tide"))
-            await rig.tab.web.startDownload(using: URLRequest(url: file)).delegate = rig.tab
+            let file = URLRequest(url: try #require(URL(string: "https://localhost:\(port)/tide")))
+            // At once, as a page's own download has it: the certificate is asked about before an `await` is over.
+            rig.tab.web.startDownload(using: file) { $0.delegate = rig.tab }
             _ = try await waitFor { Downloads.of(rig.app).items.first.map { $0.state != .coming } == true }
             #expect(Downloads.of(rig.app).items.first?.state == .done)
         }
