@@ -126,7 +126,7 @@ extension LiveSession {
         return true
     }
 
-    private func takeOut(_ text: String) { pty.write(Data(repeating: 0x7F, count: text.utf16.count)) }
+    func takeOut(_ text: String) { pty.write(Data(repeating: 0x7F, count: text.utf16.count)) }
 
     /// Presses Enter once more for a message that is still in the agent's field: the agent made a line break of the
     /// first, a question that opened just then took it, or the agent wasn't up yet. A second later, once it has printed

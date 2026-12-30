@@ -14,8 +14,8 @@ import Testing
 /// after the first. An `odd` one has another mark from then on instead, and no use for Esc; nor has one that shows a
 /// `hint` at it, or that `moved` by itself after a turn. A `late` one begins a turn with it, a second later, and a
 /// `slow` one draws for five before it says so. A `busy` one shows late what is typed, and a `lazy` one its dialog. One
-/// opened `amid` a turn is there when that is over. "Plan" ends its turn with the menu. Its keys are written down: "E"
-/// for Esc, "R" for Return, "P" for a paste.
+/// opened `amid` a turn is there when that is over. One that it's `unknown` to leaves it in its field. "Plan" ends its
+/// turn with the menu. Its keys are written down: "E" for Esc, "R" for Return, "P" for a paste.
 private func agent(_ mark: String, _ kind: String = "", hooked: Bool = false) async throws -> (Asked, LiveSession) {
     let script = #"""
         use IO::Select; $| = 1; system('stty raw -echo');
@@ -48,6 +48,7 @@ private func agent(_ mark: String, _ kind: String = "", hooked: Bool = false) as
             } elsif ($key eq "\r") {
                 press('R');
                 if ($at ne 'field') { print "\e[2;1HSET"; next }
+                if ($field eq '/config' && $kind eq 'unknown') { next }
                 my $line = $field; $field = '';
                 if ($line eq '/config' && $marks{$kind}) { $mark = $marks{$kind}; field; next }
                 if ($line eq '/config' && $kind eq 'late') {
@@ -67,6 +68,8 @@ private func agent(_ mark: String, _ kind: String = "", hooked: Bool = false) as
                 says('working'); $rows++; print "\e[", 2 + $rows, ";1Hheard $line;"; field;
                 if ($line eq 'Plan') { dialog('list') }
                 says('done') if $line ne 'Work';
+            } elsif ($key eq "\x7f") {
+                if ($at eq 'field') { chop $field; field }
             } else { put($key) }
         }
         """#
@@ -247,8 +250,10 @@ func theSecondMessageWaitsForTheDialogToo(kind: String) async throws {
 /// The field gets no Esc: with an old message in it (↑), for an agent that no text was seen in the field of, or that
 /// works, begins to (`late`, `slow`) or may (`silent`), nor when nothing was typed since its turn (`moved`). An agent
 /// that draws its field in another way after a command (`odd`, `hint`) gets one, which opens nothing, and the message
-/// goes in as ever.
-@Test(arguments: ["an old message", "nothing sent yet", "at work", "late", "slow", "silent", "moved", "odd", "hint"])
+/// goes in as ever. A command that it doesn't know (`unknown`) is taken out before it.
+@Test(arguments: [
+    "an old message", "nothing sent yet", "at work", "late", "slow", "silent", "moved", "odd", "hint", "unknown"
+])
 func aMessageGoesIntoAnyOtherField(kind: String) async throws {
     let isOdd = ["odd", "hint"].contains(kind), (a, live) = try await agent("\u{2503} ", kind)
     defer { a.w.d.stop() }
@@ -259,7 +264,7 @@ func aMessageGoesIntoAnyOtherField(kind: String) async throws {
     }
     if kind == "moved" {
         #expect(try await waitFor(10) { try await a.shows("$") })
-    } else if let shown = ["odd": "$", "hint": ">", "late": "Reading", "slow": "Reading"][kind] {
+    } else if let shown = ["odd": "$", "hint": ">", "late": "Reading", "slow": "Reading", "unknown": "/config"][kind] {
         try await a.send("/config")
         #expect(try await waitFor(10) { try await a.shows(shown) })
     } else if kind == "an old message" {
@@ -272,7 +277,7 @@ func aMessageGoesIntoAnyOtherField(kind: String) async throws {
         #expect(try await waitFor(10) { try await a.shows("search:") && (!rests || live.snapshot.status == .done) })
     }
     try await a.send(next)
-    if isOdd || ["an old message", "late", "slow", "moved"].contains(kind) {
+    if isOdd || ["an old message", "late", "slow", "moved", "unknown"].contains(kind) {
         let all = kind == "an old message" ? "Hello there\(next)" : next
         #expect(try await waitFor(20) { try await a.heard().last == all })
     } else {

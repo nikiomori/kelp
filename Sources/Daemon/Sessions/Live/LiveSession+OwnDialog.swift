@@ -67,6 +67,14 @@ extension LiveSession {
         }
         guard !isAtField(left), state.withLock({ $0.isAtRest && $0.isStill }) else { return isFree() }
         let note = { line in self.state.withLock { $0.trail.add(line) } }
+        // OpenCode and Kilo leave a command in their field that their version doesn't have (`runFromList`).
+        if Self.ends(left.name, with: field()) {
+            takeOut(left.name)
+            if look({ _ in isAtField(left) }) {
+                note("a command it didn't take was still in its field: taken out")
+                return isFree()
+            }
+        }
         let shown = toCursor().suffix(8)
         pty.write(Data([0x1B]))
         if look({ _ in isAtField(left) }) {
