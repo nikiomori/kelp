@@ -10,8 +10,7 @@ import WorkbenchKit
 @MainActor @Observable
 final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMessageHandler, NSTextFieldDelegate {
     private static let progressHeight: CGFloat = 2   // the loading line
-    let view: NSView
-    let web: WKWebView
+    let view: NSView, web: WKWebView
     let address = AddressField()
     /// The key at the end of the address field (`PasswordKey`).
     @ObservationIgnored private(set) lazy var key = PasswordKey(self)

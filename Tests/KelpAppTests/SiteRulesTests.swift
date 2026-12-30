@@ -89,7 +89,8 @@ extension OneAtATime {
             #expect(try await waitFor { tab.page.title == "As written" && !tab.web.isLoading })
             #expect(tab.page.url?.absoluteString == "http://\(host)/" && tab.failed == nil && tab.way == .open)
             let first = asked.withLock { $0 }.filter { $0.hasPrefix(host) }
-            #expect(first.first == "\(host):443" && first.contains("\(host):80"))
+            // WebKit opens a line to the address as written at once, for if the encrypted version gives nothing.
+            #expect(first.contains("\(host):443") && first.contains("\(host):80"))
             asked.withLock { $0 = [] }
             tab.load("http://\(host)/two")
             #expect(try await waitFor { tab.page.url?.path == "/two" && !tab.web.isLoading })
@@ -178,7 +179,7 @@ extension OneAtATime {
                 </script>
                 """, baseURL: URL(string: "https://\(site)"))
             let sound = on ? "plays" : "waits"
-            #expect(try await waitFor { tab.page.title == "\(sound) \(sound) plays" })
+            #expect(try await waitFor { tab.page.title == "\(sound) \(sound) plays" }, "\(tab.page.title ?? "")")
             #expect(tab.follows(.sound) == on)
             _ = try await tab.web.evaluateJavaScript(
                 "start(false).then(said => { document.title = 'then ' + said }); 0")
