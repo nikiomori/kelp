@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import DesignKit
 import TestSupport
 import Testing
 
@@ -130,7 +131,11 @@ extension StripPlaceTests {
     /// would be gone when the lid opens, with an agent's question on it.
     @Test(arguments: [nil, .left] as [StripEdge?]) func aStripWantedAgainAtOnceStays(edge: StripEdge?) async throws {
         StripPlace.save(edge.map { StripPlace(corner: .bottomLeft, display: nil, edge: $0, y: 200) })
-        defer { StripPlace.save(nil) }
+        Motion.pinned = false   // with nothing on its way, the animator of a test's unseen window says 0
+        defer {
+            StripPlace.save(nil)
+            Motion.pinned = nil
+        }
         let rig = BareApp(), asking = [session(rig.workspace.id, .waiting, summary: "Allow npm test?")]
         _ = NSApplication.shared
         let strip = AgentStrip(app: rig.app)
