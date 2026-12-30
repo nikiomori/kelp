@@ -168,7 +168,7 @@ func aConversationJustBegunHoldsOverAPause(agent: String) async throws {
         _ = try await c.call(SessionSend(id: id, text: "Last"))
         if asks {
             let live = try #require(d.sessions.existing(id))
-            #expect(try await waitFor(20) { live.snapshot.status == .waiting && live.startedUp })
+            #expect(try await waitFor(20) { live.state.withLock { $0.startedUp && $0.trustQuestionOpen() } })
             for _ in 0..<3 { _ = live.tick() }
             #expect(chats.notes.count == count + 1)
             try FileManager.default.removeItem(at: chats.question)
@@ -206,6 +206,7 @@ func aConversationJustBegunHoldsOverAPause(agent: String) async throws {
     defer { d.stop() }
     let pid = try await c.call(SessionCreate(cwd: root.path, command: "exec cat")).pid
     let other = try await c.call(SessionCreate(cwd: root.path, command: "exec cat")).pid
+    try #require(try await waitFor(10) { [pid, other].allSatisfy { Subprocess.terminal($0) != nil } })
     var ids: [String: String] = [:], open: [[String: Any]] = []
     for (name, pid, age) in [("before", pid, 60.0), ("now", pid, 20), ("another's", other, 0), ("empty", pid, nil)] {
         let id = UUID().uuidString.lowercased(), file = sessions.appendingPathComponent("%2Fp/\(id)/updates.jsonl")
