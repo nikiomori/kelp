@@ -391,18 +391,20 @@ final class TabStrip: NSView {
             sizes = measure()
             room = bounds.width - 6 - sizes.others - 2
         }
-        if giveRoom(room) { sizes = measure() }
-        measured = sizes
-        let natural = sizes.tabs
-        let offset = max(0, min(natural, room))
-        if abs((addLead?.constant ?? 0) - offset) > 0.5 { addLead?.constant = offset }
         // Told from the tabs at their narrowest and the room without the chevron, not from their widths beside it: an
         // answer the chevron's coming or going changes lays the strip out forever. No tabs have nothing to list.
         let fits = buttons.isEmpty || Self.narrowest(buttons.map(\.need)) + gaps <= room + chevron + 1
-        if overflow.isHidden != fits {
+        let turns = overflow.isHidden != fits
+        if turns {
             overflow.isHidden = fits
-            measured = nil
+            // "+" moves over for it in the same pass. Between squeezed panes nothing but "+" keeps the strip's width:
+            // left where it was, it made the strip wider by the chevron, with room for all tabs, and narrower again.
+            room += chevron - chevronRoom
         }
+        if giveRoom(room) { sizes = measure() }
+        measured = turns ? nil : sizes
+        let offset = max(0, min(sizes.tabs, room))
+        if abs((addLead?.constant ?? 0) - offset) > 0.5 { addLead?.constant = offset }
         super.layout()
         fadeEdges()
         locateChosen()
