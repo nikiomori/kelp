@@ -114,6 +114,37 @@ extension OneAtATime {
         if #available(macOS 15, *) { #expect(text.mathExpressionCompletionType == .no) }
     }
 
+    /// A word an input method still composes is in the field like any other: the draft has it, the grey words don't stay
+    /// over it, and it isn't lost under a message that is taken back.
+    @Test func aWordBeingComposedIsInTheField() throws {
+        let (_, model, text) = try chat("claude", nil, offers: []), handle = try #require(handles.last)
+        let labels = try #require(text.window?.contentView).allSubviews(of: NSTextField.self)
+        let grey = try #require(labels.first { $0.stringValue.hasPrefix("Message ") })
+        #expect(!grey.isHidden)
+        compose("にほn", in: text)
+        #expect(grey.isHidden && model.draft.text == "にほn")
+        compose("", in: text)   // given up
+        #expect(!grey.isHidden && model.draft.text.isEmpty)
+        compose("にほn", in: text)
+        handle.putBack(ChatDraft(text: "Before"), model)
+        #expect(text.string == "Before\nにほn")
+    }
+
+    /// ⌘↩ amid a word is the input method's first, as ↩ is, and sends once the word is whole: a message went without it.
+    @Test func sendingNowWaitsForTheWord() throws {
+        let (prompt, text) = try field("Translate "), key = try returnKey(.command)
+        var sent: [String] = []
+        prompt.onReturnNow = { sent.append(prompt.value) }
+        compose("にほn", in: text)
+        #expect(!text.performKeyEquivalent(with: key))
+        text.keyDown(with: key)
+        #expect(sent.isEmpty && text.hasMarkedText())
+        text.insertText("日本", replacementRange: NSRange(location: NSNotFound, length: 0))   // it ends the word
+        text.keyDown(with: key)   // and lets the key go
+        #expect(sent == ["Translate 日本"])
+        #expect(text.performKeyEquivalent(with: key) && sent.count == 2)
+    }
+
     /// In the middle of an item its rest goes to the new one; before its mark there is no list to go on with.
     @Test(arguments: [(3, "- o\n- ne\n- two"), (2, "- \n- one\n- two"), (0, "\n- one\n- two")])
     func aNewLineInsideAnItemSplitsIt(caret: Int, then: String) throws {
@@ -299,6 +330,13 @@ extension OneAtATime {
         prompt.value = typed
         prompt.focus()
         return (prompt, try #require(window.firstResponder as? NSTextView))
+    }
+
+    /// Shows `word` in the text as an input method does while it is composed.
+    private func compose(_ word: String, in text: NSTextView) {
+        text.setMarkedText(
+            word, selectedRange: NSRange(location: word.utf16.count, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0))
     }
 
     private func returnKey(_ mods: NSEvent.ModifierFlags) throws -> NSEvent {
