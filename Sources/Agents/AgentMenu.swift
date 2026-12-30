@@ -174,8 +174,7 @@ extension AgentMenu {
         } else if let own = menu.options.firstIndex(where: { $0.label.hasPrefix("Yes, and don't ask again for `") }) {
             menu.options[own].label.replace("`", with: "")   // Copilot's names the command as Markdown does
         }
-        let labels = menu.labels
-        guard labels.count != 1, Set(labels).count == labels.count else { return nil }
+        guard menu.labels.count != 1, Set(menu.labels).count == menu.labels.count else { return nil }
         return (menu, rows[..<first].map(\.words).joined(separator: "\n"), others)
     }
 

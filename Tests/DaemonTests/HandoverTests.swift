@@ -58,6 +58,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "namesNextBy", "noticesDue",   // a moment, over by then
         "askedWords",   // noted again at the next look, while the question stands (`wordQuestion`)
         "told",   // the project's pages are told once more
+        "wentOn",   // whether a request fails is read off the screen anew
         "saying",   // shown again from the conversation's file once the message is over
         "tuning",   // a change of the model under way ends with the daemon that presses its keys
         "dialog", "shown", "runsWith", "seen"   // read off the screen again

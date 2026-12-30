@@ -20,7 +20,9 @@ import os
 /// Each field of a session is stored but why its request to the model fails, which is over before anyone reads it back.
 @Test func aSessionIsStoredWithoutItsFailingRequest() throws {
     let s = try Store()
-    var session = Session(cwd: "/", command: "claude", agent: Session.claudeAgent, status: .working)
+    var session = Session(
+        cwd: "/", command: "claude", agent: Session.claudeAgent, status: .working,
+        createdAt: Date(timeIntervalSince1970: 0))   // stored to the millisecond
     (session.title, session.summary, session.plan) = ("Queue", "Reads", SessionPlan([.init("Read it", .now)]))
     session.failing = .init(why: "Overloaded", times: 3, again: Date())
     let saved = try s.save(session)
