@@ -167,9 +167,10 @@ extension AgentManifest {
             about: "Meta’s coding agent", site: "dev.meta.ai", givesBack: .taken, pictures: .named),
         .init(
             // Kilo stays off a running `kilo daemon`, because its server, and so Kelp's plugin, would run in the
-            // daemon's environment.
-            id: "kilo", name: "Kilo Code", command: "kilo", env: ["KILO_NO_DAEMON": "1"],
-            hooks: .pluginDir(env: "KILO_CONFIG_DIR"),
+            // daemon's environment. Its update question is off, because it comes over the field a second after the
+            // start and takes what is typed there, and Kelp offers updates itself.
+            id: "kilo", name: "Kilo Code", command: "kilo",
+            env: ["KILO_NO_DAEMON": "1", "KILO_DISABLE_AUTOUPDATE": "1"], hooks: .pluginDir(env: "KILO_CONFIG_DIR"),
             modelFlag: "--model",
             resumeArgs: ["--continue"], resumeIdFlag: "--session",
             install: "npm install -g @kilocode/cli", update: "kilo upgrade", npm: "@kilocode/cli",
