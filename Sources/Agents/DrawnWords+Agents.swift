@@ -17,6 +17,7 @@ extension DrawnWords {
         for row in screen[..<field].reversed() {
             switch row.text.first {
             case nil: below.append(row)
+            case " " where row.text.hasPrefix("  └") && row.looks.first?.isDim == true: below = []   // a tip of its own
             case " ":
                 if row.text.hasPrefix("    ▸") { return nil }
                 // "Worked for 14s" is faint, and so are the lines of a table.

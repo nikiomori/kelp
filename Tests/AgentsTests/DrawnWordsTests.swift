@@ -486,6 +486,7 @@ private let underMessages: [(String, [String])] = [
     ("codex", ["\(bold("• "))Working (3s • esc to interrupt)"]),
     ("codex", ["\(faint("• "))Queued follow-up inputs", "  ↳ Also keep a log"]),
     ("codex", [faint("  Worked for 14s • 10:00 AM")]),
+    ("codex", ["\(faint("  └ "))\(bold("Tip:")) The leader key is \(style(green, "⌃x")). Press it to", "    begin."]),
     ("grok", ["    #1 Also keep a log"]),
     ("copilot", [" ❯ Also keep a log", "   └ [pending]"]), ("copilot", [" " + style("33", "Incomplete response")]),
     ("muse", [style(museInk, "◆") + style(museGrey, " Thinking (3s · esc to interrupt)"), "  The order comes first."]),
