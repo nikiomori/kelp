@@ -68488,6 +68488,40 @@
         }
       }
     },
+    "Press Esc to get the pointer back": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите Esc, чтобы вернуть указатель"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esc drücken, um den Zeiger zurückzubekommen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pulsa Esc para recuperar el puntero"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escキーを押すとポインタが戻ります"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按 Esc 键取回指针"
+          }
+        }
+      }
+    },
     "Pop-ups": {
       "localizations": {
         "ru": {
@@ -68518,6 +68552,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "弹出窗口"
+          }
+        }
+      }
+    },
+    "Tracking protection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Защита от слежки"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schutz vor Tracking"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protección contra el rastreo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トラッキング防止"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "防跟踪保护"
           }
         }
       }
@@ -76604,6 +76672,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择一项"
+          }
+        }
+      }
+    },
+    "Send the form again?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить форму ещё раз?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formular erneut senden?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Enviar el formulario otra vez?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォームをもう一度送信しますか？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再次发送表单？"
+          }
+        }
+      }
+    },
+    "Send Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить ещё раз"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut senden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar otra vez"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一度送信"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再次发送"
           }
         }
       }
@@ -163344,6 +163480,40 @@
         }
       }
     },
+    "Sound by itself": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Звук без нажатия"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton von selbst"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonido automático"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声の自動再生"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动播放声音"
+          }
+        }
+      }
+    },
     "Sound": {
       "localizations": {
         "ru": {
@@ -177987,6 +178157,40 @@
         }
       }
     },
+    "This page is the answer to a form you sent. Sending it again can repeat an order or a payment.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта страница — ответ на отправленную вами форму. Повторная отправка может повторить заказ или платёж."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite ist die Antwort auf ein Formular, das Sie gesendet haben. Erneutes Senden kann eine Bestellung oder Zahlung wiederholen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta página es la respuesta a un formulario que enviaste. Enviarlo otra vez puede repetir un pedido o un pago."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このページは、送信したフォームへの応答です。もう一度送信すると、注文や支払いが重複することがあります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此页面是对你所发送表单的回应。再次发送可能会重复下单或付款。"
+          }
+        }
+      }
+    },
     "This page keeps growing": {
       "localizations": {
         "ru": {
@@ -187971,6 +188175,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "复制标签页"
+          }
+        }
+      }
+    },
+    "This page crashed and was opened again. What you typed on it is gone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта страница упала и была открыта снова. То, что вы на ней набрали, пропало."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite ist abgestürzt und wurde wieder geöffnet. Was Sie darauf eingegeben haben, ist weg."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta página falló y se abrió de nuevo. Lo que escribiste en ella se perdió."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このページはクラッシュしたため、開き直されました。入力した内容は失われました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此页面已崩溃并重新打开。你在上面输入的内容已丢失。"
           }
         }
       }
@@ -199975,6 +200213,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "已完成或失败的智能体横幅会等你在 Kelp 中停止输入 20 秒后再一并显示。问题会立即显示。"
+          }
+        }
+      }
+    },
+    "This page isn’t answering": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта страница не отвечает"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite reagiert nicht"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta página no responde"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このページは応答していません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此页面没有响应"
           }
         }
       }

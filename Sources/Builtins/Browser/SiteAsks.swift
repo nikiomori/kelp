@@ -64,6 +64,9 @@ struct PageAsks {
     var printed: (@MainActor () -> Void)?
     /// Whether the user is asked about a link to another app now: a click can begin many of them.
     var opensApp = false
+    /// The address whose encrypted version WebKit tries, until something came of it (SiteRules.swift).
+    var asWritten: URL?
+    let pointer = PagePointer()
     /// The last window it tried to open without a click.
     var window: URL?
     /// The page's notifications that are up, each with the answer it waits for (SiteNews.swift).
