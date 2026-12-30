@@ -75,7 +75,10 @@ extension SessionHook: Handled {
                     Hooks.message($0, alreadyWaiting: ls.snapshot.status == .waiting || ls.menuFollows)
                 },
                 asker: hookName == "PermissionRequest" ? agentId ?? "" : nil, question: hookName == "PreToolUse",
-                answered: hookName == "PostToolUse", goal: goal, choices: notification.flatMap(Hooks.choices),
+                answered: hookName == "PostToolUse",
+                // Any agent's prompt may begin with "/goal": only Claude Code writes down how its check went.
+                goal: ls.snapshot.agent == Session.claudeAgent ? goal : nil,
+                choices: notification.flatMap(Hooks.choices),
                 notes: notification.flatMap(Hooks.choiceNotes), questions: notification.flatMap(Hooks.questions),
                 allows: notification.flatMap(Hooks.allowsForSession), whole: notification.flatMap(Hooks.asksWhole),
                 at: at,

@@ -34,11 +34,14 @@ import Testing
 }
 
 /// The first Stop of a /goal comes before its first check is written, and an older goal's answer may be the last one there:
-/// the row goes by the prompt until the check says, and doesn't flash Done, with its notification, on the way.
-@Test func aGoalsFirstStopIsntDone() async throws {
-    let p = try daemon()
+/// the row goes by the prompt until the check says, and doesn't flash Done, with its notification, on the way. Another
+/// agent's turn is over with its Stop, since it writes down no check.
+@Test(arguments: ["claude", "codex", "qwen"]) func aGoalsFirstStopIsntDone(agent: String) async throws {
+    let p = try daemon(agents: [
+        AgentManifest(id: agent, name: "Fake", command: "/bin/bash", args: ["-c", staysUp])
+    ])
     defer { p.d.stop() }
-    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: staysUp))
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, agent: agent))
     let transcript = p.root.appendingPathComponent("\(UUID().uuidString).jsonl")
     func line(_ id: String, met: Bool) -> String {
         #"{"type":"attachment","uuid":"\#(id)","attachment":{"type":"goal_status","met":\#(met),"condition":"docs built"}}"#
@@ -50,8 +53,10 @@ import Testing
     }
     _ = try await p.c.call(SessionHook(id: s.id, event: "working", transcript: transcript.path, goal: "tests pass"))
     _ = try await p.c.call(SessionHook(id: s.id, event: "done", transcript: transcript.path))
-    #expect(try await record()?.status == .working)
-    #expect(try await record()?.goal == "tests pass")
+    let checks = agent == "claude"
+    #expect(try await record()?.status == (checks ? .working : .done))
+    #expect(try await record()?.goal == (checks ? "tests pass" : nil))
+    guard checks else { return }
     try (line("old", met: true) + line("new", met: true)).write(to: transcript, atomically: true, encoding: .utf8)
     #expect(try await waitFor(10) { try await record()?.status == .done })
 }
