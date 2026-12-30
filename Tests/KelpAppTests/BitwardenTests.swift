@@ -226,7 +226,9 @@ extension OneAtATime {
         let items = [
             bitwardenItem("robin", ["https://shop.example"]), bitwardenItem("sam", ["https://mail.example"]),
             bitwardenItem("guarded", ["https://bank.example"], "x", ["reprompt": 1]),
-            bitwardenItem("gone", ["https://bank.example"], "x", ["deletedDate": "2026-01-01"])
+            bitwardenItem("gone", ["https://bank.example"], "x", ["deletedDate": "2026-01-01"]),
+            bitwardenItem("passkey", ["https://bank.example"], nil),
+            bitwardenItem("empty", ["https://bank.example"], "")
         ]
         let tool = try standIn(["items.json": String(decoding: JSONEncoder().encode(items), as: UTF8.self)])
         defer { drop(tool) }
@@ -255,7 +257,8 @@ extension OneAtATime {
     }
 
     /// What the user says of a login in the list holds wherever that login is for, also at another address than the one
-    /// it is listed under. A login they didn't decide on follows the setting for those.
+    /// it is listed under. A login they didn't decide on follows the setting for those, but is asked about at the least:
+    /// "may use" is said of a manager's login itself.
     @Test(.timeLimit(minutes: 1), arguments: [BrowserPasswords.Rule.use, .ask, .hidden], [true, false])
     func aRuleSetInTheListHoldsOnAllOfALoginsSites(rule: BrowserPasswords.Rule, itself: Bool) async throws {
         try await withSite("/login") { page in
@@ -277,7 +280,7 @@ extension OneAtATime {
                 try await page.passwords.setUndecided(rule)
             }
             let answer = try await page.run(.login)
-            switch rule {
+            switch itself ? rule : max(.ask, rule) {
             case .use:
                 #expect(answer["page"]?.string?.contains("Hi, ada") == true, "\(answer)")
                 let used = try await page.passwords.entries(with: LoginSources.theirs(page.app)).first {

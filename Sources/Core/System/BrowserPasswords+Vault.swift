@@ -32,8 +32,10 @@ extension BrowserPasswords {
             static func names(_ rule: Rule?) -> [String] { all.filter { $0.rule == rule }.map(\.name) }
         }
         var items: [Item] = [], tags = Tag.all
-        /// What agents may do with a login the user hasn't decided on. Named when passwords had tags.
+        /// What agents may do with a login of Kelp's that the user hasn't decided on. Named when passwords had tags.
         var untagged = Rule.ask
+        /// The same with one of a password manager: agents ask at the least, as it has all the user's logins at once.
+        var untaggedElsewhere: Rule { max(.ask, untagged) }
         /// The sites the user never wants to be asked about saving for. Optional, as a vault from before has none.
         var never: [String]?
         /// Where the user signed in, the latest first. Optional for the same reason.

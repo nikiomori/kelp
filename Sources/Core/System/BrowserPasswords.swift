@@ -97,16 +97,18 @@ package actor BrowserPasswords {
     package func rules(of logins: [(listed: Login, here: Login)], in manager: String) throws -> [Rule] {
         let vault = try read()
         let rules = Dictionary(
-            (vault.lent ?? []).filter { $0.manager == manager }.map { ($0.login, $0.rule ?? vault.untagged) }
+            (vault.lent ?? []).filter { $0.manager == manager }.map { ($0.login, $0.rule ?? vault.untaggedElsewhere) }
         ) { $1 }
-        return logins.map { rules[$0.listed] ?? rules[$0.here] ?? vault.untagged }
+        return logins.map { rules[$0.listed] ?? rules[$0.here] ?? vault.untaggedElsewhere }
     }
 
     private static func listed(_ items: [Vault.Item], in vault: Vault) -> [Entry] {
         items.map { item in
             Entry(
                 login: item.login, made: item.made, used: item.used, maker: item.maker, purpose: item.purpose,
-                user: item.user, rule: item.rule ?? vault.untagged, manager: item.manager, waits: item.waits)
+                user: item.user,
+                rule: item.rule ?? (item.manager == nil ? vault.untagged : vault.untaggedElsewhere),
+                manager: item.manager, waits: item.waits)
         }.sorted { ($0.login.origin, $0.login.username) < ($1.login.origin, $1.login.username) }
     }
 
@@ -267,7 +269,7 @@ package actor BrowserPasswords {
         }
     }
 
-    /// What agents may do with a login the user hasn't decided on.
+    /// What agents may do with a login the user hasn't decided on. With a manager's they ask at the least.
     package func undecided() throws -> Rule { try read().untagged }
     package func setUndecided(_ rule: Rule) throws { try change { $0.untagged = rule } }
 

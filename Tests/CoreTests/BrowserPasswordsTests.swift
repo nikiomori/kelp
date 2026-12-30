@@ -168,7 +168,7 @@ func aTagsRuleStaysWithItsLogins(_ tags: [String], _ allowed: Bool, _ rule: Brow
         for undecided in BrowserPasswords.Rule.allCases {   // the first saves the vault this version's way
             try await vault.setUndecided(undecided)
             #expect(try await vault.undecided() == undecided)
-            #expect(try await rules() == [rule ?? undecided, rule ?? undecided])
+            #expect(try await rules() == [rule ?? undecided, rule ?? max(.ask, undecided)])   // a manager's asks at the least
         }
         #expect(try await vault.password(for: vault.logins()[0]) == "one")
     }
@@ -332,7 +332,16 @@ func aPasswordTheManagerHasIsNotOfferedAgain(
                 "news.example ask Bitwarden",
                 "shop.example use Bitwarden"
             ])
+        try await vault.setUndecided(.use)   // of Kelp's own; one of a manager's is asked about all the same
+        #expect(
+            try await rows(.init(manager: "Bitwarden", logins: open)) == [
+                "a.example use Kelp", "b.example use Kelp", "bank.example hidden Bitwarden",
+                "news.example ask Bitwarden", "shop.example use Bitwarden"
+            ])
+        let news = try login("news.example")
+        #expect(try await vault.rules(of: [(news, news), (shop, shop)], in: "Bitwarden") == [.ask, .use])
         try await vault.setUndecided(.hidden)
+        #expect(try await vault.rules(of: [(news, news), (shop, shop)], in: "Bitwarden") == [.hidden, .use])
         #expect(
             try await rows(.init(manager: "Bitwarden", logins: nil), .init(manager: "Dia", logins: [shop, both])) == [
                 "a.example use Kelp", "b.example hidden Kelp", "bank.example hidden Bitwarden",

@@ -145,9 +145,11 @@ final class Bitwarden: LoginSource {
         let logins = await Self.listed(try await ask("GET", "/list/object/items")["data"]?.array ?? [])
         if isOpen, saved != logins { saved = logins }
     }
-    /// Left out are the ones Bitwarden wants the master password for each time: Kelp types and shows none of them.
+    /// Left out are the ones Bitwarden wants the master password for each time, as Kelp types and shows none of them,
+    /// and those without a password: they have a passkey only.
     @concurrent private nonisolated static func listed(_ items: [JSONValue]) async -> [BrowserPasswords.Login] {
-        FoundLogin.listed(saved(items.filter { $0["reprompt"]?.int ?? 0 == 0 }))
+        FoundLogin.listed(
+            saved(items.filter { $0["reprompt"]?.int ?? 0 == 0 }).filter { $0.password?.isEmpty == false })
     }
 
     func items(at origin: String) async throws -> [JSONValue] {
