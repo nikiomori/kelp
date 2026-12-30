@@ -69,10 +69,11 @@ extension LiveSession {
 
     /// Where the agent marks the pictures it has: in the field, before the cursor. Crush does in the row above that,
     /// and Qwen Code in rows over the field's frame, where only its work moves anything else. Copilot's cursor stays at
-    /// the field's start once its terminal was looked at, so its marks count wherever they are.
+    /// the field's start once its terminal was looked at, so its marks count wherever they are, also broken by a row's
+    /// end.
     private func marks() -> [String] {
         let (agent, isAtWork) = state.withLock { ($0.record.agent, $0.record.status == .working) }
-        if agent == "copilot" { return shown().matches(of: /\[image: [^\]]*/).map { String($0.output) } }
+        if agent == "copilot" { return shown().matches(of: /\[image:[^\]]*/).map { String($0.output) } }
         let rows = toCursor()
         return rows.suffix(agent == "crush" ? 2 : agent == "qwen" && !isAtWork ? rows.count : 1)
     }

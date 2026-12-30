@@ -159,8 +159,12 @@ func writePicture(to url: URL, _ type: UTType, _ size: [Int] = [6, 4], isClear: 
 }
 
 /// The next picture goes in as the one before has its mark, not after two seconds, also where that isn't before the
-/// cursor: Qwen Code has it over its field, and Copilot's cursor may stay at the start of the field.
-@Test(arguments: [("looks", "$name "), ("qwen", #"$name\r\n\n\n\n──\r\n> "#), ("copilot", #"[image: $name]\r"#)])
+/// cursor: Qwen Code has it over its field, and Copilot's cursor may stay at the start of the field. The end of a row
+/// breaks Copilot's mark in two.
+@Test(arguments: [
+    ("looks", "$name "), ("qwen", #"$name\r\n\n\n\n──\r\n> "#), ("copilot", #"[image: $name]\r"#),
+    ("copilot", #"[image:\r\n$name]\r"#)
+])
 func theNextPictureComesWithTheMark(id: String, mark: String) async throws {
     var agent = takesPictures(says: "", seconds: 0.05, shows: mark)
     agent.id = id
