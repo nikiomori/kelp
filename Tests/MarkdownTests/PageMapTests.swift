@@ -207,6 +207,23 @@ func stylesAreFoundOnAnyLine(md: String, words: [String]) {
     #expect(made.scripts.isEmpty)   // no diagram and no formula: neither script is needed
 }
 
+/// Only what shows something from the disk needs leave to read the text's folder.
+@Test(arguments: [
+    ("| [a](b.md) |\n|---|\n| src |", false), ("```mermaid\ngraph TD\nA --> B\n```", false), ("$$\nx = 1\n$$", false),
+    ("<p align=\"center\"><b>a</b></p>", false), ("![a](https://a.b/c.png)", false), ("![a](c.png)", true),
+    ("| ![a](c.png) |\n|---|", true), ("<p><img src='c.png'></p>", true), ("<p><IMG SRC = c.png></p>", true),
+    ("<p><img src=\"https://a.b/c.svg\"></p>", false), ("<p><img src=\"https://a.b/c\"><img src=\"d\"></p>", true),
+    ("<picture><source srcset=\"c.png\"></picture>", true),
+    ("```mermaid\ngraph TD\nA@{ img: \"c.png\" }\n```", true),
+    ("```mermaid\ngraph TD\nA[\"<img src='c.png'>\"]\n```", true)
+])
+func aPictureBesideTheTextIsReadFromTheDisk(source: String, reads: Bool) {
+    let made = MarkdownHTML.objects(
+        [(source, 700)], definitions: "", baseURL: URL(fileURLWithPath: "/tmp/"),
+        look: (dark: false, page: nil, link: "#0a84ff"))
+    #expect(made.readsFiles == reads)
+}
+
 /// Shown as it's written, nothing is drawn whole: what the page draws is read as words, with its marks.
 @Test func aWrittenTextIsWordsAndMarks() {
     for (md, words) in [
