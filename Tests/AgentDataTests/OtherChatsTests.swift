@@ -38,15 +38,16 @@ private func ended(
 }
 private func inside(_ block: [String: Any]) -> [String: Any] { ["type": "content", "content": block] }
 
-/// `updates.jsonl` with these updates a second apart, and hooks between them.
+/// `updates.jsonl` with these updates a second apart, and hooks between them. An update's "stream" is when the agent
+/// began to write what it is of.
 private func grok(_ updates: [[String: Any]]) throws -> URL {
     let url = try chatScratch("sessions/%2Fp/id/updates.jsonl")
     var data = Data()
     for (index, update) in updates.enumerated() {
         for update in [["sessionUpdate": "hook_execution", "event_name": "x"], update] {
-            let params: [String: Any] = [
-                "update": update, "_meta": ["agentTimestampMs": 1_797_947_321_000 + index * 1000]
-            ]
+            var meta: [String: Any] = ["agentTimestampMs": 1_797_947_321_000 + index * 1000]
+            meta["streamStartMs"] = update["stream"]
+            let params: [String: Any] = ["update": update, "_meta": meta]
             data += try JSONSerialization.data(withJSONObject: ["method": "session/update", "params": params])
             data.append(10)
         }
@@ -100,6 +101,25 @@ func readChat(_ url: URL) throws -> SessionConversation.Conversation {
     let sent = try #require(chat.turns[0].steps?.first?.id)
     #expect(StepResult.read(sent, picture: 0, in: url)?.picture == chatPNG)
     #expect(ConversationTurns.last(in: url).map(\.text).last == "Fixed.")
+}
+
+/// An agent of Grok's own that reports while it thinks or writes cuts its words in two, amid a sentence or a mark.
+@Test func aReportLeavesGroksWordsWhole() throws {
+    func chunk(_ kind: String, _ text: String, _ stream: Int) -> [String: Any] {
+        ["sessionUpdate": "agent_\(kind)_chunk", "content": words(text), "stream": stream]
+    }
+    let report = ["sessionUpdate": "subagent_finished", "status": "completed"]
+    let url = try grok([
+        ["sessionUpdate": "user_message_chunk", "content": words("Fix it")],
+        chunk("thought", "The slot ", 1), report, chunk("thought", "first.", 1), chunk("message", "I look.", 1),
+        began("a", "read_file", ["target_file": "/p/a.swift"]), ended("a", []),
+        chunk("message", "**The queue ", 2), report, report, chunk("message", "is repaired.**", 2),
+        chunk("message", "And the order.", 3)
+    ])
+    let chat = try readChat(url)
+    #expect(
+        chat.turns.map(\.text) == ["Fix it", "I look.", "Read 1 file", "**The queue is repaired.**\n\nAnd the order."])
+    #expect(chat.turns[1].thought?.text == "The slot first.")
 }
 
 /// Why a request failed stands under its prompt. A turn the person stopped needs no words.
