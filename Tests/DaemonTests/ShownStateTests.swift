@@ -90,6 +90,28 @@ private let box = [
     #expect(try await waitFor(10) { told() == ["two", "three"] })
 }
 
+/// Hermes may go on toward its goal a moment after a turn, and told more then it would end that turn too. So what waits
+/// goes in as soon as it rests, and amid no turn.
+@Test func whatWaitsEndsNoTurnOfHermes() async throws {
+    let agent = try await DrawingAgent("hermes"), live = agent.live
+    defer { agent.w.d.stop() }
+    try await agent.print(hermes(name, "☤ ❯"))
+    #expect(try await waitFor(10) { live.snapshot.status == .working })
+    _ = try await agent.w.c.call(SessionNext(id: agent.id, add: "later"))
+    let isDue = live.state.withLock { st in
+        st.nextDue = st.firstNext   // it rested before, too shortly to be told
+        return st.nextIsDue
+    }
+    live.looksTwice()
+    #expect(!isDue && live.snapshot.next == ["later"])
+    try await agent.print(hermes(name + ["Done."], "❯"))
+    #expect(
+        try await waitFor(10) {
+            live.state.withLock { $0.lastOutputAt = Date() }   // it doesn't rest for long
+            return live.snapshot.next == nil
+        })
+}
+
 extension LiveSession {
     /// Whether its state is another one after a look at a screen half drawn.
     fileprivate func tickedToRest() -> Bool {

@@ -188,6 +188,7 @@ extension LiveSession {
             if verdict == .done, failure != nil, passes { retry(now: now, &st) }
             st.kept.cut = cutShort
             if cutShort { st.record.nextHeld = st.record.next?.count }
+            st.nextDue = failure == nil ? st.firstNext : nil   // also of a turn after which it goes on by itself
             if cutShort, verdict == .done { st.stoppedByUser() }
             emit(st.sync() ?? st.record)
             return (verdict, now)

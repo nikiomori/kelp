@@ -35,7 +35,7 @@ extension LiveSession.State {
         guard record.agent == "crush", !waits, !letGo, steering == nil, !tuning, inputsInFlight == 0,
             kept.typing.isEmpty, !kept.draftWaiting, Date().timeIntervalSince(lastInputAt ?? .distantPast) > 2
         else { return false }
-        let hasNext = turnEnded && (record.next?.count ?? 0) > (record.nextHeld ?? 0)
+        let hasNext = turnEnded && firstNext != nil
         let rests = [.idle, .done, .error].contains(record.status) && (kept.boxEmpty || !typedYet)
         return (!pendingPrompts.isEmpty || rests && (hasNext || !reports.isEmpty)) && isAway
     }

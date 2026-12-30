@@ -101,6 +101,8 @@ extension LiveSession {
         var goalsSeen: Date?
         /// The /goal set by the prompt that started this turn: its first Stop comes before a check is written.
         var goalAsked: String?
+        /// The message that waited for the turn that ended last, until something is sent (`nextIsDue`).
+        var nextDue: String?
         /// When Esc or ⌃C was pressed while the agent worked. An idle it reports in the seconds after is that stop, not
         /// a finished turn.
         var stopKeyAt = Date.distantPast
@@ -295,6 +297,7 @@ extension LiveSession {
                 (record.limitHit, record.continueAt) = (nil, nil)   // it moved on
             }
             holdNext()
+            if status != .working, status != .waiting { nextDue = turnEnded ? firstNext : nil }
             return record
         }
 
