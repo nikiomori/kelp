@@ -9,7 +9,7 @@ public struct WorkLog: Sendable {
     static let exitCodeLine = HeldRegex(/^Exit code (-?\d+)/)
     static let processExited = HeldRegex(/Process exited with code (-?\d+)/)
     static let exitCodeColon = HeldRegex(/^Exit code: (-?\d+)/)
-    private static let shellPatch = HeldRegex(/(?s)\*\*\* Begin Patch.*\*\*\* End Patch/)
+    private static let shellPatch = HeldRegex(/apply_patch\s*<<\s*(['"]?)(\w+)\1\s*/)
     static let scriptPatch = HeldRegex(/"\*\*\* Begin Patch(?:[^"\\]|\\.)*"|`\*\*\* Begin Patch[^`]*`/)
     private static let aborted = HeldRegex(
         /(?:Wall time: [\d.]+ seconds\n)?aborted by user(?: after [\d.]+s)?/)
@@ -313,12 +313,27 @@ public struct WorkLog: Sendable {
     }
 
     /// The patch a call hands to `apply_patch` through the shell, as a model without that tool does and older rollouts
-    /// have it: `apply_patch <<'EOF'`, `["apply_patch", "<patch>"]`. Codex takes it as an edit, too.
+    /// have it: `apply_patch <<'EOF'`, `["apply_patch", "<patch>"]`. Codex takes it as an edit, too. With anything else
+    /// before the patch or after it, it is a command like any other: what else it does must be told.
     static func patch(inShell args: [String: Any]?) -> String? {
         let sent = args?["command"] ?? args?["cmd"]
-        guard let command = (sent as? [String]).map(unwrapShell) ?? sent as? String, command.hasPrefix("apply_patch")
-        else { return nil }
-        return command.firstMatch(of: shellPatch.regex).map { String($0.output) }
+        func lines(_ text: String) -> [String] {
+            text.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n")
+        }
+        var patch: [String]
+        if let argv = sent as? [String], argv.count == 2, argv[0] == "apply_patch" {
+            patch = lines(argv[1])
+        } else {
+            guard let command = (sent as? [String]).map(unwrapShell) ?? sent as? String else { return nil }
+            patch = lines(command)
+            // The shell takes what comes after the first line with the closing word as commands.
+            guard let word = patch.removeFirst().wholeMatch(of: shellPatch.regex)?.output.2,
+                patch.firstIndex(of: String(word)) == patch.count - 1
+            else { return nil }
+            patch.removeLast()
+        }
+        guard patch.first == "*** Begin Patch", patch.last == "*** End Patch" else { return nil }
+        return patch.joined(separator: "\n")
     }
 
     /// The patch a script holds, whole.

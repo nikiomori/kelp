@@ -80,6 +80,22 @@ private var claude: [[String: Any]] {
             == [.init(path: "a.swift", added: 1, removed: 1), .init(path: "b.swift", added: 2, removed: 0)])
 }
 
+/// A patch in the shell is an edit only alone. What else its command does would be told nowhere: it stays a command.
+@Test(arguments: [
+    ("apply_patch <<'EOF'\nPATCH\nEOF", true), ("apply_patch <<EOF\nPATCH\nEOF\n", true),
+    ("apply_patch <<'EOF' && rm -r build\nPATCH\nEOF", false), ("apply_patch <<'EOF'; rm -r build\nPATCH\nEOF", false),
+    ("apply_patch <<'EOF' | tee log\nPATCH\nEOF", false), ("apply_patch <<'EOF'\nPATCH\nEOF\nrm -r build", false),
+    ("apply_patch <<'EOF'\nPATCH\nEOF\nrm -r build\napply_patch <<'EOF'\nPATCH\nEOF", false),
+    ("cd src && apply_patch <<'EOF'\nPATCH\nEOF", false)
+]) func aPatchInTheShellIsAnEditAlone(sent: String, isEdit: Bool) {
+    let patch = "*** Begin Patch\n*** Update File: a.swift\n@@\n-y\n+x\n*** End Patch"
+    let command = sent.replacingOccurrences(of: "PATCH", with: patch), found = isEdit ? patch : nil
+    #expect(WorkLog.patch(inShell: ["cmd": command]) == found)
+    #expect(WorkLog.patch(inShell: ["command": ["bash", "-lc", command]]) == found)
+    #expect(WorkLog.patch(inShell: ["command": ["apply_patch", patch]]) == patch)
+    #expect(WorkLog.patch(inShell: ["command": ["apply_patch", patch + "\nrm -r build"]]) == nil)
+}
+
 /// Codex writes the plan it proposes between tags of its own, which aren't words of the plan.
 @Test func aCodexPlanIsReadWithoutItsTags() throws {
     let said = "Here it is.\n<proposed_plan>\n# Free each slot once\n\n1. Count a dropped upload once\n</proposed_plan>"
