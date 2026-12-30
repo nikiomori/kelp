@@ -165,7 +165,8 @@ extension LiveSession {
     /// begins with stand as marks before its words ("[Image #1] Look"). oh-my-pi's marks are a sign with a number, by
     /// its symbols: emoji, a Nerd Font's, or letters.
     static func ends(_ text: String, with row: String) -> Bool {
-        !row.isEmpty
+        let row = MusePath.unmarked(row)
+        return !row.isEmpty
             && (words(text).hasSuffix(row.replacing(/^((\[Image #?\d+\]|(📷|\u{F03E}|img) #\d+) ?)+/, with: ""))
                 || row.contains(/\[(Pasted|Paste|Image)\b[^\]]*\]$|(^|\ )(📷|📄|\u{F03E}|\u{F15C}|img|txt) #\d+$/))
     }

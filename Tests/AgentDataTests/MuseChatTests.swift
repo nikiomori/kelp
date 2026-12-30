@@ -172,6 +172,17 @@ private func muse(_ records: [String], at path: String = "id/session.jsonl") thr
                 "did Request failed: stream ended too early"
             ]
         ),
+        // The "@" that Kelp puts before a picture's path isn't the user's. One before anything else is.
+        (
+            try [
+                asked("@/logo.png is dark"), asked(#"[Image #1] [Image #2] @"/tmp/A shot.png" is dark"#, of: "s"),
+                asked("@README.md is long, see @/logo.png", of: "t")
+            ],
+            [
+                "user /logo.png is dark", #"user [Image #1] [Image #2] "/tmp/A shot.png" is dark"#,
+                "user @README.md is long, see @/logo.png"
+            ]
+        ),
         // What it tells itself to go on with a goal.
         (
             try [
