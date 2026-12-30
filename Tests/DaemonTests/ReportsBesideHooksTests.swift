@@ -182,7 +182,7 @@ func aStopIsOfWhatWasSentBeforeIt(steps: String, stopped: Bool) {
             }
         }
         #expect(s.record.status == (stopped ? .idle : hooks == nil ? .done : .working))
-        #expect(s.record.summary == (stopped && hooks != nil ? "Stopped by you" : ""))
+        #expect(s.record.summary == (stopped ? "Stopped by you" : ""))
     }
 }
 

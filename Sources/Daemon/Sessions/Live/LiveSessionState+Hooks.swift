@@ -75,15 +75,6 @@ extension LiveSession.State {
         }
     }
 
-    /// Grok says by itself that its turn is over and what it started goes on: "2 subagents still running". A turn that
-    /// waits for them says what they do. What one of them asks meanwhile changes nothing of that.
-    private mutating func noteHeld(_ report: ProgramStatus.Report) {
-        guard report.state != "blocked" else { return }
-        let isHeld = report.state == "working" && report.msg?.hasSuffix(" still running") == true
-        if isHeld, !kept.holding { record.unread = true }
-        (kept.holding, record.answered) = (isHeld, isHeld ? true : nil)
-    }
-
     /// What an agent with hooks reports of itself (OSC 7501), read only for what none of its hooks say, because the
     /// hooks say the rest and the two would race:
     /// - a question without a hook: Codex's own, its MCP servers', a sign-in, a dialog at start (a record of its own,

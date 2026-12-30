@@ -99,6 +99,15 @@ extension ProgramStatus.Report {
 }
 
 extension LiveSession.State {
+    /// Grok says by itself that its turn is over and what it started goes on: "2 subagents still running". A turn that
+    /// waits for them says what they do. What one of them asks meanwhile changes nothing of that.
+    mutating func noteHeld(_ report: ProgramStatus.Report) {
+        guard report.state != "blocked" else { return }
+        let isHeld = report.state == "working" && report.msg?.hasSuffix(" still running") == true
+        if isHeld, !kept.holding { record.unread = true }
+        (kept.holding, record.answered) = (isHeld, isHeld ? true : nil)
+    }
+
     /// Whether `id` is a subagent on the row.
     func isAtWork(_ id: String?) -> Bool { id.map { record.subagents?[$0] != nil } ?? false }
 
