@@ -7,6 +7,10 @@ import Foundation
 extension LiveSession.State {
     /// What the program says about itself (OSC 7501 or `kelp report`): its state, a message for its row, how far it got.
     mutating func apply(_ report: ProgramStatus.Report) {
+        if let why = report.foundNothingToDo {
+            note(said: why)
+            return apply(.init(state: "done", app: report.app))
+        }
         spoke()
         // Its extension told the whole question (`Hooks.extensionJS`), and tells its end too: anything in the session
         // can say "working", and the agent says it between two dialogs.
@@ -41,8 +45,13 @@ extension LiveSession.State {
                     "tool_input": hook["tool_input"] ?? .null, "cwd": hook["cwd"] ?? .null
                 ])
             }
+        compactionOver()
+        if report.compacts { compactSummary = record.summary }
         let said = report.state == "error" ? report.msg.map(ProviderError.words) : report.msg
-        let msg = said ?? failed ?? asked.map(Hooks.permissionAsk) ?? ProgramStatus.ask(report.kind)
+        let msg =
+            report.compacts
+            ? Session.compactingSummary
+            : said ?? failed ?? asked.map(Hooks.permissionAsk) ?? ProgramStatus.ask(report.kind)
         if let msg, !msg.isEmpty { record.summary = msg } else if fresh { record.summary = "" }
         if let app = report.app { record.reportedBy = app } else if report.state == "clear" { record.reportedBy = nil }
         if report.state != "blocked" || asked != nil {

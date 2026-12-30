@@ -18,9 +18,17 @@ extension LiveSession {
     }
 }
 
+extension LiveSession.State {
+    /// Notes what the agent's program said in its terminal and wrote down nowhere.
+    mutating func note(said words: String) {
+        kept.permissions = kept.permissions.suffix(99) + [.init(at: Date(), what: words, denied: nil)]
+        stoppedWords += 1
+    }
+}
+
 extension SessionConversation.Conversation {
     /// Puts what the user allowed or denied over the run of tools it was asked in. Some agents write the call down only
-    /// once it is allowed: that run comes next.
+    /// once it is allowed: that run comes next. What the program said comes after what was there.
     mutating func add(_ answered: [LiveSession.Kept.Permission]) {
         for one in answered {
             guard let index = turns.lastIndex(where: { ($0.at ?? .distantFuture) <= one.at }) else { continue }
@@ -28,10 +36,11 @@ extension SessionConversation.Conversation {
                 id: "permission-\(one.at.timeIntervalSince1970)", role: .did, text: "", at: one.at)
             let lines = one.what.split(whereSeparator: \.isNewline)
             turn.note = ChatNotice(
-                one.denied ? .denied : .allowed, lines.first.map { lines.count > 1 ? $0 + " …" : String($0) },
+                one.denied.map { $0 ? .denied : .allowed } ?? .said,
+                lines.first.map { lines.count > 1 ? $0 + " …" : String($0) },
                 more: lines.count > 1 ? one.what : nil)
             turn.text = turn.note?.words ?? ""
-            let isRun = turns[index].role == .did && turns[index].note == nil
+            let isRun = one.denied != nil && turns[index].role == .did && turns[index].note == nil
             turns.insert(turn, at: isRun ? index : index + 1)
         }
     }
