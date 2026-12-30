@@ -78,6 +78,18 @@ extension ChatModel {
         menu.add(String(localized: "Quote in Message")) { field.quote(words) }
         return menu
     }
+
+    /// The menu over a link in the words, to a page or to a file they name.
+    func menu(for link: URL) -> NSMenu {
+        let menu = NSMenu(), isFile = link.isFileURL
+        menu.add(isFile ? String(localized: "Open") : String(localized: "Open Link")) { [weak self] in
+            self?.open(link)
+        }
+        menu.add(isFile ? String(localized: "Copy Path") : String(localized: "Copy Link")) {
+            copyText(isFile ? link.path(percentEncoded: false) : link.absoluteString)
+        }
+        return menu
+    }
 }
 
 /// The card they are asked and answered on, over the chat's right side.

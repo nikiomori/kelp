@@ -59,25 +59,29 @@ struct TurnView: View, Equatable {
                     Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
             case .agent:
                 let blocks = translation?.blocks ?? ChatMarkdown.blocks(turn.text, open: isOpen)
-                AnswerText(
-                    turn: turn.id, blocks: blocks, code: Color(nsColor: code), needle: needle, model: model
-                )
-                .contextMenu { menu(blocks, translation) }
-                .opacity(translation?.slow == true ? InkShade.other.rawValue : 1)
-                .onAppear { model.shows(turn, true) }
-                .onDisappear { model.shows(turn, false) }
-                .padding(.horizontal, inset)
-                // Else it would be under every text.
-                if !model.translates { note(translation).padding(.horizontal, inset) }
-                if let answer {
-                    ChatActs(
-                        text: words(translation), answer: answer, model: model,
-                        translate: model.canTranslate(turn, blocks)
-                            ? (translation != nil, { model.toggleTranslation(of: turn) }) : nil
+                let menu = menu(blocks, translation)
+                VStack(alignment: .leading, spacing: Metrics.gapWide) {
+                    AnswerText(
+                        turn: turn.id, blocks: blocks, code: Color(nsColor: code), needle: needle, model: model
                     )
-                    .opacity(answer.last || pointed ? 1 : 0)
+                    .opacity(translation?.slow == true ? InkShade.other.rawValue : 1)
+                    .onAppear { model.shows(turn, true) }
+                    .onDisappear { model.shows(turn, false) }
                     .padding(.horizontal, inset)
+                    // Else it would be under every text.
+                    if !model.translates { note(translation).padding(.horizontal, inset) }
+                    if let answer {
+                        ChatActs(
+                            text: words(translation), answer: answer, model: model,
+                            translate: model.canTranslate(turn, blocks)
+                                ? (translation != nil, { model.toggleTranslation(of: turn) }) : nil
+                        )
+                        .opacity(answer.last || pointed ? 1 : 0)
+                        .padding(.horizontal, inset)
+                    }
                 }
+                // Between its words and beside them too.
+                .contentShape(Rectangle()).contextMenu { menu }.environment(\.messageMenu, AnyView(menu))
             }
         }
         .overlay(alignment: .topLeading) {

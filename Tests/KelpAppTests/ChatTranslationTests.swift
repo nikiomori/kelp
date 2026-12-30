@@ -365,38 +365,94 @@ func aChatIsReadInTheMacsLanguageThatIsNotEnglish(mine: [String], language: Stri
     #expect(ChatTranslation.reading(mine)?.languageCode?.identifier == language)
 }
 
+/// A chat in a window that is never shown, and what clicks in it go to.
+@MainActor private struct Clicked {
+    let host: ChatHost, window: NSWindow
+    init(_ model: ChatModel, _ app: AppModel) {
+        host = ChatHost(
+            rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: ChatField.Handle()))
+        host.sizingOptions = []
+        window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 500, height: 400), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+    }
+    /// The views its words are in, from top to bottom: text fields in Kelp, and SwiftUI's own in a program that is
+    /// linked with a later SDK, as the tests may be.
+    var texts: [NSView] {
+        func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+        host.layoutSubtreeIfNeeded()
+        return all(host).filter {
+            $0.className.hasSuffix("SelectionTextField") || $0.className.contains("TextInteractionView")
+        }
+        .sorted { $0.convert($0.bounds, to: host).minY < $1.convert($1.bounds, to: host).minY }
+    }
+    /// What a click goes to, and the menu it opens.
+    func click(_ type: NSEvent.EventType, at spot: NSPoint) throws -> (hit: NSView?, menu: [NSMenuItem]) {
+        let event = try #require(
+            NSEvent.mouseEvent(
+                with: type, location: spot, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        Builtins.currentEvent = { event }
+        let hit = host.hitTest(spot)
+        return (hit, hit?.menu(for: event)?.items ?? [])
+    }
+}
+
 extension OneAtATime {
-    /// A right-click on a message's words opens the chat's menu, not the text's. With words selected it is about them,
-    /// and a plain click still selects.
+    /// The menu of an answer comes wherever on it the click is: on its words, beside them, between two blocks, on the
+    /// line under it, and on code, which has its own first.
+    @Test func anAnswersMenuComesAnywhereOnIt() async throws {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude", status: .done)]
+        var turn = Turn(id: "t", role: .agent, text: "It waits.\n\n```\nretry()\n```")
+        turn.ended = Date()
+        model.show(.init(turns: [turn], more: false, known: true))
+        let was = Builtins.currentEvent, chat = Clicked(model, app)
+        defer { Builtins.currentEvent = was }
+        try #require(try await waitFor(5) { chat.texts.count == 2 })
+        let words = chat.texts[0], code = chat.texts[1]
+        func titles(_ view: NSView, _ x: CGFloat, _ y: CGFloat) throws -> [String] {
+            let spot = view.convert(NSPoint(x: x, y: view.isFlipped ? y : view.bounds.height - y), to: nil)
+            return try chat.click(.rightMouseDown, at: spot).menu.map(\.title)
+        }
+        let middle = words.bounds.midY, under = code.bounds.height
+        let places: [(CGFloat, CGFloat)] = [(20, middle), (300, middle), (300, words.bounds.height + 5)]
+        for (x, y) in places { #expect(try titles(words, x, y).first == "Copy Answer") }
+        #expect(try titles(code, 300, under + 25).first == "Copy Answer")
+        #expect(try titles(code, 20, code.bounds.midY).prefix(2) == ["Copy Code", "Copy Answer"])
+        // In Kelp the words are in a field that has a menu of its own.
+        let field = NSTextField(labelWithString: "It waits."), text = NSMutableAttributedString(string: "It waits.")
+        text.addAttribute(.link, value: URL(filePath: "/p/a.swift"), range: NSRange(location: 3, length: 5))
+        (field.isSelectable, field.attributedStringValue) = (true, text)
+        field.frame = words.convert(words.bounds, to: chat.host)
+        chat.host.addSubview(field)
+        #expect(try titles(field, 5, field.bounds.midY).first == "Copy Answer")
+        let onLink = text.attributedSubstring(from: NSRange(location: 0, length: 6)).size().width
+        #expect(try titles(field, onLink, field.bounds.midY).prefix(4) == ["Open", "Copy Path", "", "Copy Answer"])
+        field.selectText(nil)
+        #expect(
+            try titles(field, onLink, field.bounds.midY).prefix(5) == [
+                "Copy", "Ask Aside", "Quote in Message", "", "Copy Answer"
+            ])
+    }
+
+    /// A right-click on a message's words opens the chat's menu, not the text's. With words selected what can be done
+    /// with them comes first, and a plain click still selects.
     @Test(arguments: [true, false]) func rightClickOnTheWordsTranslates(mine: Bool) async throws {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)
         app.sessions = [Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude")]
         model.translator = capitals
         let turn = Turn(id: "t", role: mine ? .user : .agent, text: "La file d’attente était bloquée hier.")
         model.show(.init(turns: [turn], more: false, known: true))
-        let host = ChatHost(
-            rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: ChatField.Handle()))
-        host.sizingOptions = []
-        let window = NSWindow(
-            contentRect: .init(x: 0, y: 0, width: 500, height: 400), styleMask: .titled, backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        let was = Builtins.currentEvent
+        let was = Builtins.currentEvent, chat = Clicked(model, app)
         defer { Builtins.currentEvent = was }
-        func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
         /// The words, and what a click on them goes to.
         func click(_ type: NSEvent.EventType) throws -> (text: NSView, hit: NSView?, menu: [NSMenuItem]) {
-            host.layoutSubtreeIfNeeded()
-            let text = try #require(all(host).first { $0.className.contains("TextInteractionView") })
-            let spot = text.convert(NSPoint(x: 20, y: text.bounds.midY), to: nil)
-            let event = try #require(
-                NSEvent.mouseEvent(
-                    with: type, location: spot, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
-                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
-            Builtins.currentEvent = { event }
-            let hit = host.hitTest(spot)
-            return (text, hit, hit?.menu(for: event)?.items ?? [])
+            let text = try #require(chat.texts.first)
+            let (hit, menu) = try chat.click(type, at: text.convert(NSPoint(x: 20, y: text.bounds.midY), to: nil))
+            return (text, hit, menu)
         }
         let edit = mine ? ["Edit"] : []
         #expect(try await waitFor(5) { (try? click(.rightMouseDown).menu.count) == 2 + edit.count })
@@ -408,11 +464,13 @@ extension OneAtATime {
             try await waitFor(5) { try click(.rightMouseDown).menu.map(\.title) == ["Copy", "Show Original"] + edit })
         let plain = try click(.leftMouseDown)
         #expect(plain.hit === plain.text)
-        window.makeFirstResponder(plain.text)
-        plain.text.perform(#selector(NSText.selectAll(_:)), with: nil)
+        chat.window.makeFirstResponder(plain.text)
+        chat.window.firstResponder?.tryToPerform(#selector(NSText.selectAll(_:)), with: nil)
         #expect(
             try await waitFor(5) {
-                try click(.rightMouseDown).menu.map(\.title) == ["Copy", "Ask Aside", "Quote in Message"]
+                try click(.rightMouseDown).menu.map(\.title) == [
+                    "Copy", "Ask Aside", "Quote in Message", "", "Show Original"
+                ] + edit
             })
         let about = try click(.rightMouseDown).menu
         NSApp.sendAction(try #require(about[1].action), to: about[1].target, from: about[1])
