@@ -330,16 +330,28 @@ extension OneAtATime {
     }
 
     /// Crush's words are in its conversation as they come. What more words may still make something else of, as the
-    /// first line of a table, isn't drawn while the agent writes on. Another's text is whole once it is there.
-    @Test(arguments: [("crush", AgentStatus.working, true), ("crush", .done, false), ("claude", .working, false)])
-    func whatTheAgentStillWritesShowsNoOpenMarks(agent: String, status: AgentStatus, hides: Bool) async throws {
+    /// first line of a table, isn't drawn while the agent writes on. Another's text is whole once it is there, unless it
+    /// was stopped in the middle of it: no more comes, and the find looks through what is drawn.
+    @Test(arguments: [
+        ("crush", AgentStatus.working, false, true), ("crush", .done, false, false), ("claude", .working, false, false),
+        ("claude", .idle, true, true)
+    ])
+    func whatTheAgentStillWritesShowsNoOpenMarks(
+        agent: String, status: AgentStatus, stopped: Bool, hides: Bool
+    ) async throws {
         func height(of end: String) throws -> () -> CGFloat {
             let app = BareApp().app, model = ChatModel(id: "a", app: app)
             app.sessions = [
                 Session(id: "a", worktreeId: "w", cwd: "/p", command: agent, agent: agent, status: status)
             ]
             let text = (0..<30).map { "Line \($0)\n\n" }.joined() + end   // higher than the window
-            model.show(.init(turns: [Turn(id: "t", role: .agent, text: text)], more: false, known: true))
+            var turn = Turn(id: "t", role: .agent, text: text)
+            if stopped {
+                turn.over = false
+                #expect(ChatFound.spots([turn], "| ").isEmpty && ChatFound.spots([turn], "Line 29").count == 1)
+                #expect(!ChatModel.blocks(turn).contains { $0.words.contains("|") })   // nor is it translated
+            }
+            model.show(.init(turns: [turn], more: false, known: true))
             let window = NSWindow(
                 contentRect: .init(x: 0, y: 0, width: 500, height: 400), styleMask: .titled, backing: .buffered,
                 defer: false)

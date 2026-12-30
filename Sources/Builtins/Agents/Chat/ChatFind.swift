@@ -27,7 +27,7 @@ struct ChatFound: Equatable {
             if let blocks = translated[turn.id] { return spots(blocks, in: turn.id) }
             guard turn.role != .did, has(turn.text) || turn.role == .agent && turn.printed != .plain else { return [] }
             if turn.role == .user || turn.printed == .plain { return [ChatSpot(turn: turn.id, block: 0)] }
-            return spots(ChatMarkdown.blocks(turn.text), in: turn.id)
+            return spots(ChatMarkdown.blocks(turn.text, open: turn.over == false), in: turn.id)
         }.reversed()
     }
 }

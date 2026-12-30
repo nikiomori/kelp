@@ -58,7 +58,7 @@ struct TurnView: View, Equatable {
                 .background(
                     Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
             case .agent:
-                let blocks = translation?.blocks ?? ChatMarkdown.blocks(turn.text, open: isOpen)
+                let blocks = translation?.blocks ?? ChatMarkdown.blocks(turn.text, open: isOpen || turn.over == false)
                 AnswerText(
                     turn: turn.id, blocks: blocks, code: Color(nsColor: code), needle: needle, model: model
                 )
