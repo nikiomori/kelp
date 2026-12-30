@@ -253,7 +253,7 @@ extension OneAtATime {
     #expect(LimitStop.title("Claude Code", s, now: before) == "Claude Code hit its 5-hour limit")
     #expect(LimitStop.title("Claude Code", s, now: after) == "Claude Code: the limit has reset")
     #expect(LimitStop.detail(s, now: before).hasPrefix("Resets at"))
-    #expect(LimitStop.banner(try #require(s.limitHit)) == "5-hour · resets 3:40pm")
+    #expect(LimitStop.banner(try #require(s.limitHit)) == "5 hours · resets 3:40pm")
     s.continueAt = reset.addingTimeInterval(60)
     #expect(LimitStop.rowLine(s, now: before)?.word == "Continues")
     #expect(LimitStop.title("Claude Code", s, now: before).hasPrefix("Claude Code will continue at"))

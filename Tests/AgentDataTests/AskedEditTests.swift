@@ -58,8 +58,8 @@ func ohMyPisEditSaysItsLines(script: String, lines: [String]?) {
     #expect(AskedEdit.lines(several) { _ in nil } == ["-a", "+b", "...", "-c", "+d"])
 }
 
-/// A call nothing came of yet opens to the lines it would change, whichever agent made it. Once it is done, it opens to
-/// what it did.
+/// A call nothing came of yet opens to the lines it would change, whichever agent made it, or to its command. Once it
+/// is done, it opens to what it did.
 @Test func aStepThatWaitsOpensToWhatItWouldChange() throws {
     let edit = ["file_path": "/p/a.swift", "old_string": "a", "new_string": "b"]
     let pi: [String: Any] = [
@@ -77,7 +77,7 @@ func ohMyPisEditSaysItsLines(script: String, lines: [String]?) {
     let result: [String: Any] = said("user", [["type": "tool_result", "tool_use_id": "c", "content": "Updated."]])
     #expect(StepResult.read("c", picture: nil, inTail: try data([use("c", "Edit", edit), result]))?.text == "Updated.")
     let run = use("c", "Bash", ["command": "make"])
-    #expect(StepResult.read("c", picture: nil, inTail: try data([run])) == nil)
+    #expect(StepResult.read("c", picture: nil, inTail: try data([run])) == .init(command: "make"))
 }
 
 /// A command that waits to be allowed hasn't run, and the line says so while the agent asks.

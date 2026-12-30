@@ -146,7 +146,7 @@ extension OneAtATime {
             ])
             defer { drop(tool) }
             onePassword.tool = tool
-            #expect(try await page.run(.login)["manager"] == nil)
+            #expect(try await page.run(.login)["others"] == nil)
             onePassword.isInstalled = { true }
             let offer = try await page.run(.login)
             #expect(offer["ask"]?["kind"] == "offer" && offer["ask"]?["manager"] == "1Password", "\(offer)")

@@ -135,10 +135,10 @@ extension AgentsModels: Handled {
 }
 
 extension SessionSetup {
-    /// The environment a question to an agent's own CLI runs in: `profile`'s, with the agent's login of
-    /// `account`.
+    /// The environment a question to an agent's own CLI runs in, as its chats do (`launchEnv`): what the login shell
+    /// exports, `profile`'s, and the agent's login of `account`.
     func askingEnv(_ manifest: AgentManifest, profile: String?, account: String?) -> [String: String] {
-        var overrides = manifest.resolvedEnv.merging(profiles.env(profile)) { $1 }
+        var overrides = LoginPath.environment.merging(manifest.resolvedEnv) { $1 }.merging(profiles.env(profile)) { $1 }
         if let account, let home = self.profile(account, agent: manifest.id) {
             overrides[home.key] = home.dir
         }

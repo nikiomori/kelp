@@ -27,25 +27,8 @@ struct KeyCardModel {
         let ago = RelativeDateTimeFormatter()
         ago.dateTimeStyle = .named   // "now", "yesterday"
         let used = entry.used.map { String(localized: "used \(ago.localizedString(for: $0, relativeTo: now))") }
-        let second = agent == nil ? used : Self.said(entry.ruling).lowercased()
+        let second = agent == nil ? used : entry.rule.heading.lowercased()
         return [String(localized: "Yours"), second].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    /// What agents may do with a password, in the card's words.
-    static func said(_ rule: BrowserPasswords.Rule) -> String {
-        switch rule {
-        case .use: String(localized: "Agents may use")
-        case .ask: String(localized: "Agents ask first")
-        case .hidden: String(localized: "Hidden from agents")
-        }
-    }
-
-    /// How the card shows an account's rule: a menu when it is the user's to answer (the password asks), else the tag
-    /// that says it, or nil when it is the rule of all passwords without a tag.
-    enum RuleControl: Equatable { case choose(BrowserPasswords.Rule), tag(String?) }
-
-    static func control(_ entry: BrowserPasswords.Entry) -> RuleControl {
-        entry.rule == .ask ? .choose(entry.ruling) : .tag(entry.ruledBy)
     }
 }
 
@@ -116,7 +99,7 @@ struct KeyCardView: View {
                         Button(label) { pick(entry) }.buttonStyle(BarButtonStyle())
                     }
                 } else {
-                    ruleControl(entry)
+                    RuleMenu(rule: entry.rule, name: \.title) { rule(entry, $0) }
                 }
             }
             .fixedSize().layoutPriority(1)
@@ -132,27 +115,5 @@ struct KeyCardView: View {
         .onTapGesture { if model.agent == nil { pick(entry) } }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: model.agent == nil ? Text("Fill") : Text("Sign In")) { pick(entry) }
-    }
-
-    @ViewBuilder private func ruleControl(_ entry: BrowserPasswords.Entry) -> some View {
-        switch KeyCardModel.control(entry) {
-        case .choose(let now):
-            MenuButton { menu in
-                for choice in BrowserPasswords.Rule.allCases {
-                    menu.add(KeyCardModel.said(choice)) { rule(entry, choice) }.state = now == choice ? .on : .off
-                }
-            } label: {
-                HStack(spacing: Metrics.gapTight) {
-                    Text(verbatim: KeyCardModel.said(now))
-                    Image(systemName: "chevron.up.chevron.down").imageScale(.small).foregroundStyle(.secondary)
-                }
-            }
-            .buttonStyle(BarButtonStyle())
-            .accessibilityLabel(Text("What agents may do with it"))
-        case .tag(let tag):
-            Button(tag.map(PasswordTag.title) ?? KeyCardModel.said(entry.ruling), action: all)
-                .buttonStyle(BarButtonStyle())
-                .help(Text("Its tags say what agents may do: change them in Passwords"))
-        }
     }
 }

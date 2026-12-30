@@ -47,6 +47,21 @@ func theAskCardAsks(rows: QueryResult?, changed: Int?, title: String, place: Str
     #expect(card.showButton.title == show)
 }
 
+/// A card asked about more rows while it stands gives the longer link its place anew, though it stays as tall.
+@MainActor @Test func theAskCardArrangesItsNextLinkToo() {
+    let pane = NSView(), card = DatabaseAskCard(app: AppModel(), worktree: "w")
+    pane.pin(card)   // as tall as its pane, whatever it asks
+    let window = halves(pane, 260)
+    for (total, beside) in [(3, true), (43_000, false), (3, true)] {
+        card.say(
+            DatabaseRun(id: "r", database: "shop", sql: "DELETE", session: nil, at: Date(), state: .asks),
+            refund(total: total))
+        card.isHidden = false
+        window.layoutIfNeeded()
+        #expect((card.showButton.superview === card.buttons) == beside, "\(total)")
+    }
+}
+
 /// The whole statement is shown in the editor's SQL colours: a keyword isn't the colour of a plain name.
 @MainActor @Test func theAskCardColoursItsStatement() {
     let card = DatabaseAskCard(app: AppModel(), worktree: "w")

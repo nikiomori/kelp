@@ -176,8 +176,9 @@ extension AgentStrip {
             return
         }
         guard appearing else {
-            // nothing moved, so there's no animation to run
-            guard window.frame != frame || window.alphaValue != 1 else { return }
+            // It stands there or is on its way, so there's no animation to run. The animator says where it is going:
+            // the window itself reads as before until the screen refreshes, which it doesn't while the lid is closed.
+            guard window.animator().frame != frame || window.animator().alphaValue != 1 else { return }
             let past = springs && !Motion.reduced ? StripModel.past(frame, from: window.frame) : frame
             springs = false
             moves += 1
@@ -204,7 +205,7 @@ extension AgentStrip {
     private func put(
         _ frame: NSRect, _ window: StripPanel, _ appearing: Bool, _ edge: StripEdge, over duration: TimeInterval
     ) {
-        guard side.goal != frame || appearing || window.alphaValue != 1 else { return }
+        guard side.goal != frame || appearing || window.animator().alphaValue != 1 else { return }
         side.goal = frame
         springs = false
         moves += 1
@@ -222,7 +223,7 @@ extension AgentStrip {
             context.duration = Motion.duration(duration)
             context.timingFunction = Motion.soft
             window.animator().setFrame(frame, display: true)
-            if window.alphaValue != 1 { window.animator().alphaValue = 1 }   // it was fading out
+            if window.animator().alphaValue != 1 { window.animator().alphaValue = 1 }   // it was fading out
         } completionHandler: {
             MainActor.assumeIsolated { window.invalidateShadow() }   // AppKit runs it on the main thread
         }

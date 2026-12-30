@@ -133,7 +133,7 @@ private func queued(_ prompt: Any, _ second: Int, _ more: [String: Any] = ["orig
             "message": ["role": "assistant", "stopReason": stop, "content": [["type": "text", "text": words]]]
         ]
     }
-    for (stop, over) in [("stop", true), ("toolUse", nil), ("aborted", nil), ("error", nil)] as [(String, Bool?)] {
+    for (stop, over) in [("stop", true), ("toolUse", nil), ("aborted", false), ("error", nil)] as [(String, Bool?)] {
         #expect(ConversationTurns.chat(inTail: try data([pi("Hi", stop)]), cut: false).turns.first?.over == over)
     }
     let codex: [[String: Any]] = [
@@ -146,4 +146,28 @@ private func queued(_ prompt: Any, _ second: Int, _ more: [String: Any] = ["orig
         ["type": "event_msg", "timestamp": at(2), "payload": ["type": "task_complete", "turn_id": "t"]]
     ]
     #expect(ConversationTurns.chat(inTail: try data(codex), cut: false).turns.map(\.over) == [true])
+}
+
+/// Where the agent was stopped: amid its words, at work, or before anything came of the message. What it says once
+/// woken is an answer of its own.
+@Test func whereTheAgentWasStoppedIsNoted() throws {
+    let stop = "[Request interrupted by user]"
+    let claude =
+        [
+            asked("Look", 1), said("The first", 2, stop: ""), asked(stop, 3), said("It ended.", 4, stop: "end_turn"),
+            asked("Go on", 5)
+        ] + ran("a", 6) + [
+            asked("[Request interrupted by user for tool use]", 7), asked("Again", 8), asked(stop, 9), asked("Now", 10)
+        ]
+    let turns = ConversationTurns.chat(inTail: try data(claude), cut: false).turns
+    #expect(turns.map(\.text) == ["Look", "The first", "It ended.", "Go on", "Ran 1 command", "Again", "Now"])
+    #expect(turns.map(\.over) == [nil, false, true, nil, false, false, nil])
+    let codex: [[String: Any]] = [
+        [
+            "type": "response_item", "timestamp": at(1),
+            "payload": ["type": "message", "role": "user", "content": [["type": "input_text", "text": "Look"]]]
+        ],
+        ["type": "event_msg", "timestamp": at(2), "payload": ["type": "turn_aborted", "turn_id": "t"]]
+    ]
+    #expect(ConversationTurns.chat(inTail: try data(codex), cut: false).turns.map(\.over) == [false])
 }

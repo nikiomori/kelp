@@ -6,19 +6,19 @@ import Testing
 
 private func file(_ text: String) throws -> PasswordFile { try PasswordFile(Data(text.utf8)) }
 private func said(_ file: PasswordFile) -> [String] {
-    file.rows.map { ([$0.login.origin, $0.login.username, $0.password] + $0.tags).joined(separator: " ") }
+    file.rows.map { [$0.login.origin, $0.login.username, $0.password].joined(separator: " ") }
 }
 
 private let exports: [(String, [String])] = [
     (
         "folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp\r\n"
             + "Work,,login,Shop,,,0,https://shop.example/sign-in,ada,p1,\r\n",
-        ["https://shop.example ada p1 Work"]
+        ["https://shop.example ada p1"]
     ),
     (
         "\u{FEFF}Title,Url,Username,Password,OTPAuth,Favorite,Archived,Tags,Notes\n"
             + "Shop,https://shop.example,ada,\"p,\"\"1\",,false,false,Work;Clients,\n",
-        ["https://shop.example ada p,\"1 Work Clients"]
+        ["https://shop.example ada p,\"1"]
     ),
     (
         "Title,Website,Username,Password,One-time password,Favorite status,Archived status,Tags,Notes\n"
@@ -41,7 +41,7 @@ func aManagersFileIsReadByItsColumns(text: String, rows: [String]) throws {
     #expect(try said(file(text)) == rows)
 }
 
-@Test func bitwardensJSONIsReadWithItsFolders() throws {
+@Test func bitwardensJSONIsRead() throws {
     let json = """
         {"encrypted": false, "folders": [{"id": "f1", "name": "Work"}], "items": [
           {"type": 1, "folderId": "f1", "name": "Shop", "notes": null, "login": {"username": "ada", "password": "p1",
@@ -52,7 +52,7 @@ func aManagersFileIsReadByItsColumns(text: String, rows: [String]) throws {
         ]}
         """
     let read = try file(json)
-    #expect(said(read) == ["https://shop.example ada p1 Work", "https://pay.example ada p1 Work"])
+    #expect(said(read) == ["https://shop.example ada p1", "https://pay.example ada p1"] && read.hasFolders)
     #expect(read.codes == 1 && read.notes == 1 && read.others == 2 && read.withoutHTTPS == 0)
 }
 
@@ -82,29 +82,28 @@ func aFileWithoutPasswordsSaysSo(text: String, error: PasswordFile.Unreadable) {
     #expect(throws: error) { try file(text) }
 }
 
-/// What Kelp writes, Kelp reads: every password as it was, with its tags, whatever characters it has.
+/// What Kelp writes, Kelp reads: every password as it was, whatever characters it has.
 @Test func exportedPasswordsComeBackTheSame() async throws {
     _ = TestIsolation.root
     let vault = BrowserPasswords(store: UUID())
     let rows = try [
-        ("shop.example", "ada", "p,\"1\";\n x ", ["Work", "Clients"]), ("shop.example", "ben", "=пароль", []),
-        ("pay.example:8443", "ada, b", "p3", ["Private"])
-    ].map { site, user, password, tags in
-        (try #require(BrowserPasswords.Login(site: site, username: user)), password, tags)
+        ("shop.example", "ada", "p,\"1\";\n x "), ("shop.example", "ben", "=пароль"),
+        ("pay.example:8443", "ada, b", "p3")
+    ].map { site, user, password in
+        (try #require(BrowserPasswords.Login(site: site, username: user)), password)
     }
-    for (login, password, tags) in rows {
+    for (login, password) in rows {
         try await vault.save(password, for: login)
-        try await vault.setTags(tags, for: login)
     }
     let read = try file(await vault.exported())
     try await vault.removeAll()
     #expect(read.rows.map(\.login) == rows.map(\.0))
-    #expect(read.rows.map(\.password) == rows.map(\.1) && read.rows.map(\.tags) == rows.map(\.2))
+    #expect(read.rows.map(\.password) == rows.map(\.1))
     #expect(read.withoutHTTPS + read.withoutName + read.others + read.repeated == 0)
 }
 
-/// Agents know of nothing that was brought in, even when the user had let them know of Private since.
-@Test func broughtInPasswordsArePrivateAndReplaceNothing() async throws {
+/// What is brought in is as any login the user hasn't decided on, whatever folder it was in.
+@Test func broughtInPasswordsAskFirstAndReplaceNothing() async throws {
     _ = TestIsolation.root
     let vault = BrowserPasswords(store: UUID())
     let ada = try #require(BrowserPasswords.Login(site: "shop.example", username: "ada"))
@@ -119,16 +118,16 @@ func aFileWithoutPasswordsSaysSo(text: String, error: PasswordFile.Unreadable) {
     ).rows
     do {
         try await vault.save("mine", for: ada)
-        try await vault.set(.use, for: BrowserPasswords.Tag.hidden)
+        try await vault.set(.use, for: [ada])
         let found = try await vault.unsaved(rows)
         #expect(found.new.count == 3 && found.differing == 1)
         #expect(try await vault.add(rows) == 3)
         #expect(try await vault.add(rows) == 0)
         #expect(try await vault.password(for: ada) == "mine")
         let new = try await vault.entries().filter { $0.login != ada }
-        #expect(new.map(\.tags) == [["Private"], ["Work", "Private"], ["Clients", "Private"]])
-        #expect(new.allSatisfy { $0.ruling == .hidden })
-        #expect(try await vault.rules().tags.first { $0.name == "Clients" }?.rule == .ask)
+        #expect(new.count == 3 && new.allSatisfy { $0.rule == .ask })
+        try await vault.setUndecided(.hidden)
+        #expect(try await vault.entries().filter { $0.rule == .hidden }.count == 3)
     } catch {
         try? await vault.removeAll()
         throw error

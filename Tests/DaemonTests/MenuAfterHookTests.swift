@@ -208,27 +208,95 @@ func itsOwnAnswerToAPermissionIsNoted(answer: String, denied: Bool) async throws
     #expect(try await a.row()?.summary == "Stopped by you")
 }
 
-/// Claude Code reports its question beside the hook, so its answers are read off the screen. After a "No" there it
-/// waits for what to do instead, and no hook says so.
-@Test func aNoInClaudeCodesMenuEndsItsTurn() async throws {
-    let menus = (0..<3).map { at in
+/// What the agent reports of itself, one state after the other.
+private func says(_ states: String) -> String {
+    states.split(separator: " ").map { "\u{1B}]7501;state=\($0)\u{07}" }.joined()
+}
+
+/// Claude Code and Codex report their question beside the hook, so its answers are read off the screen. No hook says
+/// that a "No" ended the turn. Their reports do, with an "idle" that no "done" came before: the screen words it by the
+/// tool, and shows an older stop again after a Yes. Of others the screen says it, whatever they report: "working" after
+/// a "No" too, or "idle" after every turn. The answer is given in the chat, from a notification ("deny") or with a key
+/// in the terminal.
+@Test(arguments: [
+    ("claude", "No", "idle", "⎿ Rejected update to notes.txt", true),
+    ("claude", "deny", "idle", "⎿ Rejected write to notes.txt", true),
+    ("claude", "3", "idle", "⎿ Rejected update to notes.txt", true),
+    ("claude", "Yes", "working", "⎿ Interrupted · What should Claude do instead?", false),
+    ("codex", "No", "working idle", "✗ You canceled the request to run touch notes.txt", true),
+    ("codex", "Yes", "working", "■ Conversation interrupted", false),
+    ("codex", "Yes", "working done idle", "■ Conversation interrupted", false),
+    ("asker", "No", "working", "■ Conversation interrupted", true),
+    ("asker", "Yes", "working idle", "Wrote notes.txt", false)
+])
+func aNoInItsMenuEndsTheTurnAndAYesDoesnt(
+    agent: String, answer: String, report: String, screen: String, ends: Bool
+) async throws {
+    let keys = ["3": "3;", "Yes": "RET;"][answer] ?? "ARROW;ARROW;RET;"
+    let menus = keys.split(separator: ";").indices.map { at in
         let answers = ["1. Yes", "2. Yes, and don’t ask again for: touch *", "3. No"].enumerated()
-        return "\u{1B}]7501;state=blocked:app=claude-code:kind=permission\u{07} Bash command\n\n   touch notes.txt\n\n"
-            + " Do you want to proceed?\n" + answers.map { ($0 == at ? " ❯ " : "   ") + $1 }.joined(separator: "\n")
+        return says("blocked:kind=permission") + " Bash command\n\n   touch notes.txt\n\n Do you want to proceed?\n"
+            + answers.map { ($0 == at ? " ❯ " : "   ") + $1 }.joined(separator: "\n")
     }
-    var claude = asker("ready", menus[0], menus[1], menus[2], "⎿ Interrupted · What should Claude do instead?")
-    claude.hooks = .settingsFlag("--settings")
-    let a = try await Asked(claude)
+    var asks = asker(says("working") + "ready")
+    (asks.id, asks.hooks) = (agent, .settingsFlag("--settings"))
+    asks.args += menus + [says(report) + screen]
+    let a = try await Asked(asks)
     defer { a.w.d.stop() }
     try await a.working()
-    try #require(a.w.d.sessions.existing(a.id)).write(Data("\r".utf8))
+    let chat = try #require(a.w.d.sessions.existing(a.id))
+    chat.write(Data("\r".utf8))
     try #require(try await waitFor(10) { try await a.row()?.status == .waiting })
     try await a.hears("PermissionRequest", "waiting", command(one.0, one.1))
     try #require(try await waitFor(15) { try await a.row()?.choices?.count == 3 })
-    let asked = try #require(try await a.row())
-    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "No", question: asked.summary)))
+    if answer == "3" {
+        _ = try await a.w.c.call(SessionWrite(id: a.id, base64: Data(answer.utf8).base64EncodedString()))
+    } else {
+        let asked = try #require(try await a.row())
+        #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: answer, question: asked.summary)))
+    }
+    if ends {
+        #expect(try await waitFor(10) { try await a.row()?.status == .idle })
+        #expect(try await a.row()?.summary == "Stopped by you")
+    } else {
+        try #require(
+            try await waitFor(10) { chat.state.withLock { $0.interruptArmed?.seen.contains(screen) == true } })
+        chat.tick()
+        #expect(try await a.row()?.status == .working)
+    }
+    #expect(a.pressed == "RET;" + keys)
+}
+
+/// A report that comes late ends no turn by itself. Stop does then: its key means nothing to an agent at rest.
+@Test func stopEndsTheTurnOfAnAgentAtRest() async throws {
+    var claude = asker("ready", says("working idle") + "at its prompt", "still there")
+    (claude.id, claude.hooks) = ("claude", .settingsFlag("--settings"))
+    let a = try await Asked(claude)
+    defer { a.w.d.stop() }
+    try await a.working()
+    let chat = try #require(a.w.d.sessions.existing(a.id))
+    chat.write(Data("\r".utf8))
+    try #require(try await waitFor(10) { chat.state.withLock { $0.kept.ownTurn == .cut } })
+    #expect(try await a.row()?.status == .working)
+    _ = try await a.w.c.call(SessionStop(id: a.id))
     #expect(try await waitFor(10) { try await a.row()?.status == .idle })
-    #expect(try await a.row()?.summary == "Stopped by you" && a.pressed == "RET;ARROW;ARROW;RET;")
+    #expect(try await a.row()?.summary == "Stopped by you")
+}
+
+/// Before its first turn an agent rests after an answer too, whether it trusts the folder. That stops nothing.
+@Test func anAnswerBeforeTheFirstTurnIsNoStop() async throws {
+    var claude = asker(
+        says("blocked:kind=permission") + "Do you trust this folder?\n ❯ 1. Yes\n   2. No", says("idle") + "ready")
+    (claude.id, claude.hooks) = ("claude", .settingsFlag("--settings"))
+    let a = try await Asked(claude)
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(10) { try await a.row()?.status == .waiting })
+    _ = try await a.w.c.call(SessionWrite(id: a.id, base64: Data("\r".utf8).base64EncodedString()))
+    let chat = try #require(a.w.d.sessions.existing(a.id))
+    try #require(try await waitFor(10) { chat.state.withLock { $0.interruptArmed != nil && $0.kept.ownTurn == .over } })
+    chat.tick()
+    #expect(try await a.row()?.status == .idle)
+    #expect(try await a.row()?.summary != "Stopped by you")
 }
 
 private func form(_ tool: String) -> JSONValue {

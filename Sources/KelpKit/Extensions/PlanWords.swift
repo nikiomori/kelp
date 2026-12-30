@@ -18,7 +18,7 @@ package struct PlanWords {
     let rowLine: @MainActor (Session) -> (word: String, text: String)?
     /// The session's title where it's listed under the chat that started it: "Claude Code hit its 5-hour limit".
     let title: @MainActor (_ name: String, Session) -> String
-    /// The text of its notification, such as "5-hour · resets 3:40pm".
+    /// The text of its notification, such as "5 hours · resets 3:40pm".
     let banner: @MainActor (LimitHit) -> String
 
     package init(

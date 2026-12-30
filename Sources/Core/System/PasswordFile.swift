@@ -5,8 +5,6 @@ import Foundation
 package struct PasswordFile: Sendable {
     package struct Row: Equatable, Sendable {
         package let login: BrowserPasswords.Login, password: String
-        /// Bitwarden's folder or 1Password's tags.
-        package let tags: [String]
     }
     package enum Unreadable: Error { case encrypted, unknown }
 
@@ -16,7 +14,7 @@ package struct PasswordFile: Sendable {
     /// What the file has and Kelp doesn't take, so nobody deletes the file thinking it's all here.
     package private(set) var withoutHTTPS = 0, withoutName = 0, repeated = 0, codes = 0, notes = 0, others = 0
 
-    /// Whether its tags were folders, as Bitwarden's are.
+    /// Whether some are in one of Bitwarden's folders or have one of 1Password's tags, which Kelp doesn't take either.
     package private(set) var hasFolders = false
     private var passwords: [BrowserPasswords.Login: String] = [:]
 
@@ -39,7 +37,7 @@ package struct PasswordFile: Sendable {
     ]
 
     private struct Item {
-        var sites: [String], name: String, password: String, tags: [String], code: String, note: String
+        var sites: [String], name: String, password: String, folder: String, code: String, note: String
     }
 
     /// Limit: what a column is called in these managers' English, which they write in any language.
@@ -49,8 +47,7 @@ package struct PasswordFile: Sendable {
         guard let site = column("login_uri", "url", "website"), let name = column("login_username", "username"),
             let password = column("login_password", "password")
         else { throw Unreadable.unknown }
-        hasFolders = column("folder") != nil
-        let kind = column("type"), tags = column("folder", "tags")
+        let kind = column("type"), folder = column("folder", "tags")
         let code = column("login_totp", "otpauth", "one-time password"), note = column("notes", "note")
         for row in table.dropFirst() {
             func cell(_ at: Int?) -> String { at.flatMap { $0 < row.count ? row[$0] : nil } ?? "" }
@@ -58,7 +55,7 @@ package struct PasswordFile: Sendable {
             take(
                 Item(
                     sites: cell(site).split { $0 == "," || $0.isNewline }.map(String.init), name: cell(name),
-                    password: cell(password), tags: Self.tags(cell(tags)), code: cell(code), note: cell(note)),
+                    password: cell(password), folder: cell(folder), code: cell(code), note: cell(note)),
                 isLogin: kind == nil || cell(kind) == "login")
         }
     }
@@ -66,7 +63,6 @@ package struct PasswordFile: Sendable {
     private mutating func read(_ json: JSONValue) throws {
         if json["encrypted"]?.bool == true { throw Unreadable.encrypted }
         guard let items = json["items"]?.array else { throw Unreadable.unknown }
-        hasFolders = true
         let folders = Dictionary(
             (json["folders"]?.array ?? []).compactMap { folder in
                 folder["id"]?.string.map { ($0, folder["name"]?.string ?? "") }
@@ -77,14 +73,10 @@ package struct PasswordFile: Sendable {
                 Item(
                     sites: (login?["uris"]?.array ?? []).compactMap { $0["uri"]?.string },
                     name: login?["username"]?.string ?? "", password: login?["password"]?.string ?? "",
-                    tags: Self.tags(item["folderId"]?.string.flatMap { folders[$0] } ?? ""),
+                    folder: item["folderId"]?.string.flatMap { folders[$0] } ?? "",
                     code: login?["totp"]?.string ?? "", note: item["notes"]?.string ?? ""),
                 isLogin: item["type"]?.int == 1)
         }
-    }
-
-    private static func tags(_ cell: String) -> [String] {
-        cell.split { $0 == "," || $0 == ";" }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
     private mutating func take(_ item: Item, isLogin: Bool) {
@@ -98,28 +90,28 @@ package struct PasswordFile: Sendable {
             else { continue }
             logins.append(login)
         }
-        if logins.isEmpty { withoutHTTPS += 1 }
+        if logins.isEmpty { withoutHTTPS += 1 } else if !item.folder.isEmpty { hasFolders = true }
         for login in logins {
             if let first = passwords[login] {
                 if first != item.password { repeated += 1 }
             } else {
                 passwords[login] = item.password
-                rows.append(Row(login: login, password: item.password, tags: item.tags))
+                rows.append(Row(login: login, password: item.password))
             }
         }
     }
 }
 
 extension BrowserPasswords {
-    /// Everything saved as the text of a file another manager reads, the hidden ones too: site, username, password and
-    /// tags.
+    /// Everything saved as the text of a file another manager reads, the hidden ones too: site, username and
+    /// password.
     package func exported() throws -> String {
         try DataRows.write(
             [PasswordFile.columns]
-                + saved().map { login, password, tags in
+                + saved().map { login, password in
                     let site = BrowserPasswords.site(login.origin)
                     return [
-                        tags.joined(separator: ","), "", "login", site, "", "", "0", login.origin,
+                        "", "", "login", site, "", "", "0", login.origin,
                         login.username, password, ""
                     ]
                 })

@@ -75,7 +75,7 @@ extension OneAtATime {
             let asks: [String: JSONValue] = ["text": .string("Sign in"), "session": .string("s1")]
             _ = try await tab.browse(.ask, .object(asks))
             #expect(tab.stripLook().asks && tab.plate?.hold == nil)
-            #expect(try await waitFor { tab.agentSlotHeight.constant > 0 })
+            #expect(try await waitFor { tab.agentSlotHeight.animator().constant > 0 })
         }
 
         /// A click anywhere on the plate goes to the address, which then has all of it, also from an agent's words.

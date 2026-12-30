@@ -13,6 +13,7 @@ final class LoginAskCard: NSView {
     private let app: AppModel, session: String
     private let title = NSTextField(wrappingLabelWithString: ""), detail = NSTextField(wrappingLabelWithString: "")
     private let allow = NSButton(), deny = NSButton(), never = NSButton()
+    private let buttons = NSStackView()
     private let accounts = NSStackView.column([], spacing: Metrics.gap), password = NSSecureTextField()
     private var ask: LoginAsks.Ask?
 
@@ -24,10 +25,8 @@ final class LoginAskCard: NSView {
         mark.symbolConfiguration = .chrome(Metrics.segmentPoint)   // as the database card's, beside the same title
         mark.contentTintColor = .textOrange
         title.font = .ui(TextSize.body, weight: .semibold)
-        title.maximumNumberOfLines = 2
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         detail.font = .ui(TextSize.row)
-        detail.maximumNumberOfLines = 3
         password.placeholderString = String(localized: "Master password")
         (password.target, password.action) = (self, #selector(allowed))
         (password.cell as? NSTextFieldCell)?.sendsActionOnEndEditing = false
@@ -40,8 +39,9 @@ final class LoginAskCard: NSView {
         }
         let head = NSStackView(views: [mark, title])
         head.spacing = Metrics.gap
-        let buttons = NSStackView(views: [NSView(), never, deny, allow])
+        buttons.setViews([never, deny, allow], in: .trailing)
         buttons.spacing = Metrics.gapWide
+        buttons.setClippingResistancePriority(.init(2), for: .horizontal)   // or it widens its pane, hidden or not
         let rows = [head, detail, accounts, password, buttons]
         let stack = NSStackView.column(rows, spacing: Metrics.gap)
         stack.edgeInsets = NSEdgeInsets(
@@ -61,6 +61,14 @@ final class LoginAskCard: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    /// In a narrow pane the buttons stand one under another, so no word is cut.
+    override func layout() {
+        super.layout()
+        let fits = buttons.lineWidth <= bounds.width - 2 * Metrics.inset   // the stack inside gets its width later
+        guard fits != (buttons.orientation == .horizontal) else { return }
+        (buttons.orientation, buttons.alignment) = fits ? (.horizontal, .centerY) : (.vertical, .trailing)
+    }
+
     /// Comes in while the row asks for the user's login, and goes the way a row does once it is answered.
     func show(_ question: String, _ ask: LoginAsks.Ask? = nil) {
         let password = PasswordAsk.asks(question)
@@ -73,6 +81,7 @@ final class LoginAskCard: NSView {
         }
         title.stringValue = question
         fill(password: password)
+        needsLayout = true   // other buttons can need another arrangement, though the card stays as tall
         guard isHidden else { return }
         isHidden = false
         comeIn()
@@ -98,15 +107,19 @@ final class LoginAskCard: NSView {
         for user in ask.users {
             let account = NSButton(radioButtonWithTitle: user, target: self, action: #selector(picked))
             account.state = user == ask.users.first ? .on : .off
+            // An address too long for the pane is cut, or it widened the pane. Its tooltip has it whole.
+            (account.lineBreakMode, account.toolTip) = (.byTruncatingMiddle, user)
+            account.setContentCompressionResistancePriority(.init(1), for: .horizontal)
             accounts.addArrangedSubview(account)
         }
         accounts.keepFromAgents()   // until the user allows one, the agent hears of no account
     }
 
     private func words(password: Bool) -> String {
+        let own = String(localized: "They never see the password. The Passwords tab keeps your answer.")
         guard let ask else {
             return password
-                ? String(localized: "They never see the password. The Passwords tab keeps your answer.")
+                ? own
                 : String(
                     localized:
                         "There it acts as you, with your login from Kelp’s browser. Settings › Browser keeps the site."
@@ -114,15 +127,15 @@ final class LoginAskCard: NSView {
         }
         switch ask.kind {
         case .login, .pick:
+            guard let manager = ask.manager else { return own }
             return String(
-                localized: "From your \(ask.manager). They never see the password. The Passwords tab keeps your answer."
-            )
+                localized: "From your \(manager). They never see the password. The Passwords tab keeps your answer.")
         case .unlock: return ""
         case .offer:
             let agent = app.session(session).map { app.catalog.name($0.agent) } ?? ""
             return [
                 String(localized: "\(agent) needs to sign in there, and Kelp has no password for it."),
-                String(localized: "Connect \(ask.manager) once and agents can ask for a login.")
+                String(localized: "Connect \(ask.manager ?? "") once and agents can ask for a login.")
             ].joined(separator: " ")
         }
     }

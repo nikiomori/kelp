@@ -83,8 +83,8 @@ extension LiveSession {
         var lastEdit: String?, edits = 0
         var saying: [Saying] = []   // the messages shown since the prompt (`said`)
         var told: (conversation: String?, lines: Set<String>)?   // the given pages it knows of (`untold`)
-        /// Set by Esc, ⌃C or an answer while the agent works or asks. Claude Code sends no hook when a turn is cut
-        /// short, so the screen decides ("Interrupted…") within a few seconds. `seen` is the text printed since.
+        /// Set by Esc, ⌃C or an answer while the agent works or asks. No hook says that a turn was cut short: its
+        /// own reports do (`Kept.ownTurn`), or else its screen ("Interrupted…"), of which `seen` is what came since.
         var interruptArmed: (at: Date, seen: String)?
         /// The questions Kelp asks (`LiveSession.askForKelp`), oldest first. The row asks the oldest, whatever the
         /// screen and the hooks say, until they're over.
@@ -127,8 +127,8 @@ extension LiveSession {
         /// for what the agent asks before that; after it, a matching line is something the agent read or wrote, not its
         /// own dialog.
         var typedYet = false
-        /// Kelp has one of the agent's own screens open to change what the chat runs with (`tune`), or looks at the
-        /// agent's field after a stop (`stop`), so nothing else is typed.
+        /// Kelp has one of the agent's own screens open to change what the chat runs with (`tune`), looks at its field
+        /// after a stop (`stop`), or takes the chat back (`ChatReopening.goBack`), so nothing else is typed.
         var tuning = false, dialog = Dialog()
         /// A menu answer in progress: it moves one step at a time, re-reading the screen, and presses Enter only on the
         /// wanted option. `screen` is what must still be on screen for each key (the dialog being answered); it is nil

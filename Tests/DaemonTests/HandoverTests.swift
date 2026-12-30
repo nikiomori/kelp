@@ -76,11 +76,13 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         $0.kept.draftWaiting = true
         $0.kept.typing = "half a li"
         $0.kept.hooksSpoke = true
+        $0.kept.ownTurn = .runs
         $0.kept.unheard = [OwedInput(session: from.id, text: "Look at the queue", typed: true)]
     }
     let handed = try JSONDecoder().decode(Handover.Session.self, from: JSONEncoder().encode(old.handedOver(fd: 0)))
     new.adopted(modes: handed.modes, bytes: 0, status: handed.status)
     #expect(new.state.withLock { $0.owed.map(\.text) } == ["Look at the queue"])
+    #expect(new.state.withLock { $0.kept.ownTurn } == .runs)
     let s = new.state.withLock {
         ($0.kept.pasteMode, $0.kept.draftWaiting, $0.kept.typing, $0.kept.hooksSpoke, $0.readyForText(submits: true))
     }
