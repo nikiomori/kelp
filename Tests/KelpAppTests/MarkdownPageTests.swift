@@ -27,16 +27,22 @@ extension OneAtATime {
         return tab
     }
 
-    /// ⇧⌘V turns the page to its Markdown and back; the preview isn't built for it, and there's no Split.
+    /// ⇧⌘V turns the page to its Markdown and back; no preview is made for it, and there's no Split.
     @Test func aMarkdownFileIsWrittenOnItsPage() {
         let tab = open("# Plan\n\nWords\n", URL(fileURLWithPath: "/tmp/plan.md"))
         #expect(tab.writesOnPage && tab.editor.showsPage && tab.currentMode == "preview")
-        #expect(tab.web.isHidden && !tab.editor.view.isHidden)
+        #expect(tab.view.allSubviews(of: DropWebView.self).isEmpty && !tab.editor.view.isHidden)
         tab.cycleMode()
         #expect(!tab.editor.showsPage && tab.currentMode == "edit")
-        #expect(tab.web.isHidden && !tab.editor.view.isHidden)
+        #expect(tab.view.allSubviews(of: DropWebView.self).isEmpty && !tab.editor.view.isHidden)
         tab.cycleMode()
         #expect(tab.editor.showsPage)
+        // ⌘F with the keys on something else in the tab: the text finds in itself.
+        let find = NSMenuItem(title: "", action: #selector(MarkdownTab.performFindPanelAction(_:)), keyEquivalent: "")
+        find.tag = Int(NSFindPanelAction.showFindPanel.rawValue)
+        tab.performFindPanelAction(find)
+        #expect(tab.view.descendant(FindBar.self)?.isHidden == false)
+        #expect(tab.view.allSubviews(of: DropWebView.self).isEmpty)
     }
 
     /// What a key adds to a file with Windows line ends has them too, and the caret stands where it does in any other.

@@ -265,7 +265,7 @@ final class FindBar: NSView, NSSearchFieldDelegate {
 
 extension CodeEditor {
     /// ⌘F, ⌘G, ⇧⌘G and ⌘E.
-    func find(_ action: NSFindPanelAction) {
+    public func find(_ action: NSFindPanelAction) {
         let selected =
             textView.selectedRange().length > 0
             ? (textView.string as NSString).substring(with: textView.selectedRange()) : nil
