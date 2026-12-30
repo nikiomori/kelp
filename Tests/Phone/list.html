@@ -99,6 +99,17 @@ async function run() {
   await settle();
   check(!card() && row('s1') && row('s2'), 'One by One shows each chat again');
 
+  // A tool that is asked for by its name alone is named on the card, over Allow All.
+  const tool = one => window.stream.agent({ data: JSON.stringify({ ...one, ask: permission(one.ask.id, 'Allow github: create_issue?') }) });
+  rows.slice(0, 2).forEach(tool);
+  check(card().querySelector('.lead').textContent === (ru ? '2 чата хотят использовать github: create_issue' : '2 chats ask to use github: create_issue')
+    && !card().querySelector('.command'), `The card names the tool: ${card().querySelector('.lead').textContent}`);
+  card().querySelector('.answer button').click();
+  for (const one of rows.slice(0, 2)) window.stream.agent({ data: JSON.stringify({ ...one, ask: { ...one.ask, id: one.ask.id + 'b' } }) });
+  await settle();
+  if (card()) card().querySelector('.answer button').click();
+  await settle();
+
   // This Session in a row, only where the agent offers it, with what it would allow.
   const labels = id => [...row(id).querySelectorAll('.answer button')].map(b => b.textContent).join();
   check(labels('s1') === (ru ? 'Запретить,На этот чат,Разрешить' : 'Deny,This Session,Allow'), `Offered: ${labels('s1')}`);

@@ -398,7 +398,8 @@ const VERBS = {
   'searching the web for': 'search', changing: 'change', 'a routine,': 'routine', 'making a machine,': 'machine',
 };
 /** A permission as [the Mac card's title, on what (the command whole, so you see what you allow), the verb]. A tool's
-    bare name ("Bash", "github: create_issue") stays in the title, with nothing under it. Null if unread. */
+    bare name ("Bash", "github: create_issue") stays in the title, with nothing under it, and comes last. Null if
+    unread. */
 function permit(ask) {
   const body = ask?.kind === 'permission' && ask.text.match(/^Allow (.+)\?$/s)?.[1];
   if (!body) return null;
@@ -423,7 +424,7 @@ function permit(ask) {
   }
   if (body === 'starting with this plan') return [S.allowTo.plan, null, 'plan'];
   if (/^\d+ statements (?:changing \d+ rows? )?in /.test(body)) return [S.allowTo.change, S.sentence(body), 'change'];
-  if (/^[\w-]+(: [\w-]+)?$/.test(body)) return [S.allowTool(body), null, 'use'];
+  if (/^[\w-]+(: [\w-]+)?$/.test(body)) return [S.allowTool(body), null, 'use', body];
   return [S.allowTo.run, body, 'run'];
 }
 /** The word on the button that lets the agent go on. */
@@ -1062,7 +1063,7 @@ function sameCard(key, its) {
   apartButton.disabled = off;
   apartButton.onclick = () => { apart.add(key); renderList(); };
   li.replaceChildren(...[
-    el('p', 'lead', S.same(its.length, S.verbs[asked[2]])),
+    el('p', 'lead', S.same(its.length, [S.verbs[asked[2]], asked[3]].filter(Boolean).join(' '))),
     its[0].project && el('p', 'from', its[0].project),
     asked[1] && el('code', 'command', asked[1]),
     el('ul', '', ...its.map(a => {
