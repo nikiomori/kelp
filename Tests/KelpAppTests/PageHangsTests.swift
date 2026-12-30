@@ -22,8 +22,8 @@ extension OneAtATime {
                     characters: letter, charactersIgnoringModifiers: letter, isARepeat: false, keyCode: code))
         }
 
-        /// Reload opens a page again whose script never ends, with its scripts anew, and an address typed there leads on.
-        /// The keys are Kelp's meanwhile. However often that was done, the page didn't crash.
+        /// Reload opens a page again whose script never ends, with its scripts anew, and an address typed there leads
+        /// on. The keys are Kelp's meanwhile. However often that was done, the page didn't crash.
         @Test(.timeLimit(minutes: 1), arguments: ["", "/next"]) func aPageThatHangsCanBeLeft(_ next: String)
             async throws
         {
@@ -53,11 +53,16 @@ extension OneAtATime {
             #expect(try await waitFor { tab.asked.hangs })   // WebKit waits three seconds
             #expect(!box.isHeard())
 
+            let process = try #require(tab.webProcess)
             tab.asked.crashes = [Date(), Date()]
             if next.isEmpty { tab.reloadPage(fromOrigin: true) } else { tab.load(address + next) }
             let title = next.isEmpty ? "Tides" : "Next"
-            #expect(try await waitFor { !tab.asked.hangs && tab.page.title == title && !tab.web.isLoading })
-            #expect(try await rig.read("document.title") == title)   // it answers
+            // The page that hung keeps its title until its process is gone.
+            #expect(
+                try await waitFor {
+                    tab.webProcess.map { $0 != process } == true && tab.page.title == title && !tab.web.isLoading
+                })
+            #expect(try await rig.read("document.title") == title && !tab.asked.hangs)   // it answers
             #expect(box.isHeard() && tab.failed == nil && scripts.withLock { $0 } == (next.isEmpty ? 2 : 1))
         }
 
@@ -85,6 +90,7 @@ extension OneAtATime {
         @Test(.timeLimit(minutes: 1)) func aFormIsNotSentAgainAfterACrash() async throws {
             let asked = OSAllocatedUnfairLock(initialState: [String]())
             let (server, address) = try await serving { request in
+                guard !request.contains("/favicon.ico") else { return http("") }
                 asked.withLock { $0.append(String(request.prefix { $0 != " " })) }
                 let count = asked.withLock { $0.count }
                 return http("<title>Page \(count)</title><form method=post action=/pay><input name=a value=1></form>")

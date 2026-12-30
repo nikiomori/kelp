@@ -21,8 +21,8 @@ extension BrowserTab: WKUIDelegate {
     /// Whether it is of a space that is locked now. What it asks is refused: a sheet would tell what is open there.
     var isShut: Bool { home?.isShut(self) == true }
 
-    /// The web views of windows that the user's pages opened, with what the opener was tested under and the site they go
-    /// to, by their tab's address. Each is kept until its tab takes it (`BrowserTab.init`).
+    /// The web views of windows that the user's pages opened, with what the opener was tested under and the site they
+    /// go to, by their tab's address. Each is kept until its tab takes it (`BrowserTab.init`).
     static var opened: [String: Opened] = [:]
     typealias Opened = (web: WKWebView, from: PageConditions, goes: URL?)
     /// Shows such a window: covered while its site is on its way, or with what the page writes in it.

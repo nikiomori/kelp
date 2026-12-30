@@ -5,8 +5,8 @@ import KelpKit
 import WebKit
 
 extension BrowserTab {
-    /// WebKit says so once the page hasn't answered a click or a key for three seconds, and again when it does. Where the
-    /// user went meanwhile waits for it too.
+    /// WebKit says so once the page hasn't answered a click or a key for three seconds, and again when it does. Where
+    /// the user went meanwhile waits for it too.
     /// Limit: these aren't public. Without them such a page keeps the keys, and Reload waits for it.
     @objc(_webViewWebProcessDidBecomeUnresponsive:)
     func webViewHangs(_ webView: WKWebView) {

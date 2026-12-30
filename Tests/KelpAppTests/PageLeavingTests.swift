@@ -165,8 +165,11 @@ extension OneAtATime {
             page.reloadPage()
             _ = try await rig.answer(true)
             let title = inItsWindow ? "Next" : "Draft"
-            #expect(try await waitFor { page.webProcess.map { $0 != process } == true && !page.web.isLoading })
-            #expect(page.page.title == title && !page.asked.hangs && rig.window.attachedSheet == nil)
+            #expect(
+                try await waitFor {
+                    page.webProcess.map { $0 != process } == true && page.page.title == title && !page.web.isLoading
+                })
+            #expect(!page.asked.hangs && rig.window.attachedSheet == nil)
         }
 
         /// A page that hangs once the user said Leave can't keep its tab.
