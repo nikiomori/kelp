@@ -392,13 +392,5 @@ public enum ConversationTurns {
             }
             (run, settled) = (Run(), Run())
         }
-
-        private static func said(_ raw: String) -> String? {
-            // Codex writes its plan between tags, which its terminal leaves out.
-            let text = ["<proposed_plan>", "</proposed_plan>"]
-                .reduce(raw) { $0.replacingOccurrences(of: $1, with: "") }
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            return text.isEmpty ? nil : text
-        }
     }
 }

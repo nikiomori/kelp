@@ -8,6 +8,13 @@ extension ConversationTurns {
 }
 
 extension ConversationTurns.Reader {
+    /// The words that an agent said, if there are any. Codex writes its plan between tags, which its terminal leaves out.
+    static func said(_ raw: String) -> String? {
+        let text = ["<proposed_plan>", "</proposed_plan>"].reduce(raw) { $0.replacingOccurrences(of: $1, with: "") }
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
     /// Adds what Codex said that way. Whatever else it says is a message in the file as well.
     mutating func aside(_ item: Any?) {
         guard let item = item as? [String: Any], item["delivery"] as? String == "async" else { return }
