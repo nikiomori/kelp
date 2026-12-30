@@ -104,22 +104,53 @@ func wholeRunFailsARunThatEndedBeforeItsSummary(printed: [String], status: Int32
         ofItemAtPath: folder.appendingPathComponent("before.ips").path)
     try Data("half".utf8).write(to: folder.appendingPathComponent("unfinished.ips"))
     try write("now.ips", "Chart.draw()")
+    try Data(memoryReport.utf8).write(to: folder.appendingPathComponent("JetsamEvent-now.ips"))   // another's
+    let printed = try crashReport(signal: SIGTRAP, in: folder)
+    for part in [
+        "tides EXC_BREAKPOINT SIGTRAP", "Fatal error in Chart.swift", "thread 1 crashed\n    Tides Chart.draw()"
+    ] {
+        #expect(printed.contains(part), "\(printed)")
+    }
+    #expect(!printed.contains("ada") && !printed.contains("anOldCrash") && !printed.contains("memory"))
+}
+
+/// A run ended by signal 9 leaves no crash report. When macOS did it for memory, the script says so, by macOS's report
+/// of that: whom it ended, why, and what held the most.
+@Test func aRunEndedForItsMemoryIsNamed() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try Data(memoryReport.utf8).write(to: folder.appendingPathComponent("JetsamEvent-now.ips"))
+    #expect(
+        try crashReport(signal: SIGKILL, in: folder) == """
+            macOS ended programs for their memory:
+              tides-helper: vm-pageshortage, it held 1024 MB
+              most memory: tides-page 2048 MB, tides-helper 1024 MB, tides-clock 16 MB
+
+            """)
+}
+
+private let memoryReport = """
+    {"bug_type":"298"}
+    {"memoryStatus":{"pageSize":16384},"largestProcess":"tides-page","processes":[
+    {"name":"tides-clock","pid":7,"rpages":1024},
+    {"name":"tides-helper","pid":8,"rpages":65536,"reason":"vm-pageshortage"},
+    {"name":"tides-page","pid":9,"rpages":131072}]}
+    """
+
+/// What `scripts/crash-report.py` prints of the reports in `folder`, for a program that `signal` ended.
+private func crashReport(signal: Int32, in folder: URL) throws -> String {
     let process = Process(), out = Pipe()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
     process.arguments = [
-        "python3", root.appendingPathComponent("scripts/crash-report.py").path, folder.path
+        "python3", root.appendingPathComponent("scripts/crash-report.py").path, "\(signal)", folder.path
     ]
     process.standardOutput = out
     try process.run()
     let printed = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
     process.waitUntilExit()
     #expect(process.terminationStatus == 0)
-    for part in [
-        "tides EXC_BREAKPOINT SIGTRAP", "Fatal error in Chart.swift", "thread 1 crashed\n    Tides Chart.draw()"
-    ] {
-        #expect(printed.contains(part), "\(printed)")
-    }
-    #expect(!printed.contains("ada") && !printed.contains("anOldCrash"))
+    return printed
 }
 
 /// `scripts/test-bundles.sh` runs its bundles at the same time, hands each its own arguments, prints what every one of
