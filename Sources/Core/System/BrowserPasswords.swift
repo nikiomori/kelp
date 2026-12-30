@@ -64,27 +64,39 @@ package actor BrowserPasswords {
         origin.range(of: "://").map { String(origin[$0.upperBound...]) } ?? origin
     }
 
-    /// What one Keychain item holds.
+    /// What one Keychain item holds, in the form Kelp 0.28.2 reads: a login's rule is saved as one of the tags that
+    /// version starts with, and none while the user hasn't decided.
+    /// Limit: 0.28.2 knows no password managers. If it saves anything, `lent`, `manager` and `waits` are gone.
     private struct Vault: Codable {
         struct Item: Codable {
-            var login: Login, password: String
+            var login: Login, password: String, tags: [String] = []
             var made: Date?
             var used: Date?
             var maker: Chat?, purpose: String?, user: Chat?
-            /// What agents may do with it; nil until the user says so (`untagged`).
-            var rule: Rule?
+            /// When the user answered Always Allow in an earlier Kelp (`settle`).
+            var allowed: Date?
             var manager: String?
             /// The password manager it moves to once that is open.
             var waits: String?
-            /// What said it before `rule` did: its tags, and when the user answered Always Allow (`untag`).
-            var tags: [String]?, allowed: Date?
+
+            /// What agents may do with it; nil until the user says so (`untagged`).
+            var rule: Rule? {
+                get { tags.isEmpty ? nil : Tag.all.first { [$0.name] == tags }?.rule ?? .hidden }
+                set { tags = Tag.names(newValue) }
+            }
         }
-        struct Tag: Codable { let name: String, rule: Rule }
-        var items: [Item] = []
+        struct Tag: Codable {
+            let name: String, rule: Rule
+            /// Those of a new vault in 0.28.2, one for each rule.
+            static let all = [
+                Tag(name: "Work", rule: .ask), Tag(name: "Test accounts", rule: .use),
+                Tag(name: "Private", rule: .hidden)
+            ]
+            static func names(_ rule: Rule?) -> [String] { all.filter { $0.rule == rule }.map(\.name) }
+        }
+        var items: [Item] = [], tags = Tag.all
         /// What agents may do with a login the user hasn't decided on. Named when passwords had tags.
         var untagged = Rule.ask
-        /// The tags there were, each with its rule; nil in a vault without them.
-        var tags: [Tag]?
         /// The sites the user never wants to be asked about saving for. Optional, as a vault from before has none.
         var never: [String]?
         /// Where the user signed in, the latest first. Optional for the same reason.
@@ -93,19 +105,18 @@ package actor BrowserPasswords {
         /// password. Apart from `items`, so nothing fills, exports or counts one as saved here.
         var lent: [Item]?
 
-        /// Gives each login the rule its tags had: the strictest one's, or the user's Always Allow where none hid it.
-        /// A tag the vault doesn't know hides the login, the safe way to be wrong.
-        /// Limit: an older Kelp can't read the vault once it is saved without tags. It says so, and loses nothing.
-        mutating func untag() {
-            guard let tags else { return }
+        /// Gives each login the rule its tags have in this vault, where an earlier Kelp may have saved the user's own:
+        /// the strictest one's, or the user's Always Allow where none hides it. A tag the vault doesn't know hides the
+        /// login, the safe way to be wrong. One this version saved stays as it is.
+        mutating func settle() {
             func ruled(_ item: Item) -> Item {
                 var item = item
-                let rule = item.tags?.map { name in tags.first { $0.name == name }?.rule ?? .hidden }.max()
+                let rule = item.tags.map { name in tags.first { $0.name == name }?.rule ?? .hidden }.max()
                 item.rule = item.allowed != nil && (rule ?? untagged) != .hidden ? .use : rule
-                (item.tags, item.allowed) = (nil, nil)
+                item.allowed = nil
                 return item
             }
-            (items, lent, self.tags) = (items.map(ruled), lent?.map(ruled), nil)
+            (items, lent, tags) = (items.map(ruled), lent?.map(ruled), Tag.all)
         }
     }
 
@@ -161,7 +172,9 @@ package actor BrowserPasswords {
         try change { vault in
             guard !vault.items.contains(where: { $0.login == login }) else { return }
             vault.items.append(
-                .init(login: login, password: password, made: .now, maker: maker, purpose: purpose, rule: .use))
+                .init(
+                    login: login, password: password, tags: Vault.Tag.names(.use), made: .now, maker: maker,
+                    purpose: purpose))
             kept = true
         }
         return kept
@@ -324,7 +337,7 @@ package actor BrowserPasswords {
     private func load() throws -> Vault {
         let found = try Keychain.find(matching: Keychain.query(service: service, account: Self.account))
         var vault = try found.map { try JSONDecoder().decode(Vault.self, from: Data($0.utf8)) } ?? Vault()
-        vault.untag()
+        vault.settle()
         let old = try oldItems()
         guard !old.isEmpty else { return vault }
         // They go into the vault first and are deleted once they are there, so a stop in between loses nothing. One
@@ -332,7 +345,7 @@ package actor BrowserPasswords {
         for (login, made) in old {
             let password = try Keychain.read(matching: Keychain.query(service: service, account: login.account))
             vault.items.removeAll { $0.login == login }
-            vault.items.append(.init(login: login, password: password, made: made, rule: .hidden))
+            vault.items.append(.init(login: login, password: password, tags: Vault.Tag.names(.hidden), made: made))
         }
         try store(vault)
         for (login, _) in old { try delete(account: login.account) }

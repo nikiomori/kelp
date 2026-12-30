@@ -73,19 +73,19 @@ private typealias Login = BrowserPasswords.Login
 
 /// The attributes of every Keychain item of `store`'s service, as any program of the user's can list them.
 private func listed(_ store: UUID) -> [[String: Any]] {
-    var query = Keychain.query(service: service(store))
+    var query = Keychain.query(service: passwordService(store))
     query[kSecReturnAttributes as String] = true
     query[kSecMatchLimit as String] = kSecMatchLimitAll
     var found: CFTypeRef?
     _ = SecItemCopyMatching(query as CFDictionary, &found)
     return found as? [[String: Any]] ?? []
 }
-private func service(_ store: UUID) -> String {
+func passwordService(_ store: UUID) -> String {
     "\(Keychain.service).browser-passwords.\(Paths.root.standardizedFileURL.path).\(store.uuidString)"
 }
 
 /// Runs `body` on a store of its own, and leaves nothing of it in the Keychain.
-private func withStore(_ body: (UUID, BrowserPasswords) async throws -> Void) async throws {
+func withPasswordStore(_ body: (UUID, BrowserPasswords) async throws -> Void) async throws {
     _ = TestIsolation.root
     let id = UUID(), vault = BrowserPasswords(store: id)
     do { try await body(id, vault) } catch {
@@ -97,7 +97,7 @@ private func withStore(_ body: (UUID, BrowserPasswords) async throws -> Void) as
 }
 
 @Test func browserPasswordsShowNoSiteOrUsernameInTheKeychain() async throws {
-    try await withStore { id, vault in
+    try await withPasswordStore { id, vault in
         let login = try #require(Login(site: "hidden-site.example.test", username: "hidden-name"))
         try await vault.save("secret", for: login)
         let items = listed(id)
@@ -112,12 +112,13 @@ private func withStore(_ body: (UUID, BrowserPasswords) async throws -> Void) as
 /// What an earlier Kelp saved, an item each with its site and username in the open, moves in hidden: agents couldn't
 /// use any of it before.
 @Test func browserPasswordsSavedEarlierMoveInHidden() async throws {
-    try await withStore { id, vault in
+    try await withPasswordStore { id, vault in
         let ada = try #require(Login(site: "example.test", username: "ada"))
         let ben = try #require(Login(site: "example.test", username: "ben"))
         func saveOld(_ password: String, _ login: Login) throws {
             try Keychain.write(
-                password, matching: Keychain.query(service: service(id), account: login.origin + "\n" + login.username),
+                password,
+                matching: Keychain.query(service: passwordService(id), account: login.origin + "\n" + login.username),
                 accessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly, label: login.origin)
         }
         try saveOld("one", ada)
@@ -146,7 +147,7 @@ private func withStore(_ body: (UUID, BrowserPasswords) async throws -> Void) as
         (["Private"], true, .hidden)
     ] as [([String], Bool, BrowserPasswords.Rule?)])
 func aTagsRuleStaysWithItsLogins(_ tags: [String], _ allowed: Bool, _ rule: BrowserPasswords.Rule?) async throws {
-    try await withStore { id, vault in
+    try await withPasswordStore { id, vault in
         func item(_ site: String, _ more: String) -> String {
             """
             {"login": {"origin": "https://\(site)", "username": "ada"}, "tags": \(tags)\(more)\(allowed ? ", \"allowed\": 1" : "")}
@@ -158,13 +159,13 @@ func aTagsRuleStaysWithItsLogins(_ tags: [String], _ allowed: Bool, _ rule: Brow
              "lent": [\(item("theirs.test", ", \"password\": \"\", \"manager\": \"Bitwarden\""))], "untagged": 1,
              "tags": [{"name": "Work", "rule": 1}, {"name": "Test accounts", "rule": 0}, {"name": "Private", "rule": 2}]}
             """,
-            matching: Keychain.query(service: service(id), account: "passwords"),
+            matching: Keychain.query(service: passwordService(id), account: "passwords"),
             accessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly)
         func rules() async throws -> [BrowserPasswords.Rule] {
             try await (vault.entries() + vault.lent()).map(\.rule)
         }
         #expect(try await rules() == [rule ?? .ask, rule ?? .ask])
-        for undecided in BrowserPasswords.Rule.allCases {   // the first writes the vault without its tags
+        for undecided in BrowserPasswords.Rule.allCases {   // the first saves the vault this version's way
             try await vault.setUndecided(undecided)
             #expect(try await vault.undecided() == undecided)
             #expect(try await rules() == [rule ?? undecided, rule ?? undecided])
@@ -176,7 +177,7 @@ func aTagsRuleStaysWithItsLogins(_ tags: [String], _ allowed: Bool, _ rule: Brow
 /// What the user says agents may do holds for each login they said it of, in Kelp or their manager, through a new
 /// password too, and for no other.
 @Test func whatAgentsMayDoIsSaidOfSeveralLoginsAtOnce() async throws {
-    try await withStore { _, vault in
+    try await withPasswordStore { _, vault in
         let logins = try ["ada", "ben", "cleo", "dora"].map {
             try #require(Login(site: "example.test", username: $0))
         }
@@ -197,7 +198,7 @@ func aTagsRuleStaysWithItsLogins(_ tags: [String], _ allowed: Bool, _ rule: Brow
 
 /// A password made for an agent says whose it is and what for; a login that is saved already stays as it was.
 @Test func aPasswordMadeForAnAgentNeverReplacesOne() async throws {
-    try await withStore { _, vault in
+    try await withPasswordStore { _, vault in
         let chat = BrowserPasswords.Chat(title: "Search ranking", agent: "claude")
         let ada = try #require(Login(site: "example.test", username: "ada"))
         let buyer = try #require(Login(site: "example.test", username: "buyer"))
@@ -219,7 +220,7 @@ func aTagsRuleStaysWithItsLogins(_ tags: [String], _ allowed: Bool, _ rule: Brow
 
 /// Every change reads the one item and writes it back, so two at once must not lose either.
 @Test func browserPasswordsSavedAtOnceAreAllKept() async throws {
-    try await withStore { id, vault in
+    try await withPasswordStore { id, vault in
         let logins = try (0..<12).map { try #require(Login(site: "example.test", username: "user\($0)")) }
         try await withThrowingTaskGroup(of: Void.self) { group in
             for login in logins {
@@ -244,7 +245,7 @@ private typealias Typed = BrowserPasswords.Typed
 func onlyANewOrChangedPasswordIsOffered(
     _ name: String?, _ password: String, _ current: String?, _ offered: String?, _ isNew: Bool
 ) async throws {
-    try await withStore { _, vault in
+    try await withPasswordStore { _, vault in
         for (name, password) in [("ada", "one"), ("ben", "two")] {
             try await vault.save(password, for: try #require(Login(site: "example.test", username: name)))
         }
@@ -264,7 +265,7 @@ func onlyANewOrChangedPasswordIsOffered(
 func aPasswordTheManagerHasIsNotOfferedAgain(
     _ name: String?, _ password: String, _ current: String?, _ offered: String?, _ isNew: Bool
 ) async throws {
-    try await withStore { _, vault in
+    try await withPasswordStore { _, vault in
         let login = { (name: String) in try #require(Login(site: "example.test", username: name)) }
         try await vault.save("one", for: login("ada"))
         let typed = Typed(origin: "https://example.test", name: name, password: password, current: current)
@@ -275,7 +276,7 @@ func aPasswordTheManagerHasIsNotOfferedAgain(
 
 /// A password waits here for the user's manager, and goes once that has it. What agents may do with it stays.
 @Test func aPasswordWaitsForItsManager() async throws {
-    try await withStore { _, vault in
+    try await withPasswordStore { _, vault in
         let chat = BrowserPasswords.Chat(title: "Search ranking", agent: "claude")
         let ada = try #require(Login(site: "example.test", username: "ada"))
         let buyer = try #require(Login(site: "example.test", username: "buyer"))
@@ -308,7 +309,7 @@ func aPasswordTheManagerHasIsNotOfferedAgain(
 }
 
 @Test func aSiteNeverToAskAboutIsAskedAboutAgainOnceSavedByHand() async throws {
-    try await withStore { _, vault in
+    try await withPasswordStore { _, vault in
         let ada = try #require(Login(site: "example.test", username: "ada"))
         let typed = Typed(origin: ada.origin, name: "ada", password: "one")
         try await vault.neverAsk(ada.origin)
@@ -322,13 +323,13 @@ func aPasswordTheManagerHasIsNotOfferedAgain(
 
 /// The item a Kelp without "never ask" wrote is read, not taken for a broken one.
 @Test func aVaultFromBeforeNeverAskIsStillRead() async throws {
-    try await withStore { id, vault in
+    try await withPasswordStore { id, vault in
         try Keychain.write(
             """
             {"items": [{"login": {"origin": "https://example.test", "username": "ada"}, "password": "one", "tags": []}],
              "tags": [], "untagged": 1}
             """,
-            matching: Keychain.query(service: service(id), account: "passwords"),
+            matching: Keychain.query(service: passwordService(id), account: "passwords"),
             accessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly)
         #expect(try await vault.logins().map(\.username) == ["ada"])
         #expect(try await vault.offer(for: Typed(origin: "https://example.test", name: "ben", password: "x")) != nil)
@@ -348,7 +349,7 @@ func aPasswordTheManagerHasIsNotOfferedAgain(
 /// The latest sign-in comes first, and takes the place of the one before on that site. One without a name is of the
 /// same user again.
 @Test func signInsAreKeptUntilTheUserIsSignedOut() async throws {
-    try await withStore { _, vault in
+    try await withPasswordStore { _, vault in
         let shop = "https://shop.example", id = "https://id.shop.example", bank = "https://bank.example"
         let kept = { try await vault.signIns().map { "\($0.origin) \($0.name ?? "-")" } }
         try await vault.signedIn(nil, at: [bank])
