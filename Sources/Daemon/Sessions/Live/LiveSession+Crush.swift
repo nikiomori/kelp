@@ -48,6 +48,7 @@ extension LiveSession.State {
     mutating func noteDrawn(_ count: Int) {
         noteSignIn(in: count)
         noteGoalAsked(in: count)
+        noteField(in: count)
         guard record.agent == "crush" else { return }
         let drawn = ring.suffix(count + 200)
         guard drawn.range(of: Data("running".utf8)) != nil,

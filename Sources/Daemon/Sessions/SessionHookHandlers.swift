@@ -69,6 +69,7 @@ extension SessionHook: Handled {
         ls.trail.add(trailLine)
         leavePage(ls, sessions)
         guard event == .done else {
+            ls.state.withLock { $0.dialogCame(for: hookName == "Notification" ? agentId : nil) }
             ls.hook(
                 event, trigger: trigger,
                 message: notification.flatMap {

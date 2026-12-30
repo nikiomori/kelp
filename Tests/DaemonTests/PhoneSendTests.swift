@@ -172,6 +172,22 @@ func aPhonesWordsGoInAtOnce(state: String, words: String) async throws {
     #expect(ask?["notes"] == .array(["In the browser", ""]) && ask?["keys"] == .array(["2", "3"]))
 }
 
+/// Where only the agent's terminal takes an answer, the page has no Allow and Deny, whatever the question's words are,
+/// and its field says that words are a message.
+@Test(
+    arguments: [
+        ("Codex asks: touch allow.txt", "", nil, "question", true), ("Allow touch a.txt?", "1", nil, "permission", nil),
+        ("What is it called?", "1", [], "question", nil), ("Which one?", "1", ["A", "B"], "question", nil)
+    ] as [(String, String, [String]?, String, Bool?)])
+func aPhoneSeesWhatOnlyTheTerminalAnswers(
+    asks: String, id: String, choices: [String]?, kind: String, elsewhere: Bool?
+) {
+    var s = Session(cwd: "/", command: "codex", agent: "codex", status: .waiting, summary: asks)
+    (s.questionId, s.choices) = (id, choices)
+    let ask = PhoneAgent.from(s, name: "", project: "", workspace: "")["ask"]
+    #expect(ask?["kind"]?.string == kind && ask?["elsewhere"]?.bool == elsewhere)
+}
+
 /// A photo that goes with your words is saved and named, and nothing is typed into the agent for it.
 @Test func aPhotoThatWaitsForYourWordsIsOnlyNamed() async throws {
     let f = try await PairedChat()

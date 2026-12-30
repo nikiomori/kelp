@@ -62,10 +62,14 @@ extension LiveSession.State {
     var asksOne: Bool { menusName ? !kept.open.isEmpty : front != nil }
     /// Those not asked yet, or asked now.
     private var due: [OpenAsk] { kept.open.filter { !$0.left } }
-    var asksSeveral: Bool { due.count > 1 }
+    var asksSeveral: Bool { due.count > 1 || kept.hostAsks.count > 1 }
 
     /// Whether the row says what its chat waits for, and not only that it waits.
-    var saysWhatItAsks: Bool { record.asksInWords || record.status == .waiting && front?.says.summary != nil }
+    var saysWhatItAsks: Bool {
+        guard record.status == .waiting else { return false }
+        return record.asksInWords || kept.hostAsks.count > 1
+            || front?.says.summary != nil || unseen?.told?.question != nil
+    }
 
     /// Whether the dialog on the screen is for `ask`, by the agent's report. nil: it doesn't say, or none is there.
     private func isNamed(_ ask: OpenAsk) -> Bool? {
@@ -81,7 +85,7 @@ extension LiveSession.State {
     /// Whether a key answers the question on the row and no other. Of an agent whose report named none so far, one that
     /// is alone.
     var takesKeys: Bool {
-        guard reportsName else { return true }
+        guard reportsName else { return kept.hostAsks.count < 2 }
         guard front != nil else { return kept.open.isEmpty }
         return kept.named == nil ? kept.open.count == 1 : isNamedAlone
     }
@@ -99,8 +103,10 @@ extension LiveSession.State {
     mutating func takes(_ ask: OpenAsk?) -> Bool {
         if let at = ask?.at, kept.open.contains(where: { $0.at == at }) { return true }   // sent again
         guard !menusName else {
-            ask.map { kept.open.append($0) }
-            return false
+            guard let ask else { return false }
+            let isAsked = ask.by.isEmpty || agent.hooks?.noticesDialogs == false
+            if isAsked { kept.open.append(ask) } else { noticesDue.append(ask) }
+            return !isAsked
         }
         // The dialog that is open, told once more six seconds on (`permission_prompt`), maybe after its answer. Where
         // the report names the dialogs it said so itself.
@@ -270,15 +276,17 @@ extension LiveSession.State {
     /// Counts a question as answered by a key, and returns whether nothing is asked now. Several are shown one after
     /// another, and one still on the screen must not read as work.
     mutating func answeredOne() -> Bool {
+        if kept.hostAsks.count > 1 { return false }   // nobody says which of them that was
+        kept.hostAsks = []
         if menusName {
-            let menu = dialog.menu ?? dialog.goal?.of ?? dialog.answered?.menu
-            let told = kept.toldAsks.firstIndex {
-                !$0.isForm && $0.question == menu?.question ?? record.summary
-                    && (menu == nil || $0.whole == menu?.command)
+            var index: Int?
+            if let menu = dialog.menu ?? dialog.goal?.of ?? dialog.answered?.menu {
+                index = kept.open.firstIndex { $0.told?.question == menu.question && $0.told?.whole == menu.command }
+            } else {
+                index = kept.open.firstIndex { $0.by.isEmpty }   // no key is for an agent's that isn't there (`unseen`)
             }
-            let ask = told.map { kept.toldAsks.remove(at: $0) }
-            let index = ask.flatMap { ask in kept.open.firstIndex { $0.told == ask } } ?? kept.open.indices.first
-            if let index { kept.open.remove(at: index) }
+            let ask = index.map { kept.open.remove(at: $0) }?.told
+            if let ask, !ask.isForm, let told = kept.toldAsks.firstIndex(of: ask) { kept.toldAsks.remove(at: told) }
         } else if let front, !front.isForm {
             // A key goes to the dialog on the screen, whatever the row asks.
             if !reportsName || kept.named == nil || isNamed(front) == true {

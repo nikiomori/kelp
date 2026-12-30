@@ -194,11 +194,13 @@ enum StripModel {
 
     /// Returns the strip's frame at its corner, wholly on the screen.
     static func frame(_ size: NSSize, in area: NSRect, at corner: StripCorner) -> NSRect {
+        // On whole points, as a window stands: it would seem to have moved with every news otherwise.
+        let width = size.width.rounded(.up)
         let left =
             corner.isLeft
-            ? area.minX + margin : corner.isRight ? area.maxX - size.width - margin : area.midX - size.width / 2
+            ? area.minX + margin : corner.isRight ? area.maxX - width - margin : (area.midX - width / 2).rounded(.down)
         let bottom = corner.isTop ? area.maxY - size.height - margin : area.minY + margin
-        return NSRect(x: left, y: bottom, width: size.width, height: size.height)
+        return NSRect(x: left, y: bottom, width: width, height: size.height)
     }
 
     /// Returns the corner that a strip let go at `frame` goes to.

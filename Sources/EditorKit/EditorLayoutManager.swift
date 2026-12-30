@@ -34,6 +34,41 @@ final class EditorLayoutManager: NSLayoutManager {
         super.setExtraLineFragmentRect(fragmentRect, usedRect: usedRect, textContainer: container)
     }
 
+    // MARK: A page
+
+    /// The rows an edit touched are laid out whole, from a line that shows: a line break that's hidden, or shown as a
+    /// space, gets a line of its own when the layout starts at it.
+    override func processEditing(
+        for storage: NSTextStorage, edited actions: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int,
+        invalidatedRange: NSRange
+    ) {
+        let rows = page.flatMap { $0.isOn ? $0.whole(invalidatedRange) : nil } ?? invalidatedRange
+        super.processEditing(for: storage, edited: actions, range: range, changeInLength: delta, invalidatedRange: rows)
+    }
+
+    private var isPage: Bool { page?.isOn == true || page?.isWritten == true }
+    /// Whether a page is in the middle of a change, when none of it can be laid out.
+    var isHeld: Bool { isPage && (page?.isHeld == true || textStorage?.editedMask.isEmpty == false) }
+
+    /// All of a page is laid out to say how high it is, from its top on: what's under an edit only moves then. Left to
+    /// itself the layout manager lays out what shows first and guesses how high the rest is. With a table's Markdown
+    /// hidden in one line each guess moved the page and asked for the next, and a click never returned.
+    override func usedRect(for container: NSTextContainer) -> NSRect {
+        if isPage, !isHeld, let view = container.textView, view.frame.width > 0 {
+            // It makes glyphs for 8,192 characters at a time. Made with the lines, those of a table that goes on in the
+            // next part would take the words after it into its line.
+            ensureGlyphs(forCharacterRange: NSRange(location: 0, length: textStorage?.length ?? 0))
+            ensureLayout(for: container)
+        }
+        return super.usedRect(for: container)
+    }
+    /// The typesetter asks that the glyphs of each row of an open table are made again once the table is laid out anew.
+    /// They'd be made with the lines then, and so would all that come after them.
+    @available(macOS, deprecated: 10.11)   // as what it stands for
+    override func invalidateGlyphs(onLayoutInvalidationForGlyphRange range: NSRange) {
+        if !isPage { super.invalidateGlyphs(onLayoutInvalidationForGlyphRange: range) }
+    }
+
     // MARK: A table's cells (Page/PageGrid)
 
     /// Where the caret asked about last stands: the caller reads it after the call.
@@ -44,7 +79,7 @@ final class EditorLayoutManager: NSLayoutManager {
         forCharacterRange range: NSRange, withinSelectedCharacterRange selected: NSRange, in container: NSTextContainer,
         rectCount: UnsafeMutablePointer<Int>
     ) -> UnsafeMutablePointer<NSRect>? {
-        guard range.length == 0, let caret = cellCaret(at: range.location) ?? rowEndCaret(at: range.location)
+        guard range.length == 0, let caret = cellCaret(at: range.location) ?? rowCaret(at: range.location)
         else {
             return super.rectArray(
                 forCharacterRange: range, withinSelectedCharacterRange: selected, in: container, rectCount: rectCount)

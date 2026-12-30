@@ -350,8 +350,8 @@ extension AgentMenu {
             let words = row.words
             let isGroks = words == Self.ofFolder[0]   // the head of its screen stands over its question
             if isGroks { said.insert(words, at: 0) }
-            // The top of Codex's, which has no frame, of Copilot's, and of Muse's.
-            if isGroks || words.contains(/^(Question \d+\/\d+\b|◆ Request user input\b|── )/)
+            // The top of Codex's, which has no frame, of Copilot's, and of Muse's: a step, or the voice's rule.
+            if isGroks || words.contains(/^(Question \d+\/\d+\b|◆ |── )/)
                 || words == "Copilot needs information."
             {
                 break

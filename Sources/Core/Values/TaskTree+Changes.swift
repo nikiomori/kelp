@@ -80,7 +80,17 @@ extension TaskTree {
             throw RPCError.refused("There is no task to start yet.")
         }
         for at in tasks.indices { tasks[at].allowed = true }
-        if state == .draft { state = .running }
+        if [.draft, .later].contains(state) { state = .running }
+    }
+
+    /// Puts a tree the user hasn't started under Later, as it is.
+    public mutating func putOff() throws {
+        try open()
+        guard [.draft, .later].contains(state) else { throw RPCError.refused("It has started: hold it instead.") }
+        guard tasks.contains(where: { !$0.state.isOver }) else {
+            throw RPCError.refused("There is no task to keep for later yet.")
+        }
+        state = .later
     }
 
     /// Records where a task got to, and ends the tree with its last one. What was found out about the task as it was

@@ -24,16 +24,26 @@ final class PageGrid {
     /// How wide the gap after each cell's words came to: what its line has left.
     private var filled: [Int: CGFloat] = [:]
 
+    private let sizes: PageSizes
     /// How high a line of words is, and the room over and under them.
-    let high: CGFloat, over: CGFloat
+    var high: CGFloat { sizes.line }
+    var over: CGFloat { sizes.cell }
 
     init(_ table: PageTable, left: CGFloat, widths: [CGFloat], sizes: PageSizes) {
         self.table = table
-        (high, over) = (sizes.line, sizes.cell)
+        self.sizes = sizes
         edges = widths.reduce(into: [left]) { $0.append($0[$0.count - 1] + $1) }
         cells = table.places.compactMap { place in table[place].map { ($0.words, place) } }
         ends = Set(table.ends)
-        heights = Array(repeating: high + 2 * over + Self.line, count: table.rows.count)
+        heights = Array(repeating: sizes.line + 2 * sizes.cell + Self.line, count: table.rows.count)
+    }
+
+    /// The same columns for a table as it reads now, until they're worked out again (`fitGrid`). It's laid out in
+    /// between, and at the places of before other words would be taken for a cell's. Nil when it has more or fewer.
+    convenience init?(_ table: PageTable, as was: PageGrid) {
+        guard was.edges.count == table.columns + 1 else { return nil }
+        self.init(table, left: was.edges[0], widths: zip(was.edges.dropFirst(), was.edges).map(-), sizes: was.sizes)
+        if was.heights.count == heights.count { heights = was.heights }
     }
 
     /// The columns' widths. `steps`: what they'd take with every cell on one line, with the long ones wrapped, and with
@@ -285,13 +295,13 @@ extension EditorLayoutManager {
         return caret(at: shown(from: location))
     }
 
-    /// Where a page's caret stands before a line break. The layout manager would put one halfway to a break that's
-    /// hidden, and in a heading with no words yet at the end of the row above.
-    func rowEndCaret(at location: Int) -> NSRect? {
-        guard page?.isOn == true, let text = textStorage?.mutableString, location < text.length,
-            text.character(at: location) == 10
-        else { return nil }
-        return caret(at: location)
+    /// Where a page's caret stands before a line break and before a row's first word. The layout manager would put one
+    /// halfway to a break that's hidden, and, as the marks a row starts with are in the line above, at the end of that.
+    func rowCaret(at location: Int) -> NSRect? {
+        guard let page, page.isOn, let text = textStorage?.mutableString, location < text.length else { return nil }
+        if [10, 13].contains(text.character(at: location)) { return caret(at: location) }
+        guard location == page.map.rows[page.map.row(at: location)].text.location else { return nil }
+        return caret(at: shown(from: location))
     }
     private func caret(at location: Int) -> NSRect {
         let end = location >= (textStorage?.length ?? 0),

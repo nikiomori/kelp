@@ -256,7 +256,7 @@ extension Workbench {
         if let edge = Self.arrows[command] { return way(toward: edge) != nil }
         // Save hands its key, ⌘S, on to the sidebar where nothing saves.
         if ["view.switchAppearance", "editor.save"].contains(command) { return nil }
-        let chats = ["editor.", "view.", "terminal.", "markdown.", "files.", "scripts."]
+        let chats = ["editor.", "view.", "terminal.", "markdown.", "files.", "scripts.", "git."]
         return chats.contains(where: command.hasPrefix) ? false : nil
     }
 

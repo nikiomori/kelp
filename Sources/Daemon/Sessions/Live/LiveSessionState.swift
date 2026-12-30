@@ -100,6 +100,8 @@ extension LiveSession {
         var turnToldAt: Date?
         /// When the goals of Codex's changed that were read last (`followGoal`).
         var goalsSeen: Date?
+        /// What agents it started ask, each until a notice says that its dialog is there (`dialogCame`).
+        var noticesDue: [OpenAsk] = []
         /// The /goal set by the prompt that started this turn: its first Stop comes before a check is written.
         var goalAsked: String?
         /// The message that waited for the turn that ended last, until something is sent (`nextIsDue`).
@@ -220,7 +222,8 @@ extension LiveSession {
         mutating func releaseStale(at up: TimeInterval = ProcessInfo.processInfo.systemUptime) {
             let limit: TimeInterval = kept.holding || record.subagents != nil ? 1800 : 180
             let status = detector.status
-            guard saysItself, status == .working || status == .waiting, up - lastLifeUp > limit else { return }
+            guard saysItself, status == .working || status == .waiting && !onlyHelpersAsk, up - lastLifeUp > limit
+            else { return }
             lastLifeUp = up   // looked at; the next look comes as long after
             if menuOpen() {
                 if status == .working {
@@ -263,9 +266,10 @@ extension LiveSession {
         /// Copies the detector's status into the record, and which question it asks (`Session.questionId`), and returns
         /// the record when it changed.
         mutating func sync() -> Session? {
-            let changed = settle()
-            let asks = record.status == .waiting ? (kelpQuestions.first?.id ?? menuID).uuidString : nil
-            guard asks != record.questionId else { return changed }
+            let changed = settle(), isUnseen = saysUnseen()
+            var asks = record.status == .waiting ? (kelpQuestions.first?.id ?? menuID).uuidString : nil
+            if asks != nil, asksElsewhere { asks = "" }
+            guard asks != record.questionId || isUnseen else { return changed }
             record.questionId = asks
             return record
         }
@@ -283,6 +287,7 @@ extension LiveSession {
             let src = detector.source, wasGuess = record.guessed == true
             let guessed = ["screen", "no hook", "no sign of life"].contains(where: src.hasPrefix) ? true : nil
             if record.status != .exited, guessed != record.guessed { (record.guessed, said) = (guessed, true) }
+            if guessed == nil, wasGuess || status != record.status { tookUp(as: status) }
             guard status != record.status, record.status != .exited, !defers(status) else { return said ? record : nil }
             trail.add("\(record.status.rawValue) → \(status.rawValue)  \(detector.source)")
             if status == .waiting { menuID = UUID() } else { approval = nil }
@@ -304,7 +309,7 @@ extension LiveSession {
             }
             if status == .done || status == .error {
                 settleLimit()
-            } else {
+            } else if status != .waiting || dialog.own == nil {
                 (record.limitHit, record.continueAt) = (nil, nil)   // it moved on
             }
             holdNext()

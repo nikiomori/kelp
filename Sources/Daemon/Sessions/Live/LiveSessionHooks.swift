@@ -207,7 +207,8 @@ extension LiveSession {
         state.withLock { st in
             st.heard()
             let told = kind == nil || task == nil || st.record.subagentTasks?[id ?? ""] == task
-            guard let id, st.record.subagents?[id] != kind || !told else { return false }
+            let asks = kind == nil && st.kept.asking[id ?? ""] != nil
+            guard let id, st.record.subagents?[id] != kind || !told || asks else { return false }
             if kind != nil, let task {
                 st.record.subagentTasks = (st.record.subagentTasks ?? [:]).merging([id: task]) { $1 }
             }
@@ -216,7 +217,7 @@ extension LiveSession {
             st.record.subagents = running.isEmpty ? nil : running
             if kind == nil { st.record.subagentTasks?[id] = nil }
             if st.record.subagentTasks?.isEmpty == true { st.record.subagentTasks = nil }
-            if kind == nil, st.kept.asking[id] != nil {   // it asks nothing more
+            if asks {   // it asks nothing more
                 st.tool("PostToolBatch", agent: id)
                 emit(st.sync() ?? st.record)
             }

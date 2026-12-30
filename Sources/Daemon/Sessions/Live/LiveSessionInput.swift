@@ -33,7 +33,8 @@ extension LiveSession.State {
     /// because typed text's Enter would answer it. So does one that reports itself (Pi's "Trust project folder?"). A
     /// terminal's program doesn't: what is sent to it may be the answer.
     var asks: Bool {
-        waits && (reportsTurns || asksBack || record.reportedBy != nil && (record.isAgent || record.typed != nil))
+        waits && !onlyHelpersAsk
+            && (reportsTurns || asksBack || record.reportedBy != nil && (record.isAgent || record.typed != nil))
     }
 
     /// Whether the session's status comes from the agent turn by turn: hooks, or what they write in tmux on a host
@@ -72,9 +73,11 @@ extension LiveSession.State {
     /// Whether the agent's prompt is what takes keys, with something typed in it or not.
     var atPrompt: Bool { atPromptOrMenu && !menuOpen() }
     /// The same, or a menu with numbers is over it, which nothing told.
-    var atPromptOrMenu: Bool {
+    var atPromptOrMenu: Bool { nothingAsks && !isAway }
+    /// The same, or what the user opened there hides its field.
+    var nothingAsks: Bool {
         steering == nil && !dialog.isClosing && !dialog.saysSignIn && !tuning && answersDue == 0 && !asks
-            && !trustQuestionOpen() && !isAway
+            && !trustQuestionOpen()
     }
 
     /// Whether the agent takes `text` as soon as it shows it: Claude Code, but for a command or an "@" file, whose list

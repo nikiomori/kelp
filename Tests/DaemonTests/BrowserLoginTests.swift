@@ -135,7 +135,7 @@ func aLoginQuestionNamesItsSite(question: String, site: String?) {
     #expect(try w.d.store.session(agent.id)?.asksPermission == true)   // so every place offers Allow and Deny
     #expect(permissions.answerKelp(agent.id, question: nil, "deny"))
     let no = await #expect(throws: RPCError.self) { try await denied.value }
-    #expect(no?.message == "The user didn't let you sign in to shop.example as sam: go on without it.")
+    #expect(no?.message == "The user didn't let you sign in to shop.example: go on without it.")
     await #expect(throws: RPCError.self) { try await login() }   // not asked again this turn
     #expect(allowed.withLock { $0 } == [nil, nil])
     permissions.endKelpQuestions(agent.id)
@@ -166,10 +166,11 @@ func aLoginQuestionNamesItsSite(question: String, site: String?) {
     let agent = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "bot"))
     let relay = BrowserRelay.of(w.d), permissions = w.d.sessions.permissions
     func ask(_ kind: PasswordAsk.Kind) -> JSONValue {
-        .object([
-            "kind": .string(kind.rawValue), "site": "shop.example", "origin": "https://shop.example",
-            "manager": "Bitwarden"
-        ])
+        var ask: [String: JSONValue] = [
+            "kind": .string(kind.rawValue), "site": "shop.example", "origin": "https://shop.example"
+        ]
+        if kind != .pick { ask["manager"] = "Bitwarden" }   // of Kelp's own logins too, one may have to be picked
+        return .object(ask)
     }
     let steps: [(kind: PasswordAsk.Kind, question: String)] = [
         (.offer, "Is your login for shop.example in Bitwarden?"),

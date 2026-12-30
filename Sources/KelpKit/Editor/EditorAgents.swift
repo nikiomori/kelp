@@ -63,7 +63,9 @@ extension EditorArea {
             }
         }
         for (other, pages) in moved { app.workbench.editors?.hand(pages, from: workspaceId, to: other) }
-        running = Set(mine.filter { $0.status != .exited }.map(\.id))
+        // One whose connection dropped still runs on its server. What ran before this area was made, the panes tell.
+        let ran = reconciledOnce ? running : Set(layout.alone.map { TabURI.body($0.uri) })
+        running = Set(mine.filter { $0.status != .exited || $0.connectionLost && ran.contains($0.id) }.map(\.id))
         if layout.allTabs.isEmpty, layout.root != nil {
             let manual = layout.manual
             layout = WorkspaceLayout()

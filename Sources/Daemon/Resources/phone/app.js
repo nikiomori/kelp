@@ -886,6 +886,7 @@ async function send(text, fromField) {
   // Words that answer it, or wait for its turn to end, come elsewhere than at the chat's end.
   // Limit: a few go in while it works (a slash command, once it has answered and only its work runs on).
   const goesIn = !['waiting', 'working'].includes(agents.get(id)?.status);
+  const asked = agents.get(id)?.ask?.id ?? '';   // before the pictures go up
   sending = { id, clearDraft: fromField };
   $('send-error').textContent = '';
   renderAgent();
@@ -894,7 +895,7 @@ async function send(text, fromField) {
     const names = pictures.map(picture => picture.name).join(' ').trim();
     // The pictures first, as the Mac's chat sends them, but after a slash command.
     const message = !names ? text : text.startsWith('/') ? `${text} ${names}` : `${names} ${text}`.trim();
-    if (message.trim()) await kelp.reply(id, message);
+    if (message.trim()) await kelp.reply(id, message, asked);
     sentAt = performance.now();
     if (goesIn) toEnd(id);
     for (const picture of pictures) URL.revokeObjectURL(picture.address);
@@ -2126,7 +2127,7 @@ function renderAgent() {
     set($(id), question && words || '');
   }
   renderChoices(question ? a : null, off);
-  text.placeholder = question && !a.ask.takesMessages ? (a.ask.choices || sheet ? S.orType : S.answer) : overview ? S.askOrStart : a?.agentName ? S.messageTo(a.agentName) : S.message;
+  text.placeholder = question && !a.ask.elsewhere && !a.ask.takesMessages ? (a.ask.choices || sheet ? S.orType : S.answer) : overview ? S.askOrStart : a?.agentName ? S.messageTo(a.agentName) : S.message;
   renderLive(working ? a : null);
   renderNext(ended ? null : a);
   const { count = 0, added: plus, removed: minus } = open.changes ?? {};

@@ -171,7 +171,8 @@ struct ChatScroll: NSViewRepresentable {
             let near = all.compactMap {
                 let frame = $0.box.frame
                 var words = $0
-                words.part = min(max((page.minY - frame.minY) / frame.height, 0), 1)
+                // Of a text without height at the very top it would be 0/0, which is no place.
+                words.part = min(max((page.minY - frame.minY) / max(frame.height, 1), 0), 1)
                 words.at = frame.minY + words.part * frame.height - page.minY
                 return words.at < -2 * Metrics.chatGap ? nil : words
             }

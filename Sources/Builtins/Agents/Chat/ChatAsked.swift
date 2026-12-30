@@ -81,13 +81,18 @@ extension ChatModel {
 
     /// What the empty field says: what words do while the agent asks something, and else that they are a message.
     var fieldSays: String {
-        let message = String(localized: "Message \(app.catalog.name(session?.agent))")
+        let message =
+            session?.role == .overview
+            ? String(localized: "Write to the manager")
+            : String(localized: "Message \(app.catalog.name(session?.agent))")
         return switch asks {
         case .permission? where asksPlan, .choices? where asksPlan: String(localized: "Or say what to change")
         case .choices? where waitsToStart, .look? where waitsToStart: message   // it waits for the answer
         case .choices? where session?.asksPermission == true || session?.asksWhole != nil, .permission?:
             String(localized: "Or tell it what to do instead")
-        case .look? where sheet == nil && (isBot || session?.choices == nil && !asksByCall): message
+        // Only its terminal, or OpenBot, takes the answer, or the user opened it.
+        case .look? where sheet == nil && (isBot || session?.questionId == ""): message
+        case .look? where sheet == nil && session?.choices == nil && !asksByCall: message
         case .look? where sheet?.question.options.isEmpty == true || session?.choices == []:
             String(localized: "Your answer")
         case .choices?, .look?: String(localized: "Or type another answer")

@@ -34,9 +34,9 @@ extension LiveSession.State {
     }
 
     /// The /new that was sent last, with no turn since. The agent starts again in the conversation before that one,
-    /// which is all Kelp knows of until something is said, so it is sent again.
+    /// which is all Kelp knows of until something is said, so it is sent again. (`turnStart` is noted a moment late.)
     private var begunAnew: String? {
-        guard lastSentAt > max(lastInputAt ?? .distantPast, turnStart ?? .distantPast) else { return nil }
+        guard lastSentAt > max(lastInputAt ?? .distantPast, record.turnAt ?? .distantPast) else { return nil }
         return AgentManifest.beginsAnew(lastSent, in: record.agent) ? lastSent : nil
     }
 

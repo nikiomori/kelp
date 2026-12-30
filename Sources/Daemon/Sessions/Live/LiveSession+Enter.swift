@@ -22,11 +22,30 @@ extension LiveSession.State {
         return text.hasPrefix(answers ? option.replacing(/^\d+\.\ >\ */, with: "") : option)
     }
 
-    /// Whether these agents' cursor is in their field, and nowhere else, in a turn. Crush may ask once its turn is over
-    /// too, and at rest hides it only when its keys go elsewhere. Copilot and Qwen Code hide it also without the focus.
+    /// Whether these agents' cursor is in their field, and nowhere else: in a turn, and at rest once this run of the
+    /// agent has shown it there (`noteField`), as one may start without. Crush hides it at rest only when its keys go
+    /// elsewhere. Copilot and Qwen Code hide it also without the focus.
     private var fieldHasCursor: Bool {
         guard record.agent != "crush" else { return true }
-        return ["opencode", "kilo", "grok"].contains(record.agent) && [.working, .waiting].contains(detector.status)
+        return hidesCursorOverField && (kept.showedField || [.working, .waiting].contains(detector.status))
+    }
+    private var hidesCursorOverField: Bool { ["opencode", "kilo", "grok"].contains(record.agent) }
+
+    /// Looks whether the last `count` bytes such an agent printed show its field: the cursor is there once a frame is
+    /// whole, with the field's mark before it. As they start they may show it for a moment on a screen that is empty.
+    /// Limit: not Grok's, which may hide it at rest without the focus too. That wasn't tried.
+    mutating func noteField(in count: Int) {
+        guard !kept.showedField, readsDialogs, hidesCursorOverField, record.agent != "grok", let size,
+            ring.suffix(count + 8).range(of: Self.frameEnd) != nil,   // it may be cut in two
+            let end = ring.range(of: Self.frameEnd, options: .backwards),
+            Self.lastSaid(of: "25", in: ring[..<end.lowerBound]) == UInt8(ascii: "h")
+        else { return }
+        let row = Log.session.attempt("looking for an agent's field") {
+            try Screen.toCursor(
+                of: historyModes.restore + ring[..<end.upperBound], cols: size.cols, rows: size.rows
+            ).last
+        }
+        kept.showedField = row??.contains { !$0.isWhitespace } == true
     }
 
     /// Whether the agent's field is away, told by the cursor. They hide it while they ask something, and as they draw,
@@ -60,6 +79,16 @@ extension LiveSession.State {
 
     /// Whether what is typed now goes to something the agent asks, told yet or not.
     var isBehind: Bool { !takesEnter(after: "") || isAway }
+
+    /// The agent says that it took up what was sent: its turn begins, or failed. Words that stand in its field from
+    /// then on were given back, as OpenCode does it at its provider's limit. They get no second Enter, and after a turn
+    /// that failed the next text goes in without them.
+    /// Limit: of several that were sent in that turn, the last is taken to be the one.
+    mutating func tookUp(as status: AgentStatus) {
+        guard status == .error || status == .working && record.status != .waiting else { return }
+        dialog.entered = nil
+        if status == .error { dialog.leftover = lastSent }
+    }
 
     /// Notes that a send's Enter wasn't pressed: its text is a draft for the user now, and no line went in for a hook
     /// to answer.
@@ -110,16 +139,19 @@ extension LiveSession {
         if isHeld, inField { takeOut(text) }
     }
 
-    /// Takes out what a question left in the agent's field, before the next text goes in. Words that were in it as the
-    /// question opened are there again after the answer, and they are typed again, or the user took them back. It goes
-    /// by what the field shows now, because the agent may have dropped them. Returns false, with all as it is, once the
-    /// user typed there or presses keys: then it is theirs.
+    /// Takes out what a question left in the agent's field, or the agent gave back as its turn failed (`tookUp`),
+    /// before the next text goes in. Words that were in it as the question opened are there again a moment after the
+    /// answer, and they are typed again, or the user took them back. It goes by what the field shows now, because the
+    /// agent may have dropped them. Returns false, with all as it is, once the user typed there or presses keys: then
+    /// it's theirs.
     func takeOutLeftover() -> Bool {
-        let (leftover, inputs) = state.withLock { ($0.isBehind ? nil : $0.dialog.leftover, $0.inputs) }
+        let (leftover, inputs, isGivenBack) = state.withLock {
+            ($0.isBehind ? nil : $0.dialog.leftover, $0.inputs, $0.record.status == .error)
+        }
         guard let leftover else { return true }
         let isThere = { Self.ends(leftover, with: self.field()) }
         let isTheirs = { self.state.withLock { !$0.kept.typing.isEmpty || $0.inputs != inputs } }
-        look(atMost: 1) { _ in isThere() || isTheirs() }
+        look(atMost: isGivenBack ? 0 : 1) { _ in isThere() || isTheirs() }
         if isTheirs() { return false }
         state.withLock { $0.dialog.leftover = nil }
         if isThere() {
@@ -185,7 +217,7 @@ extension LiveSession {
         if !State.isCommand(text), overCrushsField() != nil { return false }
         let isThere = {
             let row = self.beforeCursor()
-            guard Self.ends(text, with: Self.field(row)) else { return false }
+            guard Self.ends(text, with: Self.field(row)), !self.state.withLock(\.isAway) else { return false }
             if let mark = Self.mark(before: text, in: row) { self.state.withLock { $0.know(field: mark) } }
             return true
         }

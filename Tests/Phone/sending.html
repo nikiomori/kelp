@@ -17,7 +17,7 @@ export const read = async () => ({});
 export const get = async id => ({ ...window.rows.find(row => row.id === id), turns: window.turns });
 export const answer = (id, answers) => new Promise(resolve => window.answered.push({ id, answers, resolve }));
 export const next = (id, text, now) => new Promise(resolve => window.moved.push({ id, text, now, resolve }));
-export const reply = async (id, text) => { window.replies.push(text); await window.goes; };
+export const reply = async (id, text, at) => { window.replies.push(`${text} (${at})`); await window.goes; };
 export const replyNodes = text => [text || ''];
 export const icon = async () => null;
 </script>
@@ -110,6 +110,13 @@ async function run() {
   check(says(1) === unsent, 'Stopped meanwhile, it is not sent either');
   event({ ...base, status: 'done' });
   check(held.hidden, 'With nothing held the list goes');
+  // One that comes while they are on their way isn't what they answer.
+  say('Go on');
+  await settle();
+  event({ ...base, status: 'waiting', ask: { kind: 'permission', text: 'Allow ls?', id: 'q' } });
+  say('Not that');
+  await settle();
+  check(replies.join() === 'Go on (),Not that (q)', 'Words say which question the page showed, or that it showed none');
 
   // Read further up, the page goes to the end with what is sent: not with words that answer it, or wait.
   const body = $('a-body'), row = agent => { window.rows = [agent]; event(agent); };
@@ -164,7 +171,7 @@ async function run() {
   check(body.scrollHeight > 2 * body.clientHeight && $('a-reply').textContent.startsWith('Long'), 'The last answer alone');
   say('Shorter');
   await settle();
-  check(replies.at(-1) === 'Shorter' && !body.scrollTop, 'It stays there');
+  check(replies.at(-1) === 'Shorter ()' && !body.scrollTop, 'It stays there');
   localStorage.clear();
 }
 run().then(() => { document.body.textContent = 'PASS'; }, error => { document.body.textContent = 'FAIL: ' + error.message; });

@@ -58,6 +58,61 @@ extension OneAtATime {
             #expect(try await waitFor { here().first?.hasSuffix("/watch") == false })   // gone to again: it's first
         }
 
+        /// Searched, the history has every page of a site that tells them apart after the `?`. A page removed from it
+        /// goes with the places on it, or the next of them would take its row.
+        @Test func aSitesPagesAreFoundAndForgotten() throws {
+            let rig = try AskRig(), one = "https://films.example/watch?v=1", two = "https://films.example/watch?v=2"
+            defer {
+                rig.window.orderOut(nil)
+                for page in [one, two] { BrowserHistory.forget(page) }
+            }
+            for (page, title) in [(one, "One"), (two, "Two"), (one + "#t=30", "One")] {
+                BrowserHistory.visited(try #require(URL(string: page)), title: title)
+            }
+            #expect(
+                rig.place.historyRows("films.example")
+                    == [.visited(one + "#t=30", title: "One"), .visited(two, title: "Two")])
+            #expect(rig.place.historyRows("films two") == [.visited(two, title: "Two")])
+            BrowserHistory.forget(one + "#t=30")
+            #expect(rig.place.historyRows("films.example") == [.visited(two, title: "Two")])
+        }
+
+        /// A page is in the history once it is there, though it may never end loading.
+        @Test(.timeLimit(minutes: 1)) func aPageThatNeverEndsLoadingIsInTheHistory() async throws {
+            let (server, address) = try await serving(slow: "GET /") { _ in
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 90000\r\n\r\n<title>Live</title><p>Now"
+                    + String(repeating: " ", count: 2000)
+            }
+            let rig = try AskRig(), tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                BrowserHistory.forget(address + "/")
+            }
+            tab.load(address)
+            #expect(try await waitFor { BrowserHistory.titles[address + "/"] == "Live" })
+            #expect(tab.web.isLoading)
+        }
+
+        /// One that goes on before all of it came doesn't note the address that it goes to, which may never answer.
+        @Test(.timeLimit(minutes: 1)) func anAddressThatNeverAnswersIsNotInTheHistory() async throws {
+            let (server, address) = try await serving(slow: "GET /bank") {
+                $0.contains("GET /bank")
+                    ? "" : http("<title>Shop</title><script>setTimeout(() => { location = '/bank' }, 300)</script>")
+            }
+            let rig = try AskRig(), tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                for page in ["/", "/bank"] { BrowserHistory.forget(address + page) }
+            }
+            tab.load(address)
+            #expect(try await waitFor { tab.web.url?.path == "/bank" })
+            tab.noteSoon()
+            tab.asked.steps.clock.flush()
+            #expect(!BrowserHistory.urls.contains(address + "/bank"))
+        }
+
         /// Nor what is gone to in a private tab.
         @Test(.timeLimit(minutes: 1)) func aPrivatePageShownWithoutALoadIsNotNoted() async throws {
             let (server, address) = try await serving { _ in http("<title>First</title>") }

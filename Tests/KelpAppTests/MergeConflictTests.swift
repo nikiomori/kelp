@@ -5,6 +5,7 @@ import Testing
 
 @testable import BuiltinFiles
 @testable import EditorKit
+@testable import KelpKit
 
 private let twoConflicts = """
     top
@@ -53,10 +54,11 @@ private let twoConflicts = """
     let e = CodeEditor(text: twoConflicts, url: URL(fileURLWithPath: "/t.txt"))
     let bar = ConflictBar(editor: e)
     #expect(!bar.bar.isHidden)
-    bar.bar.stack.views.compactMap { $0 as? TextButton }.first { $0.title == "Accept Incoming" }.map(click)
+    let buttons = bar.bar.allSubviews(of: TextButton.self)
+    buttons.first { $0.title == "Accept Incoming" }.map(click)
     #expect(e.text.hasPrefix("top\ntheirs\nmiddle\n<<<<<<< ours"))
     #expect(!bar.bar.isHidden)
-    bar.bar.stack.views.compactMap { $0 as? TextButton }.first { $0.title == "Accept Both" }.map(click)
+    buttons.first { $0.title == "Accept Both" }.map(click)
     #expect(e.text == "top\ntheirs\nmiddle\na\nb\nend\n")
     #expect(bar.bar.isHidden)
     e.textView.undoManager?.undo()
@@ -95,7 +97,7 @@ private let twoConflicts = """
     let e = CodeEditor(
         text: "x<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> feature\n", url: URL(fileURLWithPath: "/c.txt"))
     let bar = ConflictBar(editor: e)
-    #expect(bar.bar.isHidden)
+    #expect(bar.bar.isHidden && bar.bar.subviews.isEmpty)   // its parts are made for the first conflict
     e.textView.replace([NSRange(location: 49, length: 0)], with: ["s"])   // "features": nothing to look for
     bar.edited(e.lastEdit)
     #expect(bar.bar.isHidden)

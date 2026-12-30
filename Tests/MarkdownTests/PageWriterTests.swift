@@ -185,7 +185,11 @@ func typingMeansWhatItLooksLike(row: (before: String, keys: String, after: Strin
         ("a **b‸c** d‸e", "⌫", "a **b‸**e"), ("a‸b\n\nc‸d", "⌫", "a‸d"), ("a **‸b‸** c", "⌫", "a ‸ c"),
         ("‸# T\n\na\n‸", "⌫", "‸"), ("- a‸b\n- c\n- d‸e", "⌫", "- a‸e"), ("a\n\n‸b\n\n‸c", "⌫", "a\n\n‸\n\nc"),
         ("a‸b\n\n```\nc\nd‸e\n```", "⌫", "a‸\n\n```\ne\n```"), ("```\na‸b\nc\n```\n\nd‸e", "⌫", "```\na‸\n```\n\ne"),
-        ("a‸b\n\n```\nc\n```\n\nd‸e", "⌫", "a‸e"), ("a\n\n‸| x |\n|---|\n‸\nb", "⌫", "a\n\n‸b")
+        ("a‸b\n\n```\nc\n```\n\nd‸e", "⌫", "a‸e"), ("a\n\n‸| x |\n|---|\n‸\nb", "⌫", "a\n\n‸b"),
+        // A part of what's drawn, while it's open as its Markdown; and all of it.
+        ("a\n\n<p>b ‸c ‸d</p>\n\ne", "⌫", "a\n\n<p>b ‸d</p>\n\ne"), ("$$\nx = ‸1 + ‸2\n$$", "⌫", "$$\nx = ‸2\n$$"),
+        ("```mermaid\ngraph TD\n‸A --> B‸\n```", "⌫C", "```mermaid\ngraph TD\nC‸\n```"),
+        ("a\n\n‸<p>b</p>‸\n\nc", "⌫", "a\n\n‸c")
     ], ["\n", "\r\n"])
 func deletingLeavesWholeMarks(row: (before: String, keys: String, after: String), lineBreak: String) {
     #expect(typed(row.keys, in: row.before, lineBreak) == row.after)

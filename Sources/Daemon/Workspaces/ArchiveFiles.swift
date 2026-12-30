@@ -63,7 +63,9 @@ enum ArchiveFiles {
         let ended = try run(
             takeOne, [call.path, pattern(call.member), String(Unopenable.openLimit + 1), part.path],
             password: call.password, id: call.id, downloads)
-        let bytes = try fm.attributesOfItem(atPath: part.path)[.size] as? Int ?? 0
+        // A run stopped to ask for a password may not have made the file yet.
+        let isThere = fm.fileExists(atPath: part.path)
+        let bytes = isThere ? try fm.attributesOfItem(atPath: part.path)[.size] as? Int ?? 0 : 0
         guard bytes <= Unopenable.openLimit else { throw Unopenable.tooBig(bytes).error }
         switch ended {
         case .locked: return nil

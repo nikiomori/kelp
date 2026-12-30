@@ -76,8 +76,10 @@ import Testing
     let plan = try await w.c.call(SessionTurnUndo(id: s.id, turn: turn.id))
     #expect(plan.files.sorted() == ["a.txt", "new.txt"])   // .env stays out
     try "later\n".write(toFile: wt.path + "/a.txt", atomically: true, encoding: .utf8)   // changed after the look
-    await expectRefusal(says: "nothing was put back") {
-        try await w.c.call(SessionTurnUndo(id: s.id, turn: turn.id, apply: true, state: plan.state))
+    for apply in [nil, true] {
+        await expectRefusal(says: "nothing was put back") {
+            try await w.c.call(SessionTurnUndo(id: s.id, turn: turn.id, apply: apply, state: plan.state))
+        }
     }
     #expect(file("a.txt") == "later\n" && file("new.txt") == "made\n")
     // The turn's snapshot is reachable, so git gc keeps it while the turn is listed.

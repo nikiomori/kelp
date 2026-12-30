@@ -131,12 +131,15 @@ func anAgentThatSaysItGoesOnWorksTowardItsGoal(end: String, status: AgentStatus)
 
 /// A server left from an earlier turn is listed but never waited for; tests it sends to the background mid-turn are on
 /// the record at once, while it asks too. It waits for them only once a Stop says so, and they go when told they ended.
-/// The server listens on a port, which is what makes it one: it may open the port only after the Stop.
-@Test func aServerIsNotAwaitedAndTestsAreOnceItsTurnStops() async throws {
+/// The server listens on a port, which is what makes it one: it may open the port only after the Stop. Its shell has
+/// the command with its quotes written in one of two ways.
+@Test(arguments: [#"'"'"'"#, #"'\''"#])
+func aServerIsNotAwaitedAndTestsAreOnceItsTurnStops(quote: String) async throws {
     let p = try daemon()
     defer { p.d.stop() }
-    let serve = "python3 -m http.server 0 --bind 127.0.0.1"
-    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "\(serve) >/dev/null 2>&1 & wait"))
+    let serve = "python3 -m http.server 0 --bind '127.0.0.1'"
+    let run = "eval '\(serve.replacing("'", with: quote))' >/dev/null 2>&1 & wait"
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: run))
     func record() async throws -> Session? {
         try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
     }

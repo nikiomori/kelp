@@ -68,6 +68,14 @@ extension LiveSession {
         }
     }
 
+    /// Tells a question not told yet (`defers`): its row is all the kelpd that takes the session over has.
+    func tellNow() {
+        state.withLock { st in
+            st.dialog.since = .distantPast
+            _ = st.sync()
+        }
+    }
+
     /// Gives the session up to the kelpd that takes over (`Sessions.handOver`), and its output is no longer read here.
     /// Returns what the new kelpd needs to show the same history. The log holds every byte the ring does by now (it's
     /// written as output is handled).

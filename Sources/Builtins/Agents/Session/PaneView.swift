@@ -84,8 +84,8 @@ final class PaneView: NSView {
         ])
         buildEndedBar()
         buildLines()
-        attached = !session.interrupted
-        buildTerminal(session, session.interrupted ? Self.replay(session) : nil)
+        attached = !(session.interrupted || asksFirst(session))
+        buildTerminal(session, attached ? nil : Self.replay(session))   // what it printed last, until it goes on
         if !embedded { followCorner() }
         commands.onClosed = { [weak self] in self?.focus() }
         followPassword()
@@ -235,10 +235,9 @@ final class PaneView: NSView {
         let cutShort = session?.interrupted == true   // it waits for Continue: the stream from a daemon gone is over
         if cutShort, model.connections != attachedTo { attached = false }
         // A session whose connection to its host dropped (after a sleep or a network change) attaches again when it
-        // is shown, as a paused one does. It attaches to its agent, which still runs in tmux on the host under the
-        // same session.
-        if let session, !cutShort, session.status != .exited || session.connectionLost && shown, model.connected,
-            window != nil,
+        // is shown, as a paused one does: to its agent, which still runs in tmux on the host under the same session.
+        if let session, !cutShort, session.status != .exited || session.connectionLost && shown && !asksFirst(session),
+            model.connected, window != nil,
             model.connections != attachedTo || (shown || anew) && !attached
         {
             reattach(session)
@@ -249,7 +248,7 @@ final class PaneView: NSView {
             released = false
             buildTerminal(session, Self.replay(session))
         }
-        healIfDue(session)
+        healIfDue(session, shown: shown)
         let paused = !attached && session?.status == .paused
         // A pane let go of while hidden has not stopped. Otherwise the ended bar would greet the tab when it is shown
         // again, and then fade.
@@ -382,7 +381,7 @@ final class PaneView: NSView {
     @objc private func restartTapped() {
         if !attached, Self.continueCutShort(app.session(sessionId), app) { return }   // attached once it goes on
         if !attached, let session = app.session(sessionId), session.status == .paused || session.connectionLost {
-            reattach(session)
+            reconnect(session)
             settle()
         } else {
             onRestart?(self)

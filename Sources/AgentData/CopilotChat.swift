@@ -5,7 +5,8 @@ import Foundation
 public enum CopilotChat {
     public static let file = "events.jsonl"
 
-    static func messages(_ data: Data, list: [[String: Any]] = []) -> Data {
+    /// `url` is the file that `data` is the end of, and `list` its list of steps.
+    static func messages(_ data: Data, of url: URL, list: [[String: Any]] = []) -> Data {
         var out: [[String: Any]] = [], assets: [String: [String: Any]] = [:], model: String?, effort: String?
         var mode: ChatSetup.Mode?
         var used: Int?, window: Int?, forms: [String: CopilotForm] = [:]
@@ -21,7 +22,8 @@ public enum CopilotChat {
                 // What a skill or a timer says in the person's place names its source.
                 guard ["user", nil].contains(event["source"] as? String), let words = event["content"] as? String
                 else { continue }
-                let content = [ChatLines.text(words)] + pictures(event["attachments"], assets)
+                let sent = ChatLines.text(PastedFiles.words(ofCopilots: words, in: url))
+                let content = [sent] + pictures(event["attachments"], assets)
                 out.append(ChatLines.message(["role": "user", "content": content], at: at, id: entry["id"] as? String))
             case "assistant.message":
                 model = event["model"] as? String ?? model

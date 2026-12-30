@@ -7,7 +7,7 @@ import SwiftUI
 /// The "overview:" screen (Window › Agents Overview), which belongs to no project. One thing at a time is on its
 /// stage: the question that waits longest for the user, or a goal, or the day. Beside it the lists say what else needs
 /// them, who is at work, what comes later and what is done (`OverviewLists`), and under both stands the agent that
-/// manages the goals (`OverviewStrip`). In a narrow page the lists follow the stage.
+/// manages the goals (`OverviewStrip`). In a narrow page the lists follow the stage, and the chat has it to itself.
 struct OverviewView: View {
     static let wide: CGFloat = 860
     let app: AppModel
@@ -51,12 +51,13 @@ struct OverviewView: View {
 
     private func page(wide: Bool) -> some View {
         // What Overview told by itself is news here, unless its chat is open beside the page.
-        let told = model.told(beside: app.workbench.chatBeside).map { [$0] } ?? []
+        let told = model.told(beside: app.workbench.chatOnPage).map { [$0] } ?? []
         let cards = model.cards, desk = OverviewDesk(cards + told, app: app, since: model.today)
         let at = place.stop(in: desk.needs, done: answers.sent), need = at.map { desk.needs[$0] }
         let shown: String? =
             switch place.page {
             case .desk: need?.id
+            case .chat: desk.needs.first(where: \.isNewTasks)?.id
             case .goal(let id): id
             case .today, .week: nil
             }
@@ -115,7 +116,19 @@ struct OverviewStage: View {
                 question   // it is gone: stopped, or over for two weeks
             }
         case .today, .week: OverviewDays(stage: stage)
-        case .desk: question
+        case .chat:
+            if let manager = stage.app.workbench.overviewChat {
+                ManagerChat(stage: stage, chat: manager)
+            } else {
+                question
+            }
+        case .desk:
+            // New tasks stand in the chat they came from.
+            if let need, need.isNewTasks, let manager = stage.app.workbench.overviewChat, ChatViews.draws(manager) {
+                ManagerChat(stage: stage, chat: manager)
+            } else {
+                question
+            }
         }
     }
 

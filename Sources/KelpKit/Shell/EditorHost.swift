@@ -45,9 +45,10 @@ final class EditorHost: NSViewController {
         view.pin(card, inset: NSEdgeInsets(top: WindowBar.height, left: Card.gap, bottom: Card.gap, right: Card.gap))
         showWelcome()
         // Follow the daemon's state: workspaces that are gone leave, and sessions' tabs come and show their status and
-        // context ring.
+        // context ring. The panes also follow which servers answer.
         track(owner: self) {
-            Values(app.repos, app.worktrees, app.sessions, app.latest(ContextEvent.self).byKey)
+            Values(
+                app.repos, app.worktrees, app.sessions, app.latest(ContextEvent.self).byKey, app.workbench.unreachable)
         } changed: { [weak self] _ in
             self?.refresh()
         }

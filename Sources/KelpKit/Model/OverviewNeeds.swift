@@ -15,6 +15,10 @@ package enum OverviewNeed: Identifiable, Equatable {
         case .chat(let chat): chat.id
         }
     }
+    /// Tasks made of what the user wrote, which build on nothing: they are looked at where they were asked for.
+    package var isNewTasks: Bool {
+        if case .goal(let tree, .plan) = self { tree.isList && tree.openQuestions.isEmpty } else { false }
+    }
     package var since: Date {
         switch self {
         case .goal(let tree, _): tree.changed ?? tree.made

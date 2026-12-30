@@ -223,7 +223,7 @@ extension Workbench {
         guard let tab = window?.agentTab else { return }
         if let travel { tab.pull(by: travel) } else { tab.sign.letGo() }
     }
-    /// Two fingers that rest pull it out by time, with so much of its ring. Whether letting go now goes there.
+    /// Two fingers on their way back a page pull it out, with so much of its ring. Whether letting go now goes there.
     package func fillAgent(_ share: CGFloat) -> Bool {
         pullAgent(by: share * PullSign.Stand.enough)
         return window?.agentTab.sign.isReady == true

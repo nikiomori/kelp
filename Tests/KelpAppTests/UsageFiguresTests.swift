@@ -188,21 +188,23 @@ extension OneAtATime {
             host.layoutSubtreeIfNeeded()
             return host.allSubviews(of: UsageGroupTable.ToggleTable.self)
         }
-        /// The picture of the chart over `table`, with the week lines' names that stand on it.
+        /// The picture of the chart over `table`, with the week lines' names that stand on it. Nil while it is empty: the
+        /// History's has nothing in it for its first moments.
         func chart(_ table: NSTableView) -> Data? {
             host.layoutSubtreeIfNeeded()
             let top = host.convert(table.enclosingScrollView?.bounds ?? .zero, from: table.enclosingScrollView).minY
             let height = UsageReportView.chartHeight + Metrics.inset + Metrics.gapWide
             let place = NSRect(x: 0, y: top - height, width: host.bounds.width, height: height)
             guard let map = host.bitmapImageRepForCachingDisplay(in: place) else { return nil }
+            let empty = map.tiffRepresentation
             host.cacheDisplay(in: place, to: map)
-            return map.tiffRepresentation
+            return map.tiffRepresentation == empty ? nil : map.tiffRepresentation
         }
         var charts: [Data?] = []
-        let isIn = try await waitFor(30) {   // both, and standing still
+        let isIn = try await waitFor(30) {   // both drawn, and standing still
             let now = tables().map(chart)
             defer { charts = now }
-            return now.count == 2 && now == charts
+            return now.count == 2 && now == charts && !now.contains(nil)
         }
         try #require(isIn)
         let shown = tables()

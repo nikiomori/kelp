@@ -37,7 +37,8 @@ extension LiveSession.State {
         /// What waited to be typed, and is held over the chat's field since (`holdForAnswer`), and whether for a
         /// sign-in.
         var held: [(text: String, draft: Bool, paste: Bool)] = [], isForSignIn = false
-        /// The words that were in the agent's field as a question opened before their Enter (`takeOutLeftover`).
+        /// The words that were in the agent's field as a question opened before their Enter, or that it may have given
+        /// back (`takeOutLeftover`).
         var leftover: String?
         /// The message whose Enter was pressed last, and when, until the field was looked at since (`enterAgain`).
         var entered: (text: String, at: Date)?
@@ -125,7 +126,7 @@ extension LiveSession.State {
     /// Whether a tick has a question to read or an answer to give (`atRest`).
     var dialogAwaited: Bool {
         dialog.goal != nil || dialog.answered != nil || dialog.isMissing
-            || logSize != dialog.read && (dialog.saysSignIn && !signInStands || asksUnsaid)
+            || logSize != dialog.read && (dialog.saysSignIn && !signInStands || asksUnsaid) || boxCame
     }
     var drawn: Data { historyModes.restore + ring.suffix(LiveSession.ringLimit) }
 
@@ -188,11 +189,14 @@ extension LiveSession.State {
             "", ProgramStatus.ask("question"), ProgramStatus.ask("permission"), AgentMenu.crushsReport,
             AgentMenu.crushsQuestion, AgentMenu.groksPlanReport, AgentMenu.claudesReport
         ]
-        if empty.contains(record.summary) || record.summary.contains(" [1] ") { dialog.report = record.summary }
+        if empty.contains(record.summary) || record.summary.contains(" [1] ") || kept.hostAsks.count > 1 {
+            dialog.report = record.summary
+        }
         if dialog.before != nil || menusWords != nil || dialog.report != nil {
             record.summary = menu.question ?? menu.words.first ?? ProgramStatus.ask("question") ?? ""
         }
-        if dialog.menu != nil { menuID = UUID() }   // its report, or its status, gave the first one its own
+        // Its report, or its status, gave the first one its own, but for one told while its menu wasn't there.
+        if dialog.menu != nil || menusName && record.status == .waiting { menuID = UUID() }
         (dialog.menu, dialog.saysSignIn) = (menu, menu.isSignIn)
         (record.choices, record.asksWhole) = (menu.isTerminals ? nil : menu.labels, command)
         record.choiceNotes = menu.options.allSatisfy(\.note.isEmpty) ? nil : menu.options.map(\.note)
@@ -238,7 +242,7 @@ extension LiveSession.State {
         if answeredOne() {
             detector.override(.working, because: "an answer from Kelp")
         } else {
-            (record.status, record.summary) = (.working, "")
+            tellsAnother()
         }
     }
 
@@ -259,17 +263,12 @@ extension LiveSession.State {
 }
 
 extension LiveSession {
-    /// Tells a question not told yet (`defers`): its row is all the kelpd that takes the session over has.
-    func tellNow() {
-        state.withLock { st in
-            st.dialog.since = .distantPast
-            _ = st.sync()
-        }
-    }
-
     /// Looks at the screen for a question, on every tick, or moves on to the answer picked for it.
     func readDialog() {
-        state.withLock { if $0.holdForAnswer() { emit($0.record) } }
+        state.withLock {
+            if $0.holdForAnswer() { emit($0.record) }
+            $0.tellBox()
+        }
         giveFieldBack()
         guard let size = pty.size,
             let (drawn, told, front) = state.withLock({ st in st.dialogDue().map { ($0, st.menusWords, st.front) } })

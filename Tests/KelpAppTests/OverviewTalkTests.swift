@@ -10,8 +10,8 @@ import WorkbenchKit
 @testable import KelpApp
 @testable import KelpKit
 
-/// Talking to Agents Overview: what is typed on the page, the keys on its stage, the chat beside it, and the row that
-/// says how it's doing.
+/// Talking to Agents Overview: what is typed on the page, the keys on its stage, the chat there, and the row that says
+/// how it's doing.
 
 private let overview = "overview:"
 
@@ -49,6 +49,11 @@ private let overview = "overview:"
         app.upsert(chat)
     }
     var tab: OverviewTab? { main.editors.page as? OverviewTab }
+    /// The chat on the stage, once the page is drawn.
+    var pane: ManagerPane? {
+        main.window?.contentView?.layoutSubtreeIfNeeded()
+        return tab?.pane
+    }
     var rows: [String] { main.sidebar.roots.map(\.key) }
 }
 
@@ -148,7 +153,7 @@ extension OneAtATime {
                 tab.field.focus()
                 guard tab.field.isTyping else { return false }
                 try press("\r", 36)
-                window.makeFirstResponder(tab.view.subviews.first)
+                window.makeFirstResponder(tab.view)
                 try press("\r", 36, held: true)
                 return Date() > back + StripCard.arming * 2
             })
@@ -296,21 +301,20 @@ extension OneAtATime {
         #expect(titles().contains("Answered by") && titles().contains("What It Should Know…"))
     }
 
-    /// The chat open beside the page goes once another agent is picked to answer, unless it is at something.
+    /// The chat on the stage goes once another agent is picked to answer, unless it is at something.
     @Test(arguments: [(AgentStatus.idle, false), (.working, true), (.waiting, true)])
     func anotherAgentPickedClosesTheOldOnesChat(old: AgentStatus, stays: Bool) async throws {
         let t = Talk()
         defer { t.app.settings.set(SettingKeys.overviewAgent, nil) }
         t.wb.open(overview)
-        let tab = try #require(t.tab)
         #expect(!OverviewMenu.make(t.app).items.contains { $0.title == "Terminal" })
         t.chat(old)
-        t.wb.chatBeside = "ov"
-        #expect(try await waitFor(3) { tab.pane != nil })
+        t.wb.chatOnPage = "ov"
+        #expect(try await waitFor(3) { t.pane != nil })
         t.app.settings.set(SettingKeys.overviewAgent, "grok")
-        #expect(try await waitFor(3) { (tab.pane != nil) == stays })
+        #expect(try await waitFor(3) { (t.pane != nil) == stays })
         await settle()
-        #expect((tab.pane != nil) == stays)
+        #expect((t.pane != nil) == stays)
     }
 
     /// The plan's use in the menu is its week's, or its month's for a plan counted by the month.
@@ -336,47 +340,35 @@ extension OneAtATime {
         #expect(try await waitFor(3) { t.rows.first == "s:" + overview && count() == "" })
         t.chat(.waiting, asks: "Which branch?")
         #expect(try await waitFor(3) { tab.place.chosen == "ov" && count() == "1" })
-        #expect(tab.pane == nil && t.wb.chatBeside == nil)
+        #expect(t.pane == nil && t.wb.chatOnPage == nil)
         tab.field.text = "and the docs?"
-        tab.ask(tab.field.text)
-        #expect(try await waitFor(3) { tab.pane != nil })
+        tab.send(tab.field.text)
+        #expect(try await waitFor(3) { t.pane != nil && tab.place.page == .chat })
         #expect(tab.field.text == "and the docs?")
-        let pane = try #require(tab.pane?.session.pane)
+        let pane = try #require(t.pane?.session.pane)
         pane.onClose?(pane)
-        #expect(tab.pane == nil && t.wb.chatBeside == nil)
+        #expect(try await waitFor(3) { t.pane == nil && t.wb.chatOnPage == nil && tab.place.page == .desk })
         t.chat(.idle)
         #expect(try await waitFor(3) { count() == "" })
     }
 
-    /// Its pane switches between the chat and the terminal, with the words while there is room for them, and what it
-    /// asks about a merge shows once: in the chat, or over the terminal.
-    @Test func overviewsPaneSwitchesToTheChatView() async throws {
+    /// On the stage it is a conversation, and what it asks about a merge shows once: there, or over the terminal, where
+    /// it turns for what only the terminal can show. Closed and opened again it is a conversation again. Going to
+    /// something else on the page closes it.
+    @Test func overviewsChatIsAConversationOnTheStage() async throws {
         let t = Talk()
         t.chat(.waiting, asks: "Allow merging webshop #8 Order emails → main (squash, no checks)?")
         t.wb.focus(session: "ov")
-        #expect(try await waitFor(3) { t.tab?.pane != nil })
-        let beside = try #require(t.tab?.pane), pane = beside.session.pane
-        let control = try #require(beside.session.control)
-        #expect(control.wide.isDescendant(of: beside) && control.narrow.isDescendant(of: beside))
-        #expect(pane.chat == nil && pane.overviewCard?.isHidden == false)
-        pane.chooseChat(true)
+        #expect(try await waitFor(3) { t.pane != nil })
+        let pane = try #require(t.pane?.session.pane), place = try #require(t.tab?.place)
         #expect(pane.chat?.model.asks == .permission && pane.overviewCard?.isHidden == true)
         #expect(pane.chat?.model.canGoBack == false)   // no Fork and no Undo Turn under its answers
-        pane.chooseChat(false)
+        pane.chat?.model.showTerminal(true)
         #expect(pane.chat == nil && pane.overviewCard?.isHidden == false)
-        for (width, small) in [(400.0, false), (280, true), (400, false)] {
-            beside.frame.size.width = width
-            beside.needsLayout = true
-            beside.layoutSubtreeIfNeeded()
-            #expect(control.wide.isHidden == small && control.narrow.isHidden != small, "\(width)")
-        }
-        // Closed and opened again, it is in the view it was left in, and asks there.
-        pane.chooseChat(true)
-        t.wb.chatBeside = nil
-        #expect(try await waitFor(3) { t.tab?.pane == nil })
-        t.wb.chatBeside = "ov"
-        #expect(try await waitFor(3) { t.tab?.pane?.session.pane.chat != nil })
-        #expect(t.tab?.pane?.session.pane.overviewCard?.isHidden == true)
+        place.show(.today)
+        #expect(try await waitFor(3) { t.pane == nil && t.wb.chatOnPage == nil })
+        t.wb.focus(session: "ov")
+        #expect(try await waitFor(3) { t.pane?.session.pane.chat != nil && place.page == .chat })
     }
 
     /// An agent whose conversations Kelp doesn't draw has its terminal alone, and no switch.
@@ -384,8 +376,8 @@ extension OneAtATime {
         let t = Talk()
         t.chat(.waiting, agent: "amp")
         t.wb.focus(session: "ov")
-        #expect(try await waitFor(3) { t.tab?.pane != nil })
-        #expect(t.tab?.pane?.session.control == nil)
+        #expect(try await waitFor(3) { t.pane != nil })
+        #expect(t.pane?.session.control == nil && t.pane?.session.pane.chat == nil)
     }
 
     /// Every way to a chat (a notification, ⇧⌘U, a link) shows Overview's on its own screen, never in a project's tab.
@@ -394,8 +386,8 @@ extension OneAtATime {
         t.chat(.waiting)
         #expect(AttentionQueue(t.app).sessions.map(\.id) == ["ov"])
         t.wb.focus(session: "ov")
-        #expect(t.wb.page == overview && t.wb.chatBeside == "ov")
-        #expect(try await waitFor(3) { t.tab?.pane?.session.sessionId == "ov" })
+        #expect(t.wb.page == overview && t.wb.chatOnPage == "ov")
+        #expect(try await waitFor(3) { t.pane?.session.sessionId == "ov" })
         #expect(t.wb.layouts["a"].allTabs.isEmpty)
     }
 

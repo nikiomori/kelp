@@ -24,14 +24,14 @@ public enum ChatLines {
         if url.lastPathComponent == FxChat.file { return (FxChat.messages(tail, of: url, slim: slim), whole) }
         if slim { tail = ChatTail.withoutPictures(tail) }
         if url.lastPathComponent == CopilotChat.file {
-            return (CopilotChat.messages(tail, list: CopilotChat.list(beside: url)), whole)
+            return (CopilotChat.messages(tail, of: url, list: CopilotChat.list(beside: url)), whole)
         }
         if DroidChat.reads(url) {
             let settings = FileManager.default.contents(atPath: DroidChat.settings(url).path)
             return (DroidChat.messages(tail, settings: settings), whole)
         }
         if QwenChat.reads(url) { return (QwenChat.messages(tail, of: url), whole) }
-        guard let mode = planMode(beside: url) else { return (tail, whole) }
+        guard let mode = planMode(beside: url) else { return (PastedFiles.whole(tail, of: url), whole) }
         let summary = url.deletingLastPathComponent().appendingPathComponent("summary.json")
         let kept = [summary, mode].map { FileManager.default.contents(atPath: $0.path) }
         return (GrokChat.messages(tail, summary: kept[0], mode: kept[1]), whole)

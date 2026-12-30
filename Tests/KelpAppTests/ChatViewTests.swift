@@ -184,7 +184,7 @@ extension OneAtATime {
         app.sessions = [chat("a", .waiting, asks: "Allow npm test?")]
         app.sessions[0].questionId = "1"
         var given = 0
-        model.showTerminal = { given += 1 }   // nobody is there to take one
+        model.showTerminal = { _ in given += 1 }   // nobody is there to take one
         await model.arm(model.card?.question)
         for answer in ["allow", "allow", "deny"] { model.answer(answer) }
         app.sessions[0].questionId = "2"

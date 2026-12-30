@@ -130,15 +130,16 @@ extension SessionConversation: Handled {
             chat?.setup = setup
         }
         if live?.state.withLock(\.asksForCommand) == true { chat?.asksFirst = true }
-        guard starting, live?.asksTheUser == true else { return chat }
+        // What a host's hook told is asked in a turn, though this connection to it is new.
+        guard starting, let live, live.asksTheUser, live.state.withLock(\.kept.hostAsks.isEmpty) else { return chat }
         // With its answers known it is asked in the chat, under what was said before.
-        if live?.snapshot.choices != nil, var chat {
+        if live.snapshot.choices != nil, var chat {
             chat.asksFirst = true
             return chat
         }
         return .init(
             turns: [], more: false, known: chat?.known ?? false, asksFirst: true,
-            signIn: live?.signsIn == true ? true : nil, setup: chat?.setup)
+            signIn: live.signsIn ? true : nil, setup: chat?.setup)
     }
 }
 

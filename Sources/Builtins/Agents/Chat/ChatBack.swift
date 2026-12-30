@@ -23,7 +23,7 @@ extension ChatModel {
         guard let plan else { return changed == 0 ? nil : .init(turn: mark.id, count: changed, why: why) }
         let databases = (plan.databases ?? []).count { $0.cannot == nil }
         guard !plan.files.isEmpty || databases > 0 else { return nil }
-        return .init(turn: mark.id, count: plan.files.count, databases: databases)
+        return .init(turn: mark.id, count: plan.files.count, databases: databases, state: plan.state)
     }
 
     /// What leaves the chat with the message `turn`: the answers after it, and the files the agent changed since.
@@ -44,12 +44,16 @@ extension ChatModel {
         guard let point = await point(of: edit) else { return }   // looked up first: without one nothing is stopped
         guard await rests() else { return }
         // The agent took the message back as it stopped: its conversation is before it already.
-        guard turns.contains(where: { $0.id == edit.turn }) else { return await say(text) }
+        guard let turn = turns.first(where: { $0.id == edit.turn }) else { return await say(text) }
         var back = SessionGoBack(id: id, after: point, answers: left(from: edit.turn).answers, files: 0)
         if edit.putsBack, let files = edit.files, files.why == nil {
-            // Only looked at here: they go back last, once the chat is.
-            guard let plan = await app.call(SessionTurnUndo(id: id, turn: files.turn)) else { return }
-            back.files = plan.files.count
+            // Only looked at here: they go back last, once the chat is. What was saved since they were counted isn't
+            // undone unseen: the user is told, and sends it again.
+            guard let plan = await app.call(SessionTurnUndo(id: id, turn: files.turn, state: files.state)) else {
+                editing?.files = await filesToPutBack(since: turn)
+                return
+            }
+            (back.files, back.state) = (plan.files.count, plan.state)
             back.databases = (plan.databases ?? []).filter { $0.cannot == nil }.map(\.name)
             back.undo = plan.files.isEmpty && back.databases?.isEmpty != false ? nil : files.turn
         }

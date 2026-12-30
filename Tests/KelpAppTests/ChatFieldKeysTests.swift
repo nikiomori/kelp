@@ -102,6 +102,89 @@ extension OneAtATime {
         #expect(text.string.isEmpty && !undo.canUndo)
     }
 
+    /// With Check Spelling While Typing on, macOS underlines a word and leaves it: "tsx" stays "tsx". What it puts in for
+    /// a word of the person's own list, it does as everywhere.
+    @Test func noWordIsCorrected() throws {
+        let (_, text) = try field("")
+        text.isContinuousSpellCheckingEnabled = true
+        let checks = NSTextCheckingResult.CheckingType(rawValue: text.enabledTextCheckingTypes)
+        #expect(checks.contains(.spelling) && checks.isDisjoint(with: [.correction, .quote, .dash]))
+        #expect(checks.contains(.replacement) == NSSpellChecker.isAutomaticTextReplacementEnabled)
+        #expect(text.inlinePredictionType == .no)
+        if #available(macOS 15, *) { #expect(text.mathExpressionCompletionType == .no) }
+    }
+
+    /// A word an input method still composes is in the field like any other: the draft has it, the grey words don't stay
+    /// over it, and it isn't lost under a message that is taken back.
+    @Test func aWordBeingComposedIsInTheField() throws {
+        let (_, model, text) = try chat("claude", nil, offers: []), handle = try #require(handles.last)
+        let labels = try #require(text.window?.contentView).allSubviews(of: NSTextField.self)
+        let grey = try #require(labels.first { $0.stringValue.hasPrefix("Message ") })
+        #expect(!grey.isHidden)
+        compose("にほn", in: text)
+        #expect(grey.isHidden && model.draft.text == "にほn")
+        compose("", in: text)   // given up
+        #expect(!grey.isHidden && model.draft.text.isEmpty)
+        compose("にほn", in: text)
+        handle.putBack(ChatDraft(text: "Before"), model)
+        #expect(text.string == "Before\nにほn")
+    }
+
+    /// Send takes a word being composed along as it is shown, and leaves nothing of it in the field.
+    @Test func sendTakesAWordBeingComposed() async throws {
+        let rig = try await AppRig(files: [:]), handle = ChatField.Handle()
+        defer { rig.done() }
+        rig.app.sessions = [try await rig.client.call(SessionCreate(cwd: rig.repo, command: "/bin/cat"))]
+        let model = ChatModel(id: rig.app.sessions[0].id, app: rig.app)
+        let window = window(ChatFoot(model: model, field: handle), 500, 300), view = try #require(window.contentView)
+        handle.focus()
+        let text = try #require(window.firstResponder as? NSTextView)
+        text.insertText("Translate ", replacementRange: NSRange(location: 0, length: 0))
+        compose("にほn", in: text)
+        view.layoutSubtreeIfNeeded()
+        try #require(spoken(in: view).first { $0.spokenWords == "Send" }).spokenPress()
+        #expect(try await waitFor(5) { model.sent == ["Translate にほn"] })
+        #expect(text.string.isEmpty && !text.hasMarkedText() && model.draft.isEmpty)
+        compose("に", in: text)   // the next word is by itself
+        #expect(text.string == "に" && model.draft.text == "に")
+    }
+
+    /// ⌘↩ amid a word is the input method's first, as ↩ is, and sends once the word is whole: a message went without it.
+    @Test func sendingNowWaitsForTheWord() throws {
+        let (prompt, text) = try field("Translate "), key = try returnKey(.command)
+        var sent: [String] = []
+        prompt.onReturnNow = { sent.append(prompt.value) }
+        compose("にほn", in: text)
+        #expect(!text.performKeyEquivalent(with: key))
+        text.keyDown(with: key)
+        #expect(sent.isEmpty && text.hasMarkedText())
+        text.insertText("日本", replacementRange: NSRange(location: NSNotFound, length: 0))   // it ends the word
+        text.keyDown(with: key)   // and lets the key go
+        #expect(sent == ["Translate 日本"])
+        #expect(text.performKeyEquivalent(with: key) && sent.count == 2)
+    }
+
+    /// ↩ and ⌘↩ held down send nothing more, also where the first press only ended a word: the field is empty by then,
+    /// and in an empty one they answer.
+    @Test(arguments: [NSEvent.ModifierFlags(), .command]) func aHeldReturnSendsNothingMore(mods: NSEvent.ModifierFlags)
+        throws
+    {
+        let (prompt, text) = try field("Translate "), key = try returnKey(mods), held = try returnKey(mods, held: true)
+        var sent: [String] = []
+        prompt.onReturn = { sent.append($0) }
+        prompt.onReturnNow = { sent.append(prompt.value) }
+        func press(_ key: NSEvent) { if !text.performKeyEquivalent(with: key) { text.keyDown(with: key) } }
+        compose("にほn", in: text)
+        press(held)
+        text.insertText("日本", replacementRange: NSRange(location: NSNotFound, length: 0))   // the first press ended it
+        text.keyDown(with: held)   // and the input method lets the rest go
+        press(held)
+        #expect(sent.isEmpty)
+        press(key)
+        press(held)
+        #expect(sent == ["Translate 日本"])
+    }
+
     /// A click on the field's grey words, those of the empty one and those after a command, is one in its text.
     @Test(arguments: [("", ""), ("/model", " <name>")])
     func aClickOnTheGreyWordsIsOneInTheText(typed: String, tail: String) throws {
@@ -241,6 +324,7 @@ extension OneAtATime {
         press(#selector(NSResponder.scrollPageUp(_:)))
         #expect(abs(try page().below - 2 * step) < 2)
         try await hears(63, stays: true)
+        #expect(!model.endInSight)   // so ↩ starts none of the new tasks that stand there
         let top = try page().seen.minY
         press(#selector(NSResponder.scrollPageDown(_:)))
         #expect(abs(try page().seen.minY - top - step) < 2)
@@ -259,6 +343,7 @@ extension OneAtATime {
         model.holds = true   // a step was opened in sight of the end
         press(#selector(NSResponder.scrollToEndOfDocument(_:)))
         try await hears(66, stays: false)
+        #expect(model.endInSight)
         // Page Up goes up in the very moment more is said, too.
         let end = try page().seen.minY
         press(#selector(NSResponder.scrollPageUp(_:)))
@@ -314,11 +399,18 @@ extension OneAtATime {
         return (prompt, try #require(window.firstResponder as? NSTextView))
     }
 
-    private func returnKey(_ mods: NSEvent.ModifierFlags) throws -> NSEvent {
+    /// Shows `word` in the text as an input method does while it is composed.
+    private func compose(_ word: String, in text: NSTextView) {
+        text.setMarkedText(
+            word, selectedRange: NSRange(location: word.utf16.count, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0))
+    }
+
+    private func returnKey(_ mods: NSEvent.ModifierFlags, held: Bool = false) throws -> NSEvent {
         try #require(
             NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: 0, context: nil,
-                characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+                characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: held, keyCode: 36))
     }
 
     private func session(_ agent: String) -> Session {

@@ -27,7 +27,6 @@ extension EditorTextView {
         page.grid = PageGrid(table, left: left, widths: widths, sizes: page.look.sizes)
         fitContainer()
         relayOut(table.range)
-        layoutManager?.ensureLayout(forCharacterRange: table.range)
     }
 
     /// How wide a table can be, drawn whole or open: past the page's column, to the pane's right side.
@@ -180,7 +179,7 @@ extension EditorTextView {
         put(NSRange(location: min(anchor, to), length: abs(anchor - to)))
         return true
     }
-    private static let lineEdges: [Selector: (isEnd: Bool, extends: Bool)] = [
+    static let lineEdges: [Selector: (isEnd: Bool, extends: Bool)] = [
         #selector(moveToBeginningOfLine(_:)): (false, false), #selector(moveToEndOfLine(_:)): (true, false),
         #selector(moveToLeftEndOfLine(_:)): (false, false), #selector(moveToRightEndOfLine(_:)): (true, false),
         #selector(moveToBeginningOfParagraph(_:)): (false, false), #selector(moveToEndOfParagraph(_:)): (true, false),

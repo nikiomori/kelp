@@ -365,8 +365,8 @@ func aTaskMergedAtOnceIsMerged(onGitHub: String, made: String, state: TreeTask.S
     await #expect(throws: RPCError.self) { try await r.c.call(TreeTurn(id: id, state: .running)) }
 }
 
-/// Agents Overview's agent changes a tree in any turn, as nothing of it starts without the user's OK. The OK, the
-/// answers and the end are the user's, and other agents only read.
+/// Agents Overview's agent changes a tree in any turn, as nothing of it starts without the user's OK, and begins one
+/// only when the user has just written. The OK, the answers and the end are the user's, and other agents only read.
 @Test func theTreesOKIsTheUsersAlone() async throws {
     let r = try await world(agents: [fake])
     defer { r.d.stop() }
@@ -386,13 +386,15 @@ func aTaskMergedAtOnceIsMerged(onGitHub: String, made: String, state: TreeTask.S
         TreeTurn(id: "t", state: .running), TreeAnswer(id: "t", question: 1, words: "Yes"),
         TreeSay(id: "t", words: "Bigger")
     ]
+    let begin = TreeBegin(repoId: r.repo.id, title: "Two things", words: "Do both")
     let live = try #require(r.d.sessions.existing(overview.id))
     for users in [true, false] {
         live.state.withLock { users ? $0.kept.turnRights.userSent() : $0.kept.turnRights.reportSent() }
         #expect(changes.filter { !may($0, overview.id) }.map { type(of: $0).name } == [])
         #expect(theUsers.filter { may($0, overview.id) }.map { type(of: $0).name } == [])
+        #expect(may(begin, overview.id) == users)
     }
-    #expect((changes + theUsers).filter { may($0, other.id) }.map { type(of: $0).name } == [])
+    #expect((changes + theUsers + [begin]).filter { may($0, other.id) }.map { type(of: $0).name } == [])
     #expect(may(TreeList(), other.id) && may(TreeList(), overview.id))
 }
 

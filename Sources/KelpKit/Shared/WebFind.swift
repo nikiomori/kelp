@@ -32,6 +32,11 @@ package final class WebFind: NSObject {
         }
     }
 
+    /// Another page is there: what was counted was the last one's.
+    package func left() {
+        if let card { (card.total, card.selected) = (-1, -1) }
+    }
+
     private func shown() -> FindCard {
         if let card { return card }
         let card = FindCard()

@@ -143,9 +143,7 @@ final class Trees: Sendable {
             guard case .followed(let number, let asks) = task.seen(chat(id)) else { return nil }
             return { $0.follow(number, asks: asks) }
         case .unfollowed(let number):
-            guard let repo = forges.store.look("the project of \(tree.id)", { try $0.repo(tree.repoId) }) else {
-                return nil
-            }
+            guard let repo = project(tree.project(of: task)) else { return nil }
             do {
                 let pr = try await forges.offloads.run {
                     try GitHub.pullRequestView(cwd: repo.path, number: number).pr
@@ -166,9 +164,18 @@ final class Trees: Sendable {
     /// own `main` has commits that aren't pushed, a task starts from there (`Git.startPoint`), without what was merged
     /// since.
     private func startNext(in id: String) async {
-        guard let tree = forges.store.look("the tree \(id)", { try $0.tree(id) }), !tree.startable.isEmpty,
-            let repo = forges.store.look("the project of \(id)", { try $0.repo(tree.repoId) })
-        else { return }
+        guard let tree = forges.store.look("the tree \(id)", { try $0.tree(id) }) else { return }
+        for (project, tasks) in Dictionary(grouping: tree.startable, by: tree.project) {
+            await start(tasks, of: tree, in: project)
+        }
+    }
+    private func start(_ tasks: [TreeTask], of tree: TaskTree, in project: String) async {
+        let id = tree.id
+        guard let repo = self.project(project) else {
+            return tasks.forEach { task in
+                move(task.id, in: id, seen: task) { ($0.state, $0.note) = (.stuck, "Its project isn't in Kelp.") }
+            }
+        }
         do {
             let fetched = try await forges.offloads.run { [forges] in
                 try Git.fetchQuietly(repo.path, remotes: forges.remotes)
@@ -179,7 +186,7 @@ final class Trees: Sendable {
         } catch {
             return Log.rpc.notice("fetching for the tree \(id): \(error)")
         }
-        for task in tree.startable {
+        for task in tasks {
             let key = "\(id)/\(task.id)"
             guard state.withLock({ $0.starting.insert(key).inserted }) else { continue }
             defer { state.withLock { _ = $0.starting.remove(key) } }
@@ -230,6 +237,8 @@ final class Trees: Sendable {
         tell("The user answered “\(question.text)”: \(question.answer ?? "")", of: tree)
     }
 
+    private func project(_ id: String) -> Repo? { forges.store.look("the project \(id)", { try $0.repo(id) }) }
+
     /// A task's chat as it is now. A restart goes on in a new one, which knows the old one's id.
     private func chat(_ id: String) -> Session? {
         if let live = hands.live[id]?.snapshot, live.status != .exited { return live }
@@ -264,36 +273,5 @@ extension TreeTask {
         case .done, .paused: return .ended
         case .error, .exited: return .stuck("Its agent stopped before it had a pull request.")
         }
-    }
-}
-
-extension TaskTree {
-    /// What the agent is woken for, or nil when nothing takes judgement.
-    func news(since before: TaskTree) -> String? {
-        if state == .done, before.state != .done {
-            return
-                "Every task is merged. Look at the whole, then `kelp tree tell` the user in two lines what they have."
-        }
-        let stuck = tasks.filter { $0.state == .stuck && before[$0.id]?.state != .stuck }
-        guard !stuck.isEmpty else { return nil }
-        return stuck.map { "“\($0.id)” is stuck: \($0.note ?? "")" }.joined(separator: "\n")
-    }
-
-    /// What a task's agent is told. It knows nothing else.
-    func prompt(for task: TreeTask) -> String {
-        let answers = questions.filter { $0.holds.isEmpty || $0.holds.contains(task.id) }.compactMap { question in
-            question.answer.map { "The user was asked “\(question.text)” and answered: \($0)\n" }
-        }
-        return """
-            \(task.words)
-
-            It is done when: \(task.done)
-            \(answers.joined())
-            This is one part of: \(words)
-            Other agents work on the other parts at the same time, in folders of their own, so change only what this \
-            part needs. Once it works, commit, push this branch and open a pull request, not a draft. Don't merge it: \
-            the user does. End with two lines: what works now, and how you saw it. If you can't do it, say why and \
-            open no pull request.
-            """
     }
 }

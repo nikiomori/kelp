@@ -149,7 +149,7 @@ extension OneAtATime {
             bitwarden.tool = tool
             #expect(try await page.run(.login)["accounts"] == .array([]))   // no Bitwarden here: nothing to offer
             bitwarden.isInstalled = { true }
-            #expect(try await page.run(.reload)["form"]?["manager"] == "Bitwarden")   // so the agent tries `login`
+            #expect(try await page.run(.reload)["form"]?["others"] == "Bitwarden")   // so the agent tries `login`
             #expect(!bitwarden.mayHelp(at: "http://localhost:3000"))
             func asked(_ answer: JSONValue, _ kind: PasswordAsk.Kind) -> JSONValue? {
                 #expect(answer["ask"]?["kind"] == .string(kind.rawValue), "\(answer)")
@@ -175,14 +175,14 @@ extension OneAtATime {
             // The answer is kept in Kelp, the password isn't.
             let lent = try await page.passwords.lent().filter { $0.login.origin == site }
             #expect(lent.map(\.login.username) == ["ada"] && lent.first?.manager == "Bitwarden")
-            #expect(lent.first?.user?.title == "Search ranking" && lent.first?.ruling == .use)
+            #expect(lent.first?.user?.title == "Search ranking" && lent.first?.rule == .use)
             #expect(try await page.passwords.entries().allSatisfy { $0.login.origin != site })
             let login = try #require(lent.first?.login)
             await #expect(throws: (any Error).self) { try await page.passwords.password(for: login) }
 
             try await page.run(.open, ["url": .string(site + "/login")])
             let listed = try await page.run(.login)
-            #expect(listed["accounts"] == .array([.object(["user": "ada"])]) && listed["manager"] == "Bitwarden")
+            #expect(listed["accounts"] == .array([.object(["user": "ada"])]) && listed["others"] == "Bitwarden")
             #expect(try await page.run(.login, ["account": "ada"])["ask"] == nil)   // not asked again
             #expect(page.site.seen.last == "GET /home")
 
@@ -193,7 +193,7 @@ extension OneAtATime {
             // Closed, it asks to be opened. Hidden from agents, the login isn't there for them.
             bitwarden.lock()
             _ = try await asked(page.run(.login, ["account": "ada"]), .unlock)
-            try await page.passwords.setTags([BrowserPasswords.Tag.hidden], for: login)
+            try await page.passwords.set(.hidden, for: [login])
             #expect(await page.refused(.login, ["account": "ada"]).contains("No account ada"))
             try await page.passwords.remove(login)
             let left = try await page.passwords.lent().map(\.login)

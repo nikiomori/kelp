@@ -36,6 +36,8 @@ enum PhoneAgent {
             ask["kind"] = .string("permission")
             // What This Session would allow, in words ("npm test commands"), where the agent offers it.
             if let words = session.allowsForSession { ask["session"] = .string(words) }
+        } else if !session.asksInWords {
+            ask["elsewhere"] = true
         }
         if takesMessages { ask["takesMessages"] = .bool(true) }   // what is typed is no answer to it
         return [
@@ -50,7 +52,8 @@ enum PhoneAgent {
             "statusAt": iso(follow?.since ?? session.statusAt),
             "unread": .bool(session.unread), "summary": .string(session.summary),
             // The page offers Allow / Deny only for a permission question whose text is shown whole, as Kelp's own
-            // banner does, and a question's answers where it lists them. The user answers any other question with text.
+            // banner does, and a question's answers where it lists them. The user answers any other question with text,
+            // unless only the agent's terminal, or OpenBot, takes an answer (`elsewhere`): then text is a message.
             "ask": waiting ? .object(ask) : .null,
             "running": session.running.map(JSONValue.string) ?? .null,
             "progress": session.progress.map(JSONValue.int) ?? .null,

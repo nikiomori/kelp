@@ -35,6 +35,9 @@ extension WorkspaceLayout {
         focused = was.flatMap(group(of:)) ?? cells[0].id
     }
 
+    /// The tabs with a pane to themselves, where there is room for every pane.
+    public var alone: [TabRef] { (folded?.groups ?? groups).values.filter { $0.tabs.count == 1 }.flatMap(\.tabs) }
+
     /// The panes of a layout, to come back to.
     public struct Panes: Codable, Equatable {
         var root: LayoutNode?

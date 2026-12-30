@@ -14,6 +14,7 @@ extension LiveSession.State {
         if ["blocked", "working"].contains(report.state), self.asked { return }
         if isUnsettled(by: report, looked: looked) { return }
         if restsBehindDialog(report.state) { return }
+        let open = kept.hostAsks
         if dialog.isSignIn, ["idle", "working", "done"].contains(report.state) { signedIn() }
         dialogOver()
         dialog.isSignIn = report.state == "blocked" && report.kind == "auth"
@@ -46,12 +47,18 @@ extension LiveSession.State {
                 ])
             }
         let said = report.state == "error" ? report.msg.map(ProviderError.words) : report.msg
-        let msg = said ?? failed ?? asked.map(Hooks.permissionAsk) ?? ProgramStatus.ask(report.kind)
+        let question = asked.map(Hooks.permissionAsk)
+        kept.hostAsks = hostAsks(open, after: report, asking: question)
+        let isOne = kept.hostAsks.count < 2
+        let msg =
+            said ?? failed ?? (isOne ? question : whoAsks(kept.hostAsks.filter { !$0.isEmpty }))
+            ?? ProgramStatus.ask(report.kind)
         if let msg, !msg.isEmpty { record.summary = msg } else if fresh { record.summary = "" }
         if report.state == "idle", stopsNow { record.summary = "Stopped by you" }
         if let app = report.app { record.reportedBy = app } else if report.state == "clear" { record.reportedBy = nil }
         if report.state != "blocked" || asked != nil {
-            (record.choices, record.choiceNotes) = (asked.flatMap(Hooks.choices), asked.flatMap(Hooks.choiceNotes))
+            (record.choices, record.choiceNotes) =
+                isOne ? (asked.flatMap(Hooks.choices), asked.flatMap(Hooks.choiceNotes)) : (nil, nil)
             (record.asksWhole, record.choiceKeys, record.choiceAt) = (nil, nil, nil)
             record.allowsForSession = nil   // a host's menu is answered by its keys, which can't say "this session"
         }
@@ -120,10 +127,8 @@ extension LiveSession.State {
         else { return }
         if isStopped {
             kept.holding = false
-            nothingAsked()
-            interruptArmed = nil
-            record.summary = "Stopped by you"
             detector.program(report.state, cutShort: true, by: report.app)
+            wasStopped()
         } else if report.state == "error", agent.hooks == .codexConfig {
             record.summary = report.msg ?? ""
             detector.program(report.state, by: report.app)
@@ -215,11 +220,9 @@ extension LiveSession.State {
             // A new dialog comes with PermissionRequest (`asker`) or a status change (`sync`).
             if asker != nil, !stays { menuID = UUID() }
             if question { kept.questionOpen = true }
-            if let asks {
-                tells(asks)
-                if !stays {
-                    (record.summary, record.asksWhole, record.asksNote) = (asks.question, asks.whole, asks.note)
-                }
+            if let asks, menusName {
+                tells(asks)   // its words come with its menu, or once there is none (`saysUnseen`)
+                if !stays, unseen?.id == ask?.id { tellsAnother() }
             } else if let message, !message.isEmpty {
                 record.summary = message
                 (record.choices, record.choiceNotes, record.allowsForSession) = (choices, notes, allows)
@@ -290,7 +293,11 @@ extension LiveSession.State {
             return stepped
         case "PostToolBatch":
             guard over(allOf: [agent ?? ""]), !asksOne, detector.status == .waiting else { return false }
-            detector.override(.working, because: "the tools it asked about ran")
+            if self.agent.hooks == .codexConfig, kept.ownTurn == .cut {
+                stoppedByUser()   // only what an agent it started asked was left of that turn
+            } else {
+                detector.override(.working, because: "the tools it asked about ran")
+            }
         default: break
         }
         return false
@@ -363,10 +370,12 @@ extension LiveSession.State {
     /// (PostToolBatch, Stop) by hand still clears its question.
     var asked: Bool { !kept.open.isEmpty || kept.questionOpen }
 
-    /// Clears every open question: whatever the agent asked is over.
+    /// Clears every open question: whatever the agent asked is over. What an agent that Codex started asks is not:
+    /// that one goes on when the turn it was started in is cut short.
     mutating func nothingAsked() {
-        (kept.open, kept.front, kept.reportAsked) = ([], nil, nil)
-        kept.questionOpen = false
+        let others = agent.hooks == .codexConfig ? kept.open.filter { isAtWork($0.by) } : []
+        (kept.open, kept.front, kept.reportAsked) = (others, nil, nil)
+        (kept.questionOpen, kept.hostAsks, noticesDue) = (false, [], [])
         kept.named?.isOver = true
         dialogOver()
     }
@@ -374,9 +383,18 @@ extension LiveSession.State {
     /// The turn the user cut short, with a key or a "No", finished nothing.
     mutating func stoppedByUser() {
         detector.interrupted()
+        wasStopped()
+    }
+    private mutating func wasStopped() {
+        let stands = onlyHelpersAsk
         nothingAsked()
-        record.summary = "Stopped by you"
         interruptArmed = nil
+        if asksOne {
+            if !stands { tellsAnother() }
+            detector.hook(.waiting)
+        } else {
+            record.summary = "Stopped by you"
+        }
     }
 
     /// A sign of life from the agent: a hook, or what it printed.

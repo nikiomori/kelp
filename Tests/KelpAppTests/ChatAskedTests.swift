@@ -218,6 +218,7 @@ extension OneAtATime {
         (PlanAsk.question, nil, true, nil, "Or say what to change"),
         ("Allow ls?", nil, true, nil, "Or tell it what to do instead"),
         ("Which limit?", ["Three", "Five"], true, nil, "Or type another answer"),
+        ("Grok asks: ls", nil, true, nil, "Message Grok"),   // only its terminal takes an answer
         ("Which of these?", nil, true, nil, "Or type another answer"),   // boxes to tick, in its terminal
         ("What is it called?", [], true, nil, "Your answer"),   // only words answer it
         ("What is it called?", [], false, nil, "Your answer"),
@@ -228,7 +229,7 @@ extension OneAtATime {
 ) {
     let app = BareApp().app
     var s = Session(id: "a", worktreeId: "w", cwd: "/p", command: "grok", agent: "grok", status: .waiting)
-    (s.summary, s.choices) = (summary, choices)
+    (s.summary, s.choices, s.questionId) = (summary, choices, summary.hasPrefix("Grok asks") ? "" : "q")
     app.sessions = [s]
     var turn = ChatModel.Turn(id: "t", role: .agent, text: "I have read it.")
     (turn.steps, turn.over) = ([Step(tool: "Ask", detail: "", id: "e", waits: calls ? true : nil)], over)
@@ -254,7 +255,7 @@ extension OneAtATime {
     #expect(model.asks == choices.map { .choices($0) } ?? .look && model.chosen == nil)
     #expect(model.move(1) == (choices != nil) && model.chosen == choices.map { _ in 0 })
     var shown = false
-    model.showTerminal = { shown = true }
+    model.showTerminal = { _ in shown = true }
     await model.followCommand("/delete", after: "t", wait: .seconds(0.05))
     #expect(shown == (choices == nil))
 }

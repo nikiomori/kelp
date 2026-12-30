@@ -5,6 +5,8 @@ import Foundation
 // A dialog of the agent's own that the user left open over its field ("/config", "/model"). No agent tells of it. What
 // is typed then is lost in it, and the Return may change a setting. The field is known by what stands before the cursor
 // in it ("❯"), as it was when a message last stood there, and a menu with numbers by those.
+// OpenCode and Kilo hide the cursor under what asks something by itself (a new version, a plan's limit). Such a
+// box gets no key at all.
 // Limit: not known until this kelpd has sent the agent something, nor in tmux on a host, nor of one that a key (⌃R)
 // opened while the agent worked. It is typed as ever then.
 
@@ -50,6 +52,23 @@ extension LiveSession.State {
         if dialog.mark != mark { trail.add("its field is known by \"\(mark)\"") }
         dialog.mark = mark
     }
+    /// Whether something came up over the field of an agent at rest that no command and no key brought there, or that a
+    /// message waits for. It isn't told yet.
+    var boxCame: Bool {
+        kept.showedField && dialog.own == nil && startedUp && isAtRest && isAway && nothingAsks && leftOpen == nil
+            && (!pendingPrompts.isEmpty || lastInputAt ?? .distantPast <= record.statusAt ?? .distantPast)
+    }
+    /// Tells it once it stands still: an agent that starts, or draws its screen anew, hides the cursor for a moment.
+    /// Limit: one that opens in the moments before the agent reads a Return takes that.
+    mutating func tellBox() {
+        guard boxCame, Date().timeIntervalSince(lastOutputAt ?? .distantPast) > 2 else { return }
+        dialog.own = LeftOpen(
+            name: ProgramStatus.ask("question") ?? "", since: Date(), overEmpty: false, atWork: false)
+        dialog.read = -1   // told from this look on
+        trail.add("something is over its field, which has no cursor: what is sent waits")
+    }
+    /// Whether what is over the field of an agent at rest hides the cursor.
+    fileprivate var isHiddenAtRest: Bool { kept.showedField && isAtRest && isAway }
     fileprivate var isAtRest: Bool { !waits && [.idle, .done, .error].contains(record.status) }
     /// Whether it printed nothing for a second, in which an agent at work draws the time it took or a sign that turns.
     fileprivate var isStill: Bool { Date().timeIntervalSince(lastOutputAt ?? .distantPast) > 1 }
@@ -101,7 +120,7 @@ extension LiveSession {
             note("an Esc closed what was over its field")
             return isFree()
         }
-        let rows = toCursor().suffix(8), isMenu = state.withLock { $0.menuOpen() }
+        let rows = toCursor().suffix(8), isMenu = state.withLock { $0.menuOpen() || $0.isHiddenAtRest }
         guard isMenu || rows != shown && rows.last?.contains(/^[\s│┃]*[❯›>*!]\s*$/) == false else {
             note("an Esc closed nothing: its field looks different now")
             return true
@@ -114,14 +133,14 @@ extension LiveSession {
     /// The dialog that `fieldTakes` found, until the field is back.
     func ownDialog() -> AgentMenu? {
         guard let own = state.withLock(\.dialog.own) else { return nil }
-        if !isAtField(own) { return .terminals(own.name) }
+        if !isAtField(own) || state.withLock(\.isAway) { return .terminals(own.name) }
         state.withLock { $0.dialog.own = nil }
         return nil
     }
 
     /// Whether the cursor is in the agent's field, as far as that can be told.
     private func isAtField(_ left: LeftOpen) -> Bool {
-        let (mark, isMenu) = state.withLock { ($0.dialog.mark, $0.menuOpen()) }
+        let (mark, isMenu) = state.withLock { ($0.dialog.mark, $0.menuOpen() || $0.isHiddenAtRest) }
         if isMenu { return false }
         guard let mark else { return true }
         let rows = toCursor()

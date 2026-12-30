@@ -73,7 +73,7 @@ extension LiveSession.State {
             giveHeld()
             return true
         }
-        guard record.status == .waiting, typedYet || signsIn, !pendingPrompts.isEmpty,
+        guard record.status == .waiting, !onlyHelpersAsk, typedYet || signsIn, !pendingPrompts.isEmpty,
             Date().timeIntervalSince(stopKeyAt) > 2
         else { return false }
         let held = record.nextHeld ?? 0
@@ -93,7 +93,7 @@ extension LiveSession.State {
     /// leaves.
     var answerCame: Bool {
         !dialog.held.isEmpty && !dialog.isForSignIn && dialog.goal == nil && dialog.answered == nil
-            && [.working, .done, .idle, .error].contains(record.status)
+            && ([.working, .done, .idle, .error].contains(record.status) || onlyHelpersAsk)
     }
 
     /// The agent reports that the sign-in it asked for is over.

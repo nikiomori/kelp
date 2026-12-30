@@ -176,6 +176,8 @@ func aSiteIsCalledAsItCallsItself(site: String, titles: [String], name: String) 
     #expect(bench.editor == nil && bench.focusedContent is BrowserTab)   // the page has the keys
     #expect(bench.placeAllows("terminal.new") == true && bench.placeAllows("scripts.stop") == false)
     #expect(bench.placeAllows("workspace.new") == nil && bench.placeAllows("editor.save") == nil)
+    // Git's keys are for the project, which isn't in sight; ⇧⌘R loads the page again, as in other browsers.
+    #expect(bench.placeAllows("git.push") == false && bench.placeAllows("git.review") == true)
     // What hangs on a button only an agent's page has.
     for id in ["browser.readings", "browser.give"] { #expect(app.extensions.command(id)?.enabled?() == false, "\(id)") }
     place.run("terminal.new")
@@ -357,7 +359,8 @@ func aChatThatAsksIsAnsweredOverThePage(onCard: Bool) throws {
 @Test(
     arguments: [
         ("kelp.dev", "https://kelp.dev"), ("localhost:3000/a", "http://localhost:3000/a"),
-        ("192.168.1.4:80", "http://192.168.1.4:80"), ("https://a.b/c", "https://a.b/c"), ("8080:x", "http://8080:x"),
+        ("192.168.1.4:80", "http://192.168.1.4:80"), ("https://a.b/c", "https://a.b/c"), ("8080:x", nil),
+        ("16:9", nil), ("10:30", nil), ("example.com:8443", "https://example.com:8443"),
         ("5 best cafes", nil), ("2026", nil), ("what is kelp.dev", nil), ("R&D", nil),
         ("app.localhost:3000", "http://app.localhost:3000"), ("192.168.1.4", "http://192.168.1.4"),
         ("9gag.com", "https://9gag.com"), ("1.1.1.1/dns", "http://1.1.1.1/dns"), ("nas/", "https://nas/"),
@@ -367,6 +370,17 @@ func aChatThatAsksIsAnsweredOverThePage(onCard: Bool) throws {
     ] as [(String, String?)])
 func whatIsTypedIsAnAddressOrASearch(typed: String, address: String?) {
     #expect((BrowserHistory.isAddress(typed) ? BrowserWords.address(typed) : nil) == address)
+}
+@Test(arguments: [
+    ("https://a.example\n", "https://a.example"), ("\r\n https://a.example/b \r\n", "https://a.example/b"),
+    ("https://a.example/long/\r\n  way?to=1&\nx=2\n", "https://a.example/long/way?to=1&x=2"),
+    ("a.example/lo\nng", "a.example/long"), ("tide times\nmoon\n", "tide times moon"),
+    ("node.js\nreact", "node.js react"),
+    ("https://a.example/\nhttps://b.example/", "https://a.example/ https://b.example/"),   // two are no one address
+    ("https://a.example/ is down\nsince", "https://a.example/ is down since"), ("  kelp.dev ", "kelp.dev"), (" \n", "")
+])
+func whatIsPastedIsOneLine(pasted: String, line: String) {
+    #expect(BrowserHistory.oneLine(pasted) == line)
 }
 @Test(
     arguments: [
@@ -460,7 +474,10 @@ func aNameNoSiteHasMayBeWords(typed: String, words: Bool) {
     #expect(place.glance == nil && place.front === page && place.pages.pages.count == 2)
     #expect(place.tabs.split(first)?.all.last == place.tabs.front)
 
-    place.look(at: "about:blank#other")
+    place.look(at: "http://127.0.0.1:9/other")
+    let over = try #require(place.glance?.page)
+    place.run("editor.goToLine")   // its address, not the one of the page under it
+    #expect(over.address.currentEditor() != nil && page.address.currentEditor() == nil)
     place.tabs.front = first
     #expect(place.glance == nil)   // it was over the other tab
     main.window?.orderOut(nil)

@@ -82,6 +82,46 @@ func wholeRunFailsARunThatEndedBeforeItsSummary(printed: [String], status: Int32
     #expect(process.terminationStatus == exits)
 }
 
+/// `scripts/crash-report.py` says where a program crashed, by the report of that moment: functions, never a path.
+@Test func aCrashIsReadFromItsReport() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    func write(_ name: String, _ symbol: String) throws {
+        let report = """
+            {"app_name":"tides"}
+            {"procName":"tides","faultingThread":1,"exception":{"type":"EXC_BREAKPOINT","signal":"SIGTRAP"},
+            "asi":{"libswiftCore.dylib":["Tides/Chart.swift:7: Fatal error in /Users/ada/tides/Chart.swift"]},
+            "usedImages":[{"name":"Tides","path":"/Users/ada/tides/Tides"}],
+            "threads":[{"frames":[{"imageIndex":0,"symbol":"main"}]},
+            {"frames":[{"imageIndex":0,"symbol":"\(symbol)"},{"imageIndex":9}]}]}
+            """
+        try Data(report.utf8).write(to: folder.appendingPathComponent(name))
+    }
+    try write("before.ips", "anOldCrash()")
+    try FileManager.default.setAttributes(
+        [.modificationDate: Date(timeIntervalSinceNow: -60)],
+        ofItemAtPath: folder.appendingPathComponent("before.ips").path)
+    try Data("half".utf8).write(to: folder.appendingPathComponent("unfinished.ips"))
+    try write("now.ips", "Chart.draw()")
+    let process = Process(), out = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    process.arguments = [
+        "python3", root.appendingPathComponent("scripts/crash-report.py").path, folder.path
+    ]
+    process.standardOutput = out
+    try process.run()
+    let printed = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    process.waitUntilExit()
+    #expect(process.terminationStatus == 0)
+    for part in [
+        "tides EXC_BREAKPOINT SIGTRAP", "Fatal error in Chart.swift", "thread 1 crashed\n    Tides Chart.draw()"
+    ] {
+        #expect(printed.contains(part), "\(printed)")
+    }
+    #expect(!printed.contains("ada") && !printed.contains("anOldCrash"))
+}
+
 /// `scripts/test-bundles.sh` runs its bundles at the same time, hands each its own arguments, prints what every one of
 /// them said, and fails when any failed or quit before its summary, whichever ended first.
 @Test(
@@ -219,4 +259,35 @@ func aFailedTestIsRunOnceMoreByItself(run: RunAgain) throws {
     #expect(printed.contains(filter) == run.triesAgain, "\(printed)")
     let flaky = names.filter { printed.contains("::warning title=Flaky test::\($0) failed, then passed by itself\n") }
     #expect(flaky == (run.passes ? names : []), "\(printed)")
+}
+
+/// KELP_BUILD with a test module's name alone (Package.swift) keeps what its tests need, also what they don't import, and
+/// leaves out what they don't: a build of CoreTests doesn't compile the app.
+@Test(
+    arguments: [
+        ("CoreTests", ["Core", "TestSupport"], ["Daemon", "KelpKit", "KelpAppTests"]),
+        ("DaemonTests", ["Daemon", "kelp", "kelpd", "KelpResume"], ["KelpKit", "KelpAppTests"]),
+        ("MarkdownTests", ["Markdown", "EditorKit"], ["Daemon", "KelpKit"])
+    ] as [(String, Set<String>, Set<String>)])
+func aTestModulesNameIsEnoughToBuildIt(module: String, needs: Set<String>, leavesOut: Set<String>) throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("manifest-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let process = Process(), out = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/swift")   // CI's `swift` sets a KELP_BUILD of its own
+    // A build folder of its own: the one this test was built in may be locked by the `swift test` that runs it.
+    process.arguments = [
+        "package", "--package-path", root.path, "--scratch-path", folder.path, "--manifest-cache", "none",
+        "dump-package"
+    ]
+    process.environment = ProcessInfo.processInfo.environment.merging(["KELP_BUILD": module]) { $1 }
+    process.standardOutput = out
+    try process.run()
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    struct Manifest: Decodable {
+        struct Target: Decodable { var name: String }
+        var targets: [Target]
+    }
+    let names = Set(try JSONDecoder().decode(Manifest.self, from: data).targets.map(\.name))
+    #expect(needs.subtracting(names) == [] && names.isDisjoint(with: leavesOut), "\(names.sorted())")
 }

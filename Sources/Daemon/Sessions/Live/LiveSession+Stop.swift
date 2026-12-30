@@ -32,7 +32,7 @@ extension LiveSession {
         let queue = crushsQueue(), users = usersDialog()
         let (keys, look) = state.withLock { st -> ([String], Stopped?) in
             // Before its first prompt an agent asks whether to start at all, and the key would quit it.
-            guard st.waits ? st.typedYet : st.record.status == .working && !st.onlyHelpersWork,
+            guard st.waits ? st.typedYet && !st.onlyHelpersAsk : st.record.status == .working && !st.onlyHelpersWork,
                 // Pressed once more as it stops, ⌃C would be on its way to quit it. Marked here, for a double click.
                 Date().timeIntervalSince(st.stopKeyAt) >= 2
             else { return ([], nil) }

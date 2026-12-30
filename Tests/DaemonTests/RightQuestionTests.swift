@@ -209,6 +209,35 @@ func anAnswerToOneIsNotForTheNextInTheSameWords(answer: String) async throws {
     #expect(chat.told == ["touch a.txt": "allow", "touch b.txt": "allow"])
 }
 
+/// Words typed on the phone answer what its page showed, if that is still asked: a permission with a No, after which
+/// they come next in the same turn, and the agent's own question in the user's words. A question that the page didn't
+/// show has no answer in them: it showed none (""), as one came while they were on their way, or another. Then they
+/// wait. A page from before doesn't say which it showed.
+@Test(arguments: ["", "another", "this", nil] as [String?], [true, false])
+func wordsFromThePhoneAnswerOnlyWhatItsPageShowed(shown: String?, isForm: Bool) async throws {
+    let chat = try await AskingChat(agent: Session.claudeAgent), words = "Use a folder"
+    defer { chat.w.d.stop() }
+    if isForm {
+        let ask = permissionHook("AskUserQuestion", whichLimit)
+        _ = try await chat.w.c.call(
+            SessionHook(id: chat.id, event: "waiting", notification: ask, hookName: "PermissionRequest", at: 1))
+        chat.waits("limit", at: 1)
+    } else {
+        for (at, name) in ["a", "b"].enumerated() { try await chat.asks("touch \(name).txt", at: Double(at + 1)) }
+    }
+    let row = try #require(try await chat.row()), id = shown == "this" ? row.questionId : shown
+    let sent = ["text": words, "questionId": id].compactMapValues { $0.map(JSONValue.string) }
+    let asked = PhoneBridge.Ask(n: 1, method: "POST", path: "agents/\(chat.id)/reply", body: .object(sent))
+    #expect(await chat.w.d.sessions.phone.answer(asked, from: "phone").status == 204)
+    let answers = shown == nil || shown == "this", waiting = chat.live.state.withLock(\.pendingPrompts).map(\.text)
+    if isForm {
+        #expect(answers == (chat.told["limit"]?.contains(words) == true) && waiting == (answers ? [] : [words]))
+    } else {
+        #expect(chat.told == (answers ? ["touch a.txt": "deny"] : [:]) && waiting == [words])
+        #expect(try await waitFor(10) { try await chat.row()?.summary == "Allow touch \(answers ? "b" : "a").txt?" })
+    }
+}
+
 /// Its hook is gone (after ten minutes, or with the kelpd it waited on): Allow is a key then, and only where the report
 /// says that the dialog on the screen is this one.
 @Test(arguments: [
@@ -267,11 +296,11 @@ func withoutItsHookAKeyAnswers(asked: String, reported: String, pressed: String?
     #expect(chat.told == ["touch a.txt": "deny"])
 }
 
-/// What an agent in the background asked goes with it, and its hook too.
-@Test func aQuestionGoesWithTheAgentThatAskedIt() async throws {
+/// What an agent in the background asked goes with it, and its hook too, also where the row doesn't have that agent.
+@Test(arguments: [true, false]) func aQuestionGoesWithTheAgentThatAskedIt(onTheRow: Bool) async throws {
     let chat = try await AskingChat()
     defer { chat.w.d.stop() }
-    _ = chat.live.subagent("helper", kind: "general-purpose", task: nil)
+    if onTheRow { _ = chat.live.subagent("helper", kind: "general-purpose", task: nil) }
     try await chat.asks("touch s.txt", at: 1, by: "helper")
     #expect(try await chat.row()?.summary == "Allow touch s.txt?")
     _ = chat.live.subagent("helper", kind: nil, task: nil)
