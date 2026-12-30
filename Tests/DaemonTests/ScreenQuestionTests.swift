@@ -314,7 +314,7 @@ private let login = "Please login with your Factory account to continue."
 
 /// Before its first prompt an agent has no turn to end, so its "idle" after the answer is no finished turn.
 @Test func anAnswerBeforeTheFirstPromptFinishesNothing() async throws {
-    let a = try await Asked(asker("asker", trust, reports: blocked("Trust this folder?"), ends: "RET", after: "idle"))
+    let a = try await Asked(asker("asker", trust, reports: blocked("trust this folder"), ends: "RET", after: "idle"))
     defer { a.w.d.stop() }
     try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
     #expect(try await a.row()?.summary == "Trust this folder?")

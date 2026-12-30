@@ -41,7 +41,7 @@ extension LiveSession.State {
                     "tool_input": hook["tool_input"] ?? .null, "cwd": hook["cwd"] ?? .null
                 ])
             }
-        let said = report.state == "error" ? report.msg.map(ProviderError.words) : report.msg
+        let said = report.msg.map(report.state == "error" ? ProviderError.words : StartupQuestion.named)
         let question = asked.map(Hooks.permissionAsk)
         kept.hostAsks = question.map { ask in kept.hostAsks.filter { $0 != ask } + [ask] } ?? []
         let isOne = kept.hostAsks.count < 2
@@ -90,8 +90,8 @@ extension LiveSession.State {
             dialogOver()   // but for what the hook of Codex's question told, just before
             dialog.isSignIn = report.kind == "auth"
             approval = ApprovalSource.report(report, agent: record.agent)
-            record.summary = report.msg ?? ProgramStatus.ask(report.kind) ?? ""
-            (record.choices, record.questions, record.allowsForSession, record.asksWhole) = (nil, nil, nil, nil)
+            (record.summary, record.asksWhole) = report.asks(in: record.currentDir)
+            (record.choices, record.questions, record.allowsForSession) = (nil, nil, nil)
             detector.program(report.state, by: report.app)
             return
         }
