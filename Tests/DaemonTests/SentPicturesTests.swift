@@ -82,15 +82,20 @@ func anAgentGetsAPictureAsATerminalGivesIt(takes: String?, says: String, shown: 
 }
 
 /// A photo of a kind agents can't read goes as a copy they can, and the words name the photo itself. One that is no
-/// picture inside is only named.
-@Test func aPhotoGoesAsACopyTheAgentReads() async throws {
-    let chat = try await Looks(takesPictures(), takes: "named")
+/// picture inside is only named. fx opens each picture named that it can, so one it has as a copy isn't.
+@Test(arguments: [("looks", "photo.heic web.png broken.png Look"), ("fx", "photo.heic broken.png Look")])
+func aPhotoGoesAsACopyTheAgentReads(id: String, words: String) async throws {
+    var agent = takesPictures()
+    agent.id = id
+    let chat = try await Looks(agent, takes: "named")
     defer { chat.w.d.stop() }
-    try writePicture(to: chat.w.root.appendingPathComponent("photo.heic"), .heic)
-    try Data("no picture".utf8).write(to: chat.w.root.appendingPathComponent("broken.heic"))
-    try await chat.send("\(chat.w.root.path)/photo.heic \(chat.w.root.path)/broken.heic Look")
-    #expect(try await waitFor(20) { try await chat.lines().last == "sent [ photo.heic broken.heic Look]" })
-    #expect(try await chat.lines().filter { $0.hasPrefix("in time") } == ["in time photo.jpeg"])
+    let files = ["photo.heic", "web.png", "broken.png"].map { chat.w.root.appendingPathComponent($0) }
+    try writePicture(to: files[0], .heic)
+    try writePicture(to: files[1], .jpeg)
+    try Data("no picture".utf8).write(to: files[2])
+    try await chat.send(files.map(\.path).joined(separator: " ") + " Look")
+    #expect(try await waitFor(20) { try await chat.lines().last == "sent [ \(words)]" })
+    #expect(try await chat.lines().filter { $0.hasPrefix("in time") } == ["in time photo.jpeg", "in time web.jpeg"])
 }
 
 /// One that takes only so many of a message gets the first as pictures, and the path of each: its model opens the

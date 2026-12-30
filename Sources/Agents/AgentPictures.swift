@@ -12,6 +12,8 @@ public struct PictureLimits: Sendable {
     public var bytes = Int.max, count = Int.max
     /// Whether it finds a file by any name, or only by one of letters, digits, spaces and `. _ -`.
     public var takesAnyName = true
+    /// Whether it opens each picture whose path is among the words, which then goes twice.
+    public var opensPaths = false
 }
 
 extension PictureLimits {
@@ -34,7 +36,7 @@ extension PictureLimits {
         // Muse 1.5.5 leaves out a picture with a longer side and says nothing.
         "muse": PictureLimits(side: 6144),
         // fx 0.0.21: 5 MB, once written as text. A PNG over it goes as a small JPEG, any other not at all.
-        "fx": PictureLimits(bytes: 15 << 18),
+        "fx": PictureLimits(bytes: 15 << 18, opensPaths: true),
         // Hermes 0.23.1 takes the one at the start of a message. It didn't find names with % ! ; & $ # ' " ( [ {
         "hermes": PictureLimits(count: 1, takesAnyName: false)
     ]

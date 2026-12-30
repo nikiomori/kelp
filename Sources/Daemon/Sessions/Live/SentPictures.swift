@@ -34,7 +34,8 @@ extension LiveSession {
         for path in sent?.files.prefix(limits.count) ?? [] where !isHeld {
             given += 1
             let file = PictureCopy.fit(path, limits)
-            if file != path { copied.insert(path) }
+            let opens = limits.opensPaths && file != nil && !SentPictures.needsCopy(path)
+            if file != path, !opens { copied.insert(path) }
             guard let file else { continue }
             let from = state.withLock { $0.logSize }, before = marks()
             pty.write(Data(Self.pasted(ShellQuote.escapedPath(file)).utf8))
