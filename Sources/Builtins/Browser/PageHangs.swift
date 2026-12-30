@@ -49,6 +49,8 @@ extension BrowserTab {
             web.interactionState = kept
         } else {
             reloadPage(fromOrigin: fromOrigin)
+            // WebKit loads a page whose process ended from its cache whatever it is asked. Asked once more, it has one.
+            if fromOrigin { web.reloadFromOrigin() }
         }
     }
 
