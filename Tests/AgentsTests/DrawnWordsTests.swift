@@ -128,6 +128,23 @@ func aMessageIsFollowedAsItGrows(agent: String) {
     #expect(see("Nobody looked as this one began, and its first row is gone.", hidden: 1).last == "The queue is short.")
 }
 
+/// Grok goes on by itself once an agent or a command of its is done, under what it said before and how that turn went.
+@Test(arguments: [
+    "Worked for 0.8s", "Worked for 2m 5s · 1 subagent still running", "Context 96% full. Compacting…",
+    "Turn cancelled because a permission was denied in 6.2s.", "Turn failed in 3s: no such model"
+]) func whatGroksLastTurnEndedWithIsntSaid(line: String) {
+    let said = message("grok", ["Worked for two of them:", "both are on it."])
+    let over = said + ["", "     " + line, ""]
+    var words = DrawnWords("grok"), woken = DrawnWords("grok")
+    words.read(screen("grok", said), columns: 60)
+    for rows in [over, over + message("grok", ["The first is back."])] {
+        words.read(screen("grok", rows), columns: 60)
+        woken.read(screen("grok", rows), columns: 60)
+    }
+    #expect(words.texts == ["Worked for two of them:\nboth are on it.", "The first is back."])
+    #expect(woken.texts == ["The first is back."])
+}
+
 /// A line has no letters to meet by. It stays one where the rows that scrolled away meet the others.
 @Test func aLineWhereTheRowsMeetStaysOne() {
     var words = DrawnWords("grok")

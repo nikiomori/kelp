@@ -5,7 +5,7 @@ import Foundation
 public enum CopilotChat {
     public static let file = "events.jsonl"
 
-    static func messages(_ data: Data) -> Data {
+    static func messages(_ data: Data, list: [[String: Any]] = []) -> Data {
         var out: [[String: Any]] = [], assets: [String: [String: Any]] = [:], model: String?, effort: String?
         var mode: ChatSetup.Mode?
         var used: Int?, window: Int?, forms: [String: CopilotForm] = [:]
@@ -65,7 +65,20 @@ public enum CopilotChat {
             }
         }
         return ChatLines.data(
-            out + ChatLines.setup(model: model, effort: effort, mode: mode, used: used, window: window))
+            out + list + ChatLines.setup(model: model, effort: effort, mode: mode, used: used, window: window))
+    }
+
+    /// Its list, which it keeps in a table beside the chat's file and changes with SQL.
+    static func list(beside url: URL) -> [[String: Any]] {
+        var steps: [[String: Any]] = []
+        let file = url.deletingLastPathComponent().appendingPathComponent("session.db")
+        AgentDatabases.copied(file) { copy in
+            let sql = "SELECT title, replace(status, 'done', 'completed') FROM todos ORDER BY rowid"
+            AgentDatabases.query(copy, sql) { row in
+                steps.append(["content": AgentDatabases.text(row, 0), "status": AgentDatabases.text(row, 1)])
+            }
+        }
+        return [ChatLines.plan(steps, at: Date())]
     }
 
     private static let modes: [String: ChatSetup.Mode] = ["interactive": .manual, "plan": .plan, "autopilot": .auto]

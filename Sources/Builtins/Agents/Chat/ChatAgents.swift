@@ -7,7 +7,8 @@ typealias ChatHelper = SessionConversation.Helper
 
 /// How an agent that the chat's agent started goes.
 enum ChatHelperState: Equatable {
-    /// `run` is what Kelp knows of it from the hooks, which Claude Code, Codex, OpenCode and Kilo have.
+    /// `run` is what Kelp knows of it from the hooks, which Claude Code, Codex, OpenCode and Kilo have, or from what
+    /// Grok reports.
     case working(run: Subagent?), done, failed
     /// Its conversation never says how it ended: its agent was stopped or closed first.
     case left
@@ -17,8 +18,8 @@ enum ChatHelperState: Equatable {
 }
 
 extension ChatModel {
-    /// The hooks of Claude Code, Codex, OpenCode and Kilo say which agents run. One of any other's works while its file
-    /// grows, or while the turn that started it goes on.
+    /// The hooks of Claude Code, Codex, OpenCode and Kilo, and Grok's reports, say which agents run. One of any other's
+    /// works while its file grows, or while the turn that started it goes on.
     func state(of helper: ChatHelper) -> ChatHelperState {
         guard let session, session.status != .exited, session.status != .paused else { return helper.over ?? .left }
         let runs = session.runningSubagents
@@ -31,7 +32,7 @@ extension ChatModel {
         guard session.agent != Session.claudeAgent else { return .left }
         let grows = app.latest(SubagentsEvent.self, id)?.steps[helper.id] != nil
         let asked = turns.last { $0.role == .user && $0.amid != true }?.at ?? .distantPast
-        return grows || working && helper.started >= asked ? .working(run: nil) : .left
+        return grows || isOn && helper.started >= asked ? .working(run: nil) : .left
     }
 
     /// One that was given more to do once it was done has a row for each time, and only the last is at work.

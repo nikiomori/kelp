@@ -98,16 +98,19 @@ private var claude: [[String: Any]] {
     let first: [String: Any] = [
         "type": "message", "role": "assistant", "content": [["type": "output_text", "text": "I look."]]
     ]
-    let chat = ConversationTurns.chat(
-        inTail: try data([
-            item("m", "I look.", 1, [:]), line("response_item", first, 1),
-            call("a", "send_message_to_user_async", 2), item("a", "It is line 14.", 2, ["delivery": "async"]),
-            call("b", "exec_command", 3), call("c", "request_user_input_async", 4),
-            item("c", "How many tries?\n- Three\n- Five", 4, ["delivery": "async"])
-        ]), cut: false)
+    let lines = try data([
+        item("m", "I look.", 1, [:]), line("response_item", first, 1),
+        call("a", "send_message_to_user_async", 2), item("a", "It is line 14.", 2, ["delivery": "async"]),
+        call("b", "exec_command", 3), call("c", "request_user_input_async", 4),
+        item("c", "How many tries?\n- Three\n- Five", 4, ["delivery": "async"])
+    ])
+    let chat = ConversationTurns.chat(inTail: lines, cut: false)
     #expect(
         chat.turns.map(\.text) == ["I look.\n\nIt is line 14.", "Ran 1 command", "How many tries?\n- Three\n- Five"])
     #expect(chat.turns.flatMap { $0.steps ?? [] }.map(\.id) == ["b"])
+    var log = WorkLog()   // which the work map shows
+    log.read(lines)
+    #expect(log.calls.map(\.id) == ["b"])
 }
 
 /// Codex's code mode runs its tools from a script, which holds the command, or the patch with its lines.

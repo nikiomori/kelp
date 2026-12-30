@@ -135,8 +135,7 @@ private func called(_ id: String) -> Data {
     #expect(StepResult.read(ids[0], picture: nil, in: url)?.text == "no rule")
     #expect(StepResult.read(ids[1], picture: nil, in: url)?.lines == [" one", "-two", "+2"])
     #expect(StepResult.read(ids[2], picture: 0, in: url)?.picture == chatPNG)
-    let lines = String(decoding: try #require(ChatLines.read(url, count: 1 << 20)).data, as: UTF8.self)
-    #expect(lines.contains(#""content":"Look""#) && lines.contains(#""status":"in_progress""#))   // the whole list
+    #expect(chat.aims?.steps.items == [.init("Look", .done), .init("Fix", .now)])   // the whole list
 }
 
 /// What it asked stays with the answers, which its file has by the ids of the options, and its plan is said.

@@ -162,6 +162,7 @@ public enum AgentDatabases {
     }
 
     /// Reads a copy of `db` with its WAL, gone afterwards. On the same disk it is a clone, however big it is.
+    @discardableResult
     static func copied<T>(_ db: URL, _ read: (URL) -> T) -> T? {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("kelp-chat-\(UUID().uuidString)")

@@ -36,13 +36,7 @@ struct PiLines {
     mutating func setup(model: String?, effort: String?) { all += ChatLines.setup(model: model, effort: effort) }
 
     /// Its plan as it is now. `words` is what a step's words are called.
-    mutating func plan(_ steps: Any?, words: String) {
-        let steps = (steps as? [[String: Any]] ?? []).map { step in
-            let status = step["status"] as? String
-            return ["content": step[words], "status": status == "cancelled" ? "abandoned" : status]
-        }
-        add(["role": "toolResult", "toolName": "todo", "details": ["phases": [["tasks": steps]]]])
-    }
+    mutating func plan(_ steps: Any?, words: String) { all.append(ChatLines.plan(steps, words: words, at: at)) }
 
     /// The blocks of the line at `place`.
     func blocks(at place: Int) -> [[String: Any]] {
