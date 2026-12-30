@@ -24,8 +24,10 @@ func theEncryptedVersionIsTriedOnTheWeb(address: String, tries: Bool) throws {
 }
 
 /// A SOCKS proxy on this Mac that answers for made-up sites itself, without encryption alone, and notes what was asked
-/// for: a site's name and port, or a page.
-private func proxying(_ asked: OSAllocatedUnfairLock<[String]>) async throws -> (NWListener, ProxyConfiguration) {
+/// for. It refuses the encrypted port, or takes the connection and ends it.
+private func proxying(_ asked: OSAllocatedUnfairLock<[String]>, refuses: Bool) async throws
+    -> (NWListener, ProxyConfiguration)
+{
     let server = try NWListener(using: .tcp, on: .any)
     server.newConnectionHandler = { connection in
         @Sendable func hear(_ then: @escaping @Sendable ([UInt8]) -> Void) {
@@ -44,7 +46,7 @@ private func proxying(_ asked: OSAllocatedUnfairLock<[String]>) async throws -> 
                 let name = String(decoding: wish.dropFirst(5).dropLast(2), as: UTF8.self)
                 let secure = wish.suffix(2) == [1, 187]
                 asked.withLock { $0.append("\(name):\(secure ? 443 : 80)") }
-                say([5, secure ? 5 : 0, 0, 1, 0, 0, 0, 0, 0, 0], ends: secure)
+                say([5, secure && refuses ? 5 : 0, 0, 1, 0, 0, 0, 0, 0, 0], ends: secure)
                 if !secure {
                     hear { _ in say(Array(http("<title>As written</title>").utf8), ends: true) }
                 }
@@ -72,11 +74,13 @@ private let silence: String = {
 extension OneAtATime {
     /// What a page gets before it loads, by its site.
     @MainActor @Suite(.serialized) struct SiteRules {
-        /// A site without encryption opens as its address is written, and no second page of it waits for the other one.
-        @Test(.timeLimit(minutes: 1)) func aSiteWithoutEncryptionOpensAsWritten() async throws {
+        /// A site without encryption opens as its address is written, and no second page of it waits for the other one:
+        /// where WebKit goes back to the address, and where it doesn't.
+        @Test(.timeLimit(minutes: 1), arguments: [true, false])
+        func aSiteWithoutEncryptionOpensAsWritten(refuses: Bool) async throws {
             _ = testHome
             let asked = OSAllocatedUnfairLock(initialState: [String]())
-            let (server, proxy) = try await proxying(asked)
+            let (server, proxy) = try await proxying(asked, refuses: refuses)
             defer { server.cancel() }
             let tab = BrowserTab(uri: TabURI.agentPage("about:blank", session: "here"), app: AppModel())
             tab.web.configuration.websiteDataStore.proxyConfigurations = [proxy]
