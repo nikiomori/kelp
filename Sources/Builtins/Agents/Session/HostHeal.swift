@@ -26,6 +26,8 @@ final class HostHeal {
     static let window: TimeInterval = 60
     /// The pauses after the first failed try, the second, and every one after (tests make them short).
     @ObservationIgnored var pauses: [TimeInterval] = [10, 30, 60]
+    /// How long a terminal that attached has to wake its session before the try counts as failed (tests make it short).
+    @ObservationIgnored var patience: TimeInterval = 5
     /// Asks ssh whether a host answers, dialling it when no connection is open: `host.stats`, whose error is ssh's last
     /// line. ssh's options say BatchMode, so a host that wants a password fails here and Reconnect is its way in.
     @ObservationIgnored var ask: @MainActor (String) async -> HostStats?

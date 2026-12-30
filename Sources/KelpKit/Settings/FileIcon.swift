@@ -26,7 +26,7 @@ package struct FileIcon {
 
     package func image(_ name: String, folder: Bool = false, expanded: Bool = false) -> NSImage {
         switch app.settings[SettingKeys.iconTheme] {
-        case Self.plain: Self.plainIcon(folder: folder)
+        case Self.plain: folder ? Self.plainFolder : Self.plainFile
         case Self.system: Self.systemIcon(name, folder: folder)
         case Self.colorful: ColorfulIcons.image(name, folder: folder)
         case let id:
@@ -34,9 +34,11 @@ package struct FileIcon {
         }
     }
 
-    /// A page for a file, a folder for a folder, in grey whatever the view tints.
-    private static func plainIcon(folder: Bool) -> NSImage {
-        let image = NSImage.symbol(folder ? "folder" : "doc")
+    /// A page for a file, a folder for a folder, in grey whatever the view tints. Each is one image, as
+    /// `NSImage.symbol` keeps its own: a fresh one made a file's tab look changed at every agent's step.
+    private static let plainFile = grey("doc"), plainFolder = grey("folder")
+    private static func grey(_ symbol: String) -> NSImage {
+        let image = NSImage.symbol(symbol)
         return image.withSymbolConfiguration(.init(paletteColors: [.secondaryLabelColor])) ?? image
     }
 

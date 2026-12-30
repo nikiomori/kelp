@@ -8,6 +8,17 @@ import AppKit
     button.sendAction(button.action, to: button.target)
 }
 
+/// Says which window has a sheet that came up since this was called. One that another test left isn't this test's to
+/// answer: what this test asked would wait for ever then.
+@MainActor func windowAsking() -> @MainActor () -> NSWindow? {
+    let before = NSApp.windows.compactMap(\.attachedSheet)
+    return {
+        NSApp.windows.first { window in
+            window.attachedSheet.map { sheet in !before.contains { $0 === sheet } } ?? false
+        }
+    }
+}
+
 /// The Undo button on the banner that says `words`, in whichever window shows banners.
 @MainActor func undoButton(on words: String) -> NSButton? {
     func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }

@@ -109,56 +109,74 @@ public struct AgentCommand: Codable, Sendable, Equatable, Identifiable {
     /// are dropped (`KELP_HOME=/tmp/k make` reads `make`), and the program is shown by name (`.build/debug/kelp` reads
     /// `kelp`). When no step is left, it is the command's first line.
     public var shortCommand: String { Self.short(command) }
-    // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
-    static let settings = HeldRegex(/^(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\$\([^)]*\)|\S)*?(?:\s+|$))+/)
-    static let exitCode = HeldRegex(/Exit code (\d+)\n?/)
     public static func short(_ command: String) -> String {
         for step in steps(command) {
-            let run = step.replacing(settings.regex, with: "")
-            let program = run.prefix { $0 != " " }
+            let run = withoutVariables(step), program = run.prefix { $0 != " " }
             if run.isEmpty || run.hasPrefix("#") || ["cd", "export", "set"].contains(program) { continue }
-            return program.contains("/") ? (program as NSString).lastPathComponent + run.dropFirst(program.count) : run
+            return program.contains("/")
+                ? (String(program) as NSString).lastPathComponent + run.dropFirst(program.count) : String(run)
         }
         return command.split(separator: "\n").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? command
     }
+    // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
+    static let exitCode = HeldRegex(/Exit code (\d+)\n?/)
 
-    /// Splits a shell command into trimmed steps, at `;`, `&&`, `||` and new lines outside quotes and `$( )`.
-    static func steps(_ command: String) -> [String] {
-        var steps: [String] = [], step = "", quote: Character?, depth = 0, escaped = false
-        var chars = command.makeIterator(), next = chars.next()
-        while let char = next {
-            next = chars.next()
-            if escaped {
-                step.append(char)
-                escaped = false
-                continue
+    /// What a step runs once it has set variables for itself: `make` of `A=1 B="x y" make`. By hand, as rows and tabs
+    /// ask at every news of an agent: a pattern takes 20 µs.
+    private static func withoutVariables(_ step: String) -> Substring {
+        var rest = step[...]
+        while let equals = rest.firstIndex(where: { !($0.isLetter || $0.isNumber || $0 == "_") }),
+            rest[equals] == "=", let first = rest.first, first == "_" || first.isASCII && first.isLetter
+        {
+            var at = rest.index(after: equals)
+            while at < rest.endIndex, !rest[at].isWhitespace {
+                let from = rest.index(after: at)
+                let close: Character? =
+                    switch rest[at] {
+                    case "\"", "'": rest[at]
+                    case "$" where rest[from...].hasPrefix("("): ")"
+                    default: nil
+                    }
+                at = close.flatMap { rest[from...].firstIndex(of: $0) }.map(rest.index(after:)) ?? from
             }
-            if char == "\\" && quote != "'" {
-                step.append(char)
-                escaped = true
-                continue
-            }
-            if let closing = quote {
-                step.append(char)
-                if char == closing { quote = nil }
-                continue
-            }
-            if char == "'" || char == "\"" {
-                quote = char
-            } else if char == "(" {
-                depth += 1
-            } else if char == ")" {
-                depth = max(0, depth - 1)
-            }
-            let ends = depth == 0 && (char == ";" || char == "\n" || (char == "&" || char == "|") && next == char)
-            guard ends else {
-                step.append(char)
-                continue
-            }
-            if char != ";" && char != "\n" { next = chars.next() }   // Skips the second & or |.
-            steps.append(step)
-            step = ""
+            rest = rest[at...].drop(while: \.isWhitespace)
         }
-        return (steps + [step]).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return rest
+    }
+
+    /// The steps of a shell command, trimmed: it ends one at `;`, `&&`, `||` and new lines outside quotes and `$( )`.
+    /// Each is looked for when it's asked for, as a long script's first ones say what it does.
+    static func steps(_ command: String) -> AnyIterator<String> {
+        let chars = command.unicodeScalars
+        var next = chars.startIndex
+        /// Takes the next character when it's the one asked for (nil: whichever it is).
+        func take(_ wanted: Unicode.Scalar? = nil) -> Bool {
+            guard next < chars.endIndex, wanted == nil || chars[next] == wanted else { return false }
+            next = chars.index(after: next)
+            return true
+        }
+        return AnyIterator {
+            while next < chars.endIndex {
+                let start = next
+                var end = chars.endIndex, quote: Unicode.Scalar?, depth = 0
+                while next < chars.endIndex, end == chars.endIndex {
+                    let at = next, char = chars[at]
+                    _ = take()
+                    switch char {
+                    case "\\" where quote != "'": _ = take()   // the next one stands for itself
+                    case "'", "\"": quote = quote == nil ? char : quote == char ? nil : quote
+                    case _ where quote != nil: break
+                    case "(": depth += 1
+                    case ")": depth = max(0, depth - 1)
+                    case ";", "\n": if depth == 0 { end = at }
+                    case "&", "|": if depth == 0, take(char) { end = at }
+                    default: break
+                    }
+                }
+                let step = String(chars[start..<end]).trimmingCharacters(in: .whitespaces)
+                if !step.isEmpty { return step }
+            }
+            return nil
+        }
     }
 }

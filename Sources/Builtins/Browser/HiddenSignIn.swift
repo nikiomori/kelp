@@ -11,6 +11,11 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
     private let web: WKWebView, origin: String, password: String
     /// Why it can't go on: a load that failed, or a form that would put the password in an address.
     private var stopped: RPCError?
+    /// Whether the site may have the account `signUp` asked for, though it failed: the form was sent, and the site
+    /// didn't say no in words. Nobody but Kelp knows that account's password.
+    private(set) var mayHaveAccount = false
+    /// Whether a form wasn't sent, as it would have put the password in an address.
+    private var heldBack = false
     /// How long a form that stays on the page after it was sent may take to say something. Tests shorten it.
     static var patience: TimeInterval = 10
     /// Between two looks at the page: WebKit doesn't say when a form went or what a site answered. Tests shorten it.
@@ -86,11 +91,21 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
         guard try await fill(Self.signUpJS, values) != nil else {
             throw RPCError.invalidParams("The sign-up form isn't there when the page opens afresh.")
         }
-        try await send()
-        switch try await answer() {
+        mayHaveAccount = true
+        let answer: Answer
+        do {
+            try await send()
+            answer = try await self.answer()
+        } catch {
+            mayHaveAccount = !heldBack
+            throw error
+        }
+        switch answer {
         case .taken: return
         case .signIn: try await signIn(as: username)
-        case .refused(let said): throw refusal(said)
+        case .refused(let said):
+            mayHaveAccount = said == nil
+            throw refusal(said)
         }
     }
 
@@ -197,6 +212,7 @@ final class HiddenSignIn: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url, holdsPassword(url) else { return .allow }
+        heldBack = true
         stopped = RPCError.refused(
             "This form would put the password in the page's address, so Kelp didn't send it. The user can sign in "
                 + "themselves: kelp browser ask.")
