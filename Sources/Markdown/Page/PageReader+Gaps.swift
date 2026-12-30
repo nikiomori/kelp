@@ -167,7 +167,7 @@ struct SourceLines {
         let blank = (0..<start).map { String(repeating: " ", count: ends[$0] - starts[$0]) }
         let text = (blank + lines).joined(separator: "\n")
         // cmark ends a line at a return as well, and would count those after it otherwise.
-        return text.utf8.contains(13) ? text.replacing("\r", with: " ") : text
+        return AsWritten.hidingTildes(text.utf8.contains(13) ? text.replacing("\r", with: " ") : text)
     }
 
     /// A list item's marks at `start`: where they end, how wide the gap after the `-` or `1.` is, and where the `[` of

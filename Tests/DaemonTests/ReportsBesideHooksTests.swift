@@ -118,6 +118,24 @@ func aReportBesideHooksEndsATurnNoHookEnds(
     #expect(held.record.status == .working)
 }
 
+/// Esc turns Claude Code's plan down and ends the turn, and only its report says so. The row waited on, with the
+/// answers of a menu that was gone, and what was sent then waited behind it. Without the key a report that comes late
+/// ends no question.
+@Test(arguments: [(true, true), (false, true), (true, false)])
+func aQuestionClosedWithEscIsOver(reportFirst: Bool, stopped: Bool) {
+    var s = hooked()
+    s.hook(.working)
+    if reportFirst { s.reports("state=blocked:kind=permission") }
+    s.hook(.waiting, message: PlanAsk.question, asker: "")
+    if !reportFirst { s.reports("state=blocked:kind=permission") }
+    s.record.choices = ["Yes, and use auto mode", "Yes, manually approve edits"]
+    if stopped { s.stopKeyAt = Date() }
+    s.reports("state=idle")
+    #expect(s.record.status == (stopped ? .idle : .waiting) && s.asked == !stopped)
+    #expect(s.record.summary == (stopped ? "Stopped by you" : PlanAsk.question))
+    #expect((s.record.choices == nil) == stopped)
+}
+
 /// Claude Code reports a command in the background as it does a subagent, and OpenCode the conversation itself: an agent
 /// whose hooks tell of subagents has only those. A report starts one where nothing else tells (fx, an agent with no hooks).
 @Test func aReportIsASubagentOnlyWhereHooksTellOfNone() {

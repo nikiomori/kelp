@@ -67,7 +67,9 @@ private func refuses(_ body: () throws -> Void) -> Bool {
     tree.move("split") { $0.state = .merged }
     #expect(tree.startable.map(\.id) == ["dial"])
     #expect(tree.lacks(try #require(tree["night"])).map(\.id) == ["dial"])
-    try tree.drop("dial")   // one taken out holds nobody back
+    try tree.drop("dial")   // one taken out holds nobody back, but without it "night" isn't what the user saw
+    #expect(tree.startable.isEmpty && tree.asks(in: nil) == .changed(1))
+    try tree.allow(seen: tree.revision)
     #expect(tree.startable.map(\.id) == ["night"])
 }
 
@@ -101,6 +103,25 @@ private func refuses(_ body: () throws -> Void) -> Bool {
     #expect(refuses { try tree.add(task("more")) } && refuses { try tree.drop("night") })
 }
 
+/// A tree the user holds stays held through another OK, and ends with its last merge all the same.
+@Test func aHeldTreeStaysHeldAndEnds() throws {
+    var tree = try running([("dial", []), ("night", [])])
+    tree.state = .paused
+    try tree.change("night") { $0.words = "Darker." }
+    try tree.allow(seen: tree.revision)
+    #expect(tree.state == .paused && tree["night"]?.allowed == true && tree.startable.isEmpty)
+    for id in ["dial", "night"] { tree.move(id) { $0.state = .merged } }
+    #expect(tree.state == .done)
+}
+
+/// A tree whose agent took every task out asks the user for a word more, rather than standing there with nothing.
+@Test func aTreeWithNothingLeftAsksAgain() throws {
+    var tree = try running([("dial", [])])
+    tree.move("dial") { $0.state = .stuck }
+    try tree.drop("dial")
+    #expect(tree.state == .running && tree.asks(in: nil) == .plan)
+}
+
 @Test func aTreeRefusesWhatCantWork() throws {
     var tree = try running([("dial", []), ("night", ["dial"])])
     #expect(refuses { try tree.add(task("dial")) })   // the id is taken
@@ -117,4 +138,93 @@ private func refuses(_ body: () throws -> Void) -> Bool {
     #expect(refuses { try tree.drop("dial") })
     for number in tree.tasks.count..<TaskTree.most { try tree.add(task("t\(number)")) }
     #expect(refuses { try tree.add(task("more")) })
+}
+
+/// A plan is the user's to look at once its agent is through with it: not while it was only just asked, nor in the turn
+/// that changes the tasks, a question in the middle of it or not. Later turns are about something else.
+@Test(
+    arguments: [
+        // asked at 0; changed, the chat's status and since when; now
+        (nil, nil, 5, true), (nil, AgentStatus.idle, 5, true), (nil, .idle, 31, false),   // it never began
+        (nil, .working, 300, true), (nil, .waiting, 300, true), (100, .working, 300, true),
+        (100, .waiting, 300, true), (100, .done, 300, false),
+        (nil, .done, 300, false),   // it answered in words
+        (nil, .done, 152, true)   // through with something else, it gets this one's news only now
+    ] as [(TimeInterval?, AgentStatus?, TimeInterval, Bool)])
+func aPlanIsShownOnceItIsWhole(changed: TimeInterval?, status: AgentStatus?, now: TimeInterval, planned: Bool) {
+    let asked = Date(timeIntervalSince1970: 1_800_000_000)
+    var tree = TaskTree(repoId: "r", words: "A dial")
+    (tree.asked, tree.changed) = (asked, changed.map { asked + $0 })
+    var chat = status.map { Session(cwd: "/", command: "claude", agent: "claude", status: $0) }
+    chat?.turnAt = asked + 8
+    chat?.statusAt = asked + (status == .idle ? -60 : 150)   // it asked something in the middle
+    #expect(tree.isPlanned(in: chat, now: asked + now) == planned)
+    chat?.turnAt = asked + 200   // a later turn
+    if changed != nil { #expect(!tree.isPlanned(in: chat, now: asked + now)) }
+    tree.state = .stopped
+    #expect(!tree.isPlanned(in: chat, now: asked + now))
+}
+
+/// An answer its agent needed before there was any task has the plan made again. One given later doesn't: the tasks are
+/// there, and the agent only hears of it.
+@Test func anAnswerBeforeThereIsATaskIsPlannedFrom() throws {
+    var tree = TaskTree(repoId: "r", words: "A dial")
+    for text in ["Which harbour?", "In feet?"] { try tree.ask(text, choices: [], holds: []) }
+    var chat = Session(cwd: "/", command: "claude", agent: "claude", status: .idle)
+    chat.status = .working
+    chat.turnAt = Date() + 5
+    try tree.answer(1, "Old mill")
+    #expect(tree.isBehind && tree.isPlanned(in: chat) && tree.asks(in: chat) == nil)
+    try tree.add(task("dial"))
+    try tree.answer(2, "No")
+    #expect(!tree.isBehind && !tree.isPlanned(in: chat) && tree.asks(in: chat) == .plan)
+}
+
+/// What was found out about a task counts only while the task is as it was then.
+@Test func aTaskChangedMeanwhileStaysAsItIs() throws {
+    var tree = try running([("dial", [])])
+    let seen = try #require(tree["dial"])
+    try tree.change("dial") { $0.words = "Build it smaller." }
+    tree.move("dial", seen: seen) { $0.state = .stuck }
+    #expect(tree["dial"]?.state == .planned)
+    tree.move("dial", seen: tree["dial"]) { $0.state = .stuck }
+    #expect(tree["dial"]?.state == .stuck)
+}
+
+/// A question in the middle of a turn, and going on after it, don't begin another.
+@Test func aTurnGoesOnThroughItsQuestions() {
+    var chat = Session(cwd: "/", command: "claude", agent: "claude", status: .idle)
+    #expect(chat.turnAt == nil)
+    chat.status = .working
+    #expect(chat.turnAt != nil && chat.turnAt == chat.statusAt)
+    (chat.turnAt, chat.statusAt) = (.distantPast, .distantPast)   // told apart from what comes, however soon it does
+    for status in [AgentStatus.waiting, .working] { chat.status = status }
+    #expect(chat.turnAt == .distantPast && chat.statusAt != .distantPast)
+    for status in [AgentStatus.done, .working] { chat.status = status }
+    #expect(chat.turnAt != .distantPast)
+}
+
+/// What stands under Needs You: the first plan, then only what is new, a question, and a task its agent left stuck.
+@Test func aTreeAsksForOneThingAtATime() throws {
+    var tree = TaskTree(repoId: "r", words: "A dial")
+    (tree.asked, tree.changed) = (.distantPast, .distantPast)
+    #expect(tree.asks(in: nil) == .plan)   // its agent answered in words alone
+    for id in ["dial", "night", "sound"] { try tree.add(task(id)) }
+    try tree.ask("Dark blue or black?", choices: [], holds: ["night"])
+    #expect(tree.asks(in: nil) == .plan)
+    let chat = Session(cwd: "/", command: "claude", agent: "claude", status: .working, createdAt: .distantPast)
+    #expect(tree.asks(in: chat) == nil)   // it is still at it
+    try tree.allow(seen: tree.revision, without: ["sound"])
+    #expect(tree.asks(in: nil) == .answer && tree["sound"]?.state == .dropped)
+    tree.move("dial") { $0.state = .stuck }
+    try tree.change("dial") { $0.words = "Draw it smaller." }
+    #expect(tree.asks(in: nil) == .changed(1))
+    try tree.allow(seen: tree.revision, answers: [1: "Black"])
+    #expect(tree.asks(in: nil) == nil && tree.questions.first?.answer == "Black")
+    tree.move("dial") { $0.state = .stuck }
+    #expect(tree.asks(in: nil) == .stuck(1))
+    tree.move("night") { $0.state = .merged }
+    try tree.change("dial") { $0.words = "Draw it round." }
+    try tree.allow(seen: tree.revision, without: ["dial"])   // nothing is left to do
+    #expect(tree.state == .done && tree.asks(in: nil) == nil)
 }

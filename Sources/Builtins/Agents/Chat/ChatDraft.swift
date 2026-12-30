@@ -14,9 +14,9 @@ struct ChatDraft: Equatable {
     /// What was pasted into the text, each as it was then: the agent is told the user may not have written it.
     var pasted: [String] = []
 
-    /// Notes what is pasted, if it is more than words: a paste of a few lines is as good as typed.
+    /// Notes what is pasted, if it is more than words.
     mutating func paste(_ text: String) {
-        if text.count > 800 || text.count(where: \.isNewline) > 2 { pasted.append(text) }
+        if StartPrompt.isMuch(text) { pasted.append(text) }
     }
 
     var isEmpty: Bool { files.isEmpty && text.allSatisfy(\.isWhitespace) }
@@ -32,11 +32,12 @@ struct ChatDraft: Equatable {
         pasted = message.pasted + pasted
     }
 
-    /// The message as the agent gets it: the files first, each as it takes one, and after a slash command. Pictures are
-    /// the first of them, named as a terminal names a file dropped on it: kelpd gives them to the agent as pictures.
-    func message(to agent: String?) -> String {
+    /// The message as the agent gets it: the files first, each as it takes one, and after a slash command (`known` has
+    /// those in a folder). Pictures are the first of them, named as a terminal names a file dropped on it: kelpd gives
+    /// them to the agent as pictures.
+    func message(to agent: String?, known: [String] = []) -> String {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let isCommand = ClaudeCommands.parse(text) != nil
+        let isCommand = ClaudeCommands.parse(text, known: known) != nil
         let pictures = isCommand ? [] : files.filter(SentPictures.isOne)
         let files =
             pictures.map(ShellQuote.escapedPath)

@@ -18,6 +18,7 @@ extension LiveSession.State {
                 switch item {
                 case .query: probe = true
                 case .report(let report):
+                    if report.id == nil, report.state == "idle" { saidItRests = Self.restsAtPrompt.contains(agent.id) }
                     if hooked { besideHooks(report) }
                     if report.id != nil || report.state == "clear" { subagentReported(report) }
                     if report.id == nil, !hooked { apply(report) }

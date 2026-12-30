@@ -54,8 +54,13 @@ extension JSONL {
     private static let contextUsed = HeldRegex(/\*\*Tokens:\*\* (\S+) \/ (\S+)/)
 
     /// What the user sent while the agent worked. Claude Code keeps no message of it, only that it gave it to the
-    /// agent, as it does with other agents' messages and its own notes.
+    /// agent, as it does with other agents' messages and its own notes. What they said with a no ("Tell Claude what to
+    /// change") stands beside the refused call.
     static func sentAmid(_ entry: [String: Any]) -> Any? {
+        if let said = entry["userFeedback"] as? String, entry["isSidechain"] as? Bool != true {
+            let beside = (entry["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []
+            return [["type": "text", "text": said]] + beside.filter { $0["type"] as? String == "image" }
+        }
         guard let given = entry["attachment"] as? [String: Any], given["type"] as? String == "queued_command",
             given["commandMode"] as? String == "prompt", given["isMeta"] as? Bool != true,
             [nil, "human"].contains((given["origin"] as? [String: Any])?["kind"] as? String)

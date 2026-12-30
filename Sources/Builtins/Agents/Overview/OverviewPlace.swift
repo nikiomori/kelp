@@ -1,41 +1,101 @@
 import AppKit
+import Core
 import DesignKit
+import KelpKit
 import Observation
 import SwiftUI
 
-/// Which page of Agents Overview is shown, and whether it was opened from a line on Now, which is then a step back.
+/// What the page shows on its stage, and what the user has begun to answer there.
 @MainActor @Observable
 final class OverviewPlace {
-    enum Page: Int, CaseIterable {
-        case now, today, week
-        var title: String {
-            switch self {
-            case .now: String(localized: "Now")
-            case .today: String(localized: "Today")
-            case .week: String(localized: "7 Days")
-            }
-        }
+    enum Page: Hashable {
+        /// The question of the moment (`stop`).
+        case desk
+        case goal(String)
+        case today, week
     }
+    /// What was typed and picked for a goal and isn't sent yet, so going to another question loses nothing.
+    struct Draft: Equatable {
+        var words = ""
+        /// The tasks to leave out, and the answers by question.
+        var out: Set<String> = [], picked: [Int: String] = [:]
+    }
+    var drafts: [String: Draft] = [:]
+    /// What is typed under "What needs doing?", and the project picked for it.
+    var words = ""
+    var project: String?
     private(set) var page: Page
-    private(set) var fromNow = false
+    /// The question on the stage, and which it was in the list, so the one that takes its place comes next.
+    private(set) var chosen: String?
+    @ObservationIgnored private var at = 0
+    private var putOff: Set<String> = []
+    /// Counts the times the user went to something on the stage, which takes the keyboard then. What comes up there by
+    /// itself doesn't: someone may be typing.
+    private(set) var steps = 0
+    /// Whether the user is in the field of a goal's page, with words there or not yet.
+    @ObservationIgnored var isTyping = false
 
-    init(_ page: Page = .now) { self.page = page }
+    init(_ page: Page = .desk) { self.page = page }
 
-    /// The page picked with the switch, which is its own way back.
-    func show(_ page: Page) { (self.page, fromNow) = (page, false) }
-    /// Today, by the line on Now that says what is done.
-    func openToday() { (page, fromNow) = (.today, true) }
-    /// Goes back to Now where that is a step back. False where it isn't.
+    func show(_ page: Page) {
+        self.page = page
+        went()
+    }
+    func show(_ need: OverviewNeed) {
+        put(need)
+        went()
+    }
+    private func put(_ need: OverviewNeed) {
+        (page, chosen) = (.desk, need.id)
+        putOff.remove(need.question)
+    }
+    func went() { steps += 1 }
+    /// Goes back to the question. False where the stage shows it already.
     @discardableResult func back() -> Bool {
-        guard fromNow else { return false }
-        show(.now)
+        guard page != .desk else { return false }
+        show(.desk)
         return true
     }
+
+    /// Leaves the page of a goal that is gone, or whose answer wasn't taken, for the question. The user didn't ask for
+    /// that, so it takes no keyboard.
+    func leave(_ goals: some Sequence<String>) {
+        if case .goal(let id) = page, goals.contains(id) { page = .desk }
+    }
+
+    /// A plan the user waits for on its page is a question once it is whole. While they write something there, or are
+    /// about to, the page stays, or their ↩ would start the plan unseen.
+    func arrive(_ needs: [OverviewNeed], done: (OverviewNeed) -> Bool) {
+        for case .goal(let tree, .plan) in needs where page == .goal(tree.id) {
+            let need = OverviewNeed.goal(tree, .plan), words = drafts[tree.id]?.words ?? ""
+            if !done(need), !isTyping, words.allSatisfy(\.isWhitespace) { put(need) }
+        }
+    }
+
+    /// Which of `needs` is on the stage: the one chosen, or the next that is neither put off nor answered (`done`).
+    /// With none it's nil, and the stage says so.
+    func stop(in needs: [OverviewNeed], done: (OverviewNeed) -> Bool) -> Int? {
+        if let chosen, let at = needs.firstIndex(where: { $0.id == chosen }), !isPast(needs[at], done) { return at }
+        let open = needs.indices.filter { !isPast(needs[$0], done) }
+        return open.first { $0 >= at } ?? open.first
+    }
+    private func isPast(_ need: OverviewNeed, _ done: (OverviewNeed) -> Bool) -> Bool {
+        putOff.contains(need.question) || done(need)
+    }
+    /// Keeps the question on the stage while others come before it in the list.
+    func hold(_ need: OverviewNeed, at index: Int) {
+        if chosen != need.id { chosen = need.id }
+        at = index
+    }
+    /// Leaves a question for later: the next one comes up, and it stays in the list.
+    func putOff(_ need: OverviewNeed) { putOff.insert(need.question) }
 }
 
-/// Agents Overview's page as a view that fills the room it's given and asks for none. Esc in it goes back to Now.
+/// Agents Overview's page as a view that fills the room it's given and asks for none. While it has the keyboard, ↩
+/// gives the stage's main answer and Esc goes back to the question.
 final class OverviewPageHost: NSHostingView<AnyView> {
     private let place: OverviewPlace
+    private var wantsFocus = false
 
     init(_ page: some View, place: OverviewPlace) {
         self.place = place
@@ -47,10 +107,41 @@ final class OverviewPageHost: NSHostingView<AnyView> {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not from a nib") }
 
     override var acceptsFirstResponder: Bool { true }
+    /// Takes the keyboard, at once or as soon as it is shown.
+    func focus() {
+        wantsFocus = window == nil
+        window?.makeFirstResponder(self)
+    }
+    /// Takes the keyboard for what the user went to on the stage, unless a field has it, on the page or elsewhere.
+    func follow() {
+        layoutSubtreeIfNeeded()   // a field typed in goes with its question, and its keyboard then goes to nothing
+        guard let first = window?.firstResponder, (first as? NSTextView)?.isEditable != true,
+            first === window || (first as? NSView)?.isDescendant(of: self) == true
+        else { return }
+        focus()
+    }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil, wantsFocus { focus() }
+    }
+
     /// SwiftUI's view keeps Esc to itself, so it is taken before that.
     override func keyDown(with event: NSEvent) {
         if event.charactersIgnoringModifiers == "\u{1b}", place.back() { return }
+        if event.isReturn, event.isARepeat || performKeyEquivalent(with: event) { return }
         super.keyDown(with: event)
+    }
+    /// In a field ↩ is the field's, and in the chat beside the page it is that chat's. Held down it answers nothing.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.isReturn, event.isARepeat || window?.firstResponder !== self { return false }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
+extension NSEvent {
+    fileprivate var isReturn: Bool {
+        type == .keyDown && charactersIgnoringModifiers == "\r"
+            && modifierFlags.isDisjoint(with: [.command, .option, .control, .shift])
     }
 }
 
@@ -58,9 +149,6 @@ final class OverviewPageHost: NSHostingView<AnyView> {
 struct FoldLine: View {
     /// How many rows are folded; 0 once they are shown.
     let rest: Int
-    /// What the folded rows cost together, at the line's end.
-    var amount = ""
-    var font = TextSize.caption
     let indent: CGFloat, height: CGFloat
     let toggle: () -> Void
 
@@ -69,9 +157,8 @@ struct FoldLine: View {
             HStack {
                 if rest > 0 { Text("\(rest) more") } else { Text("Show Less") }
                 Spacer(minLength: 0)
-                Text(amount)
             }
-            .font(.ui(font).monospacedDigit()).foregroundStyle(.secondary)
+            .font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
             .padding(.leading, indent).padding(.trailing, Metrics.inset)
             .frame(minHeight: height).contentShape(Rectangle())
         }

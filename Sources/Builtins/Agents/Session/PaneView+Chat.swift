@@ -33,14 +33,14 @@ final class ChatHost: NSHostingView<ChatView> {
     func menu(for words: String) -> NSMenu { rootView.model.menu(for: words, rootView.field) }
     override func menu(for event: NSEvent) -> NSMenu? { pointed.map { menu(for: $0) } ?? super.menu(for: event) }
 
-    /// What is selected of the text `view` is, under a right-click at `point` in the window.
+    /// What is selected of the text `view` is, under a right-click at `point` in the window. `hitTest` asks this, so
+    /// nothing here may look for the view at that point, as `characterIndexForInsertion` does: it went on for ever.
     static func selected(in view: NSView, at point: NSPoint) -> String? {
-        guard let editor = view as? NSTextView, !editor.isEditable, ChatSelectionView.field(of: editor) != nil else {
-            return nil
-        }
-        let range = editor.selectedRange(),
-            index = editor.characterIndexForInsertion(at: editor.convert(point, from: nil))
-        guard range.length > 0, index >= range.location, index <= NSMaxRange(range) else { return nil }
+        guard let editor = view as? NSTextView, !editor.isEditable, ChatSelectionView.field(of: editor) != nil,
+            let place = editor.window?.convertPoint(toScreen: point)
+        else { return nil }
+        let range = editor.selectedRange()
+        guard NSLocationInRange(editor.characterIndex(for: place), range) else { return nil }
         return (editor.string as NSString).substring(with: range)
     }
 

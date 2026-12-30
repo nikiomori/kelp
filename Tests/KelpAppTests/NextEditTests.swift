@@ -41,6 +41,19 @@ func anAnswerOffersTheLinesItChanged(current: String, answer: String, lines: Ran
     if let proposal { #expect(proposal.old == old && proposal.new == new) }
 }
 
+/// A run of spaces inside a line was read again from each of them, looking for the line's end: 8,000 took 5 s, with the
+/// window held.
+@Test func aRunOfSpacesInALineTakesNoTime() {
+    let wide = "a" + String(repeating: " ", count: 8_000) + "b"
+    let ask = NextEdit.Ask(
+        earlier: [], latest: .init(old: "", new: ""), original: "", current: "x\n\(wide)\ny", firstLine: 10)
+    let took = ContinuousClock().measure {
+        let proposal = NextEdit.proposal("x\n\(wide)\nz", for: ask)
+        #expect(proposal?.lines == 12..<13 && proposal?.new == ["z"])
+    }
+    #expect(took < .seconds(2))
+}
+
 @Test(
     arguments: [
         ("folder.font = .systemFont(ofSize: 13)", "folder.font = .ui(13)", NSRange(location: 15, length: 19), "ui("),
@@ -161,6 +174,27 @@ extension OneAtATime {
         #expect(try await waitFor(2) { asked.count == 2 })
         #expect(asked.last?.latest == NextEdit.Change(old: "a = 10", new: "a = 100"))
         #expect(asked.last?.earlier == [NextEdit.Change(old: "a = 1", new: "a = 10")])   // only the user's
+    }
+
+    /// A paste or a cut of thousands of lines isn't the edit being made: it was compared with the text before it at
+    /// every pause for a minute. What is typed next is one of its own. Forty lines may be the same but for a word.
+    @Test func aLongPasteIsNoEditBeingMade() {
+        let (e, tv) = editing("a = 1\nb = 2\n")
+        e.nextEditProvider = { _ in nil }
+        func type(_ text: String, over range: NSRange) {
+            tv.setSelectedRange(range)
+            tv.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        let line = "c = 3\n", lines = String(repeating: line, count: 5000)
+        type("0", over: NSRange(location: 5, length: 0))
+        for (text, length) in [(lines, 0), ("", lines.utf16.count + 1)] {   // cut with the 9 typed before it
+            type(text, over: NSRange(location: 7, length: length))
+            #expect(e.nextEdit.base == nil && e.nextEdit.earlier.first == .init(old: "a = 1", new: "a = 10"))
+            type("9", over: NSRange(location: 7, length: 0))
+            #expect(e.nextEdit.base != nil && e.nextEdit.region == 1...1)
+        }
+        type(String(repeating: line, count: 40), over: NSRange(location: 7, length: 0))
+        #expect(e.nextEdit.base != nil)
     }
 
     @Test func aBigFileIsAskedAboutTheSameLinesAsTheWholeFileGives() async throws {

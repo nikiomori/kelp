@@ -240,15 +240,25 @@ func aResizeDoesntBringKeysTogether(sent: String?, first: String, then: String, 
     #expect(!(try await screen()).contains("ANSWERED"))
 }
 
-/// A numbered line the send itself put beside the input box's cursor looks like a menu, and it still gets its Return.
-@Test func aSendThatLooksLikeAMenuIsStillSent() async throws {
-    let w = try daemon()
+/// Numbered lines the send itself put beside the input box's cursor look like a menu, and they still get their Return,
+/// also from an agent that puts each line in its place without a line break (Codex).
+@Test(arguments: ["1. fix the tests", "1. fix the tests\n2. run them"])
+func aSendThatLooksLikeAMenuIsStillSent(text: String) async throws {
+    let script = #"""
+        $| = 1; system('stty raw -echo'); print "\e[?2004hready\e[4;1H\xE2\x80\xBA ";
+        while (sysread(STDIN, my $in, 1000)) {
+            if ($in eq "\r") { print "\e[8;1Hsent"; next }
+            $in =~ s/\e\[20[01]~//g; my $row = 4; print "\e[${\ $row++};3H$_" for split /\n/, $in;
+        }
+        """#
+    let agent = AgentManifest(id: "list", name: "list", command: "/usr/bin/perl", args: ["-e", script])
+    let w = try daemon(agents: [agent])
     defer { w.d.stop() }
-    let s = try await w.c.call(SessionCreate(cwd: w.root.path, command: "printf '\\342\\235\\257 '; exec cat"))
-    func screen() async throws -> String { try await w.c.call(SessionRead(id: s.id)) }
-    #expect(try await waitFor(30) { w.d.sessions.existing(s.id)?.startedUp == true })
-    _ = try await w.c.call(SessionSend(id: s.id, text: "1. fix the tests"))
-    #expect(try await waitFor(5) { try await screen().components(separatedBy: "1. fix the tests").count == 3 })   // the echo, then cat's
+    let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "list")).id
+    let live = try #require(w.d.sessions.existing(id))
+    #expect(try await waitFor(30) { live.startedUp && live.takesPastes })
+    _ = try await w.c.call(SessionSend(id: id, text: text))
+    #expect(try await waitFor(10) { try await w.c.call(SessionRead(id: id)).contains("sent") })
 }
 
 /// A CI read that failed (no network just after a wake) is tried again: it used to end the polling until a push. Till
@@ -397,44 +407,13 @@ func aPasteInPiecesLeavesNoMarks(pieces: [String], prompt: String) {
         try old.write { db in
             try Repo(id: "r", name: "p", path: "/p").insert(db)
             try Worktree(id: "w", repoId: "r", branch: "b", path: "/p", note: "[201~We need to do").insert(db)
-            try db.alter(table: "session") { t in   // the record now has them
-                t.add(column: "typed", .text)
-                t.add(column: "plan", .text)
-                t.add(column: "allowsForSession", .text)
-                t.add(column: "lineSent", .boolean)
-                t.add(column: "answered", .boolean)
-                t.add(column: "choiceNotes", .text)
-                t.add(column: "given", .text)
-                t.add(column: "was", .text)
-                t.add(column: "next", .text)
-                t.add(column: "questions", .text)
-                t.add(column: "nextHeld", .integer)
-                t.add(column: "follow", .text)
-                t.add(column: "earlier", .text)
-                t.add(column: "asksWhole", .text)
-                t.add(column: "asksNote", .text)
-                t.add(column: "chosen", .text)
-            }
+            // Written by hand, because the record has columns this old table doesn't.
             for (id, title) in [("a", "[201~We need to do something…"), ("b", "Fix the login bug")] {
-                try Session(id: id, cwd: "/", command: "x", title: title).insert(db)
-            }
-            try db.alter(table: "session") { t in
-                t.drop(column: "typed")
-                t.drop(column: "plan")
-                t.drop(column: "allowsForSession")
-                t.drop(column: "lineSent")
-                t.drop(column: "answered")
-                t.drop(column: "choiceNotes")
-                t.drop(column: "given")
-                t.drop(column: "was")
-                t.drop(column: "next")
-                t.drop(column: "questions")
-                t.drop(column: "nextHeld")
-                t.drop(column: "follow")
-                t.drop(column: "earlier")
-                t.drop(column: "asksWhole")
-                t.drop(column: "asksNote")
-                t.drop(column: "chosen")
+                try db.execute(
+                    sql: """
+                        INSERT INTO session (id, cwd, command, status, unread, pid, createdAt, title)
+                        VALUES (?, '/', 'x', 'idle', 0, 0, ?, ?)
+                        """, arguments: [id, Date(), title])
             }
         }
     }

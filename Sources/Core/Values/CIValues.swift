@@ -74,6 +74,9 @@ public enum CIRuns {
         /// When this attempt began. `createdAt` stays at the first attempt, however much later a re-run comes.
         public var began: String { startedAt ?? createdAt }
         public var finished: Bool { status == "completed" }
+        /// Whether it waits for someone's approval (a deploy to a protected environment, a fork's first run, a manual
+        /// job on GitLab), which can take days. One queued for a runner doesn't: it goes on by itself.
+        public var waits: Bool { status == "waiting" || conclusion == "action_required" }
         /// The seconds this attempt took, or has taken so far.
         public func seconds(now: Date = Date()) -> Double? {
             CIRuns.seconds(from: began, to: finished ? updatedAt : nil, now: now)
@@ -115,15 +118,15 @@ public enum CIRuns {
         public static func < (lhs: State, rhs: State) -> Bool { lhs.rawValue < rhs.rawValue }
     }
     /// Returns the state to show, judged from the newest run of each workflow. It is failed if any run failed.
-    /// Otherwise it is waiting if a run waits for someone's approval (a deploy to a protected environment, a fork's
-    /// first run). Otherwise it is running if a run hasn't finished, and else passed. Nil when there are no runs, or
-    /// only skipped or cancelled ones, because someone stopped those and there is nothing to fix.
+    /// Otherwise it is waiting if a run waits for someone's approval (`Run.waits`). Otherwise it is running if a run
+    /// hasn't finished, and else passed. Nil when there are no runs, or only skipped or cancelled ones, because someone
+    /// stopped those and there is nothing to fix.
     public static func state(_ runs: [Run]) -> State? {
         let now = latest(runs)
         if now.contains(where: { $0.failed && !["cancelled", "action_required"].contains($0.conclusion) }) {
             return .failed
         }
-        if now.contains(where: { $0.status == "waiting" || $0.conclusion == "action_required" }) { return .waiting }
+        if now.contains(where: \.waits) { return .waiting }
         if now.contains(where: { $0.status != "completed" }) { return .running }
         return now.contains { $0.conclusion == "success" } ? .passed : nil
     }

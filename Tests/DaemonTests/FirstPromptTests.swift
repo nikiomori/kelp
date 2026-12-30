@@ -120,6 +120,26 @@ func anAgentIsTypedToOnceItDrew(agent: String, printed: String, after: TimeInter
     #expect(settled == ready && s.startedUp == ready)
 }
 
+/// One that says it rests once its prompt takes words needn't be silent as long. OpenCode says it too early.
+@Test(
+    arguments: [
+        ("claude", "idle", true, 1, true), ("codex", "idle", true, 1, true), ("claude", "idle", true, 0.4, false),
+        ("claude", "idle", false, 1, false), ("claude", "working", true, 1, false), ("opencode", "idle", true, 1, false)
+    ] as [(String, String, Bool, TimeInterval, Bool)])
+func anAgentThatSaysItRestsIsTypedToSooner(
+    agent: String, says: String, takesPastes: Bool, after: TimeInterval, ready: Bool
+) {
+    var s = LiveSession.State(
+        record: Session(cwd: "/", command: "cat", agent: agent),
+        manifest: AgentManifest(id: agent, name: agent, command: "/bin/cat"),
+        logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+    s.ring = Data("Ask anything".utf8)
+    s.kept.pasteMode = takesPastes
+    let report = "\u{1B}]7501;state=\(says)\u{07}"
+    _ = s.readReports(report, Data(report.utf8))
+    #expect(s.settled(quiet: false, now: s.started + after) == ready)
+}
+
 /// One that prints on and on, or never has a model, is typed to 25 s after it first drew, however long it took to.
 @Test(arguments: [("Loading", false), (noModels, true)])
 func anAgentThatIsntReadyIsTypedToInTheEnd(printed: String, quiet: Bool) {

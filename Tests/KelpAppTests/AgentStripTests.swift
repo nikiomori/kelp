@@ -200,6 +200,7 @@ private let screenArea = NSRect(x: 0, y: 0, width: 2000, height: 1200)
     #expect(String(s.characters) == "Plan ready: Kelp plan as is")
     #expect(s.runs.compactMap(\.link) == [URL(string: "https://claude.ai/artifact/x")])
     #expect(String(CardView.linked("a [b").characters) == "a [b")
+    #expect(String(CardView.linked("Took 5~10 min, not 20~30").characters) == "Took 5~10 min, not 20~30")
 }
 
 /// Allow answers the question the card shows: a second one asked meanwhile isn't approved unseen.
@@ -228,6 +229,16 @@ private let screenArea = NSRect(x: 0, y: 0, width: 2000, height: 1200)
     let shown = label.intrinsicContentSize.height
     label.maximumNumberOfLines = 0
     #expect(shown == label.intrinsicContentSize.height)   // no line is left out
+}
+
+/// A digit on the card is the one the agent's own menu has beside that answer, as in its terminal.
+@MainActor @Test func theCardsDigitsAreItsMenusOwn() {
+    var asks = session("a", .waiting, summary: "Write down the findings")
+    let answers = ["Yes, proceed", "No, reject", "Always"]
+    (asks.choices, asks.choiceKeys) = (answers, ["2", "3", ""])
+    let card = StripCard(asks, app: AppModel(), fullScreen: false) { _ in }
+    let buttons = card.body(asks, .choices(answers)).flatMap { $0.allSubviews(of: NSButton.self) }
+    #expect(buttons.map(\.keyEquivalent) == ["2", "3", ""])
 }
 
 extension StripPlaceTests {

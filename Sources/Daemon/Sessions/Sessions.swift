@@ -19,6 +19,7 @@ final class Sessions: Sendable, WorkspaceSessions {
     let pausingIdle = OSAllocatedUnfairLock(initialState: (busy: false, lookedAt: Date.distantPast))
     let updates: AgentUpdates   // Claude Code restarted into the update it installed (AgentUpdates.swift)
     let keepAwake = KeepAwake()   // the Mac kept awake while agents work (`applyKeepAwake`)
+    let hasNetwork = OSAllocatedUnfairLock(initialState: true)   // now, for `waitForNetwork`
     let store: Store
     let settings: SettingsStore
     let root: URL
@@ -141,7 +142,7 @@ final class Sessions: Sendable, WorkspaceSessions {
 
     struct Launch {
         var model: String?, effort: String?
-        var prompt: String?, title: String?
+        var prompt: String?, title: String?, pasted: [String]?   // `SessionCreate`'s
         var titleIsAuto = false   // the title is the conversation's, not one set by hand: the agent's own replaces it
         var draft = false   // type the prompt, don't send it
         var profile: String?
@@ -244,6 +245,7 @@ final class Sessions: Sendable, WorkspaceSessions {
             throw error
         }
         if let prompt = launch.prompt {
+            if rec.agent == Session.claudeAgent, let pasted = launch.pasted { ls.wrote(prompt, pasted: pasted) }
             ls.queuePrompt(prompt, draft: launch.draft)
             if launch.title == nil {
                 DispatchQueue.global(qos: .utility).async { [weak self] in self?.autoTitle(session: sid, prompt: prompt)

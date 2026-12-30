@@ -43,6 +43,16 @@ extension LiveSession {
         emit(state.record)
     }
 
+    /// A "continue" that is due now waits another minute: without a network it would only fail, and after an error a
+    /// session goes on by itself twice in a row at most.
+    func waitForNetwork(now: Date) {
+        state.withLock { state in
+            guard let at = state.record.continueAt, at <= now + 1 else { return }   // due by this round's end
+            state.record.continueAt = now + Self.retryPauses[0]
+            emit(state.record)
+        }
+    }
+
     /// Pauses before each "continue" after an API error that passes, here in the daemon too (`continueIfDue`).
     static let retryPauses: [TimeInterval] = [60, 300]
 
