@@ -18,7 +18,7 @@ extension LiveSession.State {
     }
 
     /// Whether its turn isn't over, though what only its screen shows may have put that aside.
-    var isAtWork: Bool { (dialog.before ?? record.status) == .working }
+    var isAtWork: Bool { (dialog.before ?? record.status) == .working && !kept.holding }
 
     /// Whether to look for that on its screen: its cursor is away, words wait, a program runs, or what went in last may
     /// have opened a dialog, which is drawn by now. One that the user opens in the terminal is theirs.

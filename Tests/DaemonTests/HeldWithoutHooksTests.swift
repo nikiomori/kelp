@@ -14,7 +14,8 @@ private let crushID = "bf5182b0-49dd-4771-8390-bda060cd8126"
 
 /// An agent that reports the lines it gets, and has sent two others.
 private struct Untold {
-    let agent: String, w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession, home = tmp()
+    let agent: String, w: (d: Daemon, c: RPCClient, root: URL), id: String, home = tmp()
+    var live: LiveSession
     /// Its row as the app got it, from the end of its turn on.
     private let told = OSAllocatedUnfairLock(initialState: [Session]())
     var row: Session? { told.withLock(\.last) }
@@ -28,7 +29,7 @@ private struct Untold {
         try Paths.ensure(home.appendingPathComponent("logs"))
         try Paths.ensure(home.appendingPathComponent(".crush"))
         let script = """
-            stty -echo; exec 3>>'\(home.path)/logs/agent.log'
+            echo ready; stty -echo; exec 3>>'\(home.path)/logs/agent.log'
             while IFS= read -r line; do printf '\\033]7501;%s\\007' "$line"; done
             """
         let chat = agent == "crush" ? ["--session", crushID] : ["--resume", "mine"]
@@ -125,6 +126,37 @@ func aTurnWithoutHooksGoesOnWhileItsSubagentsWork(agent: String, woken: Bool) as
     }
     #expect(try await waitFor(20) { chat.row?.status == .done })
     #expect(chat.states == [.working, .done])
+}
+
+/// A message sent meanwhile goes in at once, and the turn that it begins is held for them again.
+@Test(arguments: ["crush", "muse"]) func aMessageGoesInWhileATurnIsHeld(agent: String) async throws {
+    let chat = try await Untold(agent)
+    defer { chat.w.d.stop() }
+    _ = try await chat.w.c.call(SessionSend(id: chat.id, text: "state=working"))
+    #expect(try await waitFor(20) { chat.row?.answered == nil })
+    #expect(chat.tasks == ["One", "Two"])
+    chat.says("state=done")
+    #expect(try await waitFor(20) { chat.row?.answeredAtWork == true })
+    for name in ["One", "Two"] { try chat.ended(name) }
+    #expect(try await waitFor(20) { chat.row?.status == .done })
+    #expect(chat.states == [.working, .done])
+}
+
+/// The kelpd that takes over goes on with it.
+@Test(arguments: ["crush", "hermes", "muse"])
+func aTurnWithoutHooksIsHeldThroughAnUpdate(agent: String) async throws {
+    var chat = try await Untold(agent)
+    defer { chat.w.d.stop() }
+    let next = try Daemon(root: chat.w.root)
+    try next.start(adopting: try #require(chat.w.d.handOver()) as Handover)
+    defer { next.stop() }
+    let live = try #require(next.sessions.existing(chat.id))
+    chat.live = live
+    try chat.ended("One")
+    #expect(try await waitFor(20) { live.snapshot.runningSubagents.map(\.task) == ["Two"] })
+    #expect(live.snapshot.answeredAtWork)
+    try chat.ended("Two")
+    #expect(try await waitFor(20) { live.snapshot.status == .done })
 }
 
 /// What one of them asks is over with its answer, and the turn goes on as before. No key stops them. A failure ends it.

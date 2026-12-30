@@ -201,7 +201,8 @@ func aCrushTurnThatFailedSaysWhy(finish: [String: String], said: [String]) throw
 }
 
 /// An agent that Crush sent is at work until its report, as is one that a call left behind after a minute, and one that
-/// was given more to do. What it sent before it last started isn't.
+/// was given more to do. What it sent before it last started isn't. A look reads on from the one before, also where
+/// Crush took back an answer it had begun.
 @Test func whatACrushSentIsAtWorkUntilItReports() throws {
     let name = "amy-Look at the tests"
     func report(_ name: String) -> (type: String, data: [String: Any]) {
@@ -250,10 +251,16 @@ func aCrushTurnThatFailedSaysWhy(finish: [String: String], said: [String]) throw
             ], ["a": "Look at the tests"]
         )
     ]
-    for count in 1...rows.count {
-        let db = try crush(rows[..<count].flatMap(\.rows)), chat = try #require(CrushChat.url(crushID, in: db))
-        #expect(CrushChat.atWork(chat, since: .distantPast) == rows[count - 1].atWork, "after \(count)")
+    func chat(_ rows: [(role: String, parts: [(type: String, data: [String: Any])])]) throws -> URL {
+        try #require(CrushChat.url(crushID, in: try crush(rows)))
     }
-    let chat = try #require(CrushChat.url(crushID, in: try crush(rows.flatMap(\.rows))))
-    #expect(CrushChat.atWork(chat, since: Date(timeIntervalSince1970: 1005)) == ["d": name])
+    var sent = CrushChat.Sent()
+    for count in 1...rows.count {
+        let chat = try chat(rows[..<count].flatMap(\.rows) + [("assistant", [])])
+        #expect(sent.atWork(chat, since: .distantPast) == rows[count - 1].atWork, "after \(count)")
+    }
+    let all = rows.flatMap(\.rows)
+    #expect(sent.atWork(try chat(all.map { ($0.role, []) }), since: .distantPast) == ["a": "Look at the tests"])
+    var since = CrushChat.Sent()
+    #expect(since.atWork(try chat(all), since: Date(timeIntervalSince1970: 1005)) == ["d": "Look at the tests"])
 }

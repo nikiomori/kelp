@@ -10,6 +10,11 @@ enum SubagentWatch {
     private static let pause: TimeInterval = 2
     /// The agents with no hooks whose turn may end before the agents it sent. fx says that it works until those end.
     static let untold: Set<String> = ["crush", "hermes", "muse"]
+    /// The chat of a Crush or a Hermes, and what was read of the agents it sent.
+    struct Chat {
+        let file: URL
+        var crush = CrushChat.Sent()
+    }
 
     /// Those at work as a turn ends whose Stop doesn't say, the way Claude Code's tells of them.
     static func atWork(_ ls: LiveSession, _ sessions: Sessions) -> [JSONValue] {
@@ -24,14 +29,14 @@ enum SubagentWatch {
     /// it for them.
     static func settle(_ ls: LiveSession, _ sessions: Sessions) {
         guard ls.state.withLock({ $0.shown.unsettled != nil }) else { return }
-        look(at: ls, sessions)
+        look(at: ls, sessions, turnEnds: true)
         if ls.settle() { start(ls, sessions) }
     }
 
     /// Puts the subagents that the agent's files have at work on the row.
-    private static func look(at ls: LiveSession, _ sessions: Sessions) {
+    private static func look(at ls: LiveSession, _ sessions: Sessions, turnEnds: Bool = false) {
         let known = ls.snapshot.subagents ?? [:]
-        guard let work = inFiles(of: ls, known: Set(known.keys), sessions) else { return }
+        guard let work = inFiles(of: ls, known: Set(known.keys), sessions, turnEnds: turnEnds) else { return }
         let ended = known.keys.filter { work[$0] == nil }, more = work.filter { known[$0.key] == nil }
         guard !ended.isEmpty || !more.isEmpty else { return }
         for id in ended { _ = ls.subagent(id, kind: nil, task: nil) }
@@ -43,7 +48,7 @@ enum SubagentWatch {
     /// Limit: the files on a host aren't read. There one of Codex's that failed holds the turn till `releaseStale` ends
     /// it, and Crush's and Hermes' hold none.
     private static func inFiles(
-        of ls: LiveSession, known: Set<String>, _ sessions: Sessions
+        of ls: LiveSession, known: Set<String>, _ sessions: Sessions, turnEnds: Bool
     ) -> [String: String]? {
         let session = ls.snapshot, conversations = sessions.agentUsage.conversations
         if session.agent == Session.codexAgent {
@@ -51,23 +56,37 @@ enum SubagentWatch {
                 SubagentTranscript.codexAtWork(parent: URL(fileURLWithPath: $0), known: known)
             }
         }
-        guard ["crush", "hermes"].contains(session.agent), conversations.host(of: session) == nil,
-            let chat = conversations.chatFile(of: session, live: ls)
-        else { return nil }
+        guard ["crush", "hermes"].contains(session.agent), conversations.host(of: session) == nil else { return nil }
+        // Which chat a Hermes is in takes a process listing: asked as a turn ends, not at each look.
+        let before = ls.state.withLock(\.shown.chat)
+        let now = turnEnds || before == nil ? conversations.chatFile(of: session, live: ls) : nil
+        guard var chat = now.map({ Chat(file: $0) }) ?? before else { return nil }
+        if let before, before.file == chat.file { chat = before }
         let began = Conversations.began(session)
-        return session.agent == "crush"
-            ? CrushChat.atWork(chat, since: began) : HermesChat.atWork(chat, since: began)
+        let work =
+            session.agent == "crush"
+            ? chat.crush.atWork(chat.file, since: began) : HermesChat.atWork(chat.file, since: began)
+        ls.state.withLock { [chat] in $0.shown.chat = chat }
+        return work
     }
 
     /// Ends the turn that is held for subagents once they are done. The end of the last one starts most agents again;
     /// Codex goes on only with the user's next message.
-    static func start(_ ls: LiveSession, _ sessions: Sessions, quiet: Date? = nil) {
+    static func start(_ ls: LiveSession, _ sessions: Sessions) {
+        let isWatched = ls.state.withLock { st in
+            defer { st.shown.isWatched = true }
+            return st.shown.isWatched
+        }
+        if !isWatched { lookAgain(ls, sessions, quiet: nil) }
+    }
+
+    private static func lookAgain(_ ls: LiveSession, _ sessions: Sessions, quiet: Date?) {
         DispatchQueue.global().asyncAfter(deadline: .now() + pause) { [weak sessions] in
             guard let sessions, ls.isWatched() else { return }
             look(at: ls, sessions)
             let done = ls.subagentsDone
             if let done, done == quiet { ls.release(done) }
-            start(ls, sessions, quiet: done)
+            lookAgain(ls, sessions, quiet: done)
         }
     }
 }
@@ -93,7 +112,7 @@ extension LiveSession.State {
 }
 
 extension LiveSession {
-    /// `SubagentWatch.settle` once the row has the subagents at work. Returns whether they aren't looked after yet.
+    /// `SubagentWatch.settle` once the row has the subagents at work. Returns whether the turn is held for them.
     fileprivate func settle() -> Bool {
         state.withLock { st in
             guard let report = st.shown.unsettled else { return false }   // it said something else meanwhile
@@ -113,8 +132,7 @@ extension LiveSession {
                 (st.record.unread, st.kept.unheard) = (true, [])
             }
             emit(st.sync() ?? st.record)
-            defer { st.shown.isWatched = true }
-            return !st.shown.isWatched
+            return true
         }
     }
 
