@@ -80,5 +80,45 @@ extension OneAtATime {
             }
             #expect(menus.contains { $0.items.contains { $0.title == title } })
         }
+
+        /// Quick Look has all pictures of an answer, and all files that wait to be sent, whichever was pressed: its arrow
+        /// keys go on from there. One in a quote or a list is one of them.
+        @Test func aPictureOpensAmongTheOthers() async throws {
+            let folder = tmp(), names = ["one.png", "two.png", "three.png"]
+            let picture = try #require(
+                NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 30, bitsPerSample: 8, samplesPerPixel: 4,
+                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?
+                    .representation(using: .png, properties: [:]))
+            for name in names { try picture.write(to: folder.appendingPathComponent(name)) }
+            let model = chat { $0.cwd = folder.path }
+            var row: [String] = [], first: Int?
+            model.quickLook = { (row, first) = ($0.map(\.lastPathComponent), $1) }
+            let words = "![one.png](one.png)\n\n> ![two.png](two.png)\n\n- ![three.png](three.png)\n\n![Gone](gone.png)"
+            let answer = AnswerText(
+                turn: "1", blocks: ChatMarkdown.blocks(words), code: .primary, needle: "", model: model)
+            let files = ChatFiles(files: .constant(names.map { folder.path + "/" + $0 }), model: model)
+            for window in [window(answer), window(files)] {
+                for (index, name) in names.enumerated() {
+                    first = nil
+                    let opened = try await waitFor {
+                        read(window).filter { $0.spokenWords == name }.forEach { $0.spokenPress() }
+                        return first != nil
+                    }
+                    #expect(opened && row == names && first == index, "\(name): \(row) \(first ?? -1)")
+                }
+            }
+        }
+
+        /// A right click on a picture that waits to be sent offers what it does on every other. A document has no menu.
+        @Test(
+            arguments: [("a.png", ["Copy Picture", "Save As…", "Open in Preview"]), ("a.pdf", nil)]
+                as [(String, [String]?)])
+        func aPictureInTheFieldHasItsMenu(name: String, titles: [String]?) throws {
+            let window = window(ChatFiles(files: .constant(["/p/" + name]), model: chat()))
+            let tile = try #require(read(window).first { $0.spokenWords == name })
+            let menu = Hand(window: window).menu(window.convertFromScreen(tile.spokenFrame).spot)
+            #expect(menu?.items.map(\.title) == titles)
+        }
     }
 }
