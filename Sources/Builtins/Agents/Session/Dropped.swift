@@ -43,12 +43,13 @@ struct Dropped {
         else { return [] }
         var files: [String] = []
         rich.enumerateAttribute(.attachment, in: NSRange(location: 0, length: rich.length)) { held, _, _ in
-            guard let file = (held as? NSTextAttachment)?.fileWrapper, let bytes = file.regularFileContents,
+            guard let file = (held as? NSTextAttachment)?.fileWrapper, !file.isSymbolicLink,
                 let url = Self.file(named: file.preferredFilename ?? "Picture.png")
             else { return }
-            HostDrop.log.attempt("saving a file out of words") { try bytes.write(to: url) }.map {
-                files.append(url.path)
-            }
+            // TextEdit keeps folders and bundles too.
+            HostDrop.log.attempt("saving a file out of words") {
+                try file.write(to: url, originalContentsURL: nil)
+            }.map { files.append(url.path) }
         }
         return files
     }

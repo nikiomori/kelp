@@ -84,7 +84,7 @@ struct ChatFoot: View {
             }
             .padding(.horizontal, Metrics.gapWide)
         }
-        if let missing = model.missing(model.draft.files) {
+        if let missing = model.missing(model.draft) {
             Text(verbatim: missing)
                 .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
         }

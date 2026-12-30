@@ -73,7 +73,7 @@ func aPaneThatGoesLeavesTheKeysToItsNeighbour(gone: String, next: String) throws
     var layout = try layout("A|B", way: "A B")
     let b = try #require(layout.focused)
     let aside = layout.newGroup(beside: b, vertical: true)
-    layout.add("file:///aside", to: aside)
+    layout.select(layout.add("file:///aside", to: aside).id)
     layout.focused = b   // `showAside` leaves the keys where they are
     layout.remove(try #require(layout.tab(uri: "session:B")?.id))
     #expect(layout.focusedGroup?.selectedTab?.uri == "session:A")

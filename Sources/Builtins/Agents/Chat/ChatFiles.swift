@@ -152,11 +152,16 @@ extension ChatModel {
         return rest
     }
 
-    /// Says which of `files` are no longer there, once ↩ found that out.
-    func missing(_ files: [String]) -> String? {
-        let names = gone.filter(files.contains).map { ($0 as NSString).lastPathComponent }
-        guard !names.isEmpty else { return nil }
-        return String(localized: "Can’t find \(names.formatted(.list(type: .and))). ↩ again sends the rest.")
+    /// Says which files of the message are no longer there, once ↩ found that out.
+    func missing(_ draft: ChatDraft) -> String? {
+        let missing = gone.filter(draft.files.contains)
+        guard !missing.isEmpty else { return nil }
+        let names = missing.map { ($0 as NSString).lastPathComponent }.formatted(.list(type: .and))
+        var rest = draft
+        rest.files.removeAll(where: missing.contains)
+        return rest.isEmpty
+            ? String(localized: "Can’t find \(names).")
+            : String(localized: "Can’t find \(names). ↩ again sends the rest.")
     }
 }
 

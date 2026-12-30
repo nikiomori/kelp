@@ -106,10 +106,14 @@ extension ChatModel {
 
     /// Sends the edited message, to a new chat with `apart`.
     func sendEdited(apart: Bool = false) async {
-        guard let edit = editing, edit.sends == nil, !edit.draft.isEmpty else { return }
+        guard let asked = editing, asked.sends == nil, !asked.draft.isEmpty else { return }
+        // While it is sent the keys are in the field below. A message that stays for a file that is gone keeps them.
+        guard let draft = await withoutGone(asked.draft), let edit = editing, edit.turn == asked.turn,
+            edit.draft == asked.draft, edit.sends == nil
+        else { return }
         editing?.sends = edit.draft.text
         defer { if editing?.turn == edit.turn { editing?.sends = nil } }
-        guard let draft = await withoutGone(edit.draft), let text = await written(draft) else { return }
+        guard let text = await written(draft) else { return }
         let prompt = [text, edit.rest].compactMap(\.self).joined(separator: "\n\n")
         if editing?.turn == edit.turn { editing?.sends = prompt }
         if apart {
