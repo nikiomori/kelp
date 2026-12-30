@@ -160,6 +160,29 @@ import os
     release.signal()
 }
 
+/// The chats there were before Kelp noted who wrote in them never close by themselves. One that ended has nothing to
+/// close, and a new one isn't marked.
+@Test func theChatsBeforeTheUpdateStay() throws {
+    let path = tmp().appendingPathComponent("kelp.db").path
+    let all = [AgentStatus.done, .paused, .working, .exited].map { Session(cwd: "/", command: "claude", status: $0) }
+    do {
+        let s = try Store(path: path)
+        for chat in all { try s.save(chat) }
+        // As it was before: without the two columns, and without the note that they were added.
+        try s.db.write { db in
+            try db.execute(
+                sql: """
+                    ALTER TABLE session DROP COLUMN landed; ALTER TABLE session DROP COLUMN userWrote;
+                    DELETE FROM grdb_migrations WHERE identifier = 'session.landed'
+                    """)
+        }
+    }
+    let s = try Store(path: path)
+    #expect(try all.map { try s.session($0.id)?.userWrote } == [true, true, true, nil])
+    let new = try s.save(Session(cwd: "/", command: "claude", status: .done))
+    #expect(try s.session(new.id)?.userWrote == nil)
+}
+
 /// What the daemon decides by and keeps for itself is copied out of the app's state once, where any `state.set` could
 /// write it: the trust as it was, the port forwardings from the JSON string they were kept in. The old rows stay for an
 /// older daemon on the same store, and a stale one there doesn't win over the daemon's own.

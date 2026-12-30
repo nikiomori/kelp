@@ -127,6 +127,8 @@ extension Store {
                 t.add(column: "landed", .datetime)
                 t.add(column: "userWrote", .boolean)
             }
+            // Nobody knows what was written in the chats there are, so none of them closes by itself.
+            try db.execute(sql: "UPDATE session SET userWrote = 1 WHERE status <> 'exited'")
         }
     }
 }

@@ -77,6 +77,8 @@ extension SessionCreate: Handled {
         if overview, let asker {
             sessions.existing(asker)?.state.withLock { $0.kept.turnRights.startedAgent() }
         }
+        let byUser = sessions.store.agent(origin: Sessions.asker) == nil
+        sessions.existing(session.id)?.begun(with: prompt, draft: draft, byUser: byUser)
         return session
     }
 }
@@ -193,7 +195,9 @@ extension SessionFork: Handled {
         if fromStart != true { launch.pages = try sessions.pagesUsed(by: old) }
         launch.kelpProfile = old.kelpProfile
         if let cols, let rows, cols > 0, rows > 0 { (launch.cols, launch.rows) = (UInt16(cols), UInt16(rows)) }
-        return try sessions.spawn(cwd: old.cwd, manifest: manifest, worktreeId: old.worktreeId, launch)
+        let copied = try sessions.spawn(cwd: old.cwd, manifest: manifest, worktreeId: old.worktreeId, launch)
+        sessions.existing(copied.id)?.begun(with: prompt, draft: false, byUser: true)
+        return copied
     }
 
     /// The command that goes on from a copy of `conversation`, one the session was in before.

@@ -1,8 +1,8 @@
 import Foundation
 
 // A chat that works on a goal's task (`TreeTask`) closes by itself with its workspace once the task is merged, unless
-// the user stepped in: they wrote in it (`Session.userWrote`) or have it open. `Session.landed` is when the task was
-// merged, for a chat that closed and for one that stayed.
+// the user stepped in: they began it or wrote in it (`Session.userWrote`), or have it open. `Session.landed` is when
+// the task was merged, for a chat that closed and for one that stayed.
 
 extension Session {
     /// When its task got into the base branch, while the chat rests. Its row has a green tick then, and the chat says

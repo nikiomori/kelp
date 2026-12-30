@@ -189,17 +189,15 @@ enum Written: String, CaseIterable, Sendable {
     var isWriting: Bool { [.sent, .held, .typed, .typedInKitty, .attached].contains(self) }
 }
 
-/// Only what the user sends counts as writing in a chat: not what Kelp started it with, a draft, or an agent's words.
+/// Only what the user sends counts as writing in a chat: not a draft, or an agent's words.
 @Test(arguments: Written.allCases) func whatCountsAsTheUsersWriting(_ how: Written) async throws {
     let r = try await world(agents: [fake])
     defer { r.d.stop() }
-    let chat = try await r.c.call(
-        SessionCreate(worktreeId: try await firstWorkspace(r).id, agent: "fake", prompt: "Split it."))
+    let chat = try await r.c.call(SessionCreate(worktreeId: try await firstWorkspace(r).id, agent: "fake"))
     let live = try #require(r.d.sessions.existing(chat.id))
     func reads(_ words: String) async throws -> Bool {
         try await waitFor(10) { try await r.c.call(SessionRead(id: chat.id)).contains(words) }
     }
-    #expect(try await reads("Split it."))
     #expect(try await isDone(r, chat.id))
     #expect(live.snapshot.userWrote == nil)
 
@@ -230,4 +228,29 @@ enum Written: String, CaseIterable, Sendable {
     if how.isWriting { #expect(try await waitFor(5) { live.snapshot.userWrote == true }) }
     live.waitInOrder()
     #expect(try r.d.store.session(chat.id)?.userWrote == (how.isWriting ? true : nil))
+}
+
+/// A chat begun with the user's message is one they wrote in: a new one, or a copy asked something else. One begun
+/// empty, with a draft or by an agent isn't, until they send something.
+@Test(
+    arguments: [
+        ("Split it.", nil, false, true), ("Split it.", true, false, nil), (nil, nil, false, nil), ("", nil, false, nil),
+        ("Split it.", nil, true, nil)
+    ] as [(String?, Bool?, Bool, Bool?)])
+func aChatBegunWithTheUsersWordsIsTheirs(_ words: String?, draft: Bool?, byAgent: Bool, wrote: Bool?) async throws {
+    var agent = fake
+    agent.transcript = .codex   // one whose chats can be copied
+    let r = try await world(agents: [agent])
+    defer { r.d.stop() }
+    let place = try await firstWorkspace(r).id
+    let first = try await r.c.call(SessionCreate(worktreeId: place, agent: "fake"))
+    if byAgent { for id in 0..<64 { r.d.clients.connection(id)?.owner.withLock { $0 = .session(first.id) } } }
+    let chat = try await r.c.call(SessionCreate(worktreeId: place, agent: "fake", prompt: words, draft: draft))
+    let live = try #require(r.d.sessions.existing(chat.id))
+    live.waitInOrder()
+    #expect(try r.d.store.session(chat.id)?.userWrote == wrote)
+    guard !byAgent, draft == nil else { return }
+    let copy = try await r.c.call(SessionFork(id: first.id, fromStart: true, prompt: words))
+    r.d.sessions.existing(copy.id)?.waitInOrder()
+    #expect(try r.d.store.session(copy.id)?.userWrote == wrote)
 }
