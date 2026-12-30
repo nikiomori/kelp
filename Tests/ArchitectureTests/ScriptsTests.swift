@@ -82,12 +82,11 @@ func wholeRunFailsARunThatEndedBeforeItsSummary(printed: [String], status: Int32
     #expect(process.terminationStatus == exits)
 }
 
-/// `scripts/crash-report.py` says where a program crashed, by the newest report since then: functions, never a path.
+/// `scripts/crash-report.py` says where a program crashed, by the report of that moment: functions, never a path.
 @Test func aCrashIsReadFromItsReport() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
-    let start = folder.appendingPathComponent("start")
     func write(_ name: String, _ symbol: String) throws {
         let report = """
             {"app_name":"tides"}
@@ -103,13 +102,12 @@ func wholeRunFailsARunThatEndedBeforeItsSummary(printed: [String], status: Int32
     try FileManager.default.setAttributes(
         [.modificationDate: Date(timeIntervalSinceNow: -60)],
         ofItemAtPath: folder.appendingPathComponent("before.ips").path)
-    try Data().write(to: start)
     try Data("half".utf8).write(to: folder.appendingPathComponent("unfinished.ips"))
     try write("now.ips", "Chart.draw()")
     let process = Process(), out = Pipe()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
     process.arguments = [
-        "python3", root.appendingPathComponent("scripts/crash-report.py").path, start.path, folder.path
+        "python3", root.appendingPathComponent("scripts/crash-report.py").path, folder.path
     ]
     process.standardOutput = out
     try process.run()

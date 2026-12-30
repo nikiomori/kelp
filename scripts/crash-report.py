@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Prints where a program crashed, by macOS's newest report since FILE was made: names of functions, no paths.
-macOS writes it some seconds after the crash. Usage: scripts/crash-report.py FILE [FOLDER of the reports]"""
+"""Prints where the program that just ended crashed, by macOS's report: names of functions, no paths. macOS writes it
+some seconds after the crash; an older one is another program's.
+Usage: scripts/crash-report.py [FOLDER of the reports]"""
 import json
 import os
 import re
 import sys
 import time
 
-since = os.stat(sys.argv[1]).st_birthtime
-folder = sys.argv[2] if len(sys.argv) > 2 else os.path.expanduser("~/Library/Logs/DiagnosticReports")
+since = time.time() - 5
+folder = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/Library/Logs/DiagnosticReports")
 
 
 def newest():
