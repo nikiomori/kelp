@@ -149,8 +149,7 @@ struct ChatThought: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
             Button {
-                model.holds = true
-                withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
+                model.unfolds { open.toggle() }
             } label: {
                 HStack(spacing: Metrics.gap) {
                     Text("Thought for \(ChatAnswer.took(thought.seconds))")

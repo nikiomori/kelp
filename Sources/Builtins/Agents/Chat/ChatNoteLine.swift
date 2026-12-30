@@ -14,8 +14,7 @@ struct ChatNoteLine: View {
                 line.frame(minHeight: Metrics.iconButton)   // as high as one that unfolds
             } else {
                 Button {
-                    model.holds = true
-                    withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
+                    model.unfolds { open.toggle() }
                 } label: {
                     line
                 }

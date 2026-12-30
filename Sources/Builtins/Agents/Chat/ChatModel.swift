@@ -109,6 +109,8 @@ final class ChatModel {
     /// Something on the page was opened by hand, so it grows downwards from there: what was clicked stays under the
     /// pointer. Back at its end, the page follows new words again.
     var holds = false
+    /// It opens or shuts right now (`unfolds`).
+    var isUnfolding = false
     /// The user works in a page the agent made (`ListedPages.Sight.live`).
     var isInPage = false
 

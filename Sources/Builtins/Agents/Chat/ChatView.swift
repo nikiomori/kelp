@@ -188,7 +188,7 @@ struct ChatView: View {
                     .background { ChatScroll(handle: page, away: away) { showMore(under: $0, $1) } }
                     .id(Self.end)
                 }
-                .defaultScrollAnchor(model.holds || away ? .top : .bottom)
+                .defaultScrollAnchor(model.holds || away || model.isUnfolding ? .top : .bottom)
                 .overlay(alignment: .bottom) {
                     LatestPill(isShown: away) { go(to: nil, slides: false) }
                         .padding(.bottom, Metrics.gapWide).inColumn(of: place, .center)
@@ -242,6 +242,8 @@ struct ChatView: View {
         if changes, !away, !now.isCut, !model.holds, !page.leaves { return page.stays(atEnd: true) }
         // What they read further up stays where it is.
         if changes { page.stays() }
+        // What opens at the end grows bit by bit: at its first step the end is still in sight.
+        if !now.away, model.isUnfolding, now.height > before.height { return }
         if !now.away { return isBack() }
         if !away { model.keepPages() }
         away = true

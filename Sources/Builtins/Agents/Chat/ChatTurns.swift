@@ -239,8 +239,7 @@ private struct RunOfTools: View {
 
     private var line: some View {
         Button {
-            model.holds = true
-            withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
+            model.unfolds { open.toggle() }
         } label: {
             HStack(spacing: Metrics.gap) {
                 Text(verbatim: model.line(of: turn))

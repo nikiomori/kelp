@@ -53,8 +53,7 @@ final class ChatOpened {
         let shown = opens ? await model.changes(in: file, of: turn) : nil
         // A picture, a file too big to send, a turn Kelp kept no copy of: beside the chat it says which.
         if opens, shown == nil { return await model.open(file, of: turn) }
-        model.holds = true
-        withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { changes[file.path] = shown }
+        model.unfolds { changes[file.path] = shown }
     }
 
     /// The agent changed a file again in the same turn.
@@ -250,8 +249,7 @@ private struct ChatWorkLine: View {
     @ViewBuilder private var count: some View {
         if !made.files.isEmpty {
             Button {
-                model.holds = true
-                withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { opened.lists.toggle() }
+                model.unfolds { opened.lists.toggle() }
             } label: {
                 HStack(spacing: Metrics.gap) {
                     Text("\(made.files.count) files")
