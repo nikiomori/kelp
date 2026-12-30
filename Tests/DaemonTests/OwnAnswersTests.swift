@@ -82,7 +82,9 @@ func theQuestionOnTheScreenHasTheAgentsAnswers(at: Int, keys: String, then next:
         try #require(try await waitFor(15) { try await chat.row()?.choices == own })
         #expect(chat.told["touch b.txt"] == nil)
     } else {
-        try await Task.sleep(for: .seconds(1.5))   // the moment in which the next in line would be asked
+        // The moment in which the next in line would be asked.
+        chat.live.state.withLock { ($0.namesNextBy, $0.dialog.answered) = (.distantPast, nil) }
+        chat.live.tick()
         #expect(try await chat.row()?.status == (at == 1 ? .working : .idle))
         #expect(chat.told["touch b.txt"] == (at == 1 ? nil : "none"))
     }
@@ -97,7 +99,8 @@ func theQuestionOnTheScreenHasTheAgentsAnswers(at: Int, keys: String, then next:
     try await chat.asks(String(repeating: "touch a.txt\n", count: 800), at: 1, waits: false)
     chat.live.write(Data("\r".utf8))
     try #require(try await waitFor(10) { chat.live.state.withLock(\.isNamedAlone) })
-    try await Task.sleep(for: .seconds(1.5))
+    chat.live.state.withLock { ($0.dialog.read, $0.dialog.next) = (-1, .distantPast) }
+    chat.live.readDialog()
     let row = try #require(try await chat.row())
     #expect(row.status == .waiting && row.choices == nil && row.asksWhole == nil)
     #expect(try await !chat.choose("allow", on: row))
