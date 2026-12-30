@@ -8,7 +8,9 @@ import EditorKit
 /// Source Control marks a merge conflict resolved.
 @MainActor
 final class ConflictBar {
-    private(set) lazy var bar: Bar = {
+    /// Empty until the file has a conflict, which most never do: every file that opened waited for its buttons.
+    let bar = NSView()
+    private lazy var content: Bar = {
         let icon = NSImageView(image: NSImage.symbol("arrow.triangle.merge"))
         icon.symbolConfiguration = .chrome()
         icon.contentTintColor = .needsYou
@@ -24,7 +26,7 @@ final class ConflictBar {
         String(localized: "Keep Mine"), String(localized: "Use Disk"), String(localized: "Keep Both")
     ]
     /// The bar's state, which keeps its room in a narrow pane before the buttons do.
-    private let label: NSTextField = {
+    private lazy var label: NSTextField = {
         let label = NSTextField.label("", font: .ui(TextSize.row))
         label.setContentCompressionResistancePriority(.defaultHigh + 1, for: .horizontal)
         return label
@@ -43,6 +45,7 @@ final class ConflictBar {
 
     init(editor: CodeEditor) {
         self.editor = editor
+        bar.isHidden = true
         refresh()
     }
 
@@ -50,6 +53,7 @@ final class ConflictBar {
     func refresh() {
         conflicts = editor.map { MergeConflict.all(in: $0.text) } ?? []
         if bar.isHidden != conflicts.isEmpty {
+            if content.superview == nil { bar.pin(content) }
             // The last Accept takes it away as a dissolve over the tab, the code moving with it, not in one frame.
             bar.superview?.crossfade(conflicts.isEmpty ? Motion.fast : Motion.base)
             bar.isHidden = conflicts.isEmpty

@@ -15,7 +15,8 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
     let editor: CodeEditor
     let url: URL
     let app: AppModel
-    let web = DropWebView(frame: .zero, configuration: .pooled())
+    /// The preview. A file written on its page has none (`showsPreview`), and doesn't wait for one to be made.
+    private(set) lazy var web = DropWebView(frame: .zero, configuration: .pooled())
     let links: PreviewLinks
     /// The script world where Kelp's scripts for the preview run, and the only world `kelpSync` listens to. The page's
     /// own scripts don't run (`PreviewLinks`).
@@ -164,17 +165,8 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
         mode.controlSize = .small
         split.isVertical = true
         split.dividerStyle = .thin
-        web.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.previewNarrowest).isActive = true
-        web.navigationDelegate = links
-        links.onEnded = { [weak self] in   // a blank pane says nothing: draw it again, whole, and say so
-            self?.swappable = nil
-            self?.rerender()
-            Banner.show(String(localized: "The page stopped responding, so it was drawn again."))
-        }
-        setUpPointer()
-        web.configuration.userContentController.add(WeakHandler(self), contentWorld: Self.world, name: "kelpSync")
         split.addArrangedSubview(editor.view)
-        split.addArrangedSubview(DeviceStage(web))   // the page, or a device's screen (`DeviceControls`)
+        if !writesOnPage { addPreview() }
         editor.view.clipsToBounds = true
         // An agent's page has its own bar, whose ⋯ menu holds the modes (⇧⌘V cycles them), so the page gets one bar,
         // not two. Any other file has the modes in the status bar.
@@ -196,6 +188,22 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
         rerender()
         if [.canvas, .motion, .markdown, .slides].contains(page) { followCanvas() }   // what `kelp artifact check` asks
     }
+
+    private func addPreview() {
+        web.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.previewNarrowest).isActive = true
+        web.navigationDelegate = links
+        links.onEnded = { [weak self] in   // a blank pane says nothing: draw it again, whole, and say so
+            self?.swappable = nil
+            self?.rerender()
+            Banner.show(String(localized: "The page stopped responding, so it was drawn again."))
+        }
+        setUpPointer()
+        web.configuration.userContentController.add(WeakHandler(self), contentWorld: Self.world, name: "kelpSync")
+        split.addArrangedSubview(DeviceStage(web))   // the page, or a device's screen (`DeviceControls`)
+    }
+
+    /// Whether the preview is on screen.
+    var showsPreview: Bool { !writesOnPage && !web.isHidden }
 
     /// Connects the file's status bar. The status bar is told whether the source is on screen, and it gets the control
     /// for the modes, unless this is an agent's page, which has them in the ⋯ menu of its own bar. Call it
@@ -237,7 +245,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
 
     @objc private func scrolled() {
         if !tools.bar.isHidden { placeSelectionBar() }
-        guard currentMode == "split", !web.isHidden, Date() > followingPreview else { return }
+        guard currentMode == "split", showsPreview, Date() > followingPreview else { return }
         runJS("kelpToLine(\(editor.topLine))")
     }
 
@@ -289,7 +297,7 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        if !positioned, !web.isHidden, split.bounds.width > 700 {
+        if !positioned, showsPreview, split.bounds.width > 700 {
             positioned = true
             split.setPosition(split.bounds.width / 2, ofDividerAt: 0)
         }
@@ -328,11 +336,11 @@ final class MarkdownTab: NSViewController, WKScriptMessageHandler {
         let segment = modeSegment, onPage = writesOnPage
         editor.face = !onPage ? .code : segment == 2 ? .page : .written
         editor.view.isHidden = segment == 2 && !onPage
-        web.isHidden = onPage || segment == 0 || (segment == 1 && narrow)
+        if !onPage { web.isHidden = segment == 0 || (segment == 1 && narrow) }
         onEditing?(segment != 2)
         placeSelectionBar()
         split.adjustSubviews()
         if segment == 1, !narrow { split.setPosition(split.bounds.width / 2, ofDividerAt: 0) }
-        if dirty, !web.isHidden { rerender() }
+        if dirty, showsPreview { rerender() }
     }
 }

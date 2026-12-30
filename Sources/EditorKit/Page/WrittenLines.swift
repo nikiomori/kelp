@@ -21,6 +21,7 @@ extension EditorTextView {
             }
         }
         storage.endEditing()
+        sizeToFit()
         typingAttributes = page.look.attributes(PageMap("").rows[0])
         needsDisplay = true
     }

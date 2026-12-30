@@ -44,9 +44,8 @@ extension EditorTextView {
     /// The view as high as its words are now. Without a scroll view nothing else asks for the layout to its end.
     func fitField() {
         guard page.isField, let lm = layoutManager, let tc = textContainer else { return }
-        lm.ensureLayout(for: tc)
-        // The words' own rectangle leaves out the room a line has over and under them. It's asked for first: with no
-        // text, that's what lays the one line out.
+        // The words' own rectangle leaves out the room a line has over and under them. It's asked for first: that's
+        // what lays them out.
         let words = lm.usedRect(for: tc).maxY, glyphs = lm.numberOfGlyphs
         let last = glyphs > 0 ? lm.lineFragmentRect(forGlyphAt: glyphs - 1, effectiveRange: nil).maxY : 0
         page.fieldHeight = max(last, lm.extraLineFragmentRect.maxY, words)
@@ -92,8 +91,6 @@ extension CodeEditor {
         scroll.documentView = nil
         gutter = nil
         textView.page.isField = true
-        // Its height is its words', so all of them are laid out.
-        textView.layoutManager?.allowsNonContiguousLayout = false
         face = .page
         setText(text)
         textView.setSelectedRange(NSRange(location: 0, length: 0))
