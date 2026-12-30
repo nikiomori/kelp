@@ -12,7 +12,7 @@ import WorkbenchKit
 extension OneAtATime {
     /// Closing the tab of an agent in the middle of a turn asks first, naming it: Cancel keeps the tab and the session,
     /// Stop and Close closes it and holds the session for Undo.
-    @Test func aWorkingAgentsTabAsksBeforeItCloses() async throws {
+    @Test(.timeLimit(minutes: 1)) func aWorkingAgentsTabAsksBeforeItCloses() async throws {
         let rig = try await AppRig(files: [:])
         defer { rig.done() }
         let (area, window) = shownArea(rig)
@@ -33,7 +33,7 @@ extension OneAtATime {
 
     /// Close Other Tabs over two working agents asks once for both: Cancel closes nothing, and after Close every tab
     /// goes without a question of its own.
-    @Test func tabsClosingTogetherAskOnceForTheirWorkingAgents() async throws {
+    @Test(.timeLimit(minutes: 1)) func tabsClosingTogetherAskOnceForTheirWorkingAgents() async throws {
         let rig = try await AppRig(files: ["a.txt": "a\n"])
         defer { rig.done() }
         let (area, window) = shownArea(rig)
@@ -114,13 +114,12 @@ extension OneAtATime {
 @MainActor private func answering<T: Sendable>(
     _ answer: NSApplication.ModalResponse, _ closing: @escaping @MainActor () async -> T
 ) async throws -> ([String], T) {
-    let ended = Ended()
+    let ended = Ended(), asking = windowAsking()
     let task = Task { @MainActor in
         defer { ended.value = true }
         return await closing()
     }
     var asked: [String] = []
-    let asking = { NSApp.windows.first { $0.attachedSheet != nil } }
     while try await waitFor(10, { ended.value || asking() != nil }), !ended.value,
         let window = asking(), let sheet = window.attachedSheet
     {
