@@ -394,7 +394,7 @@ extension OneAtATime {
         #expect(await copilot.commands().suffix(2) == [ship, tidy])
 
         var shown = false
-        copilot.showTerminal = { shown = true }
+        copilot.showTerminal = { _ in shown = true }
         await copilot.followCommand("/ship", after: nil, wait: .seconds(0.05))
         #expect(!shown)
         await copilot.followCommand("/shop", after: nil, wait: .seconds(0.05))
@@ -572,7 +572,7 @@ extension OneAtATime {
     func onlyAScreenShowsTheTerminal(name: String, prints: Bool, works: Bool, wait: Double, shows: Bool) async {
         let (app, model, _, _) = claudeField()
         var shown = false
-        model.showTerminal = { shown = true }
+        model.showTerminal = { _ in shown = true }
         if works { app.sessions[0].status = .working }
         let last = model.turns.last?.id
         if prints {
@@ -601,7 +601,7 @@ extension OneAtATime {
         if isUsers { app.part { ChatOffers() }.own[model.place] = [.init(name: name, about: "Mine")] }
         if works { app.sessions[0].status = .working }
         var shown = false
-        model.showTerminal = { shown = true }
+        model.showTerminal = { _ in shown = true }
         await model.followCommand("/" + name, after: model.turns.last?.id, wait: .seconds(0.05))
         #expect(shown == shows)
     }
@@ -610,7 +610,7 @@ extension OneAtATime {
     @Test func theTerminalDoesntComeUnderWhatIsTyped() async {
         let (_, model, _, _) = claudeField()
         var shown = false
-        model.showTerminal = { shown = true }
+        model.showTerminal = { _ in shown = true }
         model.draft.text = "Look at the"
         await model.followCommand("/context", after: model.turns.last?.id, wait: .seconds(0.05))
         #expect(!shown)
@@ -677,7 +677,7 @@ extension OneAtATime {
         (asks.summary, asks.choiceKeys, asks.choiceAt) = ("Allow touch?", ["2", "3", "4", ""], 1)
         app.sessions = [asks]
         var answers = 0
-        model.showTerminal = { answers += 1 }   // nobody is there to take one
+        model.showTerminal = { _ in answers += 1 }   // nobody is there to take one
         let window = field(model, ChatField.Handle())
         shownWindows.append(window)
         let text = try #require(window.firstResponder as? NSTextView)

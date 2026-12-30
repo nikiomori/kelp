@@ -119,11 +119,12 @@ extension PaneView {
             let model = ChatModel(id: sessionId, app: app), field = ChatField.Handle()
             model.askedElsewhere = askCard?.isHidden == false
             model.isOther = isOther
-            if !model.isBot { model.showTerminal = { [weak self] in self?.turnToTerminal() } }
+            if !model.isBot { model.showTerminal = { [weak self] in self?.turnToTerminal(byHand: $0) } }
             field.paste = { [weak self] in self?.pasteInChat($0) ?? false }
             field.attach = { [weak self] in Task { await self?.attachFiles() } }
             let view = ChatHost(
                 rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: field))
+            field.chat = view
             view.sizingOptions = []   // it takes the terminal's place, whatever is in it
             view.translatesAutoresizingMaskIntoConstraints = false
             if let ghostty {
@@ -160,11 +161,13 @@ extension PaneView {
         focus()
     }
 
-    /// Shows this chat's terminal for something only it can show. That says nothing of the next chat.
-    private func turnToTerminal() {
+    /// Shows this chat's terminal for something only it can show. That says nothing of the next chat. Unless its button
+    /// was clicked, the terminal gets the keys only from the chat: whoever types elsewhere goes on there.
+    private func turnToTerminal(byHand: Bool) {
+        let wereFree = window?.keysAreFree != false
         ChatViews(app: app).keep(sessionId, chat: false)
         showChat(false)
-        focus()
+        if byHand || !wereFree && window?.keysAreFree == true { focus() }
     }
 }
 

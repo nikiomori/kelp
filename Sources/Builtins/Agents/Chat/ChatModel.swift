@@ -46,8 +46,9 @@ final class ChatModel {
     var askedElsewhere = false
     /// You are in another pane, so what works this chat is fainter (`View.control(of:)`).
     var isOther = false
-    /// Shows the agent's terminal in the chat's place.
-    @ObservationIgnored var showTerminal: () -> Void = {}
+    /// Shows the agent's terminal in the chat's place: `byHand` when its button was clicked, else because it has what
+    /// the chat can't show.
+    @ObservationIgnored var showTerminal: (_ byHand: Bool) -> Void = { _ in }
 
     /// What is typed and not sent, kept half a second after it last changed.
     var draft: ChatDraft {
@@ -361,7 +362,7 @@ final class ChatModel {
         if let whole = session.asksWhole {
             Task {
                 let choice = SessionChoose(id: id, answer: action, question: session.summary, whole: whole)
-                if await app.call(choice) != true { showTerminal() }
+                if await app.call(choice) != true { showTerminal(false) }
             }
             return
         }
@@ -374,7 +375,7 @@ final class ChatModel {
         Task {
             // The question is gone, or its menu can't be read: the terminal has it.
             if await app.call(SessionChoose(id: id, answer: labels[index], question: question, whole: whole)) != true {
-                showTerminal()
+                showTerminal(false)
             }
         }
     }
@@ -385,7 +386,7 @@ final class ChatModel {
         guard sheet.isLast, let answers = sheet.answers else { return self.sheet?.forward() ?? () }
         Task {
             // No hook waits for them any more: the terminal has the dialog.
-            if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal() }
+            if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal(false) }
         }
     }
 }

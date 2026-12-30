@@ -88,7 +88,7 @@ extension EditorArea {
         // asked for.
         if reuse, layout.tab(uri: uri) == nil, let tab = layout.fileTab(sameFileAs: uri, real: Self.realPath) {
             select(tab.id, focus: focus)
-            if let line = TabURI.filePath(uri).line { contents[tab.id]?.goTo(line: line) }
+            if let line = TabURI.filePath(uri).line { contents[tab.id]?.goTo(line: line, focus: focus) }
             return tab
         }
         // A terminal split keeps its original pane even if focus moved while the shell started.
@@ -144,7 +144,6 @@ extension EditorArea {
     /// stay behind your chat. So do pages, which have the pages' half (`Workbench.showOpened`).
     @discardableResult
     func showAside(_ uri: String, split: SplitDirection? = nil, reuse: Bool = true, forYou: Bool = false) -> TabRef? {
-        let typing = (view.window?.firstResponder as? NSView)?.isDescendant(of: view) == true
         let yours = layout.focusedGroup?.selectedTab?.id
         let noted = app.workbench.history
         let onTop =
@@ -161,11 +160,16 @@ extension EditorArea {
             shown.map(refreshGroup)
             refreshGroup(gid)
         }
-        if typing { focusSelected() }   // a new pane rebuilds the area, which takes the keys from the terminal
+        focusSelected(ifFree: true)
         return tab
     }
 
-    func closeTab(_ id: String, remember: Bool = true) { Task { await closeTabAsking(id, remember: remember) } }
+    /// The user closes a tab. When it was the one in front, what is in front then gets the keys, also from a list that
+    /// had them, but not from a web page in front.
+    func closeTab(_ id: String) {
+        let isFront = layout.focusedGroup?.selectedTab?.id == id
+        Task { if await closeTabAsking(id), isFront, !app.workbench.placeInFront { focusSelected() } }
+    }
 
     /// Closes the tab once the tab agrees (its questions are awaited sheets), and returns false when it stays. With
     /// `remember`, ⇧⌘T can bring it back; pass false when Kelp itself took it away (a finished commit's tab, a run
@@ -227,7 +231,8 @@ extension EditorArea {
         arrange()
         render()
         if app.workbench.chatPage?.tab == id { app.workbench.bringPage() }
-        if !app.workbench.placeInFront { focusSelected() }   // one that ends by itself leaves the web page its keys
+        // One may end by itself, while a web page is in front or you type in another pane.
+        if !app.workbench.placeInFront { focusSelected(ifFree: true) }
     }
 
     /// The sessions being looked at. A finished agent counts as read after a second on screen among these (`Glances`).

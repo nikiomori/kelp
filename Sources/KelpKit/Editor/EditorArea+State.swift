@@ -21,11 +21,14 @@ extension EditorArea {
 
     /// Gives the keys to the tab in front, or to the start page. AppKit would give them to a hidden view too, and what
     /// is typed over a web page would go to a chat out of sight. A page that got them meanwhile keeps them, and a card
-    /// over the tabs has them while it's there.
-    func focusSelected() {
+    /// over the tabs has them while it's there. After a change that nobody made by hand (`ifFree`) they stay with
+    /// whoever has them: the tab gets them only when what had them went.
+    func focusSelected(ifFree: Bool = false) {
         let hadPage = app.workbench.webHasKeys
         DispatchQueue.main.async { [weak self] in
-            guard let self, !view.isHiddenOrHasHiddenAncestor, hadPage || !app.workbench.webHasKeys else { return }
+            guard let self, !view.isHiddenOrHasHiddenAncestor, hadPage || !app.workbench.webHasKeys,
+                !ifFree || view.window?.keysAreFree == true
+            else { return }
             if let look {
                 if !hasKeys(look) { view.window?.makeFirstResponder(look.card) }
             } else if let tab = layout.focusedGroup?.selectedTab {

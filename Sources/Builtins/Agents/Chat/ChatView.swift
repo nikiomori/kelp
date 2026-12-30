@@ -75,14 +75,14 @@ struct ChatView: View {
             ) {
                 if !ended.isEmpty { Text(verbatim: ended).textSelection(.enabled) }
             } actions: {
-                Button(String(localized: "Show Terminal")) { model.showTerminal() }
+                Button(String(localized: "Show Terminal")) { model.showTerminal(true) }
             }
         } else if let failed = model.failed {
             EmptyState(String(localized: "Can’t Read This Conversation"), symbol: "exclamationmark.triangle") {
                 Text(failed)
             } actions: {
                 Button(String(localized: "Try Again")) { Task { await model.load() } }
-                if !model.isBot { Button(String(localized: "Show Terminal")) { model.showTerminal() } }
+                if !model.isBot { Button(String(localized: "Show Terminal")) { model.showTerminal(true) } }
             }
         } else if model.asksFirst {
             let name = model.app.catalog.name(model.session?.agent), signIn = model.conversation?.signIn == true
@@ -97,13 +97,13 @@ struct ChatView: View {
                         ? String(localized: "Sign in, or choose a provider, in its terminal.")
                         : String(localized: "Answer it in the terminal."))
             } actions: {
-                Button(String(localized: "Show Terminal")) { model.showTerminal() }
+                Button(String(localized: "Show Terminal")) { model.showTerminal(true) }
             }
         } else if model.unreadable {
             EmptyState(String(localized: "Kelp can’t read this conversation."), symbol: "text.bubble") {
                 Text("The agent is still running in its terminal.")
             } actions: {
-                Button(String(localized: "Show Terminal")) { model.showTerminal() }
+                Button(String(localized: "Show Terminal")) { model.showTerminal(true) }
             }
         } else if model.loaded, !model.working {
             Text("What should \(model.app.catalog.name(model.session?.agent)) do?")
