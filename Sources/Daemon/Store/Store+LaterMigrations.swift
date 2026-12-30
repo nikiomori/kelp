@@ -94,5 +94,29 @@ extension Store {
                 t.column("told", .text)
             }
         }
+        migrator.registerMigration("owedInput.typed") { db in   // `OwedInput.typed`
+            try db.alter(table: "owedInput") { t in
+                t.add(column: "typed", .boolean).notNull().defaults(to: false)
+            }
+        }
+        migrator.registerMigration("session.stopped") { db in   // `StoppedWords`
+            try db.alter(table: "session") { t in t.add(column: "stopped", .text) }
+        }
+        migrator.registerMigration("taskTree.title") { db in   // what the window says of a tree
+            try db.alter(table: "taskTree") { t in
+                t.add(column: "title", .text)
+                t.add(column: "asked", .datetime)
+                t.add(column: "changed", .datetime)
+            }
+        }
+        migrator.registerMigration("session.turnAt") { db in   // `Session.turnAt`
+            try db.alter(table: "session") { t in t.add(column: "turnAt", .datetime) }
+        }
+        migrator.registerMigration("session.choiceKeys") { db in   // `Session.choiceKeys`
+            try db.alter(table: "session") { t in t.add(column: "choiceKeys", .text) }
+        }
+        migrator.registerMigration("session.choiceAt") { db in   // `Session.choiceAt`
+            try db.alter(table: "session") { t in t.add(column: "choiceAt", .integer) }
+        }
     }
 }

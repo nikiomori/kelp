@@ -40,6 +40,18 @@ test('bare filenames, encoded spaces and labels that already have the line stay 
   assert.deepEqual(p.children, []);
 });
 
+test('a path with spaces is a name, for a picture as for a link; other words in parentheses stay', () => {
+  const [p] = markdown('![Chart](/a/my chart (1).png) [Queue](My App/Queue.swift:12) ![Two](./b c.png "Title") [1](see the note) f[0](a, b.c)');
+  assert.equal(p.textContent, 'Chart (my chart (1).png) Queue (Queue.swift:12) Two (b c.png) [1](see the note) f[0](a, b.c)');
+});
+
+test('two tildes strike words out, one means "about"', () => {
+  const [p] = markdown('5~10 min, or 20~30 min ~~**a** b~c~~ `~~d~~`');
+  assert.equal(p.textContent, '5~10 min, or 20~30 min a b~c ~~d~~');
+  assert.deepEqual(tags(p.children), ['del', 'code']);
+  assert.deepEqual(tags(p.children[0].children), ['strong']);
+});
+
 test('only HTTP and HTTPS destinations produce anchors', () => {
   const [p] = markdown('[HTTP](http://example.test/x) [**docs**](https://example.test/a_(b)) [go](custom://x) [mail](mailto:a@b) [run](javascript:void(0)) <script>');
   assert.equal(p.textContent, 'HTTP docs go (custom://x) mail (mailto:a@b) run (javascript:void(0)) <script>');

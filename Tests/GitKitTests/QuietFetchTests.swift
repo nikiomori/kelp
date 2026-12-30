@@ -64,3 +64,37 @@ func aFailedFetchSaysWhy(said: String, trouble: QuietFetch.Trouble, host: String
     #expect(failed.fetched == old.timeIntervalSince1970)
     #expect(try Git.lastFetch(repo, remotes: .none) == old.timeIntervalSince1970)
 }
+
+/// What a fetch says of the branches is what the last one said while none moved, and something else once one did: on
+/// the remote, or here, as in a linked worktree, whose own folder shows neither its commit nor its push.
+@Test func aQuietFetchTellsWhetherABranchMoved() throws {
+    let repo = try tempRepo(), bare = tmp().path, other = tmp().path, side = tmp().path + "/side"
+    func git(_ args: [String], in folder: String) throws { try Git.run(args, cwd: folder, remotes: .none) }
+    try git(["init", "-q", "--bare", "-b", "main"], in: bare)
+    try git(["remote", "add", "origin", bare], in: repo)
+    try git(["push", "-q", "-u", "origin", "main"], in: repo)
+    try git(["clone", "-q", bare, other], in: repo)
+    try git(["branch", "twin"], in: repo)
+    try git(["worktree", "add", "-q", "-b", "side", side], in: repo)
+    let me = ["-c", "user.email=t@t", "-c", "user.name=t"]
+    let steps: [(args: [String], folder: String, moves: Bool)] = [
+        (["status"], repo, false),
+        (["pack-refs", "--all"], repo, false),
+        (["update-ref", "refs/kelp/turns/s1", "HEAD"], repo, false),   // Kelp's own, which no list shows
+        (me + ["commit", "-q", "--allow-empty", "-m", "theirs"], other, false),   // not pushed yet
+        (["push", "-q", "origin", "main", "main:topic"], other, true),
+        (["push", "-q", "origin", ":topic"], other, true),
+        (["push", "-q", "origin", "main:refs/tags/v1"], other, true),
+        (me + ["commit", "-q", "--allow-empty", "-m", "an agent's"], side, true),
+        (["push", "-q", "origin", "side"], side, true),
+        (["branch", "-q", "-u", "origin/main"], side, true),
+        (["switch", "-q", "twin"], side, true)
+    ]
+    var last = try #require(try Git.fetchQuietly(repo, remotes: .none).refs)
+    for step in steps {
+        try git(step.args, in: step.folder)
+        let refs = try #require(try Git.fetchQuietly(repo, remotes: .none).refs)
+        #expect((refs != last) == step.moves, "\(step.args)")
+        last = refs
+    }
+}

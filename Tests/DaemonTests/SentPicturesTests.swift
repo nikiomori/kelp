@@ -8,8 +8,8 @@ import UniformTypeIdentifiers
 @testable import Daemon
 
 /// An agent that takes a pasted picture: it `says` that it reads one for `seconds`, and then whether anything was typed
-/// in that time. A line sent is printed as it came, without the folders of its paths. `first` and `then` are what it
-/// does before and after it reads one, and `shows` comes on the screen together with the picture.
+/// in that time. A line sent is printed as it came, without the folders of its paths and the marks of a paste. `first`
+/// and `then` are what it does before and after it reads one, and `shows` comes on the screen together with the picture.
 private func takesPictures(
     says: String = "Pasting…", seconds: Double = 0.6, first: String = "", shows: String = "", then: String = ""
 ) -> AgentManifest {
@@ -18,12 +18,12 @@ private func takesPictures(
           $| = 1; print "\e[?2004hready\r\n"; my $in = "";
           while (sysread(STDIN, my $c, 1)) {
             $in .= $c;
-            if ($in =~ m{\e\[200~(?:.*/)?(.*?)\e\[201~$}s) {
+            if ($in =~ m{\e\[200~(?:.*/)?([^/]*\.(?:png|jpg))\e\[201~$}s) {
               my $name = $1; $in = ""; FIRST; print "SAYS"; select(undef, undef, undef, SECONDS);
               my $r = ""; vec($r, 0, 1) = 1;
               print "\r\e[K", (select($r, undef, undef, 0) ? "early" : "in time"), " $name\r\nSHOWS"; THEN;
             } elsif ($c eq "\r") {
-              $in =~ s/\r$//; $in =~ s{/(?:\\.|[^\\\s])*/}{}g; print "sent [$in]\r\n"; $in = "";
+              $in =~ s/\r$|\e\[20[01]~//g; $in =~ s{/(?:\\.|[^\\\s])*/}{}g; print "sent [$in]\r\n"; $in = "";
             }
           }'
         """#
@@ -42,7 +42,7 @@ private struct Looks {
         let w = try daemon(agents: [agent])
         let paths = ["a.png", "b c.png"].map { w.root.appendingPathComponent($0) }
         for path in paths { try Data().write(to: path) }
-        let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "looks")).id
+        let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: agent.id)).id
         #expect(try await waitFor(10) { w.d.sessions.existing(id)?.takesPastes == true })
         message = paths.map { ShellQuote.escapedPath($0.path) }.joined(separator: " ") + " Look at both"
         (self.w, self.id) = ((w.d, w.c, w.root), id)
@@ -57,7 +57,8 @@ private struct Looks {
 }
 
 /// A picture a message begins with goes in a paste of its own, and the words once the agent has it. An agent that isn't
-/// known to take one gets the path as words. A path is no command, so a space goes before one.
+/// known to take one gets the path as words. A path is no command, so a space goes before one, and one goes after a name
+/// (`AgentManifest.spaced`).
 @Test(
     arguments: [
         ("named", "Pasting…", ["in time a.png", #"in time b\ c.png"#, "sent [ Look at both]"]),
@@ -73,7 +74,7 @@ func anAgentGetsAPictureAsATerminalGivesIt(takes: String?, says: String, shown: 
     let alone = String(chat.message.prefix { $0 != " " })
     for (text, line) in [
         ("/etc/hosts is long", "sent [ hosts is long]"), ("/compact now", "sent [/compact now]"),
-        (alone, takes == "named" ? "sent []" : "sent [ a.png]")
+        ("Look at @README.md", "sent [Look at @README.md ]"), (alone, takes == "named" ? "sent []" : "sent [ a.png ]")
     ] {
         try await chat.send(text)
         #expect(try await waitFor(10) { try await chat.lines().last == line })
@@ -140,12 +141,18 @@ func aPictureIsCopiedAsItLooks(type: UTType, isClear: Bool, ending: String, size
         print "\e[2J\e[Hanswered [$keys]\r\n❯ "
         """#
     let menu = #"\r\n› 1. Yes, proceed (y)\r\n  2. No (esc)"#
-    let chat = try await Looks(takesPictures(shows: menu, then: asks), takes: "named")
+    var agent = takesPictures(shows: menu, then: asks)
+    agent.id = "crush"   // one whose conversation Kelp reads, so what it was told is kept
+    let chat = try await Looks(agent, takes: "named")
     defer { chat.w.d.stop() }
     try await chat.send(chat.message)
     let live = try #require(chat.w.d.sessions.existing(chat.id))
     try #require(try await waitFor(20) { try await chat.lines().contains("› 1. Yes, proceed (y)") })
-    #expect(try await waitFor(10) { live.state.withLock { !$0.pendingPrompts.isEmpty } })
+    // Over the chat's field, once the question is told.
+    func waits() -> Int { live.state.withLock { $0.pendingPrompts.count + ($0.record.next?.count ?? 0) } }
+    #expect(try await waitFor(10) { waits() == 1 })
+    #expect(
+        live.state.withLock { $0.owed.count + ($0.record.next?.count ?? 0) } == 1, "a pause now keeps the words once")
     _ = try await chat.w.c.call(SessionWrite(id: chat.id, text: "\r"))
     _ = try await waitFor(20) { try await chat.lines().last?.contains("sent") == true }
     let lines = try await chat.lines()

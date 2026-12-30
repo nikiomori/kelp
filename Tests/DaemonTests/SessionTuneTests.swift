@@ -269,6 +269,32 @@ private func shown(_ ls: LiveSession) throws -> String {
         #expect(try await c.call(SessionOffers(id: pi.id)).commands.isEmpty)
     }
 
+    /// Another agent's are read from its folders, of the account the chat runs under. A chat on a host has its there.
+    @Test func aChatsOwnCommandsAreThoseOfItsAccount() async throws {
+        _ = localSSH
+        let account = tmp(), home = tmp(), prompts = account.appendingPathComponent("prompts")
+        try Paths.ensure(prompts)
+        try Data("Ship it".utf8).write(to: prompts.appendingPathComponent("ship.md"))
+        let pi = AgentManifest(id: "pi", name: "Pi", command: "/bin/sleep", args: ["60"], env: ["HOME": home.path])
+        let (d, c, _) = try daemon(agents: [pi])
+        defer { d.stop() }
+        let accounts: JSONValue = .array([.object(["name": "work", "agent": "pi", "dir": .string(account.path)])])
+        _ = try await c.call(SettingsSet(key: SettingKeys.accounts.key, value: accounts))
+        let work = try await c.call(SessionCreate(cwd: tmp().path, agent: "pi", profile: "work"))
+        let other = try await c.call(SessionCreate(cwd: tmp().path, agent: "pi"))
+        let ship = [SessionOffers.Command(name: "ship", about: "Ship it")]
+        #expect(try await c.call(SessionOwnCommands(id: work.id)) == ship)
+        #expect(try await c.call(SessionOwnCommands(id: other.id)).isEmpty)
+        _ = d.sessions.pause(try #require(d.sessions.live[work.id]), [pi])   // opening one asks first
+        #expect(try await c.call(SessionOwnCommands(id: work.id)) == ship)
+
+        let repo = try await c.call(RepoAddRemote(host: "box", path: try makeRepo()))
+        let host = try #require(try await c.call(WorktreeList()).first { $0.repoId == repo.id })
+        var there = Session(worktreeId: host.id, cwd: host.path, command: "pi", agent: "pi")
+        there.profile = "work"
+        #expect(try await c.call(SessionOwnCommands(id: try d.store.save(there).id)).isEmpty)
+    }
+
     @Test func whatClaudeCodeOffersIsRead() {
         let answer = """
             {"type":"system"}

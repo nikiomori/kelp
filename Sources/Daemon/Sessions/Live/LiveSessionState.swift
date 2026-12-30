@@ -27,6 +27,7 @@ extension LiveSession {
         var lastInputAt: Date?   // keys from a UI, not the terminal's replies
         /// TUIs redraw everything after a resize; that output isn't the agent working.
         var redrawUntil = Date.distantPast
+        var size: (cols: UInt16, rows: UInt16)?   // the terminal's, from its start on
         /// The size a redraw gives back once the program has read the row it took (`redraw`).
         var redrawBack: (cols: UInt16, rows: UInt16)?
         var kept = Kept()   // what goes over an update
@@ -89,6 +90,7 @@ extension LiveSession {
         /// screen and the hooks say, until they're over.
         var kelpQuestions: [(text: String, id: UUID)] = []
         var kelpQuestion: String? { kelpQuestions.first?.text }
+        var askedWords: String?   // the agent's own question, as the row says it (`wordQuestion`)
         /// Rotates when a terminal permission is reported, including a repeat of the same question.
         var menuID = UUID() { didSet { permissionHookAt = nil } }
         var permissionHookAt: TimeInterval?
@@ -105,8 +107,8 @@ extension LiveSession {
         /// Whether the program has drawn and gone quiet once (or 25 s passed). Text typed before then could land in a
         /// program still starting.
         var startedUp = false
-        /// When the program drew its first screen (`settled`).
-        var drewAt: Date?
+        /// When the program drew its first screen, and whether it said that it rests at its prompt (`settled`).
+        var drewAt: Date?, saidItRests = false
         /// Text waiting until the program is ready (drawn, quiet, no question open), first in first out: the launch
         /// prompt, then whatever was sent while it waited.
         var pendingPrompts: [(text: String, draft: Bool, paste: Bool)] = []
@@ -139,8 +141,8 @@ extension LiveSession {
 
         // Turns: written by turnWork, read by requests.
         var turnTree: String?, turnFolder: String?, turnResult: Turn?, turnStart: Date?, turnDrawn = 0, inTurn = false
-        /// The turn kept in the store (`SessionTurns.Mark.id`), and how it left the folder once it stopped.
-        var turnMark: String?, turnEndTree: String?
+        /// The turn kept in the store (`SessionTurns.Mark.id`), how it left the folder, how many left `StoppedWords`.
+        var turnMark: String?, turnEndTree: String?, stoppedWords = 0
         /// What the user sent to start this turn: a message queued during it doesn't name it.
         var turnPrompt = ""
         /// The last line sent (a prompt): what a turn that starts is named after in its history.
@@ -246,13 +248,14 @@ extension LiveSession {
 
         /// Whether a tick has nothing to do (`LiveSession.tick`): no status a quiet screen or a silent hook moves on
         /// (working, waiting), nothing timed (the start-up wait, text or a report to type, a menu being walked, an
-        /// interrupt watched, a continue, hooks awaited, a quiet working row), and nothing the record hasn't been told.
+        /// interrupt watched, a continue, hooks awaited, a quiet working row, a message just sent), and nothing the
+        /// record hasn't been told.
         var atRest: Bool {
             startedUp && pendingPrompts.isEmpty && reports.isEmpty && steering == nil && !dialogAwaited
                 && interruptArmed == nil && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil
-                && kelpQuestions.isEmpty && commandDue == nil && (record.next == nil || !turnEnded)
+                && kelpQuestions.isEmpty && commandDue == nil && (record.next == nil || !turnEnded) && !answerCame
                 && kept.asking.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
-                && (detector.status == record.status || record.status == .exited)
+                && (detector.status == record.status || record.status == .exited) && dialog.entered == nil
         }
 
         /// Copies the detector's status into the record and returns the record when it changed. Ended is final, so a
@@ -260,16 +263,12 @@ extension LiveSession {
         mutating func sync() -> Session? {
             record.subagentsAsk(kept.asking.keys)
             let status = kelpQuestion == nil || detector.status == .exited ? detector.status : .waiting
-            var said = false
-            if let question = kelpQuestion, record.summary != question {
-                record.summary = question
-                said = true
-            }
+            var said = wordQuestion()
             // A status read off the screen is a guess and is marked as one (`Session.guessed`); hooks and the program's
             // own reports aren't. So is one from `releaseStale` ("no sign of life"), because a still screen is all it
             // had, whatever the agent reported before. It follows the source even when the status stays: a hook that
             // says "working" again ends the guess, and a hooked row read off the screen becomes one.
-            let src = detector.source
+            let src = detector.source, wasGuess = record.guessed == true
             let guessed = ["screen", "no hook", "no sign of life"].contains(where: src.hasPrefix) ? true : nil
             if record.status != .exited, guessed != record.guessed {
                 record.guessed = guessed
@@ -286,15 +285,15 @@ extension LiveSession {
             // A plan with every step done goes with its turn; one left unfinished stays for the next.
             if status != .working, status != .waiting, record.plan?.finished == true { record.plan = nil }
             if status != .working, status != .waiting { kept.turnRights.ended() }
+            if [.done, .idle, .error].contains(status) { heard(guessed: guessed == true, before: wasGuess) }
             if status == .done || status == .waiting || status == .exited || status == .error {
                 record.unread = status != .done || kept.verdict?.isQuiet != true   // a run with nothing new is no news
             }
             if status == .done || status == .error {
                 settleLimit()
             } else {
-                record.limitHit = nil
-                record.continueAt = nil
-            }   // it moved on
+                (record.limitHit, record.continueAt) = (nil, nil)   // it moved on
+            }
             return record
         }
 
@@ -316,8 +315,8 @@ extension LiveSession {
         mutating func noteTyping(_ data: Data) -> String? {
             let text = String(decoding: data, as: UTF8.self)
             // A stop puts nothing in the box, so it doesn't count as filling it; otherwise a report waiting for an
-            // empty box would wait for the next Return.
-            if !LiveSession.isStopKey(data) { kept.boxEmpty = false }
+            // empty box would wait for the next Return. Nor does Crush's Tab, which takes the keys to its chat.
+            if !LiveSession.isStopKey(data), record.agent != "crush" || text != "\t" { kept.boxEmpty = false }
             if kept.pasting || text.contains("\u{1B}[200~") || text.contains("\u{1B}[201~") { return notePaste(text) }
             if let kitty = LiveSession.kittyKey(text) {
                 switch (kitty.key, kitty.mods) {
@@ -385,7 +384,7 @@ extension LiveSession {
             kept.typing = ""
             kept.boxEmpty = true
             if !line.isEmpty {
-                expectHook()
+                expectHook(after: line)
                 sent(line)
             }
             return firstPrompt(line)

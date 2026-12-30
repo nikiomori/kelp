@@ -132,6 +132,10 @@ public struct Handover: Codable, Sendable {
 
     /// Execs `exe --adopt file` in place (`POSIX_SPAWN_SETEXEC`), keeping the same process, pid and children. Of its
     /// files, only stdio and the hand-over's stay open. Returns only by throwing.
+    ///
+    /// macOS first waits until each other thread of the process has had a turn to end. On a busy Mac a thread of
+    /// background quality gets none for minutes, while every terminal stands still. So kelpd has none: `.utility` is as
+    /// low as it goes.
     func exec(_ exe: String, file: String) throws {
         var attr: posix_spawnattr_t?
         posix_spawnattr_init(&attr)

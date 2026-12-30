@@ -46,15 +46,20 @@ extension SessionPermissionWait {
     /// Returns the PermissionRequest hook's decision for Kelp's answer: allow, deny, or "session", which allows and
     /// hands back the agent's own offers to stop asking (`permission_suggestions`), each kept for this session only,
     /// whatever settings file it named. Anything else denies.
-    /// The answers to an agent's questions (`encoded`) allow its dialog with `input`, what it asked, answered.
-    public static func decision(_ answer: String, offers: [JSONValue]?, input: JSONValue? = nil) throws -> String {
+    /// The answers to an agent's questions (`encoded`) allow its dialog with `input`, what it asked, answered. A yes to
+    /// Claude Code's plan (`tool`) hands the plan back: without it, it asks again in its own menu.
+    public static func decision(
+        _ answer: String, offers: [JSONValue]?, tool: String? = nil, input: JSONValue? = nil
+    ) throws -> String {
         if answer.hasPrefix("{") {
             guard case .object(var fields)? = input else { return #"{"behavior":"deny","message":"Not answered"}"# }
             fields["answers"] = try JSONDecoder().decode(JSONValue.self, from: Data(answer.utf8))
             return try json(["behavior": .string("allow"), "updatedInput": .object(fields)])
         }
         switch answer {
-        case "allow": return #"{"behavior":"allow"}"#
+        case "allow":
+            guard tool == PlanAsk.tool, let input else { return #"{"behavior":"allow"}"# }
+            return try json(["behavior": .string("allow"), "updatedInput": input])
         case "session":
             let kept = (offers ?? []).map { offer -> JSONValue in
                 guard case .object(var fields) = offer else { return offer }

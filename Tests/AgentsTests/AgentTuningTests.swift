@@ -180,6 +180,17 @@ func claudeCodeIsOpenedAgainAsItRan(
     }
 }
 
+/// Codex and Grok go on planning whatever they are opened again with, so another mode needs ⇧⇥ first. An agent whose
+/// menu has the plan mode leaves it by the option of another, and the choice of a model leaves any in it.
+@Test(arguments: [
+    ("codex", ChatSetup.Mode.auto, true), ("grok", .manual, true), ("copilot", .manual, false),
+    ("antigravity", .auto, false), ("codex", nil, false)
+])
+func anotherModeMayNotEndAPlanMode(agent: String, mode: ChatSetup.Mode?, keeps: Bool) throws {
+    let choice = ChatChoice(model: mode == nil ? "a" : nil, effort: nil, mode: mode)
+    #expect(try #require(AgentTuning(agent: agent)).keepsPlanning(choice) == keeps)
+}
+
 /// A chat's menus say what its file does, which is what it answered with last. Till it answers again, one opened again
 /// runs with what it was started with, and what its screen says.
 @Test(

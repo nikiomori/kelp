@@ -153,6 +153,7 @@ struct ChatView: View {
                                     TurnView(
                                         turn: turn, model: model, code: model.app.themes.codeInk,
                                         page: turn.id == last ? model.pageNow : nil,
+                                        isOpen: turn.id == last && model.working && model.session?.agent == "crush",
                                         answer: answers[turn.id]?.timed(!folded.contains(ChatFold.id(of: turn.id))),
                                         needle: model.found.needle, place: edits[turn.id],
                                         isWork: fold?.has(turn.id) == true
@@ -170,6 +171,7 @@ struct ChatView: View {
                     }
                     .padding(.leading, place.lead)
                     .padding(.top, Metrics.pageTop).padding(.bottom, Metrics.pageInset)
+                    .background { ChatBehind(field: field) }
                     // A short chat starts at the top, as in the terminal; a long one opens at its end.
                     .frame(maxWidth: .infinity, minHeight: pane.size.height, alignment: .topLeading)
                     .background {
@@ -200,9 +202,10 @@ struct ChatView: View {
                     }
                 }
                 .onChange(of: items.count, initial: true) {
-                    drawn.keep(items, atEnd: !away && !model.holds && !page.hasKeys)
+                    drawn.keep(items, atEnd: !away && !model.holds && page.inUse == nil)
                 }
                 .onChange(of: start, initial: true) { model.awaits(drawn.ahead(in: items)) }
+                .onChange(of: model.isInPage) { if !$1, !away, !model.holds { follows(scroll) } }
                 .onChange(of: model.goes) { _, step in
                     guard let step else { return }
                     model.goes = nil
@@ -234,9 +237,18 @@ struct ChatView: View {
             if now.pane != before.pane { Task { scroll.scrollTo(Self.end, anchor: .bottom) } }
             return
         }
-        if !now.away { model.leftPages = [:] } else if !away { model.leftPages = model.drawnPages }
+        if now.away {
+            if !away { model.keepPages() }
+        } else if !model.isInPage || page.inUse.map({ $0.visibleRect.intersection($0.bounds).height > 0 }) != true {
+            (model.leftPages, model.holds) = ([:], false)   // the page they were in, if any, is out of sight
+        }
         away = now.away
-        if !away { model.holds = false }
+    }
+
+    /// The user left a page at the chat's end, which may have moved down a little meanwhile.
+    private func follows(_ scroll: ScrollViewProxy) {
+        model.leftPages = [:]
+        scroll.scrollTo(Self.end, anchor: .bottom)
     }
 
     /// The marks stand clear of a scroll bar that always shows.

@@ -55,6 +55,44 @@ private func begin(_ file: URL, _ age: Double) throws {
     try FileManager.default.setAttributes([.creationDate: at, .modificationDate: at], ofItemAtPath: file.path)
 }
 
+/// A program that has `files` open, in their order, until it is ended.
+private func holding(_ files: [URL]) throws -> Process {
+    let p = Process(), inputs = try files.map { try FileHandle(forReadingFrom: $0) }
+    defer { for input in inputs { try? input.close() } }
+    p.executableURL = URL(fileURLWithPath: "/bin/sleep")
+    p.arguments = ["60"]
+    p.standardInput = inputs.first
+    if inputs.count > 1 { p.standardOutput = inputs[1] }
+    if inputs.count > 2 { p.standardError = inputs[2] }
+    try p.run()
+    return p
+}
+
+/// Codex's own chat among those it has open: the one it is in now, not the one before a /new, which it keeps open, nor
+/// a subagent's or one for its own checks, though that was written to last.
+@Test func aCodexReadsTheChatItIsInNow() throws {
+    let folder = tmp()
+    func rollout(_ source: String, age: Double) throws -> URL {
+        let url = folder.appendingPathComponent("rollout-2026-12-29T10-00-00-\(UUID().uuidString.lowercased()).jsonl")
+        try Data(#"{"type":"session_meta","payload":{"originator":"codex-tui","source":\#(source)}}"#.utf8).write(
+            to: url)
+        try begin(url, age)
+        return url
+    }
+    let before = try rollout(#""cli""#, age: 60), mine = try rollout(#""cli""#, age: 30)
+    let helper = try rollout(#"{"subagent":{"thread_spawn":{"depth":1}}}"#, age: 1)
+    let check = try rollout(#"{"internal":"memory"}"#, age: 1)
+    let rows = [([before], before), ([before, mine], mine), ([before, helper, mine], mine), ([check, mine], mine)]
+    for (open, read) in rows {
+        let p = try holding(open)
+        defer {
+            p.terminate()
+            p.waitUntilExit()
+        }
+        #expect(Conversations.openRollout(pid: p.processIdentifier)?.lastPathComponent == read.lastPathComponent)
+    }
+}
+
 /// Antigravity's own chat among the databases it has open: not a subagent's, though that was written to last.
 @Test func anAntigravityReadsTheChatItHasOpen() throws {
     let folder = tmp().appendingPathComponent("antigravity-cli/conversations")
@@ -74,13 +112,7 @@ private func begin(_ file: URL, _ age: Double) throws {
     }
     let mine = try database(root: nil, age: 30), helper = try database(root: UUID().uuidString.lowercased(), age: 5)
     let other = try database(root: nil, age: 1)   // another Antigravity's
-    let p = Process(), inputs = try [mine, helper].map { try FileHandle(forReadingFrom: $0) }
-    defer { for input in inputs { try? input.close() } }
-    p.executableURL = URL(fileURLWithPath: "/bin/sleep")
-    p.arguments = ["60"]
-    p.standardInput = inputs[0]
-    p.standardError = inputs[1]
-    try p.run()
+    let p = try holding([mine, helper])
     defer {
         p.terminate()
         p.waitUntilExit()

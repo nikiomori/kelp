@@ -52,6 +52,11 @@ private func laidOut(_ markdown: String, open: Bool = false) -> [String] {
     ("- a\n  ![b](c.png)\n- ![d](e.png)", ["1 • a ", "1 picture b c.png", "1 • picture d e.png"]),
     ("- ![a](https://b.c/d.png)\n- e", ["1 • a", "1 • e"]),
     ("> ![a](b.png)", ["> 0 picture a b.png"]),
+    // A path as it is, spaces and all.
+    ("![a](/b/my c (1).png)\n![d](e f.png \"g\")", ["0 picture a /b/my c (1).png", "0 picture d e f.png"]),
+    ("`![a](b c.png)` [1](see the note) f[0](a, b.c)", ["p ![a](b c.png) [1](see the note) f[0](a, b.c)"]),
+    ("5~10 min, or 20~30 `~a` ~~b~c~~", ["p 5~10 min, or 20~30 ~a b~c"]),
+    ("```\n~a [b](/c d.e)\n```", ["``` ~a [b](/c d.e)"]),
     ("![a](https://b.c/d.png)\n\n# ![e](f.png)\n\n|![g](h.png)|\n|-|", ["p a", "h1 e", "g"]),
     ("|a|b|c|\n|-|-|-|\n|1||3|", ["a|b|c/1||3"]),   // an empty cell keeps its column
     ("", [])
@@ -105,6 +110,18 @@ private let written: [(markdown: String, blocks: [String])] = [
 func aPictureOnTheWebIsALink(markdown: String, link: String) {
     let runs = ChatMarkdown.blocks(markdown).flatMap(\.texts).flatMap { Array($0.runs) }
     #expect(runs.map(\.link?.absoluteString) == [link] && runs.allSatisfy { $0.imageURL == nil })
+}
+
+/// A link keeps its address, and only `~~` strikes words out.
+@Test(arguments: [
+    ("[a](/b/my c.swift:12)", "/b/my%20c.swift:12"), ("[a](My App/c.md)", "My%20App/c.md"), ("[a](/a b )", "/a%20b"),
+    ("~~[a](~/b~c.md)~~ 5~10", "~/b~c.md"), ("20~[a](https://b.c/~d/)~", "https://b.c/~d/")
+])
+func aLinkKeepsItsAddress(markdown: String, link: String) {
+    let runs = ChatMarkdown.blocks(markdown).flatMap(\.texts).flatMap { Array($0.runs) }
+    #expect(runs.compactMap(\.link?.absoluteString) == [link])
+    let struck = runs.filter { $0.inlinePresentationIntent?.contains(.strikethrough) == true }
+    #expect(struck.count == (markdown.hasPrefix("~~") ? 1 : 0))
 }
 
 @Test(arguments: [
@@ -175,6 +192,17 @@ extension OneAtATime {
         #expect(model.unreadable == unreadable)
     }
 
+    /// What was said and the agent began no conversation with shows as a message on its way, once, until it is in one.
+    @Test func whatWaitsShowsAsSent() {
+        let model = ChatModel(id: "a", app: BareApp().app), said = "Look at the queue"
+        var read = SessionConversation.Conversation(turns: [], more: false, known: false)
+        read.waiting = [said]
+        for _ in 0..<2 { model.show(read) }
+        #expect(model.sent == [said])
+        model.show(.init(turns: [.init(id: "1", role: .user, text: said)], more: false, known: true))
+        #expect(model.sent.isEmpty)
+    }
+
     /// A click on nothing in a chat puts the keys in its field, as a click on a terminal does: beside the field's one
     /// line of text, in a new chat, and in the scroll view of one that asks.
     @Test(arguments: [("", 14.0), ("", 300), ("Which colour?", 200)])
@@ -213,6 +241,31 @@ extension OneAtATime {
         #expect(model.move(1) && model.chosen == 0)
     }
 
+    /// ↩ in the empty field allows this one time where the agent's first answer allows it for good, as Grok's does. It
+    /// says no where the agent's own Return would, as in Crush's form.
+    @Test func returnAllowsThisTimeOnly() async {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [chat("a", .waiting, asks: "Tag the commit")]
+        await model.arm("Tag the commit")
+        app.sessions[0].choices = [   // may come after the question
+            "Always allow: git tag", "Yes, proceed", "No, reject", "Never allow: git tag",
+            "Yes, and don't ask again for anything (always-approve mode)"
+        ]
+        #expect(model.chosen == 1)
+        #expect(model.move(-1) && model.chosen == 0)   // by the user's own hand
+        await model.arm("Push it")
+        #expect(model.chosen == 1)
+        app.sessions[0].choices = ["Yes, and allow these permissions for this session", "No"]
+        #expect(model.chosen == nil)
+        #expect(model.move(1) && model.chosen == 0)
+        await model.arm("Which layout?")
+        #expect(model.move(-1) && model.chosen == 1)
+        (app.sessions[0].choices, app.sessions[0].choiceAt) = (["Yes", "No"], 1)
+        await model.arm("Delete the old files?")
+        #expect(model.chosen == 1)
+        #expect(model.move(1) && model.chosen == 0)
+    }
+
     /// Words the agent didn't take aren't shown as sent, and the field gets them back.
     @Test func wordsNotTakenComeBack() async {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)   // no daemon to take them
@@ -220,6 +273,18 @@ extension OneAtATime {
         #expect(await !model.send("Hi"))
         #expect(model.sent.isEmpty)
         #expect(await !model.send("  \n"))
+    }
+
+    /// A message that waits stays the same row as the one before it goes in, or another comes, so a press on it is
+    /// neither lost nor taken for another's.
+    @Test(arguments: [
+        (["one", "two"], ["two"]), (["go on", "go on"], ["go on"]), (["one", "two"], ["one", "two", "three"])
+    ])
+    func aWaitingMessageKeepsItsRow(before: [String], after: [String]) {
+        let was = ChatNext.rows(before), now = ChatNext.rows(after)
+        #expect(was.map(\.text) == before && now.map(\.text) == after)
+        #expect(Set((was.count > now.count ? was : now).map(\.id)).count == max(before.count, after.count))
+        #expect(was.count { one in now.contains { $0 == one } } == min(before.count, after.count))
     }
 
     /// A chat on screen follows a new theme: whoever drew with the terminals' colour hears that it changed.

@@ -11,6 +11,13 @@ import Testing
 // The light on a working chat's name: always somewhere on the words, as wide on a short name as on a long one, brighter
 // than the ink, and standing still on the left of the name under Reduce Motion.
 
+/// A name's colour as it is drawn now, in the name's own look.
+@MainActor func drawnInk(_ field: NSTextField) -> NSColor? {
+    var ink: NSColor?
+    field.effectiveAppearance.performAsCurrentDrawingAppearance { ink = field.textColor?.usingColorSpace(.sRGB) }
+    return ink
+}
+
 /// A field holding `name`, `width` points wide, with the light laid over it.
 @MainActor private func lit(_ name: String, width: CGFloat = 300, appearance: NSAppearance.Name = .darkAqua)
     -> (NSTextField, CAGradientLayer)?
@@ -107,7 +114,8 @@ extension OneAtATime {
         for ink in [NSColor.labelColor, .secondaryLabelColor] {
             var alpha: CGFloat = 0
             field.effectiveAppearance.performAsCurrentDrawingAppearance { alpha = ink.cgColor.alpha }
-            let shown = field.lit(ink).usingColorSpace(.sRGB), want = row.1.usingColorSpace(.sRGB)
+            field.textColor = field.lit(ink)
+            let shown = drawnInk(field), want = row.1.usingColorSpace(.sRGB)
             #expect(shown?.redComponent == want?.redComponent && shown?.alphaComponent == alpha)
         }
     }
@@ -272,6 +280,26 @@ extension OneAtATime {
         }
     }
 
+    /// A working tab's name and its light follow the theme at once: white on the dark one, the name stayed white on the
+    /// light one, and was gone until its agent's next news.
+    @Test func aWorkingTabFollowsTheTheme() {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 300, height: 40), styleMask: [], backing: .buffered, defer: true)
+        window.appearance = NSAppearance(named: .darkAqua)
+        let tab = TabButton()
+        window.contentView?.addSubview(tab)
+        tab.set(
+            TabStrip.Item(id: "a", title: "One", toolTip: nil, badge: TabBadge(status: .working)), selected: true,
+            groupFocused: true)
+        for dark in [true, false, true] {
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            #expect(drawnInk(tab.title)?.redComponent == (dark ? 1 : 0))
+            #expect((tab.title.layer?.mask?.backgroundColor != nil) == dark)   // on a light ground nothing dims it
+        }
+    }
+
     /// The light on words SwiftUI draws crosses them without SwiftUI, which lays out the whole page of a chat for each
     /// frame it moves something in. It goes on once the words were out of the window, on a tab behind another.
     @Test func theLightCrossesAPagesWordsWithoutLayingItOut() async throws {
@@ -303,15 +331,42 @@ extension OneAtATime {
     @Test func aBlockFadesInWithoutLayingThePageOut() async throws {
         Motion.pinned = false
         defer { Motion.pinned = nil }
-        let page = CountedPage(rootView: AnyView(Text("It is done.").modifier(FadesIn(on: true)))), window = shown(page)
+        let page = CountedPage(rootView: AnyView(Text("It is done.").modifier(FadesIn(over: .black))))
+        let window = shown(page)
         defer { window.orderOut(nil) }
         #expect(try await waitFor { page.layers.contains { $0.animation(forKey: "opacity") != nil } })
-        let fade = try #require(page.layers.first { $0.animation(forKey: "opacity") != nil }), laid = page.laid
-        #expect(fade.bounds.size == page.fittingSize)
+        let cover = try #require(page.layers.first { $0.animation(forKey: "opacity") != nil }), laid = page.laid
+        #expect(cover.bounds.size == page.fittingSize && cover.backgroundColor == NSColor.black.cgColor)
         #expect(page.hitTest(NSPoint(x: page.bounds.midX, y: page.bounds.midY)) === page)
-        #expect(try #require(fade.presentation()).opacity < 1)
-        #expect(try await waitFor { fade.presentation()?.opacity == 1 })
+        #expect(try #require(cover.presentation()).opacity > 0)
+        #expect(try await waitFor { cover.presentation()?.opacity == 0 })
         #expect(page.laid <= laid + 1)
+    }
+
+    /// Once there, it is as bright as what never faded. The system's greys (a list's numbers, a rule) are added to what
+    /// is under them, and under a mask, which could fade it in too, there is nothing.
+    @Test(arguments: [(NSAppearance.Name.darkAqua, 0x1e1e22), (.aqua, 0xfafafc)])
+    func aBlockThatFadedInKeepsItsGreys(_ look: NSAppearance.Name, _ ground: Int) throws {
+        Motion.pinned = false
+        defer { Motion.pinned = nil }
+        let ground = NSColor(hex: ground)
+        func grey(over: NSColor?) -> some View { Rectangle().fill(.secondary).modifier(FadesIn(over: over)) }
+        let page = HStack(spacing: 0) {
+            grey(over: nil)
+            grey(over: ground)
+        }
+        let window = NSWindow(
+            contentRect: .init(x: 0, y: 0, width: 80, height: 20), styleMask: [], backing: .buffered, defer: true)
+        window.appearance = NSAppearance(named: look)
+        let root = NSVisualEffectView()   // as in Kelp's window
+        root.material = .sidebar
+        window.contentView = root
+        root.pin(NSHostingView(rootView: page.background(Color(nsColor: ground))))
+        root.layoutSubtreeIfNeeded()
+        let picture = try #require(root.bitmapImageRepForCachingDisplay(in: root.bounds))
+        root.cacheDisplay(in: root.bounds, to: picture)
+        let greys = [1, 3].map { picture.colorAt(x: picture.pixelsWide * $0 / 4, y: picture.pixelsHigh / 2) }
+        #expect(greys[0] != nil && greys[0] == greys[1])
     }
 
     /// So a chat isn't laid out while nothing new comes, though its agent works.

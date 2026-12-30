@@ -66,7 +66,7 @@ func aQuestionWithNoHookIsReadFromTheReport(kind: String, line: String) {
 /// tells the rest.
 @Test func aReportedQuestionOutlastsHooksThatNeverCome() {
     var s = hooked()
-    s.expectHook()
+    s.expectHook(after: "Fix it")
     s.reports("state=blocked:kind=permission")
     s.hooksSilent(at: 1e9)
     #expect(s.sync()?.status ?? s.record.status == .waiting && s.asked)
@@ -116,6 +116,24 @@ func aReportBesideHooksEndsATurnNoHookEnds(
     if stopped { held.stopKeyAt = Date() }
     held.reports("state=\(state)")
     #expect(held.record.status == .working)
+}
+
+/// Esc turns Claude Code's plan down and ends the turn, and only its report says so. The row waited on, with the
+/// answers of a menu that was gone, and what was sent then waited behind it. Without the key a report that comes late
+/// ends no question.
+@Test(arguments: [(true, true), (false, true), (true, false)])
+func aQuestionClosedWithEscIsOver(reportFirst: Bool, stopped: Bool) {
+    var s = hooked()
+    s.hook(.working)
+    if reportFirst { s.reports("state=blocked:kind=permission") }
+    s.hook(.waiting, message: PlanAsk.question, asker: "")
+    if !reportFirst { s.reports("state=blocked:kind=permission") }
+    s.record.choices = ["Yes, and use auto mode", "Yes, manually approve edits"]
+    if stopped { s.stopKeyAt = Date() }
+    s.reports("state=idle")
+    #expect(s.record.status == (stopped ? .idle : .waiting) && s.asked == !stopped)
+    #expect(s.record.summary == (stopped ? "Stopped by you" : PlanAsk.question))
+    #expect((s.record.choices == nil) == stopped)
 }
 
 /// Claude Code reports a command in the background as it does a subagent, and OpenCode the conversation itself: an agent

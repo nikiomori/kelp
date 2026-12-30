@@ -212,6 +212,21 @@ extension OneAtATime {
             try await held?.value   // it ends with the page
         }
 
+        /// A background with no window of its extension's in sight has the priority of a page that is: at WebKit's own a
+        /// busy Mac gives it no time, and a site that asked for a passkey waits.
+        @Test(.timeLimit(minutes: 1)) func aBackgroundHasAShownPagesPriority() async throws {
+            guard #available(macOS 15.4, *) else { return }
+            try await asked(by: "https://a.example/?open=http://127.0.0.1:9/window") { rig, all, one in
+                let hasAnswered = try await waitFor(20) { try await said(rig) == "normal" }
+                try #require(hasAnswered && all.popups.isEmpty)
+                let context = try #require(all.running[one.id])
+                let web = try #require(context.value(forKey: "_backgroundWebView") as? WKWebView)
+                let inSight = 1   // WebKit's `_WKWebProcessState`; 2 is out of sight
+                let isServed = try await waitFor { web.value(forKey: "_webProcessState") as? Int == inSight }
+                #expect(isServed)
+            }
+        }
+
         /// The window doesn't say where its page is from, so a site never shows in it, and it goes with its extension.
         @Test(.timeLimit(minutes: 1)) func aSiteOpensInATabInstead() async throws {
             guard #available(macOS 15.4, *) else { return }

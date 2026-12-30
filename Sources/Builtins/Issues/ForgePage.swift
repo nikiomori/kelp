@@ -60,7 +60,7 @@ enum ForgePage {
     private static func description(_ body: String) -> String {
         body.isEmpty
             ? "<p class=\"none\">\(esc(String(localized: "No description.")))</p>"
-            : MarkdownHTML.render(String(body.prefix(60_000)))
+            : MarkdownHTML.render(String(body.prefix(60_000)), onGitHub: true)
     }
 
     private static func conversation(_ comments: [GitHub.Comment]) -> String {
@@ -76,7 +76,8 @@ enum ForgePage {
             let when = CIRunLook.ago(comment.createdAt)
             let head = [esc(comment.author) + (verdict.isEmpty ? "" : " " + esc(verdict)), when.isEmpty ? "" : when]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
-            let body = comment.body.isEmpty ? "" : MarkdownHTML.render(String(comment.body.prefix(20_000)))
+            let body =
+                comment.body.isEmpty ? "" : MarkdownHTML.render(String(comment.body.prefix(20_000)), onGitHub: true)
             return "<div class=\"comment\"><p class=\"who\">\(head)</p>\(body)</div>"
         }
         return "<h2>\(esc(String(localized: "Conversation")))</h2>" + items.joined()

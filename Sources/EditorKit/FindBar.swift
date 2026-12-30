@@ -94,12 +94,13 @@ final class FindBar: NSView, NSSearchFieldDelegate {
 
     /// Called when the text changed under the bar. The matches move, and the cursor stays where the edit left it. The
     /// search runs a moment after the typing stops, because a search per key over a 5 MB file was 19 ms of every key
-    /// while the bar was open.
+    /// while the bar was open. A pattern that was too slow isn't tried again at every pause: a change to the field or
+    /// an option tries it.
     func textChanged() {
-        guard isOpen else { return }
+        guard isOpen, regex != nil else { return }
         research.after(0.15) { [weak self] in self?.search(moving: false) }
     }
-    private let research = Debounce()
+    let research = Debounce()   // a test steps past the pause with `flush()`
 
     func flip(_ option: WritableKeyPath<FindOptions, Bool>) {
         options[keyPath: option].toggle()
@@ -141,13 +142,12 @@ final class FindBar: NSView, NSSearchFieldDelegate {
             showCount()
         }
         guard !query.isEmpty else { return }
-        do { regex = try TextSearch.pattern(query, options) } catch {
-            card.show(count: String(localized: "Not a valid pattern"), canStep: false)
-            return
-        }
-        guard let regex else { return }
         let inScope = scope.map { NSIntersectionRange($0, NSRange(location: 0, length: string.length)) }
-        found = TextSearch.matches(regex, in: string, within: inScope)
+        do {
+            let pattern = try TextSearch.pattern(query, options)
+            found = try TextSearch.matches(pattern, options, in: string, within: inScope)
+            regex = pattern
+        } catch { return card.show(count: error.localizedDescription, canStep: false) }
         let from = tv.selectedRange().location
         index = found.isEmpty ? nil : found.firstIndex { $0.range.location >= from } ?? 0
         if moving, let index { show(index) }

@@ -223,8 +223,8 @@ needs you while you're in another app.
 <tr>
 <td valign="top">
 <b>Agents Overview</b><br/>
-What needs you in every project, with the answers on the rows. Turn on talking to it, and one agent starts and steers the
-others for you, and merges a pull request on GitHub once you allow it.
+What needs you in every project, one question at a time. Turn on talking to it and write what needs doing: one agent splits
+it into tasks, and after your OK others do them, as many as can go side by side.
 </td>
 <td valign="top">
 <b>Tasks</b><br/>

@@ -151,7 +151,7 @@ struct ChatWorkMade: Equatable {
         self.turn = turn
         files = ChatPages.files(of: turn) { model.fullPath($0) }
         let all = turn.pages ?? [], here = Set(work.map(\.id))
-        let places = all.isEmpty ? [] : [model.drawnPages, model.leftPages]
+        let places = all.isEmpty ? [] : [model.drawnPages.compactMapValues(\.run), model.leftPages]
         let isDrawn = { (page: SessionConversation.Page) in
             places.contains { $0[page.item.target].map(here.contains) == true }
         }

@@ -115,14 +115,25 @@ extension ConversationTurns.Reader {
 
     private static func questions(_ raw: Any?) -> [Asked] {
         (raw as? [[String: Any]] ?? []).compactMap { one in
-            guard let words = one["question"] as? String else { return nil }
-            let options = (one["options"] as? [[String: Any]] ?? []).compactMap { option in
-                (option["label"] as? String).map {
-                    SessionQuestion.Option(label: $0, about: option["description"] as? String ?? "")
-                }
-            }
-            return (one["id"] as? String, SessionQuestion(question: words, options: options))
+            ConversationTurns.question(one).map { (one["id"] as? String, $0) }
         }
+    }
+}
+
+extension ConversationTurns {
+    /// One question as a call of an agent's says it. Crush has its answers in `choices`, and a type for each question.
+    static func question(_ one: [String: Any]) -> SessionQuestion? {
+        guard let words = one["question"] as? String else { return nil }
+        let type = (one["type"] as? String)?.lowercased() ?? ""
+        var options = ((one["choices"] ?? one["options"]) as? [[String: Any]] ?? []).compactMap { option in
+            (option["label"] as? String).map {
+                SessionQuestion.Option(label: $0, about: option["description"] as? String ?? "")
+            }
+        }
+        if type.contains(/^(yes|bool|confirm)/) { options = [.init(label: "Yes"), .init(label: "No")] }
+        return SessionQuestion(
+            question: words, options: options,
+            several: one["multiSelect"] as? Bool == true || type.contains(/^(multi|checkbox)/))
     }
 }
 

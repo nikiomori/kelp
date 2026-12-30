@@ -26,6 +26,8 @@ extension LiveSession {
         var questionOpen = false
         /// The question an agent with hooks reported and none of its hooks told of (`besideHooks`).
         var reportAsked: ReportAsked?
+        /// The status that a question only the screen shows put aside (`Dialog.before`), for the kelpd that takes over.
+        var putAside: AgentStatus?
         /// What the hooks told of the open questions whose menus come after them: which of these the menu on the screen
         /// is for, only the menu says.
         var toldAsks: [ToldAsk] = []
@@ -59,6 +61,9 @@ extension LiveSession {
         /// Messages the user wrote that weren't typed yet, and what in them isn't theirs (`SessionSend.pasted`).
         var ownWords: [OwnWords] = []
         struct OwnWords: Codable, Sendable { let text: String, pasted: [String] }
+        /// The messages typed into the agent since a turn of it last ended. Until its conversation has them, only the
+        /// running agent does (`State.owed`). Limit: what was typed in the terminal isn't there.
+        var unheard: [OwedInput] = []
 
         init() {}
 
@@ -71,6 +76,7 @@ extension LiveSession {
             asking = try container.decodeIfPresent([String: Int].self, forKey: .asking) ?? kept.asking
             questionOpen = try container.decodeIfPresent(Bool.self, forKey: .questionOpen) ?? kept.questionOpen
             reportAsked = try container.decodeIfPresent(ReportAsked.self, forKey: .reportAsked)
+            putAside = try container.decodeIfPresent(AgentStatus.self, forKey: .putAside)
             toldAsks = try container.decodeIfPresent([ToldAsk].self, forKey: .toldAsks) ?? kept.toldAsks
             turnEnd = try container.decodeIfPresent(TurnEnd.self, forKey: .turnEnd) ?? kept.turnEnd
             transcript = try container.decodeIfPresent(String.self, forKey: .transcript)
@@ -85,6 +91,7 @@ extension LiveSession {
             verdict = try container.decodeIfPresent(RunVerdict.self, forKey: .verdict)
             permissions = try container.decodeIfPresent([Permission].self, forKey: .permissions) ?? kept.permissions
             ownWords = try container.decodeIfPresent([OwnWords].self, forKey: .ownWords) ?? kept.ownWords
+            unheard = try container.decodeIfPresent([OwedInput].self, forKey: .unheard) ?? kept.unheard
         }
     }
 

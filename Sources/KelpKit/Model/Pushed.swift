@@ -108,6 +108,10 @@ extension RoutinesEvent: Pushed {
     package var key: String { "" }
     package static var forgottenWith: WatchTopic? { nil }
 }   // routines are always pushed, watched or not
+extension TreesEvent: Pushed {   // and so are the goals
+    package var key: String { "" }
+    package static var forgottenWith: WatchTopic? { nil }
+}
 extension HostEvent: Pushed {
     package var key: String { stats.host }
     package static var forgottenWith: WatchTopic? { nil }

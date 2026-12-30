@@ -55,25 +55,43 @@ func whatIsCopied(from: ChatTextSpot, to: ChatTextSpot, copied: String) {
     #expect(ChatMarkdown.plain(answer, from: from, to: to) { _ in false } == copied)
 }
 
-private final class Page: NSView { override var isFlipped: Bool { true } }
+private final class Page: NSView {
+    /// Runs each time the view at a point is looked for.
+    var onHit: (() -> Void)?
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        onHit?()
+        return super.hitTest(point)
+    }
+}
 
 /// An answer's texts under each other in a window that is never shown. SwiftUI makes these fields only in a program
 /// linked as Kelp is, which the tests' isn't.
-@MainActor private func page(_ blocks: [ChatMarkdown.Block]) -> (NSWindow, NSView, ChatSelectionView, [NSTextField]) {
+@MainActor private func page(_ blocks: [ChatMarkdown.Block]) -> (NSWindow, Page, ChatSelectionView, [NSTextField]) {
     let frame = NSRect(x: 0, y: 0, width: 400, height: 500), host = Page(frame: frame)
+    let (area, fields) = put(blocks, in: host, frame)
+    let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    return (window, host, area, fields)
+}
+
+@MainActor private func put(
+    _ blocks: [ChatMarkdown.Block], in host: NSView, _ frame: NSRect
+) -> (ChatSelectionView, [NSTextField]) {
     let area = ChatSelectionView(frame: frame)
     host.addSubview(area)
     area.show(blocks, [])
     let fields = ChatMarkdown.texts(blocks) { _ in false }.enumerated().map { row, text in
         let field = NSTextField(wrappingLabelWithString: text)
-        field.frame = NSRect(x: 20, y: 20 + CGFloat(row) * 30, width: 360, height: 20)
+        field.frame = NSRect(x: 20, y: frame.minY + 20 + CGFloat(row) * 30, width: 360, height: 20)
         host.addSubview(field)
         return field
     }
-    let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
-    window.isReleasedWhenClosed = false
-    window.contentView = host
-    return (window, host, area, fields)
+    return (area, fields)
+}
+@MainActor private func left(_ field: NSTextField) -> NSPoint {
+    field.convert(NSPoint(x: 3, y: field.bounds.midY), to: nil)
 }
 
 @Test @MainActor func aDragGoesOnThroughTheAnswer() throws {
@@ -81,7 +99,6 @@ private final class Page: NSView { override var isFlipped: Bool { true } }
     let first = try #require(all.first { $0.stringValue == "Uploads" })
     let code = try #require(all.first { $0.stringValue == "retry()" })
     #expect(ChatSelectionView.field(of: first) === first && ChatSelectionView.field(of: host) == nil)
-    func left(_ field: NSTextField) -> NSPoint { field.convert(NSPoint(x: 3, y: field.bounds.midY), to: nil) }
     #expect(ChatDrag(on: host, at: left(first), in: host) == nil)
     let drag = try #require(ChatDrag(on: first, at: left(first), in: host))
     drag.end()
@@ -100,6 +117,19 @@ private final class Page: NSView { override var isFlipped: Bool { true } }
     window.close()
 }
 
+/// A drag selects in the answer it began in, whatever stands over that one in the chat.
+@Test @MainActor func aDragSelectsInItsOwnAnswer() throws {
+    let (window, host, above, _) = page(ChatMarkdown.blocks("One\n\nTwo\n\nThree"))
+    above.frame.size.height = 200
+    let frame = NSRect(x: 0, y: 200, width: 400, height: 200)
+    let (area, all) = put(ChatMarkdown.blocks("Four\n\nFive\n\nSix"), in: host, frame)
+    #expect(ChatDrag.area(at: left(all[0]), in: host) === area)
+    try #require(ChatDrag(on: all[0], at: left(all[0]), in: host)).end()
+    area.select(from: try #require(area.spot(at: left(all[0]))), to: try #require(area.spot(at: left(all[2]))))
+    #expect(area.text == "Four\n\nFive")
+    window.close()
+}
+
 /// A right-click on what is selected in one text is about those words, and beside them it isn't.
 @Test @MainActor func aClickOnSelectedWordsKnowsThem() throws {
     let (window, _, _, all) = page(ChatMarkdown.blocks("Tried again after 4 seconds"))
@@ -113,6 +143,21 @@ private final class Page: NSView { override var isFlipped: Bool { true } }
     #expect(words(at: 10) == "Tried again" && words(at: 300) == nil)
     editor.setSelectedRange(NSRange(location: 0, length: 0))
     #expect(words(at: 10) == nil)
+    window.close()
+}
+
+/// The chat asks that while AppKit looks for the view under the pointer. An answer that looks for it again asks the
+/// chat again: a right-click on words went round until Kelp ended.
+@Test @MainActor func aClickOnWordsIsAnsweredAtOnce() throws {
+    let (window, host, _, all) = page(ChatMarkdown.blocks("Tried again after 4 seconds"))
+    all[0].selectText(nil)
+    let editor = try #require(all[0].currentEditor() as? NSTextView), point = left(all[0])
+    var asked = 0, words: String?
+    host.onHit = {
+        asked += 1
+        if asked < 9 { words = ChatHost.selected(in: editor, at: point) }
+    }
+    #expect(host.hitTest(point) === editor && asked == 1 && words == editor.string)
     window.close()
 }
 

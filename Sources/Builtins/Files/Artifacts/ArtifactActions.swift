@@ -59,8 +59,8 @@ extension ArtifactActions {
                     quickLook: { if let file = item.preview { looked = QuickLookList { URL(fileURLWithPath: file) } } })
                 return menu
             },
-            view: { item, workspace, sight in
-                AnyView(PageInChat(item: item, app: app, open: { show(item, workspace) }, sight: sight))
+            view: { item, workspace, rests, sight in
+                AnyView(PageInChat(item: item, rests: rests, app: app, open: { show(item, workspace) }, sight: sight))
             })
     }
     /// Quick Look asks its list for the file while the panel is up.

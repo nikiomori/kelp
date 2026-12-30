@@ -44,14 +44,21 @@ private func plan(_ id: String, every: Routine.Every = .weekdays, once: Date? = 
     #expect(!LaterRow.when(plan("a", every: .hourly), now: now).contains("next"))
     #expect(
         LaterRow.when(plan("a", once: monday), now: now) == "Once · \(monday.formatted(shortDay.hour().minute()))")
+    #expect(LaterRow.next(plan("a"), now: now) == "tomorrow, \(nine)")
+    #expect(LaterRow.next(plan("a", every: .hourly), now: now).hasPrefix("today, "))
+    #expect(
+        LaterRow.next(plan("a", once: monday), now: now) == "\(monday.formatted(.dateTime.weekday(.wide))), \(nine)")
+    #expect(
+        LaterRow.next(plan("a", once: later), now: now)
+            == "\(later.formatted(.dateTime.month(.abbreviated).day())), \(nine)")
     #expect(
         LaterRow.when(plan("a", once: later), now: now)
             == "Once · \(later.formatted(.dateTime.month(.abbreviated).day().hour().minute()))")
 }
 
-/// What it told by itself stands in Finished with its words, as news until it is looked at, and doesn't open the chat;
-/// an answer to the user does, and isn't on the page.
-@MainActor @Test func whatOverviewToldIsARowInFinished() throws {
+/// What it told by itself stands among the chats done today with its words, as news until it is looked at; an answer to
+/// the user doesn't.
+@MainActor @Test func whatOverviewToldIsAChatDoneToday() throws {
     let app = AppModel(), model = OverviewModel(app: app)
     var chat = Session(
         id: "ov", worktreeId: nil, cwd: "/", command: "claude", agent: "claude", status: .done, title: "Overview")
@@ -60,21 +67,21 @@ private func plan(_ id: String, every: Routine.Every = .weekdays, once: Date? = 
     func tell(_ run: Routine.Run) {
         app.latest(RoutinesEvent.self).byKey[""] = RoutinesEvent(routines: [plan("What waits")], runs: [run])
     }
-    #expect(model.told(beside: nil) == nil && chat.planned(app) == nil && OverviewTab.opens(chat, app))
+    #expect(model.told(beside: nil) == nil && chat.planned(app) == nil)
 
     var run = Routine.Run(routineId: "What waits", sessionId: "ov", due: Date())
     tell(run)   // its chat has ended the turn, and kelpd hasn't yet looked
-    #expect(chat.planned(app)?.routine.name == "What waits" && !OverviewTab.opens(chat, app))
+    #expect(chat.planned(app)?.routine.name == "What waits")
     (run.outcome, run.ended, run.summary) = (.done, chat.statusAt, "Two wait for you.")
     tell(run)
     let card = try #require(model.told(beside: nil))
     #expect(card.session.summary == "Two wait for you." && card.session.isNews && card.project == "all projects")
-    #expect(NowGroups([card], needing: Session.needingYou(app)).finished.map(\.id) == ["ov"])
-    #expect(model.told(beside: "ov") == nil && !OverviewTab.opens(chat, app))
+    #expect(OverviewDesk([card], app: app, since: model.today).finished.map(\.id) == ["ov"])
+    #expect(model.told(beside: "ov") == nil)
 
     // The user went on in the chat: the row keeps its words, and the new answer is no news of the row's.
     app.sessions[0].statusAt = Date().addingTimeInterval(60)
-    #expect(model.told(beside: nil)?.session.isNews == false && OverviewTab.opens(app.sessions[0], app))
+    #expect(model.told(beside: nil)?.session.isNews == false)
     app.sessions[0].status = .working
     #expect(model.told(beside: nil) == nil)
     app.sessions[0].status = .done
@@ -92,7 +99,7 @@ private func plan(_ id: String, every: Routine.Every = .weekdays, once: Date? = 
     let question = RoutineAsk.question(plan("What waits"), agent: "Claude Code", place: place)
     let ask = try #require(RoutineAsk(question))
     #expect(ask.agent == "Claude Code" && ask.when == "Weekdays at 9:00" && ask.place == place)
-    #expect(AskRow.asks(ask) == "Allow this routine? Weekdays at 9:00, on your Claude Code plan.")
+    #expect(ChatAsks.asks(ask) == "Allow this routine? Weekdays at 9:00, on your Claude Code plan.")
     let project = try #require(RoutineAsk(RoutineAsk.question(plan("p"), agent: "Codex")))
     #expect(project.place == nil && project.agent == "Codex")
 }
