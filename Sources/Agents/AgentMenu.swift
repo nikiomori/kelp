@@ -71,9 +71,9 @@ public struct AgentMenu: Equatable, Sendable {
         default: options.first { $0.label == answer }
         }
     }
-    /// Whether an answer is a no, to this time or for good.
+    /// Whether an answer is a no, to this time or for good, or leaves all as it is.
     public static func isNo(_ label: String) -> Bool {
-        label.contains(/^(No|Never|Do not|Don't|Deny|Reject|Quit|Exit|Cancel|Abort)\b/)
+        label.contains(/^(No|Never|Do not|Don't|Deny|Reject|Quit|Exit|Cancel|Abort|Leave)\b/)
     }
     /// Which of `labels` ↩ takes: the first, or the one that is marked at first, none at -1 (`marked`). Never a yes
     /// for more than this time, as Grok's "Always allow: git tag" is: then the yes to this time, and none without one.

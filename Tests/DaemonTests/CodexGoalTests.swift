@@ -190,3 +190,51 @@ func aTurnOfCodexsEndsWithNoStop(command: String, report: String, written: Strin
     try codex.goal("Uploads survive", "blocked")
     #expect(ChatFile.version(of: codex.chat) != before)
 }
+
+/// A stand-in for a Codex that opens a chat again whose goal was stopped. As it says that it rests it asks about that,
+/// in a box over the conversation, whose words go on at both sides, and its field stays under it. Return takes the
+/// answer the cursor is on, and letters do nothing there.
+private let goalAsked = #"""
+    use utf8; binmode(STDOUT, ':utf8'); $| = 1; system('stty raw -echo');
+    my ($asks, $down, $field, $heard) = (0, 0, '', '');
+    sub draw {
+        print "\e[2J\e[H$heard\e[12;1H› ", $field eq '' ? 'Ask Codex to do anything' : $field;
+        return if !$asks;
+        my ($y, $up, $low) = (1, $down ? (' ', '›') : ('›', ' '));
+        printf "\e[%d;1H  th%-72sof", ++$y, $_ for '', '  Resume paused goal?', '  Goal: Uploads survive', '', '',
+            "$up 1. Resume goal   Mark it active and continue when idle",
+            "$low 2. Leave paused  Keep it paused; use /goal resume later", '', '  enter select · esc back';
+    }
+    print "\e[?2004h"; draw; select(undef, undef, undef, 0.3);
+    print "\e]7501;state=idle:app=codex\e\\"; $asks = 1; draw;
+    while (sysread(STDIN, my $key, 1)) {
+        if ($key eq "\e") {
+            $key .= $_ while $key !~ /[A-Za-z~]$/ && sysread(STDIN, $_, 1);
+            $down = $key eq "\e[B" if $key =~ /[AB]$/;
+        } elsif ($key eq "\r") {
+            $heard .= $asks ? ($down ? 'left;' : 'resumed;') : "heard $field;"; ($asks, $field) = (0, '');
+        } elsif (!$asks) { $field .= $key }
+        draw;
+    }
+    """#
+
+/// It is asked before anything is said there, with Codex's own answers, neither of which is marked. What was sent waits
+/// for one of them, and goes in then.
+@Test(arguments: [("Resume goal", "resumed"), ("Leave paused", "left")])
+func aGoalThatRestsIsAskedAboutFirst(answer: String, taken: String) async throws {
+    let a = try await Asked(
+        AgentManifest(
+            id: "codex", name: "Codex", command: "/usr/bin/perl", args: ["-e", goalAsked, "--"],
+            hooks: .settingsFlag("--settings")))
+    defer { a.w.d.stop() }
+    _ = try await a.w.c.call(SessionSend(id: a.id, text: "Count the jobs"))
+    #expect(try await waitFor(20) { try await a.row()?.status == .waiting })
+    let row = try #require(try await a.row())
+    #expect(row.summary == "Resume paused goal?" && row.asksNote == "Goal: Uploads survive")
+    #expect(row.choices == ["Resume goal", "Leave paused"] && row.choiceAt == -1)
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: answer, question: row.summary)))
+    #expect(
+        try await waitFor(20) {
+            try await a.w.c.call(SessionRead(id: a.id, screen: true)).contains("\(taken);heard Count the jobs;")
+        })
+}
