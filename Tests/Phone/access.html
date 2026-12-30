@@ -60,6 +60,7 @@ async function run() {
       registrations++;
       if (!allowPush) return new Response(null, { status: 503 });
     }
+    else if (path === 'agents/a') data = body;
     else throw Error('Unexpected path ' + path);
     return Response.json({ box: await box(key, 'r' + n, { status: 200, body: data }) });
   };
@@ -77,6 +78,8 @@ async function run() {
   try { await reopened.pair(link, 'Duplicate'); throw Error('Expected consumed QR to fail'); }
   catch (error) { check(error.status === 401, 'Consumed QR refused'); }
   check(reopened.paired(id) && !reopened.recovering(), 'An unsuccessful pairing keeps the previous device');
+  const asked = JSON.stringify(await reopened.get('a', undefined, 'c1'));
+  check(asked === '{"seen":"c1","live":true}', `A chat is asked for with the words being written: ${asked}`);
 
   let refuse = false, rotated = 0, sub = { options: { applicationServerKey: Uint8Array.of(9).buffer }, async unsubscribe() { sub = null; } };
   const pushManager = {

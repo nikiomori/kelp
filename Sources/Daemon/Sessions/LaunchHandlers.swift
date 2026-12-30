@@ -193,7 +193,9 @@ extension SessionFork: Handled {
         if fromStart != true { launch.pages = try sessions.pagesUsed(by: old) }
         launch.kelpProfile = old.kelpProfile
         if let cols, let rows, cols > 0, rows > 0 { (launch.cols, launch.rows) = (UInt16(cols), UInt16(rows)) }
-        return try sessions.spawn(cwd: old.cwd, manifest: manifest, worktreeId: old.worktreeId, launch)
+        let fork = try sessions.spawn(cwd: old.cwd, manifest: manifest, worktreeId: old.worktreeId, launch)
+        if fromStart != true { try sessions.store.keep(sessions.store.stoppedWords(of: id), for: fork.id) }
+        return fork
     }
 
     /// The command that goes on from a copy of `conversation`, one the session was in before.

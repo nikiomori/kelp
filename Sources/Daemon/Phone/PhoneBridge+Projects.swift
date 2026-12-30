@@ -231,7 +231,8 @@ extension PhoneBridge {
         let read = await offloaded { conversations.phoneConversation(of: session, live: running, steps: true) }
         guard var detail = read else { return ["lastReply": .null] }
         // How the chat's switch stands goes beside the fingerprint: it can change while the words don't.
-        let language = translate(&detail.turns, of: session).map { ["translate": $0] } ?? [:]
+        var saying = ""
+        let language = translate(&detail.turns, saying: &saying, of: session).map { ["translate": $0] } ?? [:]
         let reply = detail.reply.map { JSONValue.string(String($0.suffix(200_000))) }
         var fields: [String: JSONValue] = ["lastReply": reply ?? .null]
         if !detail.turns.isEmpty {

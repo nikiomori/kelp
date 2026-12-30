@@ -169,8 +169,11 @@ export function unpair() {
   });
 }
 export const list = signal => api('GET', 'agents', undefined, signal);
-// `seen`: the conversation the page shows (`conversation`), so an unchanged one comes back as `same` alone.
-export const get = (agent, signal, seen) => api('GET', `agents/${id(agent)}`, seen ? { seen } : undefined, signal);
+/** `seen`: the conversation the page shows (`conversation`), so an unchanged one comes back as `same` alone. `live`: the
+    page takes the words an agent is writing, at the end of the turns. An answer that is `live` too says more may come
+    soon: asked again with `seen`, the Mac answers once something did, 15 s later at most, with what changed alone:
+    {skip, count, changed: [[place, turn] or [place, words, from]]}. An older Mac answers at once, with finished turns. */
+export const get = (agent, signal, seen) => api('GET', `agents/${id(agent)}`, { seen, live: true }, signal);
 export const choose = (agent, answer, question, questionId, whole) => api('POST', `agents/${id(agent)}/choose`, { answer, question, questionId, whole });
 /** The answers to a dialog of several questions: by each question's words, the labels picked or your own words. */
 export const answer = (agent, answers) => api('POST', `agents/${id(agent)}/answer`, { answers });

@@ -43,9 +43,10 @@ final class PairedChat {
         n += 1
         return try await phone.ask("GET", "agents/\(id)/\(what)", body, n: n)
     }
-    func shown() async throws -> JSONValue? {
+    func shown() async throws -> JSONValue? { try await read().body }
+    func read(_ sent: JSONValue? = nil) async throws -> PhoneBridge.Reply {
         n += 1
-        return try await phone.ask("GET", "agents/\(id)", n: n).body
+        return try await phone.ask("GET", "agents/\(id)", sent, n: n)
     }
     func held() async throws -> [String]? { try await w.c.call(SessionList()).first { $0.id == id }?.next }
     func say(_ state: String) async throws {

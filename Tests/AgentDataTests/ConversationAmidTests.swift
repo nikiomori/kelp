@@ -59,6 +59,8 @@ private func queued(_ prompt: Any, _ second: Int, _ more: [String: Any] = ["orig
             "Build it", "Ran 1 command", "Only the debug one", "Ran 1 command", "Like this", "Ran 1 command", "Built."
         ])
     #expect(turns.map(\.amid) == [nil, nil, true, nil, true, nil, nil])
+    let last = ConversationTurns.last(inTail: try data(lines))
+    #expect(last.filter(\.amid).map(\.text) == ["Only the debug one", "Like this"])
     let sent = try #require(turns.first { $0.text == "Like this" }?.steps?.first)
     #expect(sent.pictures == 1)
     #expect(try StepResult.read(#require(sent.id), picture: 0, inTail: data(lines))?.picture == Data("A".utf8))
@@ -69,6 +71,27 @@ private func queued(_ prompt: Any, _ second: Int, _ more: [String: Any] = ["orig
     try data(lines).write(to: file)
     let given = try #require(Conversation(file: file)).turns.first
     #expect(given == .init(user: true, text: "Build it\n\nOnly the debug one\n\nLike this"))
+}
+
+private func command(_ name: String, _ args: String) -> String {
+    "<command-name>/\(name)</command-name>\n<command-args>\(args)</command-args>"
+}
+
+/// On the phone too no turn begins with a command that Claude Code answers itself, but one does with a command of the
+/// user's. The /rename that Kelp copies a chat with is nobody's message.
+@Test(
+    arguments: [
+        (command("compact", "Keep the tests"), "/compact Keep the tests", true),
+        (command("rename", "Retries"), "/rename Retries", true),
+        ("<command-message>review</command-message>\n" + command("review", "it"), "/review it", false),
+        ("What is a (fork)", "What is a (fork)", false),
+        (command("rename", "Retries" + ForkPoints.unseen), nil, false),
+        (command("rename", "Retries (fork)"), nil, false)
+    ] as [(String, String?, Bool)])
+func aCommandWithWordsOnThePhone(line: String, shown: String?, amid: Bool) throws {
+    let lines = [asked("Why?", 1), said("Because.", 2, stop: "end_turn"), asked(line, 3)]
+    let after = ConversationTurns.last(inTail: try data(lines)).dropFirst(2)
+    #expect(after.map(\.text) == [shown].compactMap { $0 } && after.allSatisfy { $0.amid == amid })
 }
 
 /// What the user said with a no is a message of theirs. Claude Code has it beside the call it refused; a helper's is in

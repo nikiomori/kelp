@@ -105,7 +105,7 @@ final class ChatFile: Sendable {
         }
     }
 
-    private func version(of live: LiveSession) -> String {
+    func version(of live: LiveSession) -> String {
         let session = live.snapshot
         if let remote = conversations.host(of: session) { return conversations.remoteVersion(of: live, on: remote) }
         // One opened again may ask before it goes on, with a file from before.
