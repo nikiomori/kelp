@@ -64,8 +64,8 @@ extension LiveSession {
                 case .runs:
                     st.hook(.working)
                     st.lineSentUp = nil   // no hook answers it
-                    st.detector.program("working", by: "codex")
-                case .over: st.detector.program("done", by: "codex")
+                    st.detector.program("working", by: Session.codexAgent)
+                case .over: st.detector.program("done", by: Session.codexAgent)
                 case .cut: st.stoppedByUser()
                 }
             }

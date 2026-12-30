@@ -161,8 +161,7 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var tmux: String?
     /// The current Codex thread reported by a host hook, kept after the terminal closes or its log is trimmed.
     public var codexThread: UUID?
-    /// The /goal the agent works toward, turn after turn by itself: Claude Code checks it after each, and Codex says
-    /// when it is met. nil: none.
+    /// The /goal it works toward, turn after turn, until Claude Code's check or Codex itself says it is met. nil: none.
     public var goal: String?
     /// Commands the agent started in the background that were still running when its turn ended, such as a test run it
     /// waits for or a dev server.
