@@ -8,8 +8,13 @@ public struct FieldAgent: Sendable {
     /// The key that stops it, as often as it takes, whether the line is in the field again then, and what the field
     /// begins with.
     private let stops: [String], givesBack: Bool, mark: String, queue: Queue?
-    public init(stops: [String] = ["\u{1B}"], givesBack: Bool = true, mark: String = ">", queue: Queue? = nil) {
-        (self.stops, self.givesBack, self.mark, self.queue) = (stops, givesBack, mark, queue)
+    /// What it reports once it was stopped.
+    private let after: String
+    public init(
+        stops: [String] = ["\u{1B}"], givesBack: Bool = true, mark: String = ">", queue: Queue? = nil,
+        after: String = "idle"
+    ) {
+        (self.stops, self.givesBack, self.mark, self.queue, self.after) = (stops, givesBack, mark, queue, after)
     }
 
     /// It keeps such a line for its next step and shows how many it has. The first stop key drops them and does nothing
@@ -41,7 +46,7 @@ public struct FieldAgent: Sendable {
                 [ "$shown$k" = "working$STOP" ] || continue
                 if [ $kept -gt 0 ]; then kept=0; draw; [ "$QUEUE" = dropped ] && continue; fi
                 left=$((left - 1)); [ $left -gt 0 ] && { [ -n "$QUEUE" ] && draw; continue; }
-                [ -n "$GIVES" ] && field=$last; says idle ;;
+                [ -n "$GIVES" ] && field=$last; says "$AFTER" ;;
               *) field=$field$k; draw ;;
               esac
             done
@@ -51,7 +56,7 @@ public struct FieldAgent: Sendable {
     public var env: [String: String] {
         [
             "NOTES": notes, "STOP": stops.first ?? "", "STOPS": String(stops.count), "GIVES": givesBack ? "yes" : "",
-            "MARK": mark, "QUEUE": queue?.rawValue ?? ""
+            "MARK": mark, "QUEUE": queue?.rawValue ?? "", "AFTER": after
         ]
     }
 

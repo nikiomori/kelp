@@ -65,6 +65,11 @@ public struct SessionHook: InternalMethod {
     /// When the hook ran, on the clock of this boot. Hooks arrive out of order when the agent doesn't wait for one (a
     /// Notification) or when kelpd was away, and a late hook says nothing about now.
     public var at: TimeInterval?
+    /// `at` for the hook that the process `pid` is. Two that start at once may read the same time, and the second was
+    /// taken for the first one sent again: the process sets them apart, by less than a millisecond.
+    public static func time(
+        up: TimeInterval = ProcessInfo.processInfo.systemUptime, pid: pid_t = getpid()
+    ) -> TimeInterval { up + Double(pid) / 1e8 }
     enum CodingKeys: String, CodingKey {
         case id, event, transcript, cwd, trigger, notification, command, goal, at, reply, edited, page, step, plan,
             words
@@ -216,6 +221,8 @@ extension SessionHook {
     public static func notification(of payload: JSONValue) -> JSONValue? {
         switch payload["hook_event_name"]?.string {
         case "PermissionRequest": ask(of: payload)   // The dialog's tool input says more than any notice text.
+        // The agent's own question is asked as its tool starts. Its permission's hook comes a moment later, if at all.
+        case "PreToolUse" where payload["tool_name"]?.string == "AskUserQuestion": ask(of: payload)
         case "StopFailure":   // An API error ended the turn: the text names it, and `error` is its kind.
             .obj([
                 "notification_type": "stop_failure", "message": payload["last_assistant_message"] ?? .null,

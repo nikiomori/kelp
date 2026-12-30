@@ -8,9 +8,9 @@ import Testing
 /// An agent that offers This Session tells the phone what it would allow; its plan goes with each step's state.
 @Test func aPhoneSeesThisSessionAndThePlan() throws {
     var s = Session(cwd: "/", command: "claude", agent: "claude", status: .waiting, summary: "Allow Bash: npm test?")
-    s.allowsForSession = "npm test commands"
+    (s.allowsForSession, s.questionId) = ("npm test commands", UUID().uuidString)
     s.plan = SessionPlan([.init("Read the test", .done), .init("Fix the retry", .now), .init("Run it", .todo)])
-    let agent = PhoneAgent.from(s, name: "", project: "", workspace: "", questionId: UUID())
+    let agent = PhoneAgent.from(s, name: "", project: "", workspace: "")
     #expect(agent["ask"]?["session"]?.string == "npm test commands")
     #expect(
         agent["plan"]
@@ -20,7 +20,7 @@ import Testing
             ]))
     s.allowsForSession = nil
     s.plan = nil
-    let plain = PhoneAgent.from(s, name: "", project: "", workspace: "", questionId: UUID())
+    let plain = PhoneAgent.from(s, name: "", project: "", workspace: "")
     #expect(plain["ask"]?["session"] == nil && plain["plan"] == .null)
 }
 

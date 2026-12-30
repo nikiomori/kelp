@@ -70,7 +70,7 @@ final class ChatLines: NSView {
 
 extension PaneView {
     func buildLines() {
-        addSubview(lines)
+        addSubview(lines, positioned: .below, relativeTo: foot)   // in a low pane a card lies over them and the corner
         NSLayoutConstraint.activate([
             lines.topAnchor.constraint(equalTo: topAnchor), lines.leadingAnchor.constraint(equalTo: leadingAnchor),
             lines.trailingAnchor.constraint(equalTo: trailingAnchor)

@@ -56,7 +56,7 @@ extension Asked {
         _ = try await w.c.call(
             SessionHook(
                 id: id, event: event,
-                notification: event == "command" ? SessionHook.question(of: said) : SessionHook.notification(of: said),
+                notification: SessionHook.notification(of: said),
                 hookName: hook, at: at))
     }
     /// The agent's prompt went in and it is up, so its hooks can come.
@@ -235,7 +235,8 @@ func aNoInItsMenuEndsTheTurnAndAYesDoesnt(
     let keys = ["3": "3;", "Yes": "RET;"][answer] ?? "ARROW;ARROW;RET;"
     let menus = keys.split(separator: ";").indices.map { at in
         let answers = ["1. Yes", "2. Yes, and don’t ask again for: touch *", "3. No"].enumerated()
-        return says("blocked:kind=permission") + " Bash command\n\n   touch notes.txt\n\n Do you want to proceed?\n"
+        return claudesReport("approve Bash: " + one.0)
+            + " Bash command\n\n   touch notes.txt\n\n Do you want to proceed?\n"
             + answers.map { ($0 == at ? " ❯ " : "   ") + $1 }.joined(separator: "\n")
     }
     var asks = asker(says("working") + "ready")

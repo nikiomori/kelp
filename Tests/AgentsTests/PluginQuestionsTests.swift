@@ -18,7 +18,7 @@ private struct Plugin {
         js.evaluateScript(
             openCode2
                 ? """
-                var heard, calls = {}, fails = false;
+                var heard, calls = {}, fails = false, onScreen = [], isNew = false;
                 const answered = (words, value) => {
                   log.push(words + " " + JSON.stringify(value));
                   return fails ? Promise.reject(new Error("gone")) : Promise.resolve();
@@ -33,7 +33,9 @@ private struct Plugin {
                     message: { get: (_, id) =>
                       ({ content: [{ type: "text" }, { id: "call", state: { input: calls[id] } }] }) },
                     permission: { reply: ({ sessionID, requestID, decision }) =>
-                      answered([sessionID, requestID].join(" "), decision) },
+                      answered([sessionID, requestID].join(" "), decision),
+                      list: () => onScreen, invalidate: () => { isNew = true; },
+                      sync: (id) => answered("reads again", isNew && id) },
                     form: { reply: ({ formID, answer }, place) => answered(formID + " " + place, answer),
                       cancel: ({ formID }, place) => answered(formID + " " + place, "cancelled") },
                   } },
@@ -229,9 +231,23 @@ private struct Plugin {
         #expect(plugin.js.exception == nil)
     }
 
+    /// A "No" to one of two dialogs ends OpenCode 2's turn, which leaves the other on its screen, in the way of the
+    /// next message: it has to ask its server which are open. With none left there is nothing to ask.
+    @Test func whatATurnLeavesAskedGoesOffItsScreen() throws {
+        let plugin = try Plugin(openCode2: true)
+        plugin.run(#"works(); for (const id of ["p", "q"]) permission(id, "bash", { command: id }, [])"#)
+        try plugin.answer("deny", to: 1)
+        plugin.run(#"closed("p"); log = []; onScreen = ["q"]; ends()"#)
+        #expect(plugin.value("log.filter((one) => !one.startsWith('killed')).join()") == #"reads again "a""#)
+        plugin.run("log = []; onScreen = []; works(); ends()")
+        #expect(plugin.value("log.join()") == "")
+        #expect(plugin.js.exception == nil)
+    }
+
     /// A no ends Kilo's turn with nothing but its idle, and that is a stop, unless the agent goes on after it.
     @Test(arguments: [
         ("permission.replied", "reject", "ends()", true), ("permission.replied", "once", "ends()", false),
+        ("permission.replied", "reject", #"event("session.idle", { sessionID: "a" })"#, true),   // an older Kilo
         ("question.rejected", "", "ends()", true), ("question.rejected", "", "works(); ends()", false)
     ])
     func aNoEndsKilosTurn(answer: String, reply: String, then: String, isCut: Bool) throws {

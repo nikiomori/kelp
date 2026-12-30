@@ -51,30 +51,42 @@ private func crush(_ pages: [String]) async throws -> Asked {
         AgentManifest(
             id: "crush", name: "Crush", command: "/bin/bash",
             args: ["-c", script, "crush"] + pages + ["--session", chat], env: env))
-    let folder = a.w.root.appendingPathComponent(".crush"), new = folder.appendingPathComponent("new.db")
-    try Paths.ensure(folder)
     let sent = #"""
         {"questions":[{"type":"single_choice","question":"Which limit?","description":"The server takes three.",
         "choices":[{"label":"Three","description":"What it allows"},{"label":"Five"}]},
         {"type":"yes_no","question":"Delete the old files?"},{"type":"free_text","question":"What is it called?"},
         {"type":"multi_choice","question":"What goes in?","choices":[{"label":"The cause"},{"label":"The fix"}]}]}
         """#
-    let call: [String: Any] = ["type": "tool_call", "data": ["id": "q", "name": "question", "input": sent]]
-    let parts = String(decoding: try JSONSerialization.data(withJSONObject: [call]), as: UTF8.self)
+    try crushsFile(in: a.w.root, chat, calls: [("question", sent)])
+    a.prompted()
+    return a
+}
+
+/// Crush's database in `root`: what `chat` called, and what an agent it sent did, with nothing come of it yet.
+func crushsFile(
+    in root: URL, _ chat: String, calls: [(name: String, input: String)],
+    ofItsAgent: [(name: String, input: String)] = []
+) throws {
+    let folder = root.appendingPathComponent(".crush"), new = folder.appendingPathComponent("new.db")
+    try Paths.ensure(folder)
+    let agent = "message$$call", all = calls.map { (chat, $0) } + ofItsAgent.map { (agent, $0) }
+    let messages = try all.enumerated().map { at, call in
+        let data = ["id": "\(at)", "name": call.1.name, "input": call.1.input]
+        let parts = try JSONSerialization.data(withJSONObject: [["type": "tool_call", "data": data]])
+        return "('\(call.0)', 'assistant', '\(String(decoding: parts, as: UTF8.self))', 'glm-5', \(at), 0)"
+    }
     var handle: OpaquePointer?
     try #require(sqlite3_open(new.path, &handle) == SQLITE_OK)
     let sql = """
         CREATE TABLE sessions (id TEXT, parent_session_id TEXT, created_at INT, updated_at INT);
         CREATE TABLE messages (session_id TEXT, role TEXT, parts TEXT, model TEXT, created_at INT,
           is_summary_message INT DEFAULT 0);
-        INSERT INTO sessions VALUES ('\(chat)', NULL, 1, 1);
-        INSERT INTO messages VALUES ('\(chat)', 'assistant', '\(parts)', 'glm-5', 1, 0);
+        INSERT INTO sessions VALUES ('\(chat)', NULL, 1, 1), ('\(agent)', '\(chat)', 1, 1);
+        INSERT INTO messages VALUES \(messages.joined(separator: ", "));
         """
     try #require(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
     sqlite3_close(handle)
-    try FileManager.default.moveItem(at: new, to: folder.appendingPathComponent("crush.db"))
-    a.prompted()
-    return a
+    try #require(rename(new.path, folder.appendingPathComponent("crush.db").path) == 0)
 }
 
 /// The cursor goes to the answer picked, or round to the row for one's own words, and Return waits until it is there.

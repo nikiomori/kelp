@@ -92,8 +92,9 @@ extension LiveSession {
         var kelpQuestion: String? { kelpQuestions.first?.text }
         var askedWords: String?   // the agent's own question, as the row says it (`wordQuestion`)
         /// Rotates when a terminal permission is reported, including a repeat of the same question.
-        var menuID = UUID() { didSet { permissionHookAt = nil } }
-        var permissionHookAt: TimeInterval?
+        var menuID = UUID()
+        /// Until when the agent's report may still name the question that comes next (`askNext`).
+        var namesNextBy = Date.distantPast
         var approval: ApprovalSource?
         /// The /goal set by the prompt that started this turn: its first Stop comes before a check is written.
         var goalAsked: String?
@@ -254,13 +255,23 @@ extension LiveSession {
                 && (!showsState || logSize == shown.read)
                 && interruptArmed == nil && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil
                 && kelpQuestions.isEmpty && commandDue == nil && (record.next == nil || !turnEnded) && !answerCame
-                && kept.asking.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
+                && kept.open.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
                 && (detector.status == record.status || record.status == .exited) && dialog.entered == nil
         }
 
-        /// Copies the detector's status into the record and returns the record when it changed. Ended is final, so a
-        /// hook or a keystroke that arrives after the exit doesn't bring the session back.
+        /// Copies the detector's status into the record, and which question it asks (`Session.questionId`), and returns
+        /// the record when it changed.
         mutating func sync() -> Session? {
+            let changed = settle()
+            let asks = record.status == .waiting ? (kelpQuestions.first?.id ?? menuID).uuidString : nil
+            guard asks != record.questionId else { return changed }
+            record.questionId = asks
+            return record
+        }
+
+        /// Ended is final, so a hook or a keystroke that arrives after the exit doesn't bring the session back.
+        private mutating func settle() -> Session? {
+            dropsOwnAnswers()
             record.subagentsAsk(kept.asking.keys)
             let status = kelpQuestion == nil || detector.status == .exited ? detector.status : .waiting
             var said = wordQuestion()

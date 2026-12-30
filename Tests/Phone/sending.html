@@ -98,6 +98,14 @@ async function run() {
   check(!moved[1].now && $('text').value === 'go on\ntyped', 'Taken back, the words come before what is typed');
   event({ ...works, next: ['go on'], status: 'waiting', ask: { kind: 'question', text: 'Sure?' } });
   check(move(0, 0).disabled && !move(0, 1).disabled, 'While it asks, a held message would answer: only Take Back');
+  // Those a stop or a No left are the user's to send: the end of a later turn doesn't.
+  const says = row => held.children[row].querySelector('small').textContent;
+  event({ ...works, held: 2, status: 'idle' });
+  const unsent = says(0);
+  event({ ...works, held: 1 });
+  check(says(0) === unsent && says(1) !== unsent, 'Of two, only the one added since goes in when this turn ends');
+  event({ ...works, held: 2 });
+  check(says(1) === unsent, 'Stopped meanwhile, it is not sent either');
   event({ ...base, status: 'done' });
   check(held.hidden, 'With nothing held the list goes');
   localStorage.clear();

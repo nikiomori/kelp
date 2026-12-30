@@ -51,11 +51,12 @@ extension LiveSession.State {
     }
 
     private var readsDialogs: Bool { record.isAgent && record.bot == nil && record.tmux == nil }
-    /// Whether what the agent asks is looked for on its screen: no hook told it with its answers, and Kelp isn't in its
-    /// menus itself.
+    /// Whether what the agent asks is looked for on its screen: no hook told it with its answers, or it is there with
+    /// more of them, and Kelp isn't in its menus itself. So is an answer on its way, whatever else is asked meanwhile.
     private var looksForDialog: Bool {
         readsDialogs && steering == nil && !tuning && kelpQuestion == nil && record.questions == nil
-            && (!asked || kept.reportAsked != nil || menuFollows)
+            && (!asked || kept.reportAsked != nil || menuFollows || isNamedAlone || dialog.goal != nil
+                || dialog.answered != nil)
     }
     /// Whether a hook told what the agent asks, and only its menu has the answers.
     var menuFollows: Bool { asked && kept.reportAsked == nil && agent.hooks?.menuFollows == true }
@@ -152,16 +153,15 @@ extension LiveSession.State {
     /// Puts what was read on the record, `command` whole, and returns whether that changed anything.
     mutating func show(_ menu: AgentMenu?, command: String?) -> Bool {
         guard !dialog.isClosing else { return false }   // read before it was answered
+        // Its file may have the rest a moment later.
+        if front == nil, menu?.isCut == true, command == nil, dialog.menu == nil, looksAgain() { return false }
         if let answered = dialog.answered {
             dialog.answered = nil   // still there: its key wasn't taken, so it is asked again
             guard waits || menu?.isSame(as: answered.menu) == true || menu != nil && asksOn else { return false }
         }
         guard let menu else {
             guard dialog.menu != nil || dialog.before != nil || dialog.saysSignIn else { return false }
-            guard dialog.isMissing else {
-                (dialog.isMissing, dialog.next) = (true, Date().addingTimeInterval(0.3))
-                return false
-            }
+            if looksAgain() { return false }
             (dialog.isMissing, dialog.saysSignIn) = (false, false)
             // Before its first prompt an agent has no turn to go back to.
             if let before = dialog.menu?.isSignIn == true ? .idle : dialog.before {
@@ -172,6 +172,7 @@ extension LiveSession.State {
                 record.summary = report   // it asks still, where only its terminal answers
             }
             dialogOver()
+            front?.says.put(on: &record)   // with Kelp's answers
             return true
         }
         dialog.isMissing = false
@@ -199,6 +200,13 @@ extension LiveSession.State {
         // Over a question that a turn ends with stands what was said in that turn.
         let words = dialog.before == .done ? [] : menu.words.filter { $0 != record.summary && $0 != command }
         record.asksNote = words.isEmpty ? nil : words.joined(separator: "\n")
+        return true
+    }
+
+    /// Whether what a look missed gets a second one before it counts.
+    private mutating func looksAgain() -> Bool {
+        guard !dialog.isMissing else { return false }
+        (dialog.isMissing, dialog.next) = (true, Date().addingTimeInterval(0.3))
         return true
     }
 
@@ -261,54 +269,51 @@ extension LiveSession {
         state.withLock { if $0.holdForAnswer() { emit($0.record) } }
         giveFieldBack()
         guard let size = pty.size,
-            let (drawn, told) = state.withLock({ st in st.dialogDue().map { ($0, st.menusWords) } })
+            let (drawn, told, front) = state.withLock({ st in st.dialogDue().map { ($0, st.menusWords, st.front) } })
         else { return }
         let read = menu(drawn, size, told)
         // A question whose answer didn't get through is asked again.
         if state.withLock({ $0.dialog.goal != nil }), !walk(read) { return }
-        // The agent's file has all of a command its dialog cuts. One that can't be shown whole is the terminal's.
+        // Its hook has all of a command its dialog cuts, or the agent's file. One that can't be shown whole is the
+        // terminal's, and a hook said so already of one it told.
         let command =
-            told == nil
-            ? read.flatMap { Self.whole($0, callbacks.chatFile(self).map(OpenCall.commands) ?? []) } : read?.command
-        let menu = read?.isCut == true && command == nil ? nil : read
+            front.map(\.says.whole)
+            ?? (told == nil
+                ? read.flatMap { Self.whole($0, callbacks.chatFile(self).map(OpenCall.commands) ?? []) }
+                : read?.command)
+        let isCut = front.map { !Hooks.shownWhole($0.says.summary ?? "") } ?? (read?.isCut == true)
+        let isWhole = !isCut || command != nil
+        let menu = isWhole ? read : told == nil && front == nil ? read?.cutShort : nil
         state.withLock { st in
+            guard st.front?.id == front?.id else { return }   // another is asked by now
             if st.show(menu, command: command) { emit(st.sync() ?? st.record) }
         }
     }
 
     private func menu(_ drawn: Data, _ size: (cols: UInt16, rows: UInt16), _ told: [ToldAsk]?) -> AgentMenu? {
-        let (agent, start, isClaudes, isUntold, atWork) = state.withLock {
+        let (agent, start, isClaudes, isUntold, atWork, report) = state.withLock {
             (
                 $0.agent.id, $0.dialog.saysSignIn ? $0.typedYet : nil, $0.asksOfClaudesOwn, $0.isCrushsUntold,
-                $0.isAtWork
+                $0.isAtWork, $0.dialog.report ?? $0.record.summary
             )
+        }
+        func asked() -> [(question: SessionQuestion, about: String)] {
+            callbacks.chatFile(self).map(OpenCall.questions) ?? []
         }
         return Log.session.attempt("reading a question off the screen") {
             let screen = try Screen.text(of: drawn, cols: size.cols, rows: size.rows)
-            if let told { return AgentMenu.read(screen, told: told) }
-            let signIn = start.flatMap { StartupQuestion.signIn(on: screen, agent: agent, typed: $0) }
+            if let told { return AgentMenu.read(screen, told: told, columns: Int(size.cols)) }
+            let own =
+                start.flatMap { StartupQuestion.signIn(on: screen, agent: agent, typed: $0) }
+                ?? AgentMenu.crushsForm(on: screen, asked: asked)
             if isUntold {
                 if !AgentMenu.hasProgram(on: screen) { state.withLock { $0.programEnded() } }
-                return signIn ?? AgentMenu.crushs(untold: screen, atWork: atWork)
+                return own ?? AgentMenu.crushs(untold: screen, atWork: atWork)
             }
-            return signIn
-                ?? AgentMenu.crushsForm(on: screen) { callbacks.chatFile(self).map(OpenCall.questions) ?? [] }
-                ?? AgentMenu.read(screen, of: agent) ?? (isClaudes ? AgentMenu.claudes(screen) : nil)
+            let read = own ?? AgentMenu.read(screen, of: agent, columns: Int(size.cols))
+            return read?.told(by: report).worded { asked().map(\.question) }
+                ?? (isClaudes ? AgentMenu.claudes(screen) : nil)
         } ?? nil
-    }
-
-    /// The command `menu` asks about: of those with nothing come of them yet, the one it shows, or the only one. The
-    /// words as they are shown when all of them are and the file has none. nil when some are missing, and for one that
-    /// only its terminal answers: that is about no command.
-    static func whole(_ menu: AgentMenu, _ open: [String]) -> String? {
-        guard !menu.isTerminals, !menu.isNoCommand else { return nil }
-        func flat(_ text: String) -> String { text.filter { !$0.isWhitespace } }
-        guard let shown = menu.command.map(flat) else {
-            let said = flat(menu.words.joined())
-            return open.last { said.contains(flat($0)) } ?? (open.count == 1 ? open[0] : nil)
-        }
-        return open.last { menu.isCut ? flat($0).hasPrefix(shown) : flat($0) == shown }
-            ?? (menu.isCut ? nil : menu.command)
     }
 
     /// Answers the question read off the screen, if it is still the one there. nil when it isn't.
@@ -328,6 +333,10 @@ extension LiveSession {
             st.dialogSettled = true
             if st.menuFollows {
                 st.answeredInItsMenu()
+            } else if st.front != nil {
+                // Only a yes to this time leaves the others to be asked. A "No" ends the turn, as below.
+                st.answeredInKelp(lasts: now.option(for: "allow")?.label != answer)
+                st.interruptArmed = (Date(), "")
             } else if let before {
                 st.record.summary = ""
                 st.detector.override(before, because: "an answer from Kelp")

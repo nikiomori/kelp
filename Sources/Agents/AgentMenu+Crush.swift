@@ -17,7 +17,7 @@ extension AgentMenu {
     private static func permission(_ rows: [Substring]) -> AgentMenu? {
         guard let box = box(rows),
             let top = box.firstIndex(where: { $0.hasPrefix(" Tool ") }),
-            let hint = box.lastIndex(where: { $0.hasPrefix(" ←/→") }), top < hint,
+            let hint = box.lastIndex(where: { $0.contains(" ←/→ ") }), top < hint,
             // Below each other in a narrow window, where a long name takes two rows.
             let (answers, forSession) = (top..<hint).reversed().lazy.compactMap({ row in
                 joined(box[row..<hint]).wholeMatch(of: /Allow (Allow (?:.+ )?for Session) Deny/).map {
@@ -45,6 +45,7 @@ extension AgentMenu {
         var menu = AgentMenu(options: [
             Option(label: "Allow", key: "a"), Option(label: forSession, key: "s"), Option(label: "Deny", key: "d")
         ])
+        menu.isNoCommand = kind != "Bash"
         menu.words = box[1..<top].map { joined([$0]) }.filter { !$0.isEmpty }   // why it may be dangerous
         switch kind {
         case "Bash":
@@ -219,11 +220,12 @@ extension AgentMenu {
             forWords: "What should the next one do differently?", limit: 2000)
     ]
 
-    /// What Crush asks on `screen` that it doesn't report. One not known here is its terminal's. `atWork`: its turn
-    /// isn't over, so it may wait for the user of a program.
+    /// What Crush asks on `screen` that it doesn't report. A permission right after another is among that: it reports
+    /// that it waits, and waits still. One not known here is its terminal's. `atWork`: its turn isn't over, so it may
+    /// wait for the user of a program.
     public static func crushs(untold screen: String, atWork: Bool = false) -> AgentMenu? {
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false)
-        return newFolder(rows) ?? dialog(rows) ?? program(rows, atWork: atWork) ?? atRest(rows)
+        return crush(screen) ?? dialog(rows) ?? program(rows, atWork: atWork) ?? atRest(rows)
     }
 
     /// What gives the field on Crush's `screen` the keys again, which the user took to its chat, its sidebar or a
@@ -232,7 +234,7 @@ extension AgentMenu {
     /// Limit: in a window so low that a terminal covers the field there is none to click.
     public static func wayToCrushsField(on screen: String, atWork: Bool = false) -> String? {
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false)
-        guard crushs(untold: screen, atWork: atWork) == nil, permission(rows) == nil else { return nil }
+        guard crushs(untold: screen, atWork: atWork) == nil else { return nil }
         let hasDetails = rows.contains { $0.contains(/CRUSH\ ╱.*ctrl\+d\ close\ *$/) }
         return hasDetails ? "\u{04}" : clickOnField(rows)
     }

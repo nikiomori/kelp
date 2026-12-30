@@ -303,6 +303,13 @@ extension StripCard {
         if heads == nil, !quiet { NSButton.primary(button) } else { button.fillItself() }
     }
 
+    /// Arms the answers again, as another question is on the card now.
+    func armAnew() {
+        arm?.cancel()
+        cameAt = Date()
+        arming([thisSession, allow].compactMap(\.self))
+    }
+
     /// Lets the answers that allow take clicks only once they have filled in, so a click meant for something else
     /// can't allow a card that came up under it.
     private func arming(_ buttons: [NSButton]) {
