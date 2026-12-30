@@ -19,6 +19,16 @@ public struct ForgeError: Error, CustomStringConvertible, Sendable {
     /// as it does after a lost connection.
     public var hasNoGitHub: Bool { [GitHub.noRemote, Self.noTool].contains(description) }
 
+    /// Whether GitHub gave no answer, for now: it wasn't reached, it was down, or nobody is signed in. What it said no
+    /// to isn't among these, nor what gh words in a way not known here.
+    public var hadNoAnswer: Bool {
+        let message = stderr.lowercased()
+        return [
+            "error connecting to", "dial tcp", "no such host", "timeout", "timed out", "connection re", "network is",
+            "unexpected eof", "http 5", "http 401", "gh auth login", "not logged in"
+        ].contains { message.contains($0) }
+    }
+
     /// What the user can act on, not the command line.
     public var description: String {
         let message = stderr.lowercased()

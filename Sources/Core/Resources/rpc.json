@@ -9028,6 +9028,13 @@
             "description" : "How often the work went back: on the manager's word, or because its checks failed together with others'.",
             "type" : "integer"
           },
+          "unread" : {
+            "description" : "The parts of the change it hasn't looked at yet, nil before it looked at any. It can't be right while there are some.",
+            "items" : {
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
           "words" : {
             "description" : "What it saw, once it found it right, and when. From then on the pull request stands in line.",
             "type" : "string"
@@ -22146,7 +22153,7 @@
       }
     },
     {
-      "description" : "Everything there is to judge a task's pull request by, as text: what was asked for, the draft the user said OK to, the pull request's own words, and what it changes as of the commit the manager was asked about.",
+      "description" : "Everything there is to judge a task's pull request by, as text: what was asked for, the draft the user said OK to, the pull request's own words, and what it changes as of the commit the manager was asked about. A large change comes in parts, and the text names the next one.",
       "name" : "tree.review",
       "paramStructure" : "by-name",
       "params" : [
@@ -22155,6 +22162,13 @@
           "required" : true,
           "schema" : {
             "type" : "string"
+          }
+        },
+        {
+          "name" : "part",
+          "required" : false,
+          "schema" : {
+            "type" : "integer"
           }
         },
         {

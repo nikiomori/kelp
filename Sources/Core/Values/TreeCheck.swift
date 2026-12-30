@@ -10,6 +10,9 @@ public struct TreeCheck: Codable, Sendable, Equatable {
 
     /// The commit it looks at. No other one is merged on its word.
     public var head: String, asked = Date()
+    /// The parts of the change it hasn't looked at yet, nil before it looked at any. It can't be right while there are
+    /// some.
+    public var unread: [Int]?
     /// What it saw, once it found it right, and when. From then on the pull request stands in line.
     public var words: String?, at: Date?
     /// How often the work went back: on the manager's word, or because its checks failed together with others'.
@@ -26,6 +29,11 @@ public struct TreeCheck: Codable, Sendable, Equatable {
     public var after: Int?
 
     public init(head: String) { self.head = head }
+
+    /// The manager was shown a part of the change.
+    public mutating func saw(_ part: Int, of count: Int) {
+        unread = (unread ?? Array(1...count)).filter { $0 != part }
+    }
 }
 
 /// What a task's pull request changes, and when it was opened.
@@ -65,6 +73,11 @@ extension TaskTree {
         }
         guard !words.allSatisfy(\.isWhitespace) else {
             throw RPCError.invalidParams(right ? "Say in a line what you saw." : "Say what has to change.")
+        }
+        guard !right || check.unread == [] else {
+            throw RPCError.refused(
+                "You haven't looked at all of it yet: `kelp tree review \(self.id.prefix(8)) \(id) --part "
+                    + "\(check.unread?.first ?? 1)`")
         }
         if right {
             (check.words, check.at) = (words, Date())

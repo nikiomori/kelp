@@ -66,14 +66,17 @@ final class JointMerges: Sendable {
         }
     }
 
-    /// Closes a joint pull request of the manager's whose checks failed. False for one of the user's own.
+    /// Closes a joint pull request of the manager's whose checks failed. False for one of the user's own, and while
+    /// checks were only cancelled: GitHub cancels a job that got no machine, and it is started again.
+    /// Limit: when nobody starts them again, it stays open until the user does or closes it.
     private func fellApart(_ joint: JointMerge, _ repo: Repo, telling trees: Trees) async throws -> Bool {
         guard !trees.going(joint).isEmpty else { return false }
         let failed = try await forges.offloads.run {
-            let checks = try GitHub.checks(cwd: repo.path, pr: joint.number)
-            try GitHub.closePR(cwd: repo.path, number: joint.number)
-            return checks.filter { $0.bucket == "fail" }.map { "“\($0.name)”" }
+            let failed = try GitHub.checks(cwd: repo.path, pr: joint.number).filter { $0.bucket == "fail" }
+            if !failed.isEmpty { try GitHub.closePR(cwd: repo.path, number: joint.number) }
+            return failed.map { "“\($0.name)”" }
         }
+        guard !failed.isEmpty else { return false }
         forget(joint)
         trees.failed(joint, failed)
         return true

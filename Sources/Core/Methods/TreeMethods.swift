@@ -189,12 +189,13 @@ public struct TreeProve: RPCMethod {
 }
 
 /// Everything there is to judge a task's pull request by, as text: what was asked for, the draft the user said OK to,
-/// the pull request's own words, and what it changes as of the commit the manager was asked about.
+/// the pull request's own words, and what it changes as of the commit the manager was asked about. A large change comes
+/// in parts, and the text names the next one.
 public struct TreeReview: RPCMethod {
     public static let name = "tree.review"
     public typealias Result = String
-    public var id: String, task: String
-    public init(id: String, task: String) { (self.id, self.task) = (id, task) }
+    public var id: String, task: String, part: Int?
+    public init(id: String, task: String, part: Int? = nil) { (self.id, self.task, self.part) = (id, task, part) }
 }
 
 /// The manager's word on a task's pull request as of `commit`: `right`, and Kelp merges it, or `words` go to its agent

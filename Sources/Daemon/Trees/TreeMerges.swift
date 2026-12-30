@@ -87,8 +87,10 @@ extension Trees {
             try await forges.offloads.run {
                 try GitHub.mergePR(cwd: repo.path, number: number, method: .squash, head: head)
             }
-        } catch {   // a rule of the repository's
+        } catch {
             Log.rpc.notice("merging #\(number): \(error)")
+            // Offline or signed out: the next look tries again. A rule of the repository's: the user merges it.
+            if (error as? ForgeError)?.hadNoAnswer == true { return }
             return edit(one) { $0.check?.isUsers = true }
         }
         if let place = one.task.worktreeId, let place = store.look("a workspace", { try $0.worktree(place) }) ?? nil {
@@ -193,8 +195,9 @@ extension TreeTask {
 }
 
 extension TreeReview: Handled {
-    /// Limit: of a large change only the start is printed, with the list of all its files before it.
-    static let most = 100_000
+    /// How many characters of a change are printed at once, and in how many parts at most. A larger one is the user's
+    /// to merge: the manager couldn't keep in mind what it read first.
+    static let most = 100_000, parts = 5
     func handle(_ follows: PRFollows) throws -> String { try handle(follows.trees) }
     func handle(_ trees: Trees) throws -> String {
         guard let tree = try trees.store.tree(id), let task = tree[task], let number = task.number,
@@ -209,10 +212,25 @@ extension TreeReview: Handled {
                 ["diff"] + more + ["origin/\(view.baseRefName)...\(head)"], cwd: place.path,
                 remotes: trees.forges.remotes)
         }
-        let whole = try diff()
-        return task.asked(view, told: trees.hands.told(repo)) + "\n\n" + (try diff("--stat")) + "\n"
-            + whole.prefix(Self.most)
-            + (whole.count > Self.most ? "\n… the rest is left out." : "")
+        let whole = try diff(), count = max(1, (whole.count + Self.most - 1) / Self.most), part = part ?? 1
+        guard (1...count).contains(part) else { throw RPCError.invalidParams("This change has no part \(part).") }
+        let seen = try trees.change(id) { tree in
+            guard tree[task.id]?.check?.head == head else {
+                throw RPCError.refused("It has a new commit. You are told when you can look at that one.")
+            }
+            tree.move(task.id) {
+                if count > Self.parts { $0.check?.isUsers = true } else { $0.check?.saw(part, of: count) }
+            }
+        }
+        guard count <= Self.parts else {
+            return "#\(number) changes too much for one look, so the user merges it. There is nothing for you to do."
+        }
+        let rest = seen[task.id]?.check?.unread?.first.map {
+            "\n… That was part \(part) of \(count). Look at the rest before you say that it is right: "
+                + "`kelp tree review \(id.prefix(8)) \(task.id) --part \($0)`"
+        }
+        let start = task.asked(view, told: trees.hands.told(repo)) + "\n\n" + (try diff("--stat")) + "\n"
+        return (part == 1 ? start : "") + whole.dropFirst((part - 1) * Self.most).prefix(Self.most) + (rest ?? "")
     }
 }
 

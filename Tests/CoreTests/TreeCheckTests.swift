@@ -10,7 +10,9 @@ private func looking() throws -> TaskTree {
     var tree = TaskTree(repoId: "r", words: "Let people share a station")
     try tree.add(TreeTask(id: "share", title: "Share", words: "Build it.", done: "It is shared."))
     try tree.allow(seen: tree.revision)
-    tree.move("share") { ($0.state, $0.number, $0.check) = (.merging, 141, TreeCheck(head: "abcdef0123")) }
+    var check = TreeCheck(head: "abcdef0123")
+    check.saw(1, of: 1)
+    tree.move("share") { [check] in ($0.state, $0.number, $0.check) = (.merging, 141, check) }
     return tree
 }
 
@@ -26,6 +28,25 @@ func whatTheManagerSawIsKept(right: Bool, state: TreeTask.State, tries: Int) thr
     #expect((check.back != nil) == !right)
     // It was asked once.
     #expect(throws: RPCError.self) { try tree.judge("share", commit: "abcdef0", right: true, words: "Again") }
+}
+
+/// It isn't right before the manager was shown every part of it. It may go back sooner.
+@Test func aChangeNobodySawWholeIsNotRight() throws {
+    var tree = try looking()
+    func isRight() -> Bool {
+        var tree = tree
+        do { try tree.judge("share", commit: "abcdef0", right: true, words: "Fine") } catch { return false }
+        return true
+    }
+    tree.move("share") { $0.check?.unread = nil }
+    #expect(!isRight())
+    for (part, unread) in [(1, [2, 3]), (3, [2]), (3, [2]), (2, [])] {
+        tree.move("share") { $0.check?.saw(part, of: 3) }
+        #expect(tree["share"]?.check?.unread == unread && isRight() == unread.isEmpty)
+    }
+    tree.move("share") { $0.check?.unread = nil }
+    try tree.judge("share", commit: "abcdef0", right: false, words: "The picture is missing.")
+    #expect(tree["share"]?.state == .working)
 }
 
 /// Only the commit it was asked about counts, said so that no other one is meant, and with words.

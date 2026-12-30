@@ -87,7 +87,8 @@ extension Main {
             print(try await client.call(TreeRevise(id: id, task: task, words: words)).asText)
         case "review":
             let id = try await tree().id
-            print(try await client.call(TreeReview(id: id, task: next("the task"))))
+            let part = flag("--part").flatMap { Int($0) }
+            print(try await client.call(TreeReview(id: id, task: next("the task"), part: part)))
         case "judge":
             let id = try await tree().id, task = next("the task"), commit = next("the commit you looked at")
             let word = next("right or wrong")

@@ -82,6 +82,7 @@ private struct Line {
                 tree.move(name) { task in
                     task.check = TreeCheck(head: heads[name] ?? "")
                     task.check?.took = 60
+                    task.check?.saw(1, of: 1)
                     (task.state, task.number) = (.merging, number)
                 }
             }
@@ -207,6 +208,54 @@ private struct Line {
     #expect(try r.task("share").state == .ready && r.chat("share").followAsks && r.asked().count == 1)
 }
 
+/// The connection dropped just then, so the merge is tried again, and nobody is asked.
+@Test func aMergeWithoutAnAnswerIsTriedAgain() async throws {
+    let r = try Line([("share", 12, "share")])
+    try r.allRight()
+    try r.gh("pr-view", r.pull(12, "share"))
+    try r.gh("pr-merge-fails", "error connecting to api.github.com\ncheck your internet connection")
+    await r.trees.merge(following: r.d.follows)
+    await r.trees.merge(following: r.d.follows)
+    #expect(try r.task("share").check?.isUsers == false && r.asked().count == 2)
+    try r.gh("pr-merge-fails", "the base branch policy prohibits the merge")
+    await r.trees.merge(following: r.d.follows)
+    #expect(try r.task("share").check?.isUsers == true)
+}
+
+/// A large change is shown in parts, and is right only once all were. One too large for that is the user's.
+@Test(arguments: [(250_000, 3), (600_000, 6)]) func aLargeChangeIsSeenWhole(size: Int, parts: Int) async throws {
+    let r = try Line([("share", 12, "share")]), folder = try r.chat("share").cwd
+    let lines = (0..<size / 10).map { String(format: "%08d", $0) }.joined(separator: "\n")
+    try lines.write(toFile: folder + "/share", atomically: true, encoding: .utf8)
+    try Git.run(
+        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "More"], cwd: folder, remotes: .none)
+    let head = try Git.line(["rev-parse", "HEAD"], cwd: folder, remotes: .none)
+    _ = try r.trees.change(r.goal) { tree in
+        tree.move("share") { ($0.state, $0.number, $0.check) = (.merging, 12, TreeCheck(head: head)) }
+    }
+    try r.gh("pr-view", r.pull(12, "share", head: head))
+    func review(_ part: Int? = nil) throws -> String {
+        try TreeReview(id: r.goal, task: "share", part: part).handle(r.trees)
+    }
+    func right() throws {
+        _ = try TreeJudge(id: r.goal, task: "share", commit: head, right: true, words: "Fine").handle(r.trees)
+    }
+    #expect(throws: RPCError.self) { try right() }
+    var text = try review()
+    guard parts <= TreeReview.parts else {
+        #expect(try text.contains("the user merges it") && r.task("share").check?.isUsers == true)
+        return
+    }
+    #expect(text.contains("It is there.") && text.contains("--part 2"))
+    #expect(throws: RPCError.self) { try right() }
+    for part in 2...parts { text += try review(part) }
+    let shown = Set(text.split(separator: "\n"))
+    #expect(lines.split(separator: "\n").filter { !shown.contains("+\($0)") }.count < parts)   // but where it is cut
+    #expect(throws: RPCError.self) { try review(parts + 1) }
+    try right()
+    #expect(try r.task("share").isInLine)
+}
+
 /// Those that change different files go in as one, and the one with the same lines waits. When the checks fail on them
 /// together, nothing goes in and the manager hears of it.
 @Test func severalGoInTogetherOrNotAtAll() async throws {
@@ -225,8 +274,16 @@ private struct Line {
     await r.trees.merge(following: r.d.follows)
     #expect(try r.d.store.joint(repo) == joint && r.asked() == [])   // the third waits for them
 
-    try r.gh("pr-view", r.pull(30, "together", head: joint.head, merge: "UNSTABLE", check: "FAILURE"))
+    // GitHub had no machine for a check: it is started again, and nothing failed.
+    try r.gh("pr-view", r.pull(30, "together", head: joint.head, merge: "UNSTABLE", check: "CANCELLED"))
+    try r.gh("pr-checks", #"[{"bucket":"cancel","link":"","name":"unit","state":"CANCELLED","workflow":"CI"}]"#)
     try r.gh("pr-close", "")
+    await r.d.follows.joints.look(joint, handing: r.d.follows)
+    #expect(try r.d.store.joint(repo) == joint && r.asked() == [])
+    #expect(try r.task("share").check?.joint == 30 && r.task("share").check?.tries == 0)
+
+    try r.gh("pr-view", r.pull(30, "together", head: joint.head, merge: "UNSTABLE", check: "FAILURE"))
+    try r.gh("pr-checks", #"[{"bucket":"fail","link":"","name":"unit","state":"FAILURE","workflow":"CI"}]"#)
     await r.d.follows.joints.look(joint, handing: r.d.follows)
     #expect(r.asked() == ["pr close 30 --delete-branch"])
     #expect(try r.d.store.joint(repo) == nil)
