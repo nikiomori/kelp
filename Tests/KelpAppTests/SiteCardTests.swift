@@ -96,6 +96,27 @@ extension OneAtATime {
             }
         }
 
+        /// Allowed notifications load the page again to tell it, but not over a text typed on it.
+        @Test(.timeLimit(minutes: 1), arguments: [false, true]) func aTypedTextIsWorthMoreThanTheNews(typed: Bool)
+            async throws
+        {
+            let rig = try AskRig(), tab = rig.tab
+            defer {
+                rig.window.orderOut(nil)
+                SiteList.news.set("bell.example", false, rig.app)
+            }
+            try await go(rig, "https://bell.example")
+            _ = try await tab.web.evaluateJavaScript("window.mark = 'here'; 0")
+            if typed { tab.holds.typed = [try #require(await tab.frameNow())] }
+            tab.set(.news, .allow)
+            #expect(tab.answer(.news) == .allow)
+            if typed {
+                #expect(try await rig.read("window.mark ?? ''") == "here" && !tab.web.isLoading)
+            } else {
+                #expect(try await waitFor { try await rig.read("window.mark ?? ''").isEmpty })
+            }
+        }
+
         /// A card that is still up when its page goes to another site gives that one nothing.
         @Test(.timeLimit(minutes: 1)) func aCardIsForItsOwnSite() async throws {
             let rig = try AskRig(), tab = rig.tab

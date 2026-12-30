@@ -166,7 +166,9 @@ extension LiveSession {
             if st.kept.askedAtWork, asked.isEmpty { verdict = .done }
             st.compactionOver()
             st.endCommands(at: now)
-            st.kept.holding = verdict != .done
+            // The next turn toward a goal is a turn like any other and has begun by now. Only Claude Code checks first.
+            let goesOn = if case .goal = verdict { st.record.agent != Session.claudeAgent } else { false }
+            st.kept.holding = verdict != .done && !goesOn
             st.kept.parked = !tasks.isEmpty || !crons.isEmpty
             st.record.background = running.isEmpty ? nil : running
             if case .command(let command) = verdict { st.record.awaiting = command } else { st.record.awaiting = nil }
@@ -187,14 +189,13 @@ extension LiveSession {
             if verdict == .done, failure != nil, passes { retry(now: now, &st) }
             st.kept.cut = cutShort
             if cutShort { st.record.nextHeld = st.record.next?.count }
+            st.nextDue = failure == nil ? st.firstNext : nil   // also of a turn after which it goes on by itself
             if cutShort, verdict == .done { st.stoppedByUser() }
             emit(st.sync() ?? st.record)
             return (verdict, now)
         }
     }
 
-    /// Whether the turn is over and the row says working all the same, for what goes on after it.
-    var holds: Bool { state.withLock { $0.kept.holding } }
     /// When something was last heard of a turn that was held for subagents and has none left. nil for any other.
     var subagentsDone: Date? {
         state.withLock { $0.kept.holding && $0.record.subagents == nil ? $0.lastHookAt : nil }
@@ -206,7 +207,8 @@ extension LiveSession {
         state.withLock { st in
             st.heard()
             let told = kind == nil || task == nil || st.record.subagentTasks?[id ?? ""] == task
-            guard let id, st.record.subagents?[id] != kind || !told else { return false }
+            let asks = kind == nil && st.kept.asking[id ?? ""] != nil
+            guard let id, st.record.subagents?[id] != kind || !told || asks else { return false }
             if kind != nil, let task {
                 st.record.subagentTasks = (st.record.subagentTasks ?? [:]).merging([id: task]) { $1 }
             }
@@ -215,7 +217,7 @@ extension LiveSession {
             st.record.subagents = running.isEmpty ? nil : running
             if kind == nil { st.record.subagentTasks?[id] = nil }
             if st.record.subagentTasks?.isEmpty == true { st.record.subagentTasks = nil }
-            if kind == nil, st.kept.asking[id] != nil {   // it asks nothing more
+            if asks {   // it asks nothing more
                 st.tool("PostToolBatch", agent: id)
                 emit(st.sync() ?? st.record)
             }

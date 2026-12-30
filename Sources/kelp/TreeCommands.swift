@@ -2,7 +2,7 @@ import Core
 import Foundation
 
 extension Main {
-    /// Runs `tree new|list|show|ok|pause|resume|stop|answer|say|put|drop|ask|tell|name`.
+    /// Runs `tree new|begin|list|show|ok|pause|resume|stop|answer|say|put|drop|ask|tell|name`.
     static func trees(_ sub: String?, _ client: RPCClient) async throws {
         func next(_ what: String) -> String {
             guard let word = args.first, !word.hasPrefix("-") else { fail("tree \(sub ?? ""): \(what) required") }
@@ -25,6 +25,10 @@ extension Main {
         case "new":
             let repo = try await currentRepoID(client)
             show(try await client.call(TreeNew(repoId: repo, words: next("what you want done"))))
+        case "begin":
+            let repo = try await currentRepoID(client), title = next("a short name for it")
+            guard let words = flag("--words") else { fail("tree begin: --words with what the user wrote") }
+            print(try await client.call(TreeBegin(repoId: repo, title: title, words: words)).asText)
         case "list": show(try await client.call(TreeList(repoId: flag("--repo"))))
         case "show": print(try await tree().asText)
         case "ok":
@@ -43,7 +47,7 @@ extension Main {
             let id = try await tree().id
             let put = TreePut(
                 id: id, task: next("a short word for the task"), title: flag("--title"), words: flag("--words"),
-                done: flag("--done"), needs: list("--needs"), agent: flag("--agent"))
+                done: flag("--done"), needs: list("--needs"), agent: flag("--agent"), repoId: flag("--repo"))
             print(try await client.call(put).asText)
         case "drop":
             let id = try await tree().id

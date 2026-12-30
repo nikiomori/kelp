@@ -69,13 +69,17 @@ extension SessionHook: Handled {
         ls.trail.add(trailLine)
         leavePage(ls, sessions)
         guard event == .done else {
+            ls.state.withLock { $0.dialogCame(for: hookName == "Notification" ? agentId : nil) }
             ls.hook(
                 event, trigger: trigger,
                 message: notification.flatMap {
                     Hooks.message($0, alreadyWaiting: ls.snapshot.status == .waiting || ls.menuFollows)
                 },
                 asker: hookName == "PermissionRequest" ? agentId ?? "" : nil, question: hookName == "PreToolUse",
-                answered: hookName == "PostToolUse", goal: goal, choices: notification.flatMap(Hooks.choices),
+                answered: hookName == "PostToolUse",
+                // Any agent's prompt may begin with "/goal": only Claude Code writes down how its check went.
+                goal: ls.snapshot.agent == Session.claudeAgent ? goal : nil,
+                choices: notification.flatMap(Hooks.choices),
                 notes: notification.flatMap(Hooks.choiceNotes), questions: notification.flatMap(Hooks.questions),
                 allows: notification.flatMap(Hooks.allowsForSession), whole: notification.flatMap(Hooks.asksWhole),
                 at: at,
@@ -91,12 +95,15 @@ extension SessionHook: Handled {
         let path = ls.transcriptPath
         let last = path.flatMap(GoalStatus.last(inFile:))
         let asked = ls.takeGoalAsked().map { GoalStatus(met: false, condition: $0, id: "") }   // its first check isn't written yet
+        let open = ls.codexsGoal() ?? goal.map { GoalStatus(met: false, condition: $0, id: "") }
         let failure = limit == nil ? notification.flatMap(Hooks.failure) : nil
         ls.replied(reply)
         let isRun = reply != nil && sessions.store.isOpenRun(id)
         guard
             let (verdict, stoppedAt) = ls.stop(
-                tasks, crons: sessionCrons ?? [], goal: asked ?? last, serving: ls.serving(tasks), failure: failure,
+                // An agent that goes on with its goal by itself does so at once, whatever else of its is at work.
+                open == nil ? tasks : [], crons: sessionCrons ?? [], goal: open ?? asked ?? last,
+                serving: ls.serving(tasks), failure: failure,
                 passes: notification.map(Hooks.passes) ?? false, cutShort: notification.map(Hooks.cutShort) ?? false,
                 asks: reply.map(TurnEnd.asks) ?? false,
                 run: isRun ? reply.flatMap(RunVerdict.init) : nil,
@@ -106,6 +113,7 @@ extension SessionHook: Handled {
             return Done()
         }
         switch verdict {
+        case .goal where open != nil: break   // the end of the last turn toward it is told too
         case .goal:
             guard let path, let after = last ?? asked else {
                 ls.release(stoppedAt)

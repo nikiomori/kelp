@@ -37,24 +37,41 @@ struct PageAsks {
     let steps = PageSteps()
     /// Whether a page this tab was at came of a form that was sent. WebKit's record of the tab holds what was sent.
     var sentForm = false
+    /// The load the user or Kelp began, until something came of it (`whereItIs`).
+    var going: WKNavigation?
     /// The load of Kelp's own page about the last failure.
     var errorPage: WKNavigation?
     /// Whether that load is on its way: nothing else may go to its address.
     var saysError = false
     /// The page itself, until it's there.
     var unsaid: String?
+    /// Waits for a network, to open the page that failed without one (PageCutOff.swift).
+    var online: Task<Void, Never>?
+    /// Whether the page answers nothing (PageHangs.swift). Once its process is ended for that: where to go, if not to
+    /// the same page, or whether that is loaded without the cache.
+    var hangs = false
+    var next: URL?
+    var anew: Bool?
+    /// Where the link led that opened the tab as a window of its page, or the address that was gone to last.
+    var link: URL?
     /// Whether the page's process quit out of sight: it opens again once it's seen.
     var quit = false
     /// When the page's process quit, within the last minute.
     var crashes: [Date] = []
     /// The address as the user typed it, without a scheme, until its page is there.
     var typed: String?
+    /// Tells the page that what it prints is done. It holds the tab until then: the Mac's sheet doesn't.
+    var printed: (@MainActor () -> Void)?
+    /// Whether the user is asked about a link to another app now: a click can begin many of them.
+    var opensApp = false
     /// The last window it tried to open without a click.
     var window: URL?
     /// The page's notifications that are up, each with the answer it waits for (SiteNews.swift).
     var news: [String: SiteNews.Answer] = [:]
     /// Whether the page may go, while that is asked (PageLeaving.swift).
     let leaving = PageLeaving()
+    /// Whether what the tab was opened for was a file.
+    var gaveFile = false
     /// The download that goes on in this tab, which is made for it alone (DownloadsAgain.swift).
     var again: Downloads.Item?
 }
@@ -119,6 +136,19 @@ extension BrowserTab {
         }
         if !isPrivate { for entry in entries { SiteList.capture.set(entry, true, app) } }
         return .grant
+    }
+
+    /// What a page hears that looks up whether it may use the camera before it asks: many show how to allow it first.
+    /// Limit: it isn't public. Without it they hear that the user would be asked, whatever was answered.
+    @objc(_webView:queryPermission:forOrigin:completionHandler:)
+    func webView(
+        _ webView: WKWebView, looksUp name: String, for origin: WKSecurityOrigin,
+        answer: @escaping @MainActor (WKPermissionDecision) -> Void
+    ) {
+        let entry = "\(name == "geolocation" ? "location" : name) \(origin.site)"
+        if agent || agentAnswers || asked.refused.contains(entry) { return answer(.deny) }
+        if isPrivate { return answer(.prompt) }
+        answer(SiteList.never.has(entry, app) ? .deny : SiteList.capture.has(entry, app) ? .grant : .prompt)
     }
 
     /// The ⋯ menu's ways to take back what this page's site may use without asking.

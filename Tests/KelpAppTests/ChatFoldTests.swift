@@ -48,6 +48,18 @@ private func say(_ id: String, _ second: Double, over: Bool? = nil) -> Turn {
             ["q", "work a", "a", "work b", "b"]
         ),
         ([ask("q", 0), did("d"), say("a", 9, over: true), did("e")], true, ["q", "work a", "a", "e"]),
+        // It was stopped in its words, and the agents it had sent woke it. Words an error cut short are no answer.
+        (
+            [ask("q", 0), did("d"), say("a", 9, over: false), did("e"), say("w", 15), did("f"), say("b", 20)], false,
+            ["q", "work a", "a", "work b", "b"]
+        ),
+        ([ask("q", 0), did("d"), say("a", 9, over: false), say("b", 20, over: true)], true, ["q", "work a", "a", "b"]),
+        ([ask("q", 0), did("d"), say("a", 9, over: false)], true, ["q", "work d", "a"]),
+        // Stopped, and told something else: its words stay in their own turn.
+        (
+            [ask("q", 0), did("d"), say("a", 9, over: false), ask("r", 10), did("e"), say("b", 20)], false,
+            ["q", "work a", "a", "r", "work b", "b"]
+        ),
         // What the user sent amid the work stays in sight, and the work on both its sides folds.
         (
             [ask("q", 0), did("d"), ask("m", 4, amid: true), did("e"), say("a", 9)], false,
@@ -97,6 +109,15 @@ func theWorkBeforeAnAnswerFolds(turns: [SessionConversation.Turn], working: Bool
     #expect(fold.made.files == [.init(path: "/a", added: 3, removed: 1), .init(path: "/c", added: 1, removed: 0)])
     let answer = try #require(answers["a"])
     #expect(answer.words.count == 2 && answer.timed(false).words.count == 1)   // said once
+}
+
+/// What the user said no to, and what its agent then left out, didn't go wrong.
+@Test func aFoldCountsWhatFailedWithoutWhatNeverRan() throws {
+    var run = did("d", [("Bash", "a", true), ("Bash", "b", true), ("Bash", "c", true)])
+    run.steps?[0].notRun = .denied
+    run.steps?[1].notRun = .skipped
+    let fold = ChatFold(work: [run], began: nil, ended: nil, before: "a")
+    #expect(fold.words == "3 commands" && fold.failed == 1)
 }
 
 @Test(arguments: [

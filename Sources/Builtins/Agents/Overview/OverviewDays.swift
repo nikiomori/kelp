@@ -55,7 +55,7 @@ struct OverviewDays: View {
         let app = stage.app
         return app.trees.filter { $0.state != .stopped }.map { tree -> OverviewCosts.Goal in
             let chats = tree.tasks.flatMap { [$0.chat, app.chat(of: $0)?.id].compactMap { $0 } }
-            return .init(id: tree.id, name: tree.name, project: stage.project(tree.repoId), chats: Set(chats))
+            return .init(id: tree.id, name: tree.name, project: stage.project(tree), chats: Set(chats))
         }
     }
 

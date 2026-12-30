@@ -16,7 +16,7 @@ struct OverviewLists: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.blockGap) {
             if let field, OverviewTab.talksHere(app) {
-                NewGoal(app: app, place: stage.place, field: field)
+                NewGoal(field: field)
             } else if OverviewOffer.shows(app) {
                 OverviewOffer(app: app) { field?.focus() }
             }
@@ -25,7 +25,7 @@ struct OverviewLists: View {
             }
             if !desk.needs.isEmpty { needs }
             if desk.atWork > 0 || !desk.goals.isEmpty { working }
-            if !stage.model.later.isEmpty { later }
+            if !stage.model.later.isEmpty || !desk.kept.isEmpty { later }
             done
         }
         .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.inset)
@@ -44,25 +44,30 @@ struct OverviewLists: View {
     private var working: some View {
         section(String(localized: "Working"), desk.atWork) {
             HStack(spacing: Metrics.gapWide) {
-                key(.textGreen, String(localized: "merged"))
-                key(.needsYou, String(localized: "yours"))
-                key(Color(nsColor: .textBlue), String(localized: "at work"))
+                if !desk.goals.isEmpty {   // the bars of their tasks
+                    key(.textGreen, String(localized: "merged"))
+                    key(.needsYou, String(localized: "yours"))
+                    key(Color(nsColor: .textBlue), String(localized: "at work"))
+                }
             }
             .font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
         } rows: {
             ForEach(desk.goals) { goal($0) }
-            if !desk.singles.isEmpty {
+            if !desk.singles.isEmpty || !desk.next.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     if !desk.goals.isEmpty {
                         HStack {
                             Text("Single tasks").font(.ui(TextSize.row, weight: .semibold))
                             Spacer(minLength: Metrics.gapWide)
-                            Text(verbatim: "\(desk.singles.count)").foregroundStyle(.secondary)
+                            Text(verbatim: "\(desk.singles.count + desk.next.count)").foregroundStyle(.secondary)
                         }
                         .font(.ui(TextSize.caption).monospacedDigit())
                         .padding(.horizontal, Metrics.gap).frame(minHeight: TextSize.of(Metrics.row))
                     }
                     ForEach(desk.singles) { AtWorkRow(name: $0.session.displayTitle, session: $0.session, app: app) }
+                    ForEach(desk.next) {
+                        AtWorkRow(name: $0.title, session: nil, app: app, waits: $0.state == .planned)
+                    }
                 }
             }
         }
@@ -83,7 +88,12 @@ struct OverviewLists: View {
     }
 
     private var later: some View {
-        section(String(localized: "Later"), stage.model.later.count) {
+        section(String(localized: "Later"), stage.model.later.count + desk.kept.count) {
+            ForEach(desk.kept) { tree in
+                KeptRow(tree: tree, project: stage.project(tree), app: app, selected: tree.id == shown) {
+                    [place = stage.place] in place.show(.goal(tree.id))
+                }
+            }
             ForEach(stage.model.later) { LaterRow(routine: $0, app: app, agent: stage.managerAgent) }
         }
     }
@@ -119,7 +129,7 @@ struct OverviewLists: View {
 
 /// A place in the lists that goes on the stage: lit under the pointer, and with an orange line round it while it is
 /// there.
-private struct StageRow<Content: View>: View {
+struct StageRow<Content: View>: View {
     let selected: Bool
     /// Whether it is filled too while it is on the stage.
     var filled = false
@@ -172,6 +182,7 @@ struct NeedRow: View {
     }
     static func name(_ need: OverviewNeed) -> String {
         switch need {
+        case .goal(let tree, _) where need.isNewTasks: NewTasks.title(tree)
         case .goal(let tree, _): tree.name
         case .chat(let chat): chat.role == .overview ? String(localized: "Agents Overview") : chat.displayTitle
         }
@@ -179,6 +190,7 @@ struct NeedRow: View {
     /// What the user does about it: "Plan", "Allow", "Merge".
     static func verb(_ need: OverviewNeed) -> String {
         switch need {
+        case .goal where need.isNewTasks: String(localized: "New")
         case .goal(_, .plan): String(localized: "Plan")
         case .goal(_, .changed(let count)): String(localized: "Plan, \(count) changed")
         case .goal(_, .answer): String(localized: "Answer")
@@ -257,6 +269,8 @@ struct GoalRow: View {
 /// right-click ends its following or its waiting for a limit.
 struct AtWorkRow: View {
     let name: String, session: Session?, app: AppModel
+    /// Whether it is a task that waits for its turn.
+    var waits = false
 
     var body: some View {
         Button {
@@ -292,91 +306,10 @@ struct AtWorkRow: View {
     private var asks: Bool { session.map { [.waiting, .error].contains($0.shownStatus) } == true }
     private var does: String {
         if asks { return String(localized: "Needs you") }
+        if waits { return String(localized: "Starts next") }
         if let session, let at = LimitStop.continues(session) {
             return String(localized: "Continues at \(LimitStop.clock(at))")
         }
         return TreeDrawing.Look.does(session)
-    }
-}
-
-/// The chats that finished today, three side by side, those not looked at yet in bold. The rest are behind a line.
-struct FinishedChats: View {
-    static let across = 3, fold = 6
-    let cards: [OverviewCard], app: AppModel
-    @State private var unfolded = false
-
-    var body: some View {
-        let most = FoldLine.shown(cards.count, most: max(Self.fold, cards.count { $0.session.isNews }))
-        let columns = Array(repeating: GridItem(.flexible(), spacing: Metrics.gap), count: Self.across)
-        LazyVGrid(columns: columns, alignment: .leading, spacing: Metrics.gapTight) {
-            ForEach(unfolded ? cards : Array(cards.prefix(most))) { FinishedChat(card: $0, app: app) }
-        }
-        if cards.count > most {
-            FoldLine(
-                rest: unfolded ? 0 : cards.count - most, indent: Metrics.gap, height: TextSize.of(Metrics.row)
-            ) {
-                unfolded.toggle()
-            }
-        }
-    }
-}
-
-/// A chat that finished: its name, and its project with when it was. Its last words and what it changed are in its
-/// tooltip.
-struct FinishedChat: View {
-    let card: OverviewCard, app: AppModel
-    private var s: Session { card.session }
-
-    var body: some View {
-        Button {
-            app.workbench.focus(session: s.id)
-        } label: {
-            VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                Text(verbatim: name).font(.ui(TextSize.row, weight: s.isNews ? .news : .medium))
-                Text(verbatim: "\(card.project), \(LimitStop.clock(s.since))").font(
-                    .ui(TextSize.caption).monospacedDigit()
-                )
-                .foregroundStyle(.secondary)
-            }
-            .lineLimit(1).padding(.leading, Metrics.gap).padding(.vertical, Metrics.gapTight)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle()).accessibilityElement(children: .combine)
-        }
-        .buttonStyle(PointerButtonStyle(flush: true))
-        .help([name, Self.changed(card), Self.says(card)].filter { !$0.isEmpty }.joined(separator: "\n"))
-        .contextMenu {
-            if Self.follows(card, app.sessions) {
-                Button(String(localized: "Follow to Merge")) { Task { await app.call(SessionFollow(id: s.id)) } }
-            }
-        }
-    }
-
-    private var name: String { s.role == .overview ? String(localized: "Agents Overview") : s.displayTitle }
-
-    /// Whether it can be told to see its pull request through: open on GitHub, no draft, and no other chat's already.
-    static func follows(_ card: OverviewCard, _ chats: [Session]) -> Bool {
-        guard let pr = card.pr, pr.state == "OPEN", !pr.isDraft, pr.url.contains("/pull/"), card.session.isAgent
-        else { return false }
-        return !chats.contains { $0.follow?.url == pr.url && $0.status != .exited }
-    }
-    /// Its branch, and its pull request or the lines it changed: "tide · night, #12".
-    static func changed(_ card: OverviewCard) -> String {
-        let place = place(card.project, card.branch)
-        if let pr = card.pr { return place + ", #\(pr.number)" }
-        return card.added + card.removed > 0 ? place + ", +\(card.added) −\(card.removed)" : place
-    }
-    /// The chat's last words, and how many checks of its pull request failed.
-    static func says(_ card: OverviewCard) -> String {
-        let s = card.session
-        if let hit = s.limitHit { return String(localized: "Limit · \(hit.resets ?? "")") }
-        guard let pr = card.pr, pr.state == "OPEN", pr.checks.failed > 0 else { return s.summary }
-        let all = pr.checks.passed + pr.checks.failed + pr.checks.pending
-        let failed = String(localized: "\(pr.checks.failed) of \(all) checks failed.")
-        guard let last = s.summary.last else { return failed }
-        return s.summary + (last.isPunctuation ? " " : ". ") + failed
-    }
-    /// "webshop · emails": a branch that is the project's main one says nothing.
-    static func place(_ project: String, _ branch: String?) -> String {
-        [project, branch ?? ""].filter { !$0.isEmpty && !["main", "master"].contains($0) }.joined(separator: " · ")
     }
 }

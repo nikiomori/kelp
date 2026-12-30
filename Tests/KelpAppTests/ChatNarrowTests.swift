@@ -66,7 +66,7 @@ extension OneAtATime {
                 var edit = ChatEdit(turn: "q", place: .start, draft: ChatDraft(text: "Do it"), rest: nil)
                 edit.files = files.map { .init(turn: "q", paths: (0..<$0).map { "\($0).ts" }) }
                 model.editing = edit
-                return Drawn(ChatEditBox(model: model, edit: edit), width)
+                return Drawn(ChatEditBox(model: model, edit: edit, main: ChatField.Handle()), width)
             }
             let wide = box(560, files: 3), middle = box(392, files: 3), narrow = box(240, files: nil)
             #expect(try !wide.isUnder("Cancel", "Put 3 files back too"))
@@ -186,6 +186,17 @@ extension OneAtATime {
             model.app.sessions[0].subagentRuns = [run]
             #expect(try await waitFor { now.part(task)?.spokenWords?.contains("Asks for permission") == true })
             #expect(now.place(task)?.height == row)
+        }
+
+        /// A step that never ran says why in its row. "Failed" is for one that did.
+        @Test(
+            arguments: [(nil, "Failed"), (.denied, "Denied"), (.skipped, "Skipped")]
+                as [(SessionConversation.Step.NotRun?, String)])
+        func aStepSaysWhyItNeverRan(why: SessionConversation.Step.NotRun?, words: String) throws {
+            var step = SessionConversation.Step(tool: "Bash", detail: "make clean", failed: true)
+            step.notRun = why
+            let row = Drawn(ChatStepRow(step: step, model: chat()), 292)
+            #expect(try #require(row.part("make clean")).spokenWords == "make clean, \(words)")
         }
 
         /// A step is one line until it is opened. Then its command stands whole: its first lines, and the rest once

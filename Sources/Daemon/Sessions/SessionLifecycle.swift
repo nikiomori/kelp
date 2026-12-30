@@ -329,6 +329,7 @@ extension Sessions {
         callbacks.output = { [weak self] id, data, subs in self?.deliver(id, data, to: subs) }
         callbacks.status = { [weak self] ls, snapshot in
             guard let self, !ls.isFinal else { return }
+            SubagentWatch.settle(ls, self)
             // The record as it is now, not the snapshot from when this change was queued: a title set meanwhile stays.
             // Events and turns get each change, in order: a result passed on late, its agent ended, is still one.
             if snapshot.status != ls.snapshot.status, !live.holds.hides(snapshot) { events.heard(snapshot) }

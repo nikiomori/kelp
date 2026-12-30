@@ -27,10 +27,11 @@ struct ChatPicture: Hashable {
     }
 
     /// A message's pictures and its words. The agent has the pictures on record with the message, and marks for them in
-    /// the words. Until it has the message, and with one told only their paths, they are the files it begins with.
+    /// the words. Until it has the message, and with one told only their paths, they are the files it begins with. So
+    /// they are when there are more of those: the agent took only so many pictures (`PictureLimits.count`).
     static func split(_ message: String, _ recorded: [ChatPicture] = []) -> (pictures: [ChatPicture], words: String) {
         let sent = Self.sent(message, recorded)
-        guard recorded.isEmpty else { return (recorded, sent.words) }
+        guard sent.files.count > recorded.count else { return (recorded, sent.words) }
         return (sent.files.map { ChatPicture(step: $0, index: 0, name: name($0), file: $0) }, sent.words)
     }
     /// A message without the marks, and the pictures whose files it names.

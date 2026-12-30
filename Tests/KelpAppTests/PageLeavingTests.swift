@@ -22,26 +22,14 @@ extension OneAtATime {
         private func type(on tab: BrowserTab) async throws {
             _ = try await tab.web.evaluateJavaScript("t.focus(); document.execCommand('insertText', false, 'Tide'); 0")
             if tab.holds.typed.isEmpty {
-                tab.holds.typed = [try #require(await frame(of: tab))]
+                tab.holds.typed = [try #require(await tab.frameNow())]
             }
-        }
-        private func frame(of tab: BrowserTab) async -> WKFrameInfo? {
-            final class Hears: NSObject, WKScriptMessageHandler {
-                var frame: WKFrameInfo?
-                func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
-                    frame = message.frameInfo
-                }
-            }
-            let hears = Hears(), content = tab.web.configuration.userContentController
-            content.add(hears, name: "frame")
-            defer { content.removeScriptMessageHandler(forName: "frame") }
-            _ = try? await tab.web.evaluateJavaScript("webkit.messageHandlers.frame.postMessage(1); 0")
-            _ = try? await waitFor { hears.frame != nil }
-            return hears.frame
         }
         private func drafted() async throws -> (AskRig, NWListener, String) {
             let (server, address) = try await serving {
-                $0.contains("GET /next") ? http("<title>Next</title>") : http(draft)
+                $0.contains("GET /next")
+                    ? http("<title>Next</title>")
+                    : http($0.contains("GET /asksnot") ? "<title>Draft</title><textarea id=t></textarea>" : draft)
             }
             let rig = try AskRig()
             rig.tab.load(address)
@@ -61,6 +49,7 @@ extension OneAtATime {
             place.finish(id)
             #expect(try await rig.answer(false).contains("Leave “Draft”?"))
             #expect(try await waitFor { !tab.asked.leaving.decides && rig.window.attachedSheet == nil })
+            tab.webViewDidClose(tab.web)   // as WebKit says when the page needs over 50 ms to hear that it stays
             let stays = place.live[id] === tab && place.tabs[id] != nil
             #expect(stays)
             #expect(try await rig.read("t.value") == "Tide")
@@ -69,6 +58,34 @@ extension OneAtATime {
             _ = try await rig.answer(true)
             #expect(try await waitFor { place.tabs[id] == nil && place.live[id] == nil })
             #expect(rig.window.attachedSheet == nil)   // what Kelp loads in its place asks nothing again
+        }
+
+        /// Going to another tab closes a quick look. With a text in it, it stays as a tab behind that one, unasked.
+        @Test(.timeLimit(minutes: 1)) func aTextInAQuickLookStaysInATab() async throws {
+            let (rig, server, address) = try await drafted(), place = rig.place
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+            }
+            let first = try #require(place.tabs.front), other = place.tabs.open(PlaceTabs.blank, inFront: false)
+            func look() async throws -> BrowserTab {
+                place.look(at: address)
+                let page = try #require(place.glance?.page)
+                #expect(try await waitFor { page.page.title == "Draft" && !page.web.isLoading })
+                return page
+            }
+            let empty = try await look()
+            place.tabs.front = other
+            #expect(place.glance == nil && place.id(of: empty) == nil && place.tabs.pages.count == 2)
+
+            place.tabs.front = first
+            let page = try await look()
+            try await type(on: page)
+            place.tabs.front = other
+            let id = try #require(place.id(of: page))
+            #expect(place.glance == nil && place.tabs.front == other && place.tabs[id]?.opener == first)
+            #expect(rig.window.attachedSheet == nil && !page.asked.leaving.agreed)   // it asks as it's closed
+            #expect(try await page.web.evaluateJavaScript("t.value") as? String == "Tide")
         }
 
         /// One where nothing is left to save closes as ever, and so does one that hangs.
@@ -89,6 +106,159 @@ extension OneAtATime {
             place.finish(id)
             #expect(try await waitFor { place.tabs[id] == nil })
             #expect(rig.window.attachedSheet == nil)
+        }
+
+        /// WebKit waits 50 ms for the page's word and then closes it. On a busy Mac it takes longer, or never comes.
+        @Test(.timeLimit(minutes: 1), arguments: [300, 90_000]) func aSlowPageWithATextNotSavedAsksToo(ms: Int)
+            async throws
+        {
+            let (rig, server, _) = try await drafted(), place = rig.place, tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                if let pid = tab.webProcess { kill(pid, SIGKILL) }
+            }
+            let id = try #require(place.tabs.front)
+            place.tabs.open(PlaceTabs.blank, inFront: false)
+            try await type(on: tab)
+            let takes = "{ const end = Date.now() + \(ms); while (Date.now() < end); }"
+            _ = try await tab.web.evaluateJavaScript(
+                ms > 1000
+                    ? "setTimeout(() => \(takes), 0); 0"
+                    : "addEventListener('beforeunload', () => \(takes), true); 0")
+            place.finish(id)
+            #expect(try await rig.answer(false).contains("Leave “Draft”?"))
+            #expect(try await waitFor { !tab.asked.leaving.decides && rig.window.attachedSheet == nil })
+            #expect(place.tabs[id] != nil && !tab.asked.leaving.agreed)
+
+            place.finish(id)
+            _ = try await rig.answer(true)
+            #expect(try await waitFor { place.tabs[id] == nil && rig.window.attachedSheet == nil })
+        }
+
+        /// Reload ends the process of a page that hangs, and all that was typed there goes: in its window's opener too.
+        @Test(.timeLimit(minutes: 1), arguments: [false, true]) func aPageThatHangsAsksBeforeItIsReloaded(
+            inItsWindow: Bool
+        ) async throws {
+            let (rig, server, _) = try await drafted(), tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                if let pid = tab.webProcess { kill(pid, SIGKILL) }
+            }
+            try await type(on: tab)
+            var page = tab
+            if inItsWindow {
+                _ = try await tab.web.evaluateJavaScript("window.open('/next'); 0")
+                #expect(try await waitFor { rig.place.frontPage?.page.title == "Next" })
+                page = try #require(rig.place.frontPage)
+            }
+            let process = try #require(tab.webProcess)
+            #expect(page.webProcess == process)
+            _ = try await tab.web.evaluateJavaScript("setTimeout(() => { for (;;); }, 0); 0")
+            for one in [tab, page] { one.asked.hangs = true }   // as WebKit says after three seconds
+            page.reloadPage()
+            #expect(try await rig.answer(false).contains("Leave “Draft”?"))
+            #expect(try await waitFor { !tab.asked.leaving.decides && rig.window.attachedSheet == nil })
+            #expect(page.webProcess == process && page.asked.hangs)
+
+            page.reloadPage()
+            _ = try await rig.answer(true)
+            let title = inItsWindow ? "Next" : "Draft"
+            #expect(
+                try await waitFor {
+                    page.webProcess.map { $0 != process } == true && page.page.title == title && !page.web.isLoading
+                })
+            #expect(!page.asked.hangs && rig.window.attachedSheet == nil)
+        }
+
+        /// Closed again right after Stay, it asks again. WebKit's word that the page took too long comes while the user is
+        /// asked, and Kelp's look whether the page answers comes back in the second time; or the word itself does (`late`).
+        /// Either was taken for the second time's answer.
+        @Test(.timeLimit(minutes: 1), arguments: [false, true]) func aPageClosedAgainAfterStayAsksAgain(late: Bool)
+            async throws
+        {
+            let (rig, server, _) = try await drafted(), place = rig.place, tab = rig.tab, leaving = tab.asked.leaving
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+            }
+            let id = try #require(place.tabs.front)
+            place.tabs.open(PlaceTabs.blank, inFront: false)
+            try await type(on: tab)
+            place.finish(id)
+            #expect(try await waitFor { rig.window.attachedSheet != nil })
+            if !late {   // the page does this first once it heard Stay
+                tab.web.evaluateJavaScript("{ const end = Date.now() + 300; while (Date.now() < end); }") { _, _ in }
+                tab.webViewDidClose(tab.web)
+            }
+            _ = try await rig.answer(false)
+            while leaving.decides { await Task.yield() }
+            place.finish(id)
+            while !leaving.decides { await Task.yield() }
+            if late { tab.webViewDidClose(tab.web) }
+            #expect(try await rig.answer(false).contains("Leave “Draft”?"))
+            #expect(place.live[id] === tab)
+        }
+
+        /// A page that hangs once the user said Leave can't keep its tab.
+        @Test(.timeLimit(minutes: 1)) func aPageThatHangsOnItsWayOutGoes() async throws {
+            let (rig, server, _) = try await drafted(), place = rig.place, tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                if let pid = tab.webProcess { kill(pid, SIGKILL) }
+            }
+            let id = try #require(place.tabs.front)
+            place.tabs.open(PlaceTabs.blank, inFront: false)
+            try await type(on: tab)
+            _ = try await tab.web.evaluateJavaScript(
+                "addEventListener('beforeunload', () => { setTimeout(() => { for (;;); }, 0) }); 0")
+            place.finish(id)
+            _ = try await rig.answer(true)
+            #expect(try await waitFor { place.tabs[id] == nil })
+        }
+
+        /// A page that says nothing is asked about after three seconds. If its tab has gone by then, nobody is asked.
+        @Test(.timeLimit(minutes: 1)) func aTabThatHasGoneAsksNothing() async throws {
+            let (rig, server, _) = try await drafted(), place = rig.place, tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                if let pid = tab.webProcess { kill(pid, SIGKILL) }
+            }
+            let id = try #require(place.tabs.front)
+            place.tabs.open(PlaceTabs.blank, inFront: false)
+            try await type(on: tab)
+            _ = try await tab.web.evaluateJavaScript("setTimeout(() => { for (;;); }, 0); 0")
+            place.finish(id)
+            #expect(try await waitFor { tab.asked.leaving.decides })
+            place.drop(id)
+            #expect(try await waitFor { !tab.asked.leaving.decides })
+            #expect(rig.window.attachedSheet == nil)
+        }
+
+        /// One that was silent for long, so that the user is asked for it, waits for them also once it answers.
+        @Test(.timeLimit(minutes: 1)) func aPageThatWakesMeanwhileWaitsForTheAnswer() async throws {
+            let (rig, server, address) = try await drafted(), place = rig.place, tab = rig.tab
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+            }
+            tab.load(address + "/asksnot")
+            #expect(try await waitFor { tab.web.url?.path == "/asksnot" && !tab.web.isLoading })
+            let id = try #require(place.tabs.front)
+            place.tabs.open(PlaceTabs.blank, inFront: false)
+            try await type(on: tab)
+            _ = try await tab.web.evaluateJavaScript(
+                "setTimeout(() => { const end = Date.now() + 5000; while (Date.now() < end); }, 0); 0")
+            place.finish(id)
+            #expect(try await waitFor { rig.window.attachedSheet != nil })
+            #expect(try await rig.read("t.value") == "Tide")   // it answers again
+            #expect(place.tabs[id] != nil && rig.window.attachedSheet != nil)
+            _ = try await rig.answer(false)
+            #expect(try await waitFor { !tab.asked.leaving.decides })
+            #expect(place.tabs[id] != nil)
         }
 
         @Test(.timeLimit(minutes: 1)) func aPageWithATextNotSavedAsksBeforeTheNextOne() async throws {

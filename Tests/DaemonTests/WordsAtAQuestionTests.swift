@@ -12,7 +12,7 @@ import Testing
 /// field ("at its Enter": as that comes, which it takes), and `RAN` stands on its screen once a "y", a "1" or Return
 /// went there. `keeps`: its field stays beside the question and takes the words; else it is away meanwhile, with what is
 /// in it, unless that "is dropped". A line sent is `heard`, and a Delete is `DEL`. The question is over once the file
-/// `over` is there, with what the agent says of that.
+/// `over` is there, with what the agent says of that. With a `leftover` "as its turn failed", the first line sent is.
 /// Crush and Grok say themselves what they do, and Grok reads the message a second late.
 private struct Asking {
     let w: (d: Daemon, c: RPCClient, root: URL), id: String, live: LiveSession, told: URL, over: URL
@@ -21,7 +21,7 @@ private struct Asking {
         let script = #"""
             use IO::Select; $| = 1; system('stty raw -echo');
             my ($start, $told, $over, $ask, $keeps, $left, $late) = @ARGV;
-            my ($in, $asks, $field, $got) = (IO::Select->new(\*STDIN), 0, '', '');
+            my ($in, $asks, $field, $got, $fails) = (IO::Select->new(\*STDIN), 0, '', '', $left =~ /failed/);
             sub field { print "\e[6;1H\e[K\xE2\x80\xBA $field\e[?25h\e[?2026l" }
             sub ask {
                 $asks = 1; print $keeps ? '' : "\e[6;1H\e[K", "\e[2;1H$ask\e[?2026l";
@@ -40,6 +40,7 @@ private struct Asking {
                 elsif ($asks && !($keeps && length $field)) { print "\e[10;1HRAN" if $key =~ /[y1\r]/ }
                 elsif ($key eq "\x7f") { chop $field; print "\e[14;1HDEL" }
                 elsif ($key eq "\r" && $left =~ /Enter/ && !-e $over) { ask }
+                elsif ($key eq "\r" && $fails) { print "\e[12;1Hheard $field;\#(says("error"))"; $fails = 0 }
                 elsif ($key eq "\r") { print "\e[12;1Hheard $field;"; $field = '' }
                 else { $field .= $key }
                 $got = ''; field if !$asks || $keeps;
@@ -128,26 +129,29 @@ func aMessageWaitsForTheFieldToComeBack(isOpen: Bool) async throws {
 }
 
 /// Words that were in the agent's field as a question opened are there again after the answer, unless the agent dropped
-/// them. They go in once all the same, and not along with the next message when the user took them back. So it is when
-/// the chat showed the question.
+/// them. They go in once all the same, and not along with the next message when the user took them back, which may wait
+/// for the turn's end. So it is when the chat showed the question.
 @Test(arguments: [
     ("codex", menu, "is there"), ("codex", menu, "is dropped"), ("crush", says("blocked") + buttons, "is taken back"),
+    ("crush", says("blocked") + buttons, "is taken back, and one is for later"),
     ("crush", says("blocked") + "\u{1B}[?25l" + menu, "is there")
 ])
 func whatAQuestionLeftInTheFieldGoesOnce(agent: String, asks: String, leftover: String) async throws {
-    let chat = try await Asking(agent, asks: asks, leftover: leftover), isTakenBack = leftover == "is taken back"
+    let chat = try await Asking(agent, asks: asks, leftover: leftover), isLater = leftover.hasSuffix("later")
+    let isTakenBack = leftover.hasPrefix("is taken back")
     defer { chat.w.d.stop() }
     try Data().write(to: chat.told)
-    chat.live.state.withLock { $0.typedYet = true }
+    if !isLater { chat.live.state.withLock { $0.typedYet = true } }
     try await chat.send(words)
     #expect(try await waitFor(10) { chat.waiting == [words] })
     if isTakenBack {
         #expect(try await waitFor(10) { try await chat.w.c.call(SessionNext(id: chat.id, take: words)) })
-        try await chat.send("And this")
+        if isLater { _ = try await chat.w.c.call(SessionNext(id: chat.id, add: "And this")) }
+        if !isLater { try await chat.send("And this") }
     }
     let isShown = asks.hasPrefix(says("blocked")) && asks.hasSuffix(menu)
     #expect(try await waitFor(10) { chat.live.state.withLock { $0.record.choices != nil } == isShown })
-    try chat.isOver(agent == "crush" ? says("working") : "")
+    try chat.isOver(agent == "crush" ? says("working") + (isLater ? says("done") : "") : "")
     #expect(try await waitFor(20) { try await chat.shows("heard \(isTakenBack ? "And this" : words);") })
     #expect(try await chat.shows("DEL") == (leftover != "is dropped"))
     #expect(try await chat.shows("RAN") == false)
@@ -186,6 +190,22 @@ func aMessageWhoseEnterAQuestionTookGoesIn(asks: String) async throws {
     try chat.live.submit("And this", enter: true)
     #expect(try await waitFor(20) { try await chat.shows("heard And this;") })
     #expect(try await chat.w.c.call(SessionRead(id: chat.id)).contains("heard \(words);"))
+}
+
+/// OpenCode puts a message into its field again when its provider's limit ends the turn. It was heard: it gets no second
+/// Enter, and the next one goes in without it.
+@Test func aMessageGivenBackAsItsTurnFailedIsHeardOnce() async throws {
+    let chat = try await Asking("crush", asks: "", leftover: "as its turn failed")
+    defer { chat.w.d.stop() }
+    try chat.isOver()   // nothing is asked
+    try await chat.send(words)
+    #expect(try await waitFor(20) { try await chat.shows("\u{203A} \(words)") && chat.live.snapshot.status == .error })
+    // As if that had been a while ago.
+    chat.live.state.withLock { $0.dialog.entered?.at = Date(timeIntervalSinceNow: -2) }
+    try await chat.send("And this")
+    #expect(try await waitFor(20) { try await chat.shows("heard And this;") })
+    let all = try await chat.w.c.call(SessionRead(id: chat.id))
+    #expect(all.components(separatedBy: "heard \(words)").count == 2)
 }
 
 /// What the user types behind them there is theirs: nothing is taken out or typed until they sent or cleared it.
@@ -258,7 +278,7 @@ func aLetterThatAnswersIsNoLineBegun(_ line: String) async throws {
 }
 
 /// OpenCode and Kilo hide the cursor as they draw too, and an agent without a question of its own hides it for less, as
-/// one at rest may. Crush asks there too.
+/// one at rest may until it has shown its field. Crush asks there too.
 @Test(arguments: [
     ("opencode", "\u{1B}[?25h\u{1B}[?2026l\u{1B}[?25lAllow\u{1B}[?2026l", true),
     ("crush", "\u{1B}[?25lKeep   Discard\u{1B}[?2026l", true),
@@ -273,6 +293,8 @@ func aFieldIsAwayWithItsCursor(agent: String, drawn: String, isAway: Bool) {
     #expect(state.isAway == isAway)
     state.detector.program("done")
     #expect(state.isAway == (agent == "crush"))
+    state.kept.showedField = true
+    #expect(state.isAway == isAway)
 }
 
 /// What looks like a question each time the words come may be none: the fourth time they stay a draft, instead of going

@@ -6,25 +6,13 @@ import Foundation
 /// files, ran 1 command"). It reads the files of Claude Code, Codex, pi and oh-my-pi, and those
 /// `ChatLines` rewrites.
 public enum ConversationTurns {
-    // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
-    private static let patchFile = HeldRegex(/(?m)^(?:\[([^\r\n]+)#[0-9A-F]{4}\]|@@:open[ \t]+([^\r\n]+?))[ \t]*\r?$/)
-    static let scriptFile = HeldRegex(/\*\*\* (?:Update|Add|Delete) File: ([^\\\n"]+)/)
-
-    /// The files a patch names, each once: "*** Update File: a.swift", or an oh-my-pi's "[a.swift#1A2B]" or
-    /// "@@:open a.swift", by the model it runs.
-    static func files(ofPatch patch: String) -> [String] {
-        let named =
-            patch.hasPrefix("*** Begin Patch")
-            ? patch.matches(of: scriptFile.regex).map { String($0.1) }
-            : patch.matches(of: patchFile.regex).compactMap { ($0.1 ?? $0.2).map(String.init) }
-        return named.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
-    }
-
     public struct Turn: Equatable, Sendable {
         public enum Role: String, Sendable { case user, did, agent }
         public var role: Role, text: String
         /// When the user asked, as the file has it (ISO 8601).
         public var at: String?
+        /// No turn begins with it: it was sent while the agent worked, or is a command Claude Code answers itself.
+        public var amid = false
         /// The calls of a run of tools, where they were asked for, and what its line counts. While the agent asks for
         /// the last of them, that one hasn't run (`askingDeeds`).
         public var steps: [SessionConversation.Step]?, deeds: [ChatDeed]?, askingDeeds: [ChatDeed]?
@@ -53,6 +41,7 @@ public enum ConversationTurns {
         reader.waiting = Set(calls.lazy.filter { $1.done == nil }.map(\.key))
         for line in JSONL.lines(data) { if let entry = JSONL.object(line) { reader.read(entry) } }
         reader.endRun()
+        for (index, source) in reader.sources.enumerated() where source.amid { reader.turns[index].amid = true }
         if steps {
             for (index, source) in reader.sources.enumerated() where reader.turns[index].role == .did {
                 let made = source.calls.compactMap { calls[$0] }.map(step)
@@ -109,8 +98,9 @@ public enum ConversationTurns {
         private var settled = Run(), plans = PlanFiles(), places = Places()
         /// What was asked and isn't answered yet, by the call, and the form that the next message answers.
         var asked: [String: [Asked]] = [:], closed: [SessionQuestion]?
+        var goal = Goal()   // Codex's
         private(set) var at: String?   // the entry's being read
-        private var before: String?   // the entry's before it
+        private var before: String?   // of what came before it
         private var thought: SessionConversation.Thought?   // not followed by a step or words yet
         /// The most of a run's thinking kept.
         static let longestThought = 20_000
@@ -139,9 +129,12 @@ public enum ConversationTurns {
         mutating func read(_ entry: [String: Any]) {
             if let place = places.back(with: entry) { leave(after: place) }
             let count = turns.count
-            defer { places.note(entry, before: count, turns: turns.count) }
             let payload = entry["payload"] as? [String: Any], at = entry["timestamp"] as? String
-            before = self.at
+            defer {
+                places.note(entry, before: count, turns: turns.count)
+                // Codex tells of each thing in an event too, the moment before it writes it down.
+                if entry["type"] as? String != "event_msg" { before = at }
+            }
             self.at = at
             known = known || ["user", "assistant", "message", "response_item"].contains(entry["type"] as? String)
             hear(entry)
@@ -176,6 +169,7 @@ public enum ConversationTurns {
                 }
             default: break
             }
+            if let payload { noteGoal(payload) }
         }
 
         /// Reads a line about one of Claude Code's slash commands: the command, or what it printed. A command that
@@ -292,9 +286,12 @@ public enum ConversationTurns {
             for item in items where item["type"] as? String == "thinking" { think(item["thinking"] as? String) }
             let texts = JSONL.texts(content)
             let text = texts.compactMap(role == "user" ? JSONL.typed : Self.said).joined(separator: "\n\n")
+            let isCommand = texts.first?.hasPrefix("<command-name>") == true   // and begins no turn (`readCommand`)
+            if isCommand, text.hasPrefix("/rename "), ForkPoints.copied(text) { return }   // Kelp's own
             add(
                 text, role: role == "user" ? .user : .agent, at: role == "user" ? at : nil,
                 pictures: role == "user" ? WorkLog.pictures(items) : 0, amid: amid)
+            if isCommand, !text.isEmpty { turns[turns.count - 1].amid = true }
             for item in items where item["type"] as? String == "tool_use" {
                 let name = item["name"] as? String
                 if name == PlanAsk.tool, let plan = (item["input"] as? [String: Any])?["plan"] as? String {
@@ -385,14 +382,6 @@ public enum ConversationTurns {
                 thought = nil
             }
             (run, settled) = (Run(), Run())
-        }
-
-        private static func said(_ raw: String) -> String? {
-            // Codex writes its plan between tags, which its terminal leaves out.
-            let text = ["<proposed_plan>", "</proposed_plan>"]
-                .reduce(raw) { $0.replacingOccurrences(of: $1, with: "") }
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            return text.isEmpty ? nil : text
         }
     }
 }

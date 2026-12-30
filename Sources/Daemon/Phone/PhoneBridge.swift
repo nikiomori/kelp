@@ -88,6 +88,7 @@ actor PhoneBridge {
     var shares: [String: Share] = [:]
     var sharedReads: [String: SharedRead] = [:]
     var translations = PhoneTranslations()   // PhoneBridge+Translate.swift
+    var chats: [String: PhoneChat] = [:]   // PhoneBridge+Live.swift
     let watches: Watches?
 
     init(
@@ -372,7 +373,8 @@ extension PhoneBridge {
             } ?? session.agent ?? ""
         return PhoneAgent.from(
             session, name: name, project: repo?.name ?? "", projectId: repo?.id,
-            workspace: worktree?.displayName ?? "")
+            workspace: worktree?.displayName ?? "",
+            takesMessages: live[session.id]?.state.withLock(\.isUsers) == true)
     }
 
     /// Handles a saved change to a session. The phones hear of an agent that looks different now, or that is gone.

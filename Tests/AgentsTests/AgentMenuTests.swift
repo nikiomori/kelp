@@ -551,6 +551,14 @@ func aNumberedMessageOverTheInputBoxIsNoMenu(_ message: String, box: String) {
             "It keeps its place, and the files after it wait until it is through", "The failed one goes to the end", ""
         ])
     #expect(asked.ownWords == "3" && !asked.isTyping && asked.isForm && asked.ownLimit == 500)
+    // Beside a command its step has another name, cut in a narrow window, and the seconds in it go on.
+    for step in [
+        "Request user input ×1 · Running 1 command…", "Running 1 command · Request user input ×1… (6s)",
+        "Running 1 command · Request us… (22s)"
+    ] {
+        let beside = Dialogs.museQuestion.replacing("Request user input Order, Name — running (4s)", with: step)
+        #expect(AgentMenu.read(beside) == asked)
+    }
     let there = Dialogs.museQuestion.replacing("⟩ 1.", with: "  1.").replacing("  3. None", with: "⟩ 3. None")
     let onRow = try #require(AgentMenu.read(there))
     #expect(onRow.ownWords == "\t" && !onRow.isTyping && onRow.isSame(as: asked))

@@ -31,20 +31,12 @@ struct PiLines {
         ask(task)
     }
 
-    mutating func compacted(_ summary: String) {
-        all.append(["type": "compaction", "timestamp": ChatLines.stamp(at), "summary": summary])
-    }
+    mutating func compacted(_ summary: String) { all.append(ChatLines.compacted(summary, at: at)) }
 
     mutating func setup(model: String?, effort: String?) { all += ChatLines.setup(model: model, effort: effort) }
 
     /// Its plan as it is now. `words` is what a step's words are called.
-    mutating func plan(_ steps: Any?, words: String) {
-        let steps = (steps as? [[String: Any]] ?? []).map { step in
-            let status = step["status"] as? String
-            return ["content": step[words], "status": status == "cancelled" ? "abandoned" : status]
-        }
-        add(["role": "toolResult", "toolName": "todo", "details": ["phases": [["tasks": steps]]]])
-    }
+    mutating func plan(_ steps: Any?, words: String) { all.append(ChatLines.plan(steps, words: words, at: at)) }
 
     /// The blocks of the line at `place`.
     func blocks(at place: Int) -> [[String: Any]] {
@@ -55,10 +47,11 @@ struct PiLines {
         all[place]["message"] = ["role": "assistant", "content": blocks]
     }
 
-    /// Takes back what was said from the line at `place` on.
+    /// Takes back what was said from the line at `place` on. A call before it whose end was after it is open again.
     mutating func cut(from place: Int) {
         all.removeSubrange(min(place, all.count)...)
         calls = calls.filter { $0.value.line < place }
+        for (id, call) in calls where call.result.map({ $0 >= place }) == true { calls[id]?.result = nil }
     }
 
     // MARK: Calls
@@ -66,7 +59,8 @@ struct PiLines {
     /// A call as pi names it, and what is known of its end.
     struct Call {
         let name: String, sent: [String: Any]
-        var words = "", failed = false, diff: [String] = [], answers: [ChatLines.Answer] = []
+        var words = "", failed = false, notRun: WorkLog.NotRun?
+        var diff: [String] = [], answers: [ChatLines.Answer] = []
         /// The chats of the agents it started, which go on by themselves.
         var helpers: [String] = []
         /// Where it is among the lines, and what came of it.
@@ -90,7 +84,8 @@ struct PiLines {
         guard let id = id as? String, var call = calls[id] else { return }
         change(&call)
         var made = ChatLines.result(
-            id, [ChatLines.text(call.words)], diff: call.diff, failed: call.failed, answers: call.answers)
+            id, [ChatLines.text(call.words)], diff: call.diff, failed: call.failed, notRun: call.notRun,
+            answers: call.answers)
         if call.name == "task" {
             let progress = call.helpers.map { ["id": $0, "status": "running"] }
             made.merge(["toolName": "task", "details": ["async": true, "progress": progress]]) { $1 }

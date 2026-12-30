@@ -24,6 +24,9 @@ extension LiveSession {
         /// dialog on its screen (`OpenAsk`). Claude Code sends no hook for an answer, and none for the next dialog of a
         /// batch when the first is answered.
         var open: [OpenAsk] = [], front: UUID?, named: OpenAsk.Named?
+        /// The questions that the hooks of an agent on a host reported, by their words. Of several at once nobody says
+        /// which is on its screen. "" is one that may be open and that nobody named (`State.hostAsks`).
+        var hostAsks: [String] = []
         /// Whether AskUserQuestion is open. A key answers one of its questions, and only its PostToolUse says that was
         /// the last.
         var questionOpen = false
@@ -31,8 +34,9 @@ extension LiveSession {
         var reportAsked: ReportAsked?
         /// How its turn stands by its own reports, of an agent whose reports tell a stop (`turnReported`).
         var ownTurn: OwnTurn?
-        /// The status that a question only the screen shows put aside (`Dialog.before`), for the kelpd that takes over.
-        var putAside: AgentStatus?
+        /// The status that a question only the screen shows put aside (`Dialog.before`), and the command that made the
+        /// agent ask it (`asksBack`), for the kelpd that takes over.
+        var putAside: AgentStatus?, asksFor: String?
         /// What the hooks told of the open questions whose menus come after them: which of these the menu on the screen
         /// is for, only the menu says.
         var toldAsks: [ToldAsk] = []
@@ -45,6 +49,8 @@ extension LiveSession {
         var boxEmpty = false
         /// Whether the program turned on bracketed paste (ESC[?2004h), so it tells a paste from typing.
         var pasteMode = false
+        /// Whether the agent has shown its field, with the cursor in it, since it started (`State.noteField`).
+        var showedField = false
         /// A paste began (ESC[200~) and its end (ESC[201~) hasn't come yet: what comes until then is pasted text.
         var pasting = false
         /// A draft is typed but not sent (an issue's brief, a hand-off's): the user reads it and presses Return. Until
@@ -85,16 +91,19 @@ extension LiveSession {
             open = try container.decodeIfPresent([OpenAsk].self, forKey: .open) ?? Self.counted(from: decoder)
             front = try container.decodeIfPresent(UUID.self, forKey: .front) ?? (open.count == 1 ? open[0].id : nil)
             named = try container.decodeIfPresent(OpenAsk.Named.self, forKey: .named)
+            hostAsks = try container.decodeIfPresent([String].self, forKey: .hostAsks) ?? kept.hostAsks
             questionOpen = try container.decodeIfPresent(Bool.self, forKey: .questionOpen) ?? kept.questionOpen
             reportAsked = try container.decodeIfPresent(ReportAsked.self, forKey: .reportAsked)
             ownTurn = try container.decodeIfPresent(OwnTurn.self, forKey: .ownTurn)
             putAside = try container.decodeIfPresent(AgentStatus.self, forKey: .putAside)
+            asksFor = try container.decodeIfPresent(String.self, forKey: .asksFor)
             toldAsks = try container.decodeIfPresent([ToldAsk].self, forKey: .toldAsks) ?? kept.toldAsks
             turnEnd = try container.decodeIfPresent(TurnEnd.self, forKey: .turnEnd) ?? kept.turnEnd
             transcript = try container.decodeIfPresent(String.self, forKey: .transcript)
             copiedFrom = try container.decodeIfPresent(URL.self, forKey: .copiedFrom)
             boxEmpty = try container.decodeIfPresent(Bool.self, forKey: .boxEmpty) ?? kept.boxEmpty
             pasteMode = try container.decodeIfPresent(Bool.self, forKey: .pasteMode) ?? kept.pasteMode
+            showedField = try container.decodeIfPresent(Bool.self, forKey: .showedField) ?? kept.showedField
             pasting = try container.decodeIfPresent(Bool.self, forKey: .pasting) ?? kept.pasting
             draftWaiting = try container.decodeIfPresent(Bool.self, forKey: .draftWaiting) ?? kept.draftWaiting
             typing = try container.decodeIfPresent(String.self, forKey: .typing) ?? kept.typing

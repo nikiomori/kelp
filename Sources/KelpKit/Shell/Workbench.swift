@@ -121,8 +121,9 @@ package final class Workbench {
     /// The screens of their own that are open (`TabProvider.ownScreen`), on screen or behind a workspace. Each has a
     /// row over the projects until it's closed (`close(screen:)`).
     var screens: [String] = []
-    /// The chat open beside Agents Overview's board (nil while closed). The page shows it (`OverviewTab`).
-    package var chatBeside: String?
+    /// The chat with Agents Overview's agent while it is asked for on the page (nil while closed), which shows it
+    /// (`OverviewTab`).
+    package var chatOnPage: String?
     /// Workspaces, server pages and `screens` by when they were last on screen, latest first, kept across launches.
     /// This is ⌃Tab's order.
     var recentWorkspaces: [String] { app.uiState.strings("workbench.recentWorkspaces") }
@@ -186,6 +187,11 @@ package final class Workbench {
     @ObservationIgnored var windowInFront: @MainActor () -> NSWindow? = { NSApp.isActive ? NSApp.mainWindow : nil }
     /// The chat whose question that card shows: no macOS notification repeats it meanwhile.
     @ObservationIgnored package var answering: String?
+    /// The servers that don't answer, as the terminals trying to reach them say (the Agents built-in's `HostHeal`).
+    package var unreachable: Set<String> = []
+    package func isUnreachable(_ session: Session) -> Bool {
+        !unreachable.isEmpty && AgentCatalog.host(app.worktree(session.worktreeId)).map(unreachable.contains) == true
+    }
     /// The file last looked at there (an extension's `{file}`). It stays while a terminal has the focus.
     var focusedFile: String?
 

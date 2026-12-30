@@ -6677,7 +6677,7 @@
             "type" : "array"
           },
           "asksNote" : {
-            "description" : "What else its dialog says, read off its screen, and which question it is, as the next may have the same words.",
+            "description" : "What else its dialog says, read off its screen, and which question it is (\"\": only its terminal has answers).",
             "type" : "string"
           },
           "asksWhole" : {
@@ -6800,6 +6800,10 @@
           "kelpProfile" : {
             "description" : "The Kelp profile (`Profile`, Settings › Profiles) the session runs under: its project's when it started, so a project moved to another profile keeps its running sessions on the old one until they end. nil means the default profile.",
             "type" : "string"
+          },
+          "landed" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
           },
           "lastReport" : {
             "$ref" : "#/components/schemas/AgentStatus",
@@ -6957,6 +6961,9 @@
             "$ref" : "#/components/schemas/TypedAgent"
           },
           "unread" : {
+            "type" : "boolean"
+          },
+          "userWrote" : {
             "type" : "boolean"
           },
           "was" : {
@@ -7353,6 +7360,10 @@
             "description" : "The call's own id, and how many pictures it showed the agent. nil when it showed none.",
             "type" : "string"
           },
+          "notRun" : {
+            "$ref" : "#/components/schemas/SessionConversation.Step.NotRun",
+            "description" : "Why one that is `failed` never ran: the user said no to it, or its agent left it out."
+          },
           "pictures" : {
             "type" : "integer"
           },
@@ -7374,6 +7385,13 @@
           "tool"
         ],
         "type" : "object"
+      },
+      "SessionConversation.Step.NotRun" : {
+        "enum" : [
+          "denied",
+          "skipped"
+        ],
+        "type" : "string"
       },
       "SessionConversation.Thought" : {
         "description" : "The agent's thinking, and how long it took.",
@@ -8797,6 +8815,7 @@
             "type" : "array"
           },
           "repoId" : {
+            "description" : "The project it is for. A task may be in another one (`TreeTask.repoId`).",
             "type" : "string"
           },
           "revision" : {
@@ -8839,6 +8858,7 @@
       "TaskTree.State" : {
         "enum" : [
           "draft",
+          "later",
           "running",
           "paused",
           "done",
@@ -8996,6 +9016,10 @@
           },
           "number" : {
             "type" : "integer"
+          },
+          "repoId" : {
+            "description" : "The project it is in, or nil for its tree's.",
+            "type" : "string"
           },
           "state" : {
             "$ref" : "#/components/schemas/TreeTask.State"
@@ -18170,7 +18194,7 @@
       }
     },
     {
-      "description" : "Asks about a chat beside its work: a copy of its conversation answers, without tools (those besides Claude Code may read files), and the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this Mac.",
+      "description" : "Asks about a chat beside its work: a copy of its conversation answers, without tools, and the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this Mac.",
       "name" : "session.aside",
       "paramStructure" : "by-name",
       "params" : [
@@ -18979,6 +19003,14 @@
           }
         },
         {
+          "description" : "The folder's state the user saw (`SessionTurnUndo.state`). The files go back only while it is still at that: it takes the agent a while to come up in the copy, and what the user saves meanwhile isn't undone.",
+          "name" : "state",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
           "description" : "The turn whose files go back with the chat (`SessionTurnUndo.turn`), and which of its databases. They go back last, so a chat that can't go back leaves them as they are. When they can't, the chat is back all the same.",
           "name" : "undo",
           "required" : false,
@@ -19335,6 +19367,27 @@
       "x-internal" : true
     },
     {
+      "description" : "Keeps a chat open whose goal's task is merged: it no longer says that it is finished, and never closes by itself.",
+      "name" : "session.keep",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Ends the session.",
       "name" : "session.kill",
       "paramStructure" : "by-name",
@@ -19584,7 +19637,7 @@
       "x-internal" : true
     },
     {
-      "description" : "The hook for a permission question (Claude Code's PermissionRequest) waits here for Allow or Deny given in Kelp. It answers \"allow\" or \"deny\", or nil once the question was answered in the terminal or ten minutes passed. The agent's own menu stays on screen meanwhile (Claude Code shows it while the hook runs), so the terminal can answer too.",
+      "description" : "The hook for a permission question (Claude Code's PermissionRequest) waits here for Allow or Deny given in Kelp. It answers \"allow\", \"deny\" or \"stop\" (denied, and the turn is over), or nil once the question was answered in the terminal or ten minutes passed. The agent's own menu stays on screen meanwhile (Claude Code shows it while the hook runs), so the terminal can answer too.",
       "name" : "session.permissionWait",
       "paramStructure" : "by-name",
       "params" : [
@@ -20255,7 +20308,7 @@
       }
     },
     {
-      "description" : "Undoes one of the agent's turns by putting the folder back as it was when `turn` began. Without `apply`, it returns what would go back and the folder's state now. With `apply`, it undoes only while the folder is still at that `state`, and returns the state afterwards (for `session.turnRedo`). It is refused while the agent works, when there are commits since the turn began, and when another agent is in the folder. `.env` files stay as they are. The databases the turn changed (`Plan.databases`) go back with the files. With `apply`, `databases` names those the sheet listed (their `Plan.databases` names): only those go back, so one that changed since isn't put back unasked. nil puts back each the turn changed, as found now.",
+      "description" : "Undoes one of the agent's turns by putting the folder back as it was when `turn` began. Without `apply`, it returns what would go back and the folder's state now; given a `state` it was looked at in before, it fails when something changed since. With `apply`, it undoes only while the folder is still at that `state`, and returns the state afterwards (for `session.turnRedo`). It is refused while the agent works, when there are commits since the turn began, and when another agent is in the folder. `.env` files stay as they are. The databases the turn changed (`Plan.databases`) go back with the files. With `apply`, `databases` names those the sheet listed (their `Plan.databases` names): only those go back, so one that changed since isn't put back unasked. nil puts back each the turn changed, as found now.",
       "name" : "session.turnUndo",
       "paramStructure" : "by-name",
       "params" : [
@@ -21283,6 +21336,40 @@
       }
     },
     {
+      "description" : "Begins a tree for what the user asked for in Agents Overview's chat, which its agent makes itself. Its tasks wait for the user's OK as any tree's do. `words` are the user's own.",
+      "name" : "tree.begin",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "repoId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "title",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
       "description" : "Takes a task out. What needed it no longer waits for it, and its chat stays.",
       "name" : "tree.drop",
       "paramStructure" : "by-name",
@@ -21394,7 +21481,7 @@
       }
     },
     {
-      "description" : "Adds a task, or rewrites the one of that id while it hasn't started: a field left out stays as it is. Either way it waits for the user's OK.",
+      "description" : "Adds a task, or rewrites the one of that id while it hasn't started: a field left out stays as it is. Either way it waits for the user's OK. `repoId` is the project it is in, when that isn't the tree's.",
       "name" : "tree.put",
       "paramStructure" : "by-name",
       "params" : [
@@ -21427,6 +21514,13 @@
               "type" : "string"
             },
             "type" : "array"
+          }
+        },
+        {
+          "name" : "repoId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
           }
         },
         {
@@ -21513,7 +21607,7 @@
       }
     },
     {
-      "description" : "Holds a tree (`paused`), lets it go on (`running`) or ends it (`stopped`). A task at work goes on in its chat.",
+      "description" : "Holds a tree (`paused`), lets it go on (`running`), ends it (`stopped`), or keeps one that hasn't started for later (`later`). A task at work goes on in its chat.",
       "name" : "tree.turn",
       "paramStructure" : "by-name",
       "params" : [

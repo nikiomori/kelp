@@ -116,9 +116,10 @@ final class LoginAskCard: NSView {
     }
 
     private func words(password: Bool) -> String {
+        let own = String(localized: "They never see the password. The Passwords tab keeps your answer.")
         guard let ask else {
             return password
-                ? String(localized: "They never see the password. The Passwords tab keeps your answer.")
+                ? own
                 : String(
                     localized:
                         "There it acts as you, with your login from Kelp’s browser. Settings › Browser keeps the site."
@@ -126,15 +127,15 @@ final class LoginAskCard: NSView {
         }
         switch ask.kind {
         case .login, .pick:
+            guard let manager = ask.manager else { return own }
             return String(
-                localized: "From your \(ask.manager). They never see the password. The Passwords tab keeps your answer."
-            )
+                localized: "From your \(manager). They never see the password. The Passwords tab keeps your answer.")
         case .unlock: return ""
         case .offer:
             let agent = app.session(session).map { app.catalog.name($0.agent) } ?? ""
             return [
                 String(localized: "\(agent) needs to sign in there, and Kelp has no password for it."),
-                String(localized: "Connect \(ask.manager) once and agents can ask for a login.")
+                String(localized: "Connect \(ask.manager ?? "") once and agents can ask for a login.")
             ].joined(separator: " ")
         }
     }

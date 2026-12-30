@@ -195,8 +195,12 @@ private var started: [String: Any] {
     let call: (String, [String: Any]) -> [String: Any] = { ["type": "toolCall", "id": $0, "name": $0, "arguments": $1] }
     let url = try #require(SubagentTranscript.helperFile(parent: parent, id: "Finder"))
     try file([
-        ["type": "session", "cwd": "/p"], ["type": "session_init", "agent": "scout", "task": "# Target\nFind it"],
-        says(["role": "user", "content": [["type": "text", "text": "Find it, please"]]]),
+        ["type": "session", "cwd": "/p"],
+        ["type": "session_init", "agent": "scout", "task": "Complete assignment thoroughly:\n\n# Target\nFind it"],
+        says([
+            "role": "user",
+            "content": [["type": "text", "text": "Complete assignment thoroughly:\n\nFind it, please"]]
+        ]),
         says([
             "role": "assistant", "model": "claude-sonnet-5-6", "usage": ["totalTokens": 900],
             "content": [call("read", ["path": "A.swift"])]

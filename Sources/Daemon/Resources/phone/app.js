@@ -99,6 +99,7 @@ const EN = {
   recommended: 'Recommended',
   planCount: (n, all) => `${n} of ${all}`,
   stepFailed: 'Failed', stepWords: { read: 'Read', edited: 'Edited', ran: 'Ran', searched: 'Searched', opened: 'Opened' },
+  notRun: { denied: 'Denied', skipped: 'Skipped' },
   // A run of steps in one line, as the Mac's chat says it.
   deeds: {
     searched: n => `searched for ${many(n, 'pattern')}`, read: n => `read ${many(n, 'file')}`,
@@ -245,6 +246,7 @@ const RU = {
   recommended: 'Рекомендуется',
   planCount: (n, all) => `${n} из ${all}`,
   stepFailed: 'Ошибка', stepWords: { read: 'Прочитал', edited: 'Изменил', ran: 'Выполнил', searched: 'Искал', opened: 'Открыл' },
+  notRun: { denied: 'Отклонено', skipped: 'Пропущено' },
   deeds: {
     searched: n => was(n, 'выполнен', 'выполнено', 'поиск', 'поиска', 'поисков'),
     read: n => was(n, 'прочитан', 'прочитано', 'файл', 'файла', 'файлов'),
@@ -673,10 +675,29 @@ function markOpenRead() {
   kelp.read(mine.id).catch(() => {}).finally(() => { mine.markingRead = false; });
 }
 
+/** Puts into `mine` what an answer says changed: `skip` turns at the start that the Mac sends no more, `count` that it
+    has, and the `changed` ones by their place, each whole or with other words from a place in its text on. */
+function takeChanges(mine, { skip, count, changed }) {
+  mine.first = (mine.first ?? 0) + skip;   // those before stay on the page, so nothing moves under a reader
+  const turns = (mine.turns ?? []).slice(0, mine.first + count);
+  for (const [place, turn, from] of changed) {
+    const at = mine.first + place;
+    turns[at] = from == null ? turn : { ...turns[at], text: turns[at].text.slice(0, from) + turn };
+  }
+  mine.turns = turns.length ? turns : null;
+}
+
 const detailRetryDelays = [1000, 2000, 4000];
 async function loadOpen(manualRetry = false) {
   const mine = open;
   if (!mine || mine.gone || mine.detailRead || !online || document.hidden) return;
+  // The Mac answers once its agent wrote more (`live`), and is asked again at once, but only while the chat is looked at.
+  const waits = mine.live;
+  if (waits && (document.body.dataset.screen !== 'agent' || inTerminal())) {
+    if (mine.dirty) countChanges();
+    mine.dirty = false;
+    return;
+  }
   const before = agents.get(mine.id), stood = mine.translate;
   const failure = mine.readFailure;
   if (manualRetry) {
@@ -685,24 +706,29 @@ async function loadOpen(manualRetry = false) {
   } else if (failure) {
     const delay = detailRetryDelays[failure.attempt - 1];
     if (delay == null || performance.now() - mine.lastRead < delay) return;
-  } else if (!mine.dirty || (mine.lastRead != null && performance.now() - mine.lastRead < 1000)) return;
+  } else if (!waits && (!mine.dirty || (mine.lastRead != null && performance.now() - mine.lastRead < 1000))) return;
   mine.detailRead = new AbortController();
   mine.dirty = false;
+  let draw = render;
   if (failure) $('a-retry').disabled = true;
   try {
-    const { lastReply, turns, conversation, same, unreadable, translate, ...agent } =
+    const { lastReply, turns, skip, count, changed, conversation, same, unreadable, translate, live, ...agent } =
       await kelp.get(mine.id, mine.detailRead.signal, mine.conversation);
     if (open !== mine || mine.gone) return;
     // A summary event can arrive while the Mac is still reading the transcript.
-    if (agents.get(mine.id) === before) agents.set(mine.id, kelp.agentFrom(agent));
-    if (!same) {
+    if (!agent.id) draw = renderAgent;   // what only changed comes without the agent
+    else if (agents.get(mine.id) === before) agents.set(mine.id, kelp.agentFrom(agent));
+    if (changed) takeChanges(mine, { skip, count, changed });
+    else if (!same) {
       mine.reply = lastReply ?? null;
       mine.turns = Array.isArray(turns) && turns.length ? turns : null;
+      mine.first = 0;
       mine.unreadable = !mine.turns && mine.reply == null && unreadable === true;
-      mine.content = mine.turns ? JSON.stringify(mine.turns) : mine.unreadable ? S.unreadable : mine.reply;
     }
+    if (!same) mine.content = conversation ?? (mine.turns ? JSON.stringify(mine.turns) : mine.unreadable ? S.unreadable : mine.reply);
     mine.conversation = conversation;
     if (!mine.turning && mine.translate === stood) mine.translate = translate;   // else the switch was turned since
+    mine.live = live === true;
     mine.dirty ||= !!translate?.left && !translate.off;   // the Mac has more of it translated by the next read
     mine.readFailure = null;
   } catch (e) {
@@ -713,6 +739,9 @@ async function loadOpen(manualRetry = false) {
         mine.gone = true;
         agents.delete(mine.id);
       } else mine.dirty = true;   // A newer snapshot still listed this agent. Check it again.
+    } else if (waits) {   // The way broke off while it waited. Read it anew, and only if that fails too say so.
+      mine.live = false;
+      mine.dirty = true;
     } else if ([0, 408, 429].includes(e.status)) {   // api.js reports network and server errors as status 0
       const attempt = (mine.readFailure?.attempt ?? 0) + 1;
       mine.readFailure = { attempt, message: attempt <= detailRetryDelays.length ? S.readRetrying : S.readFailed };
@@ -723,10 +752,13 @@ async function loadOpen(manualRetry = false) {
     mine.lastRead = performance.now();
     mine.detailRead = null;
   }
-  if (!document.hidden) render();
+  if (!document.hidden) draw();
   countChanges();
   readScreen();
+  if (mine.live) loadOpen();
 }
+/** The open chat isn't looked at any more, so the Mac needn't answer once more of it is written. */
+const lookAway = () => { if (open?.live) open.detailRead?.abort(); };
 
 function upsert(raw) {
   const a = kelp.agentFrom(raw), old = agents.get(a.id);
@@ -824,7 +856,10 @@ function setOnline(value) {
 // iOS stops the page in the background: start over when it's seen again, or when the network is back.
 let reaching = false;   // paired, but the Mac hasn't answered since launch
 const again = () => { if (paired || reaching) { delay = 1000; sync(); } };
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') again(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') again();
+  else lookAway();
+});
 addEventListener('online', again);
 // The network went: say so at once; a stream on a dead Wi-Fi can stay silent until TCP gives up.
 addEventListener('offline', () => { if (paired || reaching) lost(new TypeError('offline')); });
@@ -870,6 +905,10 @@ async function answering(agent, send) {
 async function send(text, fromField) {
   const id = open?.id, pictures = fromField ? photos.get(id) ?? [] : [];
   if (!id || !(text.trim() || pictures.length) || sending) return;
+  // Words that answer it, or wait for its turn to end, come elsewhere than at the chat's end.
+  // Limit: a few go in while it works (a slash command, once it has answered and only its work runs on).
+  const goesIn = !['waiting', 'working'].includes(agents.get(id)?.status);
+  const asked = agents.get(id)?.ask?.id ?? '';   // before the pictures go up
   sending = { id, clearDraft: fromField };
   $('send-error').textContent = '';
   renderAgent();
@@ -878,8 +917,9 @@ async function send(text, fromField) {
     const names = pictures.map(picture => picture.name).join(' ').trim();
     // The pictures first, as the Mac's chat sends them, but after a slash command.
     const message = !names ? text : text.startsWith('/') ? `${text} ${names}` : `${names} ${text}`.trim();
-    if (message.trim()) await kelp.reply(id, message);
+    if (message.trim()) await kelp.reply(id, message, asked);
     sentAt = performance.now();
+    if (goesIn) toEnd(id);
     for (const picture of pictures) URL.revokeObjectURL(picture.address);
     photos.delete(id);
     if (sending.clearDraft) {
@@ -891,6 +931,11 @@ async function send(text, fromField) {
   }
   sending = null;
   renderAgent();
+}
+
+/** The page goes to the chat's end, where what you sent comes. */
+function toEnd(id) {
+  if (open?.id === id && open.turns) $('a-body').scrollTop = $('a-body').scrollHeight;
 }
 
 /** A picture as a JPEG of at most 2048 pixels a side: a few calls to send, and still sharp enough to read. */
@@ -937,7 +982,7 @@ async function moveHeld(id, words, now) {
   renderAgent();
   try {
     const { ok } = await kelp.next(id, words, now);
-    if (ok && !now) putBack(id, words);
+    if (ok) (now ? toEnd : putBack)(id, words);
   } catch (e) {
     if (open?.id === id && e.status !== 401) $('send-error').textContent = e.message || S.failed(mac);
   }
@@ -1346,6 +1391,7 @@ async function readScreen(soon = false) {
 }
 /** Shows the terminal in place of the conversation, or the conversation again. */
 function showTerminal(on) {
+  if (on) lookAway();
   open.terminal = on;
   render();
   $('a-body').scrollTop = $('a-body').scrollHeight;
@@ -1467,6 +1513,7 @@ async function countChanges(whole = document.body.dataset.screen === 'changes', 
 }
 
 function openChanges() {
+  lookAway();
   $('c-body').scrollTop = 0;
   countChanges(true, true);
   readPull();
@@ -1882,15 +1929,41 @@ $('start-form').onsubmit = async e => {
   $('start-yes').disabled = false;
 };
 
-/** A conversation's turns: what you asked, what the agent did, what it said. */
-function talk(turns) {
+/** A conversation's turns: what you asked, what the agent did, what it said, with rows for the `chats` it names. One that
+    is `drawn` already, a node by its turn, stays that node. */
+function talk(turns, drawn, chats = []) {
   let asked = '', runs = 0;
   return turns.map(turn => {
-    if (turn.role === 'did') return didNode(turn, `${asked} ${runs++}`);
-    if (turn.role !== 'user') return el('div', 'said', ...said(turn.text));
-    [asked, runs] = [turn.at ?? turn.text, 0];
-    return el('p', 'asked', withoutPaths(String(turn.text ?? '')));
+    const run = turn.role === 'did' && `${asked} ${runs++}`;
+    if (turn.role === 'user') [asked, runs] = [turn.at ?? turn.text, 0];
+    const node = drawn.get(turn) ?? (run ? didNode(turn, run)
+      : turn.role === 'user' ? el('p', 'asked', withoutPaths(String(turn.text ?? '')))
+      : el('div', 'said', ...(chats.length ? withChats(said(turn.text), chats) : said(turn.text))));
+    node.turn = turn;
+    return node;
   });
+}
+/** Makes what `box` holds `nodes`, and changes only what differs: a selection stays, and so does a block of code
+    scrolled sideways or a row under a finger. */
+function redraw(box, nodes) {
+  nodes.forEach((node, i) => {
+    const old = box.childNodes[i];
+    if (!old) box.append(node);
+    else if (old !== node && !become(old, node)) old.replaceWith(node);
+    else Object.assign(old, { turn: node.turn, run: node.run });
+  });
+  while (box.childNodes.length > nodes.length) box.lastChild.remove();
+}
+/** Makes the node `old` what `node` is. false where they are of two kinds. */
+function become(old, node) {
+  if (old.isEqualNode(node) || (old.chat && old.chat === node.chat)) return true;   // a chat's row is filled in later
+  if (old.nodeType === Node.TEXT_NODE && node.nodeType === Node.TEXT_NODE) {
+    if (node.data.startsWith(old.data)) old.appendData(node.data.slice(old.data.length)); else old.data = node.data;
+    return true;
+  }
+  if (!old.cloneNode().isEqualNode(node.cloneNode())) return false;
+  redraw(old, [...node.childNodes]);
+  return true;
 }
 const STEPS = {
   read: 'read', view: 'read', notebookread: 'read',
@@ -1912,30 +1985,32 @@ function didNode(turn, key) {
   const words = el('span', '', didWords(turn));
   if (!turn.steps?.length) return el('p', 'did', words);
   const node = el('details', 'did', el('summary', '', words, iconNode('back')), el('ul', '', ...turn.steps.map(step =>
-    el('li', '', el('b', '', stepWord(step.tool)), el('span', '', step.detail), step.failed && el('i', '', S.stepFailed)))));
+    el('li', '', el('b', '', S.notRun[step.notRun] ?? stepWord(step.tool)), el('span', '', step.detail),
+      step.failed && !step.notRun && el('i', '', S.stepFailed)))));
   const unfolded = open.unfolded ??= new Set();
+  node.run = key;
   node.open = unfolded.has(key);
-  node.ontoggle = () => { if (node.open) unfolded.add(key); else unfolded.delete(key); };
+  node.ontoggle = () => { if (node.open) unfolded.add(node.run); else unfolded.delete(node.run); };
   return node;
 }
 
 /** The chats that words of Overview's name, as rows under the paragraph that names them, each once a turn. Where they
     name more than three, only those that ask have one, since the words list them already. */
-function withChats(nodes, chats, shown) {
+function withChats(nodes, chats) {
   const own = new Set();
   return nodes.flatMap(node => {
     const words = node.textContent.toLowerCase();
     let named = chats.filter(a => !own.has(a.id) && a.title.length > 3 && words.includes(a.title.toLowerCase()));
     if (named.length > 3) named = named.filter(a => a.status === 'waiting');
-    for (const a of named) { own.add(a.id); shown.add(a.id); }
+    for (const a of named) own.add(a.id);
     return [node, ...named.map(chatRef)];
   });
 }
 const chatRef = ({ id }) => { const link = el('a', 'chatref'); link.href = '#' + encodeURIComponent(id); link.chat = id; return link; };
 /** Overview's conversation: the chats it speaks of are rows, and those it started and hasn't named stand at the end. */
-function overviewTalk(turns, chats) {
-  const shown = new Set(), nodes = talk(turns);
-  for (const node of nodes) if (node.className === 'said') node.replaceChildren(...withChats([...node.childNodes], chats, shown));
+function overviewTalk(turns, drawn, chats) {
+  const nodes = talk(turns, drawn, chats);
+  const shown = new Set(nodes.flatMap(node => [...node.querySelectorAll('.chatref')].map(link => link.chat)));
   const rest = chats.filter(a => a.origin === open.id && !shown.has(a.id));
   return rest.length ? [...nodes, el('div', 'refs', ...rest.map(chatRef))] : nodes;
 }
@@ -2001,8 +2076,8 @@ function renderAgent() {
   $('agent').classList.toggle('overview', overview);
   // The chats its words can name; another title or another chat draws the conversation again.
   const chats = overview ? [...agents.values()].filter(other => other !== a && other.title) : [];
-  const content = overview && open.turns
-    ? open.content + JSON.stringify(chats.map(other => [other.id, other.title, other.origin === a.id])) : open.content;
+  const names = overview && open.turns ? JSON.stringify(chats.map(other => [other.id, other.title, other.origin === a.id])) : '';
+  const content = names ? open.content + names : open.content;
   const changed = open.shown !== content;
   const followTurns = open.turns && nearEnd(body);   // asked before anything here changes the room it has
   const ended = open.gone || a?.status === 'exited';
@@ -2077,7 +2152,7 @@ function renderAgent() {
     set($(id), question && words || '');
   }
   renderChoices(question ? a : null, off);
-  text.placeholder = question ? (a.ask.choices || sheet ? S.orType : S.answer) : overview ? S.askOrStart : a?.agentName ? S.messageTo(a.agentName) : S.message;
+  text.placeholder = question && !a.ask.elsewhere && !a.ask.takesMessages ? (a.ask.choices || sheet ? S.orType : S.answer) : overview ? S.askOrStart : a?.agentName ? S.messageTo(a.agentName) : S.message;
   renderLive(working ? a : null);
   renderNext(ended ? null : a);
   const { count = 0, added: plus, removed: minus } = open.changes ?? {};
@@ -2091,12 +2166,13 @@ function renderAgent() {
 
   // Follow new turns while the reader is at the end; above it, count them on "↓ N new".
   if (changed) {
-    if (open.turns && open.seenTurns && !followTurns) open.unseen = (open.unseen ?? 0) + added(open.seenTurns, open.turns);
-    open.shown = content;
-    open.seenTurns = open.turns;
+    if (!open.turns || !open.seenTurns || followTurns) [open.seenTurns, open.unseen] = [open.turns, 0];
+    else open.unseen = added(open.seenTurns, open.turns);
+    const drawn = new Map(open.names === names ? [...$('a-reply').children].map(node => [node.turn, node]) : []);
+    [open.shown, open.names] = [content, names];
     $('a-reply').classList.toggle('talk', !!open.turns);
-    $('a-reply').replaceChildren(...(
-      open.turns ? (overview ? overviewTalk(open.turns, chats) : talk(open.turns)) : open.unreadable ? [el('p', 'dim', S.unreadable)] : said(open.reply)));
+    if (open.turns) redraw($('a-reply'), overview ? overviewTalk(open.turns, drawn, chats) : talk(open.turns, drawn));
+    else $('a-reply').replaceChildren(...(open.unreadable ? [el('p', 'dim', S.unreadable)] : said(open.reply)));
   }
   if (overview) renderChatRefs();
   $('a-new').hidden = !open.unseen;
@@ -2349,7 +2425,10 @@ $('a-new').onclick = () => {
 };
 // Back at the end, the new turns are read.
 $('a-body').addEventListener('scroll', () => {
-  if (open?.unseen && nearEnd($('a-body'))) { open.unseen = 0; $('a-new').hidden = true; }
+  if (open?.unseen && nearEnd($('a-body'))) {
+    [open.unseen, open.seenTurns] = [0, open.turns];
+    $('a-new').hidden = true;
+  }
 }, { passive: true });
 // The second tap of a double tap on Send lands on Stop, which has just taken its place.
 $('stop').onclick = () => { if (performance.now() - sentAt > 700) stop(); };

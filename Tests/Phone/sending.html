@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Serve the repository root with python3 -m http.server and open /Tests/Phone/sending.html. -->
 <meta charset="utf-8">
-<title>Phone: several questions, words that wait for the turn's end</title>
+<title>Phone: several questions, words that wait for the turn's end, where the page goes with them</title>
 <link rel="stylesheet" href="../../Sources/Daemon/Resources/phone/app.css">
 <script type="text/plain" id="api">
 export const on = {};
@@ -14,10 +14,10 @@ export const events = () => ({
 });
 export const list = async () => ({ mac: 'Studio', agents: window.rows });
 export const read = async () => ({});
-export const get = async id => ({ ...window.rows.find(row => row.id === id), turns: [{ role: 'user', text: 'See @/var/x/kelp-0a1b2c3d.jpg here' }] });
+export const get = async id => ({ ...window.rows.find(row => row.id === id), turns: window.turns });
 export const answer = (id, answers) => new Promise(resolve => window.answered.push({ id, answers, resolve }));
 export const next = (id, text, now) => new Promise(resolve => window.moved.push({ id, text, now, resolve }));
-export const reply = async (id, text) => { window.replies.push(text); };
+export const reply = async (id, text, at) => { window.replies.push(`${text} (${at})`); await window.goes; };
 export const replyNodes = text => [text || ''];
 export const icon = async () => null;
 </script>
@@ -36,6 +36,8 @@ async function run() {
   const html = await fetch(phone + 'index.html').then(r => r.text());
   document.body.replaceWith(new DOMParser().parseFromString(html, 'text/html').body);
   Object.assign(window, { answered: [], moved: [], replies: [] });
+  window.turns = [{ role: 'user', text: 'See @/var/x/kelp-0a1b2c3d.jpg here' },
+    ...Array.from({ length: 40 }, (_, i) => ({ role: i % 2 ? 'user' : 'agent', text: 'Message ' + i }))];
   const base = { id: 'c', agent: 'claude', agentName: 'Claude Code', title: 'Search', statusAt: '2026-01-01T00:00:00Z' };
   const questions = [
     { question: 'Which one?', several: false, options: [{ label: 'Pagefind', about: 'No server' }, { label: 'Algolia', about: '' }] },
@@ -108,6 +110,68 @@ async function run() {
   check(says(1) === unsent, 'Stopped meanwhile, it is not sent either');
   event({ ...base, status: 'done' });
   check(held.hidden, 'With nothing held the list goes');
+  // One that comes while they are on their way isn't what they answer.
+  say('Go on');
+  await settle();
+  event({ ...base, status: 'waiting', ask: { kind: 'permission', text: 'Allow ls?', id: 'q' } });
+  say('Not that');
+  await settle();
+  check(replies.join() === 'Go on (),Not that (q)', 'Words say which question the page showed, or that it showed none');
+
+  // Read further up, the page goes to the end with what is sent: not with words that answer it, or wait.
+  const body = $('a-body'), row = agent => { window.rows = [agent]; event(agent); };
+  const atEnd = () => Math.abs(body.scrollHeight - body.clientHeight - body.scrollTop) <= 1;
+  const cases = [
+    ['a message', { ...base, status: 'done' }, () => say('Now the title'), true],
+    ['a message to a paused chat', { ...base, status: 'hibernated' }, () => say('Go on'), true],
+    ['Continue', { ...base, status: 'error' }, () => $('quick-continue').click(), true],
+    ['an answer', { ...base, status: 'waiting', ask: { kind: 'question', text: 'Sure?' } }, () => say('Yes'), false],
+    ['a message that waits', { ...base, status: 'working' }, () => say('Then the footer'), false],
+    ['Send Now', { ...works, next: ['go on'] }, () => { move(0, 0).click(); moved.at(-1).resolve({ ok: true }); }, true],
+    ['Take Back', { ...works, next: ['go on'] }, () => { move(0, 1).click(); moved.at(-1).resolve({ ok: true }); }, false],
+  ];
+  for (const [what, agent, act, goes] of cases) {
+    row(agent);
+    await settle();
+    body.scrollTop = 100;
+    body.dispatchEvent(new Event('scroll'));
+    const sent = replies.length + moved.length;
+    act();
+    await settle();
+    await settle();
+    check(replies.length + moved.length === sent + 1 && atEnd() === goes && (goes || body.scrollTop === 100),
+      `${what} ${goes ? 'goes to the end' : 'leaves the page'}: ${body.scrollTop} of ${body.scrollHeight - body.clientHeight}`);
+  }
+
+  // Another chat is opened before the Mac has the message: that one's page stays, and what was sent is no draft.
+  const other = { ...base, id: 'd', title: 'Sync', status: 'done' };
+  async function go(hash) {
+    const moves = new Promise(resolve => addEventListener('hashchange', resolve, { once: true }));
+    location.hash = hash;
+    await moves;
+    await settle();
+  }
+  row({ ...base, status: 'done' });
+  event(other);
+  window.rows.push(other);
+  let arrives;
+  window.goes = new Promise(resolve => arrives = resolve);
+  say('And the last one');
+  await go('#d');
+  body.scrollTop = 100;
+  arrives();
+  await settle();
+  check($('a-title').textContent === 'Sync' && body.scrollTop === 100 && !localStorage.getItem('draft:c'),
+    `The chat you went to is left alone: ${body.scrollTop}, ${localStorage.getItem('draft:c')}`);
+
+  // Where Kelp reads the last answer alone, it shows from its start.
+  window.turns = undefined;
+  window.rows = [{ ...base, status: 'done', lastReply: 'Long '.repeat(3000) }];
+  await go('#c');
+  check(body.scrollHeight > 2 * body.clientHeight && $('a-reply').textContent.startsWith('Long'), 'The last answer alone');
+  say('Shorter');
+  await settle();
+  check(replies.at(-1) === 'Shorter ()' && !body.scrollTop, 'It stays there');
   localStorage.clear();
 }
 run().then(() => { document.body.textContent = 'PASS'; }, error => { document.body.textContent = 'FAIL: ' + error.message; });

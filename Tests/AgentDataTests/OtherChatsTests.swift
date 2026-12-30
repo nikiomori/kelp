@@ -38,15 +38,16 @@ private func ended(
 }
 private func inside(_ block: [String: Any]) -> [String: Any] { ["type": "content", "content": block] }
 
-/// `updates.jsonl` with these updates a second apart, and hooks between them.
+/// `updates.jsonl` with these updates a second apart, and hooks between them. An update's "stream" is when the agent
+/// began to write what it is of.
 private func grok(_ updates: [[String: Any]]) throws -> URL {
     let url = try chatScratch("sessions/%2Fp/id/updates.jsonl")
     var data = Data()
     for (index, update) in updates.enumerated() {
         for update in [["sessionUpdate": "hook_execution", "event_name": "x"], update] {
-            let params: [String: Any] = [
-                "update": update, "_meta": ["agentTimestampMs": 1_797_947_321_000 + index * 1000]
-            ]
+            var meta: [String: Any] = ["agentTimestampMs": 1_797_947_321_000 + index * 1000]
+            meta["streamStartMs"] = update["stream"]
+            let params: [String: Any] = ["update": update, "_meta": meta]
             data += try JSONSerialization.data(withJSONObject: ["method": "session/update", "params": params])
             data.append(10)
         }
@@ -104,6 +105,25 @@ func readChat(_ url: URL) throws -> SessionConversation.Conversation {
     let sent = try #require(chat.turns[0].steps?.first?.id)
     #expect(StepResult.read(sent, picture: 0, in: url)?.picture == chatPNG)
     #expect(ConversationTurns.last(in: url).map(\.text).last == "Fixed.")
+}
+
+/// An agent of Grok's own that reports while it thinks or writes cuts its words in two, amid a sentence or a mark.
+@Test func aReportLeavesGroksWordsWhole() throws {
+    func chunk(_ kind: String, _ text: String, _ stream: Int) -> [String: Any] {
+        ["sessionUpdate": "agent_\(kind)_chunk", "content": words(text), "stream": stream]
+    }
+    let report = ["sessionUpdate": "subagent_finished", "status": "completed"]
+    let url = try grok([
+        ["sessionUpdate": "user_message_chunk", "content": words("Fix it")],
+        chunk("thought", "The slot ", 1), report, chunk("thought", "first.", 1), chunk("message", "I look.", 1),
+        began("a", "read_file", ["target_file": "/p/a.swift"]), ended("a", []),
+        chunk("message", "**The queue ", 2), report, report, chunk("message", "is repaired.**", 2),
+        chunk("message", "And the order.", 3)
+    ])
+    let chat = try readChat(url)
+    #expect(
+        chat.turns.map(\.text) == ["Fix it", "I look.", "Read 1 file", "**The queue is repaired.**\n\nAnd the order."])
+    #expect(chat.turns[1].thought?.text == "The slot first.")
 }
 
 /// Why a request failed stands under its prompt. A turn the person stopped needs no words.
@@ -317,6 +337,37 @@ private func counted(_ what: String, _ sent: Int) -> [String: Any] {
     #expect(StepResult.read("d", picture: nil, in: url)?.text == "No such folder")
 }
 
+@Test(arguments: [("in_progress", ["✓ Read", "• Free", "Test"]), ("done", ["✓ Read", "✓ Free", "Test"])])
+func aCopilotsListIsItsPlan(free: String, marks: [String]) throws {
+    let url = try copilot([("user.message", ["content": "Make a list"])])
+    #expect(try readChat(url).aims == nil)
+    let made = try chatDatabase(
+        "session.db",
+        """
+        CREATE TABLE todos (id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT, status TEXT);
+        INSERT INTO todos VALUES ('z', 'Read', '', 'done'), ('b', 'Free', 'At last', '\(free)'),
+            ('a', 'Test', '', 'blocked')
+        """)
+    try FileManager.default.moveItem(
+        at: made, to: url.deletingLastPathComponent().appendingPathComponent("session.db"))
+    let items = try #require(try readChat(url).aims).steps.items
+    #expect(items.map { ($0.state == .done ? "✓ " : $0.state == .now ? "• " : "") + $0.text } == marks)
+}
+
+/// Copilot's own last line goes, after a long output too. Such a line among what a program printed stays.
+@Test(arguments: [
+    String(repeating: "0001 let slot = queue.free(at: 1)\n", count: 900) + "the end",
+    "<shellId: 3 completed with exit code 0>\nwas in the log", "in the log:\n<shellId: 3 completed with exit code 0>"
+])
+func aCommandsOutputIsWithoutCopilotsLastLine(printed: String) throws {
+    let result = ["content": printed + "\n<shellId: 4 completed with exit code 0>\n"]
+    let url = try copilot([
+        ("assistant.message", ["content": "", "toolRequests": [calls("a", "bash", ["command": "make"])]]),
+        ("tool.execution_complete", ["toolCallId": "a", "success": true, "result": result])
+    ])
+    #expect(StepResult.read("a", picture: nil, in: url)?.text == printed)
+}
+
 /// A copy ends before a message by what its agent calls that one: an event of Copilot's, the number Grok gives a
 /// prompt, or Qwen Code's own id of it, but not of one in the turns it went back from, nor of one it took no snapshot
 /// for, which it can't go back to.
@@ -389,14 +440,15 @@ private func counted(_ what: String, _ sent: Int) -> [String: Any] {
             ("assistant", [["text": "Done."]])
         ]
         url = try chatScratch("projects/-p/chats/id.jsonl")
-        try ChatLines.data(
-            lines.enumerated().map { index, line in
-                [
-                    "type": line.type, "promptId": "id########\(index)", "timestamp": day + "0\(index).000Z",
-                    "message": ["parts": line.parts]
-                ]
-            }
-        ).write(to: url)
+        var entries = lines.enumerated().map { index, line -> [String: Any] in
+            [
+                "type": line.type, "promptId": "id########\(index)", "timestamp": day + "0\(index).000Z",
+                "message": ["parts": line.parts]
+            ]
+        }
+        let paused: [String: Any] = ["type": "system", "subtype": "goal_state", "timestamp": day + "02.500Z"]
+        entries.insert(paused, at: 3)   // a stop does that to a goal
+        try ChatLines.data(entries).write(to: url)
     }
     let turns = try readChat(url).turns.map { ($0.role == .did ? "…" : $0.text) + ($0.over == false ? " ×" : "") }
     #expect(turns == ["One", "I look.", "… ×", "Two ×", "Three", "Done."])
@@ -544,7 +596,8 @@ func aFailedDroidTurnSaysWhy(end: String, said: [String]) throws {
                 ["text": "Look first.", "thought": true], call("a", "run_shell_command", ["command": "make"]),
                 // Its arguments hold what marks a line of the program's own.
                 call("b", "edit", ["file_path": "/p/a.swift", "with": ["type": "system"]]),
-                call("c", "read_file", ["file_path": "/p/x"])
+                call("c", "read_file", ["file_path": "/p/x"]),
+                call("d", "tool_call", ["name": "agent", "arguments": ["description": "Look at the tests"]])
             ], ["model": "qwen4-coder"]),
         ended("a", failed, status: "error"), ended("b", ["fileDiff": patch]), ended("c", nil, output: "let x"),
         line(
@@ -561,15 +614,40 @@ func aFailedDroidTurnSaysWhy(end: String, said: [String]) throws {
             ])
     ]).write(to: url)
     let chat = try readChat(url)
-    #expect(chat.turns.map(\.role) == [.user, .did, .agent] && chat.turns[0].steps?.first?.pictures == 1)
-    let run = chat.turns[1]
+    #expect(chat.turns.map(\.role) == [.user, .did, .did, .agent, .did] && chat.turns[0].steps?.first?.pictures == 1)
+    let run = chat.turns[1], helper = chat.turns[2].steps
     #expect(run.thought?.text == "Look first." && run.steps?.map(\.tool) == ["Bash", "Edit", "Read"])
     #expect(run.steps?.map(\.failed) == [true, nil, nil])
+    #expect(helper?.map(\.tool) == ["Task"] && helper?.first?.detail == "Look at the tests")
     #expect(run.files == [.init(path: "/p/a.swift", added: 2, removed: 1)] && chat.setup?.model == "qwen4-coder")
     #expect(chat.setup?.context == .init(used: 400, window: 262_144))   // after /compress
     #expect(StepResult.read("a", picture: nil, in: url)?.text == "no rule")
     #expect(StepResult.read("b", picture: nil, in: url)?.lines == [" one", "-two", "+2", "+three"])
     #expect(StepResult.read("c", picture: nil, in: url)?.text == "let x")
+}
+
+/// What a command printed stands in its step, not what its model is told of it, and what a file has, which Qwen Code
+/// doesn't show.
+@Test(
+    arguments: [
+        (["output": "ls: no such file"], "error", "ls: no such file"), (["output": ""], "error", ""),
+        (["output": "half", "error": "It timed out."], "error", "It timed out.\nhalf"),
+        (["output": "", "text": "Command exited with code: 1"], "success", ""), (nil, "success", "Directory: (root)")
+    ] as [([String: String]?, String, String)])
+func whatAQwenCommandPrintedIsRead(shown: [String: String]?, status: String, words: String) throws {
+    let result: [String: Any] = [
+        "status": status, "resultDisplay": shown.map { $0.merging(["type": "shell_result"]) { $1 } } ?? ""
+    ]
+    let sent: [String: Any] = ["id": "a", "response": [status == "error" ? "error" : "output": "Directory: (root)"]]
+    let call = ["functionCall": ["id": "a", "name": "run_shell_command", "args": ["command": "ls"]]]
+    let url = try chatScratch("projects/-p/chats/id.jsonl")
+    try ChatLines.data(
+        [("assistant", call, [:]), ("tool_result", ["functionResponse": sent], ["toolCallResult": result])].map {
+            ["type": $0.0, "timestamp": "2026-12-30T02:15:16.711Z", "message": ["parts": [$0.1]]].merging($0.2) { $1 }
+        }
+    ).write(to: url)
+    #expect(try readChat(url).turns.first?.steps?.map(\.failed) == [status == "error" ? true : nil])
+    #expect(StepResult.read("a", picture: nil, in: url)?.text == words)
 }
 
 /// A message Qwen Code took in amid a turn is the user's too. What it says to itself then isn't.

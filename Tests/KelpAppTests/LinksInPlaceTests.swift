@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import TestSupport
 import Testing
+import WebKit
 
 @testable import BuiltinBrowser
 @testable import KelpApp
@@ -111,6 +112,41 @@ extension OneAtATime {
             #expect(many.words == words && !bench.isZoomed)
         }
 
+        /// A link to a window that its page opened before (`target=help`) shows that tab again.
+        @Test(.timeLimit(minutes: 1)) func aLinkToAnOpenWindowShowsIt() async throws {
+            let (server, address) = try await serving {
+                http(
+                    $0.contains("GET /help")
+                        ? "<title>Help</title>" : "<title>Shop</title><a id=a href=/help target=help>Help</a>")
+            }
+            let rig = try AskRig(), tab = rig.tab, place = rig.place
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+            }
+            tab.load(address)
+            #expect(try await waitFor { tab.page.title == "Shop" && !tab.web.isLoading })
+            let shop = try #require(place.tabs.front)
+            func click() async throws { _ = try await tab.web.evaluateJavaScript("a.click(); 0") }
+            try await click()
+            #expect(try await waitFor { place.tabs.front != shop && place.frontPage?.page.title == "Help" })
+            let help = place.tabs.front
+            place.tabs.front = shop
+            #expect(place.frontPage === tab)
+            try await click()
+            #expect(try await waitFor { place.tabs.front == help })
+            #expect(place.tabs.pages.count == 2)
+
+            // A site that sends the window on later, and an agent's click, leave the user where they are.
+            let page = try #require(help.flatMap { place.live[$0] }), frame = try #require(await tab.frameNow())
+            for (isRedirect, isAgents) in [(true, false), (false, true), (false, false)] {
+                place.tabs.front = shop
+                tab.watch().drivenAt = isAgents ? Date() : .distantPast
+                place.comesToFront(page, for: WindowLink(frame, isRedirect: isRedirect))
+                #expect(place.tabs.front == (isRedirect || isAgents ? shop : help))
+            }
+        }
+
         /// A link looked at over a page and then opened as a tab stands in for that page as well. One opened beside
         /// has no way back: its page is there.
         @Test func aLookedAtPageStandsInToo() throws {
@@ -124,6 +160,22 @@ extension OneAtATime {
             place.glance(goes: .split)
             let beside = try #require(place.tabs.front)
             #expect(place.tabs.unit("b") == [new, beside, "b"] && place.live[beside]?.back.isEnabled == false)
+        }
+    }
+}
+
+/// A link in `frame` that leads to a window which is open.
+private final class WindowLink: WKNavigationAction {
+    private let frame: WKFrameInfo, goesOn: Bool
+    init(_ frame: WKFrameInfo, isRedirect: Bool) {
+        (self.frame, goesOn) = (frame, isRedirect)
+        super.init()
+    }
+    override func value(forKey key: String) -> Any? {
+        switch key {
+        case "sourceFrame": frame
+        case "_isRedirect": goesOn
+        default: super.value(forKey: key)
         }
     }
 }

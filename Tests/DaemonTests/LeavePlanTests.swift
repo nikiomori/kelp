@@ -11,8 +11,8 @@ import Testing
 
 /// A chat with an agent that has a plan mode as those two have it: /plan enters it, and ⇧⇥ leaves it, half a second
 /// late. Its screen says the mode, and so does its conversation's file once something was said. Opened again, it goes
-/// on in the mode that says. It notes how it is started, each ⇧⇥, and each message with the mode it came in. ⇧⇥ does
-/// nothing in a `stuck` one.
+/// on in the mode that says. The cursor is in its field, and the file's name says when it began, as theirs do. It notes
+/// how it is started, each ⇧⇥, and each message with the mode it came in. ⇧⇥ does nothing in a `stuck` one.
 private struct Planner {
     static let conversation = "0d6fd9b5-2f0c-4a53-9f05-3c1f0b8f5c12"
     let d: Daemon, c: RPCClient, id: String
@@ -20,7 +20,11 @@ private struct Planner {
 
     init(_ agent: String = "codex", stuck: Bool = false) async throws {
         let command = tmp().appendingPathComponent(agent).path, chats = tmp(), notes = command + ".notes"
-        let file = chats.appendingPathComponent("rollout-2026-12-29T10-00-00-\(Self.conversation).jsonl").path
+        let now = Date().formatted(
+            Date.ISO8601FormatStyle(timeZone: .current).year().month().day().dateSeparator(.dash)
+                .time(includingFractionalSeconds: false).timeSeparator(.colon)
+        ).replacingOccurrences(of: ":", with: "-")
+        let file = chats.appendingPathComponent("rollout-\(now)-\(Self.conversation).jsonl").path
         let script = #"""
             #!/bin/zsh -f
             stty raw -echo
@@ -45,7 +49,7 @@ private struct Planner {
               else
                 foot="  ╰─── Grok 4.7${${mode:#default}:+ · plan} · auto-review ─╯"
               fi
-              print -n -- "${e}[H${e}[J$words\r\n› $line\r\n$foot"
+              print -n -- "${e}[H${e}[J$words\r\n› $line\r\n$foot${e}[2;$((3 + $#line))H"
             }
             note "start $*"
             enter default

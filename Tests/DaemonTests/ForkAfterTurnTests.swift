@@ -76,7 +76,31 @@ private let copy = "11111111-2222-4333-8444-555555555555"
     for session in [chat, fork] { _ = try await c.call(SessionKill(id: session.id)) }
 }
 
-/// Codex cuts the copy itself (`thread/fork`), and the fork opens that thread.
+/// A chat of Codex's in its folder `sessions`, as if begun in `cwd` just now. Its turns are "t1" and on.
+func writeCodexChat(_ thread: String, _ prompts: [String], cwd: String, in sessions: URL) throws {
+    let now = Date(), at = now.addingTimeInterval(1).ISO8601Format(), stamp = DateFormatter()
+    stamp.locale = Locale(identifier: "en_US_POSIX")
+    stamp.dateFormat = "yyyy/MM/dd"
+    let folder = sessions.appendingPathComponent(stamp.string(from: now))
+    stamp.dateFormat = "yyyy-MM-dd'T'HH-mm-ss"
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let head =
+        #"{"timestamp":"\#(at)","type":"session_meta","payload":{"id":"\#(thread)","cwd":"\#(cwd)","timestamp":"\#(at)"}}"#
+    let turns = prompts.enumerated().map { index, prompt in
+        #"""
+        {"timestamp":"\#(at)","type":"event_msg","payload":{"type":"task_started","turn_id":"t\#(index + 1)"}}
+        {"timestamp":"\#(at)","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"\#(prompt)"}]}}
+        {"timestamp":"\#(at)","type":"event_msg","payload":{"type":"task_complete","turn_id":"t\#(index + 1)"}}
+
+        """#
+    }
+    try (head + "\n" + turns.joined()).write(
+        to: folder.appendingPathComponent("rollout-\(stamp.string(from: now))-\(thread).jsonl"), atomically: true,
+        encoding: .utf8)
+}
+
+/// Codex cuts the copy itself (`thread/fork`), and the fork opens that thread. What it was writing as it was stopped
+/// isn't in there: the chat's row has that.
 @Test func aCodexForkGoesOnFromAnEarlierTurn() async throws {
     let dir = tmp(), asked = dir.appendingPathComponent("asked")
     let codex = try standIn(
@@ -94,29 +118,13 @@ private let copy = "11111111-2222-4333-8444-555555555555"
     let sessions = dir.appendingPathComponent("sessions"), cwd = try #require(Paths.real(tmp().path))
     d.agentUsage.conversations.homes.withLock { $0 = (dir.appendingPathComponent("projects"), sessions) }
     let chat = try await c.call(SessionCreate(cwd: cwd, agent: "codex", title: "Retries"))
-    let thread = "01a29a98-da43-7d30-95df-0a108970ab59", now = Date()
-    let stamp = DateFormatter()
-    stamp.locale = Locale(identifier: "en_US_POSIX")
-    stamp.dateFormat = "yyyy/MM/dd"
-    let day = stamp.string(from: now)
-    stamp.dateFormat = "yyyy-MM-dd'T'HH-mm-ss"
-    let folder = sessions.appendingPathComponent(day), at = now.addingTimeInterval(1).ISO8601Format()
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    func turn(_ id: String, _ prompt: String) -> String {
-        #"""
-        {"timestamp":"\#(at)","type":"event_msg","payload":{"type":"task_started","turn_id":"\#(id)"}}
-        {"timestamp":"\#(at)","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"\#(prompt)"}]}}
-        {"timestamp":"\#(at)","type":"event_msg","payload":{"type":"task_complete","turn_id":"\#(id)"}}
-
-        """#
-    }
-    let head =
-        #"{"timestamp":"\#(at)","type":"session_meta","payload":{"id":"\#(thread)","cwd":"\#(cwd)","timestamp":"\#(at)"}}"#
-    try (head + "\n" + turn("t1", "Add a retry") + turn("t2", "Move the timer")).write(
-        to: folder.appendingPathComponent("rollout-\(stamp.string(from: now))-\(thread).jsonl"), atomically: true,
-        encoding: .utf8)
+    let thread = "01a29a98-da43-7d30-95df-0a108970ab59"
+    try writeCodexChat(thread, ["Add a retry", "Move the timer"], cwd: cwd, in: sessions)
+    let now = Date()
     #expect(try await c.call(SessionForkPoints(id: chat.id)).map(\.id) == ["t1"])
+    try d.store.keep([.init(began: now, at: now, text: "I read the")], for: chat.id)
     let fork = try await c.call(SessionFork(id: chat.id, after: "t1"))
+    #expect(try d.store.stoppedWords(of: fork.id).map(\.text) == ["I read the"])
     let line = try String(contentsOf: asked, encoding: .utf8)
     #expect(line.contains(thread) && line.contains(#""lastTurnId":"t1""#))
     #expect(fork.argv.suffix(2) == ["resume", copy])
@@ -141,10 +149,11 @@ func aClaudeCommandNamesNoConversationAfresh(argv: [String], fresh: [String]) th
     let (d, c, _) = try daemon(agents: [claude])
     defer { d.stop() }
     let chat = try await c.call(SessionCreate(cwd: tmp().path, agent: "claude", title: "Uploads"))
+    try d.store.keep([.init(began: Date(), at: Date(), text: "I read the")], for: chat.id)
     let fork = try await c.call(SessionFork(id: chat.id, fromStart: true, prompt: "Look, don't change"))
     let ids = [chat, fork].map { $0.argv.last }
     #expect(fork.argv.dropLast() == chat.argv.dropLast() && ids[0] != ids[1], "its own conversation")
-    #expect(fork.title != "Uploads (fork)")
+    #expect(try fork.title != "Uploads (fork)" && d.store.stoppedWords(of: fork.id).isEmpty)
     #expect(
         try await waitFor(30) {
             FileManager.default.contents(atPath: typed.path).map { String(decoding: $0, as: UTF8.self) }?

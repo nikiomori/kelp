@@ -117,11 +117,16 @@ package final class AppModel {
             startedBy = nil
             commandsOf = nil
             untitled = nil
+            for (id, one) in each {
+                let now = sessionIndex(id).map { _sessions[$0] }
+                if one.now != now { one.now = now }
+            }
         }
     }
-    /// The index of each session in `sessions`, built on the first lookup after a change. `session(_:)` is called for
-    /// every row and tab on every session event, and a scan per lookup (copying each 45-field record) took half the
-    /// main thread.
+    /// The sessions asked for by id, each followed by itself (`session(_:)`).
+    @ObservationIgnored private var each: [String: OneSession] = [:]
+    /// The index of each session in `sessions`, built on the first lookup after a change. Each one asked for by id is
+    /// looked up at every change, and a scan per lookup (copying each 45-field record) took half the main thread.
     @ObservationIgnored private var sessionAt: [String: Int]?
     /// The sessions in each workspace, built the same way, because every workspace row asks on every update.
     @ObservationIgnored private var sessionsIn: [String: [Session]]?
@@ -601,7 +606,7 @@ package final class AppModel {
     func flush() { client?.flush() }
 
     package func worktree(_ id: String?) -> Worktree? {
-        let all = worktrees   // read through the observed property, as `session(_:)` does
+        let all = worktrees   // read through the observed property, so a `track` that asks follows them all
         if worktreeBy == nil { worktreeBy = Dictionary(all.map { ($0.id, $0) }) { first, _ in first } }
         return id.flatMap { worktreeBy?[$0] }
     }
@@ -627,20 +632,27 @@ package final class AppModel {
         return arrangement.profiles.first { $0.id == bound } ?? .personal
     }
     package func repo(_ id: String?) -> Repo? {
-        let all = repos   // read through the observed property, as `session(_:)` does
+        let all = repos   // read through the observed property, as `worktree(_:)` does
         if repoBy == nil { repoBy = Dictionary(all.map { ($0.id, $0) }) { first, _ in first } }
         return id.flatMap { repoBy?[$0] }
     }
-    package func session(_ id: String) -> Session? { sessionIndex(id).map { sessions[$0] } }
+    /// A session by its id. Who asks follows this one alone: with dozens of agents at work, each tab and row would look
+    /// again at every step of all the others.
+    package func session(_ id: String) -> Session? {
+        if let one = each[id] { return one.now }
+        let one = OneSession(sessionIndex(id).map { _sessions[$0] })
+        each[id] = one
+        return one.now
+    }
     private func sessionIndex(_ id: String) -> Int? {
-        let all = sessions   // read through the observed property, so a `track` that asks follows `sessions`
+        let all = _sessions
         if sessionAt == nil { sessionAt = Dictionary(all.indices.map { (all[$0].id, $0) }) { first, _ in first } }
         return sessionAt?[id]
     }
 
     /// The chats running in a workspace (not exited), in `sessions`' order.
     func liveChats(in worktreeId: String) -> [Session] {
-        let all = sessions   // read through the observed property, as `session(_:)` does
+        let all = sessions   // read through the observed property, as `worktree(_:)` does
         if sessionsIn == nil { sessionsIn = Dictionary(grouping: all) { $0.worktreeId ?? "" } }
         return (sessionsIn?[worktreeId] ?? []).filter { $0.status != .exited && $0.isChat }
     }
@@ -716,7 +728,7 @@ extension AppModel {
 
     /// Returns the sessions that agent `id` started from its command line, ended or not, in the order of `sessions`.
     func started(by id: String) -> [Session] {
-        let all = sessions   // read through the observed property, as `session(_:)` does
+        let all = sessions   // read through the observed property, as `worktree(_:)` does
         if commandsOf == nil {
             commandsOf = Dictionary(grouping: all.filter { $0.startedBy != nil }) { $0.startedBy ?? "" }
         }
@@ -726,7 +738,7 @@ extension AppModel {
     /// Returns the number of a live untitled chat among the same agent's chats in its workspace, counting the oldest
     /// first. It is nil for the first or only one.
     func untitledNumber(_ id: String) -> Int? {
-        let all = sessions   // read through the observed property, as `session(_:)` does
+        let all = sessions   // read through the observed property, as `worktree(_:)` does
         if untitled == nil {
             var numbers: [String: Int] = [:]
             let live = all.filter { $0.status != .exited && $0.title.isEmpty }
@@ -743,7 +755,7 @@ extension AppModel {
     /// Returns the unfinished agents that `id` started, and the ones they started in turn (`[Session].children(of:)`,
     /// read from an index).
     func children(of id: String) -> [Session] {
-        let all = sessions   // read through the observed property, as `session(_:)` does
+        let all = sessions   // read through the observed property, as `worktree(_:)` does
         if startedBy == nil {
             startedBy = Dictionary(grouping: all.filter { $0.parent != nil && $0.status != .exited }) {
                 $0.parent ?? ""

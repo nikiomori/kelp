@@ -5,10 +5,11 @@ import Foundation
 public enum CopilotChat {
     public static let file = "events.jsonl"
 
-    static func messages(_ data: Data) -> Data {
+    /// `url` is the file that `data` is the end of, and `list` its list of steps.
+    static func messages(_ data: Data, of url: URL, list: [[String: Any]] = []) -> Data {
         var out: [[String: Any]] = [], assets: [String: [String: Any]] = [:], model: String?, effort: String?
         var mode: ChatSetup.Mode?
-        var used: Int?, window: Int?, forms: [String: CopilotForm] = [:]
+        var used: Int?, window: Int?, forms: [String: CopilotForm] = [:], left: [String: WorkLog.NotRun] = [:]
         for line in JSONL.lines(data) {
             // Most lines are its hooks', and long: they are told by their bytes.
             guard line.range(of: hook) == nil, let entry = JSONL.object(line), entry["agentId"] == nil,
@@ -21,7 +22,8 @@ public enum CopilotChat {
                 // What a skill or a timer says in the person's place names its source.
                 guard ["user", nil].contains(event["source"] as? String), let words = event["content"] as? String
                 else { continue }
-                let content = [ChatLines.text(words)] + pictures(event["attachments"], assets)
+                let sent = ChatLines.text(PastedFiles.words(ofCopilots: words, in: url))
+                let content = [sent] + pictures(event["attachments"], assets)
                 out.append(ChatLines.message(["role": "user", "content": content], at: at, id: entry["id"] as? String))
             case "assistant.message":
                 model = event["model"] as? String ?? model
@@ -44,6 +46,11 @@ public enum CopilotChat {
                     let sent = usage?["inputTokens"] as? Int, let most = usage?["maxPromptTokens"] as? Int
                 else { continue }
                 (used, window) = (sent + (usage?["outputTokens"] as? Int ?? 0), most)
+            case "session.compaction_complete":
+                guard event["success"] as? Bool == true, let summary = event["summaryContent"] else { continue }
+                let (before, after) = (event["preCompactionTokens"], event["postCompactionTokens"])
+                used = after as? Int ?? used
+                out.append(ChatLines.compacted(summary, from: before, to: after, at: at))
             case "session.model_change": effort = event["reasoningEffort"] as? String ?? effort
             case "session.binary_asset":
                 if let id = event["assetId"] as? String { assets[id] = event }
@@ -52,15 +59,37 @@ public enum CopilotChat {
                 guard let words = (event["response"] as? [String: Any])?["feedback"] as? String, !words.isEmpty
                 else { continue }
                 out.append(ChatLines.message(["role": "user", "content": [ChatLines.text(words)]], at: at))
+            case "permission.completed":
+                guard let id = event["toolCallId"] as? String else { continue }
+                switch (event["result"] as? [String: Any])?["kind"] as? String {
+                // Also said of the no of a check that stands in for the user.
+                case "denied-interactively-by-user" where event["decisionSource"] as? String == "human_response":
+                    left[id] = .denied
+                case "cancelled": left[id] = .skipped
+                default: break
+                }
             case "tool.execution_complete":
                 if let id = event["toolCallId"] as? String {
-                    out.append(ChatLines.message(result(id, event, assets, forms[id]), at: at))
+                    out.append(ChatLines.message(result(id, event, assets, forms[id], left[id]), at: at))
                 }
             default: break
             }
         }
         return ChatLines.data(
-            out + ChatLines.setup(model: model, effort: effort, mode: mode, used: used, window: window))
+            out + list + ChatLines.setup(model: model, effort: effort, mode: mode, used: used, window: window))
+    }
+
+    /// Its list, which it keeps in a table beside the chat's file and changes with SQL.
+    static func list(beside url: URL) -> [[String: Any]] {
+        var steps: [[String: Any]] = []
+        let file = url.deletingLastPathComponent().appendingPathComponent("session.db")
+        AgentDatabases.copied(file) { copy in
+            let sql = "SELECT title, replace(status, 'done', 'completed') FROM todos ORDER BY rowid"
+            AgentDatabases.query(copy, sql) { row in
+                steps.append(["content": AgentDatabases.text(row, 0), "status": AgentDatabases.text(row, 1)])
+            }
+        }
+        return [ChatLines.plan(steps, at: Date())]
     }
 
     private static let modes: [String: ChatSetup.Mode] = ["interactive": .manual, "plan": .plan, "autopilot": .auto]
@@ -93,20 +122,25 @@ public enum CopilotChat {
     }
 
     private static func result(
-        _ id: String, _ event: [String: Any], _ assets: [String: [String: Any]], _ form: CopilotForm?
+        _ id: String, _ event: [String: Any], _ assets: [String: [String: Any]], _ form: CopilotForm?,
+        _ left: WorkLog.NotRun?
     ) -> [String: Any] {
         let result = event["result"] as? [String: Any], detail = result?["detailedContent"] as? String
-        let words =
-            result?["content"] as? String ?? (event["error"] as? [String: Any])?["message"] as? String ?? ""
+        let error = event["error"] as? [String: Any]
+        let words = result?["content"] as? String ?? error?["message"] as? String ?? ""
         // A file it only looked at comes as a diff too, one that changes nothing.
         let diff = ChatLines.numbered(diff: detail ?? "", from: "\ndiff --git ")
         let code = ((event["shellExecution"] as? [String: Any])?["exitCode"] as? NSNumber)?.intValue ?? 0
+        let end = words.suffix(200).startIndex..<words.endIndex
         return ChatLines.result(
             id,
-            [ChatLines.text(words.replacing(ending.regex, with: ""))]
+            [ChatLines.text(words.replacing(ending.regex, with: "", subrange: end))]
                 + pictures(result?["binaryResultsForLlm"], assets),
             diff: diff.contains { !$0.hasPrefix(" ") } ? diff : [],
-            failed: event["success"] as? Bool == false || code != 0, answers: form?.answers(in: detail) ?? [])
+            failed: event["success"] as? Bool == false || code != 0,
+            // An agent ends at the user's no to a call of its own, which is asked about there.
+            notRun: left ?? (error?["code"] as? String == "rejected" ? .denied : nil),
+            answers: form?.answers(in: detail) ?? [])
     }
 
     /// The pictures sent with a message, or shown by a tool. Their bytes are in an event of their own, before it.
@@ -117,6 +151,7 @@ public enum CopilotChat {
         }
     }
 
-    /// What it adds to a command's output for the model.
+    /// What it adds to the end of a command's output for the model. Looked for at each letter of a long output, it took
+    /// longer than reading all the rest of a chat.
     private static let ending = HeldRegex(/\n?<shellId: [^>\n]*>\s*$/)
 }

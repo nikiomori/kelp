@@ -19,10 +19,11 @@ struct ChatEdit: Equatable {
     /// message, that stands at its end (`ChatModel.sent`). With `apart` it goes to a new chat, and this one stays.
     var sends: String?, apart = false
 
-    /// `turn` is the one its undo starts from (`SessionTurns.Mark.id`). `why` says why they can't go back.
+    /// `turn` is the one its undo starts from (`SessionTurns.Mark.id`). `why` says why they can't go back, and `state`
+    /// how the folder was when they were counted.
     struct Files: Equatable {
         var turn: String, paths: [String], databases = 0
-        var why: String?
+        var why: String?, state: String?
     }
 
     /// The messages that can be asked another way, by id: the first, and those sent once a turn was over, with an
@@ -109,7 +110,7 @@ extension ChatModel {
         editing?.sends = edit.draft.text
         editing?.apart = apart
         defer { if editing?.turn == edit.turn { editing?.sends = nil } }
-        guard let text = await written(edit.draft) else { return }
+        guard let draft = await withoutGone(edit.draft), let text = await written(draft) else { return }
         let prompt = [text, edit.rest].compactMap(\.self).joined(separator: "\n\n")
         if editing?.turn == edit.turn { editing?.sends = prompt }
         if apart {

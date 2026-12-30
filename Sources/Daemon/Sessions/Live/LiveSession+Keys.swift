@@ -22,6 +22,11 @@ extension LiveSession {
         return kittyKey(text).map { $0 == (13, 0) || $0 == (9, 1) } ?? false
     }
 
+    /// Whether the keys have a Return, as a byte or as the kitty keyboard protocol sends it.
+    static func sendsLine(_ keys: Data) -> Bool {
+        keys.contains(0x0D) || kittyKey(String(decoding: keys, as: UTF8.self)).map { $0 == (13, 0) } == true
+    }
+
     /// Keys that move a menu's cursor without picking: arrows, Tab, ⇧Tab.
     static func movesInMenu(_ keys: Data) -> Bool {
         (keys.first == 0x1B || keys.first == 0x09)
@@ -41,11 +46,13 @@ extension LiveSession {
         return (key, ((match.3.flatMap { Int($0) } ?? 1) - 1) & 0b111111)
     }
 
-    /// Keystrokes from a UI: the first submitted line becomes the source of the tab title.
-    func userInput(_ keys: Data) {
+    /// Keystrokes from a UI: the first submitted line becomes the source of the tab title. `byUser` says that they are
+    /// the user's, not an agent's.
+    func userInput(_ keys: Data, byUser: Bool = true) {
         guard !state.withLock({ $0.letGo }) else { return }   // its program stopping or handed over: an attach's keys go nowhere
         let reply = TerminalReplies.isReply(keys)   // the terminal answering the agent, not the user typing
         let pointer = reply ? nil : TerminalReplies.pointer(keys)
+        let answer = answer(by: keys)   // before the key changes the screen
         state.withLock { st in   // under the lock: keys held for the first prompt go before these
             if !reply, pointer != .passing { st.approval = nil }
             let send = reply ? keys : st.keysToSend(keys)
@@ -62,6 +69,7 @@ extension LiveSession {
                 ofPlan || st.trustQuestionOpen() || st.menuOpen()
                 || (st.waits && keys.count == 1 && (0x31...0x39).contains(keys[0]))
             st.typedYet = true
+            st.noteAnswer(answer)
             (st.lastInputAt, st.dialog.way) = (Date(), nil)
             // Moving through "trust this folder?" doesn't answer it: a launch prompt typed then would land its Enter on
             // whichever option the cursor reached ("No, exit"), and its text would be lost.
@@ -74,7 +82,9 @@ extension LiveSession {
                 st.record.unread = false
                 read = st.record
             }   // typing into a session counts as reading it
-            if keys.contains(0x0D), st.sentLine() { read = st.record }
+            let sent = keys.contains(0x0D) && st.sentLine()
+            let wrote = byUser && !answering && Self.sendsLine(keys) && st.userWrote()
+            if sent || wrote { read = st.record }
             if keys.contains(0x0D), !answering { st.kept.turnRights.userSent() }
             if st.record.passwordPrompt == true, keys.contains(0x0D) || keys.contains(0x0A) {
                 st.record.passwordPrompt = nil   // the line is sent: the lock goes before the program reads it
@@ -91,13 +101,16 @@ extension LiveSession {
             if st.saysItself {
                 // An answer to a question or a permission menu means the agent works again (Claude Code sends no hook
                 // for that).
-                if st.waits || st.asked, Self.answersMenu(keys) || st.menuFollows && st.dialog.takes(keys) {
+                if st.waits && !st.isUsers || st.asked,
+                    Self.answersMenu(keys) || st.menuFollows && st.dialog.takes(keys)
+                {
                     st.interruptArmed = (Date(), "")
                     if st.answeredOne() { st.detector.override(.working, because: "an answer typed in the terminal") }
                 }
             } else if st.waits, !st.asked, !ofPlan,   // one a hook told has its end told too
                 !(st.isAway && st.detector.reported),
-                st.record.agent != "crush",   // so has Crush's, whose form stays open at Esc, or its screen ends it
+                // So has Crush's, whose form stays open at Esc, or its screen ends it, as it does what the user opened.
+                st.record.agent != "crush", !st.isUsers,
                 Self.answersMenu(keys) || Self.isStopKey(keys) || Self.saysYesOrNo(keys)
             {
                 st.detector.answered()
@@ -212,7 +225,7 @@ extension LiveSession.State {
         (kept.typing, kept.boxEmpty) = ("", true)
         if !line.isEmpty {
             expectHook(after: line)
-            sent(line)
+            sent(line, isTyped: true)
         }
         return firstPrompt(line)
     }

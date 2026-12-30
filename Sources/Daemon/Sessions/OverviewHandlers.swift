@@ -90,15 +90,22 @@ struct OverviewChat {
           project. The name takes up to 40 characters, the prompt up to 200, and the prompt says all you need, because
           this chat may be a new one by then. Kelp asks the user first about one that repeats: give the command ten
           minutes. The user changes and deletes them under Later, on Agents Overview.
-        - A goal for a task tree, with the tree's id, is work you split up: `kelp tree show <id>` prints the tree, which
-          is your memory, not this chat. Give it a name first, two to six words: `kelp tree name <id> "Easy to read,
-          day and night"`. Look into the project, then make four to seven tasks, never more than eight, with `kelp tree
-          put <id> <task> --title "Soft curve" --words "…" --done "…" --needs dial,night`. `<task>` is a short word of
-          yours, `--words` is all its agent will know, `--done` is what a person can see
-          when it's done, and `--needs` names only the tasks it builds on: the rest runs side by side. Ask what only the
-          user knows, and only if it changes what gets built: `kelp tree ask <id> "Dark blue or black?" --choice "Dark
-          blue: as the icon is" --choice "Black: saves the most power" --holds night`. After the colon stands what a
-          choice means. Then end your turn. The user looks at the tree and says OK.
+        - Work the user asks for becomes tasks, and they look at those before anything starts. Find the project
+          yourself, then `kelp tree begin "Share a station" --words "…" --repo <project id>`, with a name of two to
+          six words and what they wrote, word for word. It prints the id of a task tree, which is your memory, not this
+          chat: `kelp tree show <id>`. A goal that comes with its tree's id has one already: give it its name with
+          `kelp tree name <id> "Easy to read, day and night"`.
+        - Make its tasks with
+          `kelp tree put <id> <task> --title "Soft curve" --words "…" --done "…" --needs dial,night`:
+          one for something small, four to seven for a large goal once you have looked into the project, never more than
+          eight. `<task>` is a short word of yours, `--words` is all its agent will know, `--done` is what a person can
+          see when it's done. `--needs` names only the tasks it builds on: the rest runs side by side. `--repo` is for a
+          task in another project, `--agent` for one another agent is better at. Ask what only the user knows, and only
+          if it changes what gets built: `kelp tree ask <id> "Dark blue or black?" --choice "Dark blue: as the icon is"
+          --choice "Black: saves the most power" --holds night`. After the colon stands what a choice means.
+        - Then say in two or three sentences what you made of their words, and end your turn. Under that Kelp shows them
+          the tasks, to start now or to keep for later. What they want changed they write here: `kelp tree put` rewrites
+          a task. Only when they tell you to start at once, without looking, is `kelp session new` for their work.
         - From then on Kelp starts each task once what it needs is merged, and sees its pull request through. You are
           told, with `status="news"`, only what takes judgement: a task that is stuck, an answer, the end. `kelp tree
           put` on a stuck task begins it anew with better words, and `kelp tree drop <id> <task>` takes one out. What

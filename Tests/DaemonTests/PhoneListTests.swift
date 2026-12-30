@@ -35,13 +35,16 @@ import Testing
     #expect(told() == .object(["why": "Rate limited", "times": .null, "again": .null]))
 }
 
-/// A question read off the agent's screen goes with the command it is about, whole, and what else the agent says.
+/// A question read off the agent's screen goes with the command it is about, whole, and what else the agent says. One
+/// that a command brought up says that what is typed is a message.
 @Test func aPhoneSeesTheCommandAQuestionIsAbout() {
     var s = Session(cwd: "/", command: "grok", agent: "grok", status: .waiting, summary: "Write notes")
     (s.choices, s.asksWhole, s.asksNote) = (["Yes", "No"], "touch a &&\nls", "Not reviewed")
     let ask = PhoneAgent.from(s, name: "", project: "", workspace: "")["ask"]
     #expect(ask?["whole"]?.string == "touch a &&\nls" && ask?["note"]?.string == "Not reviewed")
-    #expect(ask?["choices"] == .array(["Yes", "No"]))
+    #expect(ask?["choices"] == .array(["Yes", "No"]) && ask?["takesMessages"] == nil)
+    let told = PhoneAgent.from(s, name: "", project: "", workspace: "", takesMessages: true)["ask"]
+    #expect(told?["takesMessages"]?.bool == true)
 }
 
 /// This Session from the phone: refused while the agent offers none, and with an offer it picks the agent's answer

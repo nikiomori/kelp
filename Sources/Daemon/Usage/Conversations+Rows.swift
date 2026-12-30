@@ -85,7 +85,7 @@ extension Conversations {
         switch session.agent {
         case Session.claudeAgent: live.flatMap(transcript(of:)) ?? transcript(of: session)
         case Session.codexAgent: codexFile(of: session, live: live, pick)
-        case "grok": Self.grokFile(of: session, root: UsageFormat.grok.defaultRoot)
+        case "grok": Self.grokFile(of: session, runs: live != nil, root: UsageFormat.grok.defaultRoot)
         case "antigravity":
             Self.antigravityFile(of: session, open: live.map { _ in Self.openDatabases(pid: session.pid) }, pick)
         case "copilot": Self.copilotFile(of: session, held: live.map { _ in Self.heldChats(pid: session.pid) }, pick)
@@ -108,9 +108,10 @@ extension Conversations {
             if let bot = session.bot {
                 botChat(bot, of: session)
             } else {
-                Self.piFile(
-                    of: session, runs: live != nil, pick,
-                    root: session.agent.flatMap(UsageFormat.init).flatMap(\.defaultRoot))
+                live?.transcriptPath.map { URL(fileURLWithPath: $0) }
+                    ?? Self.piFile(
+                        of: session, runs: live != nil, pick,
+                        root: session.agent.flatMap(UsageFormat.init).flatMap(\.defaultRoot))
             }
         }
     }
@@ -136,10 +137,14 @@ extension Conversations {
     func conversation(of session: Session, live: LiveSession) -> String? {
         let file: URL?
         switch session.agent {
-        case "grok": return chatFile(of: session, live: live) == nil ? nil : Self.grokID(session)
         case Session.codexAgent: file = Self.openRollout(pid: session.pid)
-        case "qwen", "droid", "opencode", "kilo": file = live.transcriptPath.map { URL(fileURLWithPath: $0) }
-        case "pi", "omp", "antigravity", "copilot", "cursor", "muse", "fx", "hermes":
+        case "qwen", "droid":
+            file = live.transcriptPath.map { URL(fileURLWithPath: $0) }
+            // The one /clear began is told at once, and can be opened once something was said in it.
+            let isThere = file.map { FileManager.default.fileExists(atPath: $0.path) }
+            if isThere == false, let own = Self.named(session) { return own }
+        case "opencode", "kilo": file = live.transcriptPath.map { URL(fileURLWithPath: $0) }
+        case "pi", "omp", "grok", "antigravity", "copilot", "cursor", "muse", "fx", "hermes":
             file = chatFile(of: session, live: live)
         case "crush":
             let database = CrushChat.database(cwd: session.cwd, root: CrushChat.root)
@@ -221,11 +226,28 @@ extension Conversations {
         return left(by: session, all.filter { $0.pathExtension == "jsonl" }, pick, folder: DroidChat.folder)
     }
 
-    /// The one with the id Grok was started with, else the newest written in its folder since it started.
-    static func grokFile(of session: Session, root: URL?) -> URL? {
+    /// The one written to last of those Grok has open: /new, /resume and its dashboard open more beside the one it was
+    /// started with. Else that one, by its id, or the newest written in its folder since it started.
+    /// Limit: in tmux, as on a host, it is the one Grok was started with.
+    static func grokFile(of session: Session, runs: Bool = false, root: URL?) -> URL? {
         guard let root else { return nil }
+        let open = runs ? openGrokChats(pid: session.pid, root: root) : []
+        if let last = open.max(by: { written($0) < written($1) }) { return last }
         if let id = grokID(session) { return PiHistory.grokFile(id: id, root: root) }
         return PiHistory.newestGrok(cwd: session.cwd, since: session.createdAt, root: root)
+    }
+
+    /// Those with something said in them of the ones Grok notes as open in the terminal of `pid`.
+    private static func openGrokChats(pid: Int32, root: URL) -> [URL] {
+        let note = root.deletingLastPathComponent().appendingPathComponent("active_sessions.json")
+        let files = FileManager.default
+        guard let terminal = Subprocess.terminal(pid), let list = files.contents(atPath: note.path),
+            let open = Log.session.attempt(
+                "reading which chats Grok has open", { try JSONDecoder().decode([JSONValue].self, from: list) })
+        else { return [] }
+        return open.filter { $0["pid"]?.int.flatMap(pid_t.init(exactly:)).flatMap(Subprocess.terminal) == terminal }
+            .compactMap { $0["session_id"]?.string.flatMap { PiHistory.grokFile(id: $0, root: root) } }
+            .filter { files.fileExists(atPath: $0.path) }
     }
 
     /// Antigravity isn't told an id. It holds its chat's database open, and its subagents' too. `open` is nil for one

@@ -21,6 +21,15 @@ import Testing
     #expect(answer == .cancel)
 }
 
+/// In a test program a question with no window doesn't wait for someone to answer it.
+@MainActor
+@Test func aQuestionWithNoWindowGetsANo() {
+    _ = testHome
+    let alert = NSAlert()
+    alert.messageText = "This test's own question"
+    #expect(alert.runModal() == .abort)
+}
+
 /// A panel that, begun as a panel, answers Cancel at once, so nothing shows and no panel service runs.
 private final class AnsweringPanel: NSOpenPanel {
     override func beginSheetModal(

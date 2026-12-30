@@ -115,6 +115,11 @@ private func chats(_ rows: [Row], _ own: [String: [Row]]) throws -> URL {
         activity("interacted", first, path, by: "m1"), answer("m1", "")
     ]
     #expect(helpers(try chat(rows)).map(\.ended) == [nil])
+    let amid = [
+        try call("followup_task", "c2", ["target": path, "message": "gAAAAAD"]),
+        activity("interacted", first, path, by: "c2")
+    ]
+    #expect(try helpers(try chat(rows + amid)).map(\.ended) == [at(8), nil])   // amid its work, too
     rows += [
         activity("completed", first, path, by: "subagent-completed-1"), said("user", "Give it more"),
         try call("followup_task", "c2", ["target": path, "message": "gAAAAAD"]),
@@ -164,6 +169,10 @@ private func chats(_ rows: [Row], _ own: [String: [Row]]) throws -> URL {
     #expect(over.map(\.report) == ["All good.", "No model", nil] && over.map(\.failed) == [nil, true, true])
     #expect(try over.map(\.ended) == [at(10), at(11), at(12)])
     #expect(read.turns.filter { $0.role == .user }.map(\.text) == ["Send three"])
+}
+
+@Test func aReportOfCodexThatIsNoneIsLeft() throws {
+    #expect(try helpers(chat([said("user", "<subagent_notification> } and {")])).isEmpty)
 }
 
 /// What the chat's own file doesn't say of an agent, or only with its next turn, is in the agent's.

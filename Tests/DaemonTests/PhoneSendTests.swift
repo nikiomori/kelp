@@ -43,9 +43,10 @@ final class PairedChat {
         n += 1
         return try await phone.ask("GET", "agents/\(id)/\(what)", body, n: n)
     }
-    func shown() async throws -> JSONValue? {
+    func shown() async throws -> JSONValue? { try await read().body }
+    func read(_ sent: JSONValue? = nil) async throws -> PhoneBridge.Reply {
         n += 1
-        return try await phone.ask("GET", "agents/\(id)", n: n).body
+        return try await phone.ask("GET", "agents/\(id)", sent, n: n)
     }
     func held() async throws -> [String]? { try await w.c.call(SessionList()).first { $0.id == id }?.next }
     func say(_ state: String) async throws {
@@ -169,6 +170,22 @@ func aPhonesWordsGoInAtOnce(state: String, words: String) async throws {
     (s.choiceNotes, s.choiceKeys) = (["In the browser", ""], ["2", "3"])
     let ask = PhoneAgent.from(s, name: "", project: "", workspace: "")["ask"]
     #expect(ask?["notes"] == .array(["In the browser", ""]) && ask?["keys"] == .array(["2", "3"]))
+}
+
+/// Where only the agent's terminal takes an answer, the page has no Allow and Deny, whatever the question's words are,
+/// and its field says that words are a message.
+@Test(
+    arguments: [
+        ("Codex asks: touch allow.txt", "", nil, "question", true), ("Allow touch a.txt?", "1", nil, "permission", nil),
+        ("What is it called?", "1", [], "question", nil), ("Which one?", "1", ["A", "B"], "question", nil)
+    ] as [(String, String, [String]?, String, Bool?)])
+func aPhoneSeesWhatOnlyTheTerminalAnswers(
+    asks: String, id: String, choices: [String]?, kind: String, elsewhere: Bool?
+) {
+    var s = Session(cwd: "/", command: "codex", agent: "codex", status: .waiting, summary: asks)
+    (s.questionId, s.choices) = (id, choices)
+    let ask = PhoneAgent.from(s, name: "", project: "", workspace: "")["ask"]
+    #expect(ask?["kind"]?.string == kind && ask?["elsewhere"]?.bool == elsewhere)
 }
 
 /// A photo that goes with your words is saved and named, and nothing is typed into the agent for it.

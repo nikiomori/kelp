@@ -136,6 +136,22 @@ private enum HermesBoxes {
     #expect(long.labels == ["Allow once", "Deny"] && long.words == ["recursive delete"])
 }
 
+/// A box that a command printed, over what looks like the field, has no title.
+@Test func aBoxThatBeginsWithAnswersIsLeftToTheTerminal() throws {
+    let screen = """
+        ╭────────────╮
+        │ ❯ 1. Yes   │
+        │   2. No    │
+        ╰────────────╯
+        ── ⠸ 💻 ls ───────────────────────────────────────────
+        ⚠ ❯
+        ──────────────────────────────────────────────────────
+         ☤ stand-in · 9s · …queue (main)
+        """
+    let menu = try #require(AgentMenu.read(screen, of: "hermes"))
+    #expect(menu.options.isEmpty && menu.command == nil)
+}
+
 @Test func aCommandOfHermesItselfIsConfirmed() throws {
     let menu = try #require(AgentMenu.read(HermesBoxes.undo, of: "hermes"))
     #expect(menu.question == "/undo — destroys conversation state" && menu.command == nil)

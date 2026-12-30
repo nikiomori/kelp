@@ -10,11 +10,13 @@ import os
 
 extension PhoneBridge {
     fileprivate func read(in mine: [String]) { translations.mine = mine }
-    /// The turns' words as the phone gets them, and how the switch stands.
-    fileprivate func words(of turns: [ConversationTurns.Turn], in session: Session) -> ([String], JSONValue?) {
-        var turns = turns
-        let state = translate(&turns, of: session)
-        return (turns.map(\.text), state)
+    /// The turns' words as the phone gets them, with those being written (`saying`), and how the switch stands.
+    fileprivate func words(
+        of turns: [ConversationTurns.Turn], saying: String? = nil, in session: Session
+    ) -> ([String], JSONValue?) {
+        var turns = turns, said = saying ?? ""
+        let state = translate(&turns, saying: &said, of: session)
+        return (turns.map(\.text) + (saying == nil ? [] : [said]), state)
     }
     fileprivate var asksNothing: Bool { translations.busy.isEmpty }
 }
@@ -128,6 +130,44 @@ private let turns = [
     let whole: JSONValue = .object(["to": "ru", "on": true, "told": told])
     #expect(
         try await waitFor { await bridge.words(of: [answered], in: session) == ([note.words.uppercased()], whole) })
+}
+
+/// Of a message that is being written a paragraph is translated once it is whole. The finished message has those, and
+/// only the others are asked for.
+@Test func aMessageIsTranslatedWhileItIsWritten() async throws {
+    let f = try await PairedChat()
+    defer { f.w.d.stop() }
+    let bridge = f.w.d.sessions.phone, session = try #require(f.w.d.sessions.existing(f.id)?.snapshot)
+    await bridge.read(in: ["ru"])
+    let asked = OSAllocatedUnfairLock(initialState: Set<String>())
+    let kelp = try await window(f.w.root) { texts in asked.withLock { $0.formUnion(texts) } }
+    defer { kelp.close() }
+    #expect(try await f.post("translate", .object(["on": true])).status == 204)
+    let on: JSONValue = .object(["to": "ru", "on": true]), before = ["Why?", "THE LOOP.", "Read 1 file", "FIXED."]
+    #expect(
+        try await waitFor {
+            await bridge.words(of: turns, saying: "One is whole.\n\nTwo is", in: session)
+                == (before + ["ONE IS WHOLE.\n\nTwo is"], on)
+        })
+    let finished = turns + [.init(role: .agent, text: "One is whole.\n\nTwo is too.")]
+    let made = "ONE IS WHOLE.\n\nTWO IS TOO."
+    #expect(try await waitFor { await bridge.words(of: finished, in: session).0.last == made })
+    #expect(asked.withLock { $0 } == ["The loop.", "Fixed.", "One is whole.", "Two is too."])
+}
+
+/// A phone with the chat open has them as they are translated.
+@Test func aPhoneReadsWhatIsWrittenInItsReadersLanguage() async throws {
+    let claude = try await TellingClaude(), f = claude.f, page = claude.page
+    defer { f.w.d.stop() }
+    await page.bridge.read(in: ["ru"])
+    let kelp = try await window(f.w.root)
+    defer { kelp.close() }
+    #expect(try await f.post("translate", .object(["on": true])).status == 204)
+    try claude.asked("Why?")
+    try await claude.turn("working")
+    try await claude.say("a", 0, "The loop.\n\nIt **ends")
+    #expect(try await page.shows(["Why?", "THE LOOP.\n\nIt **ends**"]))
+    #expect(page.answer["translate"] == .object(["to": "ru", "on": true]))
 }
 
 /// The window can't translate, or its Mac doesn't have the languages yet: the words stay as they are, the phone says

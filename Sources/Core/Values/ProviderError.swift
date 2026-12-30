@@ -5,6 +5,7 @@ public enum ProviderError {
     /// `printed` without the JSON some agents leave around its words, `429: {"error":{"message":"Too many requests"}}`,
     /// or the brackets Qwen Code does: `[API Error: 429 Too many requests]`.
     public static func words(_ printed: String) -> String {
+        let printed = printed.replacing(/\ raw-http-request=.+/, with: "")   // where oh-my-pi keeps what it asked
         if let inside = printed.wholeMatch(of: /(?s)\[API Error: (.+)\]/) { return words(String(inside.1)) }
         guard let start = printed.firstIndex(of: "{") else { return printed }
         let rest = printed[start...]

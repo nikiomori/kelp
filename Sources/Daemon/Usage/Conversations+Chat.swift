@@ -18,11 +18,24 @@ extension Conversations {
             }
         }
         let pages = ChatPages(roots: [session.cwd] + [session.workDir].compactMap { $0 })
-        guard let file = chatFile(of: session, live: live),
-            let chat = chats.chat(in: file, limit: limit, page: pages.page)
-        else { return nil }
-        guard session.agent == Session.codexAgent else { return chat }
-        return SubagentTranscript.codexEnds(chat, parent: file, atWork: Set((session.subagents ?? [:]).keys))
+        func read(_ file: URL?) -> SessionConversation.Conversation? {
+            guard let file, let chat = chats.chat(in: file, limit: limit, page: pages.page) else { return nil }
+            guard session.agent == Session.codexAgent else { return chat }
+            var whole = SubagentTranscript.codexEnds(chat, parent: file, atWork: Set((session.subagents ?? [:]).keys))
+            if let goal = CodexGoal.open(in: file)?.aim {
+                whole.aims = ChatAims(plan: chat.aims?.plan ?? [], goal: goal)
+            }
+            return whole
+        }
+        let chat = read(chatFile(of: session, live: live))
+        guard chat?.turns.isEmpty != false, hasOneBefore(session, live) else { return chat }
+        return read(chatFile(of: session, live: nil)) ?? chat
+    }
+
+    /// Whether the conversation of `session`'s agent, when there is nothing in it, is one it began since its last turn
+    /// (/clear). Till something is said there the one before is the chat's, which a wake opens too.
+    func hasOneBefore(_ session: Session, _ live: LiveSession?) -> Bool {
+        live.map { $0.turnStarted == nil } == true && Self.named(session) != nil
     }
 
     /// Something that changes whenever the end of a conversation on a host does.
@@ -58,8 +71,9 @@ private final class ChatPages {
 final class ChatFile: Sendable {
     private let reader: WorkReader
     private var conversations: Conversations { reader.usage.conversations }
-    private let found = OSAllocatedUnfairLock<(file: URL?, status: AgentStatus, pid: Int32, at: Date)?>(
-        initialState: nil)
+    private let found = OSAllocatedUnfairLock<
+        (file: URL?, status: AgentStatus, pid: Int32, told: String?, at: Date)?
+    >(initialState: nil)
 
     init(_ reader: WorkReader) { self.reader = reader }
 
@@ -91,7 +105,7 @@ final class ChatFile: Sendable {
         }
     }
 
-    private func version(of live: LiveSession) -> String {
+    func version(of live: LiveSession) -> String {
         let session = live.snapshot
         if let remote = conversations.host(of: session) { return conversations.remoteVersion(of: live, on: remote) }
         // One opened again may ask before it goes on, with a file from before.
@@ -110,7 +124,10 @@ final class ChatFile: Sendable {
 
     static func version(of file: URL) -> String {
         // A database's newest rows are in its WAL, which is written over from its start.
-        let beside = file.pathExtension == "db" ? file.path + "-wal" : ChatLines.planMode(beside: file)?.path
+        let beside =
+            file.pathExtension == "db"
+            ? file.path + "-wal"
+            : ChatLines.planMode(beside: file)?.path ?? CodexGoal.database(beside: file).map { $0.path + "-wal" }
         let parts = [file.path] + [beside].compactMap(\.self)
         let sizes = parts.compactMap { path -> String? in
             var info = stat()
@@ -122,14 +139,16 @@ final class ChatFile: Sendable {
     }
 
     func file(of session: Session, _ live: LiveSession) -> URL? {
-        if session.agent != Session.claudeAgent, let known = found.withLock({ $0 }), known.pid == session.pid,
-            known.file != nil || known.status == session.status,
+        let told = live.transcriptPath
+        // Grok notes which it has open.
+        if ![Session.claudeAgent, "grok"].contains(session.agent), let known = found.withLock({ $0 }),
+            known.pid == session.pid, known.told == told, known.file != nil || known.status == session.status,
             known.at.timeIntervalSinceNow > (known.file == nil ? -2 : -10)
         {
             return known.file
         }
         let file = conversations.chatFile(of: session, live: live)
-        found.withLock { $0 = (file, session.status, session.pid, Date()) }
+        found.withLock { $0 = (file, session.status, session.pid, told, Date()) }
         return file
     }
 }
@@ -141,8 +160,10 @@ extension Conversations {
             return nil
         }
         return switch session.agent {
-        case let agent where Self.keepsHelpers.contains(agent): SubagentTranscript.helperFile(parent: parent, id: id)
+        case let agent where Self.keepsHelpers.contains(agent) || agent == "grok":
+            SubagentTranscript.helperFile(parent: parent, id: id)
         case "opencode", "kilo": OpenCodeChat.helper(id, of: parent)
+        case "crush": CrushChat.helper(id, of: parent)
         case Session.codexAgent: SubagentTranscript.codexFile(parent: parent, id: id)
         default: SubagentTranscript.file(parent: parent, id: id)
         }
@@ -161,7 +182,8 @@ extension Conversations {
         guard Self.keepsHelpers.contains(session.agent), let parent = chatFile(of: session, live: live) else {
             return [:]
         }
-        return SubagentTranscript.helperFiles(parent: parent, since: Date(timeIntervalSinceNow: -1800))
+        let since = session.agent == "hermes" ? Self.began(session) : Date(timeIntervalSinceNow: -1800)
+        return SubagentTranscript.helperFiles(parent: parent, since: since)
     }
     private static let keepsHelpers: Set<String?> = ["omp", "muse", "fx", "hermes"]
 }

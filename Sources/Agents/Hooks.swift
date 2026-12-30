@@ -164,14 +164,14 @@ public enum Hooks {
     /// "offline" is still work: it goes on by itself once there is a network (`FailingRequest` tells it). What it asks
     /// goes to Kelp whole, and Kelp's answer back (`questions`). A subagent's session (one with a parent) says nothing
     /// of the turn: it is one of the `helpers`, and asks in the chat's terminal. The `kelp hook` runs happen one after
-    /// another, so they arrive in order.
+    /// another, so they arrive in order. The summary that a conversation goes on from is no answer.
     /// Limit: Kelp's Stop doesn't end Kilo's agents in the background, which only its own list of them does.
     public static let pluginJS = """
         // Kelp's status hooks, for Kelp's sessions only (written by Kelp; changes are overwritten).
         import { spawn } from "node:child_process";
         import { readFileSync, writeFileSync } from "node:fs";
         let refused = false;   // the person's no, which ends the turn with an idle like any other
-        const children = new Map(), texts = new Set();
+        const children = new Map(), texts = new Set(), summaries = new Set();
         \(reporter(skip: "state === last && chat === lastChat"))
         \(asking)
         \(questions)
@@ -214,6 +214,7 @@ public enum Hooks {
             }
             if (event?.type === "session.error" || p.status?.type === "idle") ended(sessionID);
             if (p.info?.parentID) children.set(p.info.id, p.info);
+            if (p.info?.summary === true) summaries.add(p.info.id); else if (summaries.has(p.part?.messageID)) return;
             const child = children.get(p.sessionID ?? p.info?.id);
             if (child) {
               // Its title is "Look at the tests (@general subagent)".
@@ -272,6 +273,14 @@ public enum Hooks {
               return [key, type === "multiselect" ? all : all[0]];
             })) }, location), () => session.form.cancel({ sessionID, formID }, location));
         };
+        // It never rests between two turns toward its goal, so what starts one says that the turn before it is over.
+        const goesOn = (text) => {
+          const goal = /untrusted_objective>\\s*(.*?)\\s*<\\/untrusted_objective>/s.exec(text)?.[1];
+          if (!goal) return;
+          last = "";
+          report("done", { open_goal: goal.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&") });
+          last = "working";
+        };
         export default {
           id: "kelp.status",
           setup(api) {
@@ -310,6 +319,7 @@ public enum Hooks {
               chat = shown;
               switch (event.type) {
                 case "session.inbox.enqueued":   // what it goes on for next
+                  if (own && d.item?.payload?.metadata?.source === "goal") goesOn(d.item.payload.text);
                   if (cut.has(d.item?.payload?.metadata?.childID)) {
                     woken.add(id);
                   } else {

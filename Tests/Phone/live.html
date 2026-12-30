@@ -1,0 +1,258 @@
+<!doctype html>
+<!-- Serve the repository root with python3 -m http.server and open /Tests/Phone/live.html. -->
+<meta charset="utf-8">
+<title>Phone: an agent's words while it writes them</title>
+<link rel="stylesheet" href="../../Sources/Daemon/Resources/phone/app.css">
+<script type="text/plain" id="api">
+export const on = {};
+export const recovering = () => false;
+export const agentFrom = agent => agent;
+export const events = () => ({
+  addEventListener(type, listener) { this[type] = listener; },
+  close() {},
+  set onopen(open) { window.stream = this; queueMicrotask(open); },
+});
+export const list = async () => ({ mac: 'Studio', agents: window.rows, manages: true, overview: true });
+export const read = async () => ({});
+export const get = (id, signal, seen) => new Promise((resolve, reject) => {
+  signal.addEventListener('abort', () => reject({ status: 0 }));   // as a fetch ends
+  window.reads.push({ id, signal, seen, resolve, reject });
+});
+export const changes = async (id, count) => { window.counted.push(count ? 'count' : 'whole'); return { count: 0, added: 0, removed: 0, files: [] }; };
+export const pull = async () => null;
+export const screen = async () => ({ text: 'a prompt', seen: 's' });
+export const screenText = text => text;
+export const replyNodes = text => { window.drawn++; return window.markdown(text ?? ''); };
+export const icon = async () => null;
+</script>
+<script type="module">
+const phone = '../../Sources/Daemon/Resources/phone/';
+const api = new Blob([document.getElementById('api').textContent], { type: 'text/javascript' });
+const imports = document.createElement('script');
+imports.type = 'importmap';
+imports.textContent = JSON.stringify({ imports: { [phone + 'js/api.js']: URL.createObjectURL(api) } });
+document.head.append(imports);
+
+function check(ok, message) { if (!ok) throw Error(message); }
+const settle = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
+async function run() {
+  window.markdown = (await import(phone + 'js/md.js')).markdown;
+  localStorage.clear();
+  const html = await fetch(phone + 'index.html').then(r => r.text());
+  document.body.replaceWith(new DOMParser().parseFromString(html, 'text/html').body);
+  const $ = id => document.getElementById(id), body = $('a-body'), talk = $('a-reply'), pill = $('a-new');
+  const claude = { id: 'a', agent: 'claude', agentName: 'Claude Code', status: 'working', statusAt: '2026-01-01T00:00:00Z', title: 'Order emails', project: 'webshop', projectId: 'p' };
+  Object.assign(window, { rows: [claude], reads: [], counted: [], drawn: 0 });
+  let now = 0, hidden = false;
+  const intervals = [];
+  window.setInterval = (fn, ms) => intervals.push({ fn, ms });
+  performance.now = () => now;
+  Object.defineProperty(document, 'hidden', { get: () => hidden });
+  Object.defineProperty(document, 'visibilityState', { get: () => hidden ? 'hidden' : 'visible' });
+  async function advance(seconds) {
+    for (let i = 0; i < seconds; i++) {
+      now += 1000;
+      for (const { fn, ms } of intervals) if (now % ms === 0) fn();
+      await settle();
+    }
+  }
+  async function look(seen) {
+    hidden = !seen;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle(20);
+  }
+  async function go(hash) {
+    const moved = new Promise(resolve => addEventListener('hashchange', resolve, { once: true }));
+    location.hash = hash;
+    await moved;
+    await settle();
+  }
+  const event = async agent => { window.stream.agent({ data: JSON.stringify(agent) }); await settle(); };
+  const atEnd = () => Math.abs(body.scrollHeight - body.clientHeight - body.scrollTop) <= 1;
+  const to = async top => { body.scrollTop = top; body.dispatchEvent(new Event('scroll')); await settle(); };
+  body.scrollTo = ({ top }) => { body.scrollTop = top; };   // at once: a view in no window never animates it
+
+  // The Mac answers the read that waits with what changed, and says that more may come.
+  let print = 0;
+  async function answer(fields) {
+    reads.at(-1).resolve({ conversation: 'c' + ++print, live: true, skip: 0, ...fields });
+    await settle();
+  }
+  // The turn in `place` goes on: it reads `text` now.
+  const said = {};
+  function says(place, text, count = place + 1) {
+    const was = said[place] ?? '';
+    let same = 0;
+    while (same < was.length && was[same] === text[same]) same++;
+    said[place] = text;
+    return answer({ count, changed: [was ? [place, text.slice(same), same] : [place, { role: 'agent', text }]] });
+  }
+
+  history.replaceState(null, '', '#a');
+  await import(phone + 'app.js');
+  await settle();
+  const turns = Array.from({ length: 41 }, (_, i) => ({ role: i % 2 ? 'agent' : 'user', text: 'Message ' + i }));
+  check(reads.length === 1, 'A chat is read as it opens');
+  reads[0].resolve({ ...claude, turns, conversation: 'c0', live: true });
+  await settle();
+  check(reads.length === 2 && reads[1].seen === 'c0' && atEnd(), 'While more may come the Mac is asked again at once');
+
+  // Words come under what is there, and the page follows. They draw the chat alone: the badge is counted with the list.
+  let badges = 0;
+  navigator.setAppBadge = async () => { badges++; };
+  await answer({ count: 42, changed: [[41, { role: 'agent', text: 'The **loop** starts' }]] });
+  const last = () => talk.lastElementChild;
+  check(last().textContent === 'The loop starts' && last().querySelector('strong') && talk.children.length === 42 && atEnd(), 'The first words');
+  check(reads.length === 3 && reads[2].seen === 'c1' && $('a-title').textContent === 'Order emails' && !badges, `An answer with what changed alone leaves the row as it is: ${badges}`);
+  const first = last().firstChild, tail = first.lastChild;
+  getSelection().setBaseAndExtent(tail, 1, tail, 4);
+  await answer({ count: 42, changed: [[41, ' again.\n\nIt reads', 19]] });
+  said[41] = 'The **loop** starts again.\n\nIt reads';
+  check(last().children.length === 2 && first.textContent === 'The loop starts again.' && last().lastChild.textContent === 'It reads', `More of them, and a paragraph: ${last().innerHTML}`);
+  check(last().firstChild === first && String(getSelection()) === 'sta' && atEnd(), `What the reader selected stays: ${getSelection()}`);
+
+  // A block of code stays where it was scrolled to, and Copy takes all of it.
+  const code = 'for (const order of orders) queue.add(order.id, { jobId: order.id, attempts: 5, delay: 1000 });';
+  await says(41, said[41] + ':\n\n```\n' + code);
+  const pre = last().querySelector('pre');
+  pre.scrollLeft = 60;
+  await says(41, said[41] + '\nqueue.close();\n```\n\nSee the do');
+  check(last().querySelector('pre') === pre && pre.scrollLeft === 60 && pre.textContent === code + '\nqueue.close();', `The code: ${pre.scrollLeft} ${pre.textContent}`);
+  const copied = [];
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { copied.push(text); } } });
+  last().querySelector('button.copy').click();
+  check(copied.join() === pre.textContent, 'Copy takes the code as it is now');
+  // What it is changes with its marks.
+  await says(41, said[41].replace('See the do', 'See [the docs](https://example.com)\n\n1'));
+  check(last().children[3].innerHTML.startsWith('See <a ') && last().children[3].textContent === 'See the docs', `A link: ${last().children[3].innerHTML}`);
+  await says(41, said[41] + '. One\n2. Two');
+  check(last().children.length === 5 && last().lastChild.localName === 'ol' && last().lastChild.children.length === 2 && atEnd(), `A list: ${last().innerHTML}`);
+  await says(41, said[41].slice(0, -7));
+  check(last().lastChild.children.length === 1, 'What is taken back goes');
+
+  // Above the end nothing moves under the reader, and what is new is counted once however it grows.
+  const news = () => pill.hidden ? 0 : Number(pill.textContent.match(/\d+/)[0]);
+  const down = () => { pill.click(); body.dispatchEvent(new Event('scroll')); };
+  const did = { role: 'did', text: 'Read 1 file', deeds: [{ kind: 'read', count: 1 }], steps: [{ tool: 'Read', detail: 'src/mail.js' }] };
+  await to(200);
+  await says(41, said[41] + ' more');
+  await says(41, said[41] + ' and more');
+  check(body.scrollTop === 200 && news() === 1, `One is new: ${body.scrollTop} ${pill.textContent}`);
+  await answer({ count: 43, changed: [[42, did]] });
+  check(body.scrollTop === 200 && news() === 2, `Two are: ${pill.textContent}`);
+  down();
+  check(atEnd() && news() === 0, 'Down to them');
+  await to(200);
+  await says(43, 'Now the tests');
+  check(news() === 1, `Up again, one is new since: ${pill.textContent}`);
+  down();
+  await answer({ count: 45, changed: [[43, ' pass', 13], [44, { role: 'user', text: 'Good' }]] });
+  said[43] += ' pass';
+  check(atEnd() && news() === 0, 'At the end the page follows');
+  await to(200);
+  await says(45, 'Anything else?');
+  check(news() === 1, `And one is new since that: ${pill.textContent}`);
+
+  // The turn is over: the finished message takes the words' place, and nothing moves. A run that was unfolded stays so,
+  // also when the whole conversation comes again.
+  const nodes = [...talk.children], run = nodes[42], stays = () => nodes.every((node, i) => talk.children[i] === node) && talk.children.length === nodes.length;
+  run.open = true;
+  await settle(20);
+  await answer({ count: 46, changed: [] });
+  check(stays() && body.scrollTop === 200, 'The finished turn');
+  const all = [...turns, { role: 'agent', text: said[41] }, { ...did }, { role: 'agent', text: said[43] }, { role: 'user', text: 'Good' }, { role: 'agent', text: said[45] }];
+  reads.at(-1).resolve({ ...claude, turns: all, conversation: 'c' + ++print, live: true });
+  await settle();
+  check(stays() && run.open && body.scrollTop === 200, 'The whole conversation again');
+  drawn = 0;
+  // The oldest turns are sent no more: they stay here, and the places are the Mac's.
+  await answer({ skip: 2, count: 45, changed: [[44, { role: 'agent', text: 'It is' }]] });
+  await answer({ count: 45, changed: [[44, ' done', 5]] });
+  check(talk.children.length === 47 && talk.firstChild === nodes[0] && last().textContent === 'It is done' && body.scrollTop === 200, `Turns the Mac no longer sends: ${talk.children.length} ${last().textContent}`);
+  check(drawn === 2, `Only what changed is drawn: ${drawn}`);
+  await answer({ count: 44, changed: [] });
+  check(talk.children.length === 46 && last() === nodes[45], 'A message that was taken back goes');
+  // A run in another's place is that run: unfolded, it stays so as it goes on.
+  const whole = async asked => {
+    reads.at(-1).resolve({ ...claude, turns: [{ role: 'user', text: asked }, { ...did }], conversation: 'c' + ++print, live: true });
+    await settle();
+  };
+  await whole('One');
+  const place = last();
+  await whole('Two');
+  place.open = true;
+  await settle(20);
+  await answer({ count: 2, changed: [[1, { ...did, steps: [...did.steps, { tool: 'Read', detail: 'src/queue.js' }] }]] });
+  check(last() === place && place.open && place.querySelectorAll('li').length === 2, `A run that goes on: ${talk.innerHTML}`);
+
+  // Nobody sees the page: the Mac isn't asked.
+  let asked = reads.length;
+  await look(false);
+  check(reads.at(-1).signal.aborted, 'Put away, the page lets go of the Mac');
+  await advance(20);
+  check(reads.length === asked, 'and asks for nothing');
+  await look(true);
+  check(reads.length === ++asked && reads.at(-1).seen === 'c' + print && $('a-offline').hidden, 'Taken out, it goes on from what it shows');
+
+  // Its changes are on screen: they are read as its state changes, and the chat isn't.
+  counted.length = 0;
+  await go('changes=a');
+  check(reads.at(-1).signal.aborted && counted.join() === 'whole', `The changes: ${counted}`);
+  await event({ ...claude, status: 'done', statusAt: '2026-01-01T00:01:00Z' });
+  await advance(15);
+  check(counted.join() === 'whole,whole' && reads.length === asked, `Its turn ended: ${counted}`);
+  await go('a');
+  await advance(1);
+  check(reads.length === ++asked, 'Back in the chat');
+  // Nor is it while its terminal is.
+  $('a-more').click();
+  $('chat-terminal').click();
+  await advance(5);
+  check(reads.at(-1).signal.aborted && reads.length === asked && !$('a-screen').hidden, 'The terminal');
+  $('a-more').click();
+  $('chat-terminal').click();
+  await advance(1);
+  check(reads.length === ++asked, 'And the chat again');
+
+  // The way breaks off while it waits, as it does between two networks. Only twice in a row is a trouble to tell.
+  reads.at(-1).reject({ status: 0 });
+  await settle();
+  check($('a-offline').hidden && reads.length === asked, 'Once');
+  await advance(1);
+  check(reads.length === ++asked, 'It is read anew');
+  reads.at(-1).reject({ status: 0 });
+  await settle();
+  check(!$('a-offline').hidden, 'Twice');
+  await advance(1);
+  check(reads.length === ++asked, 'And again');
+  await answer({ same: true });
+  check($('a-offline').hidden && reads.length === ++asked, 'Back');
+  // Nothing goes on any more.
+  await answer({ same: true, live: undefined });
+  await advance(15);
+  check(reads.length === asked, 'A chat where nothing goes on is left alone');
+
+  // The chats that Overview names stay rows while it writes on. A first reading isn't given up with the page.
+  const overview = { ...claude, id: 'ov', role: 'overview', title: 'Overview' };
+  rows.push(overview);
+  await event(overview);
+  await go('ov');
+  await look(false);
+  check(!reads.at(-1).signal.aborted, 'The first reading goes on');
+  await look(true);
+  reads.at(-1).resolve({ ...overview, turns: [{ role: 'agent', text: 'One is at work: Order emails.' }], conversation: 'o1', live: true });
+  await settle();
+  const row = talk.querySelector('.chatref');
+  check(row?.getAttribute('href') === '#a' && row.textContent.includes('Order emails'), `Its row: ${talk.innerHTML}`);
+  await answer({ count: 1, changed: [[0, '\n\nNothing waits for you.', 29]] });
+  check(talk.querySelector('.chatref') === row && row.textContent.includes('Order emails') && talk.textContent.endsWith('Nothing waits for you.'), `The row stays: ${talk.innerHTML}`);
+  await event({ ...claude, id: 'b', title: 'Nothing waits' });
+  check([...talk.querySelectorAll('.chatref')].map(link => link.chat).join() === 'a,b', `A chat with a name of its words: ${talk.innerHTML}`);
+}
+try {
+  await run();
+  document.body.textContent = 'PASS';
+} catch (error) {
+  document.body.textContent = 'FAIL ' + error.stack;
+}
+</script>

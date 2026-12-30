@@ -1,5 +1,4 @@
 import AppKit
-import Core
 import Foundation
 import Network
 import TestSupport
@@ -8,6 +7,7 @@ import WebKit
 import WorkbenchKit
 
 @testable import BuiltinBrowser
+@testable import Core
 @testable import KelpKit
 
 /// A window with one screen, the chats `c1` and `c2` on it, and a page of the user's.
@@ -133,27 +133,24 @@ extension OneAtATime {
     }
 
     /// The strip, the chat's row and the tab name the user's login where Kelp saw them sign in, for as long as the site
-    /// keeps something. `SITE` is a site of the test's own, as what is kept outlives it.
+    /// keeps something (`aLoginHoldsWhereItsDomainKeepsSomething` has the rule). `SITE` is a site of the test's own, as
+    /// what is kept outlives it.
     @Test(
         .timeLimit(minutes: 1),
         arguments: [
-            ("https://www.SITE", "https://www.SITE", "document.cookie = 'a=1'", true),
-            ("https://www.SITE", "https://www.SITE", "localStorage.a = 1", true),
-            ("https://accounts.SITE", "https://shop.SITE", "indexedDB.open('a')", true),   // the same domain
-            ("https://www.SITE", "https://www.SITE", "", false),   // nothing of the sign-in is left
-            ("https://elsewhere.example", "https://www.SITE", "document.cookie = 'a=1'", false),
-            ("https://localhost:1", "https://localhost:2", "document.cookie = 'a=1'", false),
-            // WebKit doesn't list what a host of one word keeps.
-            ("https://WORD", "https://WORD", "", true), ("https://other", "https://WORD", "", false)
+            ("https://www.SITE", "https://www.SITE", "localStorage.a = 1"),
+            ("https://accounts.SITE", "https://shop.SITE", "indexedDB.open('a')")
         ])
-    func aGivenPageNamesTheLoginKelpSaw(signedIn: String, page: String, keeps: String, named: Bool) async throws {
+    func aGivenPageNamesTheLoginKelpSaw(signedIn: String, page: String, keeps: String) async throws {
         let rig = GiveRig(), word = "shop-\(UUID().uuidString.lowercased())", passwords = BrowserPasswords(store: nil)
         defer { rig.done() }
-        let place = { (text: String) in
-            text.replacingOccurrences(of: "SITE", with: word + ".example").replacingOccurrences(of: "WORD", with: word)
-        }
+        let place = { (text: String) in text.replacingOccurrences(of: "SITE", with: word + ".example") }
         let tab = try await rig.page("<p>Cart</p>", at: place(page) + "/cart")
         _ = try await tab.web.evaluateJavaScript(keeps + "; 0")
+        // WebKit lists what a page keeps a moment after the page kept it.
+        let store = tab.web.configuration.websiteDataStore, site = word + ".example"
+        let kinds: Set = [WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeIndexedDBDatabases]
+        #expect(try await waitFor { await store.dataRecords(ofTypes: kinds).contains { $0.displayName == site } })
         tab.hand(to: "c1")
         await tab.checkLogin()?.value
         #expect(tab.agentLabel.stringValue == "Claude Code has this page")
@@ -163,8 +160,8 @@ extension OneAtATime {
         try await passwords.signedIn("ada", at: [origin])
         await tab.checkLogin()?.value
         try await passwords.signedOut { $0 == origin }
-        #expect(tab.agentLabel.stringValue == "Claude Code has this page" + (named ? ", with your login ada" : ""))
-        #expect(BrowserMarks.driven("w", rig.app).values.map(\.login) == [named])
+        #expect(tab.agentLabel.stringValue == "Claude Code has this page, with your login ada")
+        #expect(BrowserMarks.driven("w", rig.app).values.map(\.login) == [true])
     }
 
     /// Clearing a site's cookies signs the user out of it, so Kelp forgets that they signed in on any of its hosts.
@@ -297,6 +294,31 @@ extension OneAtATime {
         }
     }
 
+    /// Another site's page that goes back to a given address which never answers is there still, and stays closed.
+    @Test(.timeLimit(minutes: 1)) func aPageOnItsWayBackIsStillAway() async throws {
+        let rig = GiveRig()
+        defer { rig.done() }
+        let (shop, given) = try await serving(slow: "GET /never") {
+            $0.contains("GET /never") ? "" : http("<title>Shop</title>")
+        }
+        let (bank, other) = try await serving { _ in http("<title>s3cret</title>") }
+        defer { for server in [shop, bank] { server.cancel() } }
+        let made = try #require(rig.app.workbench.openBeside(given + "/", in: "w"))
+        let tab = try #require(rig.app.workbench.content(made, in: "w") as? BrowserTab)
+        #expect(try await waitFor { tab.page.title == "Shop" && !tab.web.isLoading })
+        tab.hand(to: "c1")
+        #expect(tab.strayed == nil)
+        tab.web.load(URLRequest(url: try #require(URL(string: other + "/"))))
+        #expect(try await waitFor { tab.web.title == "s3cret" && !tab.web.isLoading })
+        let away = try #require(tab.strayed)
+        _ = try await tab.web.evaluateJavaScript("location = '\(given)/never'; 0")
+        #expect(try await waitFor { tab.web.url?.path == "/never" })
+        #expect(tab.strayed == away)
+        tab.failed = URL(string: given + "/never")   // and it fails: Kelp's word about that isn't there yet
+        #expect(tab.strayed == away)
+        tab.failed = nil
+    }
+
     /// The agent's own scripts don't run while a password is typed on the page, in a frame of it either; its other
     /// commands do, and a snapshot shows the password as dots.
     @Test(.timeLimit(minutes: 1)) func scriptsDontRunBesideATypedPassword() async throws {
@@ -365,4 +387,25 @@ extension OneAtATime {
 ])
 func aGivenPagesPromptSaysOnlyWhereItIs(url: String, prompt: String) throws {
     #expect(BrowserTab.givenPrompt(try #require(URL(string: url))) == prompt)
+}
+
+/// A sign-in holds on its own site and on another host of the same domain, for as long as that keeps something.
+@Test(
+    arguments: [
+        ("https://www.shop.example", "https://www.shop.example", ["other.example", "shop.example"], true),
+        ("https://accounts.shop.example", "https://shop.example", ["shop.example"], true),   // the same domain
+        ("https://shop.example", "https://www.shop.example", ["shop.example"], true),
+        ("https://www.shop.example", "https://www.shop.example", [], false),   // nothing of the sign-in is left
+        ("https://www.shop.example", "https://www.shop.example", ["other.example"], false),
+        ("https://elsewhere.example", "https://www.shop.example", ["elsewhere.example", "shop.example"], false),
+        ("https://notshop.example", "https://shop.example", ["notshop.example", "shop.example"], false),
+        ("http://localhost:1", "http://localhost:1", ["localhost"], true),
+        ("http://localhost:1", "http://localhost:2", ["localhost"], false),   // two ports are two sites
+        // WebKit doesn't list what a host of one word keeps.
+        ("https://mybox", "https://mybox", [], true), ("https://other", "https://mybox", [], false),
+        ("http://app.localhost", "http://app.localhost", [], true)
+    ] as [(String, String, [String], Bool)])
+func aLoginHoldsWhereItsDomainKeepsSomething(signedIn: String, page: String, kept: [String], holds: Bool) throws {
+    let signIn = BrowserPasswords.SignIn(origin: signedIn, name: "ada"), url = try #require(URL(string: page + "/cart"))
+    #expect(BrowserTab.signIn(at: url, of: [signIn], kept: kept) == (holds ? signIn : nil))
 }

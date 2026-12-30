@@ -130,6 +130,7 @@ private struct FxLog {
             if entry["reason"] as? String == "failed", !isExplained { out.failed("fx says why in its terminal") }
         case .dropped:
             out.cut(from: turn.from)
+            stepped()
             isExplained = true
         case .compacted:
             let summary = data["summary"] as? String ?? ""
@@ -272,8 +273,9 @@ private struct FxLog {
         if let printed = given["output_delta"] as? String {
             call.words = printed
             call.failed = call.failed || (given["exit_code"] as? NSNumber)?.intValue ?? 0 != 0
-        } else if let error = (given["error"] as? [String: Any])?["message"] as? String {
-            call.words = error
+        } else if let error = given["error"] as? [String: Any], let said = error["message"] as? String {
+            call.words = said
+            call.notRun = error["reason"] as? String == "user_denied" ? .denied : nil
         } else if let isDone = given["ok"] as? Bool, let said = given["result"] as? String {
             // How an agent it started is waited for is fx's own to know.
             call.words = isDone && call.name == "task" ? "" : said

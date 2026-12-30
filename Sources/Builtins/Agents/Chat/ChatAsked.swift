@@ -59,25 +59,40 @@ struct AskedChange: Equatable {
 }
 
 extension ChatModel {
-    /// Whether the agent asks something before it starts, so what is sent waits. One that quit there left nothing newer
-    /// to read, and asks no more. A plan from before it was started again takes words at once.
+    /// Whether the agent asks something before it starts, or before it does what a command says, so what is sent waits.
+    /// One that quit there left nothing newer to read, and asks no more. A plan from before it was started again takes
+    /// words at once.
     var waitsToStart: Bool { conversation?.asksFirst == true && session?.status != .exited && !asksPlan }
     private var asksPlan: Bool { session?.summary == PlanAsk.question }
-    /// The same, with answers only its terminal has. The row of one just answered has none either, a moment before the
-    /// conversation is read again.
+    /// The same before the start, with answers only its terminal has. The row of one just answered has none either, a
+    /// moment before the conversation is read again.
     var asksFirst: Bool {
-        waitsToStart && session?.choices == nil && (session?.status == .waiting || session?.statusAt == readAt)
+        waitsToStart && turns.isEmpty && session?.choices == nil
+            && (session?.status == .waiting || session?.statusAt == readAt)
+    }
+
+    /// Whether a call of the agent's waits for the answer. None does for a dialog the user opened (/config): what is
+    /// sent is a message there, which waits until that is closed.
+    /// Limit: one that is opened while a command runs (Crush's sessions) counts as asked by that.
+    private var asksByCall: Bool {
+        guard let last = turns.last(where: { $0.note == nil }), last.over == nil else { return false }
+        return last.steps?.contains { $0.waits == true } == true
     }
 
     /// What the empty field says: what words do while the agent asks something, and else that they are a message.
     var fieldSays: String {
-        let message = String(localized: "Message \(app.catalog.name(session?.agent))")
+        let message =
+            session?.role == .overview
+            ? String(localized: "Write to the manager")
+            : String(localized: "Message \(app.catalog.name(session?.agent))")
         return switch asks {
         case .permission? where asksPlan, .choices? where asksPlan: String(localized: "Or say what to change")
-        case .choices? where waitsToStart: message   // it waits for the answer
+        case .choices? where waitsToStart, .look? where waitsToStart: message   // it waits for the answer
         case .choices? where session?.asksPermission == true || session?.asksWhole != nil, .permission?:
             String(localized: "Or tell it what to do instead")
-        case .look? where isBot && sheet == nil: message
+        // Only its terminal, or OpenBot, takes the answer, or the user opened it.
+        case .look? where sheet == nil && (isBot || session?.questionId == ""): message
+        case .look? where sheet == nil && session?.choices == nil && !asksByCall: message
         case .look? where sheet?.question.options.isEmpty == true || session?.choices == []:
             String(localized: "Your answer")
         case .choices?, .look?: String(localized: "Or type another answer")
@@ -91,7 +106,7 @@ extension ChatModel {
         guard sheet.isLast, let answers = sheet.answers else { return self.sheet?.forward() ?? () }
         Task {
             // No hook waits for them any more: the terminal has the dialog.
-            if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal() }
+            if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal(false) }
         }
     }
 
@@ -118,9 +133,16 @@ extension ChatModel {
             step: step, path: ChatSteps.detail(wanted.detail, in: session?.cwd), lines: AskedChange.lines(lines))
     }
 
-    /// The line of a run of tools: what it did, and what it waits to be allowed.
+    /// The line of a run of tools: what it did, and what it waits to be allowed. What a command brought up is about
+    /// none of them. A command that still runs isn't said to have run: it isn't counted, and one alone is only named,
+    /// as in the line of a piece of work.
     func line(of turn: Turn) -> String {
-        let asks = turn.id == last?.id && session?.status == .waiting && turn.asking != nil
+        let isLast = turn.id == last?.id
+        let asks = isLast && session?.status == .waiting && !waitsToStart && turn.asking != nil
+        if isLast, working, let deeds = turn.askingDeeds, deeds.contains(where: { $0.kind == .wantsRun }) {
+            let done = deeds.filter { ![.wants, .wantsRun].contains($0.kind) }
+            return done.isEmpty ? ChatFold(open: [turn]).title : ChatDeed.line(done)
+        }
         // A chat that another version of Kelp's daemon read has the English words alone.
         return (asks ? turn.askingDeeds : turn.deeds).map(ChatDeed.line) ?? (asks ? turn.asking : nil) ?? turn.text
     }

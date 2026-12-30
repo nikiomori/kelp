@@ -200,9 +200,88 @@ func whatAnotherAgentSaysAsideIsRead(lines: [String], failure: String?) {
     #expect(Asides.prompt(.init(id: "s", ask: "1", question: "-1 or 0?", quote: quote)).hasPrefix("<kelp-aside>"))
 }
 
-@Test func codexAnswersAsideWithoutWriting() {
-    let first = Asides.arguments("codex", codex: true, "id", "Why?", more: false)
-    #expect(
-        first.starts(with: ["codex", "exec", "--sandbox", "read-only"]) && first.suffix(3) == ["fork", "id", "Why?"])
-    #expect(Asides.arguments("codex", codex: true, "id", "And?", more: true).suffix(3) == ["resume", "id", "And?"])
+/// Grok, Qwen Code, oh-my-pi and Claude Code read a file that a prompt names with an @ before they ask their model.
+/// The name no longer reads as one, and an answer that repeats it can be copied.
+@Test func aFileNamedAsideIsntRead() {
+    let prompt = Asides.prompt(.init(id: "s", ask: "1", question: "Is @a.txt one?", quote: "It is in @.env"))
+    #expect(!prompt.contains("@.env") && !prompt.contains("@a.txt"))
+    var words = AsideWords()
+    _ = words.hear(Data((#"{"type":"text","data":"No, @\u2060.env is."}"# + "\n").utf8))
+    #expect(words.text == "No, @.env is.")
+}
+
+/// Nobody could answer when a tool has to ask, and what the person allowed for good would run: each program is told in
+/// its own words to offer none. What they do then was tried with the programs themselves.
+@Test(
+    arguments: [
+        ("claude", ["--permission-prompts", "none", "--permission-mode", "dontAsk"]),   // offered, and each call refused
+        ("codex", ["--sandbox", "read-only"]), ("codex", ["--disable", "shell_tool"]),
+        ("codex", ["--disable", "plugins"]),
+        ("codex", ["-c", "agents.enabled=false"]),
+        ("codex", ["-c", #"mcp_servers={"plums"={enabled=false},"plu.ms"={enabled=false}}"#]),
+        ("opencode", ["--agent", "kelp-aside"]), ("kilo", ["--agent", "kelp-aside"]),
+        ("pi", ["--no-tools"]), ("omp", ["--no-tools"]), ("copilot", ["--available-tools", "none"]),
+        ("grok", ["--tools", "todo_write", "--disallowed-tools", "todo_write,search_tool,use_tool"]),
+        ("qwen", ["--core-tools", "none", "--max-tool-calls", "0", "--exclude-tools"])
+    ] as [(String, [String])])
+func noToolIsOfferedAside(agent: String, told: [String]) throws {
+    let preset = try #require(AgentManifest.presets.first { $0.id == agent })
+    let command =
+        switch agent {
+        case "claude": Asides.arguments(agent, codex: nil, "copy", "Why?", more: false)
+        case "codex": Asides.arguments(agent, codex: ["plums", "plu.ms"], "copy", "Why?", more: false)
+        default: try AgentCopy(agent: preset, cwd: "/", env: [:]).asking(agent, "copy", "Why?", [agent])
+        }
+    #expect(command.contains(told))
+    let named = Set(command.flatMap { $0.components(separatedBy: ",") })
+    #expect(named.isDisjoint(with: ["read", "read_file", "view", "grep", "grep_search", "glob", "ls", "list_dir"]))
+    guard let given = command.first(where: { $0.contains("_CONFIG_CONTENT=") })?.split(separator: "=", maxSplits: 1)
+    else { return }
+    let settings = try JSONDecoder().decode(JSONValue.self, from: Data(given[1].utf8))
+    #expect(settings["agent"]?["kelp-aside"]?["permission"] == .object(["*": "deny"]))
+}
+
+/// Codex says itself which servers it would offer tools of, in the chat's folder, as a project can have its own. When
+/// it doesn't, it isn't asked.
+@Test func codexAnswersAsideWithoutItsServers() async throws {
+    let dir = tmp(), cwd = try #require(Paths.real(tmp().path)), asked = dir.appendingPathComponent("asked")
+    let file = dir.appendingPathComponent("codex"), broken = dir.appendingPathComponent("broken")
+    try #"""
+    #!/bin/sh
+    case "$*" in
+    *"mcp list --json")
+      [ -f '\#(broken.path)' ] && { echo 'bad settings' >&2; exit 1; }
+      echo "[{\"name\":\"plums\",\"enabled\":true},{\"name\":\"$(basename "$PWD")\"}]"; exit 0;;
+    exec*)
+      printf '%s\n' "$@" > '\#(asked.path)'
+      echo '{"type":"thread.started","thread_id":"\#(copy)"}'
+      echo '{"type":"item.completed","item":{"type":"agent_message","text":"To spread them out."}}'; exit 0;;
+    esac
+    printf 'ready\n> '
+    exec cat
+    """#.write(to: file, atomically: true, encoding: .utf8)
+    chmod(file.path, 0o755)
+    var codex = AgentManifest(id: "codex", name: "Codex", command: file.path)
+    codex.transcript = .codex
+    let (d, c, _) = try daemon(agents: [codex]), sessions = dir.appendingPathComponent("sessions")
+    defer { d.stop() }
+    d.agentUsage.conversations.homes.withLock { $0 = (dir.appendingPathComponent("projects"), sessions) }
+    let chat = try await c.call(SessionCreate(cwd: cwd, agent: "codex", title: "Retries"))
+    let thread = UUID().uuidString.lowercased()
+    try writeCodexChat(thread, ["Add a retry"], cwd: cwd, in: sessions)
+    let answer = try await c.call(SessionAside(id: chat.id, ask: "1", question: "Why?"))
+    #expect(answer == .init(text: "To spread them out.", conversation: copy))
+    let words = try String(contentsOf: asked, encoding: .utf8).components(separatedBy: "\n"),
+        folder = URL(filePath: cwd)
+    #expect(words.contains(#"mcp_servers={"plums"={enabled=false},"\#(folder.lastPathComponent)"={enabled=false}}"#))
+    #expect(words.contains(["fork", thread]))
+
+    try FileManager.default.removeItem(at: asked)
+    try Data().write(to: broken)
+    let error = await #expect(throws: RPCError.self) {
+        try await c.call(SessionAside(id: chat.id, ask: "2", question: "Why?"))
+    }
+    #expect(error?.message == "Codex didn't answer. bad settings")
+    #expect(!FileManager.default.fileExists(atPath: asked.path))
+    _ = try await c.call(SessionKill(id: chat.id))
 }

@@ -164,12 +164,12 @@ extension Session {
 
     /// Whether the session waits on a permission, such as "Claude needs your permission to use Bash" or a blocked OSC
     /// report of kind permission. Only a permission whose question shows all of it gets Allow / Deny where it's shown
-    /// (`Hooks.shownWhole`). A question of the agent's own is none, whatever it speaks of, and Crush's report says that
-    /// its dialog wasn't read: only its terminal has one to answer.
+    /// (`Hooks.shownWhole`). A question of the agent's own is none, whatever it speaks of, nor is one that only its
+    /// terminal takes an answer to: it has no `questionId`, and of Crush's the report says that its dialog wasn't read.
     public var asksPermission: Bool {
         if let own = questions?.first, Hooks.asked(own.question) == summary { return false }
         let summary = summary.lowercased()
-        return status == .waiting && Hooks.shownWhole(self.summary) && asksWhole == nil
+        return status == .waiting && questionId != "" && Hooks.shownWhole(self.summary) && asksWhole == nil
             && self.summary != AgentMenu.crushsReport
             && (["permission", "approve", "allow"].contains { summary.contains($0) } || PasswordAsk.asks(self.summary))
     }

@@ -177,6 +177,15 @@ private func told(_ tool: String, _ input: JSONValue) throws -> ToldAsk {
     #expect(question.labels == whole && question.options.map(\.note) == failing.options.map(\.about))
 }
 
+/// What Grok asks about a folder is read whole where the window cuts it, and without the head of its screen, which
+/// stands right over it when there is no room for the logo between them.
+@Test(arguments: [(40, []), (52, ["Grok Build may run or modify contents in this directory, posing security risks."])])
+func groksQuestionAboutAFolderIsReadWhole(columns: Int, risk: [String]) throws {
+    let menu = try #require(AgentMenu.read(narrow("grok", "folder", columns), of: "grok", columns: columns))
+    #expect(menu.question == "Do you trust the contents of this directory?")
+    #expect(menu.words == ["/private/tmp/kproj/uploads"] + risk && menu.labels == ["Yes, proceed", "No, quit"])
+}
+
 /// Grok's dialog has one row for what it asks about, and its report has all of that. Another's, or one that is cut
 /// itself, doesn't tell it.
 @Test(

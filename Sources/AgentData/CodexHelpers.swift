@@ -52,7 +52,7 @@ extension WorkLog {
             }
             if let done { change(done.id) { $0.helpers[0].report = Self.firstLine(String(text[words.upperBound...])) } }
         } else if text.hasPrefix("<subagent_notification>"), let start = text.firstIndex(of: "{"),
-            let end = text.lastIndex(of: "}"), let told = JSONL.object(Data(text[start...end].utf8)),
+            let end = text.lastIndex(of: "}"), start < end, let told = JSONL.object(Data(text[start...end].utf8)),
             let id = told["agent_path"] as? String
         {
             let status = told["status"] as? [String: Any]   // else a word, such as "shutdown"
@@ -99,8 +99,8 @@ extension SubagentTranscript {
         return chat
     }
 
-    /// How the last turn in one's own file ended. nil while it goes on.
-    private static func codexEnd(_ url: URL) -> (at: Date, failed: Bool, report: String?)? {
+    /// How the last turn in a file of Codex's ended. nil while it goes on.
+    public static func codexEnd(_ url: URL) -> (at: Date, failed: Bool, report: String?)? {
         for line in JSONL.lines(ChatLines.read(url, count: 262_144, slim: true)?.data ?? Data()).reversed() {
             let entry = JSONL.object(line), payload = entry?["payload"] as? [String: Any]
             let at = JSONL.date(entry?["timestamp"]) ?? .distantPast

@@ -27,7 +27,8 @@ extension DrawnWords {
                 if row.looks.dropFirst().first.map({ $0.isBold && $0.ink == nil }) == true {
                     return row.text == "• Proposed Plan" ? Part(below, begins: true) : nil
                 }
-                guard !row.text.contains(note.regex) else { return nil }
+                // A note of its own: some by their words, the rest say more in grey after them.
+                guard !row.text.contains(note.regex), row.looks.last?.ink != "5;8" else { return nil }
                 return Part(below + [row.dropping(2)], begins: true)
             case "•", "─": below = []   // its status, what waits to be sent, and the edge of the field
             case "›": return Part(below, begins: false)   // what was asked last stays at the top
@@ -38,7 +39,8 @@ extension DrawnWords {
     }
     private static let asks = HeldRegex(/^(› \d+\.|\ +›|•)/)
     private static let waits = HeldRegex(/^• (Messages to be submitted|Queued follow-up)/)
-    private static let note = HeldRegex(/^• (Context compacted|Model changed to|Auto-reviewer)/)
+    private static let note = HeldRegex(
+        /^• (Context compacted|Model changed to|Auto-reviewer|Goal [a-z ]+ Objective:|Goal cleared$)/)
 
     /// The whole message by Codex's colours. Code has one, and so do words that are bold or italic, a list's marks and
     /// a quote. A block of code in a language Codex doesn't know has none.
@@ -138,6 +140,8 @@ extension DrawnWords {
             let at = row.text.prefix { $0 == " " }.count
             if row.text.contains(number.regex) {   // it waits to be sent
                 below = []
+            } else if row.text.contains(ended.regex) {   // from before: an agent or a command of its woke it
+                break
             } else if row.isBlank || at >= 5 && !"◆◈❯▲".contains(row.text.dropFirst(at).first ?? " ") {
                 below.append(row)
                 // One that broke off stands above it: Grok writes it anew.
@@ -186,6 +190,10 @@ extension DrawnWords {
         return row.looks.allSatisfy(isOwn) ? row.looks.first : nil
     }
     private static let working = HeldRegex(/^ {4}[⠁-⣿]\ /), number = HeldRegex(/^ {4}#\d+\ /)
+    /// What it says of its turn under its words, at their margin.
+    private static let ended = HeldRegex(
+        /^ {5}(Worked for \d|Turn (cancelled b|failed in \d|blocked by )|Agent was unable to make |Context \d+% full\.)/
+    )
     private static let clock = HeldRegex(/\ {2,}\d{1,2}:\d\d( [AP]M)?$/), copies = HeldRegex(/^◇ \S+ +\[Copy/)
     private static let address = HeldRegex(/\ \((\S+)\)/)
 }

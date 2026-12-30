@@ -45,6 +45,30 @@ func aQuestionWithNoHookIsReadFromTheReport(kind: String, line: String) {
     #expect(s.record.status == .working && s.record.summary.isEmpty && !s.asked)
 }
 
+/// Grok says that its turn is over and that the agents it sent go on, so nobody waits for them to go on with it. What
+/// one of them asks is no news of the turn, and the end of one wakes it.
+@Test func aTurnOfGroksIsOverWhileItsAgentsGoOn() {
+    var s = LiveSession.State(
+        record: Session(cwd: "/", command: "grok", agent: "grok"),
+        manifest: AgentManifest(id: "grok", name: "Grok", command: "grok"), logSize: 0, callbacks: .init(),
+        trail: .init(history: tmp(), session: "s"))
+    for (state, words, status, isOver, isNews) in [
+        ("working", "Waiting for 2 subagents…", AgentStatus.working, false, false),   // its turn waits for them
+        ("working", "2 subagents still running", .working, true, true),
+        ("blocked:kind=permission", "Read the tests", .waiting, false, true),
+        ("working", "2 subagents still running", .working, true, false),
+        ("working", "Working", .working, false, false),   // one is back
+        ("working", "1 subagent still running", .working, true, true),
+        ("idle", "1 command still running", .done, true, true),   // a server, which nobody waits for
+        ("working", "1 subagent still running", .working, true, true)
+    ] {
+        s.record.unread = false   // it was looked at
+        s.reports("state=\(state):app=grok:msg=\(Data(words.utf8).base64EncodedString())")
+        #expect(s.record.status == status && s.record.unread == isNews, "\(words)")
+        #expect(s.turnEnded == isOver && s.record.answeredAtWork == (isOver && status == .working), "\(words)")
+    }
+}
+
 /// A dialog before the first prompt is a record of its own: it asks, is no subagent, and leaves the row as it was. Another
 /// record's news doesn't end it, and one Kelp answers itself calls nobody.
 @Test func aDialogAtStartAsks() {
@@ -158,7 +182,7 @@ func aStopIsOfWhatWasSentBeforeIt(steps: String, stopped: Bool) {
             }
         }
         #expect(s.record.status == (stopped ? .idle : hooks == nil ? .done : .working))
-        #expect(s.record.summary == (stopped && hooks != nil ? "Stopped by you" : ""))
+        #expect(s.record.summary == (stopped ? "Stopped by you" : ""))
     }
 }
 

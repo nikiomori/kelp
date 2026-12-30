@@ -179,7 +179,7 @@ extension PhoneBridge {
             case "photo": return await photo(sent, from: device, to: session)
             case "reply":
                 guard let text = sent?["text"]?.string else { return .failed(400, "Send {\"text\"}.") }
-                try await say(text, to: session)
+                try await say(text, to: session, at: sent?["questionId"]?.string)
                 return Reply(status: 204)
             case "next": return try await next(sent, of: session)
             case "changes": return try await changes(sent, of: session)
@@ -201,10 +201,7 @@ extension PhoneBridge {
                 return Reply(
                     status: 200,
                     body: .object(["ok": .bool(try await call(SessionAnswer(id: id, answers: answers)))]))
-            default:
-                var agent = agent(session)
-                agent.merge(await conversationFields(of: session, seen: sent?["seen"]?.string)) { _, value in value }
-                return Reply(status: 200, body: .object(agent))
+            default: return await conversation(of: session, sent, for: device)
             }
         } catch {
             return .failed(403, error.rpcMessage)   // The Mac refused, and the phone shows the Mac's message.
@@ -248,18 +245,27 @@ extension PhoneBridge {
     static let ofAgent: Set = ["changes", "pull", "screen"]
 
     /// Sends what was typed. While the agent works it is held until the turn ends, as Kelp's own chat does, but not a
-    /// slash command, nor for an agent whose turns Kelp can't read: it may never hear that the turn ended.
+    /// slash command, nor for an agent whose turns Kelp can't read: it may never hear that the turn ended. While the
+    /// agent asks `question`, the one the page showed, the words answer that, as in Kelp's chat: in a question with
+    /// answers to pick they are the user's own, and to a permission they say No and come next. "": the page showed
+    /// none, so words that meet one wait until it is answered. A page from before doesn't say which it showed.
     /// Limit: the page doesn't say what was pasted, so neither does this (`SessionSend.pasted`), and Claude Code tells
     /// its model of four lines or more that the user may not have written them. So it does of a chat's first message.
-    private func say(_ text: String, to session: Session) async throws {
+    private func say(_ text: String, to session: Session, at question: String?) async throws {
         let command = ClaudeCommands.parse(text) != nil && !text.contains("\n")   // a photo's path is none
-        // An answer of the user's own to a question with answers to pick, as in Kelp's chat.
-        if !command, session.status == .waiting, let asked = session.oneQuestion,
-            try await call(SessionAnswer(id: session.id, answers: [asked: [text]]))
-        {
-            return
+        let asks = session.status == .waiting, showed = question == nil || question == session.questionId
+        if !command, asks, showed {
+            if let asked = session.oneQuestion {
+                if try await call(SessionAnswer(id: session.id, answers: [asked: [text]])) { return }
+            } else if session.asksPermission || session.asksWhole != nil, session.bot == nil {
+                var no = SessionChoose("deny", to: session, whole: session.asksWhole)
+                no.wordsFollow = true
+                _ = try await call(no)
+            }
         }
-        if session.status == .working, !session.answeredAtWork, !command, Session.readsTurns(of: session.agent) {
+        // What is sent to a bot that asks is its answer.
+        let waits = asks ? !showed && session.bot != nil : session.status == .working && !session.answeredAtWork
+        if waits, !command, Session.readsTurns(of: session.agent) {
             _ = try await call(SessionNext(id: session.id, add: text))
         } else {
             _ = try await call(SessionSend(id: session.id, text: text))

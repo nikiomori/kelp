@@ -7,14 +7,17 @@ import SwiftUI
 /// The chat view in a pane: what draws it, its state, and its field.
 @MainActor
 struct ChatSurface {
-    let model: ChatModel, field: ChatField.Handle, view: NSView, finder: ChatFinder
-    func focus() { field.focus() }
+    let model: ChatModel, field: ChatField.Handle, view: ChatHost, finder: ChatFinder
+    func focus() { view.focus() }
+    /// Where the keys are: in a message being changed, or in the one under the conversation. What is given goes there.
+    private var taker: ChatField.Handle { field.changed.flatMap { $0.hasKeys ? $0 : nil } ?? field }
     func insert(_ text: String) {
-        if !field.insert(text) { model.draft.text += (model.draft.text.isEmpty ? "" : " ") + text }
+        if taker === field { model.draft.paste(text) }   // dropped words are no more the user's own than pasted ones
+        if !taker.insert(text) { model.draft.text += (model.draft.text.isEmpty ? "" : " ") + text }
     }
     func attach(_ paths: [String]) {
-        for path in paths where !model.draft.files.contains(path) { model.draft.files.append(path) }
-        field.focus()
+        if taker === field { model.draft.add(paths) } else { model.editing?.draft.add(paths) }
+        taker.focus()
     }
 }
 
@@ -22,50 +25,102 @@ struct ChatSurface {
 /// clicked takes them itself (the field, text being selected).
 final class ChatHost: NSHostingView<ChatView> {
     private var drag: ChatDrag?
-    private var pointed: String?   // the selected words a right-click is on
+    private var words: String?, link: URL?   // what a right-click is on: selected words, or a link
+    private var keys: Any?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let keys { NSEvent.removeMonitor(keys) }
+        keys = window.flatMap { _ in
+            NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                MainActor.assumeIsolated { self?.typed(event) }   // local monitors run on the main thread
+                return event
+            }
+        }
+    }
+
+    /// Words of the page that were clicked or selected keep the keys, for ⌘C and ⇧→, and drop every letter: what is
+    /// typed goes into the field, where its caret was. So do what is pasted there and ⌫.
+    func typed(_ event: NSEvent) {
+        guard event.window === window, let words = window?.firstResponder as? NSView, words.isDescendant(of: self),
+            words is ChatSelectionView || (words as? NSTextView)?.isEditable == false,
+            PaneView.isPaste(event) || Self.isTyped(event)
+        else { return }
+        rootView.field.written.focus(atEnd: false)
+    }
+    private static func isTyped(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.isDisjoint(with: [.command, .control, .function]),
+            let letter = event.characters?.unicodeScalars.first
+        else { return false }
+        return letter.properties.generalCategory != .control || letter == "\u{7F}"
+    }
 
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
         guard (window?.firstResponder as? NSView)?.isDescendant(of: self) != true else { return }
-        rootView.field.focus()
+        focus()
     }
 
-    func menu(for words: String) -> NSMenu { rootView.model.menu(for: words, rootView.field) }
-    override func menu(for event: NSEvent) -> NSMenu? { pointed.map { menu(for: $0) } ?? super.menu(for: event) }
+    /// Gives the keys to the field. An ended chat has none and takes them itself, so that ⌘W closes it and not the tab
+    /// beside it. The field has them again once its agent runs.
+    func focus() {
+        if hasEnded { window?.makeFirstResponder(self) }
+        rootView.field.focus()
+    }
+    override var acceptsFirstResponder: Bool { hasEnded || super.acceptsFirstResponder }
+    private var hasEnded: Bool { rootView.model.session?.status == .exited }
 
-    /// What is selected of the text `view` is, under a right-click at `point` in the window.
-    static func selected(in view: NSView, at point: NSPoint) -> String? {
-        guard let editor = view as? NSTextView, !editor.isEditable, ChatSelectionView.field(of: editor) != nil else {
-            return nil
+    /// The message's menu, under what can be done with the selected words or the link that is clicked.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event), model = rootView.model
+        guard let own = words.map({ model.menu(for: $0, rootView.field) }) ?? link.map({ model.menu(for: $0) }) else {
+            return menu
         }
-        let range = editor.selectedRange(),
-            index = editor.characterIndexForInsertion(at: editor.convert(point, from: nil))
-        guard range.length > 0, index >= range.location, index <= NSMaxRange(range) else { return nil }
+        guard let menu, let first = menu.items.first else { return own }
+        if first.title == own.items.first?.title { menu.removeItem(first) }   // Copy is of the words then
+        if !menu.items.isEmpty { menu.insertItem(.separator(), at: 0) }
+        for item in own.items.reversed() {
+            own.removeItem(item)
+            menu.insertItem(item, at: 0)
+        }
+        return menu
+    }
+
+    /// What is selected of the text `view` is, under a right-click at `point` in the window. `hitTest` asks this, so
+    /// nothing here may look for the view at that point, as `characterIndexForInsertion` does: it went on for ever.
+    static func selected(in view: NSView, at point: NSPoint) -> String? {
+        guard let editor = view as? NSTextView, !editor.isEditable, ChatSelectionView.field(of: editor) != nil,
+            let place = editor.window?.convertPoint(toScreen: point)
+        else { return nil }
+        let range = editor.selectedRange()
+        guard NSLocationInRange(editor.characterIndex(for: place), range) else { return nil }
         return (editor.string as NSString).substring(with: range)
     }
 
-    /// A right-click on words opens the message's menu, and on selected ones theirs. SwiftUI's selectable text would
-    /// take it and open its own.
+    /// A right-click on words opens the message's menu. SwiftUI's selectable text would take it and open the Mac's.
     override func hitTest(_ point: NSPoint) -> NSView? {
-        pointed = nil
+        (words, link) = (nil, nil)
         guard let hit = super.hitTest(point), let event = Builtins.currentEvent() else { return super.hitTest(point) }
         press(on: hit, event)
         guard event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control)
         else { return hit }
         let place = event.locationInWindow
-        if let area = window?.firstResponder as? ChatSelectionView, area.isSelected(at: place) { return area }
-        pointed = Self.selected(in: hit, at: place)
-        if pointed != nil { return self }
-        guard !(hit is NSText),
-            // The one way it says what is selected: to the Services menu.
-            let text = hit.validRequestor(forSendType: .string, returnType: nil) as? NSServicesMenuRequestor,
-            text === hit
-        else { return hit }
-        let board = NSPasteboard.withUniqueName()
-        defer { board.releaseGlobally() }
-        if text.writeSelection?(to: board, types: [.string]) == true {
-            pointed = board.string(forType: .string).flatMap { $0.isEmpty ? nil : $0 }
-            return pointed == nil ? hit : self
+        if let area = window?.firstResponder as? ChatSelectionView, area.isSelected(at: place) {
+            words = area.text
+        } else if let field = ChatSelectionView.field(of: hit) {
+            words = Self.selected(in: hit, at: place)
+            link = words == nil ? ChatSelectionView.link(in: field, at: place) : nil
+        } else {
+            guard !(hit is NSText),
+                // The one way it says what is selected: to the Services menu.
+                let text = hit.validRequestor(forSendType: .string, returnType: nil) as? NSServicesMenuRequestor,
+                text === hit
+            else { return hit }
+            let board = NSPasteboard.withUniqueName()
+            defer { board.releaseGlobally() }
+            if text.writeSelection?(to: board, types: [.string]) == true {
+                words = board.string(forType: .string).flatMap { $0.isEmpty ? nil : $0 }
+            }
         }
         return menu(for: event) == nil ? hit : self   // words with no menu of the chat's keep their own
     }
@@ -86,6 +141,10 @@ final class ChatHost: NSHostingView<ChatView> {
 /// notices nothing, and ends above the pane's own bars and cards (ended, plan limit, database change).
 extension PaneView {
     func focus() { if let chat { chat.focus() } else { ghostty?.focus() } }
+    /// A click on a bar of the pane's own ("Ended") gives the pane the keys, unless something in it has them.
+    override func mouseDown(with event: NSEvent) {
+        if (window?.firstResponder as? NSView)?.isDescendant(of: self) != true { focus() }
+    }
 
     /// Inserts text dropped or dictated into the prompt.
     func insert(_ text: String) { if let chat { chat.insert(text) } else { ghostty?.insert(text) } }
@@ -96,11 +155,12 @@ extension PaneView {
             let model = ChatModel(id: sessionId, app: app), field = ChatField.Handle()
             model.askedElsewhere = askCard?.isHidden == false
             model.isOther = isOther
-            if !model.isBot { model.showTerminal = { [weak self] in self?.turnToTerminal() } }
+            if !model.isBot { model.showTerminal = { [weak self] in self?.turnToTerminal(byHand: $0) } }
             field.paste = { [weak self] in self?.pasteInChat($0) ?? false }
             field.attach = { [weak self] in Task { await self?.attachFiles() } }
             let view = ChatHost(
                 rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: field))
+            field.chat = view
             view.sizingOptions = []   // it takes the terminal's place, whatever is in it
             view.translatesAutoresizingMaskIntoConstraints = false
             if let ghostty {
@@ -137,11 +197,13 @@ extension PaneView {
         focus()
     }
 
-    /// Shows this chat's terminal for something only it can show. That says nothing of the next chat.
-    private func turnToTerminal() {
+    /// Shows this chat's terminal for something only it can show. That says nothing of the next chat. Unless its button
+    /// was clicked, the terminal gets the keys only from the chat: whoever types elsewhere goes on there.
+    private func turnToTerminal(byHand: Bool) {
+        let wereFree = window?.keysAreFree != false
         ChatViews(app: app).keep(sessionId, chat: false)
         showChat(false)
-        focus()
+        if byHand || !wereFree && window?.keysAreFree == true { focus() }
     }
 }
 

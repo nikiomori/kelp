@@ -99,6 +99,32 @@ private struct CodexHost {
     #expect(CodexHistory.lastReply(tail: tail + cutShort) == nil)
 }
 
+extension PhoneBridge {
+    fileprivate func rests(_ id: String) -> TimeInterval { chats[id]?.next.timeIntervalSinceNow ?? 0 }
+    fileprivate func looks(_ id: String, at next: Date) { chats[id]?.next = next }
+}
+
+/// A phone that has the chat open looks at the host every three seconds, reads the chat when it changed, and keeps it
+/// while the host is away.
+private func follow(_ live: LiveSession, _ bridge: PhoneBridge, reads: () throws -> Int, down: URL) async throws {
+    let page = PhonePage(bridge, live.snapshot.id), before = try reads()
+    live.state.withLock { $0.record.statusAt = Date() - 60 }
+    try await page.ask()
+    #expect(page.shown == ["My question", "My reply"])
+    #expect(try reads() == before + 2)
+    #expect(await bridge.rests(page.id) > 1.5)
+    for (next, more) in [(Date.distantFuture, 2), (.distantPast, 3)] {
+        await bridge.looks(page.id, at: next)
+        try await page.ask()
+        #expect(try reads() == before + more)
+    }
+    try Data().write(to: down)
+    defer { try? FileManager.default.removeItem(at: down) }
+    await bridge.looks(page.id, at: .distantPast)
+    try await page.ask()
+    #expect(page.answer["same"]?.bool == true && page.shown == ["My question", "My reply"])
+}
+
 @Test func remoteCodexPhoneReadsOneTailOverAnExistingConnection() async throws {
     let original = UUID(), current = UUID()
     let codex = AgentManifest(
@@ -144,6 +170,7 @@ private struct CodexHost {
     #expect(try await c.call(SessionConversation(id: session.id)) == nil)
     #expect(try reads() == before + 2)
     try FileManager.default.removeItem(at: bin.appendingPathComponent("down-" + hostname))
+    try await follow(live, d.sessions.phone, reads: reads, down: bin.appendingPathComponent("down-" + hostname))
     _ = try await c.call(SessionKill(id: session.id))
     try await waitFor { try d.sessions.store.session(session.id)?.status == .exited }
     let ended = try #require(try d.sessions.store.session(session.id))

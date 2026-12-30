@@ -314,7 +314,7 @@ extension OneAtATime {
         rig.app.uiState["document.untitled:Long.md"] = .string(text)
         let tab = UntitledTab(uri: "untitled:Long.md", app: rig.app), page = try #require(tab.markdown)
         #expect(page.writesOnPage != long && page.currentMode == "preview")
-        #expect(page.editor.view.isHidden == long && page.web.isHidden != long)
+        #expect(page.editor.view.isHidden == long && page.view.allSubviews(of: DropWebView.self).isEmpty != long)
         let icon = rig.app.fileIcons.image("Long.md").tiffRepresentation
         #expect(icon != nil && tab.icon?.tiffRepresentation == icon)
     }

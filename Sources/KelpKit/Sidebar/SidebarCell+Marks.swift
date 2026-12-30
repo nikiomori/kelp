@@ -46,7 +46,9 @@ extension SidebarCell {
         let profile = profileMark.isHidden ? nil : profileMark.toolTip
         let shared = sharedMark.isHidden ? nil : sharedMark.toolTip
         let state = session.answeredAtWork ? Session.answeredWords : session.shownStatus.words
-        let words = [title.whole ?? title.stringValue, state, line, quiet, project, profile, shared]
+        let words = [
+            title.whole ?? title.stringValue, state, line, quiet, project, profile, shared, finishedMark.toolTip
+        ]
         say(words + [trailing.stringValue])
         for part in [title, ask, trailing] as [NSView] { part.setAccessibilityElement(false) }
     }
@@ -82,11 +84,18 @@ extension SidebarCell {
         sharedMark.isHidden = sharedMark.toolTip == nil
     }
 
+    /// The green tick of a chat that is finished and waits for the user to close it or keep it open.
+    func showFinished(_ session: Session) {
+        finishedMark.isHidden = session.finishedAt == nil
+        let base = app.repo(app.worktree(session.worktreeId)?.repoId)?.baseBranch ?? "main"
+        finishedMark.toolTip = finishedMark.isHidden ? nil : String(localized: "In \(base)")
+    }
+
     /// Shows a chip for the goal the agent works toward, or else for what runs beside it (as on its tab), or else for
     /// the machine it runs a command in (`kelp vm run`). The chip has no words, because a name and a chip shared the
     /// same points, and a command mostly ended before it could be read. The tooltip and the card say them.
     func showChip(_ session: Session) {
-        let beside = session.aside.count,
+        let beside = session.asideCount,
             mark = beside == 0 ? app.extensions.rowMarks(.agent(session.id)).first(where: { $0.place == .chip }) : nil
         // Beside the dots there's no room for both the chip and the name, so the chip hides and the card lists what it
         // says.

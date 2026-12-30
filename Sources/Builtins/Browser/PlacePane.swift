@@ -162,6 +162,15 @@ final class PlacePane: NSView {
     private func grip(on edge: Split.Edge) -> SideGrip {
         let grip = SideGrip()
         if case .cell = edge { grip.isLevel = true } else { grip.showHandle() }
+        grip.setAccessibilityElement(true)
+        grip.setAccessibilityRole(.splitter)
+        grip.setAccessibilityLabel(String(localized: "Edge between the pages"))
+        grip.onStep = { [weak self, weak grip] way in
+            guard let self, let at = grip?.frame, var split else { return }
+            let step = CGFloat(way) * 120   // as the wall between the chats and the page goes
+            split.move(edge, to: NSPoint(x: at.midX + step, y: at.midY + step), in: room)
+            onShare(split)
+        }
         grip.onDrag = { [weak self] at in
             guard let self, var split else { return }
             split.move(edge, to: at, in: room)

@@ -73,7 +73,9 @@ final class BrowserPlace: WindowPlace {
         self.app = app
         isAway = away
         app.part { Opened() }.place = self
-        pages.onPick = { [weak self] tab in self?.id(of: tab).map { self?.tabs.front = $0 } }
+        pages.onPick = { [weak self] tab in   // not under a quick look, which lies over all of them
+            if let self, glance == nil, let id = id(of: tab) { tabs.front = id }
+        }
         pages.onUse = { [weak self] tab in self?.id(of: tab).map { self?.use($0) } }
         pages.onShare = { [weak self] in self?.tabs.share($0) }
         pages.strip = { [weak self] in self?.strip(for: $0) ?? NSView() }
@@ -178,11 +180,11 @@ final class BrowserPlace: WindowPlace {
         askRoom()   // after all is in its place, so it's laid out once
         followSight()
         guard tab !== shown else { return }
+        shown = tab   // now: a quick look that stays as a tab comes back here
         for page in pages.pages { page.showButtons() }
         tab.pull.arrive()
         closeSuggestions()
         closeGlance()
-        shown = tab
         if view.window != nil, pagesHaveKeys { tab.focus() }
     }
 
@@ -230,7 +232,9 @@ final class BrowserPlace: WindowPlace {
         all.spaces[here].tabs = next
         if inFront, !inPrivate || named != nil || small(of: opener) != nil { all.current = all.spaces[here].id }
         if inFront { comeForward(from: opener) }
-        if !inFront, live[id] == nil, let page = all.spaces[here].tabs[id] { _ = made(page) }   // it loads behind
+        if !inFront, live[id] == nil, let page = all.spaces[here].tabs[id] {   // it loads behind, hidden from the start
+            PageSleep.of(app).moved(made(page), shown: false)
+        }
         return live[id]
     }
 
@@ -313,6 +317,7 @@ final class BrowserPlace: WindowPlace {
         case "terminal.quickLook": return String(localized: "History…")
         case "files.quickOpen": return String(localized: "Print Page…")
         case "scripts.run": return String(localized: "Reload Page")
+        case "git.review": return String(localized: "Reload Ignoring Cache")   // ⇧⌘R, as in other browsers
         case "scripts.stop": return pageAtHand?.web.isLoading == true ? String(localized: "Stop Loading") : nil
         case "workspace.revealInFinder": return pageAtHand?.reader.name
         case "view.maximizePane": return smallWithKeys == nil ? PlaceBar.zoomName(room.isZoomed) : nil
@@ -366,12 +371,13 @@ final class BrowserPlace: WindowPlace {
         case "editor.nextTab", "editor.previousTab":
             if guest != nil { app.workbench.choseOwnTab() } else { tabs.step(command == "editor.nextTab" ? 1 : -1) }
         case "workspace.switch": app.extensions.run("workspace.switch")
-        case "editor.goToLine": (smallWithKeys?.page ?? frontPage)?.focusAddress()
+        case "editor.goToLine": page?.focusAddress()
         case "view.previousPane": page?.goBack()
         case "view.nextPane": page?.web.goForward()
         case "terminal.quickLook": showCommand(.history)
         case "files.quickOpen": page?.printPage()
         case "scripts.run": page?.reloadPage()
+        case "git.review": page?.reloadPage(fromOrigin: true)
         case "scripts.stop": page?.web.stopLoading()
         case "workspace.revealInFinder": page?.reader.toggle()
         case "view.maximizePane": app.workbench.toggleZoom()

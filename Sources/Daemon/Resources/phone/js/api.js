@@ -12,7 +12,8 @@ const isQuestion = one => typeof one?.question === 'string' && Array.isArray(one
     A question may list `choices`, the labels of its answers, one of which `choose` takes, with their `keys`, the command
     it is about (`whole`, which goes back with the answer) and a `note`; a permission may say what This Session would
     allow (`session`). A dialog of several questions lists them (`questions`: {question, several,
-    options: [{label, about}]}), and `answer` takes them all. `next` is what waits for the agent's turn to end, but for
+    options: [{label, about}]}), and `answer` takes them all. `elsewhere`: only the agent's terminal, or OpenBot, takes
+    an answer, and words are a message. `next` is what waits for the agent's turn to end, but for
     the first `held` of them, which are the user's to send. `bot`: one of the user's OpenBot bots, which takes only text:
     it has no terminal, and Kelp can't stop, name or close it. */
 export function agentFrom(raw) {
@@ -26,7 +27,7 @@ export function agentFrom(raw) {
   const ask = raw.ask && typeof raw.ask.text === 'string'
     ? { kind: permission ? 'permission' : 'question', text: raw.ask.text, id: raw.ask.id, choices, notes, questions, session,
         whole: words(raw.ask.whole), note: words(raw.ask.note), keys: choices && Array.isArray(raw.ask.keys) ? raw.ask.keys : null,
-        later: permission && raw.ask.later === true }
+        later: permission && raw.ask.later === true, elsewhere: raw.ask.elsewhere === true }
     : null;
   const next = Array.isArray(raw.next) ? raw.next.filter(text => typeof text === 'string') : [];
   const held = Number.isInteger(raw.held) ? raw.held : 0;
@@ -175,14 +176,19 @@ export function unpair() {
   });
 }
 export const list = signal => api('GET', 'agents', undefined, signal);
-// `seen`: the conversation the page shows (`conversation`), so an unchanged one comes back as `same` alone.
-export const get = (agent, signal, seen) => api('GET', `agents/${id(agent)}`, seen ? { seen } : undefined, signal);
+/** `seen`: the conversation the page shows (`conversation`), so an unchanged one comes back as `same` alone. `live`: the
+    page takes the words an agent is writing, at the end of the turns. An answer that is `live` too says more may come
+    soon: asked again with `seen`, the Mac answers once something did, 15 s later at most, with what changed alone:
+    {skip, count, changed: [[place, turn] or [place, words, from]]}. An older Mac answers at once, with finished turns. */
+export const get = (agent, signal, seen) => api('GET', `agents/${id(agent)}`, { seen, live: true }, signal);
 export const choose = (agent, answer, question, questionId, whole) => api('POST', `agents/${id(agent)}/choose`, { answer, question, questionId, whole });
 /** The answers to a dialog of several questions: by each question's words, the labels picked or your own words. */
 export const answer = (agent, answers) => api('POST', `agents/${id(agent)}/answer`, { answers });
 /** Takes back a message that waits for the turn's end, or with `now` sends it at once. {ok: false}: it waits no more. */
 export const next = (agent, text, now) => api('POST', `agents/${id(agent)}/next`, { text, now });
-export const reply = (agent, text) => api('POST', `agents/${id(agent)}/reply`, { text });
+/** Words for the agent. `questionId`: what it asked as they were sent, which they answer while it still asks that, or
+    '' for nothing. */
+export const reply = (agent, text, questionId) => api('POST', `agents/${id(agent)}/reply`, { text, questionId });
 export const read = agent => api('POST', `agents/${id(agent)}/read`);
 /** A photo's bytes (a JPEG) for the agent, in parts one after another: a call is at most 128 KB, sealed and in base64.
     Resolves with the words that name it in a message; with nothing where an older Mac typed them into the agent. */

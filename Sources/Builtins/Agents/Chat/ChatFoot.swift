@@ -26,6 +26,7 @@ struct ChatFoot: View {
                     .font(.ui(TextSize.body)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.chatGap)
             }
+            ChatFinished(model: model)
             box
                 .overlay(alignment: .top) {
                     // Its foot over the field's top. The guide is read off the outermost view, so not off the `if`'s.
@@ -37,7 +38,6 @@ struct ChatFoot: View {
         .task(id: model.session?.status) { await model.readComments() }
         // The box is left, or its message sent: what is typed on is for here.
         .onChange(of: model.editing == nil || model.sendsEdit) { if $1 { field.focus() } }
-        .onChange(of: model.draft.text) { field.show(model.draft) }
         .onAppear { model.app.reviewComments.fields[model.id] = model.session?.worktreeId }
         .onDisappear { model.app.reviewComments.fields[model.id] = nil }
     }
@@ -83,9 +83,13 @@ struct ChatFoot: View {
             @Bindable var model = model
             HStack(spacing: Metrics.gapWide) {
                 if !model.comments.isEmpty { ChatComments(model: model) }
-                if !model.draft.files.isEmpty { ChatFiles(files: $model.draft.files, model: model) }
+                if !model.draft.files.isEmpty { ChatFiles(files: $model.draft.files, model: model, field: field) }
             }
             .padding(.horizontal, Metrics.gapWide)
+        }
+        if let missing = model.missing(model.draft.files) {
+            Text(verbatim: missing)
+                .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
         }
         if let wrong = model.misspelt {
             Text("No command `/\(wrong.name)`. Did you mean `/\(wrong.meant)`? ↩ again sends it as text.")
@@ -144,6 +148,7 @@ struct ChatFoot: View {
 
     private var attach: some View {
         Button {
+            field.focus()   // this one's, not a message's being changed
             field.attach?()
         } label: {
             Image(systemName: "plus")
@@ -194,73 +199,9 @@ private struct SendButtonStyle: ButtonStyle {
 struct ChatField: NSViewRepresentable {
     let model: ChatModel, handle: Handle, picker: ChatPicker, placeholder: String
 
-    /// What the pane does with the field from outside SwiftUI.
-    @MainActor final class Handle {
-        fileprivate weak var prompt: StartPrompt?
-        fileprivate(set) weak var list: ChatPicker?
-        fileprivate var wantsFocus = false
-        /// Takes files and images pasted into the field.
-        var paste: ((NSPasteboard) -> Bool)?
-        /// Asks for files to go with the message.
-        var attach: (() -> Void)?
-        /// The view behind the conversation (`ChatBehind`).
-        weak var behind: ChatBehind.Inside?
-        func focus() {
-            if let prompt, prompt.window != nil { prompt.focus() } else { wantsFocus = true }
-        }
-        /// False while the field isn't on screen yet: it starts with the chat's draft then.
-        func insert(_ text: String) -> Bool {
-            guard let prompt else { return false }
-            let before = prompt.value
-            prompt.value = before.isEmpty || before.last?.isWhitespace == true ? before + text : before + " " + text
-            prompt.focus()
-            return true
-        }
-        /// Adds words quoted from the chat in lines of their own; what follows them is typed under them.
-        func quote(_ text: String) { add(ChatAside.quoted(text)) }
-        func add(_ quote: String) {
-            guard let prompt else { return }
-            prompt.value = [prompt.value, quote].filter { !$0.isEmpty }.joined(separator: "\n\n") + "\n\n"
-            prompt.focus()
-        }
-        /// Puts a message taken back before what is typed. A field that isn't on screen starts with it later.
-        func putBack(_ message: ChatDraft, _ model: ChatModel) {
-            model.draft.putBack(message)
-            prompt?.value = model.draft.text
-            prompt?.focus()
-        }
-        /// Shows words that came into the draft from elsewhere: a changed message that couldn't be sent.
-        func show(_ draft: ChatDraft) { if let prompt, prompt.value != draft.text { prompt.value = draft.text } }
-        /// The field it is for, and the list over it.
-        func hold(_ prompt: StartPrompt, _ list: ChatPicker) {
-            (self.prompt, self.list) = (prompt, list)
-            prompt.onWindow = { [weak self, weak prompt] in
-                guard self?.wantsFocus == true else { return }
-                self?.wantsFocus = false
-                prompt?.focus()
-            }
-        }
-        func send() { if let prompt { prompt.onReturn?(prompt.value) } }
-        fileprivate var now = false   // ⌘↩, while it sends
-        /// Puts a row of the list in the place of the word it completes, and sends one that needs no more words.
-        func take(_ row: ChatPick.Row, run: Bool = true) {
-            guard let prompt, let list, let pick = list.pick else { return }
-            let alone = pick.range.length == (prompt.value as NSString).length
-            prompt.replace(pick.range, with: row.insert)
-            list.took(row)
-            if run, row.runs, alone { send() }
-        }
-    }
-
-    /// How wide `text` is on one line. nil for more than a line.
-    static func width(of text: String) -> CGFloat? {
-        guard !text.contains(where: \.isNewline) else { return nil }
-        let words = text as NSString
-        return ceil(words.size(withAttributes: [.font: NSFont.ui(TextSize.reading)]).width) + Metrics.gapTight
-    }
-
     /// Goes back through the messages sent.
     @MainActor final class Coordinator {
+        fileprivate weak var handle: Handle?
         private var history = ChatHistory()
         /// The pictures of the message shown, among the files that go with what is typed.
         private var files: [String] = []
@@ -289,14 +230,21 @@ struct ChatField: NSViewRepresentable {
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
+    /// The field goes. AppKit takes the keyboard from it right after this, without a word to it.
+    static func dismantleNSView(_ prompt: StartPrompt, coordinator: Coordinator) {
+        guard let keys = prompt.window?.firstResponder as? NSView, keys.isDescendant(of: prompt) else { return }
+        coordinator.handle?.left = prompt.caret
+    }
+
     func makeNSView(context: Context) -> StartPrompt {
         let prompt = StartPrompt(
             placeholder: placeholder, accessibilityLabel: String(localized: "Message"), size: TextSize.reading)
         handle.hold(prompt, picker)
+        model.field = handle
         prompt.value = model.draft.text
         prompt.takesPages(model, { [model] in model.draft.name($0) }) { [model, handle] board in
             if handle.paste?(board) == true { return true }
-            board.string(forType: .string).map { model.draft.paste($0) }
+            board.words.map { model.draft.paste($0) }
             return false
         }
         prompt.onChange = { [weak prompt, model, picker] text in
@@ -312,6 +260,7 @@ struct ChatField: NSViewRepresentable {
             let draft = model.draft
             guard !model.returnAnswers else {
                 if !draft.isEmpty, model.isArmed { prompt?.value = "" }
+                model.startNewTasks()
                 return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion()
             }
             // A "/" alone opens the agent's own list, whose first command would take the ↩.
@@ -319,20 +268,24 @@ struct ChatField: NSViewRepresentable {
             let asksHere = draft.files.isEmpty
             if asksHere, model.catches(draft.text) { return }
             let now = handle.now, words = model.misspelt != nil, here = asksHere && model.answersHere(draft.text)
-            prompt?.value = ""
-            model.draft = ChatDraft()
-            guard !here else { return }
+            let go = { (draft: ChatDraft) in
+                prompt?.value = ""
+                model.draft = ChatDraft()
+                guard !here else { return }
+                model.tasksCame = nil
+                Task {
+                    if let text = await model.written(draft),
+                        await model.send(text, words: words, now: now, pasted: model.pasted(in: text, of: draft))
+                    {
+                        return
+                    }
+                    handle.putBack(draft, model)   // not taken: the banner says why
+                }
+            }
+            if asksHere { return go(draft) }
             Task {
-                // Not taken: the banner says why, and the words are back to send again.
-                var taken = false
-                if let text = await model.written(draft) {
-                    taken = await model.send(
-                        text, words: words, now: now, pasted: model.pasted(in: text, of: draft))
-                }
-                if !taken, model.draft.isEmpty {
-                    prompt?.value = draft.text
-                    model.draft = draft
-                }
+                guard let there = await model.withoutGone(draft), model.draft == draft else { return }
+                go(there)
             }
         }
         prompt.onReturnNow = { [handle] in
@@ -341,9 +294,11 @@ struct ChatField: NSViewRepresentable {
             handle.now = false
         }
         let coordinator = context.coordinator
+        coordinator.handle = handle
         prompt.onCommand = { [weak prompt, model, picker, handle] command in
             guard let prompt else { return false }
             if picker.isOpen, Self.steer(picker, command, handle) { return true }
+            if handle.takesOff(command, Bindable(model).draft.files) { return true }
             switch command {
             case #selector(NSResponder.cancelOperation(_:)) where model.editing != nil:
                 model.leaveEdit()

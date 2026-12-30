@@ -40,9 +40,20 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         }
     }
     /// Where the caret is, in UTF-16 units; the end of what is selected.
-    package var caret: Int { NSMaxRange(text.selectedRange()) }
+    package var caret: Int {
+        get { NSMaxRange(text.selectedRange()) }
+        set { text.setSelectedRange(NSRange(location: min(newValue, (text.string as NSString).length), length: 0)) }
+    }
     /// Puts `words` in the place of `range`, as if typed there, so ⌘Z takes them back.
     package func replace(_ range: NSRange, with words: String) { text.insertText(words, replacementRange: range) }
+    /// Has ⌘Z call `undo`, in its turn among what is typed, until the text is set from outside.
+    package func onUndo(_ undo: @escaping @MainActor () -> Void) {
+        steps.registerUndo(withTarget: self) { _ in undo() }
+    }
+    /// Puts `words` after what's there, on from it with `gap`, as if typed.
+    package func append(_ words: String, after gap: String) {
+        replace(NSRange(location: value.utf16.count, length: 0), with: (value.isEmpty ? "" : gap) + words)
+    }
     /// Puts `words` where the caret is, in the place of what is selected, as if typed.
     package func type(_ words: String) { replace(text.selectedRange(), with: words) }
     /// Grey words after the one line typed: what can follow it.
@@ -130,10 +141,17 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         fit()
     }
 
-    /// Focuses the field with the caret at the end, after what's there.
-    package func focus() {
+    /// Focuses the field with the caret at the end, after what's there, or where it was. Nothing stays selected: the
+    /// next letter would take its place.
+    package func focus(atEnd: Bool = true) {
         window?.makeFirstResponder(text)
-        text.setSelectedRange(NSRange(location: (text.string as NSString).length, length: 0))
+        text.setSelectedRange(NSRange(location: atEnd ? (text.string as NSString).length : caret, length: 0))
+    }
+
+    /// A click on the grey words is one in the text under them: they would take it and do nothing.
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === hint || hit === after ? text : hit
     }
 
     /// Its own steps for ⌘Z, which go with it: the window would keep them, and one of a field that's gone ends the app.
@@ -164,7 +182,8 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
     package func textView(_ view: NSTextView, doCommandBy sel: Selector) -> Bool {
         if onCommand?(sel) == true { return true }
         switch sel {
-        case #selector(NSResponder.insertNewline(_:)) where !text.shiftHeld: onReturn?(view.string)
+        case #selector(NSResponder.insertNewline(_:)) where !text.shiftHeld:
+            if !text.isHeld { onReturn?(view.string) }   // the words went at the first, and the rest would answer more
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)),
             #selector(NSResponder.insertLineBreak(_:)):
             newLine()
@@ -189,8 +208,9 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
     }
 
     /// Return and ⇧Return reach the delegate as the same command, so the text view notes whether Shift was held.
+    /// It also notes a key held down, which repeats.
     private final class Text: NSTextView {
-        var shiftHeld = false
+        var shiftHeld = false, isHeld = false
         private var isNow = false   // ⌘↩, while it is the input method's
         var onFocus: ((Bool) -> Void)?
         var onPaste: ((NSPasteboard) -> Bool)?
@@ -201,7 +221,7 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
             guard isReturnNow(event), !hasMarkedText(), window?.firstResponder === self else {
                 return super.performKeyEquivalent(with: event)
             }
-            onReturnNow?()
+            if !event.isARepeat { onReturnNow?() }   // held down, it sends once, as ↩ does
             return true
         }
         private func isReturnNow(_ event: NSEvent) -> Bool {
@@ -211,10 +231,10 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         /// The input method let ⌘↩ through (as a command that means nothing): it sends if the word is whole now.
         override func doCommand(by selector: Selector) {
             guard isNow else { return super.doCommand(by: selector) }
-            if !hasMarkedText() { onReturnNow?() }
+            if !isHeld, !hasMarkedText() { onReturnNow?() }
         }
-        /// AppKit tells nobody of a word while it is composed. It is in the field all the same: the grey words would stay
-        /// over it, and the message would go without it.
+        /// AppKit tells nobody of a word while it is composed. It is in the field all the same: the grey words would
+        /// stay over it, and the message would go without it.
         override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
             super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
             delegate?.textDidChange?(Notification(name: NSText.didChangeNotification, object: self))
@@ -224,8 +244,14 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         }
         /// A paste and a drop both come through here.
         override func readSelection(from board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
-            let took = super.readSelection(from: board, type: type)
-            if took, let words = board.string(forType: .string) { onTaken?(words) }
+            let took: Bool, words = board.words
+            if let words, words != board.string(forType: .string) {
+                insertText(words, replacementRange: selectedRange())
+                took = true
+            } else {
+                took = super.readSelection(from: board, type: type)
+            }
+            if took, let words { onTaken?(words) }
             return took
         }
         /// Plain text turns Paste off for an image alone.
@@ -257,7 +283,7 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
             return gave
         }
         override func keyDown(with event: NSEvent) {
-            shiftHeld = event.modifierFlags.contains(.shift)
+            (shiftHeld, isHeld) = (event.modifierFlags.contains(.shift), event.isARepeat)
             isNow = isReturnNow(event)
             super.keyDown(with: event)
             isNow = false

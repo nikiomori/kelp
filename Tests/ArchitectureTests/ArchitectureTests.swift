@@ -171,17 +171,27 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +5: a document that is no file yet, which a chat opens as (`NewDocument`, `Workbench.openDocument`).
     // +4: the app a file opens in by itself (`WorkspaceActions.ownApp`), first in Open In and in a preview's bar.
     // +1: a tab's own zoom, which most tabs don't have (`TabContent.zoomContent`).
+    // +2: whether a link to another app is Kelp's, clicked on a page or the page's own (`AppLinkSource`), as each is
+    // asked about differently; and that the page whose matches the find card counted is gone (`WebFind.left`).
     // +9: what waits for the user in every project (`OverviewNeed`), which Agents Overview shows and its row in the
     // sidebar counts, the goals behind it, and the chat that works on a goal's task.
     // +1: when a paste is more than words (`StartPrompt.isMuch`), one rule for the start page and a chat's field.
     // +1: the steps ⌘Z takes back in a field for words to an agent, which go with it (`StartPrompt.undoManager`).
+    // +2: the servers that don't answer (`Workbench.unreachable`), as their terminals find out: the panes follow it.
+    // +2: whether what waits is new tasks, which the chat shows and the page's list names, and a project's icon, which
+    // stands beside each of them.
+    // +2: Close Chat over a finished chat's field, which closes it with its workspace (`WorkspaceActions.archive`).
     // +1: the database card gives its link its place itself, and an override is `package` as its class is.
     // +3: how often the user gave each agent something to hear (`AppModel.given`), which takes its chat to the end.
     // +1: whether a closed tab can still come back (`Workbench.areClosed`): its banner's Undo goes once it can't.
     // +1: a question in the language its chat is read in (`AppModel.asks`), which rows and cards quote.
     // +2: what a chat says where no Markdown is drawn (`Session.says`, `plain`): the strip, a tab's tip, a row.
     // +2: what a request that fails says, and when it is sent again (`Failing.words`, `next`): the strip and the chat.
-    #expect(declared == 784, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: what a chat's message takes of a drag (`toAMessage`), and pasted words without their signs for pictures.
+    // +2: a step of ⌘Z that isn't typing (`onUndo`, a file taken off a message), and words put after those typed.
+    // +6: the keys go to what asked for them before it was there, unless someone types elsewhere by then (`LateKeys`),
+    // a file goes to its line without them, and a click on the prompt's grey words is one in its text.
+    #expect(declared == 802, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -726,8 +736,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             3, "whether an account's folder, Kelp's own, holds its login and is there to reveal"
         ),
         "Builtins/Agents/Session/PathPreview.swift": (3, "a path a terminal printed is a file, before it's a link"),
+        "Builtins/Agents/Session/Dropped.swift": (4, "what is dropped or pasted into a chat and is no file yet, saved"),
         "Builtins/Agents/Session/HostDrop.swift": (
-            3, "a file from this Mac dropped or pasted for a host's session, and a pasted image or long text, saved"
+            2, "whether a file for a host's session is on this Mac, and a long text pasted, saved"
         ),
         "Builtins/Agents/Chat/ChatPictures.swift": (
             6, "a picture sent, shown, or one from a chat, for Quick Look, copied, or saved where the user picked"
@@ -736,7 +747,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Agents/Chat/ChatWords.swift": (1, "whether a project has git, before a name is looked for in it"),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),
         "Builtins/Browser/BrowserDownloads.swift": (
-            2, "a download's folder (~/Downloads, or Kelp's temporary one) and a name not taken there"
+            3, "a download's folder (~/Downloads, or Kelp's temporary one), a name not taken there, a PDF saved in it"
         ),
         "Builtins/Browser/AskAgent.swift": (2, "a long page's text for a chat to read, in the temporary folder"),
         "Builtins/Browser/Managers/ChromiumLogins.swift": (3, "whether another browser keeps passwords here"),
@@ -760,7 +771,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/PageSend.swift": (
             1, "a page's picture on its way to an agent, downloaded to the temporary folder and removed once it's read"
         ),
-        "Builtins/Browser/PageStates.swift": (4, "where each tab was, kept in Kelp's home until the tab is forgotten"),
+        "Builtins/Browser/PageStates.swift": (5, "where each tab was, kept in Kelp's home until the tab is forgotten"),
         "Builtins/Browser/PlaceNotes.swift": (3, "the notes beside pages, in Kelp's own folder"),
         "Builtins/Browser/SiteIcons.swift": (4, "the sites' icons, kept in Kelp's home until the history is cleared"),
         "Builtins/Browser/WebExtensionFiles.swift": (

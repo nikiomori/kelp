@@ -135,8 +135,17 @@ private func called(_ id: String) -> Data {
     #expect(StepResult.read(ids[0], picture: nil, in: url)?.text == "no rule")
     #expect(StepResult.read(ids[1], picture: nil, in: url)?.lines == [" one", "-two", "+2"])
     #expect(StepResult.read(ids[2], picture: 0, in: url)?.picture == chatPNG)
-    let lines = String(decoding: try #require(ChatLines.read(url, count: 1 << 20)).data, as: UTF8.self)
-    #expect(lines.contains(#""content":"Look""#) && lines.contains(#""status":"in_progress""#))   // the whole list
+    #expect(chat.aims?.steps.items == [.init("Look", .done), .init("Fix", .now)])   // the whole list
+}
+
+/// Cursor has a result of its own for what the user said no to, and another for a rule's no.
+@Test func whatCursorWasntAllowedIsToldFromWhatFailed() throws {
+    let results = [["rejected": [:]], ["permissionDenied": [:]], ["failure": ["interleavedOutput": "rejected"]]]
+    let ids = ["a", "b", "c"]
+    let messages =
+        [sent(ids.map { ($0, "Shell", ["command": "touch b"]) })]
+        + zip(ids, results).map { came($0, "", $1, failed: true) }
+    try expectNotRun(cursor([("Go", ids.map(called))], messages), [.denied, nil, nil])
 }
 
 /// What it asked stays with the answers, which its file has by the ids of the options, and its plan is said.

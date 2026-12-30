@@ -97,7 +97,8 @@ extension OneAtATime {
             let words = "![one.png](one.png)\n\n> ![two.png](two.png)\n\n- ![three.png](three.png)\n\n![Gone](gone.png)"
             let answer = AnswerText(
                 turn: "1", blocks: ChatMarkdown.blocks(words), code: .primary, needle: "", model: model)
-            let files = ChatFiles(files: .constant(names.map { folder.path + "/" + $0 }), model: model)
+            let files = ChatFiles(
+                files: .constant(names.map { folder.path + "/" + $0 }), model: model, field: ChatField.Handle())
             for window in [window(answer), window(files)] {
                 for (index, name) in names.enumerated() {
                     first = nil
@@ -115,7 +116,7 @@ extension OneAtATime {
             arguments: [("a.png", ["Copy Picture", "Save As…", "Open in Preview"]), ("a.pdf", nil)]
                 as [(String, [String]?)])
         func aPictureInTheFieldHasItsMenu(name: String, titles: [String]?) throws {
-            let window = window(ChatFiles(files: .constant(["/p/" + name]), model: chat()))
+            let window = window(ChatFiles(files: .constant(["/p/" + name]), model: chat(), field: ChatField.Handle()))
             let tile = try #require(read(window).first { $0.spokenWords == name })
             let menu = Hand(window: window).menu(window.convertFromScreen(tile.spokenFrame).spot)
             #expect(menu?.items.map(\.title) == titles)

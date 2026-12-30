@@ -494,10 +494,16 @@ async function run() {
   event({ ...abroad, ask: { kind: 'question', text: live.question, questions: [live, { question: 'When?', several: false, options: [] }] } });
   const page = document.getElementById('a-sheet').textContent;
   check(['Где его хранить?', `Redis (${mark})`, 'Быстро читать', 'В памяти'].every(words => page.includes(words)), `So should each of several (${page})`);
+  event({ ...asking, agentName: 'Claude Code', ask: { kind: 'question', text: 'Drop goal?', choices: ['Yes', 'No'], takesMessages: true } });
+  check(document.querySelectorAll('#a-choices button').length === 2 && field.placeholder === (ru ? 'Сообщение для Claude Code' : 'Message Claude Code'),
+    'What a command brought up is answered by its answers alone');
   event({ ...asking, ask: { kind: 'question', text: 'CSV or JSON?' } });
   check(document.getElementById('a-about').hidden && document.getElementById('a-about-note').hidden, 'A question without a command should show none');
   check(document.getElementById('a-choices').hidden && field.placeholder === (ru ? 'Ответить' : 'Answer'),
     'A question without answers is answered by typing alone');
+  event({ ...asking, agentName: 'Codex', ask: { kind: 'question', text: 'Codex asks: ls', elsewhere: true } });
+  check(field.placeholder === (ru ? 'Сообщение для Codex' : 'Message Codex'), 'Words are a message where only the terminal takes an answer');
+  event({ ...asking, ask: { kind: 'question', text: 'CSV or JSON?' } });
 
   // Scrolled up, the new turns show as "↓ N new"; a tap goes down to them, and the end reads them.
   const pill = document.getElementById('a-new');

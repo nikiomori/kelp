@@ -175,6 +175,58 @@ func whatCrushKeptForLaterComesBack(count: Int, queue: FieldAgent.Queue) async t
     #expect(chat.agent.keys.isEmpty)
 }
 
+/// Grok asks whether the agents it started stop too, unless its settings say so. Its turn goes on until it is told, and
+/// what is typed then is lost. Once the turn is over and only they work, its key would be on its way to quit it.
+@Test(arguments: ["asked", "set", "alone", "over"]) func aStopOfGrokEndsItsAgentsToo(_ when: String) async throws {
+    let script = #"""
+        use MIME::Base64; $| = 1; system('stty raw -echo'); my ($line, $works, $asks, $keys, $when) = ('', 0, 0, 0, $ARGV[0]);
+        my $agent = 'id=s0/01a2c5606d4277819b09026425c1c743';
+        sub says { print "\e]7501;state=$_[0]:app=grok\a" }
+        sub rests { $works = $asks = 0; says "clear:$agent"; says 'idle' }
+        print 'ready'; says 'idle';
+        while (sysread(STDIN, my $key, 1)) {
+            if ($asks) { if ($key eq '1') { print "\e[2J\e[H"; rests } }
+            elsif ($key eq "\x03") {
+                $keys++; print "stopped $keys;";
+                if ($works && $when eq 'asked') {
+                    $asks = 1; print "\r\n Stop them?\r\n\r\n  1 (○) Stop running\r\n  2 (●) Continue to run"
+                } else { rests }
+            } elsif ($key eq "\r") {
+                print "heard $line;"; ($works, $line) = (1, ''); says 'working';
+                says "working:$agent:title=" . encode_base64('Look at the tests', '') if $when ne 'alone';
+                says 'working:msg=' . encode_base64('1 subagent still running', '') if $when eq 'over';
+            } else { $line .= $key }
+        }
+        """#
+    let w = try daemon(agents: [
+        AgentManifest(
+            id: "grok", name: "Grok", command: "/usr/bin/perl", args: ["-e", script, when], stopKeys: ["\u{3}"])
+    ])
+    defer { w.d.stop() }
+    let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "grok")).id
+    let live = try #require(w.d.sessions.existing(id))
+    #expect(try await waitFor(30) { live.startedUp })
+    func hears(_ words: String) async throws -> Bool {
+        _ = try await w.c.call(SessionSend(id: id, text: words, enter: true))
+        return try await waitFor(10) { try await w.c.call(SessionRead(id: id)).contains("heard \(words);") }
+    }
+    #expect(try await hears("fix the queue"))
+    // The id its files have.
+    let agents = when == "alone" ? [] : ["01a2c560-6d42-7781-9b09-026425c1c743"]
+    #expect(try await waitFor { live.snapshot.runningSubagents.map(\.id) == agents })
+    if when == "over" {
+        #expect(try await waitFor { live.snapshot.summary == "1 subagent still running" })
+        await #expect(throws: RPCError.refused("Only Grok can stop the agents it started: ask it to.")) {
+            try await w.c.call(SessionStop(id: id))
+        }
+        #expect(try await !w.c.call(SessionRead(id: id)).contains("stopped"))
+    } else {
+        #expect(try await w.c.call(SessionStop(id: id)) == nil)
+        #expect(try await waitFor { live.snapshot.status == .idle && live.snapshot.runningSubagents.isEmpty })
+    }
+    #expect(try await hears("only its name"))
+}
+
 /// What is typed right after a stop isn't read as one key with it. Crush takes what follows an Esc within 50 ms so, as
 /// this one does: it loses the Esc and the "/".
 @Test func aCommandAfterAStopIsWhole() async throws {
@@ -282,11 +334,12 @@ func theCursorSaysWhereTheFieldIs(_ printed: String, before: String) throws {
 
 /// A message that is still in the agent's field a second after its Enter gets one more: the agent made a line break of
 /// the first, or took it before it was up, of which its report comes later. None goes there sooner, and none to an
-/// empty field, to other words or once somebody pressed a key.
+/// empty field, to other words, once somebody pressed a key, or to words that are there though their turn has begun.
 @Test(
     arguments: [
         ("codex", #"\r\n  "#, nil, true), ("codex", "", nil, true), ("codex", #"\r\n> "#, nil, false),
-        ("codex", #"\r\n> go on"#, nil, false), ("codex", "", "key", false), ("omp", "", "report", true)
+        ("codex", #"\r\n> go on"#, nil, false), ("codex", "", "key", false), ("omp", "", "report", true),
+        ("omp", #"\e]7501;state=working:app=omp\a"#, nil, false)
     ] as [(String, String, String?, Bool)])
 func aMessageLeftInTheFieldGetsItsEnter(agent: String, drawn: String, came: String?, again: Bool) async throws {
     let script = #"""

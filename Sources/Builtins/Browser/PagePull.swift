@@ -14,7 +14,7 @@ final class PagePull {
     private(set) var travel: CGFloat?
     /// Whether there was a page to go back to.
     var couldGoBack = false
-    /// Where there is, two fingers may rest on the way back.
+    /// Where there is, two fingers may pull on past it.
     let rest = PageRest()
     private var watch: Any?
     private weak var app: AppModel?

@@ -194,7 +194,8 @@ struct ChatFold: Equatable {
     }
     /// The agents it started.
     var helpers: [SessionConversation.Helper] { steps.flatMap { $0.helpers ?? [] } }
-    var failed: Int { steps.count { $0.failed == true } }
+    /// What went wrong. What the user said no to didn't.
+    var failed: Int { steps.count { $0.failed == true && $0.notRun == nil } }
 
     /// The files and pages of all its runs, each once, as one run that did it all.
     var made: SessionConversation.Turn {
@@ -253,7 +254,7 @@ struct ChatStopped: View {
             }
         } end: {
             if session.status == .exited {   // the bar under the chat has Restart
-                Button(String(localized: "Show Terminal")) { model.showTerminal() }.fixedSize()
+                Button(String(localized: "Show Terminal")) { model.showTerminal(true) }.fixedSize()
             } else if session.agent == Session.claudeAgent, Self.wantsLogin(reason) {
                 Button(String(localized: "Sign In in Terminal")) { Task { await model.send("/login") } }.fixedSize()
             } else if !model.neverSent {   // the message held over the field has Send Now

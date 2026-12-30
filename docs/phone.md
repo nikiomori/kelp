@@ -16,6 +16,11 @@ printed. The newest 64 KB of steps are sent. While the agent works, the last lin
 to the model failed and when it is sent again, and one line over the field is its plan. A question or a permission is
 asked in the field itself. Stop stands in Send's place while the agent works and you have typed nothing.
 
+An agent's words show while it writes them, as on the Mac. At the end of the chat the page follows them; scrolled up, it
+stays where you read until you send something. The page asks for them only while you look at the chat, three times a
+second at most, and gets only what is new; put the phone away and it stops asking. The words of Antigravity, Cursor,
+Droid and an OpenBot bot come once they are in the agent's file, and a shared chat's page shows finished messages alone.
+
 ## How a phone gets to your Mac
 
 kelpd serves the page and answers its calls on a port of localhost (47611, `phone.port` in settings.json). Nothing
@@ -103,8 +108,9 @@ For OMP it reads the conversation the process has open, not the most recently ch
 Where the Mac has a language beside English, Translate to … in ⋯ shows what an agent says in it. It is the switch of the
 Mac's own chat: turned on in one place, it is on in the other. The Mac translates (macOS 26.4 or later), so no text goes
 to a translation service, and only Kelp's window can have macOS do it: with Kelp closed the phone shows what it had
-translated already and the original of the rest, and says why. What an agent did is told in the phone's language either
-way, English or Russian.
+translated already and the original of the rest, and says why. Words that are being written show as they are, and in
+your language once their paragraph is whole. What an agent did is told in the phone's language either way, English or
+Russian.
 
 While Settings › Agents has "Talk to Agents Overview" On Phone or Everywhere, the line under the list writes to Agents
 Overview, the agent for every project, and shows its conversation with the chats it names as rows to tap. It is the same
@@ -162,10 +168,12 @@ tailnet can open it. The Mac has to be awake.
   `http://127.0.0.1:8000/Tests/Phone/conversation.html` to check live updates, scrolling, a question's answers and Copy
   with a sample chat, and `Tests/Phone/list.html` for This Session, Allow All, plans, Chats and the limits.
   `Tests/Phone/overview.html` checks the line to Agents Overview, its conversation and what finished while
-  you were away. `Tests/Phone/sending.html` checks a dialog of several questions and the replies that wait for the turn's
-  end. `Tests/Phone/menu.html` checks a chat's menu, its terminal and keys, and what the phone is told of.
+  you were away. `Tests/Phone/sending.html` checks a dialog of several questions, the replies that wait for the turn's
+  end, and where the page goes with what you send. `Tests/Phone/menu.html` checks a chat's menu, its terminal and keys,
+  and what the phone is told of.
   `Tests/Phone/needs.html` checks the chats that need you, New Chat and the limits' line. `Tests/Phone/shared.html` checks the page of a shared chat,
-  `Tests/Phone/panel.html` an extension's panels, `Tests/Phone/chat.html` a run's steps, the plan's line and Stop.
+  `Tests/Phone/panel.html` an extension's panels, `Tests/Phone/chat.html` a run's steps, the plan's line and Stop,
+  `Tests/Phone/live.html` an agent's words while it writes them.
 - `swift test --filter 'aPhone|aSubscription|thePhones|aBusyPhonePort|phoneStateChanges|onlyKelps|boxesNodeSealedOpen|aPushIs|noNumberCountsTwice|aSharedLink'`: boxes sealed by
   another implementation opened here, the replay rules, RFC 8291's Appendix A as the push vector, a phone pairing and
   allowing end to end, This Session, the limits.

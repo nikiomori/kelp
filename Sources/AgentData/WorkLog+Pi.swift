@@ -47,6 +47,7 @@ extension WorkLog {
                 call.done = at
                 call.pictures = Self.pictures(content)
                 call.failed = message["isError"] as? Bool == true
+                call.notRun = (message["notRun"] as? String).flatMap(NotRun.init) ?? Self.ohMyPisNo(message)
                 let lines = Self.piDiff(message)
                 for line in lines {
                     if line.hasPrefix("+") { call.added += 1 } else if line.hasPrefix("-") { call.removed += 1 }
@@ -67,6 +68,14 @@ extension WorkLog {
             !calls.contains(where: { $0.path.map { path.hasSuffix($0) || $0.hasSuffix(path) } == true })
         else { return nil }
         return ChatLines.lines(text).count
+    }
+
+    /// oh-my-pi says a no only in words, which came from its terminal or, from Kelp, by way of an extension.
+    /// Limit: who asks before Pi's calls is an extension, and it words its no as it likes.
+    private static func ohMyPisNo(_ message: [String: Any]) -> NotRun? {
+        guard message["isError"] as? Bool == true, let tool = message["toolName"] as? String else { return nil }
+        let no = ["user", "extension"].map { "Tool call denied by \($0): \(tool)" }
+        return JSONL.texts(message["content"]).first.map(no.contains) == true ? .denied : nil
     }
 
     // "+ 121 text" (pi) or "+121|text" (oh-my-pi)

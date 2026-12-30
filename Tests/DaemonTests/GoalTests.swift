@@ -34,11 +34,14 @@ import Testing
 }
 
 /// The first Stop of a /goal comes before its first check is written, and an older goal's answer may be the last one there:
-/// the row goes by the prompt until the check says, and doesn't flash Done, with its notification, on the way.
-@Test func aGoalsFirstStopIsntDone() async throws {
-    let p = try daemon()
+/// the row goes by the prompt until the check says, and doesn't flash Done, with its notification, on the way. Another
+/// agent's turn is over with its Stop, since it writes down no check.
+@Test(arguments: ["claude", "codex", "qwen"]) func aGoalsFirstStopIsntDone(agent: String) async throws {
+    let p = try daemon(agents: [
+        AgentManifest(id: agent, name: "Fake", command: "/bin/bash", args: ["-c", staysUp])
+    ])
     defer { p.d.stop() }
-    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: staysUp))
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, agent: agent))
     let transcript = p.root.appendingPathComponent("\(UUID().uuidString).jsonl")
     func line(_ id: String, met: Bool) -> String {
         #"{"type":"attachment","uuid":"\#(id)","attachment":{"type":"goal_status","met":\#(met),"condition":"docs built"}}"#
@@ -50,10 +53,32 @@ import Testing
     }
     _ = try await p.c.call(SessionHook(id: s.id, event: "working", transcript: transcript.path, goal: "tests pass"))
     _ = try await p.c.call(SessionHook(id: s.id, event: "done", transcript: transcript.path))
-    #expect(try await record()?.status == .working)
-    #expect(try await record()?.goal == "tests pass")
+    let checks = agent == "claude"
+    #expect(try await record()?.status == (checks ? .working : .done))
+    #expect(try await record()?.goal == (checks ? "tests pass" : nil))
+    guard checks else { return }
     try (line("old", met: true) + line("new", met: true)).write(to: transcript, atomically: true, encoding: .utf8)
     #expect(try await waitFor(10) { try await record()?.status == .done })
+}
+
+/// OpenCode doesn't rest between two turns toward its goal, and says at the end of each that it goes on. The row works
+/// on with the goal, whatever agent it started is still at work, until a turn is over that nothing follows.
+@Test(arguments: [("done", AgentStatus.done), ("error", .error)])
+func anAgentThatSaysItGoesOnWorksTowardItsGoal(end: String, status: AgentStatus) async throws {
+    let p = try daemon(agents: [
+        AgentManifest(id: "opencode", name: "Fake", command: "/bin/bash", args: ["-c", staysUp])
+    ])
+    defer { p.d.stop() }
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, agent: "opencode"))
+    let live = try #require(p.d.sessions.live[s.id])
+    _ = try await p.c.call(SessionHook(id: s.id, event: "subagent", hookName: "SubagentStart", agentId: "a"))
+    for goal in ["tests pass", "tests and docs pass"] {
+        _ = try await p.c.call(SessionHook(id: s.id, event: "done", hookName: "Stop", goal: goal))
+        #expect(live.snapshot.status == .working && live.snapshot.goal == goal && !live.isHeld)
+    }
+    _ = try await p.c.call(SessionHook(id: s.id, event: "subagent", hookName: "SubagentStop", agentId: "a"))
+    _ = try await p.c.call(SessionHook(id: s.id, event: end, hookName: end == "done" ? "Stop" : nil))
+    #expect(live.snapshot.status == status && live.snapshot.goal == nil)
 }
 
 /// A prompt's /goal is the goal it sets ("clear" sets none), and a <task-notification> prompt names the background
@@ -64,6 +89,8 @@ import Testing
         ("/goal  tests pass ", "tests pass"), ("/goal clear", nil), ("/goals are nice", nil)
     ]
     for (text, goal) in goals { #expect(SessionHook.goal(of: prompt(text)) == goal, "\(text)") }
+    let stop: JSONValue = .obj(["hook_event_name": "Stop", "open_goal": "tests pass"])   // Kelp's plugin says so
+    #expect(SessionHook.goal(of: stop) == "tests pass")
     let notice =
         "<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<status>completed</status>"
     let ended: [(String, [String]?)] = [(notice, ["b1", "toolu_1"]), ("run <task-id>b1</task-id>", nil)]
@@ -104,12 +131,15 @@ import Testing
 
 /// A server left from an earlier turn is listed but never waited for; tests it sends to the background mid-turn are on
 /// the record at once, while it asks too. It waits for them only once a Stop says so, and they go when told they ended.
-/// The server listens on a port, which is what makes it one: it may open the port only after the Stop.
-@Test func aServerIsNotAwaitedAndTestsAreOnceItsTurnStops() async throws {
+/// The server listens on a port, which is what makes it one: it may open the port only after the Stop. Its shell has
+/// the command with its quotes written in one of two ways.
+@Test(arguments: [#"'"'"'"#, #"'\''"#])
+func aServerIsNotAwaitedAndTestsAreOnceItsTurnStops(quote: String) async throws {
     let p = try daemon()
     defer { p.d.stop() }
-    let serve = "python3 -m http.server 0 --bind 127.0.0.1"
-    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: "\(serve) >/dev/null 2>&1 & wait"))
+    let serve = "python3 -m http.server 0 --bind '127.0.0.1'"
+    let run = "eval '\(serve.replacing("'", with: quote))' >/dev/null 2>&1 & wait"
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: run))
     func record() async throws -> Session? {
         try await p.c.call("session.list", as: [Session].self).first { $0.id == s.id }
     }

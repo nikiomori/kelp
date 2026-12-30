@@ -5,7 +5,7 @@ import Foundation
 import os
 
 /// The questions asked beside the chats' work (`session.aside`). A copy of the chat's conversation answers each one and
-/// ends: it may change nothing, and the chat goes on without hearing of it.
+/// ends: it has no tools, and the chat goes on without hearing of it.
 /// Limit: the copies stay in the agent's own folder (Kelp writes in none). Claude Code and Codex don't list them, the
 /// others do.
 final class Asides: Sendable {
@@ -53,8 +53,9 @@ final class Asides: Sendable {
                 $0.stopped.remove(aside.ask)
             }
         }
-        let codex = manifest.transcript == .codex, more = aside.conversation != nil, prompt = Self.prompt(aside)
+        let more = aside.conversation != nil, prompt = Self.prompt(aside)
         let program = try LoginPath.resolve(manifest.command)
+        let servers = manifest.transcript == .codex ? try Self.servers(manifest.name, program, old.cwd, copy.env) : nil
         // Claude Code and Codex make the copy as they answer in it, the others before.
         let conversation = copy.isOwn || more ? latest : try copy.copier.make(of: latest)
         let other = copy.isOwn ? nil : try copy.copier.asking(program, conversation, prompt, old.argv)
@@ -63,7 +64,7 @@ final class Asides: Sendable {
         let run = { (older: Bool) in
             try Subprocess.run(
                 other
-                    ?? Self.arguments(program, codex: codex, conversation, prompt, more: more, older: older),
+                    ?? Self.arguments(program, codex: servers, conversation, prompt, more: more, older: older),
                 cwd: old.cwd, env: copy.env, stdin: Data(), timeLimit: Self.timeLimit,
                 started: { [self] pid in started(aside.ask, pid) },
                 heard: { data in
@@ -71,20 +72,21 @@ final class Asides: Sendable {
                     if let said { clients.notify(AsideEvent(ask: aside.ask, text: said), to: [conn]) }
                 })
         }
-        let out = codex || other != nil ? try run(false) : try SessionRecap.ask(run)
+        let out = servers != nil || other != nil ? try run(false) : try SessionRecap.ask(run)
         let said = words.withLock(\.self)
         guard out.status == 0, said.failure == nil, !said.text.isEmpty,
             let made = copy.isOwn ? said.conversation : conversation
-        else {
-            let why = ProviderError.words(said.failure ?? String(decoding: out.stderr, as: UTF8.self))
-            let short = String(why.trimmingCharacters(in: .whitespacesAndNewlines).suffix(300))
-            throw RPCError.internalError(
-                out.timedOut
-                    ? "\(manifest.name) took too long to answer."
-                    : "\(manifest.name) didn't answer." + (short.isEmpty ? "" : " " + short))
-        }
+        else { throw Self.failed(manifest.name, out, said.failure) }
         state.withLock { $0.made[made] = aside.id }
         return .init(text: said.text, conversation: made)
+    }
+
+    private static func failed(_ name: String, _ out: Subprocess.Output, _ said: String? = nil) -> RPCError {
+        let why = ProviderError.words(said ?? String(decoding: out.stderr, as: UTF8.self))
+        let short = String(why.trimmingCharacters(in: .whitespacesAndNewlines).suffix(300))
+        return .internalError(
+            out.timedOut
+                ? "\(name) took too long to answer." : "\(name) didn't answer." + (short.isEmpty ? "" : " " + short))
     }
 
     /// Notes the program that answers `ask`, and stops it when the question was taken back meanwhile.
@@ -98,27 +100,47 @@ final class Asides: Sendable {
 
     /// The question as the copy gets it. How to answer comes with each one, because Claude Code keeps a conversation's
     /// first system prompt. It stands first, so a question isn't read as a slash command or an option, in a tag that
-    /// chats leave out, for the copy opened as one.
+    /// chats leave out, for the copy opened as one. Some programs read a file named after an @ by themselves, tools or
+    /// not: a character nobody sees comes between (`AsideWords` drops it from the answer).
     static func prompt(_ aside: SessionAside) -> String {
-        let how = "Asked aside: answer this one in a few sentences from what you know already, and change nothing."
+        let how =
+            "Asked aside: answer in a few sentences from what you know already. "
+            + "No tool works here, so when the answer takes one, say that you can't look here."
         let quote = aside.quote.map { "> " + $0.replacingOccurrences(of: "\n", with: "\n> ") }
         return ["<kelp-aside>\(how)</kelp-aside>", quote, aside.question].compactMap(\.self).joined(separator: "\n\n")
+            .replacingOccurrences(of: "@", with: "@\u{2060}")
     }
 
     /// Claude Code's tools are refused, not taken away, so the conversation is read from the cache
-    /// (`SessionRecap.arguments`). Codex may read files and nothing else.
+    /// (`SessionRecap.arguments`). Codex's are switched off kind by kind, and its MCP `servers` by name: the read-only
+    /// sandbox stops neither what a server does nor a command the person allowed for good. A patch it does stop.
+    /// Limit: a kind of tool that a later Codex adds is offered until it is named here.
     static func arguments(
-        _ program: String, codex: Bool, _ conversation: String, _ prompt: String, more: Bool, older: Bool = false
+        _ program: String, codex servers: [String]?, _ conversation: String, _ prompt: String, more: Bool,
+        older: Bool = false
     ) -> [String] {
-        if codex {
-            return [
-                program, "exec", "--sandbox", "read-only", "--json", "--skip-git-repo-check", more ? "resume" : "fork",
-                conversation, prompt
-            ]
+        guard let servers else {
+            return [program, "-p", prompt, "--resume", conversation] + (more ? [] : ["--fork-session"])
+                + ["--output-format", "stream-json", "--verbose", "--include-partial-messages"]
+                + SessionRecap.withoutTools(older: older)
         }
-        return [program, "-p", prompt, "--resume", conversation] + (more ? [] : ["--fork-session"])
-            + ["--output-format", "stream-json", "--verbose", "--include-partial-messages"]
-            + SessionRecap.withoutTools(older: older)
+        let off = servers.map { "\($0.debugDescription)={enabled=false}" }.joined(separator: ",")   // quoted as in TOML
+        return [program, "exec", "--sandbox", "read-only", "--json", "--skip-git-repo-check"]
+            + ["shell_tool", "view_image", "apps", "plugins", "goals", "hooks"].flatMap { ["--disable", $0] }
+            + ["-c", "agents.enabled=false", "-c", #"web_search="disabled""#, "-c", "mcp_servers={\(off)}"]
+            + [more ? "resume" : "fork", conversation, prompt]
+    }
+
+    /// The MCP servers in the person's settings and the project's, by the names Codex lists them under.
+    private static func servers(
+        _ name: String, _ codex: String, _ cwd: String, _ env: [String: String]
+    ) throws -> [String] {
+        struct Server: Decodable { var name: String }
+        let out = try Subprocess.run(
+            [codex, "--disable", "plugins", "--disable", "apps", "mcp", "list", "--json"], cwd: cwd, env: env,
+            timeLimit: 30)
+        guard out.status == 0 else { throw failed(name, out) }
+        return try JSONDecoder().decode([Server].self, from: out.stdout).map(\.name)
     }
 }
 
@@ -141,6 +163,7 @@ struct AsideWords {
                 Log.session.debug("a line of an answer isn’t JSON: \(error.localizedDescription)")
             }
         }
+        text.removeAll { $0 == "\u{2060}" }   // repeated from the question (`Asides.prompt`)
         return text != before
     }
 

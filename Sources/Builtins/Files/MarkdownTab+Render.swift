@@ -43,7 +43,7 @@ extension MarkdownTab {
     /// 5.5 MB script. It isn't built at all while only the source shows.
     func rerender(after delay: Duration = .zero) {
         renderTask?.cancel()
-        guard !web.isHidden else {
+        guard showsPreview else {
             dirty = true
             return
         }

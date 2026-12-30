@@ -40,24 +40,46 @@ extension PaneView {
     }
     /// Puts files, an image, a page's link or words in the message.
     func take(_ pb: NSPasteboard) -> Bool {
-        if pasteFiles(pb) { return true }
-        var paths = pb.fileURLs.map { TerminalPaths.onHost($0.path) }
-        if paths.isEmpty, let png = TerminalPaste.savedImage(pb) {
-            // A picture dragged off a page comes with words, which `pasteFiles` leaves alone.
-            if app.session(sessionId).map({ TerminalPaths.host($0.cwd) != nil }) ?? false {
-                typeOnHost([png])
-                return true
-            }
-            paths = [png]
-        }
+        if receive(pb) { return true }
+        let given = Dropped(pb, inTerminal: chat == nil)
+        put(given.files)
         // A link says its address, not its words.
-        if paths.isEmpty, let text = NSURL(from: pb)?.absoluteString ?? pb.string(forType: .string) {
-            insert(text)
-            return true
+        let words = given.files.isEmpty ? NSURL(from: pb)?.absoluteString ?? given.words : given.words
+        if let words { insert(words) }
+        return !given.files.isEmpty || words != nil
+    }
+
+    /// Takes the files that a program writes only once they are dropped (Photos, Mail): each goes in when it is there.
+    /// A browser promises a file too, beside the picture itself.
+    /// Limit: nothing shows meanwhile, and a photo that is only in iCloud takes a while.
+    private func receive(_ pb: NSPasteboard) -> Bool {
+        guard pb.availableType(from: [.fileURL, .URL]) == nil,
+            let promised = pb.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver],
+            !promised.isEmpty, let folder = Dropped.folder()
+        else { return false }
+        Self.receive(promised, folder) { [weak self, app, sessionId] file in
+            if let file { return self?.put([file.path]) ?? () }
+            let name = app.session(sessionId).map(app.catalog.displayName) ?? ""
+            Banner.show(String(localized: "Couldn’t add it to the message to \(name)"), style: .error)
         }
-        guard !paths.isEmpty else { return false }
-        attach(paths)
         return true
+    }
+    /// Has programs write what they promised into a folder, and hands over each file, or nil for one that failed. A
+    /// test sets it, because AppKit does that only in a real drag.
+    static var receive: @MainActor ([NSFilePromiseReceiver], URL, @escaping @MainActor (URL?) -> Void) -> Void = {
+        for one in $0 {
+            one.receivePromisedFiles(atDestination: $1, operationQueue: .main) { [got = $2] file, error in
+                MainActor.assumeIsolated { got(error == nil ? file : nil) }   // AppKit, on the queue it was given
+            }
+        }
+    }
+
+    private var isOnHost: Bool { app.session(sessionId).map { TerminalPaths.host($0.cwd) != nil } ?? false }
+    /// Puts files in the message, on a host once they are copied there.
+    private func put(_ files: [String]) {
+        guard !files.isEmpty else { return }
+        guard isOnHost else { return attach(files.map(TerminalPaths.onHost)) }
+        Task { [weak self] in await self?.insertFiles(files) }
     }
 
     /// Files and an image for the message: the chat view shows them as tiles, and the terminal gets their paths.
@@ -71,26 +93,16 @@ extension PaneView {
         if isHiddenOrHasHiddenAncestor { app.workbench.focusTab() } else { focus() }
     }
 
-    /// Takes the files or the image pasted into the chat view's field; false for text, which goes in as it is.
+    /// Takes the files or the image pasted into the chat view's field; false for words, which the field takes itself.
     func pasteInChat(_ pb: NSPasteboard) -> Bool {
         giveCopiedChat()
         if let long = HostDrop.savedText(pb) {
-            if app.session(sessionId).map({ TerminalPaths.host($0.cwd) != nil }) ?? false {
-                typeOnHost([long])
-            } else {
-                attach([long])
-            }
+            put([long])
             return true
         }
-        if pasteFiles(pb) { return true }
-        let files = pb.fileURLs.map { TerminalPaths.onHost($0.path) }
-        if !files.isEmpty {
-            attach(files)
-            return true
-        }
-        guard pb.string(forType: .string) == nil, let image = TerminalPaste.savedImage(pb) else { return false }
-        attach([image])
-        return true
+        let given = Dropped(pb, inTerminal: false)
+        put(given.files)
+        return !given.files.isEmpty && given.words == nil
     }
 
     /// ⌘V in a session on a host, for files or an image (`pasteFiles`); the terminal pastes everything else itself.
@@ -137,20 +149,12 @@ extension PaneView {
     /// In a session whose project is on a host, types the files or the image on the pasteboard by their paths there,
     /// once they are copied (`HostDrop`). Returns false for a session on this Mac, and for text, which goes as it is.
     func pasteFiles(_ pb: NSPasteboard) -> Bool {
-        guard let session = app.session(sessionId), TerminalPaths.host(session.cwd) != nil else { return false }
-        let files = pb.fileURLs
-        if !files.isEmpty {
-            typeOnHost(files.map(\.path))
-            return true
-        }
-        guard pb.string(forType: .string) == nil, let image = HostDrop.savedImage(pb) else { return false }
-        typeOnHost([image])
+        guard isOnHost else { return false }
+        let given = Dropped(pb, inTerminal: true)
+        guard !given.files.isEmpty else { return false }
+        put(given.files)
+        if let words = given.words { insert(words) }
         return true
-    }
-
-    /// Types `paths` once the files from this Mac are on the host.
-    private func typeOnHost(_ paths: [String]) {
-        Task { [weak self] in await self?.insertFiles(paths) }
     }
 
     /// Insert File…: the file picker, as a sheet, which takes several files. A test sets `choose`, so no panel shows.
@@ -178,9 +182,8 @@ extension PaneView {
     /// and on a host once those from this Mac are copied there (`HostDrop`). Returns what a terminal is typed for them,
     /// nil when a copy failed (the call's banner says why).
     @discardableResult func insertFiles(_ paths: [String]) async -> String? {
-        let onHost = app.session(sessionId).map { TerminalPaths.host($0.cwd) != nil } ?? false
         let there =
-            onHost
+            isOnHost
             ? await HostDrop.there(paths) { [app, sessionId] in
                 await app.call(HostPaste(sessionId: sessionId, paths: $0))
             }

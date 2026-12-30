@@ -3,6 +3,7 @@ import Core
 import DesignKit
 import TestSupport
 import Testing
+import WebKit
 import WorkbenchKit
 
 @testable import BuiltinAgents
@@ -137,6 +138,14 @@ extension OneAtATime {
                 #expect(try rig.move([(.mayBegin, 0), (.began, -20)], at: place.spot) == [false, false])
             }
             let under = NSPoint(x: rig.spot.x, y: (places.map(\.minY).min() ?? 0) - 40)
+            #expect(try rig.move([(.mayBegin, 0), (.began, -20), (.ended, 0)], at: under) == [true, true, true])
+
+            let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 120, height: 40))   // a page in the chat
+            pane.addSubview(web)
+            #expect(
+                try rig.move([(.mayBegin, 0), (.began, -20)], at: web.convert(web.bounds, to: nil).spot) == [
+                    false, false
+                ])
             #expect(try rig.move([(.mayBegin, 0), (.began, -20), (.ended, 0)], at: under) == [true, true, true])
         }
     }

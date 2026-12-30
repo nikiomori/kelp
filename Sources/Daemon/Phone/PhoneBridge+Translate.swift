@@ -39,12 +39,15 @@ struct PhoneTranslations {
 extension PhoneBridge {
     private var window: Int? { clients?.apps.max() }
 
-    /// Puts the agent's words among `turns` in the reader's language as far as they are translated, and has more made.
-    /// Returns how the chat's switch stands for the page: the language (`to`), whether it is `on`, whether some words
-    /// are still as the agent wrote them (`left`), what keeps the Mac from translating (`off`), and a question's words
-    /// by what they were, once all are there (`told`). nil where the phone has no switch.
+    /// Puts the agent's words among `turns`, and those it is writing (`saying`), in the reader's language as far as
+    /// they are translated, and has more made. Returns how the chat's switch stands for the page: the language (`to`),
+    /// whether it is `on`, whether some words are still as the agent wrote them (`left`), what keeps the Mac from
+    /// translating (`off`), and a question's words by what they were, once all are there (`told`). nil where the phone
+    /// has no switch.
     /// Limit: only for a chat that is open there. Its row in the list and a push say what the agent wrote.
-    func translate(_ turns: inout [ConversationTurns.Turn], of session: Session) -> JSONValue? {
+    func translate(
+        _ turns: inout [ConversationTurns.Turn], saying: inout String, of session: Session
+    ) -> JSONValue? {
         guard session.role == nil, !session.isBotChat, !turns.isEmpty,
             let to = ChatLanguage.reading(translations.mine)?.languageCode?.identifier
         else { return nil }
@@ -59,17 +62,15 @@ extension PhoneBridge {
         } else {
             asks = session.askWords
         }
+        saying = told(saying, isWhole: false, &left)
         for index in turns.indices.reversed() {
             if let note = turns[index].note, let asked = note.askWords {
                 translations.told([asked]).map { turns[index].text = note.told($0).words } ?? asks.append(asked)
             }
             guard turns[index].role == .agent else { continue }
-            if let made = translations.made[turns[index].text] {
-                turns[index].text = made
-                done += made.utf8.count
-            } else {
-                left.append(turns[index].text)
-            }
+            let before = left.count
+            turns[index].text = told(turns[index].text, &left)
+            if left.count == before { done += turns[index].text.utf8.count }
         }
         guard !left.isEmpty || !asks.isEmpty else { return .object(state) }
         state["left"] = true
@@ -78,6 +79,20 @@ extension PhoneBridge {
             learn(asks.isEmpty ? left : [], Array(asks.prefix(8)), after: done, for: session.id)
         }
         return .object(state)
+    }
+
+    /// `text` as far as it is translated: whole, or by the paragraphs that were while it was written. A paragraph is
+    /// once it is whole. What isn't translated yet goes to `left`.
+    private func told(_ text: String, isWhole: Bool = true, _ left: inout [String]) -> String {
+        let made = translations.made
+        if let whole = made[text] { return whole }
+        let parts = SaidWords.paragraphs(text)
+        guard !isWhole || parts.contains(where: { made[$0] != nil }) else {
+            left.append(text)
+            return text
+        }
+        left += parts.dropLast(isWhole ? 0 : 1).filter { made[$0] == nil }
+        return parts.map { made[$0] ?? $0 }.joined(separator: "\n\n")
     }
 
     private func translates(_ session: Session) -> Bool {

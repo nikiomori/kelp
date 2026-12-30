@@ -106,6 +106,21 @@ private func fx(_ records: [String], at path: String = "sessions/v2/mine/log.jso
     #expect(output("g")?.text == "1\n2")   // its start stands in the log, and ends amid a sign
 }
 
+/// Why fx ran nothing is in its result, where a rule's no has another reason.
+@Test func whatFxWasntAllowedIsToldFromWhatFailed() throws {
+    func refused(_ reason: String) throws -> String {
+        try json(["error": ["type": "tool_permission_denied", "message": "Permission denied", "reason": reason]])
+    }
+    let printed = try json(["state": "completed", "exit_code": 1, "output_delta": try refused("user_denied")])
+    let results = try [refused("user_denied"), refused("rule_denied"), printed]
+    let url = try fx(
+        all(
+            asked("Go"),
+            results.indices.map { try item("tool_call", call("\($0)", "shell", ["action": "run", "command": "make"])) },
+            results.enumerated().map { try came("\($0)", $1, ["status": "failure"]) }))
+    try expectNotRun(url, [.denied, nil, nil])
+}
+
 /// The words and the calls of a step are written down as the calls begin, all that was said so far each time, and once
 /// more when they are through.
 @Test func anFxStepIsSaidOnceAsItGoes() throws {
@@ -237,6 +252,12 @@ private func told(_ head: String, _ sent: [String: Any]) throws -> String {
                 [said("1."), item("superseded"), interrupted("failed")], asked("One"), [said("1."), said("2.")]),
             ["user Zero", "agent 0.", "user One", "agent 1.\n\n2."]
         ),
+        // Dropped amid a step.
+        (
+            try all(
+                asked("One"), [item("assistant_running", ["text": "1"]), item("superseded"), said("1.")]),
+            ["agent 1."]
+        ),
         // Refused with words of the user's.
         (
             try all(
@@ -265,6 +286,18 @@ private func told(_ head: String, _ sent: [String: Any]) throws -> String {
 func whatFxWritesDownIsSaid(records: [String], turns: [String]) throws {
     let chat = try readChat(fx(records))
     #expect(chat.turns.map { "\($0.role.rawValue) \($0.text)" + ($0.note?.more.map { ": " + $0 } ?? "") } == turns)
+}
+
+/// What comes of a call after its end was taken back stands at the end, once.
+@Test func aCallWhoseEndWasTakenBackIsOpenAgain() {
+    var out = PiLines()
+    out.call("a", "shell", [:])
+    out.ask("Go on")
+    out.change("a") { $0.words = "1" }
+    out.cut(from: 1)
+    #expect(out.open() == "a")
+    out.change("a") { $0.words = "2" }
+    #expect(out.all.count == 2 && out.open() == nil)
 }
 
 @Test func whatFxAsksIsSaid() throws {

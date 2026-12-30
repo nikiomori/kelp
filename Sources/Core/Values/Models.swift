@@ -162,7 +162,7 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var tmux: String?
     /// The current Codex thread reported by a host hook, kept after the terminal closes or its log is trimmed.
     public var codexThread: UUID?
-    /// The /goal the agent works toward: Claude Code checks it after each turn and goes on until it is met. nil: none.
+    /// The /goal it works toward, turn after turn, until Claude Code's check or Codex itself says it is met. nil: none.
     public var goal: String?
     /// Commands the agent started in the background that were still running when its turn ended, such as a test run it
     /// waits for or a dev server.
@@ -176,7 +176,7 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var answered: Bool?
     /// The answers of the one question it waits on, picked by label in `session.choose` (none: only words answer it),
     /// what each means ("" if unsaid) and its digit in the agent's own menu ("" for none, nil for 1, 2, 3). nil else.
-    public var choices: [String]?, choiceNotes: [String]?, choiceKeys: [String]?, choiceAt: Int?   // marked at first
+    public var choices: [String]?, choiceNotes: [String]?, choiceKeys: [String]?, choiceAt: Int?   // marked (-1: none)
     /// What a dialog of several questions, or one that takes several answers, asks: `session.answer` answers it whole.
     public var questions: [SessionQuestion]?
     /// Messages held until the agent's turn ends (`session.next`), in the order they go in.
@@ -188,7 +188,7 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var allowsForSession: String?
     /// The whole command a permission asks to run, when `summary` has only its first line.
     public var asksWhole: String?
-    /// What else its dialog says, read off its screen, and which question it is, as the next may have the same words.
+    /// What else its dialog says, read off its screen, and which question it is ("": only its terminal has answers).
     public var asksNote: String?, questionId: String?
     /// True while the program waits for a password (its terminal reads without echo, as sudo, ssh and `read -s` do):
     /// the app types there in Secure Keyboard Entry and shows a lock. nil otherwise, and once the line is sent.
@@ -230,12 +230,12 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// or a wake reaches the same server. They are stored and shown as the command line is: not for secrets.
     public var env: [String: String]?
     public var typed: TypedAgent?   // Set while an agent the user typed into this terminal runs (`TypedAgent`).
+    public var landed: Date?, userWrote: Bool?   // When its goal's task was merged, and if it stays (`FinishedChat`).
     /// The session whose program asked for this one (`session.create` from inside a session, `--outlive` too). The
     /// daemon sets it from the caller's process, never from what the caller sent, so an agent may act on what it
     /// started and nothing more.
     public var origin: String?
-    /// Whether Claude Code got Kelp's browser skill, and why ("on · Vite in package.json"). nil for agents without
-    /// skills.
+    /// Whether Claude Code got Kelp's browser skill, and why ("on · Vite in package.json"). nil for other agents.
     public var browser: String?
     /// Set when the session is working but nothing has been heard from it for minutes (no hook, or no output for an
     /// agent without hooks). The sidebar then says "quiet 34m", not a working ring. nil while news keeps coming.

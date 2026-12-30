@@ -44,8 +44,10 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "commandChanges", "lastEdit", "edits",
         "readFiles",   // the step's count of Reads starts again
         "interruptArmed",
-        "goalAsked",
-        "stopKeyAt",
+        "goalAsked", "goalsSeen",
+        "nextDue",   // what waits goes in at the next turn's end then: only between two turns toward a goal
+        "turnToldAt",   // its next hook tells of a turn that began or ended in the second before an update
+        "stopKeyAt", "refusedAt",
         "steering", "answersDue", "updatedTo", "turnTree", "turnFolder", "turnResult", "turnStart", "turnDrawn",
         "inTurn",
         "turnMark", "turnEndTree",
@@ -53,7 +55,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "lastSent", "lastSentAt", "turnPrompt", "turnSent",
         "retries",   // its `continueAt` is the record's: an update only starts the count of retries again
         "menuID", "approval", "kelpQuestions",   // its commands' waits end with the daemon they waited on
-        "namesNextBy",   // a moment, over by then
+        "namesNextBy", "noticesDue",   // a moment, over by then
         "askedWords",   // noted again at the next look, while the question stands (`wordQuestion`)
         "told",   // the project's pages are told once more
         "saying",   // shown again from the conversation's file once the message is over

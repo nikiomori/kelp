@@ -97,6 +97,24 @@ private func payload(_ json: String) throws -> JSONValue {
     #expect(AgentCommand.short("X=1 Y='a b'") == "X=1 Y='a b'")
 }
 
+/// What a step sets for itself isn't what it runs; a word with "=" further on is a part of that.
+@Test(arguments: [
+    ("A=1 make", "make"), ("A= make", "make"), ("_a1=x B=2  make -j8", "make -j8"), ("A=$(ls -a) make", "make"),
+    (#"A="x; y"z B='c && d' make"#, "make"), (#"A="x make"#, "make"), ("A=1;\n B=2 /bin/ls /tmp", "ls /tmp"),
+    ("make A=1", "make A=1"), ("1A=2 make", "1A=2 make"), ("a-b=1 make", "a-b=1 make"), ("=1 make", "=1 make")
+])
+func whatAStepSetsForItselfIsntSaid(command: String, short: String) {
+    #expect(AgentCommand.short(command) == short)
+}
+
+/// Every row and tab asks at every news of an agent: a long script costs what its first step does.
+@Test func aLongScriptIsReadToItsFirstStep() {
+    let script = "cd /p && python3 - <<'EOF'\n" + String(repeating: "print(\"a; b\"); x = 1\n", count: 200_000)
+    let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+    #expect(AgentCommand.short(script) == "python3 - <<'EOF'")
+    #expect(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start < 50_000_000)
+}
+
 /// Droid calls its shell tool Execute.
 @Test func droidsExecuteIsACommand() throws {
     let v = try payload(

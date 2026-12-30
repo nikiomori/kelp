@@ -63,12 +63,11 @@ final class SessionTab: SwitchingTab {
     var badge: TabBadge? { .of(session, meter: app.latest(ContextEvent.self, sessionId)?.shown) }
     /// The grid of a pane on screen only, because a hidden pane's grid is from whatever size it last had.
     var terminalGrid: (cols: Int, rows: Int)? { pane.window == nil ? nil : pane.gridSize }
+    /// None for a running agent: its tab has the sidebar's card under the pointer. The words here change with each step
+    /// of an agent, and a tab that changed is set anew, all of it.
     var toolTip: String? {
-        session.map {
-            "\(title) — \($0.statusWords)" + ($0.says(app.asks).map { "\n\($0)" } ?? "")
-                + ($0.workingElsewhere.map { "\n\($0)" } ?? "")
-                + ($0.backgroundTip.map { "\n\($0)" } ?? "")
-        }
+        guard let session, session.isTerminal || session.status == .exited else { return nil }
+        return "\(title) — \(session.statusWords)" + (session.says(app.asks).map { "\n\($0)" } ?? "")
     }
     func focus() { pane.focus() }
     func sendSelectionToAgent() -> Bool { pane.sendSelectionToAgent() }

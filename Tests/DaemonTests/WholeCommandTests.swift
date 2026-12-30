@@ -38,7 +38,8 @@ private func asks(_ id: String, _ tool: String, _ input: [String: JSONValue]) ->
     #expect(try await waitFor { try await row()?.asksWhole == nil })
 }
 
-/// A no to oh-my-pi's plan is Esc in its terminal, which closes the review. Its hook isn't answered.
+/// A no to oh-my-pi's plan is Esc in its terminal, which closes the review. Its hook isn't answered. One given to the
+/// plan before this one closes nothing.
 @Test func aNoToOhMyPisPlanIsEsc() async throws {
     let w = try daemon(agents: [
         AgentManifest(
@@ -52,6 +53,8 @@ private func asks(_ id: String, _ tool: String, _ input: [String: JSONValue]) ->
     #expect(try await waitFor(5) { try await c.call(SessionRead(id: id)).contains("ready") })
     _ = try await c.call("session.hook", asks(id, PlanAsk.tool, [:]))
     #expect(try await waitFor { try await c.call(SessionList()).first { $0.id == id }?.summary == PlanAsk.question })
+    let late = SessionChoose(id: id, answer: "deny", question: PlanAsk.question, questionId: UUID().uuidString)
+    #expect(try await !c.call(late))
     #expect(try await c.call(SessionChoose(id: id, answer: "deny", question: PlanAsk.question)))
     #expect(try await waitFor(5) { try await c.call(SessionRead(id: id)).contains("ESCAPED") })
 }

@@ -211,7 +211,8 @@ import os
 }
 
 /// A branch group whose work is in the base branch goes by itself: removed with nobody on it, archived with its chat.
-/// One opened on a branch that was there already, one with uncommitted files and one with nothing done stay.
+/// One opened on a branch that was there already, one with uncommitted files, one with nothing done and one on screen
+/// stay. An agent's branch goes though the user wrote in the chat that made it, which is on another screen.
 @Test func aBranchWhoseWorkLandedGoesByItself() async throws {
     let w = try await world(agents: [
         AgentManifest(id: "sleepy", name: "Sleepy", command: "/bin/zsh", args: ["-c", "sleep 600", "x"])
@@ -220,6 +221,13 @@ import os
     try Git.run(["branch", "old"], cwd: w.repo.path, remotes: .none)   // there before any group
     let done = try await workspace(w, "done"), chatted = try await workspace(w, "chatted")
     let dirty = try await workspace(w, "dirty"), idle = try await workspace(w, "idle")
+    let shown = try await workspace(w, "shown")
+    var helpers = try await workspace(w, "helpers")
+    let home = try await firstWorkspace(w)
+    var maker = Session(worktreeId: home.id, cwd: home.path, command: "agent", status: .idle)
+    maker.userWrote = true
+    helpers.madeBy = try w.d.store.save(maker).id
+    try w.d.store.save(helpers)
     var asked = WorktreeCreate(repoId: w.repo.id, branch: "old", setup: false)
     asked.existing = true
     let old = try await w.c.call(asked).worktree
@@ -228,16 +236,19 @@ import os
         try Git.run(["add", name], cwd: ws.path, remotes: .none)
         try Git.run(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", name], cwd: ws.path, remotes: .none)
     }
-    for ws in [done, chatted, dirty] { try commit(ws, ws.branch + ".txt") }
+    for ws in [done, chatted, dirty, shown, helpers] { try commit(ws, ws.branch + ".txt") }
     try "wip".write(toFile: dirty.path + "/wip.txt", atomically: true, encoding: .utf8)
-    _ = try await w.c.call(SessionCreate(worktreeId: chatted.id, agent: "sleepy"))
-    for branch in ["done", "chatted", "dirty", "old"] {
+    for ws in [chatted, shown] { _ = try await w.c.call(SessionCreate(worktreeId: ws.id, agent: "sleepy")) }
+    let screen = ShownUI.Workspace(id: shown.id, name: "shown", path: shown.path, branch: "shown")
+    _ = try await w.c.call(UIPublish(state: ShownUI(workspace: screen)))
+    for branch in ["done", "chatted", "dirty", "old", "shown", "helpers"] {
         try Git.run(["merge", "-q", "--no-edit", branch], cwd: w.repo.path, remotes: .none)
     }
     w.d.workspaces.headQueue.sync { w.d.workspaces.tidyBranches(in: w.repo.id) }
     #expect(try w.d.store.worktree(done.id) == nil && !Git.branchExists(w.repo.path, "done", remotes: .none))
     #expect(try w.d.store.worktree(chatted.id)?.archived == true)
-    for kept in [dirty, idle, old] { #expect(try w.d.store.worktree(kept.id)?.archived == false) }
+    #expect(try w.d.store.worktree(helpers.id)?.archived != false)
+    for kept in [dirty, idle, old, shown] { #expect(try w.d.store.worktree(kept.id)?.archived == false) }
 }
 
 /// Only the project's own HEAD moves its workspaces: git writes FETCH_HEAD and ORIG_HEAD on a fetch or a merge, and a

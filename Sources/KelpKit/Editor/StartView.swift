@@ -58,7 +58,13 @@ final class StartView: NSView {
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.symbolConfiguration = .chrome(Metrics.iconEmpty)
         icon.contentTintColor = .tertiaryLabelColor
-        let title = NSTextField(labelWithString: app.groupName(w) ?? app.projectName(w.repoId) ?? w.displayName)
+        let title = NSTextField(labelWithString: "")
+        track(owner: title) {   // a group whose only chat moves out loses its name while this page is up
+            let group = app.worktree(w.id) ?? w
+            return app.groupName(group) ?? app.projectName(group.repoId) ?? group.displayName
+        } changed: { [weak title] in
+            title?.stringValue = $0
+        }
         title.font = .ui(TextSize.title, weight: .semibold)
         title.lineBreakMode = .byTruncatingTail
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

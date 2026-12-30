@@ -1,3 +1,4 @@
+import AgentData
 import Agents
 import Core
 import Foundation
@@ -30,6 +31,14 @@ extension LiveSession {
         }
     }
 
+    /// What takes the turn up again. Codex answers a "continue", and leaves a goal that the limit stopped where it is.
+    private static func goOn(_ state: State) -> String {
+        guard state.record.agent == Session.codexAgent, let chat = state.kept.transcript,
+            CodexGoal.open(in: URL(fileURLWithPath: chat))?.isLimited == true
+        else { return "continue" }
+        return "/goal resume"
+    }
+
     /// Types the continue once it is time and nothing is in the way (a half-typed line waits for its author), inside
     /// `state.withLock`. An agent that went on by itself (Claude Code can) has lost its `continueAt` by then, so it
     /// isn't told twice.
@@ -39,7 +48,7 @@ extension LiveSession {
         else { return }
         state.record.continueAt = nil
         state.trail.add("typed continue")
-        type("continue", enter: true, paste: false, from: .goOn, &state)
+        type(Self.goOn(state), enter: true, paste: false, from: .goOn, &state)
         emit(state.record)
     }
 

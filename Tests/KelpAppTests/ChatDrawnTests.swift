@@ -309,6 +309,20 @@ extension OneAtATime {
         return (window, try #require(view.allSubviews(of: NSScrollView.self).first))
     }
 
+    /// A text at the page's top stays there as the chat changes over it, also one that had no height yet.
+    @Test(arguments: [CGFloat(0), 20]) func theTextAtTheTopStays(height: CGFloat) throws {
+        let handle = ChatScroll.Handle(), (window, scroll) = try pageOfRows(Rows(), handle), page = scroll.contentView
+        let inside = try #require(scroll.allSubviews(of: ChatScroll.Inside.self).first),
+            text = NSTextField(labelWithString: "Line")
+        text.frame = NSRect(x: 0, y: 1500, width: 100, height: height)
+        inside.superview?.superview?.addSubview(text)
+        page.scroll(to: NSPoint(x: 0, y: 1500))
+        handle.stays()
+        text.frame = NSRect(x: 0, y: 1700, width: 100, height: 20)
+        window.contentView?.layoutSubtreeIfNeeded()
+        #expect(page.bounds.minY == 1700)
+    }
+
     /// In a chat that shows translated, what is still to come is translated before it comes. Else each text would
     /// change as it is read, and move those under it.
     @Test func whatComesOverThePageIsTranslated() async throws {

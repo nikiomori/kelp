@@ -38,7 +38,7 @@ struct AskCard: View {
                         .padding(.horizontal, Metrics.gapWide)
                     look(String(localized: "Open in OpenBot")) { PreviewLinks.openInOpenBot(bot) }
                 } else {
-                    look(String(localized: "Show Terminal")) { model.showTerminal() }
+                    look(String(localized: "Show Terminal")) { model.showTerminal(true) }
                 }
             }
         }
@@ -253,5 +253,18 @@ struct AnswerRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityAddTraits(ticked ?? chosen ? .isSelected : [])
+    }
+}
+
+extension ChatModel {
+    /// What its card is set up for. An agent may ask first and say what it offers a moment later (oh-my-pi), and ask
+    /// the next in the same words (`id`).
+    struct Card: Equatable { let question: String, questions: [SessionQuestion]?, choices: [String]?, id: String? }
+    var card: Card? {
+        asks == nil
+            ? nil
+            : session.map {
+                Card(question: $0.summary, questions: $0.questions, choices: $0.choices, id: $0.questionId)
+            }
     }
 }

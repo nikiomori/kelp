@@ -85,7 +85,7 @@ public enum OpenCodeChat {
         guard let id = url.fragment, Self.url(id, in: url) != nil else { return nil }
         return AgentDatabases.copied(url) { db in
             var messages: [[[String: Any]]] = [], size = 0, whole = true, model: [String: Any]?, old = false
-            var used: Int?, window: Int?, agent: String?
+            var used: Int?, window: Int?, agent: String?, isShorter = false
             let row = { (st: OpaquePointer) in
                 guard size < count else { return whole = false }
                 let raw = [AgentDatabases.blob(st, 1), AgentDatabases.blob(st, 2)]
@@ -95,20 +95,26 @@ public enum OpenCodeChat {
                 let own = message["content"] as? [[String: Any]] ?? []
                 var blocks = own.isEmpty ? JSONL.object(parts)?["parts"] as? [[String: Any]] ?? [] : own
                 if old { (message, blocks) = asNow(message, blocks) }
+                let type = AgentDatabases.text(st, 0)
+                guard type != "compaction" else {   // the model, the agent and the size are its own
+                    let lines = shortened(message, blocks)
+                    isShorter = isShorter || lines.first?["type"] as? String == type
+                    return messages.append(lines)
+                }
                 let runs = message["model"] as? [String: Any]
                 model = model ?? runs
                 agent = agent ?? message["agent"] as? String
-                if used == nil, let tokens = tokens(message), let provider = runs?["providerID"] as? String,
+                if used == nil, !isShorter, let tokens = tokens(message), let provider = runs?["providerID"] as? String,
                     let id = runs?["id"] as? String
                 {
                     used = tokens
                     window = ModelWindows.modelsDev(provider, id, in: ModelWindows.cache(for: url, in: caches))
                 }
-                messages.append(
-                    lines(AgentDatabases.text(st, 0), message, blocks, id: AgentDatabases.text(st, 3)))
+                messages.append(lines(type, message, blocks, id: AgentDatabases.text(st, 3)))
             }
             let rows = """
-                FROM session_message m WHERE session_id = '\(id)' AND type IN ('user', 'assistant', 'synthetic')
+                FROM session_message m WHERE session_id = '\(id)'
+                AND type IN ('user', 'assistant', 'synthetic', 'compaction')
                 """
             let parts = """
                 (SELECT json_object('parts', json_group_array(json(data))) FROM
@@ -122,18 +128,25 @@ public enum OpenCodeChat {
                 AgentDatabases.query(
                     db,
                     """
-                    SELECT json_extract(data, '$.role'), data,
+                    SELECT iif(json_extract(data, '$.summary') = 1, 'compaction', json_extract(data, '$.role')), data,
                      (SELECT json_object('parts', json_group_array(json(data))) FROM
                      (SELECT data FROM part WHERE message_id = m.id ORDER BY id)), id
                     FROM message m WHERE session_id = '\(id)' ORDER BY time_created DESC, id DESC
                     """, row: row)
+            }
+            var goal: [[String: Any]] = []
+            if old {   // Kilo keeps it with the chat
+                AgentDatabases.query(db, "SELECT metadata FROM session WHERE id = '\(id)'") { st in
+                    let kept = JSONL.object(AgentDatabases.blob(st, 0))?["kilo.goal"] as? [String: Any]
+                    goal = [ChatLines.goal(kept?["text"], kept?["status"])]
+                }
             }
             let effort = model?["variant"] as? String
             let modes: [String: ChatSetup.Mode] = ["build": .manual, "code": .manual, "plan": .plan]
             let setup = ChatLines.setup(
                 model: model?["id"] as? String, effort: effort == "default" ? nil : effort,
                 mode: agent.flatMap { modes[$0] }, used: used, window: window)
-            return (ChatLines.data(messages.reversed().flatMap { $0 } + setup), whole)
+            return (ChatLines.data(messages.reversed().flatMap { $0 } + goal + setup), whole)
         }
     }
 
@@ -168,8 +181,12 @@ public enum OpenCodeChat {
             let words = (error["data"] as? [String: Any])?["message"] ?? name
             message["error"] = ["type": name, "message": words]
         }
-        // What the program added to a prompt for the model is marked.
-        let said = parts.filter { $0["synthetic"] as? Bool != true && $0["ignored"] as? Bool != true }
+        // What the program added to a prompt for the model is marked, and so is the command that set Kilo a goal, which
+        // its model gets in other words. A prompt to sum up says nothing else.
+        let said = parts.filter {
+            $0["synthetic"] as? Bool != true && $0["type"] as? String != "compaction"
+                && ($0["ignored"] as? Bool != true || ($0["text"] as? String)?.hasPrefix("/goal ") == true)
+        }
         if message["role"] as? String == "user" {
             message["text"] = JSONL.texts(said).joined(separator: "\n\n")
             message["woke"] = said.isEmpty ? JSONL.texts(parts) : nil
@@ -200,6 +217,14 @@ public enum OpenCodeChat {
         ((of as? [String: Any])?[key] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
     }
 
+    /// The summary that the conversation goes on from, or why there is none.
+    private static func shortened(_ message: [String: Any], _ blocks: [[String: Any]]) -> [[String: Any]] {
+        let words = message["summary"] as? String ?? JSONL.texts(blocks).joined(separator: "\n\n")
+        let isOver = message["status"] as? String == "completed" || date(message["time"], "completed") != nil
+        guard isOver, message["error"] == nil else { return answer(message, []) }
+        return [ChatLines.compacted(words, at: date(message["time"], "created") ?? .distantPast)]
+    }
+
     private static func lines(
         _ type: String, _ message: [String: Any], _ blocks: [[String: Any]], id: String
     ) -> [[String: Any]] {
@@ -207,8 +232,11 @@ public enum OpenCodeChat {
         guard let woke = message["woke"] as? [String] ?? (type == "user" ? nil : JSONL.texts(message["text"])) else {
             return [prompt(message, id: id)]
         }
-        // The program's own words, which wake an agent when one that it started ends.
+        // The program's own words, which wake an agent when one that it started ends, and begin each turn to a goal.
         let at = date(message["time"], "created") ?? .distantPast
+        if let set = woke.first?.firstMatch(of: goalSet.regex)?.1 {
+            return [ChatLines.goal(typed: String(set), at: at)]
+        }
         return woke.compactMap(helper).map { ChatLines.ended($0, at: at) }
     }
 
@@ -218,6 +246,10 @@ public enum OpenCodeChat {
         (?s) ^ <(?:task|background-result)\ [^\n]*?(?:id|sessionID)="(ses_\w+)"\ state="(\w+)" [^\n]* >\n
         (?: <summary> [^\n]* \n )? (?: <task_\w+>\n )? (.*?) (?: \n</task_\w+> )? \n</(?:task|background-result)>
         /#)
+
+    /// What it says of a goal when the user has set it.
+    private static let goalSet = HeldRegex(
+        /^A goal is now active [\s\S]*?untrusted_objective>\n([\s\S]*?)\n<\/untrusted_objective>/)
 
     private static func helper(in words: String) -> ChatLines.Helper? {
         guard let told = words.firstMatch(of: told.regex) else { return nil }
@@ -271,7 +303,8 @@ public enum OpenCodeChat {
                     continue
                 }
                 at = ended ?? at
-                out.append(ChatLines.message(result(id, state, failed: failed, helper: helper), at: at))
+                let came = result(id, state, failed: failed, notRun: notRun(name, state), helper: helper)
+                out.append(ChatLines.message(came, at: at))
             default: break
             }
         }
@@ -283,12 +316,29 @@ public enum OpenCodeChat {
             } else {
                 out.append(ChatLines.failed(error["message"], at: at))
             }
+        } else if message["finish"] as? String == "stop" {
+            // An agent that it started may wake it once more: what it says then is an answer of its own.
+            out.append(ChatLines.message(["role": "assistant", "content": [], "stopReason": "stop"], at: at))
         }
         return out
     }
 
+    /// Why a call never ran, which only its words tell. Those of one left out are those of one stopped amid its work:
+    /// a command that began has its shell in its details, and a file is written in no time.
+    private static func notRun(_ name: String, _ state: [String: Any]) -> WorkLog.NotRun? {
+        let no = "The user rejected permission to use this specific tool call"   // Kilo's, with what the user said
+        switch (state["error"] as? [String: Any])?["message"] as? String ?? "" {
+        case "The user declined this tool call", no + ".": return .denied
+        case let words where words.hasPrefix(no + " with the following feedback: "): return .denied
+        case "Permission request cancelled because the location shut down.": return .skipped
+        case "Tool execution interrupted" where ["shell", "write", "edit"].contains(name) && state["metadata"] == nil:
+            return .skipped
+        default: return nil
+        }
+    }
+
     private static func result(
-        _ id: String, _ state: [String: Any], failed: Bool, helper: ChatLines.Helper?
+        _ id: String, _ state: [String: Any], failed: Bool, notRun: WorkLog.NotRun?, helper: ChatLines.Helper?
     ) -> [String: Any] {
         let detail = state["metadata"] as? [String: Any]
         var content = (state["content"] as? [[String: Any]] ?? []).compactMap { block in
@@ -304,7 +354,8 @@ public enum OpenCodeChat {
         let asked = ChatLines.answers((state["input"] as? [String: Any])?["questions"]) { _ in "" }.map(\.question)
         let answers = (detail?["answers"] as? [[String]] ?? []).map { $0.joined(separator: ", ") }
         return ChatLines.result(
-            id, content, diff: diff, failed: failed || code != 0, answers: Array(zip(asked, answers)), helper: helper)
+            id, content, diff: diff, failed: failed || code != 0, notRun: notRun, answers: Array(zip(asked, answers)),
+            helper: helper)
     }
 
     /// A picture's bytes, as they are or in a data: link.

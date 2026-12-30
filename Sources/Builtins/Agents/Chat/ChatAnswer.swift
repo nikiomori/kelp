@@ -35,6 +35,8 @@ struct ChatAnswer: Equatable {
             (given, prompt, open) = (id, nil, nil)
         }
         for turn in turns {
+            // Words it was stopped in are its answer once it goes on by itself.
+            if turn.role != .user, turn.note == nil, stopped != nil, open?.1.ended == stopped { close() }
             switch turn.role {
             case .user where turn.amid == true: break
             case .user:

@@ -10,6 +10,8 @@ public struct TaskTree: Codable, Sendable, Equatable, Identifiable {
     public enum State: String, Codable, Sendable, CaseIterable {
         /// Its tasks are being made, or wait for the user's first OK. Nothing runs.
         case draft
+        /// The user put it under Later, as it is. Nothing runs before they start it.
+        case later
         /// Its tasks start by themselves.
         case running
         /// The user holds it: a task at work goes on, and no other starts.
@@ -22,6 +24,7 @@ public struct TaskTree: Codable, Sendable, Equatable, Identifiable {
     }
 
     public var id = UUID().uuidString
+    /// The project it is for. A task may be in another one (`TreeTask.repoId`).
     public var repoId: String, words: String
     /// A short name for it, which its agent gives it.
     public var title: String?
@@ -38,6 +41,19 @@ public struct TaskTree: Codable, Sendable, Equatable, Identifiable {
     public init(repoId: String, words: String) { (self.repoId, self.words) = (repoId, words) }
 
     public subscript(_ id: String) -> TreeTask? { tasks.first { $0.id == id } }
+
+    /// The project `task` is in.
+    public func project(of task: TreeTask) -> String { task.repoId ?? repoId }
+    /// The projects its tasks are in, each once.
+    public var projects: [String] {
+        let all = tasks.filter { $0.state != .dropped }.map(project)
+        return all.isEmpty ? [repoId] : all.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+    /// Whether it is only a list: no task builds on another, so there is no order to show.
+    public var isList: Bool {
+        let tasks = tasks.filter { $0.state != .dropped }
+        return !tasks.isEmpty && tasks.allSatisfy { task in !tasks.contains { task.needs.contains($0.id) } }
+    }
 
     /// What it goes by: the user's words until it has a name.
     public var name: String { title ?? words }
@@ -68,7 +84,7 @@ public struct TaskTree: Codable, Sendable, Equatable, Identifiable {
         case stuck(Int)
     }
     public func asks(in chat: Session?, now: Date = Date()) -> Ask? {
-        guard !state.isOver, !isPlanned(in: chat, now: now) else { return nil }
+        guard !state.isOver, state != .later, !isPlanned(in: chat, now: now) else { return nil }
         if state == .draft || tasks.allSatisfy({ $0.state == .dropped }) { return .plan }
         let new = tasks.count { !$0.allowed && $0.state == .planned }, stuck = tasks.count { $0.state == .stuck }
         return new > 0 ? .changed(new) : !openQuestions.isEmpty ? .answer : stuck > 0 ? .stuck(stuck) : nil
@@ -125,6 +141,8 @@ public struct TreeTask: Codable, Sendable, Equatable, Identifiable {
     public var needs: [String]
     /// The agent to give it to, or nil for the project's usual one.
     public var agent: String?
+    /// The project it is in, or nil for its tree's.
+    public var repoId: String?
     public var state = State.planned
     /// Whether the user's OK covers it, as it is now.
     public var allowed = false
@@ -132,9 +150,12 @@ public struct TreeTask: Codable, Sendable, Equatable, Identifiable {
     /// Why it is stuck.
     public var note: String?
 
-    public init(id: String, title: String, words: String, done: String, needs: [String] = [], agent: String? = nil) {
+    public init(
+        id: String, title: String, words: String, done: String, needs: [String] = [], agent: String? = nil,
+        repoId: String? = nil
+    ) {
         (self.id, self.title, self.words, self.done) = (id, title, words, done)
-        (self.needs, self.agent) = (needs, agent)
+        (self.needs, self.agent, self.repoId) = (needs, agent, repoId)
     }
 }
 
@@ -158,6 +179,7 @@ extension TaskTree {
             let lacks = lacks(task).map(\.id)
             if task.state == .planned, !lacks.isEmpty { line += "  (after \(lacks.joined(separator: ", ")))" }
             if task.state == .planned, !task.allowed { line += "  (waits for the user's OK)" }
+            if let repo = task.repoId, repo != repoId { line += "  in \(repo.prefix(8))" }
             if let number = task.number { line += "  #\(number)" }
             if let chat = task.chat { line += "  chat \(chat.prefix(8))" }
             lines += [line, "    words: \(task.words)", "    done: \(task.done)"]

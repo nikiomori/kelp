@@ -9,6 +9,8 @@ import WebKit
 final class PlaceGlance: NSView {
     enum Way { case close, tab, split }
     let page: BrowserTab
+    /// The space it was opened in, whose logins it has, and the tab it lies over.
+    var under: (space: String, tab: String?)?
     private let ground = FillStack(), card: Card, name = NSTextField(labelWithString: "")
     private let buttons: [IconButton], isOverChats: Bool
     private let onWay: (Way) -> Void
@@ -102,18 +104,29 @@ extension BrowserPlace {
         closeGlance()
         let page = BrowserTab(uri: address, app: app, workspace: all.current, home: self)
         let glance = PlaceGlance(page) { [weak self] in self?.glance(goes: $0) }
+        glance.under = (space: all.current, tab: tabs.front)
         self.glance = glance
         half.cover(with: glance)
         if view.window != nil { page.focus() }
     }
 
-    /// Lets go of the page looked at.
+    /// Lets go of the page looked at. One with something typed in it stays as a tab behind the others, unless the user
+    /// agreed to lose that: they only went elsewhere.
     func closeGlance() {
         guard let gone = glance else { return }
+        let page = gone.page
         gone.removeFromSuperview()
         glance = nil
-        gone.page.asked.leaving.agreed = true
-        Task { _ = await gone.page.close() }
+        let holds = !page.holds.typed.isEmpty && !page.asked.leaving.agreed
+        if holds, let under = gone.under, all.space(under.space) != nil {
+            page.placeBar.isFlat = false
+            var id = ""
+            all.change(under.space) { id = $0.tabs.open(page.uri, from: under.tab, inFront: false) }
+            live[id] = page
+            return
+        }
+        page.asked.leaving.agreed = true
+        Task { _ = await page.close() }
     }
 
     func glance(goes way: PlaceGlance.Way) {

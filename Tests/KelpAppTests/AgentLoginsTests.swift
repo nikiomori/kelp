@@ -123,11 +123,16 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
             return ("303 See Other\r\nSet-Cookie: who=\(half)\r\nLocation: /home", "")
         case (_, "/code"):
             return ("200 OK", Self.codeForm(head.firstMatch(of: /half=(\w+)/).map { String($0.1) } ?? ""))
+        case ("POST", "/session") where user == "mailed":
+            return ("200 OK", Self.signIn("<p role=alert>Confirm your e-mail first</p>"))
         case ("POST", "/session") where right:
             return ("303 See Other\r\nSet-Cookie: who=\(user)\r\nLocation: /home", "")
         case ("POST", "/session"):
             // It shows what was typed, as some sites do.
             return ("200 OK", Self.signIn("<p role=alert>Wrong password</p>", typed: form["password"] ?? ""))
+        case ("POST", "/accounts") where user == "quiet":   // made, and the page is left as it was
+            accounts[user] = form["password"]
+            return ("204 No Content", "")
         case ("POST", "/accounts") where accounts[user] == nil && form["terms"] == "on" && form["plan"] == "team":
             accounts[user] = form["password"]
             return ("303 See Other\r\nLocation: /login", "")   // it wants a sign-in next
@@ -292,10 +297,10 @@ final class LoginSite: @unchecked Sendable {   // its state is only touched on `
         return try await tab.browse(action, .object(args.merging(own) { $1 }))
     }
     func js(_ script: String) async throws -> JSONValue { try await run(.eval, ["js": .string(script)]) }
-    func save(_ name: String, _ password: String, _ tags: [String] = [BrowserPasswords.Tag.test]) async throws {
+    func save(_ name: String, _ password: String, _ rule: BrowserPasswords.Rule = .use) async throws {
         let login = try #require(Login(site: site.origin, username: name))
         try await passwords.save(password, for: login)
-        try await passwords.setTags(tags, for: login)
+        try await passwords.set(rule, for: [login])
     }
     func entry(_ name: String) async throws -> BrowserPasswords.Entry? {
         try await passwords.entries().first { $0.login.origin == site.origin && $0.login.username == name }
@@ -332,7 +337,7 @@ extension OneAtATime {
         try await withSite("/login") { page in
             #expect(try await page.run(.login)["accounts"] == .array([]))
             try await page.save("ada", adas)
-            try await page.save("hidden", "x", [BrowserPasswords.Tag.hidden])
+            try await page.save("hidden", "x", .hidden)
             let listed = try await page.run(.login)
             #expect(listed["accounts"] == .array([.object(["user": "ada"])]))
             #expect(await page.refused(.login, ["account": "hidden"]) == page.refused(.login, ["account": "hidden"]))
@@ -380,29 +385,57 @@ extension OneAtATime {
         }
     }
 
-    /// A password the user wants to be asked about: the answer is the question, and only their Allow for this very
-    /// site and account signs in. It holds until they take it back.
+    /// A login the user wants to be asked about: the answer is the question, and only their Allow for this very site
+    /// and account signs in. It holds until they take it back.
     @Test(.timeLimit(minutes: 1)) func aPasswordIsAskedForOnce() async throws {
         try await withSite("/login") { page in
-            try await page.save("ada", adas, [])
-            let ask = try #require(try await page.run(.login, ["account": "1"])["ask"])
-            #expect(ask["user"] == "ada" && ask["origin"]?.string == page.site.origin)
+            try await page.save("ada", adas, .ask)
+            let ask = try #require(try await page.run(.login)["ask"])
+            #expect(ask["kind"] == "login" && ask["user"] == "ada" && ask["origin"]?.string == page.site.origin)
             for other in [["origin": "https://other.test", "user": "ada"], ["origin": ask["origin"]!, "user": "ben"]]
                 as [[String: JSONValue]]
             {
-                let said = try? await page.run(.login, ["account": "ada", "allowed": .object(other)])
+                let claim = other.merging(["kind": "login"]) { $1 }
+                let said = try? await page.run(.login, ["account": "ada", "allowed": .object(claim)])
                 #expect(said == nil || said?["ask"] != nil)
             }
-            #expect(try await page.entry("ada")?.ruling == .ask && page.site.seen.allSatisfy { !$0.hasPrefix("POST") })
-            #expect(
-                try await page.run(.login, ["account": "1", "allowed": ask])["page"]?.string?.contains("ada") == true)
-            #expect(try await page.entry("ada")?.ruling == .use)
+            #expect(try await page.entry("ada")?.rule == .ask && page.site.seen.allSatisfy { !$0.hasPrefix("POST") })
+            #expect(try await page.run(.login, ["allowed": ask])["page"]?.string?.contains("ada") == true)
+            #expect(try await page.entry("ada")?.rule == .use)
             _ = try await page.run(.open, ["url": .string(page.site.origin + "/login")])
             #expect(try await page.run(.login, ["account": "1"])["ask"] == nil)   // not asked again
-            let login = try #require(Login(site: page.site.origin, username: "ada"))
-            try await page.passwords.allow(login, false)
+            try await page.save("ada", adas, .ask)
             _ = try await page.run(.open, ["url": .string(page.site.origin + "/home")])
-            #expect(await page.refused(.login, ["account": "1"]).contains("No sign-in form"))   // nobody is asked yet
+            #expect(await page.refused(.login, [:]).contains("No sign-in form"))   // nobody is asked yet
+        }
+    }
+
+    /// The agent hears no name of a login it wasn't allowed: that the user may have others, and how to ask for them.
+    /// Of several, the user picks one on the card; one they hid isn't among them.
+    @Test(.timeLimit(minutes: 1)) func anAgentHearsOfNoLoginItMayNotUse() async throws {
+        try await withSite("/login") { page in
+            try await page.save("ada", adas, .ask)
+            try await page.save("other", "x", .ask)
+            try await page.save("hidden", "x", .hidden)
+            let form = try await page.run(.reload)["form"]
+            #expect(form == .object(["kind": "signIn", "accounts": 0, "others": "Kelp"]))
+            let answer = try await page.run(.login), ask = try #require(answer["ask"])
+            #expect(ask["kind"] == "pick" && ask["manager"] == nil && !"\(answer)".contains("ada"), "\(answer)")
+            let asks = page.app.part { LoginAsks() }
+            #expect(asks.asks["c1"]?.users == ["ada", "other"])
+            #expect(await page.refused(.login, ["allowed": ask]).contains("didn't say which account"))
+            asks.asks["c1"]?.picked = "ada"
+            let signedIn = try await page.run(.login, ["allowed": ask])
+            #expect(signedIn["page"]?.string?.contains("Hi, ada") == true, "\(signedIn)")
+
+            try await page.run(.open, ["url": .string(page.site.origin + "/login")])
+            let listed = try await page.run(.login)
+            #expect(listed["accounts"] == .array([.object(["user": "ada"])]) && listed["others"] == "Kelp")
+            let more = try await page.run(.login, ["account": "kelp"])["ask"]
+            #expect(more?["kind"] == "login" && more?["user"] == "other")
+            try await page.save("other", "x", .hidden)
+            #expect(try await page.run(.login)["others"] == nil)
+            #expect(await page.refused(.login, ["account": "kelp"]).contains("No account kelp"))
         }
     }
 
@@ -460,8 +493,8 @@ extension OneAtATime {
             let entry = try #require(try await page.entry("buyer1"))
             let password = try await page.passwords.password(for: entry.login)
             #expect(password.count == 20 && page.site.password(of: "buyer1") == password)
-            #expect(entry.purpose == "buyer with an empty cart" && entry.tags == [BrowserPasswords.Tag.test])
-            #expect(entry.maker == Chat(title: "Search ranking", agent: "claude") && entry.ruling == .use)
+            #expect(entry.purpose == "buyer with an empty cart")
+            #expect(entry.maker == Chat(title: "Search ranking", agent: "claude") && entry.rule == .use)
             #expect(try await !page.finds(password))
 
             let join = { try await page.run(.open, ["url": .string(page.site.origin + "/join")]) }
@@ -476,6 +509,26 @@ extension OneAtATime {
             _ = try await page.run(.open, ["url": .string(page.site.origin + "/login")])
             let listed = try await page.run(.login)
             #expect(listed["accounts"]?.array?.first?["for"] == "buyer with an empty cart")
+        }
+    }
+
+    /// An account the site may have made keeps its password, as nobody else knows it: the site wants an e-mail confirmed
+    /// before the first sign-in, or says nothing at all. The agent hears that it's kept.
+    @Test(
+        .timeLimit(minutes: 1),
+        arguments: [("mailed", "Confirm your e-mail first"), ("quiet", "The site didn't take it.")])
+    func anAccountTheSiteMayHaveMadeKeepsItsPassword(user: String, says: String) async throws {
+        try await withSite("/join") { page in
+            _ = try await page.js(
+                """
+                (({elements: f}) => { f.name.value = 'Test Buyer'; f.plan.value = 'team'; f.terms.checked = true;
+                  return 1 })(document.forms[0])
+                """)
+            let answer = await page.refused(.signup, ["user": .string(user), "for": "an empty cart"])
+            #expect(answer.contains(says) && answer.contains("kelp browser login \(user)"), "\(answer)")
+            let entry = try #require(try await page.entry(user))
+            #expect(try await page.passwords.password(for: entry.login) == page.site.password(of: user))
+            #expect(entry.rule == .use && entry.purpose == "an empty cart")
         }
     }
 
@@ -498,7 +551,7 @@ extension OneAtATime {
             let entry = try #require(try await page.entry("buyer1"))
             #expect(try await page.passwords.password(for: entry.login) == page.site.password(of: "buyer1"))
 
-            try await page.save("hidden", "x", [BrowserPasswords.Tag.hidden])
+            try await page.save("hidden", "x", .hidden)
             let login = try await page.run(.open, ["url": .string(page.site.origin + "/login")])
             #expect(login["form"] == .object(["kind": "signIn", "accounts": 1]), "\(login)")
             let signedIn = try await page.run(.login, ["account": "buyer1"])
@@ -513,15 +566,15 @@ extension OneAtATime {
         try await withSite("/login") { page in
             let key = page.tab.key
             #expect(try await waitFor { key.look == .empty })
-            try await page.save("ada", adas, [])   // no tag: agents ask first
-            try await page.save("hidden", "x", [BrowserPasswords.Tag.hidden])
+            try await page.save("ada", adas, .ask)
+            try await page.save("hidden", "x", .hidden)
             key.read()   // saved here past the Passwords tab, which would have said so
             #expect(try await waitFor { key.look == .accounts(1) && !key.button.isHidden && key.button.title == "1" })
 
             let entry = try #require(try await page.entry("ada"))
             let session = try #require(page.app.session("c1"))
             await page.tab.signInForAgent(entry, session: session, store: nil)
-            #expect(try await page.entry("ada")?.ruling == .use)
+            #expect(try await page.entry("ada")?.rule == .use)
             let next = try await page.run(.info)
             #expect(next["userSignedIn"] == "ada" && next["url"]?.string == page.site.origin + "/home", "\(next)")
             #expect(try await page.run(.info)["userSignedIn"] == nil)

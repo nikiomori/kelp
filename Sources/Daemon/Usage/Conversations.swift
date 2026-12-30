@@ -120,7 +120,8 @@ final class Conversations: Sendable {
         -> (turns: [ConversationTurns.Turn], reply: String?)
     {
         guard Session.readsTurns(of: session.agent) else { return ([], live.flatMap(lastReply(of:))) }
-        if session.agent == "omp" || session.agent == "pi" {
+        // Its extension tells the file as a turn begins. Until then, and on a host, it is looked for.
+        if ["omp", "pi"].contains(session.agent), live?.transcriptPath == nil || host(of: session) != nil {
             let remote = host(of: session)
             guard let script = Self.piTailScript(session, localPID: remote == nil ? live?.snapshot.pid : nil)
             else { return ([], nil) }
@@ -141,16 +142,20 @@ final class Conversations: Sendable {
             guard live != nil else { return (turns, nil) }
             return (turns, Self.rewritten(session) ? Self.said(turns) : Self.lastReply(in: tail, of: session))
         }
-        let turns = chatFile(of: session, live: live).map { ConversationTurns.last(in: $0, steps: steps) } ?? []
+        func read(_ file: URL?) -> [ConversationTurns.Turn] {
+            file.map { ConversationTurns.last(in: $0, steps: steps) } ?? []
+        }
+        var turns = read(chatFile(of: session, live: live))
+        if turns.isEmpty, hasOneBefore(session, live) { turns = read(chatFile(of: session, live: nil)) }
         return (turns, live.flatMap { Self.rewritten(session) ? Self.said(turns) : lastReply(of: $0) })
     }
 
     private static func said(_ turns: [ConversationTurns.Turn]) -> String? { turns.last { $0.role == .agent }?.text }
-    /// Whether the agent's lines are read as pi's (`ChatLines`).
+    /// Whether the agent's lines are pi's, or are read as those (`ChatLines`).
     private static func rewritten(_ session: Session) -> Bool {
         [
-            "grok", "antigravity", "copilot", "opencode", "kilo", "droid", "qwen", "crush", "cursor", "muse", "fx",
-            "hermes"
+            "pi", "omp", "grok", "antigravity", "copilot", "opencode", "kilo", "droid", "qwen", "crush", "cursor",
+            "muse", "fx", "hermes"
         ]
         .contains(session.agent) || session.bot != nil
     }

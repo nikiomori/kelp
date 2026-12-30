@@ -3,16 +3,19 @@ import Foundation
 import os
 
 /// Reads what an agent keeps of a subagent beside its parent's conversation. Claude Code's is
-/// `<conversation>/subagents/agent-<id>.jsonl`, and a `.meta.json` with the subagent's kind and task; oh-my-pi's is
-/// `<conversation>/<id>.jsonl`, Muse's `subagent/<id>/session.jsonl`, and fx's a chat among the others. OpenCode's,
-/// Kilo's and Hermes' is a chat of its own in the same database, and Codex's one in a file of its own (`CodexHelpers`).
+/// `<conversation>/subagents/agent-<id>.jsonl`, and a `.meta.json` with the subagent's kind and task; Qwen Code's is in
+/// a folder of its own (`QwenChat.helper`), oh-my-pi's `<conversation>/<id>.jsonl`, Muse's
+/// `subagent/<id>/session.jsonl`, and Grok's and fx's a chat among the others. That of OpenCode, Kilo, Crush and
+/// Hermes is a chat of its own in the same database, and Codex's one in a file of its own (`CodexHelpers`).
 /// Thinking and what tools printed are left out, because the steps and the final report say enough.
 public enum SubagentTranscript {
     /// Returns the subagent's transcript, found from the parent's transcript or from a sibling subagent's transcript,
     /// because a hook sent from inside a subagent names that subagent. The id comes from a tab's URI, so nothing in it
     /// may lead out of the folder.
     public static func file(parent: URL, id: String) -> URL? {
-        guard !id.isEmpty, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return nil }
+        guard !id.isEmpty else { return nil }
+        if QwenChat.reads(parent) { return QwenChat.helper(id, of: parent) }
+        guard id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return nil }
         let folder = parent.deletingLastPathComponent()
         let subagents =
             folder.lastPathComponent == "subagents"
@@ -20,8 +23,13 @@ public enum SubagentTranscript {
         return subagents.appendingPathComponent("agent-\(id).jsonl")
     }
 
-    /// The same for oh-my-pi, whose subagents are named ("QueueReader", "QueueReader.Tests"), and for Muse and fx.
+    /// The same for Grok, Muse, fx and oh-my-pi, whose subagents are named ("QueueReader", "QueueReader.Tests").
     public static func helperFile(parent: URL, id: String) -> URL? {
+        if UsageFormat.grok.reads(parent) {
+            // One with a folder of its own to work in has its chat with that folder's.
+            let chats = parent.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            return UUID(uuidString: id).flatMap { PiHistory.grokFile(id: $0.uuidString, root: chats) }
+        }
         if parent.lastPathComponent == MuseChat.file { return MuseChat.helper(id, of: parent) }
         if parent.lastPathComponent == FxChat.file { return FxChat.helper(id, of: parent) }
         if parent.lastPathComponent == HermesChat.file { return HermesChat.url(id, in: parent) }
@@ -33,7 +41,11 @@ public enum SubagentTranscript {
 
     /// Their subagents of `parent` whose files changed since `date`, by id.
     public static func helperFiles(parent: URL, since date: Date) -> [String: URL] {
-        if parent.lastPathComponent == HermesChat.file { return HermesChat.helpers(parent) }
+        if parent.lastPathComponent == HermesChat.file {
+            return HermesChat.atWork(parent, since: date).reduce(into: [:]) { files, one in
+                files[one.key] = HermesChat.url(one.key, in: parent)
+            }
+        }
         let own = parent.deletingLastPathComponent(), isFx = parent.lastPathComponent == FxChat.file
         let folder =
             switch parent.lastPathComponent {
@@ -87,7 +99,7 @@ public enum SubagentTranscript {
     /// The whole transcript as pi's lines, for an agent that keeps other ones. nil for the rest.
     private static func rewritten(_ url: URL) -> Data? {
         guard !ChatLines.plain(url) else { return nil }
-        return url.fragment != nil && url.lastPathComponent != HermesChat.file
+        return url.fragment != nil && ![CrushChat.file, HermesChat.file].contains(url.lastPathComponent)
             ? OpenCodeChat.whole(url) : ChatLines.read(url, count: ChatTail.most, slim: true)?.data
     }
 
@@ -110,6 +122,7 @@ public enum SubagentTranscript {
             lastText = reply.text ?? lastText
         }
         journal.report = journal.report ?? lastText
+        journal.task = journal.task ?? WorkLog.firstLine(journal.told)   // Grok's says no more
         return journal
     }
 
@@ -118,13 +131,20 @@ public enum SubagentTranscript {
         guard journal.steps.isEmpty, journal.told == nil, let entry = JSONL.object(line) else { return }
         if entry["type"] as? String == "session_init" {
             journal.kind = entry["agent"] as? String ?? journal.kind
-            journal.task = journal.task ?? WorkLog.firstLine(entry["task"] as? String)
+            journal.task = journal.task ?? WorkLog.firstLine((entry["task"] as? String).map(own))
         }
         let message = entry["message"] as? [String: Any], content = message?["content"]
         guard message?["role"] as? String == "user" else { return }
-        journal.told =
+        let told =
             content as? String
             ?? (content as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n\n")
+        journal.told = told.map(own)
+    }
+
+    /// A task without the line oh-my-pi puts over each.
+    private static func own(_ task: String) -> String {
+        let line = "Complete assignment thoroughly:\n\n"
+        return task.hasPrefix(line) ? String(task.dropFirst(line.count)) : task
     }
 
     private struct Assistant {

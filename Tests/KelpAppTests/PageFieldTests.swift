@@ -58,6 +58,33 @@ struct PageFieldTests {
         #expect(editor.view.intrinsicContentSize.height > 1.5 * wide)
     }
 
+    /// Also while an input method composes its letters.
+    @Test func aFieldGrowsWithComposedLetters() {
+        let (editor, _) = field("One"), view = editor.textView, one = editor.view.intrinsicContentSize.height
+        view.setSelectedRange(NSRange(location: 3, length: 0))
+        for (letters, lines) in [(String(repeating: "漢字 ", count: 30), 3.0), ("漢", 1), ("", 1)] {
+            view.setMarkedText(
+                letters, selectedRange: NSRange(location: (letters as NSString).length, length: 0),
+                replacementRange: NSRange(location: NSNotFound, length: 0))
+            #expect(editor.view.intrinsicContentSize.height >= lines * one)
+            #expect(editor.view.intrinsicContentSize.height < (lines + 2) * one)
+        }
+        #expect(editor.view.intrinsicContentSize.height == one)
+    }
+
+    /// Everything done in a field (`PageWork`): its lines stand as if it had been opened with that text.
+    @Test func linesStandAsInAFieldOpenedAnew() async throws {
+        let (editor, scroll) = field(PageWork.text)
+        scroll.window?.orderFront(nil)   // never seen (unseen.c); only on screen it's laid out as it changes
+        defer { scroll.window?.orderOut(nil) }
+        editor.drawObjects = PageWork.draw
+        var work = PageWork(editor) { width in
+            scroll.setFrameSize(NSSize(width: width, height: 200))
+            size(editor, in: scroll)
+        }
+        try await work.check(steps: 120)
+    }
+
     @Test func anEmptyFieldSaysWhatItsForAndHasALine() {
         let (editor, _) = field("")
         editor.placeholder = "Write"

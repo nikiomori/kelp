@@ -10,8 +10,8 @@ import KelpKit
 @MainActor
 final class StripCard {
     static let width = Metrics.popoverWide
-    /// A card can come up under a click meant for something else, so Allow takes clicks only after this delay and fills
-    /// in meanwhile.
+    /// A card can come up under a click meant for something else, so Allow and the answers to a question take clicks
+    /// only after this delay and fill in meanwhile.
     static let arming: TimeInterval = 0.6
     static var armAfter: Duration { .milliseconds(Int(arming * 1000)) }
 
@@ -44,6 +44,8 @@ final class StripCard {
     weak var allow: NSButton?
     /// This Session, when the card offers it (`forSession`), which also takes clicks once armed.
     weak var thisSession: CardButton?
+    /// The agent's own answers, when the card lists them, which take clicks once armed too.
+    var rows: [NSButton] = []
     /// Sends one chat its answer, and says whether the chat took it: tests say.
     static var choose: @MainActor (AppModel, SessionChoose) async -> Bool = { app, choose in
         await app.call(choose) ?? false
@@ -136,7 +138,7 @@ final class StripCard {
         stack.edgeInsets = NSEdgeInsets(
             top: Metrics.inset, left: inset, bottom: Metrics.inset, right: inset)
         let list = isGroup ? [chats()] : []
-        for part in [heads?() ?? header(shown, position: position)] + body(shown, kind) + list + [
+        for part in [heads?() ?? header(shown, position: position)] + body(shown, kind, armed: armed) + list + [
             footer(kind, asks: shown.summary, armed: armed)
         ] {
             stack.addArrangedSubview(part)

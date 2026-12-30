@@ -36,6 +36,7 @@ final class EditorHost: NSViewController {
     }
     var editedFiles: [SavableTab] { areas.values.flatMap(\.editedFiles) }
     func editedFiles(in ids: [String]) -> [SavableTab] { ids.compactMap { areas[$0] }.flatMap(\.editedFiles) }
+    private var onScreen: [EditorArea] { ([mainArea] + own.keys.map { areas[$0] }).compactMap { $0 } }
     private var welcome: NSView?
     private static let keep = 4
 
@@ -45,9 +46,13 @@ final class EditorHost: NSViewController {
         view.pin(card, inset: NSEdgeInsets(top: WindowBar.height, left: Card.gap, bottom: Card.gap, right: Card.gap))
         showWelcome()
         // Follow the daemon's state: workspaces that are gone leave, and sessions' tabs come and show their status and
-        // context ring.
-        track(owner: self) {
-            Values(app.repos, app.worktrees, app.sessions, app.latest(ContextEvent.self).byKey)
+        // context ring. The panes also follow which servers answer.
+        track(owner: self) { [weak self] in
+            // Both read with nothing on screen too: only what was read is followed.
+            let sessions = app.sessions, contexts = app.latest(ContextEvent.self).byKey
+            let shown = self?.onScreen.flatMap { $0.followed(sessions) } ?? []
+            return Values(
+                app.repos, app.worktrees, shown, shown.map { contexts[$0.id] }, app.workbench.unreachable)
         } changed: { [weak self] _ in
             self?.refresh()
         }
@@ -241,7 +246,7 @@ final class EditorHost: NSViewController {
             // Show the file at the line asked for. A built tab moves there now, and a tab not built yet opens there.
             if let line = TabURI.filePath(uri).line {
                 if let content = areas[id]?.contents[tab.id] {
-                    content.goTo(line: line)
+                    content.goTo(line: line, focus: false)
                 } else if let gid = layout.group(of: tab.id),
                     let index = layout.groups[gid]?.tabs.firstIndex(where: { $0.id == tab.id })
                 {
@@ -316,7 +321,7 @@ final class EditorHost: NSViewController {
             app.workbench.mainWindowBecameKey()   // the group with the keys is gone, so the main window has them
         }
         // Only the areas on screen reconcile now. The others reconcile when shown.
-        ([mainArea] + own.keys.map { areas[$0] }).forEach { $0?.reconcile() }
+        onScreen.forEach { $0.reconcile() }
         if mainArea == nil, page == nil { showWelcome() }
     }
 
