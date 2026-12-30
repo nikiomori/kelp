@@ -231,7 +231,7 @@ public enum ChatLines {
 enum GrokChat {
     static func messages(_ data: Data, summary: Data? = nil, mode: Data? = nil) -> Data {
         var out: [[String: Any]] = [], calls: [String: Int] = [:], prompting = false, plan = GrokPlan()
-        var work = GrokWork(), said: (line: Int, stream: Int, words: String)?
+        var work = GrokWork(), said: (line: Int, stream: Int, kind: String, words: String)?
         for line in JSONL.lines(data) {
             // Most lines are its hooks', and long: they are told by their bytes.
             guard line.range(of: hook) == nil, let entry = JSONL.object(line),
@@ -268,20 +268,18 @@ enum GrokChat {
                     let index = (own?["promptIndex"] as? Int).map(String.init)
                     out.append(ChatLines.message(["role": "user", "content": [block]], at: at, id: index))
                 }
-            case "agent_thought_chunk":
-                out.append(say(["type": "thinking", "thinking": words], at))
-            case "agent_message_chunk":
-                // The end of an agent, or another word of its work, parts an answer that is still being said.
-                let stream = meta?["streamStartMs"] as? Int
-                if let last = said, last.stream == stream,
+            case "agent_thought_chunk", "agent_message_chunk":
+                // The end of an agent, or another word of its work, parts what is still being said.
+                let kind = kind == "agent_message_chunk" ? "text" : "thinking", stream = meta?["streamStartMs"] as? Int
+                if let last = said, last.stream == stream, last.kind == kind,
                     out[(last.line + 1)...].allSatisfy({ $0["message"] == nil })
                 {
                     said?.words += words
-                    let whole = ["role": "assistant", "content": [ChatLines.text(last.words + words)]] as [String: Any]
-                    out[last.line]["message"] = whole
+                    let whole: [String: Any] = ["type": kind, kind: last.words + words]
+                    out[last.line]["message"] = ["role": "assistant", "content": [whole]] as [String: Any]
                 } else {
-                    said = stream.map { (out.count, $0, words) }
-                    out.append(say(ChatLines.text(words), at))
+                    said = stream.map { (out.count, $0, kind, words) }
+                    out.append(say(["type": kind, kind: words], at))
                 }
             case "tool_call":
                 guard let id = update["toolCallId"] as? String, calls[id] == nil else { continue }

@@ -141,6 +141,10 @@ func groksGoalStandsUntilItIsMet(status: String) throws {
     // A step parts it into two.
     let parted = updates[..<4] + [call("b", "read_file", ["file_path": "/p/a"])] + updates[5...]
     #expect(try read(Array(parted), answers: [3: 1, 5: 1]).turns.last?.text == "lf** done.\n\nMore.")
+    // So with a thought, which stands at the work before it. What it says next is no part of it.
+    let thinks = [said("agent_thought_chunk", "The slot "), updates[4], said("agent_thought_chunk", "first.")]
+    let turns = try read(updates[..<3] + thinks + updates[6...], answers: [3: 1, 5: 1, 6: 1]).turns
+    #expect(turns.map { $0.thought?.text } == [nil, "The slot first.", nil] && turns.last?.text == "More.")
 }
 
 @Test func aGrokAgentHasAJournal() throws {
