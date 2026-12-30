@@ -139,8 +139,10 @@ extension LiveSession.State {
     ) {
         heard()
         // A question's answers hold only while the agent waits on it; what it says next (another dialog, its work) has
-        // its own. A menu read off the screen stays while it is there, whatever the agent comes to ask after it.
-        let stays = event == .waiting && menuFollows && (dialog.menu != nil || asker == nil && !question)
+        // its own. A menu read off the screen stays while it is there, whatever the agent comes to ask after it, but
+        // for one that was taken for a command's.
+        let stays =
+            event == .waiting && menuFollows && !asksBack && (dialog.menu != nil || asker == nil && !question)
         if !stays { dialogOver() }
         if event != .waiting {
             (record.choices, record.questions, record.allowsForSession, record.asksWhole) = (nil, nil, nil, nil)

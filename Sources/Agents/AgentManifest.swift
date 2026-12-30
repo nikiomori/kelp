@@ -154,6 +154,14 @@ public struct AgentManifest: Codable, Sendable, Equatable, Identifiable {
         transcript == .claude || transcript == .codex || Self.copying.contains(id)
     }
 
+    /// Whether `line` begins another conversation, of which `agent` tells nothing until something is said there.
+    /// Claude Code tells of it at once, and Codex asks first where it is to run.
+    /// Limit: Antigravity, Cursor and Droid haven't been tried.
+    public static func beginsAnew(_ line: String, in agent: String?) -> Bool {
+        ["/new", "/clear"].contains(line)
+            && ["copilot", "crush", "grok", "kilo", "omp", "opencode", "pi", "qwen"].contains(agent)
+    }
+
     public init(
         id: String, name: String, command: String, args: [String] = [], env: [String: String] = [:],
         waitingPatterns: [String] = AgentManifest.defaultWaiting, quietSeconds: Double = 3, tracksStatus: Bool = true,

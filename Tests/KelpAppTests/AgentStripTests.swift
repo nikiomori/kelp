@@ -231,14 +231,16 @@ private let screenArea = NSRect(x: 0, y: 0, width: 2000, height: 1200)
     #expect(shown == label.intrinsicContentSize.height)   // no line is left out
 }
 
-/// A digit on the card is the one the agent's own menu has beside that answer, as in its terminal.
-@MainActor @Test func theCardsDigitsAreItsMenusOwn() {
+/// A digit on the card is the one the agent's own menu has beside that answer, as in its terminal. No answer is ↩'s,
+/// and they arm as Allow does, so a click meant for something else picks none.
+@MainActor @Test func theCardsDigitsAreItsMenusOwn() async throws {
     var asks = session("a", .waiting, summary: "Write down the findings")
     let answers = ["Yes, proceed", "No, reject", "Always"]
     (asks.choices, asks.choiceKeys) = (answers, ["2", "3", ""])
     let card = StripCard(asks, app: AppModel(), fullScreen: false) { _ in }
     let buttons = card.body(asks, .choices(answers)).flatMap { $0.allSubviews(of: NSButton.self) }
-    #expect(buttons.map(\.keyEquivalent) == ["2", "3", ""])
+    #expect(buttons.map(\.keyEquivalent) == ["2", "3", ""] && !buttons.contains(where: \.isEnabled))
+    #expect(try await waitFor { buttons.allSatisfy(\.isEnabled) })
 }
 
 extension StripPlaceTests {

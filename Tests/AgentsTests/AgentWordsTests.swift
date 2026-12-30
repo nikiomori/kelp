@@ -120,13 +120,14 @@ private func heardWords() throws -> JSContext {
         function setTimeout(then) { waits.push(then); }
         function spawn(_, args) { return { on: (event, done) => event === "exit" && runs.push(done),
           stdin: { on() {}, end: (json) => { const m = JSON.parse(json);
-            said.push([args[1], m.hook_event_name, m.message_id, m.index, m.delta].join(" ")); } } }; }
+            said.push([args[1], m.hook_event_name, m.transcript_path ?? m.message_id, m.index, m.delta].join(" "));
+          } } }; }
         """)
     return js
 }
 
 /// The extension of pi and oh-my-pi passes on the words of the chat's own answers, message by message, and tells when a
-/// turn begins, so that what was said before it goes.
+/// turn begins, so that what was said before it goes, and in which file: /new goes on in another.
 @Test func piPassesOnTheWordsOfAnAnswer() async throws {
     let js = try heardWords()
     js.evaluateScript(
@@ -135,7 +136,8 @@ private func heardWords() throws -> JSContext {
         """
         const heard = {};
         extension({ on: (event, then) => { heard[event] = then; } });
-        const main = { agent: { kind: "main" } }, sub = { agent: { kind: "sub" } };
+        const of = (kind) => ({ agent: { kind }, sessionManager: { getSessionFile: () => "/" + kind + ".jsonl" } });
+        const main = of("main"), sub = of("sub");
         const piece = (type, delta, ctx, contentIndex = 0) =>
           heard.message_update({ assistantMessageEvent: { type, delta, contentIndex } }, ctx);
         heard.agent_start({}, main);
@@ -150,13 +152,14 @@ private func heardWords() throws -> JSContext {
     let said = js.evaluateScript("said").toArray() as? [String]
     #expect(
         said == [
-            "saying UserPromptSubmit   ", "saying MessageDisplay 1 1 0 One ", "saying MessageDisplay 1 1 1 two",
-            "saying MessageDisplay 2 0 0 Next"
+            "saying UserPromptSubmit /main.jsonl  ", "saying MessageDisplay 1 1 0 One ",
+            "saying MessageDisplay 1 1 1 two", "saying MessageDisplay 2 0 0 Next"
         ])
 }
 
 /// The words of an answer go on to the chat as they come: numbered within their message, and those that come while a
-/// run is on its way together in the next. A thought's, a subagent's and those of another chat stay out.
+/// run is on its way together in the next. A thought's, a subagent's and those of another chat stay out, and those of
+/// the summary that the conversation goes on from.
 @Test(arguments: [true, false])
 func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
     let js = try heardWords()
@@ -183,10 +186,12 @@ func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
               const send = (type, properties) => plugin.event({ event: { type, properties } });
               send("session.created", { info: { id: "child", parentID: "a" } });
               const piece = (type) => (sessionID, id, delta) => {
-                send("message.part.updated", { sessionID, part: { id: id + " 0", type } });
+                send("message.part.updated", { sessionID, part: { id: id + " 0", messageID: id, type } });
                 send("message.part.delta", { sessionID, partID: id + " 0", field: "text", delta });
               };
               text = piece("text"); thought = piece("reasoning");
+              send("message.updated", { sessionID: "a", info: { id: "s", role: "assistant", summary: true } });
+              text("a", "s", "It was about");
             });
             var text, thought;
             """)

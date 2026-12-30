@@ -184,19 +184,51 @@ extension OneAtATime {
     }
 }
 
-/// The field says what words do there: a plan is changed by them, whether its answers are Kelp's or the agent's own.
+/// The field says what words do there: a plan is changed by them, whether its answers are Kelp's or the agent's own. A
+/// dialog that the user opened is up between two turns, or after one that was stopped amid a call: words are a message.
 @Test(
     arguments: [
-        (PlanAsk.question, ["Approve", "Quit plan"], "Or say what to change"),
-        (PlanAsk.question, nil, "Or say what to change"),
-        ("Allow ls?", nil, "Or tell it what to do instead"),
-        ("Which limit?", ["Three", "Five"], "Or type another answer"),
-        ("What is it called?", [], "Your answer")   // only words answer it
-    ] as [(String, [String]?, String)])
-@MainActor private func theFieldSaysWhatWordsDo(summary: String, choices: [String]?, says: String) {
+        (PlanAsk.question, ["Approve", "Quit plan"], true, nil, "Or say what to change"),
+        (PlanAsk.question, nil, true, nil, "Or say what to change"),
+        ("Allow ls?", nil, true, nil, "Or tell it what to do instead"),
+        ("Which limit?", ["Three", "Five"], true, nil, "Or type another answer"),
+        ("Which of these?", nil, true, nil, "Or type another answer"),   // boxes to tick, in its terminal
+        ("What is it called?", [], true, nil, "Your answer"),   // only words answer it
+        ("What is it called?", [], false, nil, "Your answer"),
+        ("/config", nil, false, nil, "Message Grok"), ("/config", nil, true, false, "Message Grok")
+    ] as [(String, [String]?, Bool, Bool?, String)])
+@MainActor private func theFieldSaysWhatWordsDo(
+    summary: String, choices: [String]?, calls: Bool, over: Bool?, says: String
+) {
     let app = BareApp().app
     var s = Session(id: "a", worktreeId: "w", cwd: "/p", command: "grok", agent: "grok", status: .waiting)
     (s.summary, s.choices) = (summary, choices)
     app.sessions = [s]
-    #expect(ChatModel(id: "a", app: app).fieldSays == says)
+    var turn = ChatModel.Turn(id: "t", role: .agent, text: "I have read it.")
+    (turn.steps, turn.over) = ([Step(tool: "Ask", detail: "", id: "e", waits: calls ? true : nil)], over)
+    let model = ChatModel(id: "a", app: app)
+    model.show(.init(turns: [turn], more: false, known: true))
+    #expect(model.fieldSays == says)
+}
+
+/// What an agent asks before it does what a command says ("/delete") stands under the conversation, and words are a
+/// message that waits for the answer. No answer is marked, so ↩ alone takes none. What runs in the turn beneath doesn't
+/// wait for it. The terminal shows only when nothing else has the answers.
+@Test(arguments: [["Delete", "Cancel"], nil] as [[String]?])
+@MainActor private func whatACommandMakesAnAgentAskKeepsTheConversation(choices: [String]?) async {
+    let app = BareApp().app, model = ChatModel(id: "a", app: app)
+    var s = Session(id: "a", worktreeId: "w", cwd: "/p", command: "grok", agent: "grok", status: .waiting)
+    (s.summary, s.choices, s.choiceAt) = ("Delete this session permanently?", choices, choices.map { _ in -1 })
+    app.sessions = [s]
+    var runs = ChatModel.Turn(id: "t", role: .did, text: "Ran 1 command")
+    runs.asking = "Wants to run 1 command"
+    model.show(.init(turns: [runs], more: false, known: true, asksFirst: true))
+    #expect(model.line(of: runs) == "Ran 1 command")
+    #expect(!model.asksFirst && model.waitsToStart && model.fieldSays == "Message Grok")
+    #expect(model.asks == choices.map { .choices($0) } ?? .look && model.chosen == nil)
+    #expect(model.move(1) == (choices != nil) && model.chosen == choices.map { _ in 0 })
+    var shown = false
+    model.showTerminal = { shown = true }
+    await model.followCommand("/delete", after: "t", wait: .seconds(0.05))
+    #expect(shown == (choices == nil))
 }

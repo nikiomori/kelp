@@ -139,6 +139,26 @@ private let talk = [
     #expect(model.saying == ["The disk"])
 }
 
+/// Until something is said in the conversation that /new began, its agent tells nothing of it, and the one before is
+/// read. The page is empty all the same.
+@Test @MainActor func theNextConversationBeginsWithAnEmptyPage() async {
+    let app = BareApp().app, model = ChatModel(id: "a", app: app)
+    app.sessions = [Session(id: "a", cwd: "/p", command: "grok", agent: "grok", status: .working)]
+    func read(_ words: String...) {
+        model.show(.init(turns: words.map { .init(id: $0, role: .user, text: $0) }, more: true, known: true))
+    }
+    read("One", "Two")
+    await model.followCommand("/new", after: "Two")
+    #expect(model.turns.count == 2)   // not begun while it works
+    app.sessions[0].status = .done
+    await model.followCommand("/new", after: "Two")
+    #expect(model.turns.isEmpty && !model.canLoadEarlier)
+    read("One", "Two")
+    #expect(model.turns.isEmpty)
+    read("Three")
+    #expect(model.turns.map(\.text) == ["Three"])
+}
+
 /// A file that grows faster than it is read calls each read off for the next: the read goes on, or nothing would show.
 @Test @MainActor func aReadCalledOffIsLetFinish() async {
     let model = ChatModel(id: "a", app: BareApp().app)

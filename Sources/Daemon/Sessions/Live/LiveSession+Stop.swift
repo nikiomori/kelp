@@ -29,7 +29,7 @@ extension LiveSession {
     /// nothing else is typed until it was.
     private func pressStop() -> Stopped? {
         let over = overCrushsField()   // now: once that is gone, its Esc would reach the turn
-        let queue = crushsQueue()
+        let queue = crushsQueue(), users = usersDialog()
         let (keys, look) = state.withLock { st -> ([String], Stopped?) in
             // Before its first prompt an agent asks whether to start at all, and the key would quit it.
             guard st.waits ? st.typedYet : st.record.status == .working && !st.onlyHelpersWork,
@@ -37,6 +37,7 @@ extension LiveSession {
                 Date().timeIntervalSince(st.stopKeyAt) >= 2
             else { return ([], nil) }
             st.stopKeyAt = Date()
+            if let users { return (users.map { [$0.wayOut ?? "\u{1B}"] } ?? [], nil) }
             let isUntold = st.waits && st.isCrushsUntold
             guard !st.waits || isUntold else {
                 let times = st.agent.id == "omp" && !st.record.asksPermission ? 2 : 1

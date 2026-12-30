@@ -128,26 +128,29 @@ func aMessageWaitsForTheFieldToComeBack(isOpen: Bool) async throws {
 }
 
 /// Words that were in the agent's field as a question opened are there again after the answer, unless the agent dropped
-/// them. They go in once all the same, and not along with the next message when the user took them back. So it is when
-/// the chat showed the question.
+/// them. They go in once all the same, and not along with the next message when the user took them back, which may wait
+/// for the turn's end. So it is when the chat showed the question.
 @Test(arguments: [
     ("codex", menu, "is there"), ("codex", menu, "is dropped"), ("crush", says("blocked") + buttons, "is taken back"),
+    ("crush", says("blocked") + buttons, "is taken back, and one is for later"),
     ("crush", says("blocked") + "\u{1B}[?25l" + menu, "is there")
 ])
 func whatAQuestionLeftInTheFieldGoesOnce(agent: String, asks: String, leftover: String) async throws {
-    let chat = try await Asking(agent, asks: asks, leftover: leftover), isTakenBack = leftover == "is taken back"
+    let chat = try await Asking(agent, asks: asks, leftover: leftover), isLater = leftover.hasSuffix("later")
+    let isTakenBack = leftover.hasPrefix("is taken back")
     defer { chat.w.d.stop() }
     try Data().write(to: chat.told)
-    chat.live.state.withLock { $0.typedYet = true }
+    if !isLater { chat.live.state.withLock { $0.typedYet = true } }
     try await chat.send(words)
     #expect(try await waitFor(10) { chat.waiting == [words] })
     if isTakenBack {
         #expect(try await waitFor(10) { try await chat.w.c.call(SessionNext(id: chat.id, take: words)) })
-        try await chat.send("And this")
+        if isLater { _ = try await chat.w.c.call(SessionNext(id: chat.id, add: "And this")) }
+        if !isLater { try await chat.send("And this") }
     }
     let isShown = asks.hasPrefix(says("blocked")) && asks.hasSuffix(menu)
     #expect(try await waitFor(10) { chat.live.state.withLock { $0.record.choices != nil } == isShown })
-    try chat.isOver(agent == "crush" ? says("working") : "")
+    try chat.isOver(agent == "crush" ? says("working") + (isLater ? says("done") : "") : "")
     #expect(try await waitFor(20) { try await chat.shows("heard \(isTakenBack ? "And this" : words);") })
     #expect(try await chat.shows("DEL") == (leftover != "is dropped"))
     #expect(try await chat.shows("RAN") == false)
