@@ -237,7 +237,7 @@ final class ChatModel {
     }
 
     func show(_ read: SessionConversation.Conversation) {
-        let before = turns.last, opens = conversation == nil && !loaded
+        let before = turns.last, opens = conversation == nil && !loaded, began = begins
         conversation = read.after(conversation, left: left)
         readAt = session?.statusAt
         if !opens { translateNew(after: before) }
@@ -256,7 +256,7 @@ final class ChatModel {
         }
         if sending.isEmpty { sending = read.waiting ?? [] }   // sent before, and its agent stopped before it began
         heard = asked.last?.id
-        ends(opens: opens)
+        ends(opens: opens, began: began)
     }
 
     /// The most the daemon reads at once.
@@ -310,9 +310,10 @@ final class ChatModel {
         return await app.call(SessionNext(id: id, take: text)) == true
     }
 
-    /// Sends a held message at once, so the agent hears it in the middle of its turn.
+    /// Sends a held message at once, amid the agent's turn. It is no answer to what the agent asks by then.
     func sendNow(_ text: String) async {
-        guard !sendsEdit, await takeBack(text), await !deliver(text, command: false) else { return }
+        guard !sendsEdit, await takeBack(text) else { return }
+        if asks == nil, await deliver(text, command: false) { return }
         _ = await app.call(SessionNext(id: id, add: text))   // not taken: the banner says why, and it is held again
     }
 

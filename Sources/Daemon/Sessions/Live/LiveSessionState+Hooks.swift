@@ -52,7 +52,7 @@ extension LiveSession.State {
             }
         compactionOver()
         if report.compacts { compactSummary = record.summary }
-        let said = report.state == "error" ? report.msg.map(ProviderError.words) : report.msg
+        let said = report.msg.map(report.state == "error" ? ProviderError.words : StartupQuestion.named)
         let question = asked.map(Hooks.permissionAsk)
         kept.hostAsks = hostAsks(open, after: report, asking: question)
         let isOne = kept.hostAsks.count < 2
@@ -106,9 +106,10 @@ extension LiveSession.State {
             kept.questionOpen = true
             dialogOver()   // but for what the hook of Codex's question told, just before
             dialog.isSignIn = report.kind == "auth"
+            dialog.next = Date().addingTimeInterval(0.25)   // a hook of the same question comes first, if there is one
             approval = ApprovalSource.report(report, agent: record.agent)
-            record.summary = report.msg ?? ProgramStatus.ask(report.kind) ?? ""
-            (record.choices, record.questions, record.allowsForSession, record.asksWhole) = (nil, nil, nil, nil)
+            (record.summary, record.asksWhole) = report.asks(in: record.currentDir)
+            (record.choices, record.questions, record.allowsForSession) = (nil, nil, nil)
             detector.program(report.state, by: report.app)
             return
         }
@@ -357,7 +358,7 @@ extension LiveSession.State {
             if kelpQuestion == nil { askedWords = before }
         } else if let asked = askedWords {
             askedWords = nil
-            if record.status == .waiting, before == asked { record.summary = "" }
+            if before == asked { record.summary = record.status == .waiting ? "" : rowSays }   // or it wasn't told yet
         }
         if let question = kelpQuestion { record.summary = question }
         return record.summary != before

@@ -239,7 +239,10 @@ extension LiveSession.State {
             leaves("its report names another")
         }
         kept.named = .init(by: who, words: words)
-        if front.flatMap(isNamed) != true { stopKeys() }
+        if front.flatMap(isNamed) != true {
+            stopKeys()
+            tellsAnother()
+        }
         awaitName()
         askNext()
         return true
@@ -268,8 +271,10 @@ extension LiveSession.State {
         kept.named?.isOver = true
         awaitName()
     }
-    /// The agent's report names the next one within milliseconds, if it names any.
-    mutating func awaitName() { if kept.named != nil { namesNextBy = Date().addingTimeInterval(1) } }
+    /// The report of an agent that reports what it does names the next one within milliseconds, if it names any.
+    mutating func awaitName() {
+        if kept.named != nil || kept.ownTurn != nil { namesNextBy = Date().addingTimeInterval(1) }
+    }
     /// An answer on its way was for the dialog before: its keys stop, and a click on the card comes too late.
     private mutating func stopKeys() { menuID = UUID() }
 

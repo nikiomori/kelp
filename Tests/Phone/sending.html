@@ -80,6 +80,8 @@ async function run() {
   event({ ...base, status: 'working' });
   event({ ...asks, statusAt: '2026-01-01T00:01:00Z' });
   check(inputs().length === 2 && !inputs().some(input => input.checked), 'The same dialog asked again starts afresh');
+  say('Read the docs');
+  check($('text').value === 'Read the docs' && inputs().length === 2 && !sheet.querySelector('.own'), 'Words on their way as it came stay in the field');
 
   // What waits for the turn's end.
   const works = { ...base, status: 'working', next: ['go on', 'see @/var/x/kelp-0a1b2c3d.jpg'] };

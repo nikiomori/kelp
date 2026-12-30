@@ -58,6 +58,30 @@ private func aQuestionIsAboutTheCallThatWaits(question: String, steps: [Step], i
     #expect([card.asks.title, card.asks.detail].compactMap(\.self) == says)
 }
 
+/// The lines of an edit are read as it waits, before it is asked about, so its card comes with them. The one on the
+/// card goes first.
+@Test(
+    arguments: [
+        (.working, "", [edit], "e"), (.waiting, "Allow editing /p/a.swift?", [edit], "e"),
+        (.waiting, "Allow make?", [Step(tool: "Bash", detail: "make", id: "b", waits: true), edit], "e"),
+        (
+            .waiting, "Allow writing b.swift?",
+            [edit, Step(tool: "Write", detail: "b.swift", id: "w", waits: true)], "w"
+        ),
+        (.working, "", [Step(tool: "Edit", detail: "/p/a.swift", id: "e")], nil),
+        (.working, "", [Step(tool: "Bash", detail: "make", id: "b", waits: true)], nil)
+    ] as [(AgentStatus, String, [Step], String?)])
+@MainActor private func aChangeIsReadBeforeItIsAskedAbout(
+    status: AgentStatus, summary: String, steps: [Step], read: String?
+) {
+    let app = BareApp().app, model = ChatModel(id: "a", app: app)
+    var s = Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude", status: status)
+    s.summary = summary
+    app.sessions = [s]
+    model.show(.init(turns: [.init(id: "2", role: .did, text: "", steps: steps)], more: false, known: true))
+    #expect(model.awaited?.id == read)
+}
+
 @Test func theCallsLinesKeepTheirPlaces() {
     let lines = AskedChange.lines([" one", "-two", "+2", "...", "+end"])
     #expect(lines.map(\.text) == ["  one", "- two", "+ 2", "+ end"])

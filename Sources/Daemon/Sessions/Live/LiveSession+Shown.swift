@@ -76,7 +76,7 @@ extension LiveSession {
         state.withLock { st in
             guard let now = read, now != st.record.failing, st.record.status == .working else { return }
             st.record.failing = now
-            emit(st.record)
+            emit(st.row)
         }
     }
 

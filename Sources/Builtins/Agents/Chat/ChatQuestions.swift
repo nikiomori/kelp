@@ -99,6 +99,9 @@ extension ChatModel {
         comments.isEmpty && (draft.isEmpty || draft.files.isEmpty && isNumber(draft.text))
     }
 
+    /// Whether what is asked came just now: words that were on their way to the agent then are no answer to it.
+    var asksAnew: Bool { asks != nil && !isArmed }
+
     private func answer(numbered typed: String) -> Int? {
         if let sheet { return ChatSheet.answer(typed, of: sheet.question.options.count) }
         guard case .choices(let labels)? = asks else { return nil }

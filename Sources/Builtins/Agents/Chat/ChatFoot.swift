@@ -263,23 +263,25 @@ struct ChatField: NSViewRepresentable {
                 model.startNewTasks()
                 return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion()
             }
+            guard !model.asksAnew else { return }   // the words stay in the field
             // A "/" alone opens the agent's own list, whose first command would take the ↩.
             if draft.text.trimmingCharacters(in: .whitespacesAndNewlines) == "/" { return }
             let asksHere = draft.files.isEmpty
             if asksHere, model.catches(draft.text) { return }
             let now = handle.now, words = model.misspelt != nil, here = asksHere && model.answersHere(draft.text)
+            let asked = model.card
             let go = { (draft: ChatDraft) in
                 prompt?.value = ""
                 model.draft = ChatDraft()
                 guard !here else { return }
                 model.tasksCame = nil
                 Task {
-                    if let text = await model.written(draft),
+                    if let text = await model.written(draft), model.asks == nil || model.card == asked,
                         await model.send(text, words: words, now: now, pasted: model.pasted(in: text, of: draft))
                     {
                         return
                     }
-                    handle.putBack(draft, model)   // not taken: the banner says why
+                    handle.putBack(draft, model)   // not taken: the banner says why, or the agent asks by now
                 }
             }
             if asksHere { return go(draft) }

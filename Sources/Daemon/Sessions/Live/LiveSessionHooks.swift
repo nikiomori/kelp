@@ -41,7 +41,7 @@ extension LiveSession {
     ) {
         state.withLock { st in
             if let at, at < (asker == nil && !question ? st.newestHook : st.newestSaid), !st.isAtWork(asker) { return }
-            if event == .working, !answered, st.goesOnBesideQuestion(goal: goal) { return emit(st.record) }
+            if event == .working, !answered, st.goesOnBesideQuestion(goal: goal) { return emit(st.row) }
             let said = st.record.summary, awaited = st.record.awaiting, offered = st.record.choices
             let allowed = st.record.allowsForSession, over = st.record.answered
             st.hook(
@@ -52,8 +52,7 @@ extension LiveSession {
                 event == .waiting || st.record.summary != said || st.record.awaiting != awaited
                 || st.record.choices != offered || st.record.allowsForSession != allowed
                 || st.record.answered != over
-            // A question told only once its menu is read (`defers`) isn't half told before that.
-            let snapshot = st.sync() ?? (changed && st.dialog.since == nil ? st.record : nil)
+            let snapshot = st.sync() ?? (changed ? st.row : nil)
             if event == .waiting, asker != nil {
                 st.approval = permission.flatMap { ApprovalSource.hook($0, agent: st.record.agent) }
             }
@@ -219,7 +218,7 @@ extension LiveSession {
             if st.record.subagentTasks?.isEmpty == true { st.record.subagentTasks = nil }
             if asks {   // it asks nothing more
                 st.tool("PostToolBatch", agent: id)
-                emit(st.sync() ?? st.record)
+                emit(st.sync() ?? st.row)
             }
             return true
         }
@@ -241,7 +240,7 @@ extension LiveSession {
                 if let last = st.saying.indices.last { st.saying[last].isWhole = true }
             }
             let stepped = st.tool(hook, agent: agent, step: step, plan: plan, asks: st.toldAsk(asks))
-            emit(st.sync() ?? (stepped ? st.record : nil))
+            emit(st.sync() ?? (stepped ? st.row : nil))
         }
     }
 

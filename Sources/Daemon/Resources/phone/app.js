@@ -496,6 +496,7 @@ let open = null;          // the current visit to an agent, including its conver
 let sending = null;
 const busy = new Map();   // agent id → 'flight' (answer on its way) | 'sent' (answered, its event not here yet)
 const notes = new Map();  // agent id → the line under its Allow and Deny
+const came = new Map();   // agent id → what it asks, and since when that stands here (`noteAsks`)
 const sheets = new Map();   // agent id → the answers so far to its dialog of several questions (`sheetOf`)
 const photos = new Map();   // agent id → the pictures that go with the next message (`addPhotos`)
 const apart = new Set();  // the questions several chats ask, answered one by one here (`same`)
@@ -866,11 +867,20 @@ addEventListener('offline', () => { if (paired || reaching) lost(new TypeError('
 
 // ---- answers
 
+/** A question that came just now takes neither a tap nor words, which were on their way to what stood there before. */
+function noteAsks() {
+  for (const { id, ask } of agents.values()) {
+    const what = ask ? ask.id ?? ask.text : null, was = came.get(id);
+    if (was?.what !== what) came.set(id, { what, at: was ? performance.now() : -Infinity });
+  }
+}
+const cameJustNow = id => performance.now() - came.get(id)?.at <= 600;
+
 const choose = (agent, answer) => answering(agent, ({ id, ask }) => kelp.choose(id, answer, ask.text, ask.id, ask.whole));
 /** Sends an answer to what the agent asks; the buttons rest until the agent's next event. */
 async function answering(agent, send) {
   const { id, ask } = agent, question = ask?.text;
-  if (question == null || busy.has(id) || !online) return;
+  if (question == null || busy.has(id) || !online || cameJustNow(id)) return;
   busy.set(id, 'flight');
   notes.delete(id);
   render();
@@ -2362,6 +2372,7 @@ function tick() {
 setInterval(() => { tick(); loadOpen(); readScreen(); }, 1000);
 
 function render() {
+  noteAsks();
   renderList();
   renderAgent();
   renderChanges();
@@ -2400,6 +2411,7 @@ text.addEventListener('input', () => {
 $('send-form').addEventListener('submit', e => {
   e.preventDefault();
   const a = open && agents.get(open.id);
+  if (a?.ask && cameJustNow(a.id)) return;   // the words stay in the field
   if (a?.ask?.questions) sayInSheet(a, text.value); else send(text.value, true);
 });
 text.addEventListener('keydown', e => {

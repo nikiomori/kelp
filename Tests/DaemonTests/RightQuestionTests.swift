@@ -10,34 +10,34 @@ import Testing
 // names, and an answer goes to that one alone.
 
 @Test(arguments: [
-    // Whichever comes first, a hook or the report: the row asks what the report names.
-    ("ABa", "aaa"), ("ABb", "aab"), ("BAa", "bba"), ("aAB", "aaa"), ("bAB", "bbb"), ("ABCc", "aaac"),
-    // The next one comes with the report that names it, or after a moment without one.
-    ("ABayb", "aaa-b"), ("ABbya", "aab-a"), ("ABaywb", "aaa--b"), ("ABayt", "aaa-b"), ("ABaybyt", "aaa-b--"),
-    ("ABCaycyb", "aaaa-c-b"),
+    // Whichever comes first, a hook or the report: the row asks what the report names, and nothing before that.
+    ("ABa", "--a"), ("ABb", "--b"), ("BAa", "--a"), ("aAB", "aaa"), ("bAB", "bbb"), ("ABCc", "---c"), ("AbB", "-bb"),
+    // The next one comes with the report that names it, or after a moment without one, as the first does.
+    ("ABayb", "--a-b"), ("ABbya", "--b-a"), ("ABaywb", "--a--b"), ("ABayt", "--a-b"), ("ABaybyt", "--a-b--"),
+    ("ABCaycyb", "---a-c-b"), ("At", "-a"), ("ABtb", "--ab"), ("ABtytyt", "--a-b--"),
     // The same command twice, asked about twice.
-    ("AAaya", "aaa-a"), ("AAayt", "aaa-a"), ("AAayayt", "aaa-a--"),
+    ("AAaya", "--a-a"), ("AAayt", "--a-a"), ("AAayayt", "--a-a--"),
     // Answered in the terminal.
-    ("ABak", "aaa-"), ("ABakb", "aaa-b"), ("ABawb", "aaa-b"), ("ABab", "aaab"),
+    ("ABak", "--a-"), ("ABakb", "--a-b"), ("ABawb", "--a-b"), ("ABab", "--ab"),
     // An answer for the session may be the one to the others too: they are asked again only if the screen does.
-    ("ABaYt", "aaa--"), ("ABaYb", "aaa-b"), ("ASaYt", "aaa-s"),
+    ("ABaYt", "--a--"), ("ABaYb", "--a-b"), ("ASaYt", "--a-s"),
     // An agent in the background asks beside it. No report names that one.
-    ("ASayt", "aaa-s"), ("SAa", "ssa"), ("SAayt", "ssa-s"), ("SAyt", "ssaa"),
+    ("ASayt", "--a-s"), ("StAa", "-ssa"), ("StAayt", "-ssa-s"), ("StAyt", "-ss-a"),
     // "working" between two that stand side by side, as a busy Mac may bring it: the first comes again once it is named.
-    ("ABawbya", "aaa-b-a"),
+    ("ABawbya", "--a-b-a"),
     // A form beside a command, and its answers once the next is asked.
-    ("AFa", "aaa"), ("FAa", "ffa"), ("FAayf", "ffa-f"), ("FAfza", "fff-a"), ("FAfaz", "fffaa"), ("AFayfzt", "aaa-f--"),
-    // A dialog that no hook told of. An open question keeps the row, unless the screen went on from it.
-    ("Ax", "aa"), ("Axwt", "aa--"), ("Axkt", "aa--"), ("Aax", "aax"), ("Aaxwt", "aax--"), ("xw", "x-"), ("xv", "xv"),
+    ("AFa", "--a"), ("FAa", "--a"), ("FAayf", "--a-f"), ("FAfza", "--f-a"), ("FAfaz", "--faa"), ("AFayfzt", "--a-f--"),
+    // A dialog that no hook told of, or the open question in words that Kelp doesn't know.
+    ("Ax", "-x"), ("Axwt", "-x--"), ("Aax", "-ax"), ("Aaxwt", "-ax--"), ("xw", "x-"), ("xv", "xv"),
     ("xAt", "xxx"), ("xAwt", "xx--"),
     // The notice that comes six seconds on, maybe after the answer.
-    ("ABan", "aaaa"), ("ABayn", "aaa--"), ("ABaynb", "aaa--b"), ("Aayn", "aa--"), ("xn", "xx"), ("nA", "?a"),
+    ("ABan", "--aa"), ("ABayn", "--a--"), ("ABaynb", "--a--b"), ("Aayn", "-a--"), ("xn", "xx"), ("nAa", "??a"),
     // Their tools ran, or the next prompt went in: nothing is asked, whoever answered.
-    ("ABaP", "aaa-"), ("ABaPt", "aaa--"), ("ASaPt", "aaa-s"), ("ABapt", "aaa--"), ("ABapCt", "aaa--c"),
+    ("ABaP", "--a-"), ("ABaPt", "--a--"), ("ASaPt", "--a-s"), ("ABapt", "--a--"), ("ABapCt", "--a--c"),
     // Esc or a No in the terminal, or anywhere else, and an agent in the background that is stopped: no hook says so.
-    ("Aai", "aa-"), ("ABait", "aaa--"), ("SAe", "ssa"), ("ASayet", "aaa---"), ("ASae", "aaaa"),
+    ("Aai", "-a-"), ("ABait", "--a--"), ("StAet", "-ss-a"), ("ASayet", "--a---"), ("ASae", "--aa"),
     // An agent that never reports: one after another, as their hooks came.
-    ("AByy", "aab-"), ("ABkk", "aab-")
+    ("0AByy", "-aab-"), ("0ABkk", "-aab-")
 ])
 func theRowAsksWhatIsOnTheScreen(steps: String, asks: String) {
     var heard = HeardAsks()
@@ -48,7 +48,7 @@ func theRowAsksWhatIsOnTheScreen(steps: String, asks: String) {
 /// and no other that is open, or where one alone is open and the agent reports nothing. The agent's own answers are
 /// read off the screen in the first case only.
 @Test(arguments: [
-    ("A", true, false), ("AB", false, false), ("Aa", true, true), ("ABa", true, true), ("ABb", true, true),
+    ("At", true, false), ("ABt", false, false), ("Aa", true, true), ("ABa", true, true), ("ABb", true, true),
     ("AAa", false, false), ("Ax", false, false), ("ABx", false, false), ("ABay", false, false),
     ("ASayt", false, false), ("Aaw", false, false), ("x", true, false), ("bA", false, false)
 ])
@@ -68,8 +68,8 @@ func aKeyIsPressedOnlyForWhatTheReportNames(steps: String, taken: Bool, own: Boo
 /// An answer on its way, in keys or as a click, is for what was asked as it was given (`menuID`). It is good for
 /// nothing once the screen has another dialog, or none.
 @Test(arguments: [
-    ("ABa", "b", false), ("ABa", "w", false), ("AB", "y", false), ("x", "v", false), ("x", "a", false),
-    ("A", "a", true), ("A", "B", true), ("ABa", "a", true), ("ABa", "n", true)
+    ("ABa", "b", false), ("ABa", "w", false), ("0AB", "y", false), ("x", "v", false), ("x", "a", false),
+    ("At", "a", true), ("At", "B", true), ("ABa", "a", true), ("ABa", "n", true)
 ])
 func anAnswerIsForWhatWasAskedAsItWasGiven(before: String, then next: Character, holds: Bool) {
     var heard = HeardAsks()
@@ -95,7 +95,7 @@ func anAnswerIsForWhatWasAskedAsItWasGiven(before: String, then next: Character,
     heard.s.hook(
         .waiting, message: Hooks.permissionAsk(first), asker: "", allows: "Yes, for this session",
         whole: Hooks.asksWhole(first), asks: ToldAsk(first), at: 0.5)
-    _ = heard.hears("F")
+    for step in "tF" { _ = heard.hears(step) }
     func row() -> [String?] {
         let row = heard.s.record
         return [row.summary, row.asksWhole, row.allowsForSession, row.choices?.joined(separator: ", ")]

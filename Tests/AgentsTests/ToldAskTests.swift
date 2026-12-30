@@ -610,3 +610,24 @@ private let longest = "touch " + String(repeating: "a", count: 780)
 private func aReportNamesItsQuestion(_ report: Report) throws {
     #expect(try #require(report.ask).isNamed(by: report.words) == report.isIts)
 }
+
+/// A dialog that no hook tells, as behind a gateway, is asked in the words of one that a hook does: its report's own
+/// are the terminal's. What isn't known to be a permission stays in the agent's words.
+@Test(
+    arguments: [
+        ("approve Bash: Scripts/test.sh", "Allow Scripts/test.sh?", nil),
+        ("approve Bash: " + longest, "Allow \(longest.prefix(119))…?", longest),
+        ("approve Read: /etc/hosts", "Allow reading /etc/hosts?", nil),
+        ("approve Update: /p/Sources/a.swift", "Allow editing Sources/a.swift?", nil),
+        ("approve Write: /p/a b.txt", "Allow writing a b.txt?", nil),
+        ("approve Fetch: https://example.com/a", "Allow fetching example.com?", nil),
+        ("approve Web Search", "Allow WebSearch?", nil), ("approve plan", PlanAsk.question, nil),
+        ("approve my notes - add_note (MCP)", "Allow my_notes: add_note?", nil),
+        ("permission prompt", "Needs your permission", nil), ("trust this folder", StartupQuestion.trust, nil),
+        ("approve Monitor", "approve Monitor", nil), ("Permission needs input", "Permission needs input", nil),
+        (nil, "Needs your permission", nil)
+    ] as [(String?, String, String?)])
+private func aReportReadsAsItsHookWould(words: String?, summary: String, whole: String?) {
+    let asks = ProgramStatus.Report(state: "blocked", kind: "permission", msg: words).asks(in: "/p")
+    #expect(asks.summary == summary && asks.whole == whole)
+}

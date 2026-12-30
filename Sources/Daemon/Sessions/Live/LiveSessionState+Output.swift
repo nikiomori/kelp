@@ -34,7 +34,7 @@ extension LiveSession.State {
     }
 
     /// What a chunk may change on the row beside its status.
-    var rowSays: (String, Int?, LimitHit?, UUID?, [String: String]?) {
+    var onRow: (String, Int?, LimitHit?, UUID?, [String: String]?) {
         (record.summary, record.progress, record.limitHit, record.codexThread, record.subagents)
     }
 
