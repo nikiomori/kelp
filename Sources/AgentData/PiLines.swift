@@ -60,7 +60,8 @@ struct PiLines {
     /// A call as pi names it, and what is known of its end.
     struct Call {
         let name: String, sent: [String: Any]
-        var words = "", failed = false, diff: [String] = [], answers: [ChatLines.Answer] = []
+        var words = "", failed = false, notRun: WorkLog.NotRun?
+        var diff: [String] = [], answers: [ChatLines.Answer] = []
         /// The chats of the agents it started, which go on by themselves.
         var helpers: [String] = []
         /// Where it is among the lines, and what came of it.
@@ -84,7 +85,8 @@ struct PiLines {
         guard let id = id as? String, var call = calls[id] else { return }
         change(&call)
         var made = ChatLines.result(
-            id, [ChatLines.text(call.words)], diff: call.diff, failed: call.failed, answers: call.answers)
+            id, [ChatLines.text(call.words)], diff: call.diff, failed: call.failed, notRun: call.notRun,
+            answers: call.answers)
         if call.name == "task" {
             let progress = call.helpers.map { ["id": $0, "status": "running"] }
             made.merge(["toolName": "task", "details": ["async": true, "progress": progress]]) { $1 }

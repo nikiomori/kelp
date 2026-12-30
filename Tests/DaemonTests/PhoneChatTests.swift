@@ -44,18 +44,22 @@ import Testing
 @Test func aRunsStepsGoToThePhoneWhileTheyFit() {
     typealias Turn = ConversationTurns.Turn
     let long = String(repeating: "x", count: 300)
+    var denied = SessionConversation.Step(tool: "Bash", detail: "make", failed: true)
+    denied.notRun = .denied
     let turns = [
         Turn(role: .did, text: "Ran 1 command", steps: [.init(tool: "Bash", detail: long)]),
         Turn(role: .agent, text: "Built."),
         Turn(
             role: .did, text: "Read 1 file, edited 1 file",
             steps: [
-                .init(tool: "Read", detail: "/p/src/a.swift"), .init(tool: "Edit", detail: "/q/b.swift", failed: true)
+                .init(tool: "Read", detail: "/p/src/a.swift"), .init(tool: "Edit", detail: "/q/b.swift", failed: true),
+                denied
             ])
     ]
     let newest: JSONValue = .array([
         .object(["tool": "Read", "detail": "src/a.swift"]),
-        .object(["tool": "Edit", "detail": "/q/b.swift", "failed": .bool(true)])
+        .object(["tool": "Edit", "detail": "/q/b.swift", "failed": .bool(true)]),
+        .object(["tool": "Bash", "detail": "make", "failed": .bool(true), "notRun": "denied"])
     ])
     let all = PhoneBridge.shown(turns, in: "/p")
     #expect(all.map { $0["text"]?.string } == turns.map(\.text), "in their order")

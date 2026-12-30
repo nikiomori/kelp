@@ -113,6 +113,26 @@ private func lines(_ chat: SessionConversation.Conversation) -> [String] {
     #expect(ChatLines.read(url, count: 10)?.whole == false)
 }
 
+/// Hermes doesn't say who refused a call but in words, in its own field: a rule's no and a question nobody answered are
+/// worded in another way, and what a command printed isn't there.
+@Test func whatHermesWasntAllowedIsToldFromWhatFailed() throws {
+    func blocked(_ words: String) -> Row { ["output": "", "exit_code": -1, "error": "BLOCKED: " + words] }
+    let results: [(Row, WorkLog.NotRun?)] = [
+        (blocked("User denied this command. The user has NOT consented"), .denied),
+        (blocked("execute_code script denied by user. Do NOT retry"), .denied),
+        (blocked("write to protected agent-instruction file(s) (/p/AGENTS.md) was denied by the user. No."), .denied),
+        (blocked("Command approval was withdrawn before the user answered (explicit stop requested)."), .skipped),
+        (blocked("Command timed out without user response."), nil),
+        (blocked("this command matches the user-defined deny rule"), nil),
+        (["output": "BLOCKED: User denied this command.", "exit_code": 1, "error": NSNull()], nil)
+    ]
+    let url = try hermes(
+        results.enumerated().flatMap { index, result in
+            [calls("", ("c\(index)", "terminal", ["command": "touch b"])), gave("c\(index)", result.0)]
+        })
+    try expectNotRun(url, results.map(\.1))
+}
+
 private var error: Row { ["error": "HTTP 400: No such model", "error_surface": ["code": "format_error"]] }
 private let sorry = "Your request was not processed. Send it again if you still want me to carry it out."
 private let skill =

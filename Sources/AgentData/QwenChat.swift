@@ -87,9 +87,12 @@ enum QwenChat {
         let output = words.wholeMatch(of: wrapped.regex).map { String($0.1) } ?? words
         let pictures = (response["parts"] as? [[String: Any]] ?? parts).compactMap(picture)
         let drawn = display as? [String: Any], diff = drawn?["fileDiff"] as? String ?? ""
+        let status = shown?["status"] as? String
+        // One that was stopped as it ran is cancelled too.
+        let isLeft = status == "cancelled" && shown?["executionStatus"] as? String == "not_started"
         return ChatLines.result(
             id, [ChatLines.text(output)] + pictures, diff: ChatLines.numbered(diff: diff),
-            failed: ["error", "cancelled"].contains(shown?["status"] as? String),
+            failed: ["error", "cancelled"].contains(status), notRun: isLeft ? .denied : nil,
             answers: ChatLines.answers(drawn?["answers"]) { $0["answer"] as? String })
     }
 

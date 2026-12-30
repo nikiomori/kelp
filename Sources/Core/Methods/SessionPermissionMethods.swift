@@ -43,6 +43,9 @@ public struct SessionPermissionWait: InternalMethod {
 }
 
 extension SessionPermissionWait {
+    /// What the agent is told of the user's no.
+    public static let denied = "Denied in Kelp"
+
     /// Returns the PermissionRequest hook's decision for Kelp's answer: allow, deny, or "session", which allows and
     /// hands back the agent's own offers to stop asking (`permission_suggestions`), each kept for this session only,
     /// whatever settings file it named. Anything else denies.
@@ -67,7 +70,7 @@ extension SessionPermissionWait {
                 return .object(fields)
             }
             return try json(["behavior": .string("allow"), "updatedPermissions": .array(kept)])
-        default: return #"{"behavior":"deny","message":"Denied in Kelp"}"#
+        default: return #"{"behavior":"deny","message":"\#(denied)"}"#
         }
     }
 

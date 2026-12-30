@@ -174,7 +174,7 @@ public enum CursorChat {
                 ChatLines.message(
                     ChatLines.result(
                         id, [ChatLines.text(words ?? result["words"] as? String ?? "")] + pictures, diff: diff,
-                        failed: failed, answers: answers),
+                        failed: failed, notRun: outcome?["rejected"] == nil ? nil : .denied, answers: answers),
                     at: done)
             ]
         }

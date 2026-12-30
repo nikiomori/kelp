@@ -162,6 +162,17 @@ extension OneAtATime {
             #expect(now.place(task)?.height == row)
         }
 
+        /// A step that never ran says why in its row. "Failed" is for one that did.
+        @Test(
+            arguments: [(nil, "Failed"), (.denied, "Denied"), (.skipped, "Skipped")]
+                as [(SessionConversation.Step.NotRun?, String)])
+        func aStepSaysWhyItNeverRan(why: SessionConversation.Step.NotRun?, words: String) throws {
+            var step = SessionConversation.Step(tool: "Bash", detail: "make clean", failed: true)
+            step.notRun = why
+            let row = Drawn(ChatStepRow(step: step, model: chat()), 292)
+            #expect(try #require(row.part("make clean")).spokenWords == "make clean, \(words)")
+        }
+
         /// A step is one line until it is opened. Then its command stands whole: its first lines, and the rest once
         /// they are asked for.
         @Test func anOpenStepShowsItsWholeCommand() async throws {

@@ -182,7 +182,8 @@ struct ChatFold: Equatable {
     }
     /// The agents it started.
     var helpers: [SessionConversation.Helper] { steps.flatMap { $0.helpers ?? [] } }
-    var failed: Int { steps.count { $0.failed == true } }
+    /// What went wrong. What the user said no to didn't.
+    var failed: Int { steps.count { $0.failed == true && $0.notRun == nil } }
 
     /// The files and pages of all its runs, each once, as one run that did it all.
     var made: SessionConversation.Turn {

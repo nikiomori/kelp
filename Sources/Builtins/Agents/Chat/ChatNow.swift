@@ -258,8 +258,7 @@ private struct ChatTeamRow: View {
         switch state {
         case .working: model.does(helper, state) ?? " "   // as tall as words, so the row doesn't grow with the first
         case .done: String(localized: "Done")
-        case .failed: String(localized: "Failed")
-        case .left: String(localized: "Didn’t finish")
+        case .failed, .left: state.words ?? ""
         }
     }
 }

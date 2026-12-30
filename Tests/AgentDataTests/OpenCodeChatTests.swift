@@ -125,6 +125,52 @@ func anOpenCodeChatHasItsSteps(parts: Bool) throws {
         ])
 }
 
+/// Only its own words tell a call that never ran, and only of one that didn't end by itself. A page that is stopped as
+/// it loads has the words of one that was left out.
+@Test func whatOpenCodeWasntAllowedIsToldFromWhatFailed() throws {
+    func cut(_ words: String, _ detail: [String: Any]? = nil) -> [String: Any] {
+        ["status": "error", "input": ["path": "/p/a"], "error": ["message": words], "metadata": detail]
+            .compactMapValues { $0 }
+    }
+    let no = "The user declined this tool call", left = "Tool execution interrupted"
+    let closed = "Permission request cancelled because the location shut down."
+    let calls: [(name: String, state: [String: Any], why: WorkLog.NotRun?)] = [
+        ("write", cut(no), .denied), ("shell", cut(left), .skipped), ("edit", cut(closed), .skipped),
+        ("shell", cut(left, ["shellID": "sh_1"]), nil), ("webfetch", cut(left), nil),
+        ("edit", cut("Permission denied: edit"), nil),
+        ("shell", ["status": "completed", "metadata": ["exit": 1], "content": [["type": "text", "text": no]]], nil)
+    ]
+    let content = calls.enumerated().map { ran("c\($0)", $1.name, $1.state, at: $0) }
+    let db = try openCode([("assistant", ["content": content])], parts: true)
+    try expectNotRun(#require(OpenCodeChat.url("ses_1", in: db)), calls.map(\.why))
+}
+
+@Test func whatKiloWasntAllowedIsToldFromWhatFailed() throws {
+    let no = "The user rejected permission to use this specific tool call"
+    let calls: [(name: String, state: [String: Any], why: WorkLog.NotRun?)] = [
+        ("edit", ["status": "error", "error": no + "."], .denied),
+        ("bash", ["status": "error", "error": no + " with the following feedback: Later"], .denied),
+        ("bash", ["status": "error", "error": "Tool execution aborted"], nil),
+        ("bash", ["status": "completed", "metadata": ["exit": 1], "output": no + "."], nil)
+    ]
+    let parts = calls.enumerated().map { index, call -> String in
+        let part: [String: Any] = ["type": "tool", "callID": "c\(index)", "tool": call.name, "state": call.state]
+        return
+            "INSERT INTO part VALUES ('p\(index)', 'm1', '\(String(decoding: ChatLines.data([part]), as: UTF8.self))');"
+    }
+    let db = try chatDatabase(
+        "kilo/kilo.db",
+        """
+        CREATE TABLE session (id TEXT, parent_id TEXT, directory TEXT, time_created INTEGER, time_updated INTEGER);
+        CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, data TEXT);
+        CREATE TABLE part (id TEXT, message_id TEXT, data TEXT);
+        INSERT INTO session VALUES ('ses_1', NULL, '/no such/p', 1, 5000);
+        INSERT INTO message VALUES ('m1', 'ses_1', 1, '{"role":"assistant"}');
+        \(parts.joined())
+        """)
+    try expectNotRun(#require(OpenCodeChat.url("ses_1", in: db)), calls.map(\.why))
+}
+
 /// A turn that failed says why, and one the person stopped only that.
 @Test(arguments: [("provider.quota", ["Go", "Request failed: No balance"]), ("aborted", ["Go"])])
 func aFailedOpenCodeTurnSaysWhy(type: String, said: [String]) throws {

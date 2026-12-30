@@ -116,6 +116,18 @@ private func muse(_ records: [String], at path: String = "id/session.jsonl") thr
     #expect(steps?.map(\.waits) == [true, nil])
 }
 
+/// Muse has only words for what the user said no to. What a command printed stands in an object.
+@Test func whatMuseWasntAllowedIsToldFromWhatFailed() throws {
+    let no = "tool denied: approval aborted\nThe user rejected this action.",
+        edit = ["path": "/p", "find": "a", "replace": "b"]
+    let url = try muse([
+        called(("a", "edit_file", edit), ("b", "bash", ["command": "make"]), ("c", "edit_file", edit)),
+        came(("a", no), ("b", try json(["output": no, "exit_code": 1])), ("c", "tool failed: no such text")),
+        over("c", failed: true)
+    ])
+    try expectNotRun(url, [.denied, nil, nil])
+}
+
 @Test func aPictureSentToMuseIsItsMessages() throws {
     let digest = String(repeating: "a1", count: 32)
     let sent: [String: Any] = [

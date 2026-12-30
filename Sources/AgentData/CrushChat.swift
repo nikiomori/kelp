@@ -128,7 +128,8 @@ public enum CrushChat {
             diff = ChatLines.numbered(from: old, to: new)
         }
         return ChatLines.result(
-            id, content, diff: diff, failed: failed || data["is_error"] as? Bool == true, answers: answers(detail))
+            id, content, diff: diff, failed: failed || data["is_error"] as? Bool == true,
+            notRun: data["outcome"] as? String == "denied" ? .denied : nil, answers: answers(detail))
     }
 
     /// What was answered in its form, as the form's last page has it: the answers picked, one's own words, Yes or No.
