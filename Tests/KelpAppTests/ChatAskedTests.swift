@@ -111,6 +111,23 @@ extension OneAtATime {
         #expect(model.line(of: turn) == "Edited a.swift" && model.asking == nil)
     }
 
+    /// A command isn't said to have run while it still does.
+    @Test(arguments: [([], "1 commands"), ([ChatDeed(.ran, 2)], "Ran 2 commands")] as [([ChatDeed], String)])
+    func aCommandThatRunsHasNotRun(before: [ChatDeed], says: String) {
+        let app = BareApp().app, ran = [ChatDeed(.ran, 1 + before.reduce(0) { $0 + $1.count })]
+        app.sessions = [
+            Session(id: "a", worktreeId: "w", cwd: "/p", command: "codex", agent: "codex", status: .working)
+        ]
+        let step = SessionConversation.Step(tool: "shell", detail: "sleep 9", id: "e", waits: true)
+        var did = ChatModel.Turn(id: "1", role: .did, text: "", steps: [step])
+        (did.deeds, did.askingDeeds) = (ran, before + [ChatDeed(.wantsRun, 1)])
+        let model = ChatModel(id: "a", app: app)
+        model.show(.init(turns: [did], more: false, known: true))
+        #expect(model.line(of: did) == says)
+        app.sessions[0].status = .done
+        #expect(model.line(of: did) == ChatDeed.line(ran))
+    }
+
     /// A long change shows its first lines; all of them take half the chat at most, so the buttons stay in sight.
     @Test func aLongChangeLeavesRoomForItsButtons() throws {
         let model = asking(200)

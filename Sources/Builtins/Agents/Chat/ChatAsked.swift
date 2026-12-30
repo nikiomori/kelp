@@ -108,9 +108,14 @@ extension ChatModel {
             step: step, path: ChatSteps.detail(wanted.detail, in: session?.cwd), lines: AskedChange.lines(lines))
     }
 
-    /// The line of a run of tools: what it did, and what it waits to be allowed.
+    /// The line of a run of tools: what it did, and what it waits to be allowed. A command that still runs isn't said to
+    /// have run: it isn't counted, and one alone is only named, as in the line of a piece of work.
     func line(of turn: Turn) -> String {
-        let asks = turn.id == turns.last?.id && session?.status == .waiting && turn.asking != nil
+        let isLast = turn.id == turns.last?.id, asks = isLast && session?.status == .waiting && turn.asking != nil
+        if isLast, working, let deeds = turn.askingDeeds, deeds.contains(where: { $0.kind == .wantsRun }) {
+            let done = deeds.filter { ![.wants, .wantsRun].contains($0.kind) }
+            return done.isEmpty ? ChatFold(open: [turn]).title : ChatDeed.line(done)
+        }
         // A chat that another version of Kelp's daemon read has the English words alone.
         return (asks ? turn.askingDeeds : turn.deeds).map(ChatDeed.line) ?? (asks ? turn.asking : nil) ?? turn.text
     }
