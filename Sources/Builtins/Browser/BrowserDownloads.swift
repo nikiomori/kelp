@@ -34,8 +34,8 @@ extension BrowserTab: WKDownloadDelegate {
         if let url = action.request.url, !Self.inPage.contains(url.scheme?.lowercased() ?? "") {
             if agentAnswers {
                 noteLog("[blocked] \(url.absoluteString): not a web page")
-            } else if action.navigationType == .linkActivated {
-                PreviewLinks.openOutside(url)   // a mailto: link opens in Mail; other schemes get a banner
+            } else {
+                hand(over: url, of: action)
             }
             sayAgain()
             return (.cancel, preferences)
@@ -48,12 +48,37 @@ extension BrowserTab: WKDownloadDelegate {
             return (.cancel, preferences)
         }
         if home?.takes(action, from: self) == true { return (.cancel, preferences) }
+        if action.targetFrame?.isMainFrame == true, action.isUsers { asked.refused.remove(Self.appByPage) }
         if action.shouldPerformDownload { downloadDecided = Date() }
         asked.usersLoad = action.isUsers
         let sends = action.request.httpMethod == "POST"
         // Limit: a part of the page that is sent on from there counts too; the tab only opens without its Back list.
         if action.targetFrame?.isMainFrame == true { sendsForm = sends } else if sends { asked.sentForm = true }
         return (action.shouldPerformDownload ? .download : .allow, preferences)
+    }
+
+    /// Opens a page's link to another app: mail in Mail, the rest once the user says so. A page may also go to one by
+    /// itself, as one that starts a call does: while it is in front, once until the user goes on or loads it again.
+    func hand(over url: URL, of action: WKNavigationAction) {
+        guard !asked.opensApp else { return }
+        let byUser = action.isUsers || (web as? BrowserWeb)?.menuJustClosed == true
+        if !byUser {
+            // An advert's frame may not. WebKit gives none for a load of Kelp's own.
+            let from = action.value(forKey: "sourceFrame") as? WKFrameInfo
+            guard from?.isMainFrame == true, onScreen, !isShut, asked.refused.insert(Self.appByPage).inserted else {
+                return
+            }
+        }
+        asked.opensApp = true
+        Task { [weak self, app] in
+            await Self.openInApp(url, app, !byUser)
+            self?.asked.opensApp = false
+        }
+    }
+    private static let appByPage = "app"
+    /// A test's stands in for the Mac's.
+    static var openInApp: (URL, AppModel, _ byPage: Bool) async -> Void = {
+        await PreviewLinks.openInApp($0, in: $1, from: $2 ? .page : .click)
     }
 
     /// Whether `url` leaves the site where the agent uses the user's login (`loginSite`, subdomains included). While
@@ -106,6 +131,30 @@ extension BrowserTab: WKDownloadDelegate {
         download.delegate = self
     }
 
+    /// What the menu's Download items begin on a link, a picture or a video.
+    /// Limit: it isn't public. Without it they do nothing.
+    @objc(_webView:contextMenuDidCreateDownload:)
+    func webView(_ webView: WKWebView, menuBegan download: WKDownload) {
+        asked.usersLoad = true
+        download.delegate = self
+    }
+    /// A site opened with Open Anyway gives its files too.
+    func download(_ download: WKDownload, respondTo challenge: URLAuthenticationChallenge) async
+        -> (URLSession.AuthChallengeDisposition, URLCredential?)
+    { await webView(web, respondTo: challenge) }
+
+    /// What a PDF's own Save button gives: the file itself, which is there already.
+    /// Limit: it isn't public. Without it the button does nothing.
+    @objc(_webView:saveDataToFile:suggestedFilename:mimeType:originatingURL:)
+    func webView(_ webView: WKWebView, saves data: Data, as name: String, type: String, from source: URL?) {
+        do {
+            let to = try place(for: name)
+            try data.write(to: to, options: .withoutOverwriting)
+            if !agentAnswers { Downloads.of(app).saved(to, size: data.count, from: source, in: self) }
+            arrived(to, from: source, on: web.url, size: Int64(data.count))
+        } catch { failed(name, error.localizedDescription) }
+    }
+
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename name: String)
         async -> URL?
     {
@@ -114,33 +163,48 @@ extension BrowserTab: WKDownloadDelegate {
         // A page can't fill ~/Downloads unasked: a file the user didn't click for is asked about, once per site.
         let host = response.url?.host ?? web.url?.host
         if !agentAnswers, !asked.usersLoad, host.map(Self.downloadsAllowed.contains) != true {
-            guard !isShut, await Self.allowDownloads(from: host, to: Self.downloadsFolder(app)) else { return nil }
+            guard !isShut, await Self.allowDownloads(from: host, to: Self.downloadsFolder(app)) else {
+                closeIfEmpty()
+                return nil
+            }
             if let host { Self.downloadsAllowed.insert(host) }   // a page of no site is asked about each time
         }
+        let to: URL
+        do { to = try place(for: name) } catch {
+            failed(name, error.localizedDescription)
+            return nil
+        }
+        downloading[ObjectIdentifier(download)] = (to, response.url, web.url)
+        if agentAnswers {
+            noteDownload("\(name) → \(to.path) (started)")
+        } else {
+            Downloads.of(app).began(download, to: to, in: self)
+            closeIfEmpty()
+        }
+        return to
+    }
+
+    /// Where a file of this name goes, in a folder that is there.
+    private func place(for name: String) throws -> URL {
         let dir =
             agentAnswers
             ? FileManager.default.temporaryDirectory.appendingPathComponent("kelp-downloads", isDirectory: true)
             : Self.downloadsFolder(app)
-        do { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) } catch {
-            failed(name, error.localizedDescription)
-            return nil
-        }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let safe = (name as NSString).lastPathComponent.isEmpty ? "download" : (name as NSString).lastPathComponent
         // A name is taken when it's on disk, or is the path of a download still coming (two "report.pdf" at once).
         let coming = Set(downloading.values.map(\.0))
-        let to = Self.free(safe, in: dir) { coming.contains($0) || FileManager.default.fileExists(atPath: $0.path) }
-        downloading[ObjectIdentifier(download)] = (to, response.url, web.url)
-        if agentAnswers {
-            noteDownload("\(safe) → \(to.path) (started)")
-        } else {
-            Downloads.of(app).began(download, to: to, in: self)
-        }
-        return to
+        return Self.free(safe, in: dir) { coming.contains($0) || FileManager.default.fileExists(atPath: $0.path) }
     }
 
     func downloadDidFinish(_ download: WKDownload) {
         guard let (to, source, page) = downloading.removeValue(forKey: ObjectIdentifier(download)) else { return }
         if let item = asked.again, !item.isWhole { return Downloads.of(app).startOver(item, in: self) }
+        Downloads.of(app).ended(download)
+        arrived(to, from: source, on: page, size: download.progress.completedUnitCount)
+    }
+    /// Marks a file as one from the web, and says that it is there.
+    private func arrived(_ to: URL, from source: URL?, on page: URL?, size: Int64) {
         var props: [String: Any] = [
             kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload, kLSQuarantineAgentNameKey as String: "Kelp"
         ]
@@ -150,13 +214,12 @@ extension BrowserTab: WKDownloadDelegate {
         }
         var values = URLResourceValues(), file = to
         values.quarantineProperties = props
-        Downloads.of(app).ended(download)
         do { try file.setResourceValues(values) } catch {
             failed(to.lastPathComponent, error.localizedDescription)
             return
         }
         if agentAnswers {
-            noteDownload("\(to.path) (done, \(download.progress.completedUnitCount) bytes)")
+            noteDownload("\(to.path) (done, \(size) bytes)")
             return
         }
         DistributedNotificationCenter.default().post(name: .init("com.apple.DownloadFileFinished"), object: to.path)

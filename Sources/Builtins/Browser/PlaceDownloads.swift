@@ -71,12 +71,19 @@ final class Downloads {
     /// The tab hears how it ends, so it stays until then, closed or not. One the user stops is over at once,
     /// and the part of the file that came goes, as it looks like a whole one.
     func began(_ download: WKDownload, to file: URL, in tab: BrowserTab) {
+        follow(add(file, from: Self.source(download.originalRequest), in: tab), download, in: tab)
+    }
+    /// One that was whole at once.
+    func saved(_ file: URL, size: Int, from source: URL?, in tab: BrowserTab) {
+        end(add(file, from: Self.source(source.map { URLRequest(url: $0) }), in: tab), size: Int64(size), nil)
+    }
+    private func add(_ file: URL, from source: URL?, in tab: BrowserTab) -> Item {
         let item = Item(file)
         item.isPrivate = tab.isPrivate
         item.space = tab.home.flatMap { home in home.space(of: tab).map { home.all.spaces[$0].id } ?? home.all.current }
-        (item.source, item.page) = (Self.source(download.originalRequest), tab.web.url)
+        (item.source, item.page) = (source, tab.web.url)
         items.insert(item, at: 0)
-        follow(item, download, in: tab)
+        return item
     }
     func began(_ id: ObjectIdentifier, _ progress: Progress, to file: URL, stop: @escaping () -> Void) {
         let item = Item(file)

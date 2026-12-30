@@ -32,9 +32,10 @@ private struct Shelf {
         return to
     }
 
-    func open(_ archive: String, _ member: String, _ password: String? = nil) throws -> String? {
-        try ArchiveFiles.open(
-            .init(path: archive, member: member, password: password, id: UUID().uuidString), downloads)
+    func open(
+        _ archive: String, _ member: String, _ password: String? = nil, id: String = UUID().uuidString
+    ) throws -> String? {
+        try ArchiveFiles.open(.init(path: archive, member: member, password: password, id: id), downloads)
     }
     func unpack(_ archive: String, bytes: Int = 1, _ password: String? = nil) throws -> String? {
         try ArchiveFiles.unpack(
@@ -88,6 +89,15 @@ func aFileOpensOutOfAnArchive(name: String) throws {
     #expect(try String(contentsOfFile: copy, encoding: .utf8) == "two")
     #expect(try shelf.unpack(archive, "se cret") == shelf.folder.path + "/locked")
     #expect(try String(contentsOfFile: shelf.folder.path + "/locked/a.txt", encoding: .utf8) == "one")
+}
+
+/// On a busy Mac the password may be asked for, and the run stopped, before the file it writes is there. The id makes
+/// that so every time: it puts the file into a folder that doesn't exist.
+@Test func aLockedArchiveAsksBeforeAnythingIsWritten() throws {
+    let shelf = Shelf()
+    let archive = try shelf.pack(
+        "locked.zip", ["a.txt": "one"], ["--options", "zip:encryption=traditional", "--passphrase", "se cret"])
+    #expect(try shelf.open(archive, "a.txt", id: "no/where") == nil)
 }
 
 /// A file that unpacks to more than a tab opens is stopped there, however small it is packed.
