@@ -480,6 +480,27 @@ extension OneAtATime {
             try #require(edges().first).onDouble()
             rig.lay()
             #expect(many.page("a") == a && many.page("b") == b)
+
+            // The keyboard gets there too, and an arrow key moves it.
+            let edge = try #require(edges().first)
+            #expect(edge.accessibilityLabel() == "Edge between the pages" && edge.acceptsFirstResponder)
+            edge.onStep(-1)
+            rig.lay()
+            #expect(many.page("a").width == a.width - 120 && many.page("b").width == b.width + 120)
+        }
+
+        /// A quick look lies over all the pages: a click on it is no click on the page under that place.
+        @Test func aClickOnAQuickLookPicksNoPage() throws {
+            let many = try Rig("a b"), place = many.place
+            defer { many.end() }
+            place.tabs.front = "a"
+            place.look(at: "about:blank#look")
+            let look = try #require(place.glance)
+            many.does(.leftMouseDown, in: "b")
+            #expect(place.glance === look && place.tabs.front == "a")
+            place.closeGlance()
+            many.does(.leftMouseDown, in: "b")
+            #expect(place.tabs.front == "b")
         }
 
         /// A note beside the page has room of its own, which the chats give.

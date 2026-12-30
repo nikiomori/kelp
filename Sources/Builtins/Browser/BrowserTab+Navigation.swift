@@ -32,6 +32,7 @@ extension BrowserTab {
     nonisolated static func inGit(_ path: String) -> Bool { path.hasSuffix("/.git") || path.contains("/.git/") }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if loadsAgain() { return }
         logins.closeList()
         if home != nil {
             linkLine.show("")
@@ -111,6 +112,7 @@ extension BrowserTab {
     /// macOS wouldn't start, and a load begun there failed inside the one before, and so on, until the app went down.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         asked.leaving.answer(true)
+        asked.hangs = false
         guard signInCover == nil else { return }   // Kelp ended it
         if asked.saysError {   // not even Kelp's own page gets a process: Reload tries again
             asked.saysError = false
@@ -126,13 +128,6 @@ extension BrowserTab {
         Task { [weak self] in
             if self?.asked.crashes.last == now { self?.comeBack() }   // or else it quit again meanwhile
         }
-    }
-    /// Opens the page again after its process quit.
-    func comeBack() {
-        asked.quit = false
-        guard let reopening else { return reloadPage() }
-        web.interactionState = reopening
-        self.reopening = nil
     }
     /// Loading it once more would go on so for as long as the tab is open, at the Mac's cost.
     private func stopCrashing() {
@@ -253,7 +248,8 @@ extension BrowserTab {
         if needsNewPage(for: url) { return home?.renew(self, at: url.absoluteString) ?? () }
         asked.typed = agent || agentAnswers || typed.contains("://") ? nil : typed
         if raw == start, web.url == nil { hideUndrawn() }   // opened by a link: the start page never was there
-        asked.going = web.load(URLRequest(url: url))
+        asked.link = url
+        if !leaveHanging(for: url) { asked.going = web.load(URLRequest(url: url)) }
         showPage()
         if !byItself || address.currentEditor() == nil { address.stringValue = url.absoluteString }
     }
@@ -331,12 +327,19 @@ extension BrowserTab {
         Banner.show(String(localized: "Address copied"))
     }
 
-    /// Reloads the page, or on the error page tries the failed address again (a dev server may have started since).
+    /// Reloads the page, or on the error page tries the failed address again (a dev server may have started since). A
+    /// link that was stopped before anything came of it is gone to again.
     func reloadPage(fromOrigin: Bool = false) {
         guard signInCover == nil else { return }
         asked.refused = []
+        if leaveHanging(for: nil, fromOrigin: fromOrigin) { return }
         if let failed {
             web.load(URLRequest(url: failed))
+        } else if web.url == nil, web.backForwardList.currentItem == nil,   // a page that quit has no address either
+            let link = asked.link ?? URL(string: start), link.host != nil
+        {
+            hideUndrawn()
+            asked.going = web.load(URLRequest(url: link))
         } else if fromOrigin {
             web.reloadFromOrigin()
         } else {

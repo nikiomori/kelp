@@ -47,6 +47,13 @@ struct PageAsks {
     var unsaid: String?
     /// Waits for a network, to open the page that failed without one (PageCutOff.swift).
     var online: Task<Void, Never>?
+    /// Whether the page answers nothing (PageHangs.swift). Once its process is ended for that: where to go, if not to
+    /// the same page, or whether that is loaded without the cache.
+    var hangs = false
+    var next: URL?
+    var anew: Bool?
+    /// Where the link led that opened the tab as a window of its page, or the address that was gone to last.
+    var link: URL?
     /// Whether the page's process quit out of sight: it opens again once it's seen.
     var quit = false
     /// When the page's process quit, within the last minute.

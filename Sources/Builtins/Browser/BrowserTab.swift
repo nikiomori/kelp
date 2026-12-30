@@ -310,7 +310,9 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         box.reload = { [weak self] in self?.shownPage.reloadPage() }
         box.find = { [weak self] in self?.shownPage.finding.perform($0) }
         box.zoom = { [weak self] in self?.shownPage.zoom($0) }
-        box.isHeard = { [weak self] in self.map { $0.failed == nil && $0.webProcess != nil } == true }
+        box.isHeard = { [weak self] in self.map { $0.failed == nil && $0.webProcess != nil && !$0.asked.hangs } == true
+        }
+        box.stop = { [weak self] in self?.shownPage.stopsLoading() == true }
         followSound()
         followNews()
         followLook()
@@ -390,6 +392,6 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
     }
 
     @objc private func reloadOrStop() {
-        if web.isLoading { web.stopLoading() } else { reloadPage() }
+        if web.isLoading, !asked.hangs { web.stopLoading() } else { reloadPage() }
     }
 }
