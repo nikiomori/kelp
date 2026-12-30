@@ -130,6 +130,25 @@ extension OneAtATime {
         #expect(text.string == "Before\nにほn")
     }
 
+    /// Send takes a word being composed along as it is shown, and leaves nothing of it in the field.
+    @Test func sendTakesAWordBeingComposed() async throws {
+        let rig = try await AppRig(files: [:]), handle = ChatField.Handle()
+        defer { rig.done() }
+        rig.app.sessions = [try await rig.client.call(SessionCreate(cwd: rig.repo, command: "/bin/cat"))]
+        let model = ChatModel(id: rig.app.sessions[0].id, app: rig.app)
+        let window = window(ChatFoot(model: model, field: handle), 500, 300), view = try #require(window.contentView)
+        handle.focus()
+        let text = try #require(window.firstResponder as? NSTextView)
+        text.insertText("Translate ", replacementRange: NSRange(location: 0, length: 0))
+        compose("にほn", in: text)
+        view.layoutSubtreeIfNeeded()
+        try #require(spoken(in: view).first { $0.spokenWords == "Send" }).spokenPress()
+        #expect(try await waitFor(5) { model.sent == ["Translate にほn"] })
+        #expect(text.string.isEmpty && !text.hasMarkedText() && model.draft.isEmpty)
+        compose("に", in: text)   // the next word is by itself
+        #expect(text.string == "に" && model.draft.text == "に")
+    }
+
     /// ⌘↩ amid a word is the input method's first, as ↩ is, and sends once the word is whole: a message went without it.
     @Test func sendingNowWaitsForTheWord() throws {
         let (prompt, text) = try field("Translate "), key = try returnKey(.command)
