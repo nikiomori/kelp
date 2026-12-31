@@ -54,8 +54,11 @@ extension ChatModel {
             app.workbench.starter?.newAgent(
                 session?.agent, prompt: message, pasted: pasted(in: message, of: draft), split: .right)
         case .shorten(let command):
-            // Held first, as the agent may be done before the next call, and once, when that came to nothing before.
-            if session?.next?.contains(message) != true {
+            // When that came to nothing before, the message may be left to the user: no turn's end would send it.
+            let isLeft = session?.next?.prefix(session?.nextHeld ?? 0).contains(message) == true
+            if isLeft { guard await takeBack(message) else { return } }
+            // Held first, as the agent may be done before the next call, and once.
+            if isLeft || session?.next?.contains(message) != true {
                 let next = SessionNext(id: id, add: message, pasted: pasted(in: message, of: draft))
                 guard await app.call(next) != nil else { return }
             }

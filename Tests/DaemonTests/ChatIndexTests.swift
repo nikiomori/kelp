@@ -100,6 +100,27 @@ func wordsSaidInAChatAreFound(query: String, lines: [String]) async throws {
     #expect(try await find("burns", d).map(\.id) == ["goes-on"])
 }
 
+/// A chat at work may have hundreds of megabytes: what was read of it isn't read again. One that can't be read keeps no
+/// other from being found.
+@Test func aChatThatGoesOnIsReadFromWhereItStood() async throws {
+    let root = tmp(), d = try daemon(chats: root)
+    let file = try chat(root, "long", [("user", "a lantern"), ("assistant", "It hangs in the shed, by the door")])
+    #expect(try await find("lantern", d).map(\.id) == ["long"])
+    var text = try String(contentsOf: file, encoding: .utf8)
+    text.replace("lantern", with: "candles")   // as long as it was: only a reading from the start would see it
+    try chat(root, "next", [("user", "And the ladder?")])
+    text += try String(contentsOf: root.appendingPathComponent("projects/-work-app/next.jsonl"), encoding: .utf8)
+    try text.write(to: file, atomically: false, encoding: .utf8)
+    let shut = try chat(root, "shut", [("user", "a ladder")])
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: shut.path)
+    #expect(try await Set(find("ladder", d).map(\.id)) == ["long", "next"])
+    let found = try await find("lantern", d)
+    #expect(found.map(\.id) == ["long"] && found.first?.line == "a lantern")
+    try FileManager.default.removeItem(at: file)   // both runs of its words go with it
+    #expect(try await find("lantern", d).isEmpty)
+    #expect(try await find("ladder", d).map(\.id) == ["next"])
+}
+
 /// The copy of what was said is the user's alone, and made again when it's gone.
 @Test func theIndexIsTheUsersAlone() async throws {
     let root = tmp()

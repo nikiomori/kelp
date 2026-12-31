@@ -18,6 +18,8 @@ public struct LimitHit: Codable, Sendable, Equatable {
     /// True once the user said that this chat isn't to go on by itself, though every other does
     /// (`SettingKeys.continueAfterLimit`).
     public var stays: Bool?
+    /// True while this chat goes on because every one does, not because the user said so of it.
+    public var byRule: Bool?
     public init(kind: String, resets: String?, at: Date = Date()) {
         self.kind = kind
         self.resets = resets

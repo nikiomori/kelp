@@ -106,11 +106,15 @@ struct AnswerWords: View {
     var size = TextSize.reading, bold = false
     @Environment(\.drawings) private var drawings
     @Environment(\.drawnLook) private var look
+    @State private var shown: ChatDrawings.Shown?
 
     var body: some View {
         let formulas = formulas
         drawn(formulas).lineSpacing(Metrics.readingGap).fixedSize(horizontal: false, vertical: true)
-            .task(id: formulas) { drawings?.want(formulas) }
+            .task(id: formulas) {
+                shown = drawings?.shows(formulas)
+                drawings?.want(formulas)
+            }
     }
 
     /// The formulas among the words. None while they are looked through for something in one.
@@ -130,7 +134,7 @@ struct AnswerWords: View {
         for run in text.runs where !left.isEmpty && run[ChatFormula.self] != nil {
             guard let key = left.first, String(text[run.range].characters) == key.source else { continue }
             left.removeFirst()
-            guard case .picture(let picture)? = drawings?.made[key] else { continue }
+            guard let picture = drawings?.picture(key) else { continue }
             out =
                 out + Text(AttributedString(text[from..<run.range.lowerBound]))
                 + Text(Image(nsImage: picture.image)).baselineOffset(-picture.drop)

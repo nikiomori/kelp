@@ -130,7 +130,10 @@ struct ChatField: NSViewRepresentable {
             let now = handle.now, words = model.misspelt != nil, here = asksHere && model.answersHere(draft.text)
             let asked = model.card
             let go = { (draft: ChatDraft) in
-                if !here, model.beginning != nil { return handle.begin(draft, model) }
+                if !here, model.beginning != nil {
+                    model.draft = draft   // without the files that are gone
+                    return handle.begin(draft, model)
+                }
                 prompt?.value = ""
                 model.draft = ChatDraft()
                 guard !here else { return }

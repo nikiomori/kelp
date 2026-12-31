@@ -119,6 +119,61 @@ struct ChatStartTests {
         #expect(started.orders[1].prompt == "@\(rig.repo)/notes.md Look at this" && started.orders[1].elsewhere)
     }
 
+    /// What is typed while the chat starts stays, without what went. ↩ in the empty field starts nothing: a click on the
+    /// agent does.
+    @Test func whatIsTypedOnMeanwhileStays() async throws {
+        let (start, window, text) = field()
+        defer { window.close() }
+        let typed = try #require(text)
+        typed.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        _ = await Task { await start.model.begin(ChatDraft(), with: "none") }.value   // behind what ↩ would begin
+        #expect(started.orders.map(\.agent) == ["none"])
+        started.orders = []
+        typed.insertText("Look at this", replacementRange: NSRange())
+        start.model.draft.add([rig.repo + "/notes.md"])
+        start.start("codex", elsewhere: false)
+        typed.insertText(" and that", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(try await waitFor { !started.orders.isEmpty && start.model.beginning?.isStarting == false })
+        #expect(started.orders.map(\.prompt) == ["\(rig.repo)/notes.md Look at this"])
+        #expect(try await waitFor { typed.string == " and that" })
+        #expect(start.model.draft == ChatDraft(text: " and that"))
+        #expect(ChatDraft.kept(rig.workspace.id, in: rig.app).text == " and that")
+    }
+
+    /// A file that is gone is said once; the next ↩ starts the chat without it, and nothing of the message stays.
+    @Test func aMessageWithoutItsLostFileLeavesNothing() async throws {
+        let (start, window, text) = field()
+        defer { window.close() }
+        let typed = try #require(text)
+        typed.insertText("Look at this", replacementRange: NSRange())
+        start.model.draft.add(["/tmp/kelp-bare/no-such-file.md"])
+        typed.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(try await waitFor { !start.model.gone.isEmpty })
+        #expect(started.orders.isEmpty)
+        typed.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(try await waitFor { typed.string.isEmpty })
+        #expect(started.orders.map(\.prompt) == ["Look at this"] && start.model.draft == ChatDraft())
+    }
+
+    /// The chat that starts may read the chats its message names, those still in it. They stay with what is typed.
+    @Test func theChatsAMessageNamesGoWithTheStart() async throws {
+        defer { rig.app.uiState[ChatDraft.key] = nil }
+        let (start, window, text) = field()
+        defer { window.close() }
+        let chats = [chat(ago: 1), chat(ago: 2)]
+        rig.app.sessions = chats
+        for row in start.model.chatsToMention() {
+            try #require(text).insertText(row.insert, replacementRange: NSRange())
+            start.model.mentioned(row)
+        }
+        #expect(start.model.draft.given.sorted() == chats.map(\.id).sorted())
+        start.put(ChatLink.text(title: "Fix", id: chats[1].id) + " go on")
+        start.model.keepDraft()
+        #expect(ChatDraft.kept(rig.workspace.id, in: rig.app).chats == [chats[1].id])
+        start.start("codex", elsewhere: false)
+        #expect(try await waitFor { started.orders.map(\.given) == [[chats[1].id]] })
+    }
+
     /// What is typed is there when the page is made again, as it is whenever the agents change, and when another chat's
     /// words are kept meanwhile.
     @Test func whatIsTypedStaysWithTheWorkspace() throws {
@@ -143,5 +198,25 @@ struct ChatStartTests {
         #expect(start.list.fittingSize.height == 0)
         start.put("Make a doc: ")
         #expect(start.model.draft.text == "Make a doc: ")
+    }
+}
+
+extension OneAtATime {
+    /// Here and in a new group alike.
+    @MainActor @Test(arguments: [false, true]) func aStartedChatIsGivenTheChatsItNames(elsewhere: Bool) async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let named = try await rig.client.call(SessionCreate(cwd: rig.repo, command: "/bin/cat"))
+        rig.app.sessions = [named]
+        let area = EditorArea(app: rig.app, workspaceId: rig.workspace.id)
+        var order = StartOrder(agent: Session.shellAgent, prompt: nil, elsewhere: elsewhere)
+        order.given = [named.id]
+        #expect(
+            await elsewhere
+                ? rig.app.workbench.newChatInGroup(repo: rig.project.id, order) : area.starter.start(order))
+        #expect(
+            try await waitFor(10) {
+                try await rig.client.call(SessionList()).first { $0.id != named.id }?.given == [named.id]
+            })
     }
 }

@@ -43,12 +43,13 @@ final class ChatStart: StartField {
 }
 
 extension ChatField.Handle {
-    /// Starts a chat with `draft`. Its words stay in the field till the chat is there.
+    /// Starts a chat with `draft`. Its words stay in the field till the chat is there; what is typed on meanwhile stays.
     func begin(_ draft: ChatDraft, _ model: ChatModel, with agent: String? = nil, elsewhere: Bool = false) {
         Task {
-            guard await model.begin(draft, with: agent, elsewhere: elsewhere), model.draft == draft else { return }
-            prompt?.value = ""
-            model.draft = ChatDraft()
+            guard await model.begin(draft, with: agent, elsewhere: elsewhere) else { return }
+            let left = model.draft.without(draft)
+            prompt?.value = left.text
+            model.draft = left
             model.keepDraft()
         }
     }

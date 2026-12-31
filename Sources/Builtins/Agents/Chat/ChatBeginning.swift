@@ -96,7 +96,8 @@ extension ChatModel {
             writer.beginning?.chat.agent = agent
         }
         guard let text = await writer.written(draft) else { return false }
-        return await own.start(
-            own.order(agent, text, pasted: writer.pasted(in: text, of: draft), elsewhere: elsewhere))
+        var order = own.order(agent, text, pasted: writer.pasted(in: text, of: draft), elsewhere: elsewhere)
+        order.given = draft.given
+        return await own.start(order)
     }
 }

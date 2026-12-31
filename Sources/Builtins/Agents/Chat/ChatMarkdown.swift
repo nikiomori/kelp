@@ -61,7 +61,8 @@ enum ChatMarkdown {
             interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
         let parsed: AttributedString
         var math = MarkdownMath(sparingNames: true)
-        let plain = math.takeOut(text)
+        // The sign a formula's place begins with is no one's to write: in a formula it would stand for itself for ever.
+        let plain = math.takeOut(text.replacingOccurrences(of: "\u{E000}", with: ""))
         do { parsed = try AttributedString(asWritten: plain, options: options) } catch {
             return [.text(AttributedString(text), heading: nil)]   // as it was written
         }

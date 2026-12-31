@@ -62,9 +62,9 @@ struct OverviewRules {
         guard create.command == nil, !Session.isTerminal(create.agent) else {
             throw RPCError.refused("Agents Overview starts agents, not commands: give the work to an agent there.")
         }
-        guard create.args?.isEmpty != false, create.env?.isEmpty != false else {
+        guard create.args?.isEmpty != false, create.env?.isEmpty != false, create.mode == nil else {
             throw RPCError.refused(
-                "Agents Overview starts an agent as the user set it up: leave out `--arg` and `--env`.")
+                "Agents Overview starts an agent as the user set it up: leave out `--arg`, `--env` and a mode.")
         }
         guard (rights?.started ?? 0) < Self.most else {
             throw RPCError.refused(

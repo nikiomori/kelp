@@ -1,9 +1,11 @@
 import AppKit
 import Core
 import EditorKit
+import Network
 import SwiftUI
 import TestSupport
 import Testing
+import os
 
 @testable import BuiltinAgents
 @testable import KelpKit
@@ -16,6 +18,7 @@ private let formulas: [(text: String, among: [String], alone: [String])] = [
     ("| $x$ |\n| --- |\n| $y$ |", ["$x$", "$y$"], []),
     ("It costs $5 or $6 in $HOME/$USER, ${A}/${B} or $A_$_B", [], []),
     ("`$x$`", [], []),
+    ("After $\u{E000}0\u{E001}$ it", ["$0\u{E001}$"], []),   // the sign a formula's place has, written in one
     ("```\n$x$\n```", [], [])
 ]
 
@@ -81,6 +84,86 @@ extension OneAtATime {
         for (text, language) in bad { #expect(drawings.picture(text, language, look, "") == nil) }
         guard case .picture(let picture)? = drawings.made[word] else { throw Missing() }
         #expect(picture.drop > 2 && picture.drop < picture.size.height / 2)
+    }
+
+    /// What an agent wrote, maybe with words it read somewhere, reaches nothing as it is drawn.
+    @MainActor
+    @Test(arguments: [
+        "flowchart LR\n  A[\"<img src='http://HOST/label'>\"] --> B",
+        "flowchart LR\n  A@{ img: \"http://HOST/node\", label: \"One\", w: 60, h: 60 } --> B",
+        "%%{init: {\"themeCSS\": \"@import url(http://HOST/css);\"}}%%\nflowchart LR\n  A --> B"
+    ]) func aDrawingReachesNothing(source: String) async throws {
+        _ = NSApplication.shared
+        let asked = OSAllocatedUnfairLock(initialState: 0), server = try NWListener(using: .tcp, on: .any)
+        server.newConnectionHandler = {
+            asked.withLock { $0 += 1 }
+            $0.cancel()
+        }
+        server.start(queue: .global())
+        defer { server.cancel() }
+        #expect(try await waitFor { server.port.map { $0.rawValue != 0 } == true })
+        let host = "127.0.0.1:\(try #require(server.port).rawValue)"
+        let drawings = ChatDrawings(), look = ChatDrawings.look(on: .white, dark: false)
+        let last = ChatDrawings.key("\\frac{1}{2}", "math", look)
+        drawings.want([ChatDrawings.key(source.replacing("HOST", with: host), "mermaid", look)])
+        #expect(try await waitFor(30) { drawings.made.count == 1 })
+        drawings.want([last])   // a moment more, and formulas have their letters all the same
+        #expect(try await waitFor(30) { drawings.picture(last) != nil })
+        #expect(asked.withLock(\.self) == 0)
+    }
+
+    /// In another size or other colours a drawing stays as it was until it is drawn anew, and of the sizes gone through
+    /// only the last is drawn.
+    @MainActor @Test func aDrawingStaysUntilTheNewOneIsThere() async throws {
+        _ = NSApplication.shared
+        let drawings = ChatDrawings(), tex = "\\frac{1}{2}"
+        func look(_ size: CGFloat) -> ChatDrawings.Look {
+            var look = ChatDrawings.look(on: .white, dark: false)
+            look.size = size
+            return look
+        }
+        func key(_ size: CGFloat) -> ChatDrawings.Key { ChatDrawings.key(tex, "math", look(size)) }
+        #expect(drawings.isComing(key(15), tex, in: "a") && drawings.picture(key(15)) == nil)
+        drawings.want([key(15)])
+        #expect(try await waitFor(30) { drawings.made.count == 1 })
+        let first = try #require(drawings.picture(key(15)))
+        for size in 16...20 {
+            drawings.want([key(CGFloat(size))])
+            #expect(drawings.picture(key(CGFloat(size)))?.image === first.image)
+            #expect(drawings.picture(tex, "math", look(CGFloat(size)), "") != nil)
+        }
+        #expect(try await waitFor(30) { drawings.made[key(20)] != nil })
+        #expect(drawings.made.count <= 3 && drawings.made[key(18)] == nil)
+        #expect(try #require(drawings.picture(key(20))).size.height > first.size.height)
+    }
+
+    /// The answer that comes in the place of the words being written shows a diagram's source on, where that was read.
+    @MainActor @Test func whatWasReadStaysUntilItIsDrawn() {
+        let drawings = ChatDrawings(), look = ChatDrawings.look(on: .white, dark: false)
+        let key = ChatDrawings.key("flowchart LR\n  A --> B", "mermaid", look)
+        drawings.reads("flowchart LR\n  A --", in: "a")
+        #expect(!drawings.isComing(key, "flowchart LR\n  A --> B", in: "a"))
+        #expect(drawings.isComing(key, "flowchart LR\n  A --> B", in: "b"))
+        #expect(drawings.isComing(key, "pie", in: "a"))
+    }
+
+    /// However many are drawn after it, one on screen stays. One that couldn't be drawn is tried again when it is shown
+    /// again, as words from the start.
+    @MainActor @Test func whatIsShownIsKept() async throws {
+        _ = NSApplication.shared
+        let drawings = ChatDrawings(), look = ChatDrawings.look(on: .white, dark: false)
+        let keys = (0..<330).map { ChatDrawings.key("x_{\($0)}", "math", look) }
+        let wrong = ChatDrawings.key("\\frac{a", "math", look)
+        var shown: ChatDrawings.Shown? = drawings.shows([keys[0], wrong])
+        drawings.want([wrong] + keys)
+        #expect(try await waitFor(60) { !drawings.made.isEmpty })
+        #expect(drawings.made.count == 300 && drawings.picture(keys[0]) != nil && drawings.picture(keys[1]) == nil)
+        guard case .failed? = drawings.made[wrong] else { throw Missing() }
+        withExtendedLifetime(shown) {}
+        shown = nil
+        #expect(drawings.made[wrong] == nil && !drawings.isComing(wrong, "\\frac{a", in: "a"))
+        drawings.want([wrong])
+        #expect(try await waitFor(30) { drawings.made[wrong] != nil })
     }
 
     /// The one still being written shows its source.

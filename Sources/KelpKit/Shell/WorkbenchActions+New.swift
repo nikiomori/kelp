@@ -138,6 +138,7 @@ extension Workbench {
             return false
         }
         app.upsert(chat)
+        order?.give(to: chat, app)
         focus(session: chat.id)
         return true
     }

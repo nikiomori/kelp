@@ -40,6 +40,12 @@ extension OneAtATime {
         #expect(try await waitFor(10) { followed() })
         app.land(RunningEvent(session: "a", commands: [.init(pid: 9, command: "npm run dev", since: Date())]))
         #expect(model.leftRunning.map(\.command) == ["npm run dev"])
+        // Nobody asks while its tab is behind another, and the line is there at once when it is shown again.
+        window.contentView = nil
+        #expect(try await waitFor(10) { !followed() })
+        #expect(model.leftRunning.map(\.command) == ["npm run dev"])
+        window.contentView = page
+        #expect(try await waitFor(10) { followed() })
         says(nil)
         #expect(try await waitFor(10) { !followed() && model.leftRunning.isEmpty })
     }

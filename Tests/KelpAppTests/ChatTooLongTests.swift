@@ -4,6 +4,7 @@ import TestSupport
 import Testing
 
 @testable import BuiltinAgents
+@testable import Daemon
 @testable import KelpKit
 
 /// The button that helps depends on what ended the turn, and on what the agent can do about it.
@@ -46,6 +47,13 @@ extension OneAtATime {
         #expect(try await waitFor(10) { try await screen().contains("/compact") })
         #expect(try await row()?.next == ["Now the downloads"])
         #expect(try await !screen().contains("downloads"))
+        // The shortening failed, which leaves what waits to the user: the next one has it go again.
+        let live = try #require(rig.daemon.sessions.live[id])
+        live.state.withLock { $0.record.nextHeld = 1 }
+        rig.app.sessions[0].nextHeld = 1
+        await model.goOn(.shorten("/compact"))
+        #expect(try await row()?.next == ["Now the downloads"])
+        #expect(try await row()?.nextHeld == nil)
         for event in ["compacting", "compacted"] {
             _ = try await rig.client.call(
                 "session.hook", .object(["id": .string(id), "event": .string(event), "trigger": "manual"]))

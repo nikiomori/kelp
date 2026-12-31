@@ -24,10 +24,10 @@ package struct StartFieldPlace {
     package var start: @MainActor (StartOrder) async -> Bool
 }
 
-/// A chat to start: with which agent, what is said first (`SessionCreate.pasted`), and what it runs with. nil leaves
-/// the agent to its own settings.
+/// A chat to start: with which agent, what is said first (`SessionCreate.pasted`) and the chats that names, which its
+/// agent may read then, and what it runs with. nil leaves the agent to its own settings.
 package struct StartOrder {
-    package var agent: String, prompt: String?, pasted: [String]?
+    package var agent: String, prompt: String?, pasted: [String]?, given: [String] = []
     package var model: String?, effort: String?, mode: ChatSetup.Mode?
     /// In a new group of the project, not here.
     package var elsewhere: Bool

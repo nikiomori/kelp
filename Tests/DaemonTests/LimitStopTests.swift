@@ -173,8 +173,9 @@ func codexsLimitCountsByATurnThatFailed(report: String, kind: String?) {
 }
 
 /// With the setting on, every chat a limit stopped goes on a minute after the reset, one stopped before it was on too.
-/// Not one the user cancelled or put away, and not after a reset that has passed.
-@Test(arguments: ["", "cancelled", "put away", "passed", "no time", "off"])
+/// Not one the user cancelled or put away, and not after a reset that has passed. Turned off again it takes back what
+/// it set, but not what the user said of one chat.
+@Test(arguments: ["", "cancelled", "put away", "passed", "no time", "off", "off again", "by hand"])
 func everyChatGoesOnAfterItsLimit(but: String) async throws {
     let p = try daemon()
     defer { p.d.stop() }
@@ -194,8 +195,14 @@ func everyChatGoesOnAfterItsLimit(but: String) async throws {
         live.continueAt(nil)
         p.d.sessions.tick()
     }
-    let at = live.snapshot.continueAt
-    #expect((at != nil) == but.isEmpty && at == (but.isEmpty ? live.snapshot.limitHit?.goesOnAt : nil))
+    if ["off again", "by hand"].contains(but) {
+        #expect(live.snapshot.continueAt != nil)
+        if but == "by hand" { live.continueAt(live.snapshot.limitHit?.goesOnAt) }
+        _ = try p.d.settings.set(SettingKeys.continueAfterLimit.key, .bool(false))
+        p.d.sessions.tick()
+    }
+    let at = live.snapshot.continueAt, goes = ["", "by hand"].contains(but)
+    #expect((at != nil) == goes && at == (goes ? live.snapshot.limitHit?.goesOnAt : nil))
 }
 
 /// An API error that passes (overloaded, a dropped connection): Kelp goes on after a minute, then five, and then waits for

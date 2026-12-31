@@ -28,7 +28,9 @@ package struct SessionStarter {
     }
     /// Starts what the empty workspace's page asks for, and returns whether it did.
     func start(_ order: StartOrder) async -> Bool {
-        await opened(ready(order.create(in: workspaceId), split: nil, focus: true), split: nil)
+        await opened(ready(order.create(in: workspaceId), split: nil, focus: true), split: nil) { [app] in
+            order.give(to: $0, app)
+        }
     }
     /// Opens a terminal (⌘T, "+"), in the folder of the focused terminal's shell (`terminalHere`).
     package func newTerminal(split: SplitDirection? = nil, focus: Bool = true) {
@@ -163,5 +165,9 @@ extension StartOrder {
         var create = SessionCreate(worktreeId: workspace, agent: agent, model: model, prompt: prompt)
         (create.effort, create.mode, create.pasted) = (effort, mode, pasted)
         return create
+    }
+    /// Lets the chat's agent read the chats its first message names.
+    @MainActor func give(to chat: Session, _ app: AppModel) {
+        for id in given { Task { await app.call(SessionGive(id: id, to: chat.id)) } }
     }
 }

@@ -17,13 +17,23 @@ extension ChatModel {
 /// Keeps up with what the agent left running, while the page shows and it says there is something (`ChatNow`).
 struct ChatFollowsRunning: ViewModifier {
     let model: ChatModel
-    @State private var watched: Watched?
+    @State private var follows = false
 
     func body(content: Content) -> some View {
-        content.onChange(of: model.session?.background?.isEmpty == false, initial: true) { _, runs in
-            watched?.key = nil   // at once: SwiftUI may keep the old one for a while
-            watched = runs ? Watched(.running, in: model.app) : nil
-            watched?.key = model.id
+        let runs = model.session?.background?.isEmpty == false
+        content.onChange(of: runs) { follow($1) }
+            .onAppear { follow(runs) }
+            // What was known stays, so the line is there at once when the page shows again.
+            .onDisappear { follow(false, forgetting: false) }
+    }
+
+    private func follow(_ runs: Bool, forgetting: Bool = true) {
+        guard runs != follows else { return }
+        follows = runs
+        if runs {
+            model.app.watch(.running, model.id)
+        } else {
+            model.app.unwatch(.running, model.id, forgetting: forgetting)
         }
     }
 }

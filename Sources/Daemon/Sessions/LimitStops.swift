@@ -28,19 +28,28 @@ extension LiveSession {
             guard at == nil || state.record.limitHit != nil else { return }
             state.record.continueAt = at
             state.record.limitHit?.stays = at == nil ? true : nil
+            state.record.limitHit?.byRule = nil
             emit(state.record)
         }
     }
 
     /// Has a chat that a limit stopped go on after the reset, as every one does with `SettingKeys.continueAfterLimit`,
-    /// unless the user cancelled that or put the limit away. A reset that has passed is left to the user: a time read
-    /// wrong would have the chat run into its limit again and again.
-    func continueAfterLimit(now: Date) {
+    /// unless the user cancelled that, or put the limit away before. A reset that has passed is left to the user: a time
+    /// read wrong would have the chat run into its limit again and again. With the setting off (`rules`) again, one that
+    /// waits because of it stays.
+    func continueAfterLimit(_ rules: Bool, now: Date) {
         state.withLock { state in
+            guard rules else {
+                guard state.record.limitHit?.byRule == true else { return }
+                state.record.continueAt = nil
+                state.record.limitHit?.byRule = nil
+                return emit(state.record)
+            }
             guard let hit = state.record.limitHit, state.record.continueAt == nil, hit.settled != true,
                 hit.stays != true, [.done, .error].contains(state.record.status), let at = hit.goesOnAt, at > now
             else { return }
             state.record.continueAt = at
+            state.record.limitHit?.byRule = true
             emit(state.record)
         }
     }

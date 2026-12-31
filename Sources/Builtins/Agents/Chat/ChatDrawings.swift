@@ -57,7 +57,7 @@ extension EnvironmentValues {
 }
 
 /// The diagrams and formulas of the chats as pictures, drawn once each. All that is asked for meanwhile is drawn
-/// together next.
+/// together next. In a new size or new colours each stays as it was until it is drawn anew, so nothing blinks.
 @MainActor
 @Observable
 final class ChatDrawings {
@@ -66,12 +66,20 @@ final class ChatDrawings {
     struct Key: Hashable { var source: String, look: Look }
     enum Drawn { case picture(PagePicture), failed }
 
-    /// Limit: past `most` the oldest are forgotten and drawn again when shown.
+    /// Past `most` the oldest that no view shows are forgotten, and drawn again when shown.
     private(set) var made: [Key: Drawn] = [:]
     private static let most = 300
     @ObservationIgnored private var order: [Key] = []
     @ObservationIgnored private var waiting: [Key] = []
     @ObservationIgnored private var isDrawing = false
+    /// The newest picture of each source, in whatever look.
+    @ObservationIgnored private var newest: [String: Key] = [:]
+    /// How many views show each source (`Shown`).
+    @ObservationIgnored private var shown: [String: Int] = [:]
+    /// Those that couldn't be drawn: they are words from the start while that is tried again.
+    @ObservationIgnored private var failed: Set<String> = []
+    /// What was read of the block still being written, by its chat. The answer that comes in its place is another view.
+    @ObservationIgnored private var written: [String: String] = [:]
     @ObservationIgnored private lazy var drawer = PageDrawer(folder: nil)
 
     static func draws(_ language: String) -> Bool { ["mermaid", "math"].contains(language.lowercased()) }
@@ -105,9 +113,55 @@ final class ChatDrawings {
     /// The picture of a block. None while it is looked through for something in it.
     func picture(_ text: String, _ language: String, _ look: Look, _ needle: String) -> PagePicture? {
         guard needle.isEmpty || !text.localizedCaseInsensitiveContains(needle),
-            case .picture(let picture)? = made[Self.key(text, language, look)]
+            let picture = picture(Self.key(text, language, look))
         else { return nil }
         return picture
+    }
+
+    func picture(_ key: Key) -> PagePicture? {
+        for key in [key, newest[key.source]] {
+            if let key, case .picture(let picture)? = made[key] { return picture }
+        }
+        return nil
+    }
+
+    /// Whether the place of a block is kept empty while it is drawn: nobody read its words yet.
+    func isComing(_ key: Key, _ text: String, in chat: String) -> Bool {
+        let isRead = written[chat].map { !$0.isEmpty && text.hasPrefix($0) } == true
+        return made[key] == nil && !isRead && !failed.contains(key.source)
+    }
+
+    func reads(_ text: String, in chat: String) {
+        written[chat] = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Keeps the pictures of what a view shows while it lives.
+    @MainActor final class Shown {
+        private let sources: Set<String>, drawings: ChatDrawings
+        fileprivate init(_ sources: Set<String>, _ drawings: ChatDrawings) {
+            (self.sources, self.drawings) = (sources, drawings)
+            for source in sources { drawings.shown[source, default: 0] += 1 }
+        }
+        isolated deinit {
+            for source in sources {
+                let left = drawings.shown[source, default: 1] - 1
+                drawings.shown[source] = left > 0 ? left : nil
+                if left == 0 { drawings.forgetFailed(source) }
+            }
+        }
+    }
+    func shows(_ keys: [Key]) -> Shown { Shown(Set(keys.map(\.source)), self) }
+
+    /// It may have been the web page that failed, so it is tried again when it is shown again.
+    private func forgetFailed(_ source: String) {
+        let gone = order.filter {
+            guard $0.source == source, case .failed? = made[$0] else { return false }
+            return true
+        }
+        guard !gone.isEmpty else { return }
+        failed.insert(source)
+        for key in gone { made[key] = nil }
+        order.removeAll(where: gone.contains)
     }
 
     static func key(_ text: String, _ language: String, _ look: Look) -> Key {
@@ -115,7 +169,10 @@ final class ChatDrawings {
     }
 
     func want(_ keys: [Key]) {
-        waiting += keys.filter { made[$0] == nil && !waiting.contains($0) }
+        let new = keys.filter { made[$0] == nil && !waiting.contains($0) }
+        // Of the sizes gone through only the last is drawn. One with no picture yet may wait elsewhere in its own look.
+        let passed = Set(new.map(\.source).filter { newest[$0] != nil })
+        waiting = waiting.filter { !passed.contains($0.source) } + new
         guard !isDrawing, !waiting.isEmpty else { return }
         isDrawing = true
         Task {
@@ -135,10 +192,18 @@ final class ChatDrawings {
             size: look.size, line: (look.size * 1.5).rounded(), color: look.ink, background: look.ground)
         let pictures = await drawer.draw(objects, text: text, dark: look.dark, inked: true)
         var all = made
-        for (key, object) in zip(keys, objects) { all[key] = pictures[object].map(Drawn.picture) ?? .failed }
+        for (key, object) in zip(keys, objects) {
+            all[key] = pictures[object].map(Drawn.picture) ?? .failed
+            if pictures[object] != nil { newest[key.source] = key }
+        }
         order += keys
-        for old in order.prefix(max(0, order.count - Self.most)) { all[old] = nil }
-        order = order.suffix(Self.most)
+        let free = order.filter { shown[$0.source] == nil || newest[$0.source] != nil && newest[$0.source] != $0 }
+        let gone = Set(free.prefix(max(0, order.count - Self.most)))
+        for old in gone {
+            all[old] = nil
+            if newest[old.source] == old { newest[old.source] = nil }
+        }
+        order.removeAll(where: gone.contains)
         made = all
     }
 }
@@ -151,6 +216,7 @@ struct ChatDrawing: View {
     @Environment(\.isStillWritten) private var isWritten
     @Environment(\.messageMenu) private var messageMenu
     @State private var wasRead = false
+    @State private var shown: ChatDrawings.Shown?
 
     var body: some View {
         let key = look.map { ChatDrawings.key(text, language, $0) }
@@ -166,13 +232,15 @@ struct ChatDrawing: View {
                 }
             } else {
                 // Its place is kept while it is drawn; words that were read already don't go before the picture comes.
-                let isComing = !isWritten && !wasRead && key.map { drawings?.made[$0] == nil } == true
+                let isComing = !isWritten && !wasRead && key.map { drawings?.isComing($0, text, in: model.id) } == true
                 ChatCode(text: text, language: language, needle: needle, model: model).opacity(isComing ? 0 : 1)
             }
         }
         .task(id: [AnyHashable(key), AnyHashable(isWritten)]) {
+            shown = key.flatMap { drawings?.shows([$0]) }
             if isWritten {
                 wasRead = true
+                drawings?.reads(text, in: model.id)
                 // Drawn once it stops growing, so that the picture is there when the answer is whole.
                 guard await model.passed(.milliseconds(400)) else { return }
             }

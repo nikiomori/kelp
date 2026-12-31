@@ -8,7 +8,8 @@ extension MarkdownHTML {
     /// own (`section`, `width` wide) and as wide as it wants to be: the editor takes a picture of each. `definitions`
     /// are the document's link definitions, which any of them can use, and `link` the colour links have on the page
     /// around them, whose `text` has this size and line height. `readsFiles`: whether one shows something from the
-    /// disk. `inked`: diagrams are in the page's text colour, and each thing is as wide as it is, however wide.
+    /// disk. `inked`: diagrams are in the page's text colour, and each thing is as wide as it is, however wide. An agent
+    /// wrote them, maybe with words it read somewhere, so nothing in them reaches the web or the disk.
     public static func objects(
         _ objects: [(source: String, width: Double)], definitions: String, baseURL: URL?, look: ObjectLook,
         text: (size: Double, line: Double) = (16, 28), inked: Bool = false
@@ -33,11 +34,14 @@ extension MarkdownHTML {
                 for: sources, dark: look.dark,
                 ink: inked ? look.page.map { ($0.background, $0.text, text.size) } : nil)
         return (
-            self.page(body: style + body, baseURL: baseURL, dark: look.dark, page: look.page, reading: true),
+            self.page(
+                body: style + body, baseURL: baseURL, dark: look.dark, page: look.page, reading: true,
+                loadsNothing: inked),
             [diagrams, math(for: body)].compactMap { $0 },
             // A diagram shows a picture with `img:` or a tag of its own, and is an error without it.
-            body.range(of: fromDisk, options: .regularExpression) != nil
-                || diagrams != nil && sources.range(of: "img", options: .caseInsensitive) != nil
+            !inked
+                && (body.range(of: fromDisk, options: .regularExpression) != nil
+                    || diagrams != nil && sources.range(of: "img", options: .caseInsensitive) != nil)
         )
     }
     private static let inkedCSS = """
