@@ -27,6 +27,8 @@ public struct WorkspaceLayout: Codable, Equatable {
     public var root: LayoutNode?
     public var groups: [String: GroupModel] = [:]
     public var focused: String?
+    /// The tabs that were in front before another one was, the latest last: closing a tab goes back to where you were.
+    public private(set) var seen: [String]?
     /// Divider positions the user dragged: each split's shares, keyed by its children's first group ids.
     public var sizes: [String: [Double]]?
     /// Whether the panes are the user's (split or dragged by hand, or agents switched to tabs), in which case agents
@@ -91,6 +93,7 @@ public struct WorkspaceLayout: Codable, Equatable {
         -> TabRef
     {
         let ref = TabRef(uri: uri)
+        if select { leaveFront() }
         let gid = group ?? focusedGroup?.id ?? newGroup(beside: nil, vertical: true)
         guard var model = groups[gid] else { return ref }
         model.tabs.insert(ref, at: min(index ?? model.tabs.count, model.tabs.count))
@@ -136,6 +139,7 @@ public struct WorkspaceLayout: Codable, Equatable {
     /// A new empty group next to `beside` (the right / below), or the first one.
     @discardableResult
     public mutating func newGroup(beside: String?, vertical: Bool, before: Bool = false) -> String {
+        leaveFront()
         let model = GroupModel()
         groups[model.id] = model
         if let beside, let tree = root {
@@ -149,13 +153,32 @@ public struct WorkspaceLayout: Codable, Equatable {
         return model.id
     }
 
+    /// Brings a tab in front. One that is there already isn't left (`leaveFront`): a tab just added is selected again.
     public mutating func select(_ tab: String) {
+        if focusedGroup?.selectedTab?.id != tab { leaveFront() }
+        bringForward(tab)
+    }
+    mutating func bringForward(_ tab: String) {
         guard let gid = group(of: tab) else { return }
         groups[gid]?.selected = tab
         focused = gid
     }
 
-    /// Removes a tab; an emptied group disappears unless it's the last one.
+    /// Goes to a pane, with the tab it shows.
+    public mutating func focus(pane: String) {
+        if focusedGroup?.id != pane { leaveFront() }
+        focused = pane
+    }
+
+    /// Notes the tab in front as one you were in, before another one is.
+    private mutating func leaveFront() {
+        guard let front = focusedGroup?.selectedTab?.id, seen?.last != front else { return }
+        seen = (seen ?? []).filter { $0 != front } + [front]
+    }
+
+    /// Removes a tab; an emptied group disappears unless it's the last one. The tab beside it takes its place, and a
+    /// file or a page has the keys there: several are closed one after another. A chat or a terminal sends what is
+    /// typed, so before one of these the keys go back to where they were.
     public mutating func remove(_ tab: String) {
         if isSmall(tab) {
             small?.removeAll { $0.id == tab }
@@ -167,24 +190,26 @@ public struct WorkspaceLayout: Codable, Equatable {
         else {
             return
         }
+        let shown = model.selectedTab?.id == tab, wasFront = shown && focusedGroup?.id == gid
         model.tabs.remove(at: position)
-        if model.selected == tab {
-            model.selected = model.tabs.isEmpty ? nil : model.tabs[min(position, model.tabs.count - 1)].id
+        seen?.removeAll { $0 == tab }
+        let beside = model.tabs.isEmpty ? nil : model.tabs[min(position, model.tabs.count - 1)]
+        let isRead = beside.map { TabURI.scheme($0.uri) != "session" } ?? false
+        if shown {
+            let before = isRead ? nil : seen?.last { id in model.tabs.contains { $0.id == id } }
+            model.selected = before ?? beside?.id
         }
         groups[gid] = model
-        if model.tabs.isEmpty, (root?.sessions.count ?? 0) > 1 { dropGroup(gid) }
-    }
-
-    mutating func dropGroup(_ gid: String) {
-        groups[gid] = nil
-        root = root?.removing(gid)
-        if focused == gid { focused = root?.sessions.first }
+        let heir = model.tabs.isEmpty ? root?.pane(inPlaceOf: gid) : nil
+        if heir != nil { (groups[gid], root) = (nil, root?.removing(gid)) }
+        if wasFront, !isRead { focused = seen?.compactMap { group(of: $0) }.last ?? heir ?? gid }
     }
 
     /// Moves a tab into another group (index nil = end), or into a new group split off `target` (edge).
     /// `index` is a gap between the target's tabs as they are now, the moved tab included (where the drop bar shows).
     public mutating func move(_ tab: String, to target: String, index: Int? = nil) {
         guard let from = group(of: tab), let ref = groups[from]?.tabs.first(where: { $0.id == tab }) else { return }
+        leaveFront()
         if from == target, var model = groups[from], let position = model.tabs.firstIndex(of: ref) {
             model.tabs.remove(at: position)
             // the gaps after it moved left by one
@@ -211,6 +236,7 @@ public struct WorkspaceLayout: Codable, Equatable {
             tree.sessions.count > 1 || groups[tree.sessions[0]]?.tabs.count ?? 0 > 1
         else { return }
         remove(tab)
+        leaveFront()
         let model = GroupModel()
         groups[model.id] = model
         groups[model.id]?.tabs = [ref]

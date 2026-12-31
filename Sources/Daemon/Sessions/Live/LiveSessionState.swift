@@ -24,6 +24,7 @@ extension LiveSession {
         var logSize: Int
         var attached = Set<Int>()   // connection ids receiving raw output
         var lastOutputAt: Date?
+        var awaySince: Date?   // since when each frame hides the cursor (`isAway`)
         var lastInputAt: Date?   // keys from a UI, not the terminal's replies
         /// TUIs redraw everything after a resize; that output isn't the agent working.
         var redrawUntil = Date.distantPast
@@ -101,8 +102,8 @@ extension LiveSession {
         /// The /goal set by the prompt that started this turn: its first Stop comes before a check is written.
         var goalAsked: String?
         /// When Esc or ⌃C was pressed while the agent worked. An idle it reports in the seconds after is that stop, not
-        /// a finished turn.
-        var stopKeyAt = Date.distantPast
+        /// a finished turn. `refusedAt`: when the user said "No" to one whose turn that ends (`endsAtNo`).
+        var stopKeyAt = Date.distantPast, refusedAt = Date.distantPast
         // Typing into it (LiveSessionInput).
         var autoAnswers: [(NSRegularExpression, AgentManifest.AutoAnswer)]
         /// Auto-answers whose key isn't pressed yet: text typed now would go into their question (`readyForText`).
@@ -153,12 +154,6 @@ extension LiveSession {
         /// What was sent while this turn ran (marks sent with Send Now): at its end, the pages they were about hand
         /// their marks back as the turn's own prompt's do.
         var turnSent: [String] = []
-
-        /// A line sent with Return.
-        mutating func sent(_ text: String) {
-            (lastSent, lastSentAt) = (text, Date())
-            if inTurn { turnSent.append(text) }
-        }
 
         init(record: Session, manifest: AgentManifest, logSize: Int, callbacks: Callbacks, trail: StatusTrail) {
             self.record = record
@@ -286,6 +281,7 @@ extension LiveSession {
             let src = detector.source, wasGuess = record.guessed == true
             let guessed = ["screen", "no hook", "no sign of life"].contains(where: src.hasPrefix) ? true : nil
             if record.status != .exited, guessed != record.guessed { (record.guessed, said) = (guessed, true) }
+            if guessed == nil, wasGuess || status != record.status { tookUp(as: status) }
             guard status != record.status, record.status != .exited, !defers(status) else { return said ? record : nil }
             trail.add("\(record.status.rawValue) → \(status.rawValue)  \(detector.source)")
             if status == .waiting { menuID = UUID() } else { approval = nil }
@@ -305,7 +301,7 @@ extension LiveSession {
             }
             if status == .done || status == .error {
                 settleLimit()
-            } else {
+            } else if status != .waiting || dialog.own == nil {
                 (record.limitHit, record.continueAt) = (nil, nil)   // it moved on
             }
             holdNext()

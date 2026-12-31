@@ -246,7 +246,7 @@ final class EditorHost: NSViewController {
             // Show the file at the line asked for. A built tab moves there now, and a tab not built yet opens there.
             if let line = TabURI.filePath(uri).line {
                 if let content = areas[id]?.contents[tab.id] {
-                    content.goTo(line: line)
+                    content.goTo(line: line, focus: false)
                 } else if let gid = layout.group(of: tab.id),
                     let index = layout.groups[gid]?.tabs.firstIndex(where: { $0.id == tab.id })
                 {

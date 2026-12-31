@@ -153,6 +153,10 @@ private final class Heard: Sendable {
     try Data("{}\n".utf8).write(to: file)
     _ = try await w.c.call(SessionHook(id: s.id, event: "done", transcript: file.path))
     #expect(chat.file(of: live.snapshot, live)?.path == file.path)
+    // So does what it says of the conversation that /clear began.
+    let next = file.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".jsonl")
+    _ = try await w.c.call(SessionHook(id: s.id, event: "idle", transcript: next.path))
+    #expect(chat.file(of: live.snapshot, live)?.path == next.path)
 }
 
 /// A piece whose hook was stopped never comes: what came after it waits a second for it, and no longer.

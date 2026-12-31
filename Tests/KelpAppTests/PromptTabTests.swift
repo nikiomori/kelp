@@ -74,7 +74,8 @@ extension OneAtATime {
 }
 
 /// The empty workspace's field says what of a first message was pasted, as the message has it: without the space round
-/// it. Of a text set from outside, a draft kept, that isn't known.
+/// it, and without the signs that stand for pictures in words from Notes. Of a text set from outside, a draft kept,
+/// that isn't known.
 @MainActor
 @Test func theFieldTellsWhatWasPastedIntoIt() throws {
     let field = StartPrompt(placeholder: "", accessibilityLabel: "")
@@ -82,7 +83,7 @@ extension OneAtATime {
     let text = try #require(views.first)
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }
-    for words in ["a few words, ", "1\n2\n3\n4\n"] {
+    for words in ["a \u{FFFC} few \u{FFFC}words, ", "1\n2\n3\n4\n"] {
         board.clearContents()
         board.setString(words, forType: .string)
         #expect(text.readSelection(from: board, type: .string))
@@ -92,6 +93,26 @@ extension OneAtATime {
     #expect(field.pasted == nil)
     field.value = ""
     #expect(field.pasted == [])
+}
+
+/// A step of ⌘Z that isn't typing (a file taken off a message) ends with its text, as those of typing do: the message
+/// was sent. Words put after what is there are a step as well.
+@MainActor
+@Test func aStepThatIsntTypingEndsWithTheText() throws {
+    let window = NSWindow(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    let field = StartPrompt(placeholder: "", accessibilityLabel: "")
+    window.contentView = field
+    let undo = try #require(field.undoManager(for: NSTextView()))
+    var undone = [String]()
+    field.onUndo { undone.append("of a message sent") }
+    field.value = ""
+    field.append("one", after: " ")
+    field.append("two", after: " ")
+    field.onUndo { undone.append("of this one") }
+    #expect(field.value == "one two")
+    undo.undo()
+    #expect(field.value.isEmpty && undone == ["of this one"])
 }
 
 extension AppOfItsOwn {

@@ -184,7 +184,7 @@ extension OneAtATime {
         app.sessions = [chat("a", .waiting, asks: "Allow npm test?")]
         app.sessions[0].questionId = "1"
         var given = 0
-        model.showTerminal = { given += 1 }   // nobody is there to take one
+        model.showTerminal = { _ in given += 1 }   // nobody is there to take one
         await model.arm(model.card?.question)
         for answer in ["allow", "allow", "deny"] { model.answer(answer) }
         app.sessions[0].questionId = "2"
@@ -223,10 +223,8 @@ extension OneAtATime {
         #expect(model.sent.isEmpty)
     }
 
-    /// A click on nothing in a chat puts the keys in its field, as a click on a terminal does: beside the field's one
-    /// line of text, in a new chat, and in the scroll view of one that asks.
-    @Test(arguments: [("", 14.0), ("", 300), ("Which colour?", 200)])
-    func aClickAnywherePutsTheKeysInTheField(asks: String, height: CGFloat) async throws {
+    /// A chat as its pane has it, in a window that is never shown.
+    private func shown(asks: String = "") async throws -> (NSWindow, ChatHost) {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)
         app.sessions = [chat("a", asks.isEmpty ? .idle : .waiting, asks: asks)]
         let view = ChatHost(
@@ -239,6 +237,14 @@ extension OneAtATime {
         #expect(try await waitFor(5) { model.loaded })
         view.layoutSubtreeIfNeeded()
         window.makeFirstResponder(nil)
+        return (window, view)
+    }
+
+    /// A click on nothing in a chat puts the keys in its field, as a click on a terminal does: beside the field's one
+    /// line of text, in a new chat, and in the scroll view of one that asks.
+    @Test(arguments: [("", 14.0), ("", 300), ("Which colour?", 200)])
+    func aClickAnywherePutsTheKeysInTheField(asks: String, height: CGFloat) async throws {
+        let (window, view) = try await shown(asks: asks)
         #expect(!(window.firstResponder is NSTextView))
         let place = NSPoint(x: 250, y: height)
         let click = try #require(
@@ -249,6 +255,65 @@ extension OneAtATime {
         let under = try #require(view.superview.flatMap { view.hitTest($0.convert(place, from: nil)) })
         under.mouseDown(with: click)
         #expect(window.firstResponder is NSTextView)
+    }
+
+    /// What is typed or pasted after a click on words of the page goes into the field, and ⌫ takes from it, all where
+    /// the caret was: nothing selected there is replaced. The words keep the keys that are theirs.
+    @Test(
+        arguments: [
+            ("a", [], true), ("Ш", .shift, true), ("v", .command, true), ("\u{7F}", [], true),
+            ("c", .command, false), ("\u{F702}", [.shift, .function], false), ("\r", [], false)
+        ] as [(String, NSEvent.ModifierFlags, Bool)])
+    func whatIsTypedOverWordsGoesIntoTheField(typed: String, with: NSEvent.ModifierFlags, goes: Bool) async throws {
+        let (window, view) = try await shown(), (field, editor, chosen) = try wordsTakeTheKeys(window, view)
+        view.typed(try key(typed, with, in: window))
+        #expect(window.firstResponder === (goes ? field : editor))
+        #expect(field.selectedRange() == (goes ? NSRange(location: 7, length: 0) : chosen))
+    }
+
+    /// So do the keys themselves after a click on a link of an answer, which gave them to its words and selected none.
+    @Test func aLinksClickLeavesTheKeysToTheField() async throws {
+        let (window, view) = try await shown(), field = try wordsTakeTheKeys(window, view).field
+        view.rootView.model.app.sessions = []   // nothing is opened here
+        OpensLinks(model: view.rootView.model, field: view.rootView.field).open(URL(filePath: "/Retry.swift"))
+        #expect(window.firstResponder === field && field.selectedRange() == NSRange(location: 7, length: 0))
+    }
+
+    /// While a message is being changed, that one takes what is typed over words of the page.
+    @Test func whatIsTypedOverWordsGoesIntoTheMessageBeingChanged() async throws {
+        let (window, view) = try await shown(), changed = ChatField.Handle()
+        let prompt = StartPrompt(placeholder: "", accessibilityLabel: "Message")
+        view.addSubview(prompt)
+        changed.hold(prompt, ChatPicker(model: view.rootView.model, edits: true))
+        view.rootView.field.changed = changed
+        _ = try wordsTakeTheKeys(window, view)
+        view.typed(try key("a", in: window))
+        #expect((window.firstResponder as? NSView)?.isDescendant(of: prompt) == true)
+        withExtendedLifetime(changed) {}
+    }
+
+    private func key(_ typed: String, _ with: NSEvent.ModifierFlags = [], in window: NSWindow) throws -> NSEvent {
+        try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: with, timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: typed, charactersIgnoringModifiers: typed, isARepeat: false, keyCode: 0))
+    }
+
+    /// Chooses a word in the field, and gives the keys to words of the page.
+    private func wordsTakeTheKeys(_ window: NSWindow, _ view: ChatHost) throws -> (
+        field: NSTextView, words: NSTextView, chosen: NSRange
+    ) {
+        view.rootView.field.focus()
+        let field = try #require(window.firstResponder as? NSTextView), chosen = NSRange(location: 4, length: 3)
+        field.string = "Try the queue"
+        field.setSelectedRange(chosen)
+        let words = NSTextField(wrappingLabelWithString: "Tried again")
+        words.isSelectable = true
+        view.addSubview(words)
+        words.selectText(nil)
+        let editor = try #require(window.firstResponder as? NSTextView)
+        #expect(!editor.isEditable)
+        return (field, editor, chosen)
     }
 
     /// ↑ and ↓ go round the answers.

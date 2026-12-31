@@ -252,15 +252,18 @@ final class AgentTab: NSView {
         defer { isOpen = false }
         guard takes(sender), let agent else { return false }
         let name = app.catalog.displayName(agent)
-        let isIn = app.workbench.takeDrop?(agent.id, sender.draggingPasteboard) == true
+        let told: @MainActor (Bool) -> Void = { [app] isIn in
+            Banner.show(
+                isIn
+                    ? String(localized: "Added to the message to \(name)")
+                    : String(localized: "Couldn’t add it to the message to \(name)"),
+                style: isIn ? .done : .error,
+                action: (String(localized: "Show"), { app.workbench.focus(session: agent.id) }))
+        }
+        let isTaken = app.workbench.takeDrop?(agent.id, sender.draggingPasteboard, told) == true
         app.workbench.place?.focus()
-        Banner.show(
-            isIn
-                ? String(localized: "Added to the message to \(name)")
-                : String(localized: "Couldn’t add it to the message to \(name)"),
-            style: isIn ? .done : .error,
-            action: (String(localized: "Show"), { [app] in app.workbench.focus(session: agent.id) }))
-        return isIn
+        if !isTaken { told(false) }
+        return isTaken
     }
 }
 
@@ -270,7 +273,7 @@ private final class Catcher: NSView {
     weak var tab: AgentTab?
     init() {
         super.init(frame: .zero)
-        registerForDraggedTypes([.fileURL, .URL, .png, .tiff, .string])
+        registerForDraggedTypes(NSPasteboard.PasteboardType.toAMessage)
     }
     required init?(coder: NSCoder) { fatalError() }
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }

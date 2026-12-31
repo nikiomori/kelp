@@ -5,8 +5,9 @@ import Foundation
 // The Enter after a text: when it is pressed, and what becomes of the text when a question came up that would take it
 // for an answer, usually "Yes".
 
-/// A text that was given to `LiveSession.type`: whose words it is, and what in it isn't the user's own (`wrote`).
-struct TypedText { let said: OwedInput, from: TypedFrom, notOwn: [String]? }
+/// A text that was given to `LiveSession.type`: whose words it is, what in it isn't the user's own (`wrote`), all of it
+/// as it is typed, and whether the field was empty before.
+struct TypedText { let said: OwedInput, from: TypedFrom, notOwn: [String]?, text: String, wasEmpty: Bool }
 
 extension LiveSession.State {
     /// Whether nothing came up on screen since a send's `text` went in. A dialog that opens in those moments would take
@@ -21,11 +22,31 @@ extension LiveSession.State {
         return text.hasPrefix(answers ? option.replacing(/^\d+\.\ >\ */, with: "") : option)
     }
 
-    /// Whether these agents' cursor is in their field, and nowhere else, in a turn. Crush may ask once its turn is over
-    /// too, and at rest hides it only when its keys go elsewhere. Copilot and Qwen Code hide it also without the focus.
+    /// Whether these agents' cursor is in their field, and nowhere else: in a turn, and at rest once this run of the
+    /// agent has shown it there (`noteField`), as one may start without. Crush hides it at rest only when its keys go
+    /// elsewhere. Copilot and Qwen Code hide it also without the focus.
     private var fieldHasCursor: Bool {
         guard record.agent != "crush" else { return true }
-        return ["opencode", "kilo", "grok"].contains(record.agent) && [.working, .waiting].contains(detector.status)
+        return hidesCursorOverField && (kept.showedField || [.working, .waiting].contains(detector.status))
+    }
+    private var hidesCursorOverField: Bool { ["opencode", "kilo", "grok"].contains(record.agent) }
+
+    /// Looks whether the last `count` bytes such an agent printed show its field: the cursor is there once a frame is
+    /// whole, with the field's mark before it. As they start they may show it for a moment on a screen that is empty.
+    /// Limit: not Grok's, which may hide it at rest without the focus too. That wasn't tried.
+    mutating func noteField(in count: Int) {
+        awaySince = isAway ? awaySince ?? Date() : nil
+        guard !kept.showedField, readsDialogs, hidesCursorOverField, record.agent != "grok", let size,
+            ring.suffix(count + 8).range(of: Self.frameEnd) != nil,   // it may be cut in two
+            let end = ring.range(of: Self.frameEnd, options: .backwards),
+            Self.lastSaid(of: "25", in: ring[..<end.lowerBound]) == UInt8(ascii: "h")
+        else { return }
+        let row = Log.session.attempt("looking for an agent's field") {
+            try Screen.toCursor(
+                of: historyModes.restore + ring[..<end.upperBound], cols: size.cols, rows: size.rows
+            ).last
+        }
+        kept.showedField = row??.contains { !$0.isWhitespace } == true
     }
 
     /// Whether the agent's field is away, told by the cursor. They hide it while they ask something, and as they draw,
@@ -60,6 +81,16 @@ extension LiveSession.State {
     /// Whether what is typed now goes to something the agent asks, told yet or not.
     var isBehind: Bool { !takesEnter(after: "") || isAway }
 
+    /// The agent says that it took up what was sent: its turn begins, or failed. Words that stand in its field from
+    /// then on were given back, as OpenCode does it at its provider's limit. They get no second Enter, and after a turn
+    /// that failed the next text goes in without them.
+    /// Limit: of several that were sent in that turn, the last is taken to be the one.
+    mutating func tookUp(as status: AgentStatus) {
+        guard status == .error || status == .working && record.status != .waiting else { return }
+        dialog.entered = nil
+        if status == .error { dialog.leftover = lastSent }
+    }
+
     /// Notes that a send's Enter wasn't pressed: its text is a draft for the user now, and no line went in for a hook
     /// to answer.
     mutating func enterHeld() {
@@ -74,7 +105,9 @@ extension LiveSession.State {
     mutating func hold(_ text: String, of typed: TypedText, isNext: Bool) {
         let said = typed.said
         kept.unheard.removeAll { $0.text == said.text }
-        (kept.boxEmpty, lineSentUp) = (false, nil)
+        // What was typed of it is taken out of the field again, but for a picture.
+        kept.boxEmpty = kept.boxEmpty && typed.wasEmpty && text == typed.text
+        lineSentUp = nil
         if said.draft { kept.draftWaiting = false }
         trail.add("a question is open, or the user types: what was sent waits")
         switch typed.from {
@@ -107,16 +140,19 @@ extension LiveSession {
         if isHeld, inField { takeOut(text) }
     }
 
-    /// Takes out what a question left in the agent's field, before the next text goes in. Words that were in it as the
-    /// question opened are there again after the answer, and they are typed again, or the user took them back. It goes
-    /// by what the field shows now, because the agent may have dropped them. Returns false, with all as it is, once the
-    /// user typed there or presses keys: then it is theirs.
+    /// Takes out what a question left in the agent's field, or the agent gave back as its turn failed (`tookUp`),
+    /// before the next text goes in. Words that were in it as the question opened are there again a moment after the
+    /// answer, and they are typed again, or the user took them back. It goes by what the field shows now, because the
+    /// agent may have dropped them. Returns false, with all as it is, once the user typed there or presses keys: then
+    /// it's theirs.
     func takeOutLeftover() -> Bool {
-        let (leftover, inputs) = state.withLock { ($0.isBehind ? nil : $0.dialog.leftover, $0.inputs) }
+        let (leftover, inputs, isGivenBack) = state.withLock {
+            ($0.isBehind ? nil : $0.dialog.leftover, $0.inputs, $0.record.status == .error)
+        }
         guard let leftover else { return true }
         let isThere = { Self.ends(leftover, with: self.field()) }
         let isTheirs = { self.state.withLock { !$0.kept.typing.isEmpty || $0.inputs != inputs } }
-        look(atMost: 1) { _ in isThere() || isTheirs() }
+        look(atMost: isGivenBack ? 0 : 1) { _ in isThere() || isTheirs() }
         if isTheirs() { return false }
         state.withLock { $0.dialog.leftover = nil }
         if isThere() {
@@ -126,7 +162,7 @@ extension LiveSession {
         return true
     }
 
-    private func takeOut(_ text: String) { pty.write(Data(repeating: 0x7F, count: text.utf16.count)) }
+    func takeOut(_ text: String) { pty.write(Data(repeating: 0x7F, count: text.utf16.count)) }
 
     /// Presses Enter once more for a message that is still in the agent's field: the agent made a line break of the
     /// first, a question that opened just then took it, or the agent wasn't up yet. A second later, once it has printed
@@ -157,11 +193,13 @@ extension LiveSession {
     /// which takes the Enter. What they draw meanwhile (a logo that blinks) says nothing, so with `row`, all that stood
     /// before the cursor in their field, Enter waits until the text has stood there for a moment, 3 s at the most. One
     /// that takes a text as soon as it shows it gets Enter then (`isQuick`).
-    /// Limit: any other gets it after 0.3 s, read or not. Six of them, held still for a second, lost nothing by it.
+    /// Limit: any other gets it after 0.3 s, read or not, but for a first command (`State.shows`). Six of them, held
+    /// still for a second, lost nothing by it.
     func waitForText(_ text: String, in row: String?, isQuick: Bool) {
         var last = row, since = ContinuousClock.now
+        let isFirst = state.withLock { $0.shows(text) }
         look { isTime in
-            guard let row else { return isTime }
+            guard let row else { return isTime && (!isFirst || Self.ends(text, with: field())) }
             let now = beforeCursor()
             if now != last { (last, since) = (now, .now) }
             let isText = Self.ends(text, with: Self.field(now))
@@ -178,7 +216,12 @@ extension LiveSession {
     /// it opened just then prints what it gets, but the list that a command opens is what takes its Enter.
     func isInField(_ text: String, over row: String, since size: Int) -> Bool? {
         if !State.isCommand(text), overCrushsField() != nil { return false }
-        let isThere = { Self.ends(text, with: self.field()) }
+        let isThere = {
+            let row = self.beforeCursor()
+            guard Self.ends(text, with: Self.field(row)), !self.state.withLock(\.isAway) else { return false }
+            if let mark = Self.mark(before: text, in: row) { self.state.withLock { $0.know(field: mark) } }
+            return true
+        }
         if isThere() { return true }
         guard state.withLock({ $0.isAway || $0.wasAway(since: size) }) else { return nil }
         var back: ContinuousClock.Instant?

@@ -78,6 +78,13 @@ func hooklessCodex() throws -> AgentManifest {
             == ["muse", "--model", "m", "--reasoning-effort", "high", "resume", "--last"])
 }
 
+/// An agent that would ask about its own update before the first message is told not to: Kelp offers updates itself.
+@Test(arguments: [("codex", "check_for_update_on_startup=false"), ("kilo", "KILO_DISABLE_AUTOUPDATE=1")])
+func anAgentAsksNothingAboutItsUpdate(agent: String, says: String) throws {
+    let preset = try #require(AgentManifest.presets.first { $0.id == agent })
+    #expect((preset.argv() + preset.env.map { "\($0)=\($1)" }).contains(says))
+}
+
 @Test func commitModelLaunchSelectors() throws {
     for (agent, prefix) in [
         ("omp", ["omp"]), ("hermes", ["hermes"]), ("grok", ["grok"]),

@@ -213,14 +213,20 @@ final class EditorArea: NSViewController {
     /// Makes one of the panes as a web page comes beside them, and brings them back once it's gone.
     func reshape() { if let shownRoot, arrange() || shownRoot != shape { render() } }
     func render() {
-        if let pane = zoomed, layout.groups[pane] == nil || layout.root?.sessions.count == 1 { zoomed = nil }
+        if let pane = zoomed {
+            if layout.groups[pane] == nil || layout.root?.sessions.count == 1 {
+                zoomed = nil
+            } else if staying == nil, layout.focused != pane {
+                layout.focused = pane   // a tab closed in it: nothing else is in sight to type in
+            }
+        }
         // A pane opened or closed: everything in the area changes place at once, so it fades into its new shape. A
         // zoomed pane moves instead (`ZoomMove`).
         let panes = hidesPanes ? nil : Set(layout.paneTabs.isEmpty ? [] : layout.root?.sessions ?? [])
         if let shownPanes, let panes, shownPanes != panes, view.window != nil { view.crossfade(Motion.base) }
         shownPanes = panes
         guard let root = shape, !layout.paneTabs.isEmpty else {
-            view.subviews.forEach { $0.removeFromSuperview() }
+            for left in view.subviews where left !== start { left.removeFromSuperview() }
             shownRoot = nil
             showStart()
             return
@@ -228,9 +234,12 @@ final class EditorArea: NSViewController {
         if !hidesPanes, let sizes = layout.sizes { layout.sizes = sizes.filter { root.splitKeys.contains($0.key) } }
         // The same panes are refreshed where they stand. Building them again moved every pane into new split views,
         // and AppKit keeps what each view worked out from its old parents: each tab opened or closed left entries.
-        if root != shownRoot || start != nil {
-            view.subviews.forEach { $0.removeFromSuperview() }
-            view.pin(build(root))
+        // They are never out of the window on their way: whoever types in one keeps the keys, and a word half typed.
+        let isNew = root != shownRoot || start != nil, old = isNew ? view.subviews : []
+        if isNew {
+            // A pane that moves deeper would keep the ones it was pinned with.
+            NSLayoutConstraint.deactivate(view.constraints.filter { $0.secondItem === view })
+            build(root) { view.pin($0) }
             shownRoot = root
         }
         start = nil
@@ -238,7 +247,8 @@ final class EditorArea: NSViewController {
         // terminals together would otherwise hold the main thread for 100–200 ms. A newer render takes over the rest.
         renders += 1
         let gen = renders, first = layout.focusedGroup?.id ?? root.sessions.first
-        if let first { refreshGroup(first) }
+        if let first { refreshGroup(first) }   // it takes its tab along from a pane that goes now
+        for left in old where left.superview === view { left.removeFromSuperview() }
         var rest = root.sessions.filter { $0 != first }
         func next() {
             guard !rest.isEmpty else { return }
@@ -255,30 +265,32 @@ final class EditorArea: NSViewController {
         for id in contents.keys where !live.contains(id) { contents[id] = nil }
     }
 
-    private func build(_ node: LayoutNode) -> NSView {
+    /// Builds the panes from the outside in: `put` places each view, and what is in it follows.
+    private func build(_ node: LayoutNode, put: (NSView) -> Void) {
         switch node {
-        case .pane(let gid): return groupView(gid)
+        case .pane(let gid): put(groupView(gid))
         case .split(let vertical, let kids):
             let sv = EqualizingSplitView()
             sv.isVertical = vertical
             sv.dividerStyle = .thin
             let key = LayoutNode.splitKey(kids)
             sv.identifier = NSUserInterfaceItemIdentifier(key)
-            sv.delegate = self
-            let size = view.bounds.width > 0 ? view.bounds.size : NSSize(width: 1000, height: 700)
             let saved = layout.sizes?[key].flatMap { $0.count == kids.count ? $0 : nil }
             let shares = saved ?? Array(repeating: 1 / Double(kids.count), count: kids.count)
-            sv.frame = NSRect(origin: .zero, size: size)
+            sv.frame.size = view.bounds.width > 0 ? view.bounds.size : NSSize(width: 1000, height: 700)
+            put(sv)
+            let size = sv.frame.size
             for (kid, share) in zip(kids, shares) {   // starting frames; NSSplitView keeps proportions from there
-                let child = build(kid)
-                child.translatesAutoresizingMaskIntoConstraints = true
-                child.frame.size =
-                    vertical
-                    ? NSSize(width: size.width * share, height: size.height)
-                    : NSSize(width: size.width, height: size.height * share)
-                sv.addArrangedSubview(child)
+                build(kid) { child in
+                    child.translatesAutoresizingMaskIntoConstraints = true
+                    child.frame.size =
+                        vertical
+                        ? NSSize(width: size.width * share, height: size.height)
+                        : NSSize(width: size.width, height: size.height * share)
+                    sv.addArrangedSubview(child)
+                }
             }
-            return sv
+            sv.delegate = self   // it reports how all of them share the room, so not before they are in
         }
     }
 
@@ -309,10 +321,7 @@ final class EditorArea: NSViewController {
     }
 
     private func groupView(_ gid: String) -> GroupView {
-        if let group = groupViews[gid] {
-            group.removeFromSuperview()
-            return group
-        }
+        if let group = groupViews[gid] { return group }
         let group = GroupView(groupId: gid, themes: app.themes)
         for strip in group.strips {
             strip.onSelect = { [weak self] id in self?.select(id) }
@@ -327,7 +336,7 @@ final class EditorArea: NSViewController {
         }
         group.strip.addMenu = { [weak self] in self?.newTabMenu(group: gid) ?? NSMenu() }
         group.strip.onNewAgent = { [weak self] in
-            self?.layout.focused = gid
+            self?.layout.focus(pane: gid)
             self?.startAgent()
         }
         group.strip.onZoom = { [weak self] in self?.toggleZoom(gid) }
@@ -371,7 +380,7 @@ final class EditorArea: NSViewController {
             return app.workbench.gift(on: drag)?.goes(to: chat) == true
         }
         group.onDropFiles = { [weak self] urls in
-            self?.layout.focused = gid
+            self?.layout.focus(pane: gid)
             self?.app.workbench.open(files: urls) { self?.open($0) }
         }
         groupViews[gid] = group
@@ -542,7 +551,7 @@ final class EditorArea: NSViewController {
         startView.onInstall = { [weak self] m in if let self { app.catalog.install(m, in: self.starter) } }
         start = startView
         view.pin(startView)
-        focusSelected()
+        focusSelected(ifFree: true)
     }
 }
 

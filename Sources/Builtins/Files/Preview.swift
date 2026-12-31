@@ -87,8 +87,8 @@ final class FollowedPreview {
     private let version: Watched
     /// What a PDF's own menu does for Send to Agent.
     var onSend: (() -> Void)?
-    /// Set when the tab was focused while the file was still being read, so the preview takes the keys once it shows.
-    private var focusWhenShown = false
+    /// Asked for while the file was still being read.
+    private var late = LateKeys()
 
     init(url: URL, app: AppModel) {
         bar = EditorStatusBar(url: url)
@@ -119,7 +119,7 @@ final class FollowedPreview {
     /// Gives the preview the keys, so ⌘C copies from it and the arrows scroll it.
     func focus() {
         let keys = (shown as? any PreviewInBar)?.keys ?? shown
-        if keys.acceptsFirstResponder { keys.window?.makeFirstResponder(keys) } else { focusWhenShown = true }
+        if keys.acceptsFirstResponder { keys.window?.makeFirstResponder(keys) } else { late.ask(in: view.window) }
     }
 
     func show(_ next: NSView) {
@@ -140,8 +140,8 @@ final class FollowedPreview {
             if let next = next as? ArchiveView { archive.showAgain(next) }
             return
         }
-        let focused = focusWhenShown || (shown.window?.firstResponder as? NSView)?.isDescendant(of: shown) == true
-        focusWhenShown = false
+        let hadKeys = (shown.window?.firstResponder as? NSView)?.isDescendant(of: shown) == true
+        let focused = late.come(in: view.window) || hadKeys
         (shown as? QLPreviewView)?.close()   // otherwise its player keeps playing the old file
         (shown as? OfficePreview)?.close()
         shown.removeFromSuperview()

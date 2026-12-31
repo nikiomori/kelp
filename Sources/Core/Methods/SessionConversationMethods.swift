@@ -119,8 +119,9 @@ public struct SessionConversation: InternalMethod {
         /// Whether the file held anything Kelp knows. False for one with nothing said yet, and for a file written in a
         /// form Kelp can't read.
         public var known: Bool
-        /// The agent asks something before it starts (whether to trust the folder, a new MCP server), and what is sent
-        /// waits until that is answered. Without `turns` when only its terminal can answer it.
+        /// The agent asks something before it starts (whether to trust the folder, a new MCP server) or before it does
+        /// what a command says, and what is sent waits until that is answered. Without `turns` when only its terminal
+        /// can answer what it asks before the start.
         public var asksFirst: Bool?
         /// What it asks first is a sign-in, which only its terminal does. What is sent meanwhile is held
         /// (`Session.next`).

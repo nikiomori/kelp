@@ -66,7 +66,7 @@ extension OneAtATime {
                 var edit = ChatEdit(turn: "q", place: .start, draft: ChatDraft(text: "Do it"), rest: nil)
                 edit.files = files.map { .init(turn: "q", count: $0) }
                 model.editing = edit
-                return Drawn(ChatEditBox(model: model, edit: edit), width)
+                return Drawn(ChatEditBox(model: model, edit: edit, main: ChatField.Handle()), width)
             }
             let wide = box(560, files: 3), middle = box(392, files: 3), narrow = box(240, files: nil)
             #expect(try !wide.isUnder("Cancel", "Put 3 files back too"))

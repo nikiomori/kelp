@@ -10,67 +10,8 @@ import os
 @testable import KelpApp
 @testable import KelpKit
 
-// What the chat view's message field takes: commands and files from its lists, tiles, the last message again, and the
-// words left in it.
-
-@Test(
-    arguments: [
-        ("/", 1, ChatPick.Kind.command, "", 0), ("/comp", 5, .command, "comp", 0), ("/comp", 3, .command, "co", 0),
-        ("/team/re", 8, .command, "team/re", 0), ("Now /ti", 7, .skill, "ti", 4), ("Use $ti", 7, .skill, "$ti", 4),
-        ("see @Sou", 8, .file, "Sou", 4), ("a\n@b/c", 6, .file, "b/c", 2), ("@", 1, .file, "", 0),
-        ("Fix #21", 7, .item, "21", 4), ("#", 1, .item, "", 0)
-    ] as [(String, Int, ChatPick.Kind, String, Int)])
-func theWordAtTheCaretOpensAList(text: String, caret: Int, kind: ChatPick.Kind, query: String, start: Int) {
-    let range = NSRange(location: start, length: caret - start)
-    #expect(ChatPick.at(caret, in: text) == ChatPick(kind: kind, query: query, range: range))
-}
-
-@Test(arguments: [
-    ("", 0), ("In /Users/me", 12), ("me@home", 7), ("/comp now", 9), ("@a ", 3), ("@a", 9), ("C#", 2), ("5$", 2),
-    ("# Title", 7)
-])
-func otherWordsOpenNone(text: String, caret: Int) { #expect(ChatPick.at(caret, in: text) == nil) }
-
-@Test(arguments: [
-    ("co", ["/compact-all", "/compact", "/context", "/ponytail:compare"]),
-    ("compact", ["/compact", "/compact-all"]), ("TEXT", ["/context"]), ("zz", []),
-    ("", ["/ponytail:compare", "/compact-all", "/compact", "/context", "/notify", "/team/tidy", "$tidy"]),
-    // "/team/" is a folder's commands and "/Users/me" none. "$" is a part of Codex's names, which "/" finds too.
-    ("team/", ["/team/tidy"]), ("Users/me", []), ("ti", ["$tidy", "/team/tidy", "/notify"]), ("$ti", ["$tidy"])
-])
-func theNearestCommandComesFirst(query: String, found: [String]) {
-    let all = ["/ponytail:compare", "/compact-all", "/compact", "/context", "/notify", "/team/tidy", "$tidy"].map {
-        ChatPick.Row(title: $0, note: "", insert: $0 + " ")
-    }
-    #expect(ChatPick.commands(all, query).map(\.title) == found)
-}
-
-/// An agent that doesn't say its commands offers those of its own that work in the chat, and after them the user's. Of
-/// two with one name, the one that runs is there: OpenCode, Kilo and Qwen Code let the user's take the place of theirs.
-@Test(
-    arguments: [
-        ("antigravity", "compact", false), ("codex", "review", false), ("copilot", "plan", false),
-        ("crush", "init", false), ("cursor", "commit", false), ("droid", "compress", false), ("fx", "compact", false),
-        ("grok", "goal", false), ("hermes", "plan", false), ("kilo", "review", true), ("muse", "init", false),
-        ("omp", "commit", false), ("opencode", "init", true), ("pi", "compact", false), ("qwen", "commit", true)
-    ])
-func anAgentsCommandsAreListedOnce(agent: String, both: String, isUsers: Bool) {
-    let users = [SessionOffers.Command(name: both, about: "Mine"), .init(name: "ship", about: "Mine")]
-    let all = AgentCommands.all(of: agent, with: users), own = AgentCommands.known(to: agent)
-    #expect(all.count == own.count + 1 && Set(all.map(\.name)).count == all.count)
-    #expect(all.last?.name == "ship" && all.first { $0.name == both }.map { $0.about == "Mine" } == isUsers)
-    #expect(!own.contains { $0.about.isEmpty })
-}
-
-@Test func theBestFileComesFirst() {
-    let paths = ["docs/changes.md", "Sources/Chat/ChatFoot.swift", "Sources/My Files/chat.txt"]
-    let rows = ChatPick.files(paths, paths.map(ProjectFiles.FuzzyPath.init), "chat.txt", to: "claude")
-    let best = ChatPick.Row(
-        title: "chat.txt", note: "Sources/My Files", insert: "@\"Sources/My Files/chat.txt\" ", section: .files)
-    #expect(rows.first == best)
-    let plain = ChatPick.files(paths, paths.map(ProjectFiles.FuzzyPath.init), "chatfoot", to: "codex")
-    #expect(plain.map(\.insert) == ["Sources/Chat/ChatFoot.swift "])
-}
+// What the chat view's message field takes: tiles, what is picked in its lists (which rows they have: ChatPickTests), the
+// last message again, and the words left in it.
 
 @Test(arguments: [
     (" Look ", ["/a/b.png"], "claude", "@/a/b.png Look"), ("Look", ["/a/my b.png"], "claude", "@\"/a/my b.png\" Look"),
@@ -112,7 +53,7 @@ func filesGoWithTheWords(text: String, files: [String], agent: String, message: 
 }
 
 /// Kept while the tests run: a view holds its window weakly.
-@MainActor private var shownWindows: [NSWindow] = []
+@MainActor var shownWindows: [NSWindow] = []
 
 extension OneAtATime {
     /// The commands one chat was told are there at once for the next one in its folder, not for one elsewhere.
@@ -128,9 +69,9 @@ extension OneAtATime {
     /// Stopped before its first word, the agent takes the message back: it is in the field again with its file, before
     /// what was typed since, and no longer shown as sent.
     @Test func aMessageStoppedOverIsInTheFieldAgain() async throws {
-        let rig = try await AppRig(files: [:]), agent = FieldAgent(), handle = ChatField.Handle()
+        let rig = try await AppRig(files: ["queue.txt": "a"]), agent = FieldAgent(), handle = ChatField.Handle()
         defer { rig.done() }
-        let folder = rig.root.appendingPathComponent("agents")
+        let folder = rig.root.appendingPathComponent("agents"), queue = rig.repo + "/queue.txt"
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try JSONEncoder().encode(
             AgentManifest(
@@ -143,14 +84,14 @@ extension OneAtATime {
         let text = try #require(window.firstResponder as? NSTextView)
         func type(_ words: String) { text.insertText(words, replacementRange: NSRange(location: 0, length: 0)) }
         type("Fix the queue")
-        model.draft.files = ["/tmp/queue.txt"]
+        model.draft.files = [queue]
         handle.send()
-        #expect(try await waitFor(20) { agent.lines == ["/tmp/queue.txt Fix the queue"] && model.working })
+        #expect(try await waitFor(20) { agent.lines == ["\(queue) Fix the queue"] && model.working })
         #expect(model.sent == agent.lines && text.string.isEmpty && model.draft.isEmpty)
         type("and its name")
         text.doCommand(by: #selector(NSResponder.cancelOperation(_:)))   // ⎋
         #expect(try await waitFor { text.string == "Fix the queue\nand its name" })
-        #expect(model.draft == ChatDraft(text: text.string, files: ["/tmp/queue.txt"]) && model.sent.isEmpty)
+        #expect(model.draft == ChatDraft(text: text.string, files: [queue]) && model.sent.isEmpty)
     }
 
     /// What a plan is to be about is a message: the chat shows it at once, as it was typed, without the command.
@@ -182,19 +123,24 @@ extension OneAtATime {
         #expect(await app.tryCall(review).error != nil && app.given.times == [id: 1])
     }
 
-    /// ↑ brings back a message with its pictures, and ↓ takes them away again. The user's own file stays.
+    /// ↑ brings back a message with its pictures, and ↓ takes them away again. The user's own file stays. Of twelve,
+    /// all come back, though the agent took ten and only the paths of the others.
     @Test func upBringsBackAMessageWithItsPictures() async throws {
         let model = ChatModel(id: "a", app: BareApp().app), window = field(model, ChatField.Handle())
         shownWindows.append(window)
         let text = try #require(window.firstResponder as? NSTextView)
-        let sent = ["/tmp/kelp-1/a.png Look", "/tmp/kelp-1/b.png", "Go on"].enumerated().map {
+        let many = (1...12).map { "/tmp/kelp-1/\($0).png" }
+        let marked = (1...10).map { "[Image #\($0)] " }.joined() + " " + many.joined(separator: " ") + " All"
+        var sent = [marked, "/tmp/kelp-1/a.png Look", "/tmp/kelp-1/b.png", "Go on"].enumerated().map {
             SessionConversation.Turn(id: "\($0)", role: .user, text: $1)
         }
+        sent[0].steps = [.init(tool: "", detail: "", id: "0", pictures: 10)]
         model.show(.init(turns: sent, more: false, known: true))
         model.draft.files = ["/tmp/notes.txt"]
         let steps = [
             (true, "Go on", []), (true, "", ["/tmp/kelp-1/b.png"]), (true, "Look", ["/tmp/kelp-1/a.png"]),
-            (false, "", ["/tmp/kelp-1/b.png"]), (false, "Go on", []), (false, "", [])
+            (true, "All", many), (false, "Look", ["/tmp/kelp-1/a.png"]), (false, "", ["/tmp/kelp-1/b.png"]),
+            (false, "Go on", []), (false, "", [])
         ]
         for (up, words, pictures) in steps {
             text.doCommand(by: up ? #selector(NSResponder.moveUp(_:)) : #selector(NSResponder.moveDown(_:)))
@@ -394,7 +340,7 @@ extension OneAtATime {
         #expect(await copilot.commands().suffix(2) == [ship, tidy])
 
         var shown = false
-        copilot.showTerminal = { shown = true }
+        copilot.showTerminal = { _ in shown = true }
         await copilot.followCommand("/ship", after: nil, wait: .seconds(0.05))
         #expect(!shown)
         await copilot.followCommand("/shop", after: nil, wait: .seconds(0.05))
@@ -563,17 +509,19 @@ extension OneAtATime {
     }
 
     /// A command with a screen of its own shows the terminal at once, and one nothing comes of does after a while. One
-    /// that prints, starts a turn or empties the page leaves the chat where it is, also when it printed before the
-    /// app began to follow it.
-    @Test(arguments: [
-        ("mcp", false, false, 60.0, true), ("context", true, false, 0.05, false), ("init", false, true, 0.05, false),
-        ("clear", false, false, 0.05, false), ("context", false, false, 0.05, true)
-    ])
-    func onlyAScreenShowsTheTerminal(name: String, prints: Bool, works: Bool, wait: Double, shows: Bool) async {
+    /// that prints, starts a turn, ends the agent or empties the page leaves the chat where it is, also when it printed
+    /// before the app began to follow it.
+    @Test(
+        arguments: [
+            ("mcp", false, .idle, 60, true), ("context", true, .idle, 0.05, false),
+            ("init", false, .working, 0.05, false), ("exit", false, .exited, 0.05, false),
+            ("clear", false, .idle, 0.05, false), ("context", false, .idle, 0.05, true)
+        ] as [(String, Bool, AgentStatus, Double, Bool)])
+    func onlyAScreenShowsTheTerminal(name: String, prints: Bool, then: AgentStatus, wait: Double, shows: Bool) async {
         let (app, model, _, _) = claudeField()
         var shown = false
-        model.showTerminal = { shown = true }
-        if works { app.sessions[0].status = .working }
+        model.showTerminal = { _ in shown = true }
+        app.sessions[0].status = then
         let last = model.turns.last?.id
         if prints {
             model.show(.init(turns: [.init(id: "p", role: .user, text: "/context")], more: false, known: true))
@@ -584,13 +532,14 @@ extension OneAtATime {
 
     /// One the chat offers leaves no line there, as setting Codex's plan mode, and has no screen either. Qwen Code's
     /// /init asks before it replaces a QWEN.md. One that needs words opens a menu without them, which shows at once,
-    /// whatever else the agent does.
+    /// whatever else the agent does. /new empties the page, but Codex asks first where the new conversation runs.
     @Test(arguments: [
         ("codex", "plan", false, false), ("codex", "status", false, true), ("qwen", "compress", false, false),
         ("qwen", "init", false, true), ("grok", "plan", false, false), ("codex", "review", true, true),
         ("codex", "review the last commit", false, false), ("opencode", "goal", false, true),
         ("opencode", "users goal", false, false), ("kilo", "users goal", false, false),
-        ("codex", "users goal", false, true)
+        ("codex", "users goal", false, true), ("grok", "new", false, false), ("qwen", "clear", false, false),
+        ("grok", "new look at it", false, true), ("codex", "new", false, true)
     ])
     func aCommandOfferedInTheChatStaysThere(agent: String, name: String, works: Bool, shows: Bool) async {
         let (app, model, _, _) = claudeField()
@@ -600,7 +549,7 @@ extension OneAtATime {
         if isUsers { app.part { ChatOffers() }.own[model.place] = [.init(name: name, about: "Mine")] }
         if works { app.sessions[0].status = .working }
         var shown = false
-        model.showTerminal = { shown = true }
+        model.showTerminal = { _ in shown = true }
         await model.followCommand("/" + name, after: model.turns.last?.id, wait: .seconds(0.05))
         #expect(shown == shows)
     }
@@ -609,7 +558,7 @@ extension OneAtATime {
     @Test func theTerminalDoesntComeUnderWhatIsTyped() async {
         let (_, model, _, _) = claudeField()
         var shown = false
-        model.showTerminal = { shown = true }
+        model.showTerminal = { _ in shown = true }
         model.draft.text = "Look at the"
         await model.followCommand("/context", after: model.turns.last?.id, wait: .seconds(0.05))
         #expect(!shown)
@@ -676,7 +625,7 @@ extension OneAtATime {
         (asks.summary, asks.choiceKeys, asks.choiceAt) = ("Allow touch?", ["2", "3", "4", ""], 1)
         app.sessions = [asks]
         var answers = 0
-        model.showTerminal = { answers += 1 }   // nobody is there to take one
+        model.showTerminal = { _ in answers += 1 }   // nobody is there to take one
         let window = field(model, ChatField.Handle())
         shownWindows.append(window)
         let text = try #require(window.firstResponder as? NSTextView)
@@ -753,7 +702,7 @@ extension OneAtATime {
         #expect(asked == 1 && text.string.isEmpty && text.acceptableDragTypes.isEmpty)
     }
 
-    private func field(_ model: ChatModel, _ handle: ChatField.Handle) -> NSWindow {
+    func field(_ model: ChatModel, _ handle: ChatField.Handle) -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: .titled, backing: .buffered,
             defer: false)

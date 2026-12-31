@@ -120,7 +120,8 @@ extension LiveSession {
 
     private func models() -> ClaudeScreens.Models? { ClaudeScreens.models(shown()) }
 
-    private func shown() -> String {
+    /// The agent's screen now, as text without escapes.
+    func shown() -> String {
         guard let size = pty.size else { return "" }
         return Log.session.attempt("reading an agent's screen") {
             try Screen.text(of: state.withLock { $0.drawn }, cols: size.cols, rows: size.rows)

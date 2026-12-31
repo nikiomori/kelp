@@ -45,6 +45,7 @@ extension LiveSession.State {
     /// title once, and only a word of that again as it hands the program over: its screen is looked at from then on.
     mutating func noteDrawn(_ count: Int) {
         noteSignIn(in: count)
+        noteField(in: count)
         guard record.agent == "crush" else { return }
         let drawn = ring.suffix(count + 200)
         guard drawn.range(of: Data("running".utf8)) != nil,
@@ -56,16 +57,6 @@ extension LiveSession.State {
     /// No program is on the screen that was read last.
     mutating func programEnded() {
         if let drawn = dialog.program, drawn <= dialog.read { dialog.program = nil }
-    }
-
-    /// Whether `state`, which Crush reports as its turn ends and as its terminal gets the focus, changes nothing yet:
-    /// what only its screen shows stands until that ends it. Nothing waits for a program any more then.
-    mutating func restsBehindDialog(_ state: String) -> Bool {
-        guard record.agent == "crush", let before = dialog.before, ["idle", "done", "error"].contains(state),
-            dialog.menu?.isProgram != true
-        else { return false }
-        if before == .working { dialog.before = state == "error" ? .error : .done }
-        return true
     }
 }
 

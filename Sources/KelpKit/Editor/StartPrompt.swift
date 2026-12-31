@@ -46,6 +46,14 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
     }
     /// Puts `words` in the place of `range`, as if typed there, so ⌘Z takes them back.
     package func replace(_ range: NSRange, with words: String) { text.insertText(words, replacementRange: range) }
+    /// Has ⌘Z call `undo`, in its turn among what is typed, until the text is set from outside.
+    package func onUndo(_ undo: @escaping @MainActor () -> Void) {
+        steps.registerUndo(withTarget: self) { _ in undo() }
+    }
+    /// Puts `words` after what's there, on from it with `gap`, as if typed.
+    package func append(_ words: String, after gap: String) {
+        replace(NSRange(location: value.utf16.count, length: 0), with: (value.isEmpty ? "" : gap) + words)
+    }
     /// Puts `words` where the caret is, in the place of what is selected, as if typed.
     package func type(_ words: String) { replace(text.selectedRange(), with: words) }
     /// Grey words after the one line typed: what can follow it.
@@ -133,10 +141,17 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         fit()
     }
 
-    /// Focuses the field with the caret at the end, after what's there.
-    package func focus() {
+    /// Focuses the field with the caret at the end, after what's there, or where it was. Nothing stays selected: the
+    /// next letter would take its place.
+    package func focus(atEnd: Bool = true) {
         window?.makeFirstResponder(text)
-        text.setSelectedRange(NSRange(location: (text.string as NSString).length, length: 0))
+        text.setSelectedRange(NSRange(location: atEnd ? (text.string as NSString).length : caret, length: 0))
+    }
+
+    /// A click on the grey words is one in the text under them: they would take it and do nothing.
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === hint || hit === after ? text : hit
     }
 
     /// Its own steps for ⌘Z, which go with it: the window would keep them, and one of a field that's gone ends the app.
@@ -229,8 +244,14 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         }
         /// A paste and a drop both come through here.
         override func readSelection(from board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
-            let took = super.readSelection(from: board, type: type)
-            if took, let words = board.string(forType: .string) { onTaken?(words) }
+            let took: Bool, words = board.words
+            if let words, words != board.string(forType: .string) {
+                insertText(words, replacementRange: selectedRange())
+                took = true
+            } else {
+                took = super.readSelection(from: board, type: type)
+            }
+            if took, let words { onTaken?(words) }
             return took
         }
         /// Plain text turns Paste off for an image alone.

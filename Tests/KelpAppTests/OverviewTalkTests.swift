@@ -363,7 +363,7 @@ extension OneAtATime {
         let pane = try #require(t.pane?.session.pane), place = try #require(t.tab?.place)
         #expect(pane.chat?.model.asks == .permission && pane.overviewCard?.isHidden == true)
         #expect(pane.chat?.model.canGoBack == false)   // no Fork and no Undo Turn under its answers
-        pane.chat?.model.showTerminal()
+        pane.chat?.model.showTerminal(true)
         #expect(pane.chat == nil && pane.overviewCard?.isHidden == false)
         place.show(.today)
         #expect(try await waitFor(3) { t.pane == nil && t.wb.chatOnPage == nil })

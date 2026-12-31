@@ -282,11 +282,12 @@ func theCursorSaysWhereTheFieldIs(_ printed: String, before: String) throws {
 
 /// A message that is still in the agent's field a second after its Enter gets one more: the agent made a line break of
 /// the first, or took it before it was up, of which its report comes later. None goes there sooner, and none to an
-/// empty field, to other words or once somebody pressed a key.
+/// empty field, to other words, once somebody pressed a key, or to words that are there though their turn has begun.
 @Test(
     arguments: [
         ("codex", #"\r\n  "#, nil, true), ("codex", "", nil, true), ("codex", #"\r\n> "#, nil, false),
-        ("codex", #"\r\n> go on"#, nil, false), ("codex", "", "key", false), ("omp", "", "report", true)
+        ("codex", #"\r\n> go on"#, nil, false), ("codex", "", "key", false), ("omp", "", "report", true),
+        ("omp", #"\e]7501;state=working:app=omp\a"#, nil, false)
     ] as [(String, String, String?, Bool)])
 func aMessageLeftInTheFieldGetsItsEnter(agent: String, drawn: String, came: String?, again: Bool) async throws {
     let script = #"""

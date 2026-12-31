@@ -34,7 +34,7 @@ extension LiveSession.State {
     /// terminal's program doesn't: what is sent to it may be the answer.
     var asks: Bool {
         waits && !onlyHelpersAsk
-            && (reportsTurns || record.reportedBy != nil && (record.isAgent || record.typed != nil))
+            && (reportsTurns || asksBack || record.reportedBy != nil && (record.isAgent || record.typed != nil))
     }
 
     /// Whether the session's status comes from the agent turn by turn: hooks, or what they write in tmux on a host
@@ -60,16 +60,24 @@ extension LiveSession.State {
     /// (their default is usually "Yes": trusting a project, its new MCP servers, a permission), no menu is being
     /// answered, and no unread draft is in the input box. For text that's sent (`submits`), the user must also have
     /// nothing typed and unsent, because the Enter would send their half line. A resting agent about to be opened again
-    /// (`ChatReopening`) doesn't get it: it's for the one that comes.
-    func readyForText(submits: Bool) -> Bool {
+    /// (`ChatReopening`) doesn't get it: it's for the one that comes. What waited for an answer goes in first.
+    func readyForText(submits: Bool, closes: Bool = false) -> Bool {
         let opensAgain = record.due != nil && [.done, .idle, .error].contains(record.status)
-        return !kept.draftWaiting && !(submits && (opensAgain || !kept.typing.isEmpty)) && atPrompt
+        return !kept.draftWaiting && !(submits && (opensAgain || !kept.typing.isEmpty)) && !answerCame
+            && (atPrompt || closes && leftOpen != nil)
     }
+    /// The same for what the user sends. A message goes in over a menu that they left open too: it closes that
+    /// (`fieldTakes`).
+    func takes(draft: Bool) -> Bool { readyForText(submits: !draft, closes: !draft) }
 
     /// Whether the agent's prompt is what takes keys, with something typed in it or not.
-    var atPrompt: Bool {
+    var atPrompt: Bool { atPromptOrMenu && !menuOpen() }
+    /// The same, or a menu with numbers is over it, which nothing told.
+    var atPromptOrMenu: Bool { nothingAsks && !isAway }
+    /// The same, or what the user opened there hides its field.
+    var nothingAsks: Bool {
         steering == nil && !dialog.isClosing && !dialog.saysSignIn && !tuning && answersDue == 0 && !asks
-            && !trustQuestionOpen() && !menuOpen() && !isAway
+            && !trustQuestionOpen()
     }
 
     /// Whether the agent takes `text` as soon as it shows it: Claude Code, but for a command or an "@" file, whose list
@@ -183,8 +191,9 @@ extension LiveSession {
             if text == Session.goOnText, state.pendingPrompts.contains(where: { !$0.draft }) { return }
             // A dialog of the user's over an agent at work is no question of its turn: words wait for that to end, as
             // they do without the dialog.
-            if enter, state.dialog.before == .working, let menu = state.dialog.menu, menu.wayOut != nil,
-                !menu.isProgram, ClaudeCommands.parse(text) == nil
+            if enter, ClaudeCommands.parse(text) == nil,
+                state.dialog.before == .working,
+                state.asksForCommand || state.dialog.menu?.wayOut != nil && state.dialog.menu?.isProgram == false
             {
                 state.record.next = (state.record.next ?? []) + [text]
                 return emit(state.record)
@@ -192,7 +201,7 @@ extension LiveSession {
             if enter, state.sentLine() { emit(state.record) }   // `kelp wait --for prompt` waits from here
             if callbacks.say != nil
                 || state.startedUp && state.pendingPrompts.isEmpty && !state.beginsTurn
-                    && state.readyForText(submits: enter)
+                    && state.takes(draft: !enter)
             {
                 type(text, enter: enter, paste: false, &state)
             } else {
@@ -249,6 +258,7 @@ extension LiveSession {
         _ text: String, enter: Bool, paste: Bool, from: TypedFrom = .user, answers: Bool = false,
         _ locked: inout State
     ) {
+        let left = locked.leftOpen, wasEmpty = locked.kept.boxEmpty || !locked.typedYet
         locked.detector.input()
         locked.typedYet = true
         locked.inputs += 1
@@ -278,7 +288,7 @@ extension LiveSession {
         let isSaid = takesPastes && !answers && locked.record.isAgent
         let isShown = enter && isSaid && [Session.claudeAgent, Session.codexAgent, "grok"].contains(locked.record.agent)
         let isQuick = locked.showsTextAtOnce(text), typed = text
-        let sent = TypedText(said: said, from: from, notOwn: notOwn)
+        let sent = TypedText(said: said, from: from, notOwn: notOwn, text: typed, wasEmpty: wasEmpty)
         // One after another, Enter included: two quick sends must arrive as text, Enter, text, Enter, not text, text,
         // Enter, Enter.
         locked.inputsInFlight += 1
@@ -290,28 +300,28 @@ extension LiveSession {
                 return state.withLock { $0.hold(typed, of: sent, isNext: false) }
             }
             // A program that never asked for pastes (a plain line reader) has no modes to trip: it gets the text as is.
-            let (left, isHeld) = takesPastes ? give(typed, isSaid: isSaid) : (typed, false)
-            if isHeld { return state.withLock { $0.hold(left, of: sent, isNext: left != typed) } }
-            let keys = takesPastes ? Self.keys(left, notOwn: notOwn, paste: paste, isSaid: isSaid) : left
+            let (rest, given, isHeld) = takesPastes ? give(typed, isSaid: isSaid, over: left) : (typed, 0, false)
+            if isHeld { return state.withLock { $0.hold(rest, of: sent, isNext: rest != typed) } }
+            let keys = takesPastes ? Self.keys(rest, notOwn: notOwn, paste: paste, isSaid: isSaid) : rest
             let before = isSaid ? beforeCursor() : "", printed = state.withLock(\.logSize)
             pty.write(Data(keys.utf8))
             guard enter else { return }
             pty.waitForWrites()
             let inRow = answers && waitForAnswer(typed)
-            // Without its mark there, the cursor isn't in the agent's field.
-            let row = isShown && before.contains(/^[\s│┃]*[❯›>*!]/) ? before : nil
-            if !answers { waitForText(left, in: row, isQuick: isQuick) }
-            let inField = isSaid ? isInField(left, over: before, since: printed) : nil
+            // Without its mark there, the cursor isn't in the agent's field, unless pictures just filled the first row.
+            let row = isShown && (given > 0 || before.contains(/^[\s│┃]*[❯›>*!]/)) ? before : nil
+            if !answers { waitForText(rest, in: row, isQuick: isQuick) }
+            let inField = isSaid ? isInField(rest, over: before, since: printed) : nil
             let goes = state.withLock { state in
                 guard inRow || state.takesEnter(after: typed, answers: answers, inField: inField) else { return false }
                 state.dialog.holds = 0
                 return true
             }
             guard goes else {
-                let isPasted = isSaid && (left.isEmpty || keys != left)
-                return keepBack(left, of: sent, isPasted: isPasted, inField: inField == true)
+                let isPasted = isSaid && (rest.isEmpty || keys != rest)
+                return keepBack(rest, of: sent, isPasted: isPasted, inField: inField == true)
             }
-            if isSaid, said.isMessage { state.withLock { $0.dialog.entered = (left, Date()) } }
+            if isSaid, said.isMessage { state.withLock { $0.dialog.entered = (rest, Date()) } }
             pty.write(Data("\r".utf8))
             waitForDialog(after: typed)
         }

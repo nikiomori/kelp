@@ -1,3 +1,4 @@
+import Agents
 import Core
 import KelpKit
 
@@ -49,6 +50,9 @@ extension ChatModel {
         }
         menu = choice
     }
+
+    enum Choice: Int { case model, effort }
+    struct Misspelt: Equatable { var text: String, name: String, meant: String }
 
     /// Stops a command that doesn't exist once, so it can be put right. True when it did.
     func catches(_ text: String) -> Bool {
@@ -114,7 +118,8 @@ extension ChatModel {
     }
 
     /// Shows the terminal for a slash command only it can show: at once for one known to open a screen, and else when
-    /// nothing came of it, neither a turn nor a line in the chat after `last`, the chat's last as the command was sent.
+    /// nothing came of it: no turn, no question with its answers, no line in the chat after `last`, the chat's last as
+    /// the command was sent.
     /// Not under a message being typed, the rest of which would go to the terminal.
     /// Limit: told by the time gone by, longer for Claude Code, whose own screens are known.
     func followCommand(_ text: String, after last: String?, wait: Duration? = nil) async {
@@ -124,15 +129,22 @@ extension ChatModel {
         if let command, command.rest.isEmpty,
             claude ? ClaudeCommands.opensScreen(command.name) : own?.hint?.hasPrefix("<") == true
         {
-            return showTerminal()
+            return showTerminal(false)
         }
         // The page is empty after /clear, and that is all. The commands Kelp lists for the others have no screen, but
         // Qwen Code's /init asks first where there is a QWEN.md.
         let stays = claude ? ["clear"] : takes.map(\.name)
         if let command, stays.contains(command.name), (agent, command.name) != ("qwen", "init") { return }
+        // Of another conversation most agents tell nothing before something is said there. Its page is empty till then.
+        if let command, command.rest.isEmpty, AgentManifest.beginsAnew("/" + command.name, in: agent) {
+            guard !working, let conversation else { return }
+            left = last
+            return show(conversation)
+        }
         guard await passed(wait ?? (claude ? .seconds(5) : .seconds(2))) else { return }
-        if !working, turns.last?.id == last, draft.isEmpty {
-            showTerminal()
+        // One that ended the agent (/exit) has had its answer: the chat stays, over the bar that starts it again.
+        if !working, !waitsForAnswer, session?.status != .exited, turns.last?.id == last, draft.isEmpty {
+            showTerminal(false)
         }
     }
 }

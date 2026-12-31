@@ -129,6 +129,7 @@ extension SessionConversation: Handled {
             }
             chat?.setup = setup
         }
+        if live?.state.withLock(\.asksForCommand) == true { chat?.asksFirst = true }
         // What a host's hook told is asked in a turn, though this connection to it is new.
         guard starting, let live, live.asksTheUser, live.state.withLock(\.kept.hostAsks.isEmpty) else { return chat }
         // With its answers known it is asked in the chat, under what was said before.
