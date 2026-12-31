@@ -73,13 +73,20 @@ extension TaskTree {
         questions.removeAll { $0.connects == host && $0.answer == nil }
     }
 
-    public mutating func answer(_ question: Int, _ words: String) throws {
+    /// The user's answer, with the pictures they put with it. About a task whose draft waits, it is also what they say
+    /// of that draft.
+    public mutating func answer(_ question: Int, _ words: String, _ files: [String]? = nil) throws {
         guard let at = questions.firstIndex(where: { $0.id == question }) else {
             throw RPCError.invalidParams("There is no question \(question).")
         }
         guard questions[at].answer == nil else { throw RPCError.refused("That question is answered already.") }
-        questions[at].answer = words
+        (questions[at].answer, questions[at].files) = (words, files)
         revision += 1
+        if questions[at].connects == nil, !state.isOver {
+            for id in questions[at].holds where self[id]?.state == .drafted {
+                _ = try say(words, files, aboutDraftOf: id)
+            }
+        }
         // Not connecting puts what is for there back to what the user hasn't said OK to, or it would ask at once again.
         if questions[at].connects != nil, words != Self.connect {
             for id in questions[at].holds { move(id) { $0.allowed = false } }

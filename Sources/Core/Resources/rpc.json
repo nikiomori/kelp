@@ -8835,6 +8835,13 @@
             "format" : "seconds-since-2001",
             "type" : "number"
           },
+          "files" : {
+            "description" : "Kelp's copies of the pictures that came with `words`.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "id" : {
             "type" : "string"
           },
@@ -9251,6 +9258,13 @@
             "description" : "The server this asks to connect to, for Kelp's own question (`TaskTree.askToConnect`).",
             "type" : "string"
           },
+          "files" : {
+            "description" : "Kelp's copies of the pictures that came with the answer.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "holds" : {
             "items" : {
               "type" : "string"
@@ -9281,6 +9295,13 @@
           },
           "draft" : {
             "type" : "integer"
+          },
+          "files" : {
+            "description" : "Kelp's copies of the pictures that came with the words.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "who" : {
             "$ref" : "#/components/schemas/TreeTalk.Who"
@@ -21707,6 +21728,16 @@
       "paramStructure" : "by-name",
       "params" : [
         {
+          "name" : "files",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
           "name" : "id",
           "required" : true,
           "schema" : {
@@ -22054,7 +22085,7 @@
       }
     },
     {
-      "description" : "Begins a tree for what the user wants, and gives it to Agents Overview's agent to split into tasks. `after` is the tree that ended and lacks something, which these words are about.",
+      "description" : "Begins a tree for what the user wants, and gives it to Agents Overview's agent to split into tasks. `after` is the tree that ended and lacks something, which these words are about. `files` are the pictures the user put with them, of which Kelp keeps copies, here as in `TreeSay` and `TreeAnswer`.",
       "name" : "tree.new",
       "paramStructure" : "by-name",
       "params" : [
@@ -22063,6 +22094,16 @@
           "required" : false,
           "schema" : {
             "type" : "string"
+          }
+        },
+        {
+          "name" : "files",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           }
         },
         {
@@ -22266,6 +22307,16 @@
       "name" : "tree.say",
       "paramStructure" : "by-name",
       "params" : [
+        {
+          "name" : "files",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
         {
           "name" : "id",
           "required" : true,

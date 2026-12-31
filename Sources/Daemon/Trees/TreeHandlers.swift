@@ -19,6 +19,8 @@ extension Trees {
         var attach: @Sendable (String) throws -> Void = { _ in }
         /// What the user said about a project (`ProjectPages.told`).
         var told: @Sendable (Repo) -> [String] = { _ in [] }
+        /// The pictures the user showed Agents Overview's agent with what they wish now (`ShownPictures`).
+        var shown: @Sendable () -> [String] = { [] }
         /// Where Kelp keeps the drafts' files.
         var drafts = FileManager.default.temporaryDirectory.appendingPathComponent("drafts")
         /// Changes a chat's record, running or not (`Sessions.edit`).
@@ -45,12 +47,10 @@ extension Trees {
                     let made = try workspaces.createBranchWorkspace(
                         in: repo, WorktreeCreate(repoId: repo.id, note: task.title, tabs: false))
                     var launch = Sessions.Launch()
-                    (launch.title, launch.prompt) = (
-                        task.title,
-                        tree.prompt(
-                            for: task, told: ProjectPages(root: root).told(repo),
-                            onHost: repo.host(sessions.remotes) != nil)
-                    )
+                    let onHost = repo.host(sessions.remotes) != nil
+                    let prompt = tree.prompt(for: task, told: ProjectPages(root: root).told(repo), onHost: onHost)
+                    launch.title = task.title
+                    launch.prompt = Trees.showing(tree.pictures(for: task), prompt, onHost: onHost)
                     return try sessions.spawn(
                         cwd: made.worktree.path, manifest: manifest, worktreeId: made.worktree.id, launch)
                 },
@@ -65,6 +65,12 @@ extension Trees {
                 hand: { [weak sessions] in sessions?.hand($0, to: $1) },
                 attach: { [weak sessions] in _ = try sessions?.liveSession($0) },
                 told: { ProjectPages(root: root).told($0) },
+                shown: { [weak sessions] in
+                    guard let sessions,
+                        let chat = sessions.store.look("Agents Overview's chat", { try $0.overviewSession() }) ?? nil
+                    else { return [] }
+                    return sessions.live[chat.id]?.state.withLock { $0.kept.shownPictures.take() } ?? []
+                },
                 drafts: Paths.drafts(in: root),
                 edit: { [weak sessions] in try sessions?.edit($0, $1) },
                 close: { [weak workspaces] id, pr, then in
@@ -119,12 +125,14 @@ extension TreeNew: Handled {
         let trees = follows.trees
         guard !words.allSatisfy(\.isWhitespace) else { throw RPCError.invalidParams("Say what you want done.") }
         guard let repo = try trees.store.repo(repoId) else { throw RPCError.noProject(repoId) }
-        let tree = try trees.store.save(TaskTree(repoId: repo.id, words: words))
+        var tree = try trees.store.save(TaskTree(repoId: repo.id, words: words))
         let more = after.map { " It goes on from the tree \($0.prefix(8)), which is over." } ?? ""
+        let about = "This is a goal for a task tree: \(tree.id.prefix(8)), in the project \(repo.name).\(more)"
         do {
-            try trees.hands.ask(
-                "\(words)\n\nThis is a goal for a task tree: \(tree.id.prefix(8)), in the project \(repo.name).\(more)")
+            if files != nil { tree = try trees.keeping(files, in: tree.id) { $0.files = $1 }.tree }
+            try trees.hands.ask(Trees.first(tree.files, "\(words)\n\n\(about)"))
         } catch {   // nobody would make its tasks
+            trees.forget(tree.files)
             Log.store.attempt("forgetting the tree \(tree.id)") { try trees.store.delete(tree) }
             trees.told()
             throw error
@@ -139,10 +147,13 @@ extension TreeBegin: Handled {
         let trees = follows.trees
         guard !words.allSatisfy(\.isWhitespace) else { throw RPCError.invalidParams("Give the user's words.") }
         guard let repo = try trees.store.repo(repoId) else { throw RPCError.noProject(repoId) }
-        var tree = TaskTree(repoId: repo.id, words: words)
-        tree.title = try TreeName.line(title)
+        // Its agent may have written down the pictures' paths, which are no words of the user's.
+        let theirs = SentPictures(words).words, title = try TreeName.line(title)
+        var tree = TaskTree(repoId: repo.id, words: theirs.isEmpty ? title : theirs)
+        tree.title = title
         defer { trees.told() }
-        return try trees.store.save(tree)
+        tree = try trees.store.save(tree)
+        return try trees.keepShown(in: tree)
     }
 }
 
@@ -154,9 +165,18 @@ extension TreeSay: Handled {
             throw RPCError.refused("That goal is over: begin a new one.")
         }
         if let task { return try say(about: task, trees) }
-        let words = words.allSatisfy(\.isWhitespace) ? "Plan again what hasn't started." : words
-        // Without its name: the agent gave it that, and here it would read as the user's own words.
-        try trees.hands.ask("\(words)\n\nThis is about the task tree \(tree.id.prefix(8)).")
+        // The tasks it is about get them as they get those of the goal's own words.
+        let kept = try trees.keeping(files, in: id) { $0.files = ($0.files ?? []) + ($1 ?? []) }.kept
+        let isBare = words.allSatisfy(\.isWhitespace) && kept == nil
+        let words = isBare ? "Plan again what hasn't started." : Trees.said(words, kept)
+        do {
+            // Without its name: the agent gave it that, and here it would read as the user's own words.
+            try trees.hands.ask(Trees.first(kept, "\(words)\n\nThis is about the task tree \(tree.id.prefix(8))."))
+        } catch {
+            if kept != nil { _ = try trees.change(id) { $0.files = tree.files } }
+            trees.forget(kept)
+            throw error
+        }
         return try trees.change(id) { $0.asked = Date() }
     }
 }
@@ -206,7 +226,7 @@ extension TreeAnswer: Handled {
     var fence: Fence { Fence(notForAgents: TreeNew.theUsers) }
     func handle(_ follows: PRFollows) throws -> TaskTree {
         try follows.trees.connect(question, words, in: id)
-        let tree = try follows.trees.change(id) { try $0.answer(question, words) }
+        let tree = try follows.trees.keeping(files, in: id) { try $0.answer(question, words, $1) }.tree
         follows.trees.tellAnswer(question, of: tree)
         return tree
     }

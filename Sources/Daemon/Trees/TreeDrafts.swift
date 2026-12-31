@@ -4,11 +4,11 @@ import Foundation
 /// Drafts of tasks (`TreeDraft`): the agent shows one, the user says OK or what should be different, and the manager
 /// passes that on.
 extension Trees {
-    private static let pictures: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic"]
+    static let pictures: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic"]
 
     /// Makes a place for files an agent shows, which are gone from where it made them once its workspace is, and
     /// returns what copies one there. Those of goals that no list has any more go.
-    private func keeper(of tree: TaskTree) throws -> (_ path: String, _ name: String, _ kinds: Set<String>) throws ->
+    func keeper(of tree: TaskTree) throws -> (_ path: String, _ name: String, _ kinds: Set<String>) throws ->
         String
     {
         let files = FileManager.default, listed = Set(try store.trees().map(\.id))
@@ -19,13 +19,13 @@ extension Trees {
             }
         }
         let folder = hands.drafts.appendingPathComponent(tree.id).appendingPathComponent(UUID().uuidString)
-        try files.createDirectory(at: folder, withIntermediateDirectories: true)
         return { path, name, kinds in
             let kind = URL(fileURLWithPath: path).pathExtension.lowercased()
             guard kinds.contains(kind), let data = Artifacts.small(path, limit: 16 << 20) else {
                 throw RPCError.invalidParams(
                     "\(path) is no file Kelp can show: \(kinds.sorted().joined(separator: ", ")), up to 16 MB.")
             }
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
             let to = folder.appendingPathComponent(name).appendingPathExtension(kind)
             try data.write(to: to)
             return to.path
@@ -97,19 +97,20 @@ extension TreeProve: Handled {
 extension TreeSay {
     /// Gives the manager what the user said about a task's draft.
     func say(about task: String, _ trees: Trees) throws -> TaskTree {
-        guard !words.allSatisfy(\.isWhitespace) else {
+        guard !words.allSatisfy(\.isWhitespace) || files?.isEmpty == false else {
             throw RPCError.invalidParams("Say what should be different.")
         }
         var number = 0
-        let tree = try trees.change(id) { number = try $0.say(words, aboutDraftOf: task) }
+        let (tree, kept) = try trees.keeping(files, in: id) { number = try $0.say(words, $1, aboutDraftOf: task) }
         do {
-            try trees.hands.ask(
-                "\(words)\n\nThis is about draft \(number) of “\(task)”, a task of the tree \(id.prefix(8)).")
+            let about = "This is about draft \(number) of “\(task)”, a task of the tree \(id.prefix(8))."
+            try trees.hands.ask(Trees.first(kept, "\(Trees.said(words, kept))\n\n\(about)"))
             return tree
         } catch {   // it never got there, so the draft still waits
             Log.store.attempt("taking back what was said of \(task)") {
                 _ = try trees.change(id) { $0.move(task) { _ = $0.talk?.popLast() } }
             }
+            trees.forget(kept)
             throw error
         }
     }
@@ -119,7 +120,11 @@ extension TreeSay {
 extension TreeRevise: Handled {
     func handle(_ follows: PRFollows) throws -> TaskTree { try handle(follows.trees) }
     func handle(_ trees: Trees) throws -> TaskTree {
-        let told = try trees.store.tree(id)?[task]?.redraw(words) ?? words
+        var told = words
+        if let tree = try trees.store.tree(id), let now = tree[task] {
+            let new = (now.talk ?? []).filter { $0.draft == now.draft?.number }.flatMap { $0.files ?? [] }
+            told = Trees.showing(new, now.redraw(words), onHost: trees.host(of: now, in: tree) != nil)
+        }
         return try trees.give(told, to: task, in: id) { try $0.revise(task, words) }
     }
 }

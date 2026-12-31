@@ -55,7 +55,7 @@ extension TaskTree {
     /// (`onHost`) can't open the draft's files, which are on this Mac.
     func prompt(for task: TreeTask, told: [String] = [], onHost: Bool = false) -> String {
         let answers = questions.filter { $0.holds.isEmpty || $0.holds.contains(task.id) }.compactMap { question in
-            question.answer.map { "The user was asked “\(question.text)” and answered: \($0)\n" }
+            question.said.map { "The user was asked “\(question.text)” and answered: \($0)\n" }
         }
         let others = tasks.count { $0.state != .dropped } > 1
         let part =
@@ -123,7 +123,7 @@ extension TreeTask {
 
     /// All the manager has to judge a pull request by, but for the change itself.
     func asked(_ view: GitHub.PRView, told: [String]) -> String {
-        let ok = approved.map { built($0) }, said = (talk ?? []).filter { $0.who == .user }.map(\.words)
+        let ok = approved.map { built($0) }, said = (talk ?? []).filter { $0.who == .user }.map(\.said)
         return [
             "What was asked for: \(words)", "It is done when: \(done)", ok,
             told.isEmpty ? nil : Self.told(told).trimmingCharacters(in: .newlines),
@@ -137,7 +137,7 @@ extension TreeTask {
 
     /// What was to be different in the drafts so far, for an agent that begins in the middle.
     fileprivate var changes: String? {
-        let said = (talk ?? []).map { $0.who == .user ? "“\($0.words)”" : $0.words }
+        let said = (talk ?? []).map { $0.who == .user ? "“\($0.said)”" : $0.words }
         return said.isEmpty
             ? nil : "The user saw a draft already and wants it different: \(said.joined(separator: " "))"
     }
@@ -145,7 +145,7 @@ extension TreeTask {
     /// What its agent is told when its draft is to change: what the user said since it was made, as they said it, and
     /// what the manager adds.
     func redraw(_ words: String) -> String {
-        let said = (talk ?? []).filter { $0.who == .user && $0.draft == draft?.number }.map(\.words)
+        let said = (talk ?? []).filter { $0.who == .user && $0.draft == draft?.number }.map(\.said)
         let theirs = said.isEmpty ? "" : "The user said: \(said.joined(separator: "\n"))\n\n"
         return "Change the draft before anything is built. \(theirs)\(words)\n\nThen show it with `kelp tree draft` as "
             + "before, its first line saying what is different, and end your turn."

@@ -63,7 +63,11 @@ public struct TreeTalk: Codable, Sendable, Equatable {
     public enum Who: String, Codable, Sendable, CaseIterable { case user, manager }
     public var who: Who, words: String, draft: Int
     public var at = Date()
-    public init(who: Who, words: String, draft: Int) { (self.who, self.words, self.draft) = (who, words, draft) }
+    /// Kelp's copies of the pictures that came with the words.
+    public var files: [String]?
+    public init(who: Who, words: String, draft: Int, files: [String]? = nil) {
+        (self.who, self.words, self.draft, self.files) = (who, words, draft, files)
+    }
 }
 
 extension TreeTask {
@@ -75,11 +79,12 @@ extension TreeTask {
 
 extension TaskTree {
     /// Whether `task` waits for the user to look at its draft. One they said something about waits again once the
-    /// manager, in Agents Overview's `chat`, is through with their words and has asked its agent for nothing.
+    /// manager, in Agents Overview's `chat`, is through with their words and has asked its agent for nothing, and them
+    /// for nothing about it.
     public func asksDraft(_ task: TreeTask, in chat: Session?, now: Date = Date()) -> Bool {
         guard !state.isOver, task.state == .drafted, let draft = task.draft else { return false }
         guard let said = task.talk?.last, said.who == .user, said.draft == draft.number else { return true }
-        if let chat, chat.status.isAtWork { return false }
+        if question(holding: task) != nil || chat?.status.isAtWork == true { return false }
         return now >= max(said.at + 30, (chat?.statusAt ?? .distantPast) + 5)
     }
 
@@ -106,10 +111,11 @@ extension TaskTree {
         (tasks[at].state, tasks[at].note) = (.drafted, nil)
     }
 
-    /// Notes what the user said about the draft of `task`. Returns which draft that was.
-    public mutating func say(_ words: String, aboutDraftOf task: String) throws -> Int {
+    /// Notes what the user said about the draft of `task`, and the pictures they put with it. Returns which draft that
+    /// was.
+    public mutating func say(_ words: String, _ files: [String]? = nil, aboutDraftOf task: String) throws -> Int {
         let at = try drafted(task), number = tasks[at].draft?.number ?? 0
-        tasks[at].talk = (tasks[at].talk ?? []) + [.init(who: .user, words: words, draft: number)]
+        tasks[at].talk = (tasks[at].talk ?? []) + [.init(who: .user, words: words, draft: number, files: files)]
         return number
     }
 

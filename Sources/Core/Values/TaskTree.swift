@@ -37,6 +37,8 @@ public struct TaskTree: Codable, Sendable, Equatable, Identifiable {
     public var asked: Date?, changed: Date?
     /// What the agent told the user last: what they have now.
     public var told: String?
+    /// Kelp's copies of the pictures that came with `words`.
+    public var files: [String]?
 
     public init(repoId: String, words: String) { (self.repoId, self.words) = (repoId, words) }
 
@@ -185,6 +187,8 @@ public struct TreeQuestion: Codable, Sendable, Equatable, Identifiable {
     public var id: Int
     public var text: String, choices: [String], holds: [String]
     public var answer: String?
+    /// Kelp's copies of the pictures that came with the answer.
+    public var files: [String]?
     /// The server this asks to connect to, for Kelp's own question (`TaskTree.askToConnect`).
     public var connects: String?
     public init(id: Int, text: String, choices: [String], holds: [String]) {
@@ -197,6 +201,7 @@ extension TaskTree {
     public var asText: String {
         var lines = ["\(id.prefix(8))  \(state.rawValue)  \(words)"]
         if let title { lines.append("name: \(title)") }
+        if let files { lines.append("pictures: \(files.joined(separator: ", "))") }
         for task in tasks where task.state != .dropped {
             var line = "- \(task.id)  \(task.state.rawValue)  \(task.title)"
             let lacks = lacks(task).map(\.id)

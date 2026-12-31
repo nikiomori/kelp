@@ -138,5 +138,8 @@ extension Store {
         migrator.registerMigration("session.questionId") { db in   // `Session.questionId`
             try db.alter(table: "session") { t in t.add(column: "questionId", .text) }
         }
+        migrator.registerMigration("taskTree.files") { db in   // `TaskTree.files`
+            try db.alter(table: "taskTree") { t in t.add(column: "files", .text) }
+        }
     }
 }
