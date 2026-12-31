@@ -84,6 +84,34 @@ extension OneAtATime {
             #expect(area.panes == [["s1*"], files + ["s2"]])   // in the order they stood
         }
 
+        /// A chat left on its own is covered by no file: they have the room beside it, also the next it names. With
+        /// company again they lie where they did, unless it named one meanwhile.
+        @Test(arguments: [
+            (false, false, ["s1", "a*"]), (false, true, ["s1", "a", "b*"]), (true, false, ["a*"]),
+            (true, true, ["a", "b*"])
+        ])
+        func theLastChatIsNotCovered(isClosed: Bool, names: Bool, files: [String]) async throws {
+            let (rig, area) = try twoChats(wide: false), app = rig.bench.app
+            defer { rig.end() }
+            area.open(first)
+            rig.bench.open(try file("a"), split: .right, rightOf: "s1")
+            #expect(area.panes == [["s1*"], ["s2", "a*"]])
+            let at = try #require(app.sessions.firstIndex { $0.id == "s1" }), was = app.sessions[at].status
+            if isClosed {
+                #expect(await area.closeTabAsking(try #require(area.layout.tab(uri: first)).id))
+            } else {
+                app.sessions[at].status = .paused
+                area.arrange()
+            }
+            if names { rig.bench.open(try file("b"), split: .right, rightOf: "s2") }
+            #expect(area.panes == [["s2*"], files])
+            guard !isClosed else { return }
+            app.sessions[at].status = was
+            area.arrange()
+            let lone = Set(area.panes.filter { $0.count == 1 }.flatMap { $0 })
+            #expect(lone == (names ? ["s1*", "s2*"] : ["s1*"]) && area.panes.count == (names ? 3 : 2))
+        }
+
         @Test func aWideScreenHasThreeColumns() throws {
             let (rig, area) = try twoChats(wide: true)
             defer { rig.end() }

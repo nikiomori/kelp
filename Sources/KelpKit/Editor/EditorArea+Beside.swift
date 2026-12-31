@@ -40,7 +40,10 @@ extension EditorArea {
         else { return nil }
         let chats = layout.paneTabs.filter { isAwake($0) == true }, right = root.pane(rightOf: pane)
         let hasChat = { [layout] (pane: String) in layout.groups[pane]?.tabs.contains(where: chats.contains) == true }
-        let isTiled = layout.manual != true, lies = isTiled && layout.over == tab.id
+        let isTiled = layout.manual != true
+        // The only chat that runs: the files have a pane beside it, and keep that when another runs again.
+        if isTiled, layout.over == tab.id, chats == [tab] { layout.over = nil }
+        let lies = isTiled && layout.over == tab.id && chats.contains(tab)
         guard lies || layout.fileTab(sameFileAs: uri, real: Self.realPath) == nil && layout.tab(uri: uri) == nil else {
             return nil
         }

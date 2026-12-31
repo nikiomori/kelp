@@ -553,3 +553,22 @@ func thePaneOnTheRight(layout: LayoutNode, of pane: String, right: String?) {
     layout.split(page.id, from: try #require(layout.group(of: chats[1].id)), vertical: true, before: false)
     #expect(!layout.isSmall(page.id) && layout.group(of: page.id) != nil && layout.small == nil)
 }
+
+/// Files lie over a chat only while it has company, and still do when the chats come one by one, as at a launch.
+@Test func filesLieOverAChatWithCompany() throws {
+    var layout = WorkspaceLayout()
+    let one = layout.add(TabURI.session("a")).id, two = layout.add(TabURI.session("b")).id
+    let file = layout.add(TabURI.file("/p/c")).id
+    layout.over = two
+    func panes() -> Set<Set<String>> { Set(layout.groups.values.map { Set($0.tabs.map(\.id)) }) }
+    for (awake, expected) in [
+        ([one, two], [[one], [two, file]]), ([two], [[two], [one, file]]), ([], [[one, two, file]]),
+        ([one], [[one], [two, file]]), ([one, two], [[one], [two, file]])
+    ] as [([String], Set<Set<String>>)] {
+        layout.tile(awake)
+        #expect(panes() == expected && layout.over == two)
+    }
+    layout.remove(two)
+    layout.tile([one])
+    #expect(panes() == [[one], [file]] && layout.over == nil)
+}
