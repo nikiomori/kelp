@@ -67,7 +67,7 @@ struct CardView: View {
                     }
                     if !agent.summary.isEmpty {
                         // A question is read here without switching to the agent, so it gets room to the end.
-                        Text(Self.linked(model.app.asks(agent) ?? agent.summary)).font(.ui(TextSize.row))
+                        Text(Self.says(agent, model.app)).font(.ui(TextSize.row))
                             .foregroundStyle(.secondary)
                             .lineLimit(agent.status == .waiting ? 12 : 3)
                             .fixedSize(horizontal: false, vertical: true)
@@ -117,6 +117,12 @@ struct CardView: View {
             CardPages(model: model)
             MuteLine(model: model)
         }
+    }
+
+    /// What the agent says. What it asks to be allowed stays as it would run.
+    static func says(_ agent: Session, _ app: AppModel) -> AttributedString {
+        let words = app.asks(agent) ?? agent.summary
+        return agent.asksToRun ? AttributedString(words) : linked(words)
     }
 
     /// An agent's summary often ends with a Markdown link ("Plan ready: [Plan](https://…)"). This makes the link's

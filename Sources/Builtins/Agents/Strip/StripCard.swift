@@ -189,9 +189,11 @@ final class StripCard {
         words.append((text, show))
         show(AskTold.answer(text, AskTold.of(app).said(by: shown)))
     }
+    /// The answers may move under the pointer as their words change, so they arm again.
     private func tell(_ said: [String: String]) {
         for (asked, show) in words { show(AskTold.answer(asked, said)) }
         fit()
+        armAnew()
     }
 
     /// Says that this is question `index` of `count`, without building the card again. With one question, the count and
