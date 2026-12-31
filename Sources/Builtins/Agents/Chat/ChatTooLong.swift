@@ -25,10 +25,15 @@ enum WayOn: Equatable {
 extension ChatModel {
     /// nil when the turn ended for another `reason`.
     func wayOn(after reason: String) -> WayOn? {
-        guard ProviderError.isTooLong(reason), !isBot, prompts.last != nil else { return nil }
+        guard ProviderError.isTooLong(reason), !isBot, lastAsked != nil else { return nil }
         let names = isClaude ? ["compact"] : AgentCommands.known(to: session?.agent).map(\.name)
-        let shortens = names.first { ["compact", "compress", "summarize"].contains($0) }
-        return shortens.map { .shorten("/" + $0) } ?? .newChat
+        return names.first(where: Self.shortens.contains).map { .shorten("/" + $0) } ?? .newChat
+    }
+
+    private static let shortens = ["compact", "compress", "summarize"]
+    /// The message that goes again: not the command to shorten the chat, which may have failed the same way.
+    private var lastAsked: Turn? {
+        prompts.last { ClaudeCommands.parse($0.text).map { Self.shortens.contains($0.name) } != true }
     }
 
     var grownTooLong: String {
@@ -39,7 +44,7 @@ extension ChatModel {
     /// Sends the last message again: into this chat once it is shortened, held over the field till then, or into a new
     /// one.
     func goOn(_ way: WayOn) async {
-        guard !goesOn, let turn = prompts.last else { return }
+        guard !goesOn, let turn = lastAsked else { return }
         goesOn = true
         defer { goesOn = false }
         guard let (draft, rest) = await typed(turn), let text = await written(draft) else { return }

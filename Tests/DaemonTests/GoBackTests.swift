@@ -83,16 +83,23 @@ private struct Fixture {
     }
 }
 
-/// What the agent left running ends with it once the user was told so, and only that.
-@Test(arguments: [nil, [], ["npm run dev"], ["npm run dev", "make watch"]] as [[String]?])
-func aChatGoesBackOverWhatItsUserLetsEnd(told: [String]?) async throws {
+/// What the agent left running ends with it once the user was told so, and only that: an agent it started never does.
+@Test(
+    arguments: [
+        (nil, false, false), ([], false, false), (["npm run dev"], false, true), (["npm run dev"], true, false),
+        (["npm run dev", "make watch"], false, true)
+    ] as [([String]?, Bool, Bool)])
+func aChatGoesBackOverWhatItsUserLetsEnd(told: [String]?, helped: Bool, goes: Bool) async throws {
     let f = try await Fixture()
     defer { f.d.stop() }
     _ = try await f.c.call(SessionHook(id: f.chat.id, event: "done", hookName: "Stop"))
     #expect(try await waitFor { try await f.row()?.status == .done })
-    f.d.sessions.existing(f.chat.id)?.state.withLock { $0.record.background = ["npm run dev"] }
+    f.d.sessions.existing(f.chat.id)?.state.withLock {
+        $0.record.background = ["npm run dev"]
+        if helped { $0.record.subagents = ["h": "Reads the tests"] }
+    }
     let back = SessionGoBack(id: f.chat.id, after: "a0", answers: 1, files: 0, ends: told)
-    if told?.contains("npm run dev") == true {
+    if goes {
         #expect(try await f.c.call(back))
         let row = try #require(try await f.row())
         #expect(row.argv.contains(copy) && row.background?.isEmpty != false)

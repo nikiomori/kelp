@@ -32,7 +32,9 @@ extension LiveSession {
         return pty.tree().dropFirst().compactMap { pid in   // the first is the agent
             guard !taken.contains(pid), let args = Subprocess.arguments(pid), let program = args.first,
                 Tmux.shells.contains((program as NSString).lastPathComponent),
-                let command = commands.first(where: { Self.runs($0, args) }), let start = Subprocess.started(pid)
+                // The longest: "npm run dev" is in the line of "npm run dev:api" too.
+                let command = commands.filter({ Self.runs($0, args) }).max(by: { $0.count < $1.count }),
+                let start = Subprocess.started(pid)
             else { return nil }
             let all = Subprocess.tree(pid)
             taken.formUnion(all)

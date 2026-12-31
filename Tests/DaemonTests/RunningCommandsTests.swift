@@ -11,7 +11,7 @@ import os
 @Test func aCommandLeftRunningIsKnownAndStopped() async throws {
     let w = try daemon()
     defer { w.d.stop() }
-    let server = "python3 serve.py --as 'a page'", waits = "tail -f /dev/null; true"
+    let server = "python3 serve.py --as 'a page'", waits = "tail -f /dev/null; true", part = "tail -f"
     let files = [
         "serve.py": """
         import socket
@@ -31,7 +31,7 @@ import os
     let id = try await w.c.call(SessionCreate(cwd: w.root.path, command: "/bin/bash agent.sh")).id
     let live = try #require(w.d.sessions.existing(id))
     #expect(live.running().isEmpty)   // the agent named none of them
-    live.state.withLock { $0.record.background = [server, waits, "one that ended"] }
+    live.state.withLock { $0.record.background = [part, server, waits, "one that ended"]   // one is in the words of another }
     let last = OSAllocatedUnfairLock<[RunningEvent.Command]>(initialState: [])
     w.c.onNotification = { method, params in
         guard method == RunningEvent.name, let event = try? params.decode(RunningEvent.self) else { return }

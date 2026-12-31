@@ -243,9 +243,11 @@ extension LiveSession.State {
     /// with a question, what it would have waited for.
     var leavesWork: Bool { kept.askedAtWork || record.background?.isEmpty == false }
 
-    /// What starting the resting agent again would lose. nil when nothing, but for the work that is to end (`ending`).
+    /// What starting the resting agent again would lose. nil when nothing, but for the work that is to end (`ending`):
+    /// commands, never an agent it started.
     func loses(ending: [String]? = nil) -> RPCError? {
-        let ends = ending.map { Set(record.background ?? []).isSubset(of: $0) } == true
+        let ends =
+            ending.map { Set(record.background ?? []).isSubset(of: $0) } == true && record.subagents?.isEmpty != false
         if leavesWork, !ends {
             return .stillRuns("The chat wasn't opened again: something its agent started still runs, and would end.")
         }

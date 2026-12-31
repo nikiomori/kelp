@@ -32,8 +32,11 @@ extension OneAtATime {
         rig.app.sessions = [chat]
         rig.app.sessions[0].agent = "claude"
         let model = ChatModel(id: id, app: rig.app)
-        model.show(
-            .init(turns: [.init(id: "q", role: .user, text: "Now the downloads")], more: false, known: true))
+        // The command came to nothing once: it isn't the message.
+        let said = [("q", "Now the downloads"), ("c", "/compact")].map {
+            SessionConversation.Turn(id: $0.0, role: .user, text: $0.1)
+        }
+        model.show(.init(turns: said, more: false, known: true))
         let row = { try await rig.client.call(SessionList()).first { $0.id == id } }
         let screen = { try await rig.client.call(SessionRead(id: id)) }
         for _ in 0..<2 {
