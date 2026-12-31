@@ -5300,6 +5300,10 @@
             "format" : "seconds-since-2001",
             "type" : "number"
           },
+          "byRule" : {
+            "description" : "True while this chat goes on because every one does, not because the user said so of it.",
+            "type" : "boolean"
+          },
           "kind" : {
             "description" : "The limit's name as the agent gives it, such as \"5-hour\", \"weekly\" or \"usage\".",
             "type" : "string"

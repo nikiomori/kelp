@@ -8,8 +8,8 @@ extension MarkdownHTML {
     /// own (`section`, `width` wide) and as wide as it wants to be: the editor takes a picture of each. `definitions`
     /// are the document's link definitions, which any of them can use, and `link` the colour links have on the page
     /// around them, whose `text` has this size and line height. `readsFiles`: whether one shows something from the
-    /// disk. `inked`: diagrams are in the page's text colour, and each thing is as wide as it is, however wide. An agent
-    /// wrote them, maybe with words it read somewhere, so nothing in them reaches the web or the disk.
+    /// disk. `inked`: diagrams are in the page's text colour, and each thing is as wide as it is, however wide. An
+    /// agent wrote them, maybe with words it read somewhere, so nothing in them reaches the web or the disk.
     public static func objects(
         _ objects: [(source: String, width: Double)], definitions: String, baseURL: URL?, look: ObjectLook,
         text: (size: Double, line: Double) = (16, 28), inked: Bool = false

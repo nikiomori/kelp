@@ -119,8 +119,8 @@ struct ChatStartTests {
         #expect(started.orders[1].prompt == "@\(rig.repo)/notes.md Look at this" && started.orders[1].elsewhere)
     }
 
-    /// What is typed while the chat starts stays, without what went. ↩ in the empty field starts nothing: a click on the
-    /// agent does.
+    /// What is typed while the chat starts stays, without what went. ↩ in the empty field starts nothing: a click on
+    /// the agent does.
     @Test func whatIsTypedOnMeanwhileStays() async throws {
         let (start, window, text) = field()
         defer { window.close() }

@@ -34,9 +34,9 @@ extension LiveSession {
     }
 
     /// Has a chat that a limit stopped go on after the reset, as every one does with `SettingKeys.continueAfterLimit`,
-    /// unless the user cancelled that, or put the limit away before. A reset that has passed is left to the user: a time
-    /// read wrong would have the chat run into its limit again and again. With the setting off (`rules`) again, one that
-    /// waits because of it stays.
+    /// unless the user cancelled that, or put the limit away before. A reset that has passed is left to the user: a
+    /// time read wrong would have the chat run into its limit again and again. Once the setting is off (not `rules`),
+    /// one that waits because of it stays where it is.
     func continueAfterLimit(_ rules: Bool, now: Date) {
         state.withLock { state in
             guard rules else {

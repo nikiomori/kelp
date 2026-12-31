@@ -157,8 +157,8 @@ func aWatchedSetWatchesEachKeyItHoldsOnce(steps: [Set<String>]) {
     #expect(try await waitFor(2) { m.session("c") != nil })
 }
 
-/// Kelp's window not seen: what only it shows isn't read (ports, what an agent left running), what notifications and the Dock follow is (CI),
-/// and both are told again once it's seen.
+/// Kelp's window not seen: what only it shows isn't read (ports, what an agent left running), what notifications and
+/// the Dock follow is (CI), and both are told again once it's seen.
 @MainActor @Test func whatOnlyTheWindowShowsWaitsWhileItIsntSeen() async throws {
     let rig = try await AppRig(files: [:])
     defer { rig.done() }
