@@ -1450,36 +1450,36 @@
         }
       }
     },
-    "Same file as #%lld": {
+    "Same file as #%@": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Тот же файл, что в #%lld"
+            "value": "Тот же файл, что в #%@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieselbe Datei wie #%lld"
+            "value": "Dieselbe Datei wie #%@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El mismo archivo que #%lld"
+            "value": "El mismo archivo que #%@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "#%lldと同じファイル"
+            "value": "#%@と同じファイル"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "与 #%lld 改动同一文件"
+            "value": "与 #%@ 改动同一文件"
           }
         }
       }
@@ -1688,36 +1688,36 @@
         }
       }
     },
-    "%@, pull request #%lld": {
+    "%@, pull request #%@": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@, pull request #%2$lld"
+            "value": "%1$@, pull request #%2$@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@, Pull Request #%2$lld"
+            "value": "%1$@, Pull Request #%2$@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@, pull request #%2$lld"
+            "value": "%1$@, pull request #%2$@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@、プルリクエスト #%2$lld"
+            "value": "%1$@、プルリクエスト #%2$@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@，拉取请求 #%2$lld"
+            "value": "%1$@，拉取请求 #%2$@"
           }
         }
       }
@@ -2398,70 +2398,70 @@
         }
       }
     },
-    "#%lld waits, it changes the same file as #%lld": {
+    "#%@ waits, it changes the same file as #%@": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "#%1$lld ждёт: меняет тот же файл, что и #%2$lld"
+            "value": "#%1$@ ждёт: меняет тот же файл, что и #%2$@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "#%1$lld wartet, es ändert dieselbe Datei wie #%2$lld"
+            "value": "#%1$@ wartet, es ändert dieselbe Datei wie #%2$@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "#%1$lld espera: cambia el mismo archivo que #%2$lld"
+            "value": "#%1$@ espera: cambia el mismo archivo que #%2$@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "#%1$lldは待機中です。#%2$lldと同じファイルを変更します"
+            "value": "#%1$@は待機中です。#%2$@と同じファイルを変更します"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "#%1$lld 在等待，它与 #%2$lld 改动同一文件"
+            "value": "#%1$@ 在等待，它与 #%2$@ 改动同一文件"
           }
         }
       }
     },
-    "Checked #%lld and put it in line": {
+    "Checked #%@ and put it in line": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверил #%lld и поставил в очередь"
+            "value": "Проверил #%@ и поставил в очередь"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "#%lld geprüft und eingereiht"
+            "value": "#%@ geprüft und eingereiht"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revisó #%lld y lo puso en la cola"
+            "value": "Revisó #%@ y lo puso en la cola"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "#%lldを確認して列に加えました"
+            "value": "#%@を確認して列に加えました"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已检查 #%lld 并排入队列"
+            "value": "已检查 #%@ 并排入队列"
           }
         }
       }
