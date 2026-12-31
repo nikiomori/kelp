@@ -126,8 +126,7 @@ extension TreeNew: Handled {
         guard !words.allSatisfy(\.isWhitespace) else { throw RPCError.invalidParams("Say what you want done.") }
         guard let repo = try trees.store.repo(repoId) else { throw RPCError.noProject(repoId) }
         var tree = try trees.store.save(TaskTree(repoId: repo.id, words: words))
-        let more = after.map { " It goes on from the tree \($0.prefix(8)), which is over." } ?? ""
-        let about = "This is a goal for a task tree: \(tree.id.prefix(8)), in the project \(repo.name).\(more)"
+        let about = TreeAbout.goal(project: repo.name, after: after).line(tree.id)
         do {
             if files != nil { tree = try trees.keeping(files, in: tree.id) { $0.files = $1 }.tree }
             try trees.hands.ask(Trees.first(tree.files, "\(words)\n\n\(about)"))
@@ -171,7 +170,7 @@ extension TreeSay: Handled {
         let words = isBare ? "Plan again what hasn't started." : Trees.said(words, kept)
         do {
             // Without its name: the agent gave it that, and here it would read as the user's own words.
-            try trees.hands.ask(Trees.first(kept, "\(words)\n\nThis is about the task tree \(tree.id.prefix(8))."))
+            try trees.hands.ask(Trees.first(kept, "\(words)\n\n\(TreeAbout.tree.line(tree.id))"))
         } catch {
             if kept != nil { _ = try trees.change(id) { $0.files = tree.files } }
             trees.forget(kept)

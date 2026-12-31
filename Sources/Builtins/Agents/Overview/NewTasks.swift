@@ -4,67 +4,33 @@ import KelpKit
 import SwiftUI
 
 /// The tasks the manager made of the user's words: what, in which project and by whom. They start now, or are kept
-/// under Later. A goal whose tasks build on one another is drawn with its order instead (`GoalAsks`).
+/// under Later. A goal whose tasks build on one another is shown with its order instead (`GoalAsks`).
 struct NewTasks: View {
-    static let widest: CGFloat = 560
+    enum Choice { case start, later }
     let app: AppModel, tree: TaskTree
-    /// Whether ↩ starts them: only the newest, where several wait.
-    var isLast = true
-    /// In the page's list it is as wide as that, with the ways to the manager's chat and out of it.
-    var inList = false
-    var chat: (() -> Void)?, notNow: (() -> Void)?
-    /// Follows a choice that went through.
-    var then: () -> Void = {}
-    /// When it came up, so that a click meant for what stood there before starts nothing.
-    @State private var since = Date()
-    @State private var sending = false
+    let give: (Choice) -> Void
     private var tasks: [TreeTask] { tree.tasks.filter { $0.state != .dropped } }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: inList ? Metrics.radiusXL : Metrics.radiusLG, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-                Text(verbatim: tree.state == .later ? tree.name : Self.title(tree))
-                    .font(.ui(TextSize.heading, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                Text(verbatim: Self.places(tree, app)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
-                if let notNow {
-                    Spacer(minLength: Metrics.gapWide)
-                    NeedWays(chat: chat, notNow: notNow)
-                }
-            }
-            .lineLimit(1).padding(.horizontal, Metrics.inset).padding(.top, Metrics.inset)
-            .padding(.bottom, Metrics.gap)
             ForEach(tasks) { task in
-                Divider()
+                if task.id != tasks.first?.id { Divider() }
                 row(task)
             }
-            Divider()
-            HStack(spacing: Metrics.gapWide) {
-                if tree.state != .later {
-                    Button(String(localized: "Add to Tasks")) { give(TreeTurn(id: tree.id, state: .later)) }
-                        .controlSize(.large)
-                }
-                let start = { give(TreeAllow(id: tree.id, revision: tree.revision)) }
-                if isLast {
-                    MainButton(String(localized: "Start Now"), act: start)
-                } else {
-                    Button(String(localized: "Start Now"), action: start).controlSize(.large)
-                }
-            }
-            .disabled(sending)
-            .frame(maxWidth: .infinity, alignment: .trailing).padding(Metrics.inset)
         }
-        .background(Color(nsColor: .fillRest), in: shape)
-        .overlay {   // kept for later they wait for nobody
-            if !inList {
-                shape.strokeBorder(
-                    tree.state == .later ? Color(nsColor: .separatorColor) : .needsYou, lineWidth: Metrics.stroke
-                )
-                .allowsHitTesting(false)
-            }
+        .groupCard()
+        AskButtons {
+            MainButton(String(localized: "Start Now")) { give(.start) }
+            if tree.state != .later { OtherButton(String(localized: "Add to Tasks")) { give(.later) } }
         }
-        .frame(maxWidth: inList ? .infinity : TextSize.of(Self.widest), alignment: .leading)
-        .onChange(of: tree.revision) { since = Date() }
+    }
+
+    /// Tells kelpd what the user chose for `tree`. Refused (the tasks changed meanwhile), it can be chosen again.
+    static func tell(_ choice: Choice, of tree: TaskTree, _ app: AppModel) async -> Bool {
+        switch choice {
+        case .start: await app.call(TreeAllow(id: tree.id, revision: tree.revision)) != nil
+        case .later: await app.call(TreeTurn(id: tree.id, state: .later)) != nil
+        }
     }
 
     private func row(_ task: TreeTask) -> some View {
@@ -85,31 +51,42 @@ struct NewTasks: View {
             }
             .lineLimit(1).help(task.done).accessibilityElement(children: .combine)
             Spacer(minLength: Metrics.gapWide)
-            LandingPill(app: app, tree: tree, task: task).disabled(sending)
+            LandingPill(app: app, tree: tree, task: task)
         }
         .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gapWide)
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// Does what the user chose, once. Refused, as when the tasks changed meanwhile, it can be chosen again.
-    private func give(_ choice: some RPCMethod) {
-        guard !sending, Date().timeIntervalSince(since) >= StripCard.arming else { return }
-        sending = true
-        Task {
-            if await app.call(choice) != nil { then() }
-            sending = false
-        }
     }
 
     /// "2 new tasks"
     static func title(_ tree: TaskTree) -> String {
         String(localized: "\(tree.tasks.count { $0.state != .dropped }) new tasks")
     }
-    /// "in 2 projects", or the one's name.
-    static func places(_ tree: TaskTree, _ app: AppModel) -> String {
-        let projects = tree.projects
-        guard projects.count == 1 else { return String(localized: "in \(projects.count) projects") }
-        return String(localized: "in \(app.repo(projects[0])?.name ?? "")")
+}
+
+/// New tasks at the end of the manager's own chat.
+struct ChatNewTasks: View {
+    static let widest: CGFloat = 560
+    let app: AppModel, tree: TaskTree
+    /// Whether ↩ starts them: only the newest, where several wait.
+    let isLast: Bool
+    /// When it came up, so that a click meant for what stood there before starts nothing.
+    @State private var since = Date()
+    @State private var sending = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.inset) {
+            NewTasks(app: app, tree: tree) { choice in
+                guard !sending, Date().timeIntervalSince(since) >= StripCard.arming else { return }
+                sending = true
+                Task {
+                    _ = await NewTasks.tell(choice, of: tree, app)
+                    sending = false
+                }
+            }
+        }
+        .environment(\.isMainAsk, isLast).disabled(sending)
+        .frame(maxWidth: TextSize.of(Self.widest), alignment: .leading)
+        .onChange(of: tree.revision) { since = Date() }
     }
 }
 

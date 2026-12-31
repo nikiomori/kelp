@@ -5,8 +5,7 @@ import KelpKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// "What needs doing?" over the list. What is typed goes to the agent that manages the goals, with the pictures put
-/// there, as in the chat with it.
+/// The field at the foot of a conversation. What is typed goes to whom it is with, with the pictures put there.
 struct NewGoal: View {
     @Bindable var field: OverviewField
 
@@ -14,7 +13,7 @@ struct NewGoal: View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             SaidPictures(files: field.files) { [field] file in field.files.removeAll { $0 == file } }
             HStack(alignment: .bottom, spacing: Metrics.gapWide) {
-                AddPictures(files: $field.files).frame(height: Metrics.sendButton)
+                AddPictures(files: $field.files) { [field] in field.onClick?() }.frame(height: Metrics.sendButton)
                 Host(field: field).fixedSize(horizontal: false, vertical: true)
                     .frame(minHeight: Metrics.sendButton)
                 Button {
@@ -30,7 +29,11 @@ struct NewGoal: View {
         .background(
             Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusXL, style: .continuous)
         )
-        .takingPictures($field.files)
+        .onDrop(of: [.fileURL, .image], isTargeted: nil) { [field] _ in
+            field.onClick?()
+            // What SwiftUI hands over is read off this board, which still has all of it.
+            return Pictures.take(NSPasteboard(name: .drag)) { field.files += $0 }
+        }
     }
 
     private struct Host: NSViewRepresentable {
@@ -52,28 +55,60 @@ private struct RoundSendStyle: ButtonStyle {
     }
 }
 
-/// Where what needs doing is typed, kept while something else stands in the list's place. ↩ sends it.
+/// The one field of the page, which shows what was begun on the conversation that is open. ↩ sends it.
 @MainActor @Observable
 final class OverviewField {
     @ObservationIgnored let prompt: StartPrompt
     @ObservationIgnored private var wantsFocus = false
-    @ObservationIgnored var onSend: ((Said) -> Void)?
-    /// True while what was typed is being handed over.
-    @ObservationIgnored var sending = false
-    var files: [String] = []
-    private var isBlank = true
-    var isEmpty: Bool { isBlank && files.isEmpty }
+    @ObservationIgnored var onSend: (() -> Void)?
+    /// Something was typed or a picture put there. It is told at once, so what is sent is what the field shows.
+    @ObservationIgnored var onChange: (() -> Void)?
+    /// The conversation whose words these are.
+    @ObservationIgnored private(set) var page = OverviewPlace.Page.manager
+    /// ↩ with nothing typed: it gives the answer that the page has ready.
+    @ObservationIgnored var onBlank: (() -> Void)?
+    /// The user clicked into it or began to add pictures, to write to whom the page shows.
+    @ObservationIgnored var onClick: (() -> Void)?
+    var files: [String] = [] { didSet { onChange?() } }
+    private var words = "" { didSet { onChange?() } }
+    var isEmpty: Bool { said.isBlank }
     var text: String {
         get { prompt.value }
         set { prompt.value = newValue }
+    }
+    var said: Said {
+        get { Said(words: words, files: files) }
+        set {
+            if text != newValue.words { text = newValue.words }
+            if files != newValue.files { files = newValue.files }
+        }
+    }
+    /// Shows what was begun on `page`, and keeps what is typed from here on for it.
+    func take(_ said: Said, on page: OverviewPlace.Page) { (self.page, self.said) = (page, said) }
+    var hint: String {
+        get { prompt.placeholder }
+        set {
+            prompt.placeholder = newValue
+            prompt.setAccessibilityLabel(newValue)
+        }
     }
 
     init() {
         let hint = String(localized: "What needs doing?")
         prompt = StartPrompt(placeholder: hint, accessibilityLabel: hint, size: TextSize.reading)
-        prompt.onChange = { [weak self] in self?.isBlank = $0.allSatisfy(\.isWhitespace) }
-        prompt.onReturn = { [weak self] _ in self?.submit() }
-        prompt.onPaste = { [weak self] board in Pictures.take(board) { self?.files += $0 } }
+        prompt.onChange = { [weak self] in self?.words = $0 }
+        prompt.onReturn = { [weak self] _ in
+            guard let self, NSApp.currentEvent?.isHeldDown != true else { return }
+            if isEmpty { onBlank?() } else { submit() }
+        }
+        prompt.onFocus = { [weak self] in
+            if $0, NSApp.currentEvent?.type == .leftMouseDown { self?.onClick?() }
+        }
+        prompt.onPaste = { [weak self] board in
+            let isTaken = Pictures.take(board) { self?.files += $0 }
+            if isTaken { self?.onClick?() }
+            return isTaken
+        }
         prompt.onWindow = { [weak self] in
             guard let self, wantsFocus else { return }
             focus()
@@ -85,54 +120,34 @@ final class OverviewField {
         wantsFocus = prompt.window == nil
         prompt.focus()
     }
-    func submit() { if !isEmpty { onSend?(Said(words: text, files: files)) } }
-    /// Takes what is there out as it goes on its way, so it can't be sent twice.
-    func take() {
-        text = ""
-        files = []
-    }
-    /// Puts back what didn't arrive, before what was typed since.
-    func putBack(_ said: Said) {
-        var now = Said(words: text, files: files)
-        now.putBack(said)
-        (text, files) = (now.words, now.files)
-    }
+    func submit() { if !isEmpty { onSend?() } }
 }
 
-/// The field beside the answers, for words and for pictures too where `files` has a place for them. ↩ sends it.
+extension NSEvent {
+    fileprivate var isHeldDown: Bool { type == .keyDown && isARepeat }
+}
+
+/// A field beside answers, for words alone. ↩ sends them.
 struct StageField: View {
     /// What it needs beside the buttons, however long the words in it are.
     private static let narrowest: CGFloat = 160
     let hint: String
     @Binding var words: String
-    var files: Binding<[String]>?
     let send: () -> Void
-    /// Hears when the user goes into the field and out of it.
-    var typing: (Bool) -> Void = { _ in }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.gapWide) {
-            if let files {
-                SaidPictures(files: files.wrappedValue) { file in files.wrappedValue.removeAll { $0 == file } }
-            }
-            HStack(alignment: .bottom, spacing: Metrics.gapWide) {
-                Host(hint: hint, words: $words, files: files, send: send, typing: typing)
-                    .fixedSize(horizontal: false, vertical: true).frame(minHeight: Metrics.control)
-                if let files { AddPictures(files: files) }
-            }
-        }
-        .onDisappear { typing(false) }
-        .padding(.leading, Metrics.inset).padding(.trailing, files == nil ? Metrics.inset : Metrics.gap)
-        .padding(.vertical, Metrics.gapTight).frame(minHeight: TextSize.of(Metrics.rowMenu))
-        .frame(minWidth: Self.narrowest, idealWidth: Self.narrowest, maxWidth: .infinity)
-        .groupCard().takingPictures(files)
+        Host(hint: hint, words: $words, send: send)
+            .fixedSize(horizontal: false, vertical: true).frame(minHeight: Metrics.control)
+            .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gapTight)
+            .frame(minHeight: TextSize.of(Metrics.rowMenu))
+            .frame(minWidth: Self.narrowest, idealWidth: Self.narrowest, maxWidth: .infinity)
+            .groupCard()
     }
 
     private struct Host: NSViewRepresentable {
         let hint: String
         @Binding var words: String
-        let files: Binding<[String]>?
-        let send: () -> Void, typing: (Bool) -> Void
+        let send: () -> Void
 
         func makeNSView(context: Context) -> StartPrompt {
             let prompt = StartPrompt(placeholder: hint, accessibilityLabel: hint, size: TextSize.body)
@@ -142,15 +157,8 @@ struct StageField: View {
         func updateNSView(_ prompt: StartPrompt, context: Context) {
             prompt.onChange = { if words != $0 { words = $0 } }
             prompt.onReturn = { _ in send() }
-            prompt.onFocus = typing
-            prompt.onPaste = files.map { files in { board in Pictures.take(board) { files.wrappedValue += $0 } } }
             if prompt.value != words { prompt.value = words }
         }
-    }
-}
-extension StageField {
-    init(hint: String, said: Binding<Said>, send: @escaping () -> Void, typing: @escaping (Bool) -> Void = { _ in }) {
-        self.init(hint: hint, words: said.words, files: said.files, send: send, typing: typing)
     }
 }
 
@@ -183,8 +191,11 @@ enum Pictures {
 /// "+" in a field, which asks for pictures.
 private struct AddPictures: View {
     @Binding var files: [String]
+    /// The page is to stay while they are chosen.
+    let begins: () -> Void
     var body: some View {
         Button {
+            begins()
             Task { files += await Pictures.choose() }
         } label: {
             Image(systemName: "plus")
@@ -229,17 +240,6 @@ struct SaidPictures: View {
                 }
             }
             .padding(.top, Metrics.gapTight)
-        }
-    }
-}
-
-extension View {
-    /// Takes pictures dropped here, in a field that has a place for them.
-    fileprivate func takingPictures(_ files: Binding<[String]>?) -> some View {
-        onDrop(of: files == nil ? [] : [.fileURL, .image], isTargeted: nil) { _ in
-            guard let files else { return false }
-            // What SwiftUI hands over is read off this board, which still has all of it.
-            return Pictures.take(NSPasteboard(name: .drag)) { files.wrappedValue += $0 }
         }
     }
 }

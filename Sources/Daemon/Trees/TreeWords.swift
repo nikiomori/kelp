@@ -107,8 +107,8 @@ extension TreeTask {
 
     /// What its agent is told when the manager sent the work back.
     static func back(_ words: String) -> String {
-        "Your pull request isn't right yet: \(words)\n\nPut that right and push it to the same branch. End with two "
-            + "lines: what is different now, and how you saw it. If nothing has to change, say why and push nothing."
+        TaskTold.backStart + words + TaskTold.backEnd + " to the same branch. End with two lines: what is different "
+            + "now, and how you saw it. If nothing has to change, say why and push nothing."
     }
 
     /// What the user said about the project, as a line for each.
@@ -142,7 +142,7 @@ extension TreeTask {
     func redraw(_ words: String) -> String {
         let said = (talk ?? []).filter { $0.who == .user && $0.draft == draft?.number }.map(\.said)
         let theirs = said.isEmpty ? "" : "The user said: \(said.joined(separator: "\n"))\n\n"
-        return "Change the draft before anything is built. \(theirs)\(words)\n\nThen show it with `kelp tree draft` as "
+        return TaskTold.redrawStart + "\(theirs)\(words)\n\nThen show it with `kelp tree draft` as "
             + "before, its first line saying what is different, and end your turn."
     }
 

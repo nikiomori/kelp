@@ -251,8 +251,7 @@ final class Trees: Sendable {
             return
         }
         if question.connects == nil {
-            let held = question.holds.isEmpty ? "" : "\(question.holds.map { "“\($0)”" }.joined(separator: ", ")) in "
-            let about = "This answers “\(question.text)”, about \(held)the task tree \(tree.id.prefix(8))."
+            let about = TreeAbout.answer(question.text, holds: question.holds).line(tree.id)
             do { return try hands.ask(Self.first(question.files, "\(said)\n\n\(about)")) } catch {
                 Log.session.notice("sending the answer about \(tree.id): \(error)")
             }

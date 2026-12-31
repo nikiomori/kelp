@@ -9,8 +9,8 @@ extension ConversationTurns {
     private static let call = HeldRegex(/<tool-use-id>([^<]+)<\/tool-use-id>/)
     private static let event = HeldRegex(/(?s)<event>(.*?)<\/event>/)
     private static let quoted = HeldRegex(/(?s)"(.*)"/)
-    /// Its name, without the id under which the agent finds that chat.
-    private static let fromKelp = HeldRegex(/(?s)^\s*<kelp from="([^"]*?)(?: [0-9A-Fa-f]{8})?"[^>]*>(.*?)<\/kelp>/)
+    /// Its name, and the id under which the agent finds that chat.
+    private static let fromKelp = HeldRegex(/(?s)^\s*<kelp from="([^"]*?)(?: ([0-9A-Fa-f]{8}))?"[^>]*>(.*?)<\/kelp>/)
     /// The most of a note's rest kept.
     private static let longest = 20_000
 
@@ -86,7 +86,9 @@ extension ConversationTurns {
         }
         let text = JSONL.afterPictures(JSONL.texts(content).joined(separator: "\n"))
         if let told = text.firstMatch(of: fromKelp.regex) {
-            return message(String(told.2), from: String(told.1)).map { [($0, nil)] } ?? []
+            guard var note = message(String(told.3), from: String(told.1)) else { return [] }
+            note.fromId = told.2.map(String.init)
+            return [(note, nil)]
         }
         guard text.hasPrefix("<task-notification>") else { return [] }   // not one the user pasted into a message
         return text.matches(of: notice.regex).compactMap { found in

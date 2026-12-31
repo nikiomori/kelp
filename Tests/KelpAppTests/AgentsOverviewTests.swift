@@ -168,7 +168,7 @@ private let dayChats = [
     let now = desk()
     // The longest wait first.
     #expect(now.needs.map(\.id) == ["s4", "s0", "s1", "ov"])   // "s4" stands at its plan's limit
-    #expect(now.needs.map(NeedRow.verb) == ["At its limit", "Asks you", "Asks you", "Asks you"])
+    #expect(NeedRow.asks(now.needs[0], app) == "At its limit")
     #expect(now.works.map(\.id) == ["s2", "s3"])
     #expect(Set(now.finished.map(\.id)) == Set((5...10).map { "s\($0)" }))
     let all = now.needs.map(\.id) + (now.singles + now.finished).map(\.id)
@@ -203,8 +203,8 @@ private let dayChats = [
     }
 }
 
-/// The page keeps inside the room it has, beside an open conversation too: the list with each question open in it, and
-/// what can stand in its place.
+/// The page keeps inside the room it has, beside an open conversation too: the list, each conversation with what it
+/// asks, and what can stand in its place.
 @MainActor @Test(arguments: [824, 565, 300] as [CGFloat])
 func thePageKeepsInsideTheTab(width: CGFloat) {
     let (app, model) = madeUpDay()
@@ -215,13 +215,13 @@ func thePageKeepsInsideTheTab(width: CGFloat) {
     app.sessions[5].status = .done
     app.sessions[5].follow = PRFollow(number: 211, title: "Badges", url: "u", base: "main", project: "web-app")
     app.sessions[5].follow?.state = .review
-    var pages = [on(.desk, nil, app, model), on(.desk, nil, goals, theirs)]
+    var pages: [NSHostingController<AnyView>] = []
     for (app, model) in [(app, model), (goals, theirs)] {
         let needs = OverviewDesk(model.cards, app: app, since: model.today).needs
         #expect(needs.count >= 3)
-        pages += needs.map { on(.desk, $0, app, model) }
-        pages += app.trees.map { on(.goal($0.id), nil, app, model) }
-        pages += [OverviewPlace.Page.today, .week, .helpers].map { on($0, nil, app, model) }
+        let asked = needs.map { OverviewPlace.Page($0, app) }, goals = app.trees.map { OverviewPlace.Page.goal($0.id) }
+        pages += (asked + goals + [.manager, .today, .week, .helpers]).map { on($0, app, model) }
+        pages.append(NSHostingController(rootView: AnyView(TalkList(stage: narrow(.desk, app, model)))))
     }
     let room = NSSize(width: width, height: 5000)
     for (at, page) in pages.enumerated() {
@@ -230,15 +230,17 @@ func thePageKeepsInsideTheTab(width: CGFloat) {
     }
 }
 
-/// A narrow page.
-@MainActor private func on(
-    _ page: OverviewPlace.Page, _ need: OverviewNeed?, _ app: AppModel, _ model: OverviewModel
-) -> NSHostingController<AnyView> {
-    let stage = Stage(
-        app: app, model: model, place: OverviewPlace(page), answers: OverviewAnswers(),
+@MainActor private func narrow(_ page: OverviewPlace.Page, _ app: AppModel, _ model: OverviewModel) -> Stage {
+    Stage(
+        app: app, model: model, place: OverviewPlace(page),
         desk: OverviewDesk(model.cards, app: app, since: model.today), costs: model.costs(with: model.cards),
-        wide: false)
-    return NSHostingController(rootView: AnyView(OverviewStage(stage: stage, field: nil, need: need)))
+        wide: false, beside: false)
+}
+@MainActor private func on(
+    _ page: OverviewPlace.Page, _ app: AppModel, _ model: OverviewModel
+) -> NSHostingController<AnyView> {
+    NSHostingController(
+        rootView: AnyView(OverviewStage(stage: narrow(page, app, model), field: OverviewField(), page: page)))
 }
 
 /// More finished chats than six fold behind a line that says how many; one not looked at yet is never folded
@@ -254,7 +256,7 @@ func thePageKeepsInsideTheTab(width: CGFloat) {
             card.worked = true
             return card
         }
-        let chats = VStack(spacing: 0) { FinishedChats(cards: cards, app: app) }
+        let chats = VStack(spacing: 0) { FinishedChats(cards: cards, stage: narrow(.desk, app, model)) }
         return NSHostingView(rootView: chats.frame(width: 300)).fittingSize.height
     }
     let row = height(6) - height(5)
@@ -346,12 +348,6 @@ func onlyAChatsStatusReadsThePageAgain(agent: String, readsAgain: Bool) {
     app.sessions[app.sessions.count - 1].status = .working
     #expect((model.stamp != before) == readsAgain)
 }
-
-/// The heading over what waits says how many, and that nothing does.
-@Test(arguments: [
-    (0, "Nothing is waiting for you"), (3, "3 things are waiting for you")
-])
-func theHeadingSaysWhatWaits(count: Int, says: String) { #expect(OverviewList.heading(count) == says) }
 
 extension OneAtATime {
     /// An answer goes to its chat once, with the question it was for. A click as the stage changes answers nothing, and

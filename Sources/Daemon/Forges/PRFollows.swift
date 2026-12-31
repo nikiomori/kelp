@@ -100,7 +100,7 @@ final class PRFollows: Sendable {
         guard follow != before else { return }
         let asks = follow.asks && follow.state != before.state
         guard keep(follow, over: before, on: id, news: asks) else { return }
-        if let text { chats.hand(id, text) }
+        if let text { chats.hand(id, TaskTold.followStart + text) }
         if asks, let now = record(id) { chats.asks(now) }
     }
 

@@ -110,9 +110,8 @@ import Testing
 }
 
 extension OneAtATime {
-    /// What is typed under "What needs doing?" goes to the manager, and its chat takes the list's place. The tasks it
-    /// makes of it stand at the end of that chat, where one click keeps them for later, and another there starts them
-    /// all.
+    /// What is typed under "What needs doing?" goes to the manager and stands in its conversation. Tasks it makes of
+    /// it come up under that, where one click keeps them for later, and another there starts them all.
     @Test func whatIsTypedComesBackAsTasks() async throws {
         let rig = try await AppRig()
         defer { rig.done() }
@@ -126,8 +125,8 @@ extension OneAtATime {
             words = "Share a station, and the typo"
         editor.insertText(words, replacementRange: editor.selectedRange())
         editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        #expect(try await waitFor(10) { tab.place.page == .chat && tab.field.text.isEmpty })
-        #expect(try await waitFor { page.find("Chat with the manager") != nil })
+        #expect(tab.place.page == .manager && tab.field.isEmpty)
+        #expect(try await waitFor(10) { rig.app.workbench.overviewChat != nil && page.find(words) != nil })
         #expect(rig.app.trees.isEmpty && page.needs.isEmpty)
 
         let client = rig.client, manager = try #require(try rig.daemon.store.overviewSession())
@@ -138,7 +137,7 @@ extension OneAtATime {
         }
         _ = try await client.call(SessionHook(id: manager.id, event: "done"))   // they are shown once they are whole
         #expect(try await waitFor(10) { page.needs == [id] && page.find("2 new tasks") != nil })
-        #expect(tab.place.page == .chat)
+        #expect(tab.place.page == .manager)
 
         func press(_ words: String, _ state: TaskTree.State) async throws -> Bool {
             try await waitFor {   // a click just after they came up does nothing
@@ -152,17 +151,17 @@ extension OneAtATime {
         #expect(try await waitFor { page.find("Start Now") != nil && page.find("Add to Tasks") == nil })
         #expect(try await press("Start Now", .running))
         #expect(try rig.daemon.store.tree(id)?.tasks.allSatisfy(\.allowed) == true)
-        #expect(try await waitFor { tab.place.page == .desk })   // it is no goal, so it has no page
+        #expect(try await waitFor { tab.place.page == .manager })   // it is no goal, so it has no page
 
-        // ↩ starts what stands there: in the page's list, and from the chat's empty field.
-        for (name, inField) in [("One", false), ("Another", true)] {
-            if inField { rig.app.workbench.focus(session: manager.id) }
+        // ↩ starts what stands there, from the empty field: the page's own, and the one of the manager's whole chat.
+        for (name, inChat) in [("One", false), ("Another", true)] {
+            if inChat { rig.app.workbench.focus(session: manager.id) }
             let more = try await client.call(TreeBegin(repoId: rig.project.id, title: name, words: "A typo")).id
             _ = try await client.call(
                 TreePut(id: more, task: "typo", title: "Typo", words: "Fix it.", done: "It reads."))
             #expect(try await waitFor(10) { page.needs.contains(more) && page.find("1 new task") != nil })
             tab.focus()
-            #expect(try await waitFor { (page.main.window?.firstResponder is NSTextView) == inField }, "\(name)")
+            #expect(try await waitFor { page.main.window?.firstResponder is NSTextView }, "\(name)")
             #expect(
                 try await waitFor {
                     try page.pressReturn()
@@ -171,8 +170,56 @@ extension OneAtATime {
         }
     }
 
-    /// What the user writes under new tasks may correct them, so ↩ starts them no more, in the empty field and on the
-    /// page alike, until the manager changed them and is through. Held down, or with them out of sight, it never does.
+    /// The same on the page: what the user writes under new tasks may correct them, so ↩ in the empty field starts them
+    /// no more until the manager changed them and is through.
+    /// Those kept for later start on their own page by the same rule.
+    @Test(arguments: [false, true])
+    func returnOnThePageDoesNotStartWhatWasJustCorrected(kept: Bool) async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let page = try await GoalPage(rig, manager: Session.claudeAgent), client = rig.client, tab = page.tab
+        try await waitFor {
+            page.main.window?.contentView?.layoutSubtreeIfNeeded()
+            return tab.field.prompt.window != nil
+        }
+        tab.field.text = "Fix the typo"
+        tab.field.submit()
+        #expect(try await waitFor(10) { rig.app.workbench.overviewChat != nil })
+        let manager = try #require(try rig.daemon.store.overviewSession())
+        let id = try await client.call(TreeBegin(repoId: rig.project.id, title: "One", words: "A typo")).id
+        func put(_ title: String) async throws {
+            _ = try await client.call(TreePut(id: id, task: "typo", title: title, words: "Fix it.", done: "It reads."))
+            _ = try await client.call(SessionHook(id: manager.id, event: "done"))
+        }
+        func state() throws -> TaskTree.State? { try rig.daemon.store.tree(id)?.state }
+        try await put("Typo")
+        #expect(try await waitFor(10) { page.find("1 new task") != nil })
+        if kept {
+            _ = await NewTasks.tell(.later, of: try #require(rig.app.trees.first), rig.app)
+            tab.place.show(.goal(id))
+            #expect(try await waitFor { page.find("Start Now") != nil && tab.field.page == .goal(id) })
+        }
+        tab.field.text = "No, the other one"
+        tab.field.submit()
+        tab.focus()
+        #expect(try await waitFor { page.main.window?.firstResponder is NSTextView && tab.field.isEmpty })
+        let until = Date() + StripCard.arming * 2
+        try await waitFor {
+            try page.pressReturn()
+            return Date() > until
+        }
+        for _ in 0..<2 { _ = try await client.call(Ping()) }
+        #expect(try state() == (kept ? .later : .draft))
+        try await put("Typo on the other page")
+        #expect(
+            try await waitFor(10) {
+                try page.pressReturn()
+                return try state() == .running
+            })
+    }
+
+    /// In the manager's whole chat too, with the keyboard in the empty field or on the page. Held down, or with them
+    /// out of sight, ↩ never starts them.
     @Test(arguments: [true, false])
     func returnDoesNotStartWhatWasJustCorrected(inField: Bool) async throws {
         let rig = try await AppRig()
@@ -186,8 +233,10 @@ extension OneAtATime {
         let first = try #require(page.main.window?.firstResponder as? NSTextView)
         first.insertText("Fix the typo", replacementRange: first.selectedRange())
         first.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        #expect(try await waitFor(10) { page.tab.pane?.session.pane.chat != nil })
+        #expect(try await waitFor(10) { rig.app.workbench.overviewChat != nil })
         let manager = try #require(try rig.daemon.store.overviewSession())
+        rig.app.workbench.focus(session: manager.id)
+        #expect(try await waitFor(10) { page.tab.pane?.session.pane.chat != nil })
         let model = try #require(page.tab.pane?.session.pane.chat?.model)
         let id = try await client.call(TreeBegin(repoId: rig.project.id, title: "One", words: "A typo")).id
         func put(_ title: String) async throws {
@@ -285,7 +334,7 @@ extension OneAtATime {
             #expect(try await waitFor(10) { page.needs == [need] && page.find(words) != nil })
         }
         try await show("Where should it be?")
-        #expect(page.find("draft 1") != nil && page.find("Not Needed") != nil)
+        #expect(page.find("Not Needed") != nil && page.tab.place.open == .task(id, "share"))
 
         let editor = try page.type("Beside the name", in: "What should be different?")
         #expect(
@@ -293,17 +342,19 @@ extension OneAtATime {
                 editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
                 return try task().talk?.last?.words == "Beside the name"
             })
+        #expect(try await waitFor(10) { try store.overviewSession() != nil })   // the words start its chat
         let manager = try #require(try store.overviewSession())
         #expect(
             try await waitFor(10) {
                 try await client.call(SessionRead(id: manager.id)).contains("This is about draft 1 of “share”")
             })
         #expect(try await waitFor { page.needs.isEmpty })
+        #expect(page.tab.place.page == .task(id, "share"))   // whoever wrote there goes on there
 
         _ = try await client.call(TreeRevise(id: id, task: "share", words: "Put it beside the name."))
         #expect(try task().state == .working)
         try await show("It is beside the name now")
-        #expect(page.find("draft 2") != nil && page.find("Put it beside the name.") != nil)
+        #expect(page.find("Beside the name") != nil && page.find("Put it beside the name.") != nil)
         try await page.press("Under the card")
         try await page.press("Copy the times")
         page.tab.focus()
@@ -332,6 +383,7 @@ extension OneAtATime {
         try await page.press("Black")
         let begun = OverviewPlace.Draft(out: ["sound"], picked: [1: "Black"])
         #expect(try await waitFor { place.drafts[goal.id] == begun })
+        page.tab.focus()
 
         #expect(
             try await waitFor {
@@ -345,29 +397,44 @@ extension OneAtATime {
         #expect(try await waitFor { page.needs.isEmpty && place.page == .goal(goal.id) })
     }
 
-    /// Plan Again puts Stop under the pointer, so a click right after it was for Plan Again. Later Stop stops the goal,
-    /// and the page goes on to what waits.
-    @Test func stopIsNotPressedByTheClickBefore() async throws {
+    /// Not Needed right after the plan came up was for what stood there before. Later it stops the goal, and the page
+    /// goes on to what waits.
+    @Test func aPlanThatIsNotNeededGoes() async throws {
         let rig = try await AppRig()
         defer { rig.done() }
         let page = try await GoalPage(rig), goal = try await page.planned(), place = page.tab.place
-        var pressed = Date()
-        #expect(
-            try await waitFor {
-                pressed = Date()
-                try await page.press("Plan Again")
-                return place.page == .goal(goal.id)
-            })
-        try await page.press("Stop")
-        let early = Date() < pressed + StripCard.arming   // not on a Mac too busy to draw it in time
+        place.answers.moved = Date()
+        try await page.press("Not Needed")
+        let early = place.answers.moved + StripCard.arming > Date()   // not on a Mac too busy to press it in time
         _ = try await rig.app.get(SessionList())   // whatever the page sent before this has arrived
         #expect(try !early || rig.daemon.store.tree(goal.id)?.state == .draft)
         #expect(
             try await waitFor {
-                if page.find("Stop") != nil { try await page.press("Stop") }
+                if page.find("Not Needed") != nil { try await page.press("Not Needed") }
                 return try rig.daemon.store.tree(goal.id)?.state == .stopped
             })
         #expect(try await waitFor { place.page == .desk && page.needs.isEmpty })
+    }
+
+    /// What is typed under a plan goes to the manager as words about that goal, and the plan waits for its next one.
+    @Test func wordsUnderAPlanAreAboutThatGoal() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let page = try await GoalPage(rig), goal = try await page.planned()
+        let editor = try page.type("In knots", in: "What should be different?")
+        #expect(
+            try await waitFor {
+                editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+                return page.needs.isEmpty
+            })
+        #expect(page.tab.place.page == .goal(goal.id) && page.tab.field.isEmpty)
+        #expect(try await waitFor { page.find("In knots") != nil })   // at once, before its chat has it
+        let manager = try #require(try rig.daemon.store.overviewSession())
+        #expect(
+            try await waitFor(10) {
+                try await rig.client.call(SessionRead(id: manager.id)).contains("This is about the task tree")
+            })
+        #expect(try rig.daemon.store.tree(goal.id)?.state == .draft)
     }
 
     /// Whoever went elsewhere while their words were on their way stays there.
@@ -376,9 +443,11 @@ extension OneAtATime {
         defer { rig.done() }
         let page = try await GoalPage(rig), tab = page.tab
         let dial = try madePicture("dial", bar: 40)
-        tab.send(Said(words: "The best tide chart is a dial", files: [dial]))
+        #expect(try await waitFor(3) { page.find("Nothing is waiting for you.") != nil })
+        tab.field.said = Said(words: "The best tide chart is a dial", files: [dial])
+        tab.field.submit()
         tab.place.show(.today)
-        #expect(try await waitFor(10) { rig.app.workbench.overviewChat != nil && !tab.field.sending })
+        #expect(try await waitFor(10) { rig.app.workbench.overviewChat != nil && !tab.place.sending })
         let manager = try #require(rig.app.workbench.overviewChat).id
         #expect(   // the picture goes along
             try await waitFor(10) {
@@ -397,17 +466,12 @@ extension OneAtATime {
         let changed = try await rig.client.call(TreePut(id: goal.id, task: "dial", title: "Dial with hands"))
         #expect(changed.revision > goal.revision && rig.app.trees.first?.revision == goal.revision)
 
-        nonisolated(unsafe) var sent = false   // set on main: the page goes to the goal as the OK goes out
-        withObservationTracking {
-            _ = place.page
-        } onChange: {
-            sent = true
-        }
+        let need = try #require(OverviewNeed.all(rig.app).first)
         try await waitFor {
             try page.pressReturn()
-            return sent
+            return place.answers.sent(need)
         }
-        #expect(try await waitFor { place.page == .desk && page.find("Start") != nil })
+        #expect(try await waitFor { !place.answers.sent(need) && page.find("Start") != nil })
         #expect(page.needs == [goal.id])
         let tree = try #require(try rig.daemon.store.tree(goal.id))
         #expect(tree.state == .draft && tree.revision == changed.revision)

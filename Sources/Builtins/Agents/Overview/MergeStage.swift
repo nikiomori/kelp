@@ -5,7 +5,7 @@ import KelpKit
 import SwiftUI
 
 /// The merges of every project that has tasks: what goes in now, what comes after it and why it waits. A click on a
-/// pull request shows its task's whole way (`TaskStage`).
+/// pull request opens its task's conversation.
 struct MergeStage: View {
     let stage: Stage
     private var app: AppModel { stage.app }

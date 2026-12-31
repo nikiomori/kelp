@@ -2117,6 +2117,10 @@
           "from" : {
             "type" : "string"
           },
+          "fromId" : {
+            "description" : "The first letters of an id, where `from` has one: a chat's, or a task tree's.",
+            "type" : "string"
+          },
           "kind" : {
             "$ref" : "#/components/schemas/ChatNotice.Kind"
           },

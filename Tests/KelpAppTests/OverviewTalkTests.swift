@@ -121,8 +121,8 @@ extension OneAtATime {
         #expect(!OverviewOffer.shows(app))
     }
 
-    /// The day is a step in from the question: Esc goes back to it. ↩ gives the question's main answer while the page
-    /// has the keyboard, and in the field it doesn't.
+    /// The day is a step in from the question: Esc goes back to it. ↩ gives the question's main answer from the empty
+    /// field and from the page, and sends what is typed instead where there is something.
     @Test func theStageHearsEscAndReturn() async throws {
         let talk = Talk(), was = StripCard.choose
         defer { StripCard.choose = was }
@@ -145,22 +145,18 @@ extension OneAtATime {
                         charactersIgnoringModifiers: key, isARepeat: held, keyCode: code)))
         }
         tab.focus()
-        #expect(try await waitFor(3) { window.firstResponder is OverviewPageHost && tab.place.chosen == "q" })
+        #expect(try await waitFor(3) { tab.field.isTyping && tab.place.open == .lone("q") })
         tab.place.show(.today)
         #expect(try await waitFor(3) { tab.view.allSubviews(of: CapsuleSegments.self).first != nil })
         try press("\u{1b}", 53)
         #expect(tab.place.page == .desk)
         #expect(try await waitFor(3) { tab.view.allSubviews(of: CapsuleSegments.self).isEmpty })
 
-        // In the field the key is the field's, and one held down was for something before. Neither answers, once the
-        // question has stood long enough to answer either.
+        // One held down was for something before, also once the question has stood long enough to answer.
         let back = Date()
+        #expect(try await waitFor(3) { tab.field.isTyping })
         #expect(
             try await waitFor(5) {
-                tab.field.focus()
-                guard tab.field.isTyping else { return false }
-                try press("\r", 36)
-                window.makeFirstResponder(tab.view)
                 try press("\r", 36, held: true)
                 return Date() > back + StripCard.arming * 2
             })
@@ -169,14 +165,16 @@ extension OneAtATime {
         try press("\r", 36)
         #expect(try await waitFor(3) { given.map(\.answer) == ["allow"] })
 
-        // The next question comes up under the same key, which was still for the one before.
+        // The user goes to the next question, with the same key still for the one before. The page itself hears it too.
+        window.makeFirstResponder(tab.view)
         let came = Date()
         chat.id = "next"
         talk.app.upsert(chat)
+        tab.place.show(.desk)
         #expect(
             try await waitFor(3) {
                 window.contentView?.layoutSubtreeIfNeeded()
-                return tab.place.chosen == "next"
+                return tab.place.open == .lone("next")
             })
         await settle()
         try press("\r", 36)
@@ -191,44 +189,9 @@ extension OneAtATime {
         #expect(given.last?.id == "next")
     }
 
-    /// A plan takes the stage once it is whole, but not from someone in the field of its goal's page, with words there
-    /// or not yet: their next letters are for that field.
-    @Test func aPlanWaitsForWhoeverIsInItsField() async throws {
-        let talk = Talk()
-        talk.wb.open(overview)
-        let tab = try #require(talk.tab), window = try #require(talk.main.window)
-        var goal = TaskTree(repoId: "r1", words: "A dial")
-        goal.asked = Date()
-        talk.app.land(TreesEvent(trees: [goal]))
-        tab.place.show(.goal(goal.id))
-        func field() -> StartPrompt? {
-            window.contentView?.layoutSubtreeIfNeeded()
-            return tab.view.allSubviews(of: StartPrompt.self).first { $0.placeholder == "Anything to add?" }
-        }
-        #expect(try await waitFor(3) { field() != nil })
-        #expect(
-            try await waitFor(3) {
-                field()?.focus()
-                return tab.place.isTyping
-            })
-        func plan(_ id: String) throws {
-            try goal.add(.init(id: id, title: id, words: "Draw it.", done: "It shows."))
-            goal.changed = Date() + 1
-            talk.app.land(TreesEvent(trees: [goal]))
-        }
-        try plan("dial")
-        #expect(try await waitFor(3) { OverviewNeed.all(talk.app).map(\.id) == [goal.id] })
-        await settle()
-        #expect(tab.place.page == .goal(goal.id) && tab.place.isTyping)
-        window.makeFirstResponder(nil)
-        #expect(try await waitFor(3) { !tab.place.isTyping })
-        try plan("night")
-        #expect(try await waitFor(3) { tab.place.page == .desk && tab.place.chosen == goal.id })
-    }
-
-    /// Someone typing under "What needs
-    /// doing?" goes on where they were as another question comes up, and ↩ stays theirs.
-    @Test(arguments: [900, 1440] as [CGFloat])
+    /// Whoever types stays in the conversation they type in as another question comes up, their letters go on where
+    /// they were, and ↩ stays theirs. With nothing typed the next one comes up.
+    @Test(arguments: [1000, 1440] as [CGFloat])
     func typingGoesOnAsAnotherQuestionComesUp(width: CGFloat) async throws {
         let talk = Talk()
         talk.main.window?.setContentSize(NSSize(width: width, height: 900))
@@ -241,27 +204,39 @@ extension OneAtATime {
         asks("two", .waiting)
         talk.wb.open(overview)
         let tab = try #require(talk.tab), window = try #require(talk.main.window)
-        func shown(_ id: String) async throws -> Bool {
+        func shown(_ page: OverviewPlace.Page) async throws -> Bool {
             try await waitFor(3) {
                 window.contentView?.layoutSubtreeIfNeeded()
-                return tab.place.chosen == id && tab.field.prompt.window != nil
+                return tab.place.open == page && tab.field.prompt.window != nil
             }
         }
         #expect(try await waitFor(3) { tab.place.chosen != nil })
         let first = try #require(tab.place.chosen), next = first == "one" ? "two" : "one"
-        #expect(try await shown(first))
+        #expect(try await shown(.lone(first)))
         tab.field.focus()
+        asks(first, .working)
+        #expect(try await shown(.lone(next)))
+        await settle()   // whatever would take the keyboard has done so
+        #expect(tab.field.isTyping)
         func type(_ words: String) throws {
             let editor = try #require(window.firstResponder as? NSTextView)
             editor.insertText(words, replacementRange: editor.selectedRange())
         }
-        try type("Show the wi")
-        asks(first, .working)
-        #expect(try await shown(next))
-        await settle()   // whatever would take the keyboard has done so
+        try type("Not the wi")
+        #expect(try await waitFor(3) { tab.place.page == .lone(next) })
+        asks(first, .waiting)
+        asks(next, .working)
+        await settle()
+        #expect(try await shown(.lone(next)))
         #expect(tab.field.isTyping)
         try type("nd")
-        #expect(tab.field.text == "Show the wind")
+        #expect(tab.field.text == "Not the wind")
+
+        // What was begun stays with its conversation.
+        tab.place.show(.manager)
+        #expect(try await waitFor(3) { tab.field.text.isEmpty && tab.field.hint == "What needs doing?" })
+        tab.place.show(.lone(next))
+        #expect(try await waitFor(3) { tab.field.text == "Not the wind" })
     }
 
     /// Why a pull request can't be merged is on its page, so that is where ↩ goes. It never ends the following.
@@ -275,7 +250,7 @@ extension OneAtATime {
         talk.wb.open(overview)
         let tab = try #require(talk.tab), window = try #require(talk.main.window)
         tab.focus()
-        #expect(try await waitFor(3) { tab.place.chosen == "pr" })
+        #expect(try await waitFor(3) { tab.place.open == .lone("pr") })
         window.contentView?.layoutSubtreeIfNeeded()
         func pressReturn() throws {
             window.sendEvent(
@@ -334,8 +309,8 @@ extension OneAtATime {
         #expect(OverviewMenu.used(plan) == says)
     }
 
-    /// The chat stays closed whatever it does: what it asks is on the stage, and counts on its row. It opens where
-    /// what's typed would answer its question, and the words stay.
+    /// The chat stays closed whatever it does: what it asks is the last message of the manager's conversation, and
+    /// counts on its row. It opens where only its terminal takes the answer, and the words stay.
     @Test func theChatAsksOnThePageAndOpensOnlyWhenAsked() async throws {
         let t = Talk()
         t.wb.open(overview)
@@ -346,12 +321,17 @@ extension OneAtATime {
         }
         #expect(try await waitFor(3) { t.rows.first == "s:" + overview && count() == "" })
         t.chat(.waiting, asks: "Which branch?")
-        #expect(try await waitFor(3) { tab.place.chosen == "ov" && count() == "1" })
+        #expect(try await waitFor(3) { tab.place.open == .manager && tab.place.chosen == "ov" && count() == "1" })
         #expect(t.pane == nil && t.wb.chatOnPage == nil)
+        #expect(
+            try await waitFor(3) {
+                t.main.window?.contentView?.layoutSubtreeIfNeeded()
+                return tab.field.prompt.window != nil
+            })
         tab.field.text = "and the docs?"
-        tab.send(Said(words: tab.field.text))
+        tab.field.submit()
         #expect(try await waitFor(3) { t.pane != nil && tab.place.page == .chat })
-        #expect(tab.field.text == "and the docs?")
+        #expect(tab.place.drafts[""]?.words == "and the docs?")
         let pane = try #require(t.pane?.session.pane)
         pane.onClose?(pane)
         #expect(try await waitFor(3) { t.pane == nil && t.wb.chatOnPage == nil && tab.place.page == .desk })

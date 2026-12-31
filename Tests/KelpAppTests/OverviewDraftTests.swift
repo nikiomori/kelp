@@ -9,7 +9,7 @@ import Testing
 @testable import Daemon
 @testable import KelpKit
 
-// A task's draft on Agents Overview's page: where it is listed, what stands over it, and what each answer does.
+// A task's draft on Agents Overview's page: where it is listed, and the pictures it is compared by.
 
 /// A goal of one task, "Share a station", whose chat drew `drafts` of it and rests since.
 @MainActor func withADraft(_ drafts: [TreeDraft], talk: [TreeTalk] = []) throws -> (app: AppModel, model: OverviewModel)
@@ -53,7 +53,7 @@ private func draft(_ words: String = "Where should it be?") -> TreeDraft {
     func desk() -> OverviewDesk { OverviewDesk(model.cards, app: app, since: model.today) }
     let need = try #require(desk().needs.first)
     #expect(desk().needs.map(\.id) == ["share/share"])
-    #expect(NeedRow.verb(need) == "Draft" && NeedRow.name(need) == "Share a station" && !need.isNewTasks)
+    #expect(NeedRow.asks(need, app) == "Where should it be?" && NeedRow.name(need) == "Share a station")
     #expect(!desk().finished.map(\.id).contains("jump") && !desk().singles.map(\.id).contains("jump"))
     let chat = try #require(app.session("jump")), other = try #require(app.session("alerts"))
     #expect(app.waitsWithDraft(chat) && !app.waitsWithDraft(other))
@@ -62,12 +62,12 @@ private func draft(_ words: String = "Where should it be?") -> TreeDraft {
         tree.tasks[0].drafts?.append(draft("It is beside the name now"))
         tree.tasks[0].drafts?[1].number = 2
     }
-    #expect(NeedRow.verb(try #require(desk().needs.first)) == "Draft 2")
+    #expect(NeedRow.asks(try #require(desk().needs.first), app) == "It is beside the name now")
     changeGoal(app, "share") { $0.tasks[0].talk = [.init(who: .user, words: "Larger", draft: 2)] }
     #expect(desk().needs.isEmpty && !app.waitsWithDraft(chat))
     // Until the manager passed it on it is with them, and not gone from the page.
     let passing = try #require(desk().works.first { $0.task != nil })
-    #expect(passing.id == "share/share" && passing.isPassedOn && passing.does([]) == "With the manager")
+    #expect(passing.id == "share/share" && passing.does([]) == "With the manager")
 }
 
 /// What is only to look at: the draft's own pictures, after one of the draft before it, by which it can be compared.
@@ -129,5 +129,5 @@ func theDraftsInPictures() async throws {
     var tree = madeTree(
         "two", "Two things", .draft, [madeTask("share", "Share a station"), madeTask("typo", "Fix the typo")])
     (tree.tasks[0].lands, tree.tasks[1].lands) = (.draft, .main)
-    try await picture("block", NewTasks(app: app, tree: tree).padding(), width: 620, height: 260)
+    try await picture("block", ChatNewTasks(app: app, tree: tree, isLast: true).padding(), width: 620, height: 260)
 }

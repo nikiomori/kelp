@@ -100,7 +100,8 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   today, and has them asked about any other (`TreeQuestion.connects`). An agent there whose connection dropped goes on in
   tmux, so its task isn't stuck, and it is attached to again once the server is reached.
   `event.trees` carries all of them after each change, and
-  Agents Overview's window draws them (`OverviewStage`). What Overview is to come back to is a routine of its own (`Routine.Chore.overview`,
+  Agents Overview's window draws them: a list (`TalkList`) and beside it a conversation (`OverviewStage`), which `Talk`
+  puts together from what the agents wrote in their own chats, without another model. What Overview is to come back to is a routine of its own (`Routine.Chore.overview`,
   `Routines+Overview.swift`), planned with `kelp routine add` in a turn of the user's and asked about when it repeats.
   At its time the one chat is told it as it is told a report, so it only reads and tells; the run follows that turn, and
   a time waits while the chat is busy or can't be talked to. Overview's Today and 7 Days say what was merged, how long

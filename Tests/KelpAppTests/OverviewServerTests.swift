@@ -23,7 +23,7 @@ import Testing
     let (app, model) = madeUpGoals()
     app.land(TreesEvent(trees: [tree]))
     let need = try #require(OverviewDesk(model.cards, app: app, since: model.today).needs.first { $0.id == "names" })
-    #expect(NeedRow.verb(need) == String(localized: "Asks you"))
+    #expect(NeedRow.asks(need, app) == question.shown)
     var draft = OverviewPlace.Draft()
     draft.picked = [question.id: TaskTree.connect]
     #expect(GoalAsks.answers(tree, draft) == [question.id: TaskTree.connect])
@@ -42,7 +42,7 @@ func theServersQuestionInPictures() async throws {
         question.connects = "harbour-server"
         tree.questions = [question]
     }
-    place.show(try #require(OverviewNeed.all(app).first { $0.id == "stations" }))
+    place.show(.goal("stations"))
     for (name, width) in [("server", 1044.0), ("server-narrow", 700)] {
         let page = OverviewView(app: app, model: model, place: place, field: OverviewField())
         try await picture(name, page, width: width, height: 760)

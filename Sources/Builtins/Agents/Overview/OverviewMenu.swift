@@ -90,7 +90,7 @@ enum OverviewMenu {
         }
         func updateNSView(_ view: IconButton, context: Context) {
             view.image =
-                app.catalog.icon(app.settings[SettingKeys.overviewAgent], size: TextSize.of(Metrics.markMenu))
+                app.catalog.icon(app.settings[SettingKeys.overviewAgent], size: TextSize.of(Metrics.iconMenu))
                 ?? .symbol("person.crop.circle")
         }
     }

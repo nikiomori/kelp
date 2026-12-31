@@ -5,65 +5,36 @@ import KelpKit
 import SwiftUI
 import WorkbenchKit
 
-/// A task's draft, before anything is built: the user picks one of its ways, or says what should be different, which
-/// goes to the manager. From the second draft on, what was said stands over the pictures, the last draft's beside the
-/// new ones.
+/// A task's draft, before anything is built: the user picks one of its ways, or says in the field what should be
+/// different, which goes to the manager. From the second draft on, the last one's picture is beside the new ones.
 struct DraftAsks: View {
     let stage: Stage, need: OverviewNeed, tree: TaskTree, task: TreeTask
-    /// An earlier draft the user looks at. Only the newest one can be built.
-    @State private var earlier: Int?
-
     private var app: AppModel { stage.app }
     private var chosen: Binding<OverviewPlace.Draft> { stage.place.draft(need.id) }
-    private var newest: TreeDraft { task.draft ?? TreeDraft(words: "", options: []) }
-    private var shown: TreeDraft { task.drafts?.first { $0.number == earlier } ?? newest }
-    private var last: TreeDraft? { task.drafts?.last { $0.number < newest.number } }
-    private var isNewest: Bool { shown.number == newest.number }
+    private var shown: TreeDraft { task.draft ?? TreeDraft(words: "", options: []) }
+    private var last: TreeDraft? { task.drafts?.last { $0.number < shown.number } }
 
     var body: some View {
         let draft = shown
-        NeedCard(
-            app: app, agent: task.agent(in: app), title: task.title, words: head, more: ways,
-            chat: GoalWork.open(task, app), notNow: { stage.putOff(need) }
-        ) {
-            if draft.number > 1 {
-                DraftTalk(stage: stage, task: task, upTo: draft.number)
-            } else {
-                StageWords(words: draft.words)
+        StageWords(words: draft.words)
+        if !draft.options.isEmpty {
+            DraftOptions(options: draft.options, picked: picked(draft), wide: stage.wide) {
+                chosen.wrappedValue.picked[draft.number] = $0
             }
-            if !draft.options.isEmpty {
-                DraftOptions(options: draft.options, picked: picked(draft), wide: stage.wide) {
-                    chosen.wrappedValue.picked[draft.number] = $0
-                }
-                .disabled(!isNewest)
+        }
+        let views = Self.views(draft, after: last)
+        if !views.isEmpty { DraftViews(views: views) }
+        if !draft.parts.isEmpty {
+            DraftParts(parts: parts(draft)) { chosen.wrappedValue.out.formSymmetricDifference([key(draft, $0)]) }
+        }
+        AskButtons {
+            // Words typed ask for something else.
+            MainButton(String(localized: "OK, Build It"), act: build).disabled(!isBlank)
+            OtherButton(String(localized: "Not Needed"), act: drop)
+            if let page = draft.page {
+                OtherButton(String(localized: "Open the Page")) { [app] in app.workbench.open(TabURI.file(page)) }
             }
-            let views = Self.views(draft, after: isNewest ? last : nil)
-            if !views.isEmpty { DraftViews(views: views) }
-            if !draft.parts.isEmpty {
-                DraftParts(parts: parts(draft)) { chosen.wrappedValue.out.formSymmetricDifference([key(draft, $0)]) }
-                    .disabled(!isNewest)
-            }
-        } foot: {
-            StageField(hint: String(localized: "What should be different?"), said: chosen.said, send: say)
-            OtherButton(String(localized: "Not Needed"), act: drop).disabled(stage.answers.sent(need))
-            MainButton(String(localized: "OK, Build It"), act: build)
-                .disabled(stage.answers.sent(need) || !isNewest || !isBlank)   // words typed ask for something else
         }
-        .onChange(of: newest.number) { earlier = nil }
-    }
-
-    private var head: String {
-        String(localized: "\(app.repo(tree.project(of: task))?.name ?? ""), draft \(shown.number)")
-    }
-    /// The page of this draft, and the draft before it or back to the newest.
-    private var ways: [(words: String, go: () -> Void)] {
-        let page = shown.page.map { path in
-            (String(localized: "Open the Page"), { [app] in app.workbench.open(TabURI.file(path)) })
-        }
-        let other = (isNewest ? last : newest).map { draft in
-            (String(localized: "Draft \(draft.number)"), { earlier = isNewest ? draft.number : nil })
-        }
-        return [page, other].compactMap(\.self)
     }
 
     // MARK: What is picked
@@ -96,94 +67,23 @@ struct DraftAsks: View {
     // MARK: The answers
 
     private func build() {
-        guard isNewest, isBlank else { return }
-        let (app, tree, task, draft) = (app, tree, task, newest)
+        guard isBlank else { return }
+        let (app, tree, task, draft) = (app, tree, task, shown)
         let approve = TreeApprove(
             id: tree.id, task: task.id, draft: draft.number, option: picked(draft),
             parts: parts(draft).filter(\.isOn).map(\.name))
-        answer { await app.call(approve) != nil }
-    }
-
-    private func say() {
-        let (app, tree, task, place, id) = (app, tree, task, stage.place, need.id)
-        let said = chosen.wrappedValue.said
-        guard !isBlank else { return }
-        answer {
-            place.drafts[id]?.said = Said()
-            let say = TreeSay(id: tree.id, words: said.words, task: task.id, files: said.given)
-            if await app.call(say) != nil { return true }
-            place.drafts[id, default: .init()].said.putBack(said)   // it can be sent again
-            return false
-        }
+        stage.answer(need) { await app.call(approve) != nil }
     }
 
     /// Takes the task out. With it goes a goal that has nothing else.
     private func drop() {
         let (app, tree, task) = (app, tree, task)
         let isAll = !tree.tasks.contains { $0.id != task.id && $0.state != .dropped }
-        answer {
+        stage.answer(need) {
             isAll
                 ? await app.call(TreeTurn(id: tree.id, state: .stopped)) != nil
                 : await app.call(TreeDrop(id: tree.id, task: task.id)) != nil
         }
-    }
-
-    private func answer(_ work: @escaping @MainActor () async -> Bool) {
-        if stage.answers.act(need, app: app, work) { stage.place.went() }
-    }
-}
-
-/// What was said about a task's drafts up to one of them, with who said it and when.
-private struct DraftTalk: View {
-    let stage: Stage, task: TreeTask, upTo: Int
-
-    private struct Line: Identifiable {
-        var id: Int, who: TreeTalk.Who?, words: String, files: [String] = [], at: Date
-    }
-    /// The user's and the manager's words, and what each draft after the first says of itself.
-    private var lines: [Line] {
-        let talk = (task.talk ?? []).filter { $0.draft < upTo }.map {
-            Line(id: 0, who: $0.who, words: $0.words, files: $0.files ?? [], at: $0.at)
-        }
-        let drawn = (task.drafts ?? []).filter { (2...upTo).contains($0.number) }.map {
-            Line(id: 0, who: nil, words: $0.words, at: $0.made)
-        }
-        return (talk + drawn).sorted { $0.at < $1.at }.enumerated().map { at, line in
-            var line = line
-            line.id = at
-            return line
-        }
-    }
-
-    var body: some View {
-        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Metrics.inset, verticalSpacing: Metrics.gapWide) {
-            ForEach(lines) { line in
-                GridRow {
-                    who(line.who).gridColumnAlignment(.trailing)
-                    VStack(alignment: .leading, spacing: Metrics.gap) {
-                        Text(verbatim: line.words).font(.ui(TextSize.body)).textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                        SaidPictures(files: line.files)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(verbatim: LimitStop.clock(line.at)).font(.ui(TextSize.row).monospacedDigit())
-                        .foregroundStyle(.tertiary)
-                }
-                .accessibilityElement(children: .combine)
-            }
-        }
-    }
-
-    @ViewBuilder private func who(_ who: TreeTalk.Who?) -> some View {
-        switch who {
-        case .user: Text("You").font(.ui(TextSize.body)).foregroundStyle(.secondary)
-        case .manager: logo(stage.managerAgent)
-        case nil: logo(stage.app.chat(of: task)?.agent ?? task.agent ?? stage.app.settings[SettingKeys.defaultAgent])
-        }
-    }
-    private func logo(_ agent: String) -> some View {
-        AgentLogo(app: stage.app, agent: agent).alignmentGuide(.firstTextBaseline) { $0[.bottom] - Metrics.lineGap }
-            .accessibilityLabel(stage.app.catalog.name(agent))
     }
 }
 

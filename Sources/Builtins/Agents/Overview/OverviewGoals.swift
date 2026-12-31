@@ -6,17 +6,13 @@ import SwiftUI
 /// What everything on the page reads and does.
 @MainActor
 struct Stage {
-    let app: AppModel, model: OverviewModel, place: OverviewPlace, answers: OverviewAnswers
+    let app: AppModel, model: OverviewModel, place: OverviewPlace
     let desk: OverviewDesk, costs: OverviewCosts?
-    let wide: Bool
+    /// Whether the conversation has room for things side by side, and whether the list stands beside it.
+    let wide: Bool, beside: Bool
+    var answers: OverviewAnswers { place.answers }
 
-    /// The agent that manages the goals, by its name.
-    var manager: String { app.catalog.name(managerAgent) }
     var managerAgent: String { app.workbench.overviewChat?.agent ?? app.settings[SettingKeys.overviewAgent] }
-    /// Shows the chat with the manager.
-    var openManager: (() -> Void)? {
-        app.workbench.overviewChat.map { chat in { [app] in app.workbench.focus(session: chat.id) } }
-    }
     /// The project of `tree`, or how many it is in.
     func project(_ tree: TaskTree) -> String {
         let all = tree.projects
@@ -28,27 +24,33 @@ struct Stage {
         tree.tasks.compactMap { app.chat(of: $0)?.id }.reduce(0) { $0 + (costs?.dollars(of: $1) ?? 0) }
     }
 
-    /// Leaves what stands in the list's place.
+    /// Goes back to what comes up by itself, or to the list.
     var back: () -> Void { { [place] in place.back() } }
-    /// Leaves a question for later, unless it came up only now.
-    func putOff(_ need: OverviewNeed) { if answers.stands() { place.putOff(need) } }
-    /// Whether a question waits that is neither put off nor answered.
-    var hasQuestion: Bool { place.stop(in: desk.needs, done: answers.sent) != nil }
 
-    /// Takes what is typed for a goal out of its field as it goes on its way, so that it can't be sent twice.
-    func take(_ tree: TaskTree) -> Said {
-        defer { place.drafts[tree.id]?.said = Said() }
-        return place.drafts[tree.id]?.said ?? Said()
+    /// Whether `page` stands beside the list. In a narrow window the list is alone.
+    func isOpen(_ page: OverviewPlace.Page) -> Bool { beside && place.open == page }
+
+    /// What waits for the user on `page`, the newest last.
+    func asks(on page: OverviewPlace.Page) -> [OverviewNeed] {
+        desk.needs.filter { !place.isPast($0) && OverviewPlace.Page($0, app) == page }
     }
-    /// Puts words that didn't arrive back into the field, before what was typed there since.
-    func giveBack(_ said: Said, _ tree: TaskTree) {
-        place.drafts[tree.id, default: .init()].said.putBack(said)
+
+    /// Leaves a question for later, unless it came up only now. A green pull request that no goal waits for is asked
+    /// about once.
+    func putOff(_ need: OverviewNeed) {
+        guard answers.stands() else { return }
+        if case .chat(let chat) = need, ChatToMerge.asksOnce(chat, app) {
+            answers.act(need, app: app) { await app.call(SessionFollow(id: chat.id, on: false)) != nil }
+        }
+        place.putOff(need)
     }
-    /// Gives a goal's agent the user's words. True once it has them.
-    func say(_ said: Said, about tree: TaskTree) async -> Bool {
-        if await app.call(TreeSay(id: tree.id, words: said.words, files: said.given)) != nil { return true }
-        giveBack(said, tree)
-        return false
+    /// Does what the user chose about `need`, and keeps its conversation there.
+    @discardableResult
+    func answer(_ need: OverviewNeed, _ work: @escaping @MainActor () async -> Bool) -> Bool {
+        guard answers.act(need, app: app, work) else { return false }
+        place.stay()
+        place.went()
+        return true
     }
 }
 
@@ -63,149 +65,78 @@ extension OverviewPlace {
     }
 }
 
-/// A goal that waits for the user: its first plan, what changed in it, a question of its agent's, or a task that is
-/// stuck. One OK covers all of it, but for the tasks clicked out.
+/// What the manager asks about a goal: its first plan, what changed in it, something only the user knows, or a task
+/// that is stuck. One OK covers all of it, but for the tasks clicked out. Words go to the manager from the field.
 struct GoalAsks: View {
     let stage: Stage, need: OverviewNeed, tree: TaskTree, ask: TaskTree.Ask
+    private var app: AppModel { stage.app }
     private var draft: Binding<OverviewPlace.Draft> { stage.place.draft(tree.id) }
     private var tasks: [TreeTask] { tree.tasks.filter { $0.state != .dropped } }
 
     var body: some View {
-        if let only { answering(only) } else { whole }
-    }
-
-    /// The one thing the manager asks, where there is nothing else to say OK to.
-    private var only: TreeQuestion? { ask == .answer ? tree.onlyQuestion : nil }
-    private func answering(_ question: TreeQuestion) -> some View {
-        let about = tree.about(question), send = { answer(question) }
-        let project = about.map { stage.app.repo(tree.project(of: $0))?.name ?? "" } ?? stage.project(tree)
-        return NeedCard(
-            app: stage.app, agent: stage.managerAgent, title: about?.title ?? tree.name, words: project,
-            notNow: { stage.putOff(need) }
-        ) {
-            StageWords(words: question.shown)
-            if !question.choices.isEmpty {
-                StageChoices(
-                    choices: question.choices, picked: draft.wrappedValue.picked[question.id], wide: stage.wide,
-                    words: question.shown(_:)
-                ) { draft.wrappedValue.picked[question.id] = $0 }
-            }
-        } foot: {
-            StageField(hint: String(localized: "Your answer"), said: draft.said, send: send)
-            MainButton(String(localized: "Send"), act: send).disabled(
-                stage.answers.sent(need) || reply(question) == nil)
-        }
-    }
-    /// What is typed, or what is picked.
-    private func reply(_ question: TreeQuestion) -> Said? {
-        let begun = draft.wrappedValue
-        return begun.said.isBlank ? begun.picked[question.id].map { Said(words: $0) } : begun.said
-    }
-    private func answer(_ question: TreeQuestion) {
-        let (stage, tree, app) = (stage, tree, stage.app)
-        guard let reply = reply(question) else { return }
-        let began = stage.answers.act(need, app: app) {
-            let said = stage.take(tree)
-            let answer = TreeAnswer(id: tree.id, question: question.id, words: reply.words, files: reply.given)
-            if await app.call(answer) != nil { return true }
-            stage.giveBack(said, tree)
-            return false
-        }
-        if began { stage.place.went() }
-    }
-
-    private var whole: some View {
-        NeedCard(
-            app: stage.app, agent: stage.managerAgent, title: tree.name, words: head, chat: stage.openManager,
-            notNow: { stage.putOff(need) }
-        ) {
-            if let words { StageWords(words: words) }
-            if !tasks.isEmpty {
-                TreeDrawing(tasks: tasks, app: stage.app, wide: stage.wide, look: look, click: click, hint: hint)
+        if let only {
+            answering(only)
+        } else {
+            if isOK {
+                TaskOrder(tasks: tasks, app: app, look: look, click: click).padding(.vertical, Metrics.inset)
+                    .padding(.horizontal, Metrics.gapTight).groupCard()
             }
             ForEach(tree.openQuestions) { question in
                 GoalQuestion(
                     question: question, tree: tree, wide: stage.wide, picked: draft.picked[question.id],
-                    send: onlyAnswers ? goOn : {})   // where there are tasks too, ↩ here would start them
+                    send: isOK ? {} : answer)   // where there are tasks too, ↩ here would start them
             }
-        } foot: {
-            StageField(
-                hint: String(localized: "Anything to add?"), said: draft.said, send: canGoOn ? goOn : planAgain)
-            if canGoOn {
-                OtherButton(String(localized: "Plan Again"), act: planAgain)
-                MainButton(onlyAnswers ? String(localized: "Answer") : String(localized: "Start"), act: goOn)
-                    .disabled(stage.answers.sent(need) || !isReady)
-            } else {
-                MainButton(String(localized: "Plan Again"), act: planAgain).disabled(stage.answers.sent(need))
+            AskButtons {
+                if isOK {
+                    MainButton(String(localized: "Start"), act: start).disabled(!isReady)
+                    OtherButton(String(localized: "Not Needed"), act: drop)
+                } else if ask == .answer || !tree.openQuestions.isEmpty {
+                    MainButton(String(localized: "Answer"), act: answer).disabled(!isReady)
+                } else {
+                    MainButton(String(localized: "Plan Again"), act: planAgain)
+                }
             }
         }
     }
 
-    private var head: String {
-        let project = stage.project(tree), manager = stage.manager
-        return switch ask {
-        case .plan: String(localized: "\(project), planned by \(manager), the manager")
-        case .changed: String(localized: "\(project), changed by \(manager), the manager")
-        case .answer: String(localized: "\(project), \(manager) asks")
-        case .stuck: String(localized: "\(project), stuck")
+    /// The one thing the manager asks, where there is nothing else to say OK to. With no answers to pick from, it is
+    /// typed.
+    private var only: TreeQuestion? { ask == .answer ? tree.onlyQuestion : nil }
+    @ViewBuilder private func answering(_ question: TreeQuestion) -> some View {
+        StageWords(words: question.shown)
+        if !question.choices.isEmpty {
+            StageChoices(
+                choices: question.choices, picked: draft.wrappedValue.picked[question.id], wide: stage.wide,
+                words: question.shown(_:)
+            ) { draft.wrappedValue.picked[question.id] = $0 }
+            AskButtons { MainButton(String(localized: "Send"), act: answer).disabled(!isReady) }
         }
-    }
-    private var words: String? {
-        switch ask {
-        // With no task made, what its agent said instead is all there is to go by.
-        case .plan where tasks.isEmpty: stage.app.workbench.overviewChat?.summary
-        case .plan: tree.title == nil ? nil : String(localized: "You wrote: “\(tree.words)”")
-        case .changed: tree.told
-        case .answer, .stuck: GoalWork.words(tree, dollars: stage.dollars(tree))
-        }
-    }
-    private func hint(_ inColumns: Bool) -> String {
-        switch ask {
-        case .plan: Self.hint(tasks, inColumns: inColumns)
-        case .changed(let count):
-            String(localized: "Your OK is only for the \(count) orange ones. Click one to leave it out.")
-        case .answer, .stuck: String(localized: "Click a task to open its chat.")
-        }
-    }
-    /// How the tasks will go, by the columns they stand in. Listed one under another they don't show that.
-    static func hint(_ tasks: [TreeTask], inColumns: Bool = true) -> String {
-        let places = TreePlaces(tasks), first = tasks.filter { places.of[$0.id]?.column == 0 }
-        let out = String(localized: "Click a task to leave it out.")
-        guard inColumns else { return out }
-        guard places.rows > 1 else {
-            return String(localized: "They start one after another.") + " " + out
-        }
-        guard first.count == 1, let one = first.first else {
-            return String(localized: "Those side by side start at the same time.") + " " + out
-        }
-        return String(localized: "“\(one.title)” starts at once, then those side by side at the same time.") + " " + out
     }
 
-    /// Whether this is an OK or an answer. A stuck task, and a goal with neither tasks nor questions, need words
-    /// instead.
-    private var canGoOn: Bool {
-        if case .stuck = ask { return false }
-        return !tasks.isEmpty || !tree.openQuestions.isEmpty
+    /// Whether there are tasks to say OK to.
+    private var isOK: Bool {
+        switch ask {
+        case .plan, .changed: !tasks.isEmpty
+        case .answer, .stuck: false
+        }
     }
-    /// Whether there are only questions to answer, and no task to say OK to.
-    private var onlyAnswers: Bool { ask == .answer || tasks.isEmpty }
     /// Whether something is left to start, or an answer is picked.
     private var isReady: Bool {
-        if onlyAnswers { return !Self.answers(tree, draft.wrappedValue).isEmpty }
-        return tasks.contains { !draft.wrappedValue.out.contains($0.id) }
+        isOK
+            ? tasks.contains { !draft.wrappedValue.out.contains($0.id) }
+            : !Self.answers(tree, draft.wrappedValue).isEmpty
     }
 
     private func isOpen(_ task: TreeTask) -> Bool { task.state == .planned && !task.allowed }
-    private func look(_ task: TreeTask) -> TreeDrawing.Look {
-        guard isOpen(task) else { return .init(task, in: tree, chat: stage.app.chat(of: task)) }
-        let asks = ask != .plan || tree.question(holding: task) != nil
-        return .init(
-            words: task.done, edge: asks ? .needsYou : Color(nsColor: .tertiaryLabelColor),
-            isOut: draft.wrappedValue.out.contains(task.id))
+    private func look(_ task: TreeTask) -> TaskLook {
+        let isOut = draft.wrappedValue.out.contains(task.id)
+        guard isOpen(task) else { return TaskLook(task, in: tree, stage) }
+        return ask == .plan
+            ? .ahead(task, in: tasks, isOut: isOut) : TaskLook(.asks, String(localized: "New"), isOut: isOut)
     }
-    private func click(_ task: TreeTask) -> (() -> Void)? {
-        guard isOpen(task) else { return GoalWork.open(task, stage.app) }
-        return { draft.wrappedValue.out.formSymmetricDifference([task.id]) }
+    private func click(_ task: TreeTask) {
+        guard isOpen(task) else { return stage.place.show(.task(tree.id, task.id)) }
+        draft.wrappedValue.out.formSymmetricDifference([task.id])
     }
 
     /// The OK for `tree` as it was read, without the tasks clicked out and with the answers picked.
@@ -221,50 +152,43 @@ struct GoalAsks: View {
         }
     }
 
-    /// Gives the OK or the answers, then the words typed. Words alone, where answers are asked for, are one too.
-    private func goOn() {
-        guard isReady else {
-            if onlyAnswers, !draft.wrappedValue.said.isBlank { planAgain() }
-            return
-        }
-        let (stage, app, tree) = (stage, stage.app, tree)
-        let ok = Self.ok(tree, draft.wrappedValue), first = ask == .plan, answers = onlyAnswers
-        let began = stage.answers.act(need, app: app) {
-            let said = stage.take(tree)
-            var given = true
-            if answers {
-                for (question, words) in (ok.answers ?? [:]).sorted(by: { $0.key < $1.key }) where given {
-                    given = await app.call(TreeAnswer(id: tree.id, question: question, words: words)) != nil
-                }
-            } else {
-                given = await app.call(ok) != nil
-            }
-            guard given else {
-                stage.giveBack(said, tree)
-                stage.place.leave([tree.id])   // it changed meanwhile: the new plan is open in the list
-                return false
-            }
-            stage.place.drafts[tree.id]?.out = []
-            stage.place.drafts[tree.id]?.picked = [:]
-            // Words that can't be given now are back in the goal's field, and the OK stands.
-            if !said.isBlank { _ = await stage.say(said, about: tree) }
-            return true
-        }
-        guard began else { return }
-        // A first plan can be seen to start on its goal's page. After anything else the next question comes up.
-        if first { stage.place.show(.goal(tree.id)) } else { stage.place.went() }
-    }
+    // MARK: The answers
 
-    private func planAgain() {
-        let (stage, tree) = (stage, tree)
-        let began = stage.answers.act(need, app: stage.app) {
-            guard await stage.say(stage.take(tree), about: tree) else {
-                stage.place.leave([tree.id])
-                return false
+    private func start() {
+        guard isReady else { return }
+        let ok = Self.ok(tree, draft.wrappedValue)
+        give { await app.call(ok) != nil }
+    }
+    /// Takes the tasks out that wait for the OK. With a first plan the goal goes.
+    private func drop() {
+        let ok = TreeAllow(id: tree.id, revision: tree.revision, without: tasks.filter(isOpen).map(\.id))
+        give {
+            ask == .plan
+                ? await app.call(TreeTurn(id: tree.id, state: .stopped)) != nil : await app.call(ok) != nil
+        }
+    }
+    private func answer() {
+        let answers = Self.answers(tree, draft.wrappedValue)
+        guard !answers.isEmpty else { return }
+        give {
+            for (question, words) in answers.sorted(by: { $0.key < $1.key }) {
+                guard await app.call(TreeAnswer(id: tree.id, question: question, words: words)) != nil else {
+                    return false
+                }
             }
             return true
         }
-        if began { stage.place.show(.goal(tree.id)) }
+    }
+    private func planAgain() { give { await app.call(TreeSay(id: tree.id, words: "")) != nil } }
+
+    private func give(_ work: @escaping @MainActor () async -> Bool) {
+        let (place, id) = (stage.place, tree.id)
+        stage.answer(need) {
+            guard await work() else { return false }
+            place.drafts[id]?.out = []
+            place.drafts[id]?.picked = [:]
+            return true
+        }
     }
 }
 

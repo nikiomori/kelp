@@ -27,72 +27,65 @@ struct StageFrame<Head: View, Content: View, Foot: View>: View {
     }
 }
 
-/// Something that waits for the user, open in the list: whose it is, its name and where it stands, the ways to its chat
-/// and out of it, the question, and the answers.
-struct NeedCard<Content: View, Foot: View>: View {
-    let app: AppModel, agent: String?, title: String, words: String
-    /// Other ways on, before the one to its chat.
-    var more: [(words: String, go: () -> Void)] = []
-    var chat: (() -> Void)?
-    let notNow: () -> Void
-    @ViewBuilder let content: () -> Content
-    @ViewBuilder let foot: () -> Foot
+/// What waits for the user, as the last message of its conversation: who asks, what, and the answers under it.
+struct TalkAsk: View {
+    let stage: Stage, need: OverviewNeed
+    /// ↩ gives the main answer of the last one only.
+    let isLast: Bool
+    /// The message over it is by the same one, so it goes on from that.
+    var goesOn = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.inset) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Metrics.gapWide) {
-                    logo
-                    name.fixedSize()
-                    place.fixedSize()
-                    Spacer(minLength: Metrics.gapWide)
-                    ways
-                }
-                VStack(alignment: .leading, spacing: Metrics.gapTight) {
-                    HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-                        logo
-                        name.fixedSize(horizontal: false, vertical: true)
-                    }
-                    HStack(spacing: Metrics.gapWide) {
-                        place.lineLimit(1)
-                        Spacer(minLength: Metrics.gapWide)
-                        ways
-                    }
-                }
-            }
-            content()
-            if Foot.self != EmptyView.self {
-                FootLayout { foot() }.frame(maxWidth: .infinity, alignment: .trailing)
-            }
+        TalkFrame(stage: stage, who: who, chat: chat?.id, time: need.since, hasHead: !goesOn) {
+            VStack(alignment: .leading, spacing: Metrics.inset) { question }.disabled(stage.answers.sent(need))
         }
-        .padding(Metrics.chatGap).frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusXL, style: .continuous))
+        .environment(\.isMainAsk, isLast)
     }
 
-    @ViewBuilder private var logo: some View { if let agent { AgentLogo(app: app, agent: agent) } }
-    private var name: some View {
-        Text(verbatim: title).font(.ui(TextSize.heading, weight: .semibold)).textSelection(.enabled)
-            .accessibilityAddTraits(.isHeader)
+    static func who(_ need: OverviewNeed, _ app: AppModel) -> TalkLine.Who {
+        switch need {
+        case .goal: .manager
+        case .draft(_, let task): .agent(task.agent(in: app))
+        case .chat(let chat): chat.role == .overview ? .manager : .agent(chat.agent ?? "")
+        }
     }
-    private var place: some View {
-        Text(verbatim: words).font(.ui(TextSize.body)).foregroundStyle(.secondary)
+    private var who: TalkLine.Who { Self.who(need, stage.app) }
+    private var chat: Session? {
+        switch need {
+        case .goal: stage.app.workbench.overviewChat
+        case .draft(_, let task): stage.app.chat(of: task)
+        case .chat(let chat): chat
+        }
     }
-    private var ways: some View { NeedWays(more: more, chat: chat, notNow: notNow) }
+
+    @ViewBuilder private var question: some View {
+        switch need {
+        case .goal(let tree, _) where need.isNewTasks:
+            NewTasks(app: stage.app, tree: tree) { choice in
+                stage.answer(need) { [app = stage.app] in await NewTasks.tell(choice, of: tree, app) }
+            }
+        case .goal(let tree, let ask): GoalAsks(stage: stage, need: need, tree: tree, ask: ask)
+        case .draft(let tree, let task): DraftAsks(stage: stage, need: need, tree: tree, task: task)
+        case .chat(let chat) where chat.stoppedAtLimit: ChatAtLimit(stage: stage, need: need, session: chat)
+        case .chat(let chat):
+            if chat.followAsks, let follow = chat.follow {
+                ChatToMerge(stage: stage, need: need, session: chat, follow: follow)
+            } else {
+                ChatAsks(stage: stage, need: need, session: chat)
+            }
+        }
+    }
 }
 
-/// The ways out of a card: other ones first, then to its chat, then for later.
-struct NeedWays: View {
-    var more: [(words: String, go: () -> Void)] = []
-    let chat: (() -> Void)?, notNow: () -> Void
-    var body: some View {
-        HStack(spacing: Metrics.chatGap) {
-            ForEach(more, id: \.words) { way in Button(way.words, action: way.go) }
-            if let chat { Button("Chat", action: chat) }
-            Button("Not Now", action: notNow)
-        }
-        .buttonStyle(PointerButtonStyle()).font(.ui(TextSize.body)).foregroundStyle(.secondary).fixedSize()
-    }
+extension EnvironmentValues {
+    /// Whether ↩ gives this question's main answer.
+    @Entry var isMainAsk = true
+}
+
+/// The answers under a question, the main one first.
+struct AskButtons<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { PictureRows { content() } }
 }
 
 /// What can be done about something: the field and the buttons in a row, or one under another where they don't fit,
@@ -145,8 +138,6 @@ struct StageHead: View {
     let app: AppModel
     var agent: String?
     let words: String
-    /// Other ways out of it, before those to its chat.
-    var more: [(words: String, go: () -> Void)] = []
     /// Opens the chat it is about.
     var chat: (() -> Void)?
     /// Goes back to the list.
@@ -158,7 +149,6 @@ struct StageHead: View {
             Text(verbatim: words).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: Metrics.gapWide)
             Group {
-                ForEach(more, id: \.words) { way in Button(way.words, action: way.go) }
                 if let chat { Button("Chat", action: chat) }
                 Button("Close", action: back)
             }
@@ -205,7 +195,11 @@ struct StageCode: View {
 struct MainButton: View {
     let title: String, act: () -> Void
     init(_ title: String, act: @escaping () -> Void) { (self.title, self.act) = (title, act) }
+    @Environment(\.isMainAsk) private var isMain
     var body: some View {
+        if isMain { main } else { Button(title, action: act).controlSize(.large).fixedSize() }
+    }
+    private var main: some View {
         Button(action: act) {
             HStack(spacing: Metrics.gap) {
                 Text(verbatim: title)
@@ -223,7 +217,7 @@ struct OtherButton: View {
     init(_ title: String, act: @escaping () -> Void) { (self.title, self.act) = (title, act) }
     var body: some View {
         Button(title, action: act).buttonStyle(PointerButtonStyle()).foregroundStyle(.secondary)
-            .font(.ui(TextSize.body)).fixedSize()
+            .font(.ui(TextSize.body)).fixedSize().frame(minHeight: Metrics.sendButton)
     }
 }
 

@@ -45,15 +45,12 @@ import Testing
     let menu = OverviewMenu.make(app, show: place.show)
     try #require(menu.items.first { $0.title == "Helpers" }?.representedObject as? ClosureTarget).fire()
     #expect(place.page == .helpers)
-    let stage = Stage(
-        app: app, model: model, place: place, answers: OverviewAnswers(),
-        desk: OverviewDesk([], app: app, since: model.today), costs: nil, wide: true)
     app.land(
         AgentPlacesEvent(places: [
             AgentPlaces(most: 3, isBusy: true, working: 2, waiting: 1),
             AgentPlaces(host: "harbour", most: 3, working: 1)
         ]))
-    let page = NSHostingView(rootView: OverviewHelpers(stage: stage).frame(width: 700, height: 500))
+    let page = NSHostingView(rootView: OverviewHelpers(stage: stage(app, model, place)).frame(width: 700, height: 500))
     page.layoutSubtreeIfNeeded()
     let words = spoken(in: page).compactMap(\.spokenWords).joined(separator: "\n")
     for part in ["Helpers", "Load", "Where agents run", "This Mac", "The next one waits", "harbour", "over SSH"] {
