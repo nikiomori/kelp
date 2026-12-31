@@ -76,7 +76,7 @@ final class SummaryCard {
         let subagents = session.runningSubagents.count
         return session.failing?.words ?? session.running.map { String(localized: "Running \($0)") }
             ?? (subagents > 0 ? String(localized: "\(subagents) subagents") : nil)
-            ?? (session.summary.isEmpty ? session.statusWords : session.summary)
+            ?? session.says { _ in nil } ?? session.statusWords
     }
 
     private func row(_ session: Session, _ kind: SummaryKind) -> SummaryCardView.Row {
@@ -90,7 +90,7 @@ final class SummaryCard {
             now = String(
                 localized: "No news for \(shortSpan(Date().timeIntervalSince(SummaryCounts.since(session, kind))))")
         case .done:
-            now = session.summary.isEmpty ? session.statusWords : session.summary
+            now = session.says { _ in nil } ?? session.statusWords
         }
         return SummaryCardView.Row(
             session, app, now: now, time: kind == .limit ? "" : shortAgo(SummaryCounts.since(session, kind)),

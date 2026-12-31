@@ -123,7 +123,7 @@ struct QuestionsCard: View {
                     AnswerRow(
                         key: "\(index + 1)", label: option.label, note: option.about, said: said,
                         chosen: sheet.isTicked(index), ticked: sheet.question.several ? sheet.isTicked(index) : nil
-                    ) { model.sheet?.tick(index) }
+                    ) { if model.isArmed { model.sheet?.tick(index) } }
                 }
             }
             if let typed = sheet.typed {

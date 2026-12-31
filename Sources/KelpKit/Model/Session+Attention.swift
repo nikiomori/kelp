@@ -193,9 +193,8 @@ extension Session {
         return words.isEmpty ? nil : plain(words)
     }
     /// `words` of its own for a place that draws no Markdown. What it asks to be allowed stays as it would run.
-    package func plain(_ words: String) -> String {
-        asksPermission || asksWhole != nil ? words : words.withoutMarkdown
-    }
+    package func plain(_ words: String) -> String { asksToRun ? words : words.withoutMarkdown }
+    var asksToRun: Bool { asksPermission || asksWhole != nil }
 
     /// Whether the chat is asking for you, has failed, or has finished and you haven't looked yet.
     package var wantsYou: Bool {

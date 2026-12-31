@@ -26,6 +26,7 @@ struct ChatAsks: View {
                 : (session.summary.isEmpty ? session.statusWords : session.summary, nil)
             let said = AskTold.of(app).said(by: session)
             StageWords(words: plan.map(Self.asks) ?? said[says] ?? says)
+                .onChange(of: said) { stage.answers.moved = Date() }   // its answers moved
             if let routine {
                 RoutineAsked(ask: routine, named: plan == nil)
             } else if let detail = ask?.what ?? asked {   // its project is over the title
