@@ -139,7 +139,7 @@ struct ChatPartView<Words: View>: View {
                     }
                     .buttonStyle(PointerButtonStyle(flush: true)).padding(.horizontal, Metrics.chatGap)
                     .accessibilityValue(String(localized: "Expanded"))
-                    if let hunks = opened.changes[file.path] { ChatDiff(lines: ChatDiff.lines(hunks)) }
+                    if let hunks = opened.changes[file.path] { ChatDiff(lines: ChatDiff.lines(hunks), path: file.path) }
                 }
                 .font(.ui(TextSize.row)).foregroundStyle(.secondary)
             }
@@ -294,7 +294,7 @@ private struct ChatFileList: View {
                 ChatFileRow(file: file, isOpen: hunks != nil, model: model) { opened.click(file, of: turn, model) }
                     .padding(.horizontal, Metrics.chatGap)
                 if let hunks {
-                    ChatDiff(lines: ChatDiff.lines(hunks)).padding(.top, Metrics.lineGap)
+                    ChatDiff(lines: ChatDiff.lines(hunks), path: file.path).padding(.top, Metrics.lineGap)
                         .padding(.bottom, Metrics.chatGap)
                 }
             }

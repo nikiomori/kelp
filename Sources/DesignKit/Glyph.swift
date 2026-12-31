@@ -53,6 +53,10 @@ public enum Glyph {
         """,
         // A change's files: a page with plus over minus.
         "doc.plusminus": "M4.5 2.5h4.5l3 3v8h-7.5zM6.5 7.5h3.5M8.25 5.75v3.5M6.5 11h3.5",
+        // Wrap Long Lines: a line that goes on under itself. No SF symbol says it.
+        "kelp.wrap": """
+        M2 3h12M2 7h9.5a2.4 2.4 0 0 1 0 4.8H8M9.6 10.2L8 11.8l1.6 1.6M2 11.4h3
+        """,
         // Tasks: a list.
         "checklist": """
         M2 4.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM2 11.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM7 4.5h7

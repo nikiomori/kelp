@@ -174,7 +174,8 @@ struct AskedLines: View {
                 // The buttons under it stay in sight, however much changes.
                 ScrollView {
                     ChatDiffLines(
-                        lines: change.whole ? change.lines : Array(change.lines.prefix(few)), inset: Metrics.gapWide)
+                        lines: change.whole ? change.lines : Array(change.lines.prefix(few)), path: change.path,
+                        inset: Metrics.gapWide)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(maxHeight: model.most(part)).fixedSize(horizontal: false, vertical: true)

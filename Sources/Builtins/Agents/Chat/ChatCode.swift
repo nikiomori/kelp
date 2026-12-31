@@ -13,39 +13,52 @@ struct ChatCode: View {
     let text: String
     var language: String?
     let needle: String, model: ChatModel
-    @Environment(\.messageMenu) private var messageMenu
-    @State private var pointed = false
+    @AppStorage(CodeWrap.key) private var wraps = false
     @State private var inked = Inked()
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            Text(ChatWords.marked(inked.text(text, language), needle)).font(.uiMono(TextSize.row)).fixedSize()
-                .padding(Metrics.inset)
+        let files = ChatPatch.all(text, language)
+        Group {
+            if !files.isEmpty {
+                VStack(alignment: .leading, spacing: Metrics.gapWide) {
+                    ForEach(Array(files.enumerated()), id: \.offset) { _, file in changed(file) }
+                }
+                .padding(.vertical, Metrics.gapWide)
+            } else if wraps {
+                code
+            } else {
+                ChatSideways { code }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
-        )
-        .overlay(alignment: .topTrailing) {
-            HStack(spacing: Metrics.gapTight) {
-                if let language {
-                    Text(verbatim: LanguageName.of(inked.id ?? language)).font(.ui(TextSize.row))
-                        .foregroundStyle(.secondary).padding(.leading, Metrics.gapWide).textSelection(.disabled)
+        .background(Color(nsColor: .fillRest))
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
+        .blockTools(
+            files.isEmpty ? language.map { LanguageName.of(inked.id ?? $0) } : nil, wraps: $wraps,
+            copy: String(localized: "Copy Code")
+        ) { text }
+    }
+
+    private var code: some View {
+        Text(ChatWords.marked(inked.text(text, language), needle)).font(.uiMono(TextSize.row))
+            .fixedSize(horizontal: !wraps, vertical: true).padding(Metrics.inset)
+    }
+
+    private func changed(_ file: ChatPatch) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.gapWide) {
+            if let path = file.path {
+                HStack(spacing: Metrics.gapWide) {
+                    Text(verbatim: (path as NSString).lastPathComponent).font(.ui(TextSize.row, weight: .medium))
+                        .help(path)
+                    ChatCounts(
+                        added: file.lines.count { $0.line.kind == .add },
+                        removed: file.lines.count { $0.line.kind == .del }
+                    )
+                    .font(.ui(TextSize.row).monospacedDigit())
                 }
-                Button {
-                    copyText(text)
-                } label: {
-                    Image(systemName: "doc.on.doc")
-                }
-                .buttonStyle(IconButtonStyle(String(localized: "Copy Code"), size: .row))
+                .padding(.horizontal, Metrics.inset)
             }
-            .floatingCard(radius: Metrics.radiusSM)
-            .padding(Metrics.gap).opacity(pointed ? 1 : 0)
-        }
-        .onHover { pointed = $0 }
-        .contextMenu {
-            Button(String(localized: "Copy Code")) { copyText(text) }
-            messageMenu
+            ChatDiffLines(lines: file.lines, path: file.path, inset: Metrics.inset, wraps: wraps, needle: needle)
         }
     }
 

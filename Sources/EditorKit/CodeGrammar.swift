@@ -54,6 +54,31 @@ public struct CodeGrammar: Sendable {
     }
 }
 
+extension CodeGrammar {
+    /// The capture names of each of `lines`, which are parsed as one text, by range in that line.
+    public func highlights(lines: [String]) -> [[(range: NSRange, name: String)]] {
+        var starts: [Int] = [], at = 0
+        for line in lines {
+            starts.append(at)
+            at += line.utf16.count + 1
+        }
+        var found = Array(repeating: [(range: NSRange, name: String)](), count: lines.count)
+        for (range, name) in highlights(lines.joined(separator: "\n")) {
+            // The last line that starts at or before the capture, then each line the capture runs into.
+            var index = max(0, starts.partitionPoint { $0 <= range.location } - 1)
+            while index < lines.count, starts[index] < NSMaxRange(range) {
+                let line = NSRange(location: starts[index], length: lines[index].utf16.count)
+                let cut = NSIntersectionRange(range, line)
+                if cut.length > 0 {
+                    found[index].append((NSRange(location: cut.location - line.location, length: cut.length), name))
+                }
+                index += 1
+            }
+        }
+        return found
+    }
+}
+
 extension CodeEditor {
     /// The theme's colour for each capture name, as the editor colours it. A name missing here goes by its first part.
     public static var syntaxColors: [String: NSColor] { captureColors(colors) }

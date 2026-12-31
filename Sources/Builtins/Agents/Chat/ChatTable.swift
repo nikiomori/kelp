@@ -11,11 +11,20 @@ struct ChatTable: View {
         let count = rows.map(\.count).max() ?? 0
         ViewThatFits(in: .horizontal) {
             ChatColumns(count: count) { cells(count) }
-            ScrollView(.horizontal, showsIndicators: false) {
+            ChatSideways {
                 ChatColumns(count: count, most: TextSize.of(Metrics.wordsRoom)) { cells(count) }
             }
         }
-        .padding(.vertical, Metrics.gap)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, Metrics.gap)
+        .blockTools(copy: String(localized: "Copy Table")) { Self.cells(rows) }
+    }
+
+    /// The table with a tab between cells, which a spreadsheet pastes as cells.
+    static func cells(_ rows: [[AttributedString]]) -> String {
+        rows.map { row in
+            row.map { String($0.characters).split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+                .joined(separator: "\t")
+        }.joined(separator: "\n")
     }
 
     /// Row by row, with the line under each but the last.
