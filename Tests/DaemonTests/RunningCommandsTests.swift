@@ -31,7 +31,8 @@ import os
     let id = try await w.c.call(SessionCreate(cwd: w.root.path, command: "/bin/bash agent.sh")).id
     let live = try #require(w.d.sessions.existing(id))
     #expect(live.running().isEmpty)   // the agent named none of them
-    live.state.withLock { $0.record.background = [part, server, waits, "one that ended"]   // one is in the words of another }
+    // The first is in the words of the third.
+    live.state.withLock { $0.record.background = [part, server, waits, "one that ended"] }
     let last = OSAllocatedUnfairLock<[RunningEvent.Command]>(initialState: [])
     w.c.onNotification = { method, params in
         guard method == RunningEvent.name, let event = try? params.decode(RunningEvent.self) else { return }
