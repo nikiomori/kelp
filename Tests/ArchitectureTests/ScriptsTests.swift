@@ -168,30 +168,19 @@ func testBundlesRunSideBySideAndAnyFailureFails(runs: [String], exits: Int32) th
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     // Each stand-in run waits until every other has started: one after another, none would end.
-    let helper = folder.appendingPathComponent("helper")
-    try """
-    #!/bin/sh
-    name=$(basename "$2")
-    echo "◇ Test run started."
-    : > "\(folder.path)/$name.up"
-    while [ "$(ls "\(folder.path)" | grep -c up)" -lt \(runs.count) ]; do sleep 0.05; done
-    shift 7
-    echo "$name got: $*"
-    [ "$name" = Quits ] && exit 0
-    echo "✔ Test run with 1 test in 0 suites passed after 0.1 seconds."
-    [ "$name" != Fails ]
-    """.write(to: helper, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helper.path)
-    let process = Process(), out = Pipe()
-    process.executableURL = URL(fileURLWithPath: "/bin/bash")
-    process.arguments = [root.appendingPathComponent("scripts/test-bundles.sh").path] + runs
-    process.environment = ProcessInfo.processInfo.environment
-        .merging(["KELP_TEST_HELPER": helper.path, "LIMIT": "20"]) { $1 }
-    process.standardOutput = out
-    try process.run()
-    let printed = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-    process.waitUntilExit()
-    #expect(process.terminationStatus == exits, "\(printed)")
+    let helper = """
+        name=$(basename "$2")
+        echo "◇ Test run started."
+        : > "\(folder.path)/$name.up"
+        while [ "$(ls "\(folder.path)" | grep -c up)" -lt \(runs.count) ]; do sleep 0.05; done
+        shift 7
+        echo "$name got: $*"
+        [ "$name" = Quits ] && exit 0
+        echo "✔ Test run with 1 test in 0 suites passed after 0.1 seconds."
+        [ "$name" != Fails ]
+        """
+    let (status, printed) = try testBundles(runs, in: folder, helper: helper)
+    #expect(status == exits, "\(printed)")
     for run in runs {
         let words = run.split(separator: " ", maxSplits: 1)
         #expect(printed.contains("\(words[0]) got: \(words.count > 1 ? words[1] : "")\n"), "\(printed)")
@@ -205,26 +194,15 @@ func aSplitBundleRunsEveryTestOnce(tests: [String], exits: Int32) throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("split-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
-    let helper = folder.appendingPathComponent("helper")
-    try """
-    #!/bin/sh
-    case "$*" in *--list-tests) printf '\(tests.map { "Big.\($0)\\n" }.joined())'; exit 0;; esac
-    shift 7
-    echo "◇ Test run started."
-    echo "got: $*"
-    echo "✔ Test run with 1 test in 0 suites passed after 0.1 seconds."
-    """.write(to: helper, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helper.path)
-    let process = Process(), out = Pipe()
-    process.executableURL = URL(fileURLWithPath: "/bin/bash")
-    process.arguments = [root.appendingPathComponent("scripts/test-bundles.sh").path, "Big/2 --no-parallel"]
-    process.environment = ProcessInfo.processInfo.environment
-        .merging(["KELP_TEST_HELPER": helper.path, "LIMIT": "20"]) { $1 }
-    process.standardOutput = out
-    try process.run()
-    let printed = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-    process.waitUntilExit()
-    #expect(process.terminationStatus == exits, "\(printed)")
+    let helper = """
+        case "$*" in *--list-tests) printf '\(tests.map { "Big.\($0)\\n" }.joined())'; exit 0;; esac
+        shift 7
+        echo "◇ Test run started."
+        echo "got: $*"
+        echo "✔ Test run with 1 test in 0 suites passed after 0.1 seconds."
+        """
+    let (status, printed) = try testBundles(["Big/2 --no-parallel"], in: folder, helper: helper)
+    #expect(status == exits, "\(printed)")
     let filters = printed.split(separator: "\n").filter { $0.hasPrefix("got: --no-parallel --filter ") }
         .map { String($0.dropFirst("got: --no-parallel --filter ".count)) }
     #expect(filters.count == (tests.isEmpty ? 0 : 2), "\(printed)")
@@ -263,35 +241,110 @@ func aFailedTestIsRunOnceMoreByItself(run: RunAgain) throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("again-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
-    let helper = folder.appendingPathComponent("helper")
     let failures = run.failed.map { "echo '✘ Test \($0) failed after 0.1 seconds with 1 issue.'" }
-    try """
-    #!/bin/sh
-    shift 7
-    echo "◇ Test run started."
-    echo "got: $*"
-    case "$*" in *--filter*) echo '\(run.again)'; case '\(run.again)' in *failed*) exit 1;; esac; exit 0;; esac
-    \(failures.joined(separator: "\n"))
-    echo "✘ Test run with 9 tests in 0 suites failed after 0.1 seconds with 1 issue."
-    echo '\(run.first)'
-    exit 1
-    """.write(to: helper, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helper.path)
-    let process = Process(), out = Pipe()
-    process.executableURL = URL(fileURLWithPath: "/bin/bash")
-    process.arguments = [root.appendingPathComponent("scripts/test-bundles.sh").path, "Big"]
-    process.environment = ProcessInfo.processInfo.environment
-        .merging(["KELP_TEST_HELPER": helper.path, "LIMIT": "20", "SANITIZE": run.sanitize]) { $1 }
-    process.standardOutput = out
-    try process.run()
-    let printed = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-    process.waitUntilExit()
-    #expect((process.terminationStatus == 0) == run.passes, "\(printed)")
+    let helper = """
+        shift 7
+        echo "◇ Test run started."
+        echo "got: $*"
+        case "$*" in *--filter*) echo '\(run.again)'; case '\(run.again)' in *failed*) exit 1;; esac; exit 0;; esac
+        \(failures.joined(separator: "\n"))
+        echo "✘ Test run with 9 tests in 0 suites failed after 0.1 seconds with 1 issue."
+        echo '\(run.first)'
+        exit 1
+        """
+    let (status, printed) = try testBundles(
+        ["Big"], in: folder, helper: helper, environment: ["SANITIZE": run.sanitize])
+    #expect((status == 0) == run.passes, "\(printed)")
     let names = run.failed.map { String($0.prefix { $0 != "(" }) }
     let filter = "got: --no-parallel --filter ^Big\\.(.*/)?(\(names.joined(separator: "|")))\\(\n"
     #expect(printed.contains(filter) == run.triesAgain, "\(printed)")
     let flaky = names.filter { printed.contains("::warning title=Flaky test::\($0) failed, then passed by itself\n") }
     #expect(flaky == (run.passes ? names : []), "\(printed)")
+}
+
+/// A run of tests that a crash ended: where, and what the run after it does.
+struct CutOff: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    var frames = ["IPC::Connection::dispatcher()", "IPC::StreamConnectionWorkQueue::processStreams()"]
+    var reported = true, first = "", second = "✔ Test run with 9 tests in 1 suite passed after 0.1 seconds."
+    var sanitize = "", runs = 2, passes = false
+}
+
+/// A run that WebKit's crash at a closing page cut off starts again whole, once, and a warning tells of it. Any other
+/// crash, one with no report and a run with a failed test before it fail at once, as does a second run that isn't whole.
+@Test(
+    arguments: [
+        CutOff(testDescription: "WebKit's crash", passes: true),
+        CutOff(testDescription: "WebKit's crash twice", second: ""),
+        CutOff(
+            testDescription: "a failed test in the second run",
+            second: """
+                ✘ Test slow() failed after 0.1 seconds with 1 issue.
+                ✘ Test run with 9 tests in 1 suite failed after 0.1 seconds with 1 issue.
+                """),
+        CutOff(testDescription: "another crash", frames: ["Chart.draw()"], runs: 1),
+        CutOff(testDescription: "another of the connection's", frames: ["IPC::Connection::dispatcher()"], runs: 1),
+        CutOff(testDescription: "no report", reported: false, runs: 1),
+        CutOff(
+            testDescription: "a test failed before", first: "✘ Test slow() failed after 0.1 seconds with 1 issue.",
+            runs: 1),
+        CutOff(testDescription: "with the sanitizer", sanitize: "thread", runs: 1)
+    ])
+func aRunThatWebKitCutOffStartsAgain(run: CutOff) throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cut-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let crashed = run.frames.map { #"{"imageIndex":0,"symbol":"\#($0)"}"# }.joined(separator: ",")
+    try """
+    {"app_name":"helper"}
+    {"procName":"helper","faultingThread":1,"exception":{"type":"EXC_BREAKPOINT","signal":"SIGKILL"},
+    "usedImages":[{"name":"WebKit"}],"threads":[{"frames":[{"imageIndex":0,"symbol":"main"}]},{"frames":[\(crashed)]}]}
+    """.write(to: folder.appendingPathComponent("report"), atomically: true, encoding: .utf8)
+    let (status, printed) = try testBundles(
+        ["Big --no-parallel --filter a"], in: folder,
+        helper: """
+            shift 7
+            echo "◇ Test run started."
+            echo "got: $*"
+            if [ -e "\(folder.path)/ran" ] && [ -n '\(run.second)' ]; then
+                echo '\(run.second)'
+                case '\(run.second)' in *✘*) exit 1;; esac
+                exit 0
+            fi
+            : > "\(folder.path)/ran"
+            echo '\(run.first)'
+            \(run.reported ? "cp '\(folder.path)/report' '\(folder.path)/crash.ips'" : "")
+            kill -9 $$
+            """,
+        environment: ["SANITIZE": run.sanitize, "KELP_CRASH_REPORTS": "\(folder.path) 1"])
+    #expect((status == 0) == run.passes, "\(printed)")
+    let runs = printed.components(separatedBy: "got: --no-parallel --filter a\n").count - 1
+    #expect(runs == run.runs, "\(printed)")
+    // Both runs stand in the log, the first one's crash too, with a line between them.
+    let parts = printed.components(separatedBy: "\nOnce more, from its first test: Big\n")
+    #expect(parts.count == run.runs && parts.allSatisfy { $0.contains("got: --no-parallel") }, "\(printed)")
+    #expect(parts[0].contains("crash report: helper EXC_BREAKPOINT SIGKILL") == run.reported, "\(printed)")
+    #expect(printed.contains("::warning title=A run started twice::") == run.passes, "\(printed)")
+    #expect(printed.contains("\n::error::") != run.passes, "\(printed)")
+}
+
+/// Runs `scripts/test-bundles.sh` with `helper`, a shell script, in place of SwiftPM's.
+private func testBundles(
+    _ runs: [String], in folder: URL, helper: String, environment: [String: String] = [:]
+) throws -> (status: Int32, printed: String) {
+    let program = folder.appendingPathComponent("helper")
+    try "#!/bin/sh\n\(helper)\n".write(to: program, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+    let process = Process(), out = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/bin/bash")
+    process.arguments = [root.appendingPathComponent("scripts/test-bundles.sh").path] + runs
+    process.environment = ProcessInfo.processInfo.environment
+        .merging(["KELP_TEST_HELPER": program.path, "LIMIT": "20"]) { $1 }.merging(environment) { $1 }
+    process.standardOutput = out
+    try process.run()
+    let printed = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    process.waitUntilExit()
+    return (process.terminationStatus, printed)
 }
 
 /// KELP_BUILD with a test module's name alone (Package.swift) keeps what its tests need, also what they don't import, and
