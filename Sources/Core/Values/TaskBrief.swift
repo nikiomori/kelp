@@ -4,9 +4,9 @@ import Foundation
 /// own, how Kelp wants it done. The agent reads all of it, and the chat folds the tag.
 public struct TaskBrief: Sendable, Equatable {
     public var title, words, wrote: String
-    /// What the part for the agent alone begins with.
-    public static let opens = "<kelp-told>"
-    private static let closes = "</kelp-told>", wrote = "\n\nThe user wrote: “"
+    /// The tag of the part for the agent alone.
+    private static let opens = "<kelp-told>", closes = "</kelp-told>"
+    private static let wrote = "\n\nThe user wrote: “"
 
     public init(title: String, words: String, wrote: String) {
         self.title = title.split(whereSeparator: \.isNewline).joined(separator: " ")
@@ -35,10 +35,19 @@ public struct TaskBrief: Sendable, Equatable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// `message` without the part for its agent, and that part with its tag. Only a task's has one, also cut off in it
+    /// or asked in other words since: someone who writes about the tag reads all they wrote.
+    public static func parts(_ message: String) -> (words: String, told: String?) {
+        guard let start = message.range(of: "\n\n" + opens) else { return (message, nil) }
+        let words = String(message[..<start.lowerBound])
+        let told = message[start.lowerBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+        return told.hasSuffix(closes) || TaskBrief(words) != nil ? (words, told) : (message, nil)
+    }
+
     /// `message` as a list or another program shows it: a task's without the part for its agent, and any other as is.
     public static func shown(_ message: String) -> String {
-        guard let told = message.range(of: "\n\n" + opens), let brief = TaskBrief(String(message[..<told.lowerBound]))
-        else { return message }
+        let (words, told) = parts(message)
+        guard told != nil, let brief = TaskBrief(words) else { return words }
         return "\(brief.title)\n\n\(brief.words)\n\n“\(brief.wrote)”"
     }
 }

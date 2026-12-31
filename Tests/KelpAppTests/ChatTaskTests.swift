@@ -21,7 +21,8 @@ extension OneAtATime {
 
         /// It begins with the task and the user's words, and what Kelp told the agent is folded until it is asked for.
         @Test func aTasksChatBeginsWithTheUsersWords() throws {
-            let host = NSHostingView(rootView: PromptBand(text: turn.text, model: chat()).frame(width: 420))
+            let model = chat()
+            let host = NSHostingView(rootView: PromptBand(text: turn.text, model: model).frame(width: 420))
             host.frame.size = host.fittingSize
             let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
@@ -35,6 +36,7 @@ extension OneAtATime {
             #expect(!before.contains { $0.contains("It is done when") })
             let fold = try #require(spoken(in: host).first { $0.spokenWords == "What Kelp told the agent" })
             fold.spokenPress()
+            #expect(model.holds && model.isUnfolding)   // the page stays where it is
             #expect(words().contains { $0.contains(told) })
         }
 
@@ -45,6 +47,13 @@ extension OneAtATime {
             let edit = try #require(model.editing), rest = try #require(edit.rest)
             #expect(!edit.draft.text.contains("kelp"))
             #expect(edit.draft.text + "\n\n" + rest == turn.text)
+        }
+
+        /// Someone who writes about the tag sees all they wrote.
+        @Test(arguments: ["Why does <kelp-told> stand here?", "Why does\n\n<kelp-told>\nstand here?"])
+        func aMessageThatNamesTheTagStaysWhole(text: String) {
+            let (words, told, _, _) = PromptBand.split(text)
+            #expect(words == text && told == nil)
         }
 
         /// What the chat doesn't show isn't found in it, nor copied out of it.

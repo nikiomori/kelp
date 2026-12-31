@@ -10,10 +10,10 @@ private let share = TaskBrief(
 ])
 func aTasksMessageComesApartAgain(brief: TaskBrief) throws {
     let message = brief.message(telling: "It is done when: it opens.\n\nkelp tree draft \"…\"")
-    let told = try #require(message.range(of: "\n\n" + TaskBrief.opens))
-    #expect(TaskBrief(String(message[..<told.lowerBound])) == brief && !brief.title.contains("\n"))
+    let (words, told) = TaskBrief.parts(message)
+    #expect(TaskBrief(words) == brief && !brief.title.contains("\n"))
     #expect(
-        TaskBrief.told(String(message[told.lowerBound...])) == "It is done when: it opens.\n\nkelp tree draft \"…\"")
+        try TaskBrief.told(#require(told)) == "It is done when: it opens.\n\nkelp tree draft \"…\"")
     #expect(!TaskBrief.shown(message).contains("kelp"))
 }
 
@@ -25,7 +25,9 @@ func aTasksMessageComesApartAgain(brief: TaskBrief) throws {
         "Share a station\n\nSend it to a friend.\n\nAs a link.\n\n“let’s share\n\nthem”"
     ),
     ("Fix it.\n\nThe user wrote: “x”", "Fix it.\n\nThe user wrote: “x”"),
-    ("Why does\n\n<kelp-told>\nstand here?", "Why does\n\n<kelp-told>\nstand here?"), ("Look", "Look")
+    ("Why does\n\n<kelp-told>\nstand here?", "Why does\n\n<kelp-told>\nstand here?"), ("Look", "Look"),
+    ("Why does <kelp-told> stand here?", "Why does <kelp-told> stand here?"),
+    ("Only the link.\n\n<kelp-told>\nPush.\n</kelp-told>", "Only the link.")   // edited since
 ])
 func aListShowsATasksWords(message: String, shown: String) {
     #expect(TaskBrief.shown(message) == shown)
