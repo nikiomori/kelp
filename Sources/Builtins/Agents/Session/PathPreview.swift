@@ -270,8 +270,8 @@ final class PreviewModel {
     }
 
     /// Loads the preview. The file is read off the main thread, because a hover over a path on a slow volume mustn't
-    /// stall the window.
-    func load(worktree: String?) async {
+    /// stall the window. `above` and `most`: the lines shown over the one named, and in all.
+    func load(worktree: String?, above: Int = 4, most: Int = 14) async {
         let path = path, line = line
         let isPicture = FilePreviews.pictures.contains((path as NSString).pathExtension.lowercased())
         if isPicture {
@@ -280,7 +280,7 @@ final class PreviewModel {
             }
             if image != nil { return }   // a damaged one says what it is, as any file does
         }
-        let excerpt = await Task.detached { Self.excerpt(path, around: line) }.value
+        let excerpt = await Task.detached { Self.excerpt(path, around: line, above: above, most: most) }.value
         // A document says nothing as text: its first page does, where macOS draws one. A line of text has its number.
         if !isPicture, let kind = FilePreviews.kind(path),
             kind == .always || excerpt.contains(where: { $0.number == nil }),
@@ -303,8 +303,8 @@ final class PreviewModel {
         }
     }
 
-    /// Returns up to 14 lines around the line named (or from the file's start), read from at most its first 256 KB.
-    nonisolated static func excerpt(_ path: String, around line: Int?) -> [Line] {
+    /// Returns up to `most` lines around the line named (or from the file's start), read from at most its first 256 KB.
+    nonisolated static func excerpt(_ path: String, around line: Int?, above: Int, most: Int) -> [Line] {
         guard let handle = FileHandle(forReadingAtPath: path) else { return [] }
         defer { try? handle.close() }
         let data = (try? handle.read(upToCount: 262_144)) ?? Data()
@@ -312,8 +312,10 @@ final class PreviewModel {
             return [Line(id: 0, number: nil, text: String(localized: "Binary file"), mark: " ")]
         }
         let all = String(decoding: data, as: UTF8.self).components(separatedBy: "\n")
-        let start = max(0, (line ?? 1) - 5)
-        return all.indices.dropFirst(start).prefix(14).map { Line(id: $0, number: $0 + 1, text: all[$0], mark: " ") }
+        let start = max(0, (line ?? 1) - 1 - above)
+        return all.indices.dropFirst(start).prefix(most).map {
+            Line(id: $0, number: $0 + 1, text: all[$0], mark: " ")
+        }
     }
 }
 

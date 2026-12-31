@@ -77,6 +77,8 @@ package protocol WindowPlace: AnyObject {
     var named: [(title: String, address: String)] { get }
     /// What a page says: as the user has it open, or else as anybody sees it. nil when it can't be read.
     func read(_ address: String) async -> PageText?
+    /// How a page looks, for a card by a link to it: as anybody sees it, on `ground` until it comes.
+    func preview(_ url: URL, size: NSSize, ground: NSColor) -> NSView
     /// Goes to the words the address leads to, on the page in front.
     func goTo(words address: String)
     /// Opens it in a window of its own instead, when the user chose that. Returns whether it did.
