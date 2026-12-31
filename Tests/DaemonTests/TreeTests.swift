@@ -361,11 +361,10 @@ func aTaskMergedAtOnceIsMerged(onGitHub: String, made: String, state: TreeTask.S
     #expect(try await r.c.call(TreeAnswer(id: id, question: 1, words: "Black")).questions.first?.answer == "Black")
     // Kelp may have started the other one by now.
     #expect(try await r.c.call(TreeTurn(id: id, state: .running)).startable.map(\.id).contains("night"))
-    for answer in ["“Seconds too?”: No", "“Dark blue or black?”: Black"] {   // the next waits for the turn to end
-        #expect(try await managerReads(answer, r))
-        let manager = try #require(try r.d.store.overviewSession())
-        _ = try await r.c.call(SessionHook(id: manager.id, event: "done"))
-    }
+    // An answer comes as the user's own message, and says what it is about.
+    for answer in [
+        "This answers “Seconds too?”, about the task tree", "This answers “Dark blue or black?”, about “night”"
+    ] { #expect(try await managerReads(answer, r)) }
     #expect(try await r.c.call(TreeDrop(id: id, task: "night"))["night"]?.state == .dropped)
     #expect(try await r.c.call(TreeTell(id: id, words: "A dial.")).told == "A dial.")
     await #expect(throws: RPCError.self) { try await r.c.call(TreeTurn(id: id, state: .done)) }

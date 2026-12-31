@@ -115,6 +115,27 @@ func aDraftWaitsForTheUserUnlessTheManagerIsAtTheirWords(
     #expect(tree.asksDraft(task, in: chat, now: Date() + after) == waits)
 }
 
+/// A question of the manager's about a draft is what waits in the draft's place, and the answer is what the user says of
+/// the draft: it goes with the pictures they put with it, and the draft waits again only if nothing comes of that.
+@Test func aQuestionAboutADraftStandsForIt() throws {
+    var tree = try drawing(), later = Date() + 60
+    try tree.show(draft(), of: "share")
+    try tree.ask("How dark?", choices: [], holds: ["share"])
+    #expect(tree.asksDraft(try #require(tree["share"]), in: nil, now: later), "a look at the draft doesn't wait for it")
+    _ = try tree.say("Like this", aboutDraftOf: "share")
+    #expect(!tree.asksDraft(try #require(tree["share"]), in: nil, now: later))
+    #expect(tree.asks(in: nil, now: later) == .answer)
+    try tree.answer(1, "Like the sea", ["/sea.png"])
+    let said = try #require(tree["share"]?.talk?.last)
+    #expect(said.who == .user && said.words == "Like the sea" && said.files == ["/sea.png"] && said.draft == 1)
+    #expect(tree.questions.first?.files == ["/sea.png"] && tree.asks(in: nil, now: later) == nil)
+    #expect(!tree.asksDraft(try #require(tree["share"]), in: nil, now: said.at + 10))
+    later = said.at + 60
+    #expect(tree.asksDraft(try #require(tree["share"]), in: nil, now: later))
+    try tree.revise("share", "Dark blue.")
+    #expect(tree["share"]?.state == .working)
+}
+
 /// A task written anew begins at its first draft.
 @Test func aTaskWrittenAnewForgetsItsDrafts() throws {
     var tree = try drawing()

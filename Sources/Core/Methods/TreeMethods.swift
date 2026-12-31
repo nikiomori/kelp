@@ -19,13 +19,14 @@ public struct TreesEvent: RPCEvent, Equatable {
 }
 
 /// Begins a tree for what the user wants, and gives it to Agents Overview's agent to split into tasks. `after` is the
-/// tree that ended and lacks something, which these words are about.
+/// tree that ended and lacks something, which these words are about. `files` are the pictures the user put with them,
+/// of which Kelp keeps copies, here as in `TreeSay` and `TreeAnswer`.
 public struct TreeNew: RPCMethod {
     public static let name = "tree.new"
     public typealias Result = TaskTree
-    public var repoId: String, words: String, after: String?
-    public init(repoId: String, words: String, after: String? = nil) {
-        (self.repoId, self.words, self.after) = (repoId, words, after)
+    public var repoId: String, words: String, after: String?, files: [String]?
+    public init(repoId: String, words: String, after: String? = nil, files: [String]? = nil) {
+        (self.repoId, self.words, self.after, self.files) = (repoId, words, after, files)
     }
 }
 
@@ -45,9 +46,9 @@ public struct TreeBegin: RPCMethod {
 public struct TreeSay: RPCMethod {
     public static let name = "tree.say"
     public typealias Result = TaskTree
-    public var id: String, words: String, task: String?
-    public init(id: String, words: String, task: String? = nil) {
-        (self.id, self.words, self.task) = (id, words, task)
+    public var id: String, words: String, task: String?, files: [String]?
+    public init(id: String, words: String, task: String? = nil, files: [String]? = nil) {
+        (self.id, self.words, self.task, self.files) = (id, words, task, files)
     }
 }
 
@@ -84,9 +85,9 @@ public struct TreeTurn: RPCMethod {
 public struct TreeAnswer: RPCMethod {
     public static let name = "tree.answer"
     public typealias Result = TaskTree
-    public var id: String, question: Int, words: String
-    public init(id: String, question: Int, words: String) {
-        (self.id, self.question, self.words) = (id, question, words)
+    public var id: String, question: Int, words: String, files: [String]?
+    public init(id: String, question: Int, words: String, files: [String]? = nil) {
+        (self.id, self.question, self.words, self.files) = (id, question, words, files)
     }
 }
 

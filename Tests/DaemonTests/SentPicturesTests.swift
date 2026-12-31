@@ -82,6 +82,24 @@ func anAgentGetsAPictureAsATerminalGivesIt(takes: String?, says: String, shown: 
     }
 }
 
+/// The first message to Agents Overview starts its agent, which gets the picture as one of any later message.
+@Test func theMessageThatStartsOverviewGivesItsPicture() async throws {
+    var agent = takesPictures()
+    agent.pictures = .named
+    let w = try daemon(agents: [agent])
+    defer { w.d.stop() }
+    _ = try w.d.settings.set(SettingKeys.overviewTalk.key, .string("everywhere"))
+    _ = try w.d.settings.set(SettingKeys.overviewAgent.key, .string(agent.id))
+    let file = w.root.appendingPathComponent("sea.png")
+    try writePicture(to: file, .png)
+    let chat = try await w.c.call(OverviewSend(text: "\(ShellQuote.escapedPath(file.path)) Make it like this"))
+    #expect(
+        try await waitFor(20) {
+            let shown = try await w.c.call(SessionRead(id: chat.id, screen: true))
+            return shown.contains("in time sea.png") && shown.contains("sent [ Make it like this]")
+        })
+}
+
 /// A photo of a kind agents can't read goes as a copy they can, and the words name the photo itself. One that is no
 /// picture inside is only named. fx opens each picture named that it can, so one it has as a copy isn't. Muse opens the
 /// first, unless an "@" is before it.
