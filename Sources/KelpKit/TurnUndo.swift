@@ -51,6 +51,7 @@ package enum TurnUndo {
                     id: sid, turn: turn, apply: true, state: plan.state,
                     databases: databases.filter { $0.cannot == nil }.map(\.name)))
         else { return nil }
+        app.turnsPutBack += 1
         let done =
             plan.files.isEmpty
             ? String(localized: "Put \(names) back as it was before the turn")
@@ -64,6 +65,7 @@ package enum TurnUndo {
                         guard await app.call(SessionTurnRedo(id: sid, turn: turn, state: after.state)) != nil else {
                             return
                         }
+                        app.turnsPutBack += 1
                         await redone()
                     }
                 }

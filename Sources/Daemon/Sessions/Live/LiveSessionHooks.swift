@@ -238,6 +238,7 @@ extension LiveSession {
             if agent == nil {
                 st.wentOn = Date()
                 if let last = st.saying.indices.last { st.saying[last].isWhole = true }
+                st.thinking?.isDone = true
             }
             let stepped = st.tool(hook, agent: agent, step: step, plan: plan, asks: st.toldAsk(asks))
             emit(st.sync() ?? (stepped ? st.row : nil))

@@ -108,6 +108,9 @@ struct ChatPartView<Words: View>: View {
     /// What of the work is between the message and the answer.
     @ViewBuilder private func inside(_ fold: ChatFold, _ made: ChatWorkMade) -> some View {
         if !place.isWide { ChatWorkLine(fold: fold, made: made, model: model, opened: opened, page: page) }
+        ForEach(fold.plans.indices, id: \.self) {
+            ChatPlanDone(steps: fold.plans[$0].flatMap(\.items), model: model).padding(.horizontal, Metrics.chatGap)
+        }
         if !fold.isOpen {
             if model.unfolded.contains(fold.id) {
                 ForEach(fold.work) {
@@ -205,6 +208,10 @@ private struct ChatWorkSide: View {
         VStack(alignment: .leading, spacing: 0) {
             ChatWorkTitle(fold: fold, model: model).padding(.bottom, Metrics.lineGap)
             ForEach(made.pages, id: \.item.target) { ChatPageRow(page: $0, now: $0.item.target == page, model: model) }
+            if !made.files.isEmpty, model.isPutBack(fold) {
+                HStack(spacing: Metrics.gap) { ChatFilesCount(files: made.files, isBack: true) }.monospacedDigit()
+                    .padding(.vertical, Metrics.lineGap)
+            }
             ForEach(more > 0 ? Array(made.files.prefix(Self.few)) : made.files, id: \.path) { file in
                 ChatFileRow(file: file, isOpen: opened.changes[file.path] != nil, isMarked: true, model: model) {
                     opened.click(file, of: made.turn, model)
@@ -264,10 +271,7 @@ private struct ChatWorkLine: View {
                 model.unfolds { opened.lists.toggle() }
             } label: {
                 HStack(spacing: Metrics.gap) {
-                    Text("\(made.files.count) files")
-                    ChatCounts(
-                        added: made.files.reduce(0) { $0 + $1.added }, removed: made.files.reduce(0) { $0 + $1.removed }
-                    )
+                    ChatFilesCount(files: made.files, isBack: model.isPutBack(fold))
                     Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
                         .rotationEffect(.degrees(opened.lists ? 90 : 0))
                 }

@@ -198,7 +198,7 @@ func aTurnWithoutHooksIsHeldThroughAnUpdate(agent: String) async throws {
     chat.says("state=done")
     #expect(try await waitFor(20) { chat.row?.answeredAtWork == true })
     #expect(chat.tasks == ["One", "Two"])
-    await #expect(throws: RPCError.refused("Only Untold can stop the agents it started: ask it to.")) {
+    await #expect(throws: RPCError.agentsWork(of: "Untold")) {
         try await chat.w.c.call(SessionStop(id: chat.id))
     }
     chat.says("state=error")

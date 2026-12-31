@@ -338,10 +338,16 @@ private struct ChatEnd: View {
             ChatStopped(model: model, reason: ended, session: session)
         }
         let saying = model.saying
-        ForEach(Array(saying.enumerated()), id: \.offset) {
-            SayingText(text: $1, model: model, open: $0 == saying.count - 1)
-                .padding(.horizontal, Metrics.chatGap)
+        let thought = model.thinking.flatMap { $0.seconds == nil ? nil : $0 }
+        let place = thought.map { max(0, saying.count - $0.before) }
+        ForEach(Array(saying.enumerated()), id: \.offset) { index, text in
+            VStack(alignment: .leading, spacing: Metrics.gapWide) {   // as `TurnView` has them once it is read
+                if let thought, index == place { ChatThought(thought, model) }
+                SayingText(text: text, model: model, open: index == saying.count - 1)
+            }
+            .padding(.horizontal, Metrics.chatGap)
         }
+        if let thought, place == saying.count { ChatThought(thought, model).padding(.horizontal, Metrics.chatGap) }
         if model.showsWork {
             ChatLive(model: model).padding(.horizontal, Metrics.chatGap)
         } else if model.startsSoon {
@@ -363,7 +369,7 @@ private struct ReadsAsItGrows: ViewModifier {
     @Binding var slow: Bool
     private struct Change: Equatable { var version: String?, connections: Int, isThrough: Bool }
     /// A turn may begin and end before the page is drawn again: then only `turnAt` tells of it.
-    private struct Rest: Equatable { var connections: Int, isAtWork: Bool?, turnAt: Date? }
+    private struct Rest: Equatable { var connections: Int, isAtWork: Bool?, turnAt: Date?, putBack: Int }
 
     func body(content: Content) -> some View {
         content.task(
@@ -378,7 +384,7 @@ private struct ReadsAsItGrows: ViewModifier {
         .task(
             id: Rest(
                 connections: model.app.connections, isAtWork: model.session?.status.isAtWork,
-                turnAt: model.session?.turnAt)
+                turnAt: model.session?.turnAt, putBack: model.app.turnsPutBack)
         ) { await model.readTurns() }
     }
 }

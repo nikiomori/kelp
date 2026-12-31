@@ -49,6 +49,13 @@ public struct RPCError: Codable, Error, Sendable, Equatable {
         .init(code: -32602, message: message, data: .string("halfTyped"))
     }
     public var isHalfTyped: Bool { data == .string("halfTyped") }
+    /// The error for a stop when only the agents that `agent` started work: no key of its own ends them.
+    public static func agentsWork(of agent: String) -> RPCError {
+        .init(
+            code: -32602, message: "Only \(agent) can stop the agents it started: ask it to.",
+            data: .string("agentsWork"))
+    }
+    public var isAgentsWork: Bool { data == .string("agentsWork") }
     /// The error for a chat that can't be opened again, because something its agent started still runs and would end.
     public static func stillRuns(_ message: String) -> RPCError {
         .init(code: -32602, message: message, data: .string("stillRuns"))

@@ -192,6 +192,8 @@ struct ChatFold: Equatable {
         ]
         return parts.compactMap(\.self).joined(separator: ", ")
     }
+    /// The plans finished in it.
+    var plans: [[ChatAims.Phase]] { work.compactMap(\.plan) }
     /// The agents it started.
     var helpers: [SessionConversation.Helper] { steps.flatMap { $0.helpers ?? [] } }
     /// What went wrong. What the user said no to didn't.

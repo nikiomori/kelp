@@ -35,10 +35,12 @@ extension SessionTurnUndo: AsyncHandled {
         }
         try await databases?.undoTurn(dbs, undone: Turns.undoneKey(id))
         do {
-            return Plan(
-                files: plan.files,
-                state: try await turns.offloads.run { [self] in try undoFiles(turns, mark, dir, plan.files, plan.now) }
-            )
+            let state = try await turns.offloads.run { [self] in
+                let state = try undoFiles(turns, mark, dir, plan.files, plan.now)
+                Log.store.attempt("noting an undone turn") { try turns.store.note(undone: true, mark) }
+                return state
+            }
+            return Plan(files: plan.files, state: state)
         } catch {
             let stuck = await databases?.redoTurn(Turns.undoneKey(id)) ?? []
             guard let stayed = Databases.stayed(stuck), var said = error as? RPCError else { throw error }
@@ -84,7 +86,8 @@ extension SessionTurnRedo: AsyncHandled {
     var fence: Fence { Fence(actsOn: id) }
     func handle(_ turns: Turns) async throws -> Done {
         try await turns.offloads.run { [self] in
-            let (_, dir) = try turns.place(session: id, turn: turn), remotes = turns.remotes, ref = Turns.undoneRef(id)
+            let (mark, dir) = try turns.place(session: id, turn: turn), remotes = turns.remotes,
+                ref = Turns.undoneRef(id)
             guard let before = try turns.kept(ref, in: dir) else {
                 throw RPCError.invalidParams("There's no undo to take back here.")
             }
@@ -94,6 +97,7 @@ extension SessionTurnRedo: AsyncHandled {
                 remotes: remotes)
             try Git.setRef(ref, to: nil, cwd: dir, remotes: remotes)
             try Git.setRef(staged, to: nil, cwd: dir, remotes: remotes)
+            Log.store.attempt("noting a redone turn") { try turns.store.note(undone: false, mark) }
         }
         let failed = await turns.databases.databases?.redoTurn(Turns.undoneKey(id)) ?? []
         guard failed.isEmpty else {

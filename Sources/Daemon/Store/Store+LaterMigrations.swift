@@ -143,6 +143,9 @@ extension Store {
             try db.alter(table: "turn") { t in t.add(column: "databases", .boolean) }
             try db.execute(sql: "UPDATE turn SET databases = 0 WHERE endTree IS NOT NULL")
         }
+        migrator.registerMigration("turn.undone") { db in   // `Mark.undone`
+            try db.alter(table: "turn") { t in t.add(column: "undone", .text) }
+        }
         migrator.registerMigration("taskTree.files") { db in   // `TaskTree.files`
             try db.alter(table: "taskTree") { t in t.add(column: "files", .text) }
         }

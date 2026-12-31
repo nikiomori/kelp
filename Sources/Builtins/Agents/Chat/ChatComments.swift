@@ -46,7 +46,7 @@ extension ChatModel {
 
     func showComments() {
         guard let workspace = session?.worktreeId else { return }
-        _ = app.workbench.openBeside(TabURI.diff(workspace), in: workspace)
+        _ = app.workbench.openBeside(TabURI.diff(workspace), in: workspace, of: id)
     }
 
     /// Sends the comments with `text` as one message.

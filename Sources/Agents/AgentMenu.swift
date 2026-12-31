@@ -59,7 +59,10 @@ public struct AgentMenu: Equatable, Sendable {
         return (labels, question, command) == (other.labels, other.question, other.command) && words == other.words
             && isCut == other.isCut
     }
-    /// The answer "allow" or "deny" stands for.
+    /// An answer kept for this chat alone: Claude Code's "… during this session", Codex's "… for this command in this
+    /// session" or "… for these files". "Don't ask again for npm test commands" is saved for good.
+    public static let forThisChat = #"Yes\b.*(\b(during|in|for) this (session|conversation)|for these files)\b"#
+    /// The answer "allow", "deny" or "session" stands for.
     public func option(for answer: String) -> Option? {
         switch answer {
         // The one for this time: "Yes, and don't ask again" is another answer.
@@ -70,6 +73,7 @@ public struct AgentMenu: Equatable, Sendable {
             }
                 ?? options.first { $0.label.contains(Self.once) && !$0.label.hasSuffix("…") }
         case "deny": options.first { Self.isNo($0.label) && !$0.label.contains(/^Never\b|in the future/) }
+        case "session": options.first { $0.label.range(of: "^" + Self.forThisChat, options: .regularExpression) != nil }
         default: options.first { $0.label == answer }
         }
     }

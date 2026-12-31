@@ -11,10 +11,18 @@ struct ChatAimsReader: Sendable {
     private var making: [String: Task] = [:]
     private var goal: ChatAims.Goal?, plan: [ChatAims.Phase] = []
 
+    private var all: [ChatAims.Phase] {
+        (tasks.isEmpty ? plan : [.init(items: tasks.map(Self.shown))]).filter { !$0.items.isEmpty }
+    }
+    /// The plan once every step of it is done.
+    var finished: [ChatAims.Phase]? {
+        let all = all
+        return all.isEmpty || all.contains { $0.done < $0.items.count } ? nil : all
+    }
+
     /// nil for a chat with neither. A plan whose every step is done is none.
     var aims: ChatAims? {
-        let plan = tasks.isEmpty ? plan : [.init(items: tasks.map(Self.shown))]
-        let open = plan.contains { $0.done < $0.items.count } ? plan.filter { !$0.items.isEmpty } : []
+        let open = finished == nil ? all : []
         return open.isEmpty && goal == nil ? nil : ChatAims(plan: open, goal: goal)
     }
 

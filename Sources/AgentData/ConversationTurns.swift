@@ -6,6 +6,9 @@ import Foundation
 /// files, ran 1 command"). It reads the files of Claude Code, Codex, pi and oh-my-pi, and those
 /// `ChatLines` rewrites.
 public enum ConversationTurns {
+    /// The most of a run's thinking kept.
+    public static let longestThought = 20_000
+
     public struct Turn: Equatable, Sendable {
         public enum Role: String, Sendable { case user, did, agent }
         public var role: Role, text: String
@@ -102,8 +105,6 @@ public enum ConversationTurns {
         private(set) var at: String?   // the entry's being read
         private var before: String?   // of what came before it
         private var thought: SessionConversation.Thought?   // not followed by a step or words yet
-        /// The most of a run's thinking kept.
-        static let longestThought = 20_000
 
         struct Source {
             /// The time of the entry it began with, as the file has it.
@@ -323,7 +324,8 @@ public enum ConversationTurns {
             let took = JSONL.date(at).flatMap { end in JSONL.date(before).map { max(0, end.timeIntervalSince($0)) } }
             let all = [thought?.text, text].compactMap { $0 }.joined(separator: "\n\n")
             thought = .init(
-                text: String(all.prefix(Self.longestThought)), seconds: (thought?.seconds ?? 0) + (took ?? 0))
+                text: String(all.prefix(ConversationTurns.longestThought)),
+                seconds: (thought?.seconds ?? 0) + (took ?? 0))
         }
 
         mutating func add(
