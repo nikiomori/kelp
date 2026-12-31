@@ -385,8 +385,10 @@ extension BrowserTab {
     func run(_ body: String, _ args: [String: Any] = [:], page: Bool = false) async throws -> Any? {
         guard signInCover == nil else { throw Self.shutOut }   // a command that was under way
         do {
-            return try await web.callAsyncJavaScript(
-                body, arguments: args, in: nil, contentWorld: page ? .page : Self.world)
+            return try await BrowserWeb.$actsForUser.withValue(true) {
+                try await web.callAsyncJavaScript(
+                    body, arguments: args, in: nil, contentWorld: page ? .page : Self.world)
+            }
         } catch  where signInCover != nil {
             throw Self.shutOut   // the sign-in took the page it was waiting on
         } catch let error as NSError where error.userInfo["WKJavaScriptExceptionMessage"] != nil {

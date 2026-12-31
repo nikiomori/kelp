@@ -155,8 +155,9 @@ public struct WorkspaceLayout: Codable, Equatable {
         return model.id
     }
 
+    /// Brings a tab in front. One that is there already isn't left (`leaveFront`): a tab just added is selected again.
     public mutating func select(_ tab: String) {
-        leaveFront()
+        if focusedGroup?.selectedTab?.id != tab { leaveFront() }
         bringForward(tab)
     }
     mutating func bringForward(_ tab: String) {
@@ -167,7 +168,7 @@ public struct WorkspaceLayout: Codable, Equatable {
 
     /// Goes to a pane, with the tab it shows.
     public mutating func focus(pane: String) {
-        leaveFront()
+        if focusedGroup?.id != pane { leaveFront() }
         focused = pane
     }
 

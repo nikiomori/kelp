@@ -516,6 +516,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Browser/PageLogins.swift": (
             1, "a frame a password was sent in is gone: nothing of its site came in its place for a moment"
         ),
+        "Builtins/Browser/PasswordsTab.swift": (
+            1, "the list waits a second for what the password managers have, then shows without it: one may be syncing"
+        ),
         "Builtins/Browser/HiddenSignIn.swift": (
             1, "Kelp signing an agent in looks whether the page has its form, and took it: WebKit says neither"
         ),
@@ -746,6 +749,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Agents/Chat/ChatBlock.swift": (2, "a picture an answer names, shown: its date, and an SVG's bytes"),
         "Builtins/Agents/Chat/ChatWords.swift": (1, "whether a project has git, before a name is looked for in it"),
+        "Builtins/Agents/Overview/DraftStage.swift": (1, "a draft's picture, from the copy kelpd keeps in Kelp's home"),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),
         "Builtins/Browser/BrowserDownloads.swift": (
             3, "a download's folder (~/Downloads, or Kelp's temporary one), a name not taken there, a PDF saved in it"

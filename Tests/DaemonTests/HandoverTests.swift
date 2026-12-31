@@ -61,6 +61,7 @@ private let readAndEcho = "echo before; while read l; do echo got-$l; done"
         "wentOn",   // whether a request fails is read off the screen anew
         "saying", "thinking",   // shown again from the conversation's file once they are over
         "tuning",   // a change of the model under way ends with the daemon that presses its keys
+        "awaySince",   // counted again from the last thing printed (`tellBox`)
         "dialog", "shown", "runsWith", "seen"   // read off the screen again
     ]
     #expect(

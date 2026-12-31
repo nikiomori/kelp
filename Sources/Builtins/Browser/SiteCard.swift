@@ -1,5 +1,5 @@
-// The card under the site's icon in the address's plate: whether the way to the site is encrypted, and what the site
-// may do without asking, each changed in its place.
+// The card under the site's icon in the address's plate: whether the way to the site is encrypted, what its pages get
+// (SiteRules.swift) and what the site may do without asking, each changed in its place.
 import AppKit
 import DesignKit
 import KelpKit
@@ -160,8 +160,18 @@ struct SiteCard: View {
                 .foregroundStyle(way.isSafe ? Color.primary : .red)
                 .padding(Metrics.inset)
             Divider()
-            if !wishes.isEmpty {
-                VStack(spacing: 0) { ForEach(wishes, id: \.self, content: row) }.padding(.vertical, Metrics.gap)
+            if !tab.rules.isEmpty || !wishes.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(tab.rules, id: \.self) { rule in
+                        row(rule.symbol, rule.name, follows(rule), [true, false]) {
+                            $0 ? String(localized: "On") : String(localized: "Off")
+                        }
+                    }
+                    ForEach(wishes, id: \.self) { wish in
+                        row(wish.symbol, wish.name, answer(to: wish), SiteAnswer.allCases, called: \.name)
+                    }
+                }
+                .padding(.vertical, Metrics.gap)
                 Divider()
             }
             Button("Clear Cookies and Data…") {
@@ -180,32 +190,41 @@ struct SiteCard: View {
             Text(verbatim: words)
         }
     }
-    private func row(_ wish: SiteWish) -> some View {
+    private func row<Answer: Hashable>(
+        _ symbol: String, _ name: String, _ now: Binding<Answer>, _ all: [Answer], called: @escaping (Answer) -> String
+    ) -> some View {
         HStack {
-            line(wish.symbol, wish.name)
+            line(symbol, name)
             Spacer()
             Menu {
-                Picker(selection: answer(to: wish)) {
-                    ForEach(SiteAnswer.allCases, id: \.self) { Text(verbatim: $0.name) }
+                Picker(selection: now) {
+                    ForEach(all, id: \.self) { Text(verbatim: called($0)) }
                 } label: {
-                    Text(verbatim: wish.name)
+                    Text(verbatim: name)
                 }
                 .pickerStyle(.inline).labelsHidden()
             } label: {
                 HStack(spacing: Metrics.gapTight) {
-                    Text(verbatim: tab.answer(wish).name)
+                    Text(verbatim: called(now.wrappedValue))
                     Image(systemName: "chevron.down").imageScale(.small)
                 }
                 .foregroundStyle(.secondary).contentShape(.rect)
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-            .accessibilityLabel(wish.name).accessibilityValue(tab.answer(wish).name)
+            .accessibilityLabel(name).accessibilityValue(called(now.wrappedValue))
         }
         .font(.ui(TextSize.row))
         .padding(.horizontal, Metrics.inset)
         .frame(minHeight: TextSize.of(Metrics.rowSection))
     }
     /// Only for the card's own site: the page may have gone to another by the time of the click.
+    func follows(_ rule: SiteRule) -> Binding<Bool> {
+        Binding {
+            tab.follows(rule)
+        } set: {
+            if tab.listed == site { tab.set(rule, $0) }
+        }
+    }
     func answer(to wish: SiteWish) -> Binding<SiteAnswer> {
         Binding {
             tab.answer(wish)

@@ -53,6 +53,48 @@ final class BrowserWeb: WKWebView {
         unsafeBitCast(method, to: Set.self)(self, name, true)
     }
 
+    /// Whether the scripts asked for now do what the user would, as an agent's do (`BrowserTab.run`).
+    @TaskLocal static var actsForUser = false
+    typealias Answer = @MainActor @Sendable (Any?, (any Error)?) -> Void
+
+    /// Kelp's own scripts, which look at the page or dress it, don't count as the user's click. WebKit takes every
+    /// script of the app's for one, and a page clicked once may start sound and ask before it closes: each did, as
+    /// soon as Kelp had looked for a sign-in on it. The short `evaluateJavaScript(_:)` still counts, for what the user
+    /// pressed in Kelp and WebKit does only then, as putting a video over the other windows.
+    /// Limit: neither call is public. Without them every script counts.
+    override func __evaluateJavaScript(
+        _ script: String, inFrame frame: WKFrameInfo?, in world: WKContentWorld, completionHandler: Answer? = nil
+    ) {
+        let name = Selector(
+            ("_evaluateJavaScript:withSourceURL:inFrame:inContentWorld:withUserGesture:completionHandler:"))
+        guard !Self.actsForUser, responds(to: name), let method = method(for: name) else {
+            return super.__evaluateJavaScript(script, inFrame: frame, in: world, completionHandler: completionHandler)
+        }
+        typealias Evaluate =
+            @convention(c) (
+                NSObject, Selector, String, URL?, WKFrameInfo?, WKContentWorld, Bool,
+                (@convention(block) (Any?, (any Error)?) -> Void)?
+            ) -> Void
+        unsafeBitCast(method, to: Evaluate.self)(self, name, script, nil, frame, world, false, completionHandler)
+    }
+    override func __callAsyncJavaScript(
+        _ body: String, arguments: [String: Any]?, inFrame frame: WKFrameInfo?, in world: WKContentWorld,
+        completionHandler: Answer? = nil
+    ) {
+        let name = Selector(
+            ("_callAsyncJavaScript:arguments:inFrame:inContentWorld:withUserGesture:completionHandler:"))
+        guard !Self.actsForUser, responds(to: name), let method = method(for: name) else {
+            return super.__callAsyncJavaScript(
+                body, arguments: arguments, inFrame: frame, in: world, completionHandler: completionHandler)
+        }
+        typealias Call =
+            @convention(c) (
+                NSObject, Selector, String, [String: Any]?, WKFrameInfo?, WKContentWorld, Bool,
+                (@convention(block) (Any?, (any Error)?) -> Void)?
+            ) -> Void
+        unsafeBitCast(method, to: Call.self)(self, name, body, arguments, frame, world, false, completionHandler)
+    }
+
     /// How a link opens from the menu: in a tab behind, over the page, or beside it.
     enum Way { case behind, look, split }
     /// What the last right click was on, until its menu closes.

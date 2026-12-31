@@ -51,7 +51,7 @@ extension OneAtATime {
             _ = try await tab.web.evaluateJavaScript("setTimeout(() => { for (;;); }, 0); 0")
             #expect(rig.window.performKeyEquivalent(with: try key("e", 14, .command, in: rig.window)))
             #expect(try await waitFor { tab.asked.hangs })   // WebKit waits three seconds
-            #expect(!box.isHeard())
+            #expect(!box.isHeard() && tab.stuck.words == ["This page isn’t answering"])
 
             let process = try #require(tab.webProcess)
             tab.asked.crashes = [Date(), Date()]
@@ -63,6 +63,7 @@ extension OneAtATime {
                     tab.webProcess.map { $0 != process } == true && tab.page.title == title && !tab.web.isLoading
                 })
             #expect(try await rig.read("document.title") == title && !tab.asked.hangs)   // it answers
+            #expect(tab.stuck.words.isEmpty)
             #expect(box.isHeard() && tab.failed == nil && scripts.withLock { $0 } == (next.isEmpty ? 2 : 1))
         }
 

@@ -25,7 +25,7 @@ extension GitHub {
     }
 
     struct RawRollup: Decodable {
-        var name: String?, context: String?, workflowName: String?, startedAt: String?
+        var name: String?, context: String?, workflowName: String?, startedAt: String?, completedAt: String?
         var status: String?, conclusion: String?, state: String?
     }
     /// A person (login) or a team (name) asked for a review.
@@ -59,28 +59,37 @@ extension GitHub {
 
     private enum Verdict { case passed, failed, pending, none }
     private static func summarize(_ rollup: [RawRollup]) -> PullRequest.Checks {
-        let all = verdicts(rollup).values
-        return .init(
+        let latest = latest(rollup), all = latest.values.map(verdict)
+        var checks = PullRequest.Checks(
             passed: all.count { $0 == .passed }, failed: all.count { $0 == .failed },
             pending: all.count { $0 == .pending })
+        let starts = latest.values.compactMap { $0.startedAt.flatMap(CIRuns.date) }
+        let ends = latest.values.compactMap { $0.completedAt.flatMap(CIRuns.date) }
+        // GitHub dates a check that hasn't ended in the year 1.
+        if checks.pending == 0, let start = starts.min(), let end = ends.max(), end > start {
+            checks.took = end.timeIntervalSince(start)
+        }
+        return checks
     }
-    /// How each check stands, by workflow/name. The rollup keeps check runs from superseded workflow runs; only the
-    /// latest counts.
-    private static func verdicts(_ rollup: [RawRollup]) -> [String: Verdict] {
+    /// How each check stands, by workflow/name.
+    private static func verdicts(_ rollup: [RawRollup]) -> [String: Verdict] { latest(rollup).mapValues(verdict) }
+    /// The rollup keeps check runs from superseded workflow runs; only the latest counts.
+    private static func latest(_ rollup: [RawRollup]) -> [String: RawRollup] {
         var latest: [String: RawRollup] = [:]
         for check in rollup {
             let key = "\(check.workflowName ?? "")/\(check.name ?? check.context ?? "")"
             if let old = latest[key], (old.startedAt ?? "") > (check.startedAt ?? "") { continue }
             latest[key] = check
         }
-        return latest.mapValues { check in
-            // CheckRun has status+conclusion; StatusContext has only state.
-            switch check.status.map({ $0 == "COMPLETED" ? check.conclusion ?? "" : "PENDING" }) ?? check.state ?? "" {
-            case "SUCCESS": .passed
-            case "PENDING", "EXPECTED": .pending
-            case "FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE": .failed
-            default: .none   // NEUTRAL, SKIPPED, STALE
-            }
+        return latest
+    }
+    private static func verdict(_ check: RawRollup) -> Verdict {
+        // CheckRun has status+conclusion; StatusContext has only state.
+        switch check.status.map({ $0 == "COMPLETED" ? check.conclusion ?? "" : "PENDING" }) ?? check.state ?? "" {
+        case "SUCCESS": .passed
+        case "PENDING", "EXPECTED": .pending
+        case "FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE": .failed
+        default: .none   // NEUTRAL, SKIPPED, STALE
         }
     }
 }

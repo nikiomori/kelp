@@ -10,8 +10,7 @@ import WorkbenchKit
 @MainActor @Observable
 final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMessageHandler, NSTextFieldDelegate {
     private static let progressHeight: CGFloat = 2   // the loading line
-    let view: NSView
-    let web: WKWebView
+    let view: NSView, web: WKWebView
     let address = AddressField()
     /// The key at the end of the address field (`PasswordKey`).
     @ObservationIgnored private(set) lazy var key = PasswordKey(self)
@@ -72,6 +71,9 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         button: String(localized: "Open Again"),
         tip: String(localized: "Loads the page again and returns its memory")
     ) { [weak self] in self?.openAgain() }
+    @ObservationIgnored private(set) lazy var stuck = PageLine(button: String(localized: "Open Again")) { [weak self] in
+        self?.reloadPage()
+    }
     /// What the page is tested under (BrowserConditions.swift), the line that says it, and what slows its process.
     var conditions = PageConditions()
     @ObservationIgnored private(set) lazy var changed = PageLine(
@@ -232,7 +234,7 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         let box = BrowserBox()
         view = box
         super.init()
-        let under = stacked(agentSlot, changed, growth, body)
+        let under = stacked(agentSlot, changed, growth, stuck, body)
         ownContent = home == nil ? stacked(bar, under) : placeBar.stack(bar, over: under, on: app.workbench.placeCard())
         pageArea.pin(ownContent)
         box.pin(stacked(switchSlot, pageArea))
@@ -310,8 +312,8 @@ final class BrowserTab: NSObject, SoundingTab, WKNavigationDelegate, WKScriptMes
         box.reload = { [weak self] in self?.shownPage.reloadPage() }
         box.find = { [weak self] in self?.shownPage.finding.perform($0) }
         box.zoom = { [weak self] in self?.shownPage.zoom($0) }
-        box.isHeard = { [weak self] in self.map { $0.failed == nil && $0.webProcess != nil && !$0.asked.hangs } == true
-        }
+        box.isHeard = { [weak self] in self?.isHeard == true }
+        box.freed = { [weak self] in self?.shownPage.gavePointerBack == true }
         box.stop = { [weak self] in self?.shownPage.stopsLoading() == true }
         followSound()
         followNews()

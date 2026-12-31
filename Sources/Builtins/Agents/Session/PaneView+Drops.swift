@@ -38,27 +38,33 @@ extension PaneView {
         }
         return take(pb)
     }
-    /// Puts files, an image, a page's link or words in the message.
-    func take(_ pb: NSPasteboard) -> Bool {
-        if receive(pb) { return true }
+    /// Puts files, an image, a page's link or words in the message. False when it takes nothing of them. `told` hears
+    /// once something is in, or that a promised file didn't come: both can be long after the drop.
+    func take(_ pb: NSPasteboard, told: (@MainActor (Bool) -> Void)? = nil) -> Bool {
+        if receive(pb, told) { return true }
         let given = Dropped(pb, inTerminal: chat == nil)
-        put(given.files)
+        put(given.files, told)
         // A link says its address, not its words.
         let words = given.files.isEmpty ? NSURL(from: pb)?.absoluteString ?? given.words : given.words
-        if let words { insert(words) }
+        if let words {
+            insert(words)
+            if given.files.isEmpty { told?(true) }
+        }
         return !given.files.isEmpty || words != nil
     }
 
     /// Takes the files that a program writes only once they are dropped (Photos, Mail): each goes in when it is there.
     /// A browser promises a file too, beside the picture itself.
     /// Limit: nothing shows meanwhile, and a photo that is only in iCloud takes a while.
-    private func receive(_ pb: NSPasteboard) -> Bool {
+    private func receive(_ pb: NSPasteboard, _ told: (@MainActor (Bool) -> Void)?) -> Bool {
         guard pb.availableType(from: [.fileURL, .URL]) == nil,
             let promised = pb.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver],
             !promised.isEmpty, let folder = Dropped.folder()
         else { return false }
+        keepKeys()   // now, as any drop does: when a file comes, the user may type elsewhere
         Self.receive(promised, folder) { [weak self, app, sessionId] file in
-            if let file { return self?.put([file.path]) ?? () }
+            if let file { return self?.add([file.path], told) ?? () }
+            if let told { return told(false) }
             let name = app.session(sessionId).map(app.catalog.displayName) ?? ""
             Banner.show(String(localized: "Couldn’t add it to the message to \(name)"), style: .error)
         }
@@ -75,22 +81,30 @@ extension PaneView {
     }
 
     private var isOnHost: Bool { app.session(sessionId).map { TerminalPaths.host($0.cwd) != nil } ?? false }
-    /// Puts files in the message, on a host once they are copied there.
-    private func put(_ files: [String]) {
+    /// Puts files in the message and the keys with them.
+    private func put(_ files: [String], _ told: (@MainActor (Bool) -> Void)? = nil) {
         guard !files.isEmpty else { return }
-        guard isOnHost else { return attach(files.map(TerminalPaths.onHost)) }
-        Task { [weak self] in await self?.insertFiles(files) }
+        keepKeys()
+        add(files, told)
+    }
+    /// Puts files in the message, on a host once they are copied there. The keys stay where they are by then.
+    private func add(_ files: [String], _ told: (@MainActor (Bool) -> Void)?) {
+        guard isOnHost else {
+            attach(files.map(TerminalPaths.onHost))
+            told?(true)
+            return
+        }
+        Task { [weak self] in if await self?.insertFiles(files) != nil { told?(true) } }   // else its banner says why
     }
 
     /// Files and an image for the message: the chat view shows them as tiles, and the terminal gets their paths.
     private func attach(_ paths: [String]) {
-        if let chat { return chat.attach(paths) }
-        insert(TerminalPaste.paths(paths))
-        keepKeys()
+        if let chat { chat.attach(paths) } else { insert(TerminalPaste.paths(paths)) }
     }
     /// The keys go to the message, or stay with the page that hides it.
     private func keepKeys() {
-        if isHiddenOrHasHiddenAncestor { app.workbench.focusTab() } else { focus() }
+        if isHiddenOrHasHiddenAncestor { return app.workbench.focusTab() }
+        if let chat { chat.focusTaker() } else { focus() }
     }
 
     /// Takes the files or the image pasted into the chat view's field; false for words, which the field takes itself.
@@ -169,13 +183,16 @@ extension PaneView {
     @discardableResult func insertFile() async -> String? {
         let urls = await Self.choose(window)
         guard !urls.isEmpty else { return nil }
+        keepKeys()
         return await insertFiles(urls.map(\.path))
     }
 
     /// The files chosen in the picker go with the chat's message.
     func attachFiles() async {
         let paths = await Self.choose(window).map(\.path)
-        if !paths.isEmpty { await insertFiles(paths) }
+        guard !paths.isEmpty else { return }
+        keepKeys()
+        await insertFiles(paths)
     }
 
     /// Gives files to the session as a drop of them does: here as they are (a remote project's by their paths there),
