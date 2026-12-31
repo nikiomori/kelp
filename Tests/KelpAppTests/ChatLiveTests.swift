@@ -128,7 +128,7 @@ func aFailingRequestInWords(times: Int?, wait: TimeInterval?, why: String, next:
         (0..<drawn.pixelsHigh).compactMap { drawn.colorAt(x: x, y: $0) }.filter { $0.alphaComponent > 0.3 }
     }
     // Full white is what the mixed grey comes to: nothing in light, and no grey in dark.
-    #expect(ink.count > 500)
+    #expect(ink.count > 100)   // on a screen of 1x too, where the words have a quarter of the points
     #expect(!ink.contains { $0.alphaComponent > 0.9 && $0.brightnessComponent > 0.9 })
 }
 
