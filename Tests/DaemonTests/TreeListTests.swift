@@ -79,4 +79,10 @@ private let fake = {
     #expect(alone.contains("The user wrote: Fix the typo on the pricing page") && !alone.contains("one part of"))
     try tree.add(.init(id: "share", title: "Share", words: "Share it.", done: "It shares."))
     #expect(tree.prompt(for: tree.tasks[0]).contains("This is one part of"))
+
+    // One that begins in the middle hears what the user said of the draft, not only what the manager made of it.
+    tree.tasks[0].talk = [
+        .init(who: .user, words: "Show the page itself", draft: 1), .init(who: .manager, words: "Smaller.", draft: 1)
+    ]
+    #expect(tree.prompt(for: tree.tasks[0]).contains("wants it different: “Show the page itself” Smaller."))
 }

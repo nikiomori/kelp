@@ -72,7 +72,9 @@ extension TaskTree {
 
             It is done when: \(task.done)
             \(TreeTask.told(told))\(answers.joined())\(approved)
-            \(part) \(task.isDrawn ? TreeTask.draws : task.lands == .main ? TreeTask.goesIn : TreeTask.opens)
+            \(part)
+
+            \(task.isDrawn ? TreeTask.draws : task.lands == .main ? TreeTask.goesIn : TreeTask.opens)
             """
     }
 }
@@ -135,9 +137,18 @@ extension TreeTask {
 
     /// What was to be different in the drafts so far, for an agent that begins in the middle.
     fileprivate var changes: String? {
-        let said = (talk ?? []).filter { $0.who == .manager }.map(\.words)
+        let said = (talk ?? []).map { $0.who == .user ? "“\($0.words)”" : $0.words }
         return said.isEmpty
             ? nil : "The user saw a draft already and wants it different: \(said.joined(separator: " "))"
+    }
+
+    /// What its agent is told when its draft is to change: what the user said since it was made, as they said it, and
+    /// what the manager adds.
+    func redraw(_ words: String) -> String {
+        let said = (talk ?? []).filter { $0.who == .user && $0.draft == draft?.number }.map(\.words)
+        let theirs = said.isEmpty ? "" : "The user said: \(said.joined(separator: "\n"))\n\n"
+        return "Change the draft before anything is built. \(theirs)\(words)\n\nThen show it with `kelp tree draft` as "
+            + "before, its first line saying what is different, and end your turn."
     }
 
     /// What its agent is told once the user said OK.

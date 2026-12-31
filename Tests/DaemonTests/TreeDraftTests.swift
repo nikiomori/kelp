@@ -75,7 +75,14 @@ private struct Drawing {
 
     _ = try TreeRevise(id: r.goal, task: "share", words: "Put it under the title.").handle(r.trees)
     #expect(
-        r.told.withLock { $0.last }?.hasPrefix("\(r.chat): Change the draft before anything is built: Put it") == true)
+        r.told.withLock { $0.last }?.hasPrefix(
+            """
+            \(r.chat): Change the draft before anything is built. The user said: Under the title
+
+            Put it under the title.
+
+            Then show it
+            """) == true, "its agent gets the user's own words, not only what the manager made of them")
     #expect(try r.task().state == .working)
     try r.show("It is under the title now")
     _ = try TreeApprove(id: r.goal, task: "share", draft: 2, option: "In the menu").handle(r.trees)
