@@ -32,8 +32,7 @@ struct ChatTold: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
             Button {
-                model.holds = true
-                withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
+                model.unfolds { open.toggle() }
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
                     Text("What Kelp told the agent")
@@ -49,5 +48,7 @@ struct ChatTold: View {
                     .fixedSize(horizontal: false, vertical: true).padding(.leading, Metrics.inset)
             }
         }
+        // As it shuts, its words would lie over the answer under the band.
+        .clipShape(Rectangle().inset(by: -Metrics.gap))
     }
 }

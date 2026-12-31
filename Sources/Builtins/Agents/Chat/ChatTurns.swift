@@ -218,7 +218,7 @@ struct PromptBand: View {
         }
         let (rest, comments) = cut(ChatPicture.split(text, pictures).words, at: CommentSend.heading)
         let (all, extras) = cut(rest, at: ChatExtra.heading)
-        let (words, told) = cut(all, at: TaskBrief.opens)
+        let (words, told) = TaskBrief.parts(all)
         return (words, told, extras, comments)
     }
 }
