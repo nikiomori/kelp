@@ -18,7 +18,7 @@ extension ChatModel {
     /// Whether the agent's model, effort and mode can be changed from here: on this Mac, on Claude Code's own screens,
     /// by Kelp's plugin in the agent, or by opening the chat again.
     var canTune: Bool {
-        guard let session, session.status != .exited else { return false }
+        guard let session, session.status != .exited, beginning == nil || beginning?.like != nil else { return false }
         return isPlugged
             || (isClaude || tuned != nil) && session.tmux == nil
                 && AgentCatalog.host(app.worktree(session.worktreeId)) == nil
@@ -39,6 +39,7 @@ extension ChatModel {
 
     /// What the chat runs with. A change shows at once, and an agent that is only starting says nothing yet.
     var setup: ChatSetup? {
+        if let beginning { return beginning.setup }
         guard let due else { return conversation?.setup }
         let read = conversation?.setup, from = changing?.from
         var setup = ChatSetup(
@@ -85,17 +86,22 @@ extension ChatModel {
     /// this folder is shown at once, and it is asked again once for as long as the chat is shown. Kelp's plugin has
     /// them ready, and says when they change, so they are read each time.
     func offers() async -> SessionOffers.Offers {
+        guard beginning == nil || beginning?.like != nil else { return .init() }
+        let asks = beginning?.like?.id ?? id, isNear = beginning?.isNear != false
         let kept = app.part { ChatOffers() }, place = place
         if isPlugged { asked = nil }
         let task =
             asked
-            ?? Task { [app, id] in
-                let offers = await app.quiet(SessionOffers(id: id))
-                if let offers, offers != .init() { kept.byPlace[place] = offers }
+            ?? Task { [app] in
+                var offers = await app.quiet(SessionOffers(id: asks))
+                if !isNear { offers?.commands = [] }   // some are of the other project
+                if let offers, offers != .init() {
+                    if isNear { kept.byPlace[place] = offers } else { beginning?.offers = offers }
+                }
                 return offers
             }
         asked = task
-        if !isPlugged, let known = kept.byPlace[place] { return known }
+        if !isPlugged, let known = kept.byPlace[place] ?? beginning?.offers { return known }
         guard let offers = await task.value, offers != .init() else {
             asked = nil
             return .init()
@@ -105,6 +111,7 @@ extension ChatModel {
 
     /// Changes one of them for this chat. The line shows what the chat's file and screen then say.
     func tune(_ change: SessionTune) {
+        guard beginning == nil else { return beginning?.pick(change, from: offered?.models ?? []) ?? () }
         let before = lastChange, claude = isClaude, plugged = isPlugged
         let model = plugged ? offered?.models.first { $0.id == change.model } : nil
         // These take a model with its effort, and it stays when the new one has it too.

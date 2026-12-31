@@ -69,74 +69,6 @@
         }
       }
     },
-    "%@ builds it": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ делает"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ baut es"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ lo construye"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@が作る"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 来做"
-          }
-        }
-      }
-    },
-    "%@ draws draft %lld": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ рисует черновик %2$lld"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ zeichnet Entwurf %2$lld"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ dibuja el borrador %2$lld"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@がドラフト%2$lldを作成"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ 画草稿 %2$lld"
-          }
-        }
-      }
-    },
     "%@ isn’t signed in.": {
       "localizations": {
         "ru": {
@@ -417,148 +349,36 @@
         }
       }
     },
-    "%lld things are waiting for you": {
+    "A new chat starts with your message.": {
       "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld thing is waiting for you"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld things are waiting for you"
-                }
-              }
-            }
-          }
-        },
-        "ru": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Вас ждёт %lld дело"
-                }
-              },
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Вас ждут %lld дела"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Вас ждут %lld дел"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Вас ждёт %lld дела"
-                }
-              }
-            }
-          }
-        },
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Sache wartet auf Sie"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Sachen warten auf Sie"
-                }
-              }
-            }
-          }
-        },
-        "es": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld cosa te espera"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld cosas te esperan"
-                }
-              }
-            }
-          }
-        },
-        "ja": {
-          "variations": {
-            "plural": {
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld件があなたを待っています"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans": {
-          "variations": {
-            "plural": {
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "有 %lld 件事在等你"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Add Pictures…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Добавить картинки…"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bilder hinzufügen …"
+            "value": "Ein neuer Chat beginnt mit Ihrer Nachricht."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añadir imágenes…"
+            "value": "Un chat nuevo empieza con tu mensaje."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "画像を追加…"
+            "value": "新しいチャットがあなたのメッセージから始まります。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый чат начнётся с вашего сообщения."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "添加图片…"
+            "value": "新聊天会从你的消息开始。"
           }
         }
       }
@@ -597,36 +417,70 @@
         }
       }
     },
-    "Answered you": {
+    "After every limit": {
       "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ответил вам"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hat Ihnen geantwortet"
+            "value": "Nach jedem Limit"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Te respondió"
+            "value": "Tras cada límite"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "あなたに返答しました"
+            "value": "制限のたびに"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После каждого лимита"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已回复你"
+            "value": "每次达到限额后"
+          }
+        }
+      }
+    },
+    "Also stops %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beendet auch %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "También detiene %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@も停止します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Также остановит %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同时会停止 %@。"
           }
         }
       }
@@ -661,40 +515,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "在“%@”中提问"
-          }
-        }
-      }
-    },
-    "Asks you something": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Спрашивает вас"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fragt Sie etwas"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Te pregunta algo"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "あなたに質問中"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在问你一个问题"
           }
         }
       }
@@ -767,74 +587,6 @@
         }
       }
     },
-    "Builds it": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Собирает"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Baut es"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lo compila"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ビルド中"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在构建"
-          }
-        }
-      }
-    },
-    "Can’t be merged yet": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Пока нельзя влить"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch nicht mergebar"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aún no se puede fusionar"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "まだマージできません"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂时无法合并"
-          }
-        }
-      }
-    },
     "Can’t open this page": {
       "localizations": {
         "ru": {
@@ -865,40 +617,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法打开此页面"
-          }
-        }
-      }
-    },
-    "Changes files": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Меняет файлы"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ändert Dateien"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cambia archivos"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ファイルを変更中"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在修改文件"
           }
         }
       }
@@ -937,36 +655,104 @@
         }
       }
     },
-    "Checked and merged “%@”": {
+    "Continue after a plan limit": {
       "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Проверил и влил «%@»"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hat „%@“ geprüft und gemergt"
+            "value": "Nach einem Plan-Limit fortfahren"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revisó y fusionó «%@»"
+            "value": "Continuar tras un límite del plan"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%@」を確認してマージしました"
+            "value": "プランの制限後に続行"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжать после лимита плана"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "检查并合并了“%@”"
+            "value": "达到套餐限额后继续"
+          }
+        }
+      }
+    },
+    "Copy Source": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quelltext kopieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar código fuente"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ソースをコピー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать исходный текст"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝源码"
+          }
+        }
+      }
+    },
+    "Copy Table": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabelle kopieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar tabla"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表をコピー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать таблицу"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝表格"
           }
         }
       }
@@ -1006,138 +792,36 @@
         }
       }
     },
-    "Draws a draft": {
+    "Every chat, a minute after its limit resets, even with Kelp’s window closed.": {
       "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Рисует черновик"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zeichnet einen Entwurf"
+            "value": "Jeder Chat, eine Minute nach dem Zurücksetzen seines Limits, auch bei geschlossenem Kelp-Fenster."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dibuja un borrador"
+            "value": "Cada chat, un minuto después de restablecerse su límite, aunque la ventana de Kelp esté cerrada."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ドラフトを作成中"
+            "value": "すべてのチャットが、制限のリセットの1分後に続行します。Kelpのウインドウを閉じていても同じです。"
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在画草稿"
-          }
-        }
-      }
-    },
-    "Draws draft %lld": {
-      "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Рисует черновик %lld"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zeichnet Entwurf %lld"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dibuja el borrador %lld"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ドラフト%lldを作成中"
+            "value": "Каждый чат, через минуту после сброса лимита, даже с закрытым окном Kelp."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在画草稿 %lld"
-          }
-        }
-      }
-    },
-    "Gave you %@’s draft %lld of “%@”": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Передал вам черновик %2$lld «%3$@» от %1$@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gab Ihnen Entwurf %2$lld von %1$@ zu „%3$@“"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Te pasó el borrador %2$lld de %1$@ de «%3$@»"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@の「%3$@」のドラフト%2$lldを届けました"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "把 %1$@ 的“%3$@”草稿 %2$lld 交给了你"
-          }
-        }
-      }
-    },
-    "Gave you %@’s draft of “%@”": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Передал вам черновик «%2$@» от %1$@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gab Ihnen den Entwurf von %1$@ zu „%2$@“"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Te pasó el borrador de %1$@ de «%2$@»"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@の「%2$@」のドラフトを届けました"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "把 %1$@ 的“%2$@”草稿交给了你"
+            "value": "每个聊天都会在限额重置一分钟后继续，即使 Kelp 的窗口已关闭。"
           }
         }
       }
@@ -1313,36 +997,70 @@
         }
       }
     },
-    "It goes into main": {
+    "In Chats": {
       "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Попадает в main"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Es kommt in main"
+            "value": "In Chats"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entra en main"
+            "value": "En los chats"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "mainに入る"
+            "value": "チャット内"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В чатах"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "进入 main"
+            "value": "聊天中"
+          }
+        }
+      }
+    },
+    "It goes on at %@ by itself, even with its window closed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es geht um %@ von selbst weiter, auch bei geschlossenem Fenster."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continúa por sí solo a las %@, aunque la ventana esté cerrada."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウを閉じていても、%@に自動で続行します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чат продолжится сам в %@, даже с закрытым окном."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将于 %@ 自动继续，即使窗口已关闭。"
           }
         }
       }
@@ -1626,240 +1344,104 @@
         }
       }
     },
-    "Nothing is waiting for you": {
+    "Send in a New Chat": {
       "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вас ничего не ждёт"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nichts wartet auf Sie"
+            "value": "In neuem Chat senden"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nada te espera"
+            "value": "Enviar en un chat nuevo"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "あなたを待っているものはありません"
+            "value": "新しいチャットで送信"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить в новом чате"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有事情在等你"
+            "value": "在新聊天中发送"
           }
         }
       }
     },
-    "Passed your words about “%@” on to %@": {
+    "Shorten and Send Again": {
       "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Передал ваши слова о «%1$@» агенту %2$@"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gab Ihre Worte zu „%1$@“ an %2$@ weiter"
+            "value": "Kürzen und erneut senden"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pasó tus palabras sobre «%1$@» a %2$@"
+            "value": "Resumir y reenviar"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%1$@」についての言葉を%2$@に伝えました"
+            "value": "短縮して再送信"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сократить и отправить снова"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把你对“%1$@”的话转给了 %2$@"
+            "value": "精简后重新发送"
           }
         }
       }
     },
-    "Put “%@” in line": {
+    "Shortening keeps a summary of it. Then your message goes again.": {
       "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Поставил «%@» в очередь"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hat „%@“ eingereiht"
+            "value": "Vom Chat bleibt eine Zusammenfassung. Danach wird Ihre Nachricht erneut gesendet."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puso «%@» en la cola"
+            "value": "Del chat se conserva un resumen. Después tu mensaje se envía de nuevo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%@」を列に並べました"
+            "value": "チャットの要約が残り、そのあとメッセージがもう一度送信されます。"
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "把“%@”排进了队列"
-          }
-        }
-      }
-    },
-    "Reads the project": {
-      "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Читает проект"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Liest das Projekt"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lee el proyecto"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プロジェクトを確認中"
+            "value": "Вместо чата останется его краткий пересказ. Затем ваше сообщение уйдёт снова."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在阅读项目"
-          }
-        }
-      }
-    },
-    "Runs a command": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Выполняет команду"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Führt einen Befehl aus"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ejecuta un comando"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "コマンドを実行中"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在运行命令"
-          }
-        }
-      }
-    },
-    "Runs the tests": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Запускает тесты"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Führt die Tests aus"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ejecuta las pruebas"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "テストを実行中"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在运行测试"
-          }
-        }
-      }
-    },
-    "The manager checks and merges it": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Менеджер проверяет и вливает"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Manager prüft und mergt es"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El gestor lo revisa y lo fusiona"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "マネージャーが確認してマージ"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理者检查并合并"
+            "value": "会保留聊天的摘要，然后重新发送你的消息。"
           }
         }
       }
@@ -2168,70 +1750,36 @@
         }
       }
     },
-    "The manager passed it on to %@": {
+    "This chat has grown longer than %@ can read.": {
       "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Менеджер передал это агенту %@"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Manager gab es an %@ weiter"
+            "value": "Dieser Chat ist länger geworden, als %@ lesen kann."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El gestor se lo pasó a %@"
+            "value": "Este chat ya es más largo de lo que %@ puede leer."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マネージャーが%@に伝えました"
+            "value": "このチャットは%@が読める長さを超えました。"
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理者转给了 %@"
-          }
-        }
-      }
-    },
-    "The manager reads it": {
-      "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Менеджер читает"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Manager liest es"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El gestor lo lee"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "マネージャーが読んでいます"
+            "value": "Чат стал длиннее, чем может прочитать %@."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "管理者正在看"
+            "value": "此聊天已超出 %@ 能读取的长度。"
           }
         }
       }
@@ -2514,104 +2062,36 @@
         }
       }
     },
-    "With the manager": {
+    "You: %@": {
       "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "У менеджера"
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beim Manager"
+            "value": "Sie: %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lo tiene el gestor"
+            "value": "Tú: %@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マネージャーが対応中"
+            "value": "あなた: %@"
           }
         },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理者处理中"
-          }
-        }
-      }
-    },
-    "You look at it": {
-      "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вы смотрите"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie sehen es an"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tú lo miras"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "あなたが見る"
+            "value": "Вы: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "由你查看"
-          }
-        }
-      }
-    },
-    "You looked at draft %lld": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вы посмотрели черновик %lld"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie haben Entwurf %lld angesehen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Viste el borrador %lld"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ドラフト%lldを見ました"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "你看了草稿 %lld"
+            "value": "你：%@"
           }
         }
       }
@@ -17367,6 +16847,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "以磅为单位，从 8 到 40。"
+          }
+        }
+      }
+    },
+    "The size of the text in a chat, in points, from 10 to 28.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер текста в чате, в пунктах, от 10 до 28."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Textgröße in einem Chat, in Punkt, von 10 bis 28."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El tamaño del texto en un chat, en puntos, de 10 a 28."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャットの文字サイズ。ポイント単位、10〜28。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天中文字的大小，以磅为单位，从 10 到 28。"
           }
         }
       }
@@ -40523,6 +40038,106 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 项检查正在运行"
+          }
+        }
+      }
+    },
+    "%lld commands running": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld command running"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commands running"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Выполняется %lld команда"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Выполняются %lld команды"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Выполняется %lld команд"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Выполняется %lld команды"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Befehl läuft"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Befehle laufen"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comando en ejecución"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comandos en ejecución"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld件のコマンドを実行中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个命令正在运行"
           }
         }
       }
@@ -65522,40 +65137,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kelp 需要为此重新打开。"
-          }
-        }
-      }
-    },
-    "Kelp types “continue” here a minute after the reset, even with its window closed.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp напечатает здесь «continue» через минуту после сброса, даже с закрытым окном."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp tippt hier eine Minute nach dem Zurücksetzen „continue“, auch wenn sein Fenster geschlossen ist."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp escribe «continue» aquí un minuto después del restablecimiento, aunque su ventana esté cerrada."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ウインドウを閉じていても、リセットの1分後にKelpがここに“continue”と入力します。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重置一分钟后，Kelp 会在这里输入“continue”，即使其窗口已关闭。"
           }
         }
       }
@@ -93979,40 +93560,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "放弃…"
-          }
-        }
-      }
-    },
-    "First task for %@": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Первая задача для %@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erste Aufgabe für %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Primera tarea para %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@の最初のタスク"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 的第一个任务"
           }
         }
       }
@@ -135259,40 +134806,6 @@
         }
       }
     },
-    "What should %@ do? ↩ starts it": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Что поручить %@? ↩ — запустить"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Was soll %@ tun? ↩ startet"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Qué debe hacer %@? ↩ lo inicia"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@に何を頼みますか？↩で開始"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "要 %@ 做什么？按 ↩ 开始"
-          }
-        }
-      }
-    },
     "Run Routine Now": {
       "localizations": {
         "ru": {
@@ -173553,40 +173066,6 @@
         }
       }
     },
-    "Something the agent started still runs. Stop it first, or send the message to a new chat.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Запущенное агентом ещё работает. Остановите это или отправьте сообщение в новый чат."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Etwas, das der Agent gestartet hat, läuft noch. Stoppen Sie es zuerst, oder senden Sie die Nachricht in einen neuen Chat."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Algo que inició el agente sigue en marcha. Detenlo primero o envía el mensaje a un chat nuevo."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "エージェントが開始した処理がまだ動いています。先に止めるか、新しいチャットに送信してください。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "智能体启动的任务仍在运行。请先停止它，或将消息发送到新对话。"
-          }
-        }
-      }
-    },
     "The agent is still at work. Stop it first.": {
       "localizations": {
         "ru": {
@@ -205391,6 +204870,1002 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加密码…"
+          }
+        }
+      }
+    },
+    "%@ builds it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ делает"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ baut es"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ lo construye"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@が作る"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 来做"
+          }
+        }
+      }
+    },
+    "%@ draws draft %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ рисует черновик %2$lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ zeichnet Entwurf %2$lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ dibuja el borrador %2$lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@がドラフト%2$lldを作成"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 画草稿 %2$lld"
+          }
+        }
+      }
+    },
+    "%lld things are waiting for you": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld thing is waiting for you"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld things are waiting for you"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Вас ждёт %lld дело"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Вас ждут %lld дела"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Вас ждут %lld дел"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Вас ждёт %lld дела"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Sache wartet auf Sie"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Sachen warten auf Sie"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld cosa te espera"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld cosas te esperan"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld件があなたを待っています"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "有 %lld 件事在等你"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Add Pictures…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить картинки…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilder hinzufügen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir imágenes…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像を追加…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加图片…"
+          }
+        }
+      }
+    },
+    "Answered you": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответил вам"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hat Ihnen geantwortet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te respondió"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなたに返答しました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已回复你"
+          }
+        }
+      }
+    },
+    "Asks you something": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрашивает вас"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragt Sie etwas"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te pregunta algo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなたに質問中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在问你一个问题"
+          }
+        }
+      }
+    },
+    "Builds it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собирает"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baut es"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo compila"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビルド中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在构建"
+          }
+        }
+      }
+    },
+    "Can’t be merged yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока нельзя влить"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nicht mergebar"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no se puede fusionar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだマージできません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法合并"
+          }
+        }
+      }
+    },
+    "Changes files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Меняет файлы"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ändert Dateien"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambia archivos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルを変更中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在修改文件"
+          }
+        }
+      }
+    },
+    "Checked and merged “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверил и влил «%@»"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hat „%@“ geprüft und gemergt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisó y fusionó «%@»"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」を確認してマージしました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查并合并了“%@”"
+          }
+        }
+      }
+    },
+    "Draws a draft": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рисует черновик"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeichnet einen Entwurf"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibuja un borrador"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ドラフトを作成中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在画草稿"
+          }
+        }
+      }
+    },
+    "Draws draft %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рисует черновик %lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeichnet Entwurf %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibuja el borrador %lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ドラフト%lldを作成中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在画草稿 %lld"
+          }
+        }
+      }
+    },
+    "Gave you %@’s draft %lld of “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передал вам черновик %2$lld «%3$@» от %1$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gab Ihnen Entwurf %2$lld von %1$@ zu „%3$@“"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te pasó el borrador %2$lld de %1$@ de «%3$@»"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@の「%3$@」のドラフト%2$lldを届けました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把 %1$@ 的“%3$@”草稿 %2$lld 交给了你"
+          }
+        }
+      }
+    },
+    "Gave you %@’s draft of “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передал вам черновик «%2$@» от %1$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gab Ihnen den Entwurf von %1$@ zu „%2$@“"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te pasó el borrador de %1$@ de «%2$@»"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@の「%2$@」のドラフトを届けました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把 %1$@ 的“%2$@”草稿交给了你"
+          }
+        }
+      }
+    },
+    "It goes into main": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Попадает в main"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es kommt in main"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entra en main"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mainに入る"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进入 main"
+          }
+        }
+      }
+    },
+    "Nothing is waiting for you": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вас ничего не ждёт"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts wartet auf Sie"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada te espera"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなたを待っているものはありません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有事情在等你"
+          }
+        }
+      }
+    },
+    "Passed your words about “%@” on to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Передал ваши слова о «%1$@» агенту %2$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gab Ihre Worte zu „%1$@“ an %2$@ weiter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasó tus palabras sobre «%1$@» a %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」についての言葉を%2$@に伝えました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把你对“%1$@”的话转给了 %2$@"
+          }
+        }
+      }
+    },
+    "Put “%@” in line": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поставил «%@» в очередь"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hat „%@“ eingereiht"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puso «%@» en la cola"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」を列に並べました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把“%@”排进了队列"
+          }
+        }
+      }
+    },
+    "Reads the project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читает проект"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liest das Projekt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lee el proyecto"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトを確認中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在阅读项目"
+          }
+        }
+      }
+    },
+    "Runs a command": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполняет команду"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Führt einen Befehl aus"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejecuta un comando"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コマンドを実行中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在运行命令"
+          }
+        }
+      }
+    },
+    "Runs the tests": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускает тесты"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Führt die Tests aus"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejecuta las pruebas"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テストを実行中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在运行测试"
+          }
+        }
+      }
+    },
+    "The manager checks and merges it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Менеджер проверяет и вливает"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Manager prüft und mergt es"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El gestor lo revisa y lo fusiona"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マネージャーが確認してマージ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理者检查并合并"
+          }
+        }
+      }
+    },
+    "The manager passed it on to %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Менеджер передал это агенту %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Manager gab es an %@ weiter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El gestor se lo pasó a %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マネージャーが%@に伝えました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理者转给了 %@"
+          }
+        }
+      }
+    },
+    "The manager reads it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Менеджер читает"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Manager liest es"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El gestor lo lee"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マネージャーが読んでいます"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理者正在看"
+          }
+        }
+      }
+    },
+    "With the manager": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У менеджера"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim Manager"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo tiene el gestor"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マネージャーが対応中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理者处理中"
+          }
+        }
+      }
+    },
+    "You look at it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы смотрите"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie sehen es an"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tú lo miras"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなたが見る"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由你查看"
+          }
+        }
+      }
+    },
+    "You looked at draft %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы посмотрели черновик %lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie haben Entwurf %lld angesehen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viste el borrador %lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ドラフト%lldを見ました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你看了草稿 %lld"
           }
         }
       }

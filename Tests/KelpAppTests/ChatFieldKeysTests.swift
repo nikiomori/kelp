@@ -275,6 +275,25 @@ extension OneAtATime {
         #expect(text.string == "Then that" && model.draft.text == text.string)
     }
 
+    /// The field grows with its words to half of the pane, then they scroll in it; a lower pane leaves it less.
+    @Test func theFieldGrowsToHalfOfThePane() async throws {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app), handle = ChatField.Handle()
+        app.sessions = [session("claude")]
+        model.show(.init(turns: [.init(id: "a", role: .agent, text: "Hi")], more: false, known: true))
+        let window = window(ChatView(model: model, watched: Watched(.conversation, in: app), field: handle), 500, 600)
+        let view = try #require(window.contentView), prompt = try #require(handle.prompt)
+        func height(_ lines: Int) async throws -> CGFloat {
+            prompt.value = Array(repeating: "Line", count: lines).joined(separator: "\n")
+            view.layoutSubtreeIfNeeded()
+            return prompt.frame.height
+        }
+        let one = try await height(1)
+        #expect(try await waitFor { try await height(9) > 8 * one })
+        #expect(try await waitFor { try await height(60) == 300 })
+        window.setContentSize(NSSize(width: 500, height: 400))
+        #expect(try await waitFor { try await height(60) == 200 })
+    }
+
     /// Page Up and Page Down go through the conversation while the field has the keys, with words in it or without;
     /// Home and End, or ⌥ with the other two, to its start and its end. What the agent says moves only a page that is at
     /// its end.

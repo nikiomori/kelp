@@ -87,7 +87,9 @@ extension ChatModel {
         let message =
             session?.role == .overview
             ? String(localized: "Write to the manager")
-            : String(localized: "Message \(app.catalog.name(session?.agent))")
+            : beginning != nil
+                ? String(localized: "What should \(app.catalog.name(session?.agent)) do?")
+                : String(localized: "Message \(app.catalog.name(session?.agent))")
         return switch asks {
         case .permission? where asksPlan, .choices? where asksPlan: String(localized: "Or say what to change")
         case .choices? where waitsToStart, .look? where waitsToStart: message   // it waits for the answer
@@ -167,18 +169,19 @@ struct AskedLines: View {
                 Spacer(minLength: 0)
                 ChatCounts(added: change.added, removed: change.removed)
             }
-            .font(.uiMono(TextSize.row))
+            .font(.chatMono(TextSize.row))
             VStack(alignment: .leading, spacing: 0) {
                 // The buttons under it stay in sight, however much changes.
                 ScrollView {
                     ChatDiffLines(
-                        lines: change.whole ? change.lines : Array(change.lines.prefix(few)), inset: Metrics.gapWide)
+                        lines: change.whole ? change.lines : Array(change.lines.prefix(few)), path: change.path,
+                        inset: Metrics.gapWide)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(maxHeight: model.most(part)).fixedSize(horizontal: false, vertical: true)
                 if !change.whole, change.lines.count > few {
                     Button(String(localized: "Show All (\(change.lines.count) lines)")) { model.change?.whole = true }
-                        .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row))
+                        .buttonStyle(PointerButtonStyle(flush: true)).font(.chat(TextSize.row))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gap)
                 }

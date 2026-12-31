@@ -7,15 +7,17 @@ struct ChatTextSpot: Comparable {
 }
 
 extension ChatMarkdown {
-    /// The texts of `blocks` that can be selected, from top to bottom. `shown` says which pictures are drawn, the
-    /// others being words.
+    /// The texts of `blocks` that can be selected, from top to bottom. `shown` says which pictures are drawn, by
+    /// their paths, and which diagrams and formulas, by their source; the others are words.
+    /// Limit: a formula drawn among words counts as its source, so a selection that starts or ends after one in its
+    /// text is off by what the source is longer.
     static func texts(_ blocks: [Block], shown: (String) -> Bool) -> [String] {
         blocks.flatMap { block -> [String] in
             switch block {
             case .text(let text, _), .item(let text, _, _): [String(text.characters)]
             case .picture(let text, let path, _, _): shown(path) ? [] : [String(text.characters)]
             case .quote(let blocks, _): texts(blocks, shown: shown)
-            case .code(let text, _): [text]
+            case .code(let text, _): shown(text) ? [] : [text]
             case .rule: []
             case .table(let rows): rows.joined().map { String($0.characters) }
             }
@@ -55,7 +57,12 @@ extension ChatMarkdown {
                     shown(path)
                         ? nil : cut(String(text.characters), &next).map { depth == 0 ? $0 : listed($0, mark, depth) }
                 case .quote(let blocks, _): plain(blocks, &next, start, end, shown)
-                case .code(let text, _): cut(text, &next)
+                case .code(let text, let language):
+                    if shown(text) {
+                        next > start.text && next <= end.text ? fenced(text, language) : nil
+                    } else {
+                        cut(text, &next)
+                    }
                 case .rule: nil
                 case .table(let rows):
                     rows.compactMap { row in

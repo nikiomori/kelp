@@ -23,7 +23,7 @@ struct ChatFoot: View {
             ChatNext(model: model, field: field)
             if model.botSleeps {
                 Text("OpenBot is closed. Writing starts it in the background.")
-                    .font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                    .font(.chat(TextSize.body)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.chatGap)
             }
             ChatFinished(model: model)
@@ -35,6 +35,7 @@ struct ChatFoot: View {
                 }
         }
         .padding(.bottom, Metrics.chatInset)
+        .modifier(ChatFollowsRunning(model: model))
         .task(id: model.session?.status) { await model.readComments() }
         // The box is left, or its message sent: what is typed on is for here.
         .onChange(of: model.editing == nil || model.sendsEdit) { if $1 { field.focus() } }
@@ -44,151 +45,9 @@ struct ChatFoot: View {
 
     private var box: some View {
         let shape = RoundedRectangle(cornerRadius: Metrics.radiusXL, style: .continuous)
-        return VStack(alignment: .leading, spacing: Metrics.lineGap) {
-            if isTold {
-                VStack(alignment: .leading, spacing: Metrics.gapWide) { told }
-                    .padding(.top, Metrics.inset).padding(.horizontal, Metrics.gap)
-            }
-            ChatFieldLine(
-                says: ChatField.width(of: model.fieldSays) ?? 0, typed: ChatField.width(of: model.draft.text)
-            ) {
-                ChatField(model: model, handle: field, picker: picker, placeholder: model.fieldSays)
-                settings
-                if showsWhen { atRest }
-            }
-            .padding(.leading, Metrics.chatGap).padding([.vertical, .trailing], Metrics.gap)
-        }
-        .background(Color(nsColor: .fillRest), in: shape)
-        .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: Metrics.sheetEdge))
-    }
-
-    /// Whether something stands over the words.
-    private var isTold: Bool {
-        model.asks != nil || !model.comments.isEmpty || !model.draft.files.isEmpty || model.misspelt != nil
-            || model.reopening != nil
-    }
-    @ViewBuilder private var told: some View {
-        if let asks = model.asks, let session = model.session {
-            // In a low pane a long command and the lines of a change give way first, so the buttons under them stay in
-            // sight. What is still too long scrolls, so the field is always there.
-            ViewThatFits(in: .vertical) {
-                ForEach([2, 3, 6], id: \.self) { part in
-                    AskCard(model: model, session: session, kind: asks, part: part)
-                        .fixedSize(horizontal: false, vertical: true)   // or a long answer is pressed to one line
-                }
-                ScrollView { AskCard(model: model, session: session, kind: asks, part: 6) }
-            }
-        }
-        if !model.comments.isEmpty || !model.draft.files.isEmpty {
-            @Bindable var model = model
-            HStack(spacing: Metrics.gapWide) {
-                if !model.comments.isEmpty { ChatComments(model: model) }
-                if !model.draft.files.isEmpty { ChatFiles(files: $model.draft.files, model: model, field: field) }
-            }
-            .padding(.horizontal, Metrics.gapWide)
-        }
-        if let missing = model.missing(model.draft) {
-            Text(verbatim: missing)
-                .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
-        }
-        if let wrong = model.misspelt {
-            Text("No command `/\(wrong.name)`. Did you mean `/\(wrong.meant)`? ↩ again sends it as text.")
-                .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
-        }
-        if let reopening = model.reopening {
-            Text(verbatim: reopening)
-                .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
-        }
-    }
-
-    /// The + and Send, with the chat's settings between them, on two lines in a pane too narrow for one. When a message
-    /// is sent stands in the settings' place where they have one line too, so the first letter changes no height.
-    @ViewBuilder private var settings: some View {
-        if let setup {
-            let settings = ChatSetupLine(model: model, setup: setup)
-            ViewThatFits(in: .horizontal) {
-                if showsWhen {
-                    ZStack(alignment: .trailing) {
-                        atRest
-                        line { ChatSetupLine(model: model, setup: setup, when: when) }
-                    }
-                }
-                line { settings }
-                settings.stacked(attach, button)
-            }
-        } else {
-            line { if showsWhen { when } }
-        }
-    }
-    /// As wide as the settings on one line, with nothing to see.
-    private var atRest: some View {
-        line { if let setup { ChatSetupLine(model: model, setup: setup, isMeasure: true) } }.hidden()
-    }
-    /// What the chat runs with. nil until any of it is known.
-    private var setup: ChatSetup? { model.setup == ChatSetup() ? nil : model.setup }
-
-    private func line(@ViewBuilder _ settings: () -> some View) -> some View {
-        HStack(spacing: Metrics.inset) {
-            attach.padding(.trailing, -Metrics.gapTight)   // its sign, not its square, stands as far as the rest
-            settings()
-            button
-        }
-    }
-
-    /// What is typed waits for the turn's end, unless ⌘↩ sends it. ⇧⇥ shows the mode it goes to instead.
-    private var showsWhen: Bool {
-        model.holdsMessages && model.asks == nil && !model.draft.isEmpty && !model.showsMode
-    }
-    private var when: Text {
-        Text(
-            "↩ after this turn  ⌘↩ now", comment: "Under a message typed while the agent works: when each key sends it"
-        )
-        .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
-    }
-
-    private var attach: some View {
-        Button {
-            field.focus()   // this one's, not a message's being changed
-            field.attach?()
-        } label: {
-            Image(systemName: "plus")
-        }
-        .buttonStyle(IconButtonStyle(String(localized: "Insert File…"))).control(of: model)
-    }
-
-    /// Sends, or stops the agent while it works and nothing is typed. Stop and words ready to go are never fainter.
-    private var button: some View {
-        let empty = model.sendsEdit || model.draft.isEmpty && model.comments.isEmpty,
-            stops = model.working && model.draft.isEmpty && !model.isBot
-        return Button {
-            if stops { Task { if let back = await model.stop() { field.putBack(back, model) } } } else { field.send() }
-        } label: {
-            Image(systemName: stops ? "stop.fill" : "arrow.up")
-        }
-        .buttonStyle(SendButtonStyle(isQuiet: stops && model.isOther))
-        .help(stops ? String(localized: "Stop") : String(localized: "Send"))
-        .accessibilityLabel(stops ? String(localized: "Stop") : String(localized: "Send"))
-        .disabled(!stops && empty)
-        .control(of: model, !stops && empty)
-    }
-}
-
-/// The button at the field's end: full ink once there is something to send. Stop in a chat you aren't in is quiet: its
-/// sign alone is in full ink.
-private struct SendButtonStyle: ButtonStyle {
-    var isQuiet = false
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous)
-        let isFull = enabled && !isQuiet
-        return configuration.label.font(.symbol(Metrics.iconPoint))
-            .foregroundStyle(
-                Color(nsColor: isFull ? .windowBackgroundColor : isQuiet ? .labelColor : .secondaryLabelColor)
-            )
-            .frame(width: Metrics.sendButton, height: Metrics.sendButton)
-            .background(Color(nsColor: isFull ? .labelColor : .fillSelected), in: shape)
-            .contentShape(shape)
-            .pressDip(configuration.isPressed)
+        return ChatWriting(model: model, field: field, picker: picker)
+            .background(Color(nsColor: .fillRest), in: shape)
+            .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: Metrics.sheetEdge))
     }
 }
 
@@ -271,6 +130,10 @@ struct ChatField: NSViewRepresentable {
             let now = handle.now, words = model.misspelt != nil, here = asksHere && model.answersHere(draft.text)
             let asked = model.card
             let go = { (draft: ChatDraft) in
+                if !here, model.beginning != nil {
+                    model.draft = draft   // without the files that are gone
+                    return handle.begin(draft, model)
+                }
                 prompt?.value = ""
                 model.draft = ChatDraft()
                 guard !here else { return }
@@ -340,5 +203,7 @@ struct ChatField: NSViewRepresentable {
 
     func updateNSView(_ prompt: StartPrompt, context: Context) {
         if prompt.placeholder != placeholder { prompt.placeholder = placeholder }
+        prompt.size = TextSize.reading * ChatText.scale
+        prompt.most = model.height > 0 ? model.most(2) : nil   // half of the pane
     }
 }

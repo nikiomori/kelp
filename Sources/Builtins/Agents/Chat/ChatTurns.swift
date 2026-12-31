@@ -62,7 +62,8 @@ struct TurnView: View, Equatable {
                 let menu = menu(blocks, translation)
                 VStack(alignment: .leading, spacing: Metrics.gapWide) {
                     AnswerText(
-                        turn: turn.id, blocks: blocks, code: Color(nsColor: code), needle: needle, model: model
+                        turn: turn.id, blocks: blocks, code: Color(nsColor: code), needle: needle, model: model,
+                        isWritten: isOpen || turn.over == false
                     )
                     .opacity(translation?.slow == true ? InkShade.other.rawValue : 1)
                     .onAppear { model.shows(turn, true) }
@@ -173,7 +174,7 @@ struct PromptBand: View {
                 ChatPageChip.text(
                     ChatWords.marked(translated ?? ChatWords.typed(words), needle), pages, dark: scheme == .dark
                 )
-                .font(.ui(TextSize.reading)).lineSpacing(Metrics.readingGap)
+                .font(.chat(TextSize.reading)).lineSpacing(Metrics.readingGap)
                 .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 .reads(as: shown)
                 // VoiceOver can go from one message of the user's to the next, as ⌥↑ and ⌥↓ do.
@@ -183,11 +184,11 @@ struct PromptBand: View {
             if let told { ChatTold(words: TaskBrief.told(told), model: model) }
             if let extras, case let rest = ChatExtra.words(in: extras, but: pages), !rest.isEmpty {
                 Label(rest, systemImage: "paperclip")
-                    .font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(1).help(extras)
+                    .font(.chat(TextSize.row)).foregroundStyle(.secondary).lineLimit(1).help(extras)
             }
             if let comments {
                 Label(String(localized: "With comments on the changes"), systemImage: "text.bubble")
-                    .font(.ui(TextSize.row)).foregroundStyle(.secondary).help(comments)
+                    .font(.chat(TextSize.row)).foregroundStyle(.secondary).help(comments)
             }
         }
         .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.inset)
@@ -257,7 +258,7 @@ private struct RunOfTools: View {
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
                     .rotationEffect(.degrees(open ? 90 : 0))
             }
-            .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            .font(.chat(TextSize.row)).foregroundStyle(.secondary)
         }
         .buttonStyle(PointerButtonStyle(flush: true))
         .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
@@ -278,19 +279,29 @@ struct AnswerText: View {
     let turn: String, blocks: [ChatMarkdown.Block], code: Color, needle: String, model: ChatModel
     /// Each block fades in as it comes, over this colour, which the words stand on.
     var fadesOver: NSColor?
+    /// More of it may come: its last block isn't whole yet.
+    var isWritten = false
+    @Environment(\.colorScheme) private var scheme
     /// The files the words name, looked up after they are shown.
     @State private var files: [String: URL] = [:]
 
     var body: some View {
         let pictures = ChatBlock.pictures(blocks, files)
+        let look = ChatDrawings.look(on: fadesOver ?? model.app.themes.terminalBackground, dark: scheme == .dark)
+        let drawings = model.app.part { ChatDrawings() }
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 ChatBlock(block: block, files: files, code: code, needle: needle, model: model, pictures: pictures)
                     .modifier(FadesIn(over: fadesOver)).id(ChatSpot(turn: turn, block: index))
+                    .environment(\.isStillWritten, isWritten && index == blocks.count - 1)
             }
         }
-        .textSelection(.enabled)
-        .background { ChatSelection(blocks: blocks, pictures: Set(files.filter { ChatBlock.isPicture($1) }.keys)) }
+        .textSelection(.enabled).environment(\.drawings, drawings).environment(\.drawnLook, look)
+        .background {
+            let shown = files.filter { ChatBlock.isPicture($1) }.keys
+            ChatSelection(
+                blocks: blocks, pictures: drawings.sources(blocks, look, needle, isWritten).union(shown))
+        }
         .task(id: blocks) {
             let found = await model.files(blocks)
             if !Task.isCancelled { files = found }   // more was said meanwhile, and is looked up

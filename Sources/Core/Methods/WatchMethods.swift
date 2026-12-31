@@ -22,6 +22,9 @@ public enum WatchTopic: String, Codable, Sendable, CaseIterable {
     case limits
     /// The commands an agent ran (`CommandsEvent`), read when a command starts or ends. Key: session id.
     case commands
+    /// The commands an agent left running (`RunningEvent`), looked at every few seconds while its chat is drawn. Key:
+    /// session id.
+    case running
     /// What an agent's working subagents did last (`SubagentsEvent`), read every few seconds while someone looks. Key:
     /// session id.
     case subagents

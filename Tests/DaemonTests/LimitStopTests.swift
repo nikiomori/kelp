@@ -172,6 +172,39 @@ func codexsLimitCountsByATurnThatFailed(report: String, kind: String?) {
     #expect(try await waitFor { try await record()?.status == .working })
 }
 
+/// With the setting on, every chat a limit stopped goes on a minute after the reset, one stopped before it was on too.
+/// Not one the user cancelled or put away, and not after a reset that has passed. Turned off again it takes back what
+/// it set, but not what the user said of one chat.
+@Test(arguments: ["", "cancelled", "put away", "passed", "no time", "off", "off again", "by hand"])
+func everyChatGoesOnAfterItsLimit(but: String) async throws {
+    let p = try daemon()
+    defer { p.d.stop() }
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: staysUp))
+    let live = try #require(p.d.sessions.live[s.id])
+    _ = try await p.c.call("session.hook", .obj(["id": .string(s.id), "event": "done"]))
+    #expect(try await waitFor { live.snapshot.status == .done })
+    live.hitLimit(.init(kind: "5-hour", percent: 100, resets: but == "no time" ? nil : "in 3h"))
+    if but == "put away" { live.settleLimit() }
+    if but == "passed" { live.state.withLock { $0.record.limitHit?.at -= 4 * 3600 } }
+    p.d.sessions.tick()
+    #expect(live.snapshot.continueAt == nil)   // off, as it comes
+    if but != "off" { _ = try p.d.settings.set(SettingKeys.continueAfterLimit.key, .bool(true)) }
+    p.d.sessions.tick()
+    if but == "cancelled" {
+        #expect(live.snapshot.continueAt != nil)
+        live.continueAt(nil)
+        p.d.sessions.tick()
+    }
+    if ["off again", "by hand"].contains(but) {
+        #expect(live.snapshot.continueAt != nil)
+        if but == "by hand" { live.continueAt(live.snapshot.limitHit?.goesOnAt) }
+        _ = try p.d.settings.set(SettingKeys.continueAfterLimit.key, .bool(false))
+        p.d.sessions.tick()
+    }
+    let at = live.snapshot.continueAt, goes = ["", "by hand"].contains(but)
+    #expect((at != nil) == goes && at == (goes ? live.snapshot.limitHit?.goesOnAt : nil))
+}
+
 /// An API error that passes (overloaded, a dropped connection): Kelp goes on after a minute, then five, and then waits for
 /// someone; a turn that ends well starts the count again. A login or a bill gone isn't tried again.
 @Test func anErrorThatPassesGoesOnTwiceInARow() async throws {

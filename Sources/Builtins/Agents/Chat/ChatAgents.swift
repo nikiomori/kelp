@@ -99,7 +99,7 @@ struct ChatAgents: View {
                     Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }
-                .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                .font(.chat(TextSize.row)).foregroundStyle(.secondary)
             }
             .buttonStyle(PointerButtonStyle(flush: true))
             .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
@@ -160,7 +160,7 @@ struct ChatAgentRow: View {
         let state = model.state(of: helper)
         HStack(alignment: .top, spacing: Metrics.gapWide) {
             VStack(spacing: Metrics.gapWide) {
-                ChatHelperMark(state: state).frame(width: Metrics.mark, height: TextSize.of(Metrics.iconSlot))
+                ChatHelperMark(state: state).frame(width: Metrics.mark, height: ChatText.of(Metrics.iconSlot))
                 if open { Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: Metrics.strokeBold) }
             }
             VStack(alignment: .leading, spacing: Metrics.gapWide) {
@@ -184,7 +184,7 @@ struct ChatAgentRow: View {
                 Group {
                     if helper.task.isEmpty { Text(verbatim: helper.kindName) } else { ChatSaid(helper.task, model) }
                 }
-                .font(.ui(TextSize.body, weight: .medium)).lineLimit(open ? nil : 1)
+                .font(.chat(TextSize.body, weight: .medium)).lineLimit(open ? nil : 1)
                 Spacer(minLength: 0)
                 ChatHelperTime(helper: helper, state: state)
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).foregroundStyle(.secondary)
@@ -192,7 +192,7 @@ struct ChatAgentRow: View {
             }
             if !open, let line = line(state) {
                 Group { if line == report { ChatSaid(line, model) } else { Text(line) } }
-                    .font(.ui(TextSize.row)).lineLimit(1).truncationMode(.tail)
+                    .font(.chat(TextSize.row)).lineLimit(1).truncationMode(.tail)
                     .foregroundStyle(state.asks ? Color.textOrange : state == .failed ? .textRed : .secondary)
             }
         }
@@ -242,9 +242,9 @@ private struct ChatAgentReport: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             if read || journal != nil {
-                Text(verbatim: facts).font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(1)
+                Text(verbatim: facts).font(.chat(TextSize.row)).foregroundStyle(.secondary).lineLimit(1)
                 if let told = journal?.told {
-                    ChatSaid(told, model).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                    ChatSaid(told, model).font(.chat(TextSize.row)).foregroundStyle(.secondary)
                         .lineLimit(Self.told).textSelection(.enabled).help(told)
                 }
                 if !state.works, let report = journal?.report ?? helper.report {
@@ -255,7 +255,7 @@ private struct ChatAgentReport: View {
                     )
                     .onChange(of: blocks, initial: true) { model.sees(blocks) }
                 }
-                if let failed { Text(verbatim: failed).font(.ui(TextSize.row)).foregroundStyle(Color.textRed) }
+                if let failed { Text(verbatim: failed).font(.chat(TextSize.row)).foregroundStyle(Color.textRed) }
                 if journal != nil {
                     HStack(spacing: Metrics.gapWide) {
                         Button("All Steps") { SubagentWork.open(helper.id, of: model.id, in: model.app) }

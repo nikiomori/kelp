@@ -407,6 +407,20 @@ extension OneAtATime {
         #expect(says())
     }
 
+    /// The box names what the agent left running, which ends when the message is sent here.
+    @Test(arguments: [([], nil), (["npm run dev"], "Also stops npm run dev."), (["a", "b"], "Also stops a and b.")])
+    func theBoxSaysWhatElseStops(runs: [String], words: String?) throws {
+        let app = BareApp().app, model = ChatModel(id: "s", app: app)
+        app.sessions = [Session(id: "s", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude")]
+        app.sessions[0].background = runs
+        let edit = ChatEdit(turn: "u", place: .start, draft: ChatDraft(text: "Ask twice"), rest: nil)
+        let view = NSHostingView(
+            rootView: ChatEditBox(model: model, edit: edit, main: ChatField.Handle()).frame(width: 500))
+        view.frame.size = view.fittingSize
+        view.layoutSubtreeIfNeeded()
+        #expect(spoken(in: view).compactMap(\.spokenWords).first { $0.hasPrefix("Also stops") } == words)
+    }
+
     /// What leaves the chat with a message that is being changed fades: the answer to it, and all after that.
     @Test func whatFollowsAChangedMessageFades() async throws {
         let app = BareApp().app, model = ChatModel(id: "s", app: app)

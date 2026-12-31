@@ -100,6 +100,10 @@ extension SubagentsEvent: Pushed {
     package var key: String { session }
     package static var forgottenWith: WatchTopic? { .subagents }
 }
+extension RunningEvent: Pushed {
+    package var key: String { session }
+    package static var forgottenWith: WatchTopic? { .running }
+}
 extension ConversationEvent: Pushed {
     package var key: String { session }
     package static var forgottenWith: WatchTopic? { .conversation }

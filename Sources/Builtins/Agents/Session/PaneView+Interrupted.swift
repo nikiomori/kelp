@@ -3,6 +3,12 @@ import Foundation
 import KelpKit
 import TerminalKit
 
+extension Session {
+    /// Whether opening it leaves its agent as it is until it is told something: one cut short, or one opened only to be
+    /// read (`ChatOpen`), whose agent hasn't run yet.
+    var waitsUnwoken: Bool { interrupted || status == .paused && pid == 0 }
+}
+
 /// How a pane shows an agent whose turn Kelp's going down cut short (`Session.interrupted`): what it printed last, and
 /// a bar that says when Kelp closed, without waking it.
 extension PaneView {
@@ -40,6 +46,6 @@ extension PaneView {
     /// as an attach replays).
     static func replayCommand(_ id: String, root: URL) -> String {
         let log = root.appendingPathComponent("history/\(id).log").path
-        return #"printf '\033[H\033[2J\033[3J'; tail -c 1048576 "# + ShellQuote.word(log)
+        return #"printf '\033[H\033[2J\033[3J'; tail -c 1048576 "# + ShellQuote.word(log) + " 2>/dev/null"   // none yet
     }
 }

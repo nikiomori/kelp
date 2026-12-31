@@ -144,3 +144,17 @@ func aFailingRequestInWords(times: Int?, wait: TimeInterval?, why: String, next:
     #expect(height(String(repeating: "The slot has to be freed first. ", count: 60)) == three)
     #expect(height((1...40).map { "Line \($0)" }.joined(separator: "\n")) == three)
 }
+
+/// The time beside Stop is the turn's, without what the agent waited for answers; a quiet agent is told of until it
+/// writes, which no hook tells.
+@Test @MainActor func theTurnHasItsTimeAndItsSilence() {
+    let model = chat([step("make", waits: false)])
+    (model.app.sessions[0].turnAt, model.app.sessions[0].waited) = (start, 90)
+    model.app.sessions[0].quietSince = start
+    #expect(model.workedSince == start + 90 && model.quietSince == start)
+    model.app.sessions[0].status = .waiting
+    #expect(model.workedSince == nil && model.quietSince == nil)
+}
+
+@Test(arguments: [(59.6, "1 min"), (119, "1 min"), (840, "14 min"), (3_720, "1 hr, 2 min")])
+func wholeMinutes(seconds: Double, words: String) { #expect(ChatAnswer.minutes(seconds) == words) }

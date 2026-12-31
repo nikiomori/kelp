@@ -44,7 +44,7 @@ struct ChatThinking: View {
     }
     private static let rows = 3
     private static var height: CGFloat {
-        let font = NSFont.ui(TextSize.row)
+        let font = NSFont.chat(TextSize.row)
         return CGFloat(rows) * (font.ascender - font.descender + font.leading).rounded(.up)
     }
 
@@ -55,7 +55,7 @@ struct ChatThinking: View {
         } label: {
             // Not `.secondary`: on the window's glass that grey is mixed with what is under it, and shows none here,
             // where the text is cut.
-            Text(verbatim: model.told(thought: text)).font(.ui(TextSize.row))
+            Text(verbatim: model.told(thought: text)).font(.chat(TextSize.row))
                 .foregroundStyle(Color(nsColor: .secondaryLabelColor))
                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, maxHeight: open ? nil : Self.height, alignment: .bottomLeading)

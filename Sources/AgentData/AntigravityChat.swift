@@ -31,17 +31,21 @@ public enum AntigravityChat {
     /// Whether `url` is a chat someone started, and not a subagent's: that one names the chat it works for as its root.
     /// `cwd` also asks that it was started there.
     public static func isMain(_ url: URL, cwd: String? = nil) -> Bool {
+        guard let folder = began(url) else { return false }
+        return cwd == nil || folder.map { Paths.real($0) ?? $0 } == cwd.map { Paths.real($0) ?? $0 }
+    }
+
+    /// The folder a chat was started in, if it says one. nil for a subagent's.
+    static func began(_ url: URL) -> String?? {
         AgentDatabases.copied(url) { db in
-            var main = false
+            var folder: String??
             AgentDatabases.query(db, "SELECT data FROM trajectory_metadata_blob WHERE id = 'main'") { st in
                 let data = AgentDatabases.blob(st, 0)
-                let folder = Proto.string(data, 7).flatMap { URL(string: $0)?.path }
-                main =
-                    Proto.string(data, 6) == url.deletingPathExtension().lastPathComponent
-                    && (cwd == nil || folder.map { Paths.real($0) ?? $0 } == cwd.map { Paths.real($0) ?? $0 })
+                guard Proto.string(data, 6) == url.deletingPathExtension().lastPathComponent else { return }
+                folder = .some(Proto.string(data, 7).flatMap { URL(string: $0)?.path })
             }
-            return main
-        } ?? false
+            return folder
+        } ?? nil
     }
 
     static func messages(_ kind: Int, status: Int, _ payload: Data) -> [[String: Any]] {

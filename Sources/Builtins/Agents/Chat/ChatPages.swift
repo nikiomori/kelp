@@ -17,7 +17,7 @@ struct ChatPageRow: View {
                 Text(verbatim: Self.words(page.doing, now: now)).foregroundStyle(.secondary).fixedSize()
                 Spacer(minLength: 0)
             }
-            .font(.ui(TextSize.row))
+            .font(.chat(TextSize.row))
         }
         .buttonStyle(PointerButtonStyle())
         .padding(.horizontal, -Metrics.gapTight)
@@ -67,7 +67,7 @@ struct ChatPageCard: View {
                         Button(action: open) { Text("Open").fontWeight(.medium).foregroundStyle(.primary) }
                     }
                 }
-                .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                .buttonStyle(PointerButtonStyle(flush: true)).font(.chat(TextSize.row)).foregroundStyle(.secondary)
             }
             .onChange(of: sight) { model.stoodPages[page.item.target] = place?.run }
         }

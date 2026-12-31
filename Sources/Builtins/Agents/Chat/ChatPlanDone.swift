@@ -38,6 +38,6 @@ struct ChatPlanDone: View {
                 }
             }
         }
-        .font(.ui(TextSize.row))
+        .font(.chat(TextSize.row))
     }
 }

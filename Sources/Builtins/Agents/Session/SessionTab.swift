@@ -70,6 +70,10 @@ final class SessionTab: SwitchingTab {
         return "\(title) — \(session.statusWords)" + (session.says(app.asks).map { "\n\($0)" } ?? "")
     }
     func focus() { pane.focus() }
+    func zoomContent(by step: Double?) -> Bool {
+        if pane.chat != nil { ChatText.zoom(by: step, app) }
+        return pane.chat != nil
+    }
     func sendSelectionToAgent() -> Bool { pane.sendSelectionToAgent() }
 
     /// The session goes on out of sight for a minute and a banner offers Undo (`AgentActions.hold`). Only an agent in

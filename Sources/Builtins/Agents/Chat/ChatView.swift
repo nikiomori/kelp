@@ -58,7 +58,7 @@ struct ChatView: View {
                 .frame(maxHeight: .infinity, alignment: .bottom)
             if let aside = model.aside {
                 ChatAsideCard(model: model, aside: aside, field: field, room: room.size.height / 2)
-                    .padding(.bottom, TextSize.of(Metrics.row) + 2 * Metrics.gapWide)   // over “Latest”
+                    .padding(.bottom, ChatText.of(Metrics.row) + 2 * Metrics.gapWide)   // over “Latest”
                     .inColumn(of: place, .trailing).frame(maxHeight: .infinity, alignment: .bottom)
             }
         }
@@ -109,7 +109,7 @@ struct ChatView: View {
             }
         } else if model.loaded, !model.working {
             Text("What should \(model.app.catalog.name(model.session?.agent)) do?")
-                .font(.ui(TextSize.heading, weight: .medium)).offset(y: -Metrics.emptyLift)
+                .font(.chat(TextSize.heading, weight: .medium)).offset(y: -Metrics.emptyLift)
         } else if model.working {
             VStack(alignment: .leading) {
                 ChatLive(model: model).padding(.horizontal, Metrics.chatGap)
@@ -140,7 +140,7 @@ struct ChatView: View {
                     VStack(alignment: .leading, spacing: Metrics.chatGap) {
                         if range.lowerBound > 0 || model.conversation?.more == true {
                             Button(String(localized: "Show Earlier")) { showMore() }
-                                .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row))
+                                .buttonStyle(PointerButtonStyle(flush: true)).font(.chat(TextSize.row))
                                 .foregroundStyle(.secondary).frame(width: place.column)
                         }
                         ForEach(ChatPart.all(Array(items.prefix(range.upperBound)), from: range.lowerBound)) { part in

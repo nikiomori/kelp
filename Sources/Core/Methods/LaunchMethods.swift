@@ -39,6 +39,8 @@ public struct SessionCreate: RPCMethod, LaunchOptions, StartsSized {
     /// Said of a `prompt` the user wrote, as `SessionSend.pasted` of a message: its parts that aren't their own words.
     /// Agents may not say it.
     public var pasted: [String]?
+    /// The permission mode it starts in, over the agent's own options. An agent without that mode starts as it would.
+    public var mode: ChatSetup.Mode?
     public init(
         cwd: String? = nil, worktreeId: String? = nil, agent: String? = nil, command: String? = nil,
         tmux: String? = nil, model: String? = nil, prompt: String? = nil, title: String? = nil,

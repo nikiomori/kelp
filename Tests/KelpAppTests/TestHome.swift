@@ -1,6 +1,5 @@
 import AppKit
 import Core
-import Daemon
 import Foundation
 import GitKit
 import TestSupport
@@ -12,6 +11,7 @@ import Testing
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
+@testable import Daemon
 @testable import KelpApp
 @testable import KelpKit
 
@@ -61,6 +61,9 @@ final class AppRig {
         root = URL(fileURLWithPath: "/tmp/kr-\(UUID().uuidString.prefix(6))")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         daemon = try Daemon(root: root)
+        let chats = daemon.agentUsage.conversations   // ⌘P looks through them, and the user's are none of a test's
+        chats.homes.withLock { [root] in $0 = (root.appendingPathComponent("projects"), root) }
+        chats.otherPlaces.withLock { $0 = { [] } }
         try daemon.start()
         client = try RPCClient(socket: root.appendingPathComponent("kelp.sock").path)
         repo = root.appendingPathComponent("repo").path

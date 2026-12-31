@@ -48,6 +48,8 @@ final class OverviewTab: TabContent {
         }
     }
 
+    func zoomContent(by step: Double?) -> Bool { pane?.session.zoomContent(by: step) == true }
+
     /// Whether it's talked to from the Mac too, and not only from a phone.
     static func talksHere(_ app: AppModel) -> Bool { app.settings[SettingKeys.overviewTalk] == "everywhere" }
 

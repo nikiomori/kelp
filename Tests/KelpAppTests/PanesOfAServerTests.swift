@@ -52,6 +52,7 @@ import WorkbenchKit
         app.sessions = chats.map {
             var chat = Session(id: $0, worktreeId: "wh", cwd: folder, command: "claude", agent: "claude", status: .idle)
             (chat.tmux, chat.title, chat.titleManual) = ("kelp-" + $0, $0, true)
+            chat.pid = 1   // its agent has run: one without is opened only to be read, and doesn't wake as it is chosen
             if lost { (chat.status, chat.exitCode) = (.exited, 255) }
             return chat
         }

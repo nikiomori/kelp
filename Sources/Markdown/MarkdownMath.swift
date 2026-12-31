@@ -5,8 +5,11 @@ import Foundation
 /// left as a mark of private-use characters that cmark keeps as they are, and is put back as `<span class='kelp-math'>`
 /// with its TeX as text. `MarkdownHTML.math` draws them in the page with the bundled KaTeX.
 /// Limit: code is skipped when fenced or in backticks, not when indented by four spaces.
-struct MarkdownMath {
-    private(set) var formulas: [(tex: String, display: Bool)] = []
+public struct MarkdownMath {
+    /// Also not before a letter, `_` or `{`: an agent writes of "$HOME/$USER" more than it sets a formula in a word.
+    private let sparesNames: Bool
+    public init(sparingNames: Bool = false) { sparesNames = sparingNames }
+    public private(set) var formulas: [(tex: String, display: Bool)] = []
     /// The two ways a formula opens at `` $` `` or `$$`, made once a page and only for a page with one: a regex literal
     /// is parsed again each time it's evaluated.
     private lazy var backticked = /\$`([^`]+)`\$/
@@ -14,7 +17,7 @@ struct MarkdownMath {
 
     /// Returns `md` with each formula replaced by a mark. A `$$` block keeps its line count (blank lines after its
     /// mark) for `marking`.
-    mutating func takeOut(_ md: String) -> String {
+    public mutating func takeOut(_ md: String) -> String {
         guard md.contains("$") else { return md }
         var out = "", fence: Substring?
         let lines = md.split(separator: "\n", omittingEmptySubsequences: false)
@@ -119,7 +122,7 @@ struct MarkdownMath {
     }
 
     /// Where a `$…$` opened at `start` closes: the next `$` not escaped by `\`, if something is between them and no
-    /// digit follows it.
+    /// digit follows it, nor what a shell's name begins with if those are spared.
     private func inlineEnd(_ chars: [Character], from start: Int) -> Int? {
         var index = start + 1
         while index < chars.count {
@@ -129,9 +132,10 @@ struct MarkdownMath {
             case "\\":
                 return nil
             case "$":
-                let digit =
-                    index + 1 < chars.count && chars[index + 1].unicodeScalars.first?.properties.numericType == .decimal
-                return index > start + 1 && !digit ? index : nil
+                guard index > start + 1, index + 1 < chars.count else { return index > start + 1 ? index : nil }
+                let next = chars[index + 1]
+                let digit = next.unicodeScalars.first?.properties.numericType == .decimal
+                return digit || sparesNames && (next.isLetter || "_{".contains(next)) ? nil : index
             default:
                 index += 1
             }

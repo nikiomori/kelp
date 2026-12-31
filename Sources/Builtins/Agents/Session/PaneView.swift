@@ -71,7 +71,7 @@ final class PaneView: NSView {
         self.app = app
         self.embedded = embedded
         // Cut short by Kelp's going down: it shows what it printed last, not woken, and attaches once it goes on.
-        attachedTo = session.interrupted ? -1 : app.connections
+        attachedTo = session.waitsUnwoken ? -1 : app.connections
         commands = CommandsBar(session: session.id, app: app)
         super.init(frame: .zero)
         wantsLayer = true
@@ -84,7 +84,7 @@ final class PaneView: NSView {
         ])
         buildEndedBar()
         buildLines()
-        attached = !(session.interrupted || asksFirst(session))
+        attached = !(session.waitsUnwoken || asksFirst(session))
         buildTerminal(session, attached ? nil : Self.replay(session))   // what it printed last, until it goes on
         if !embedded { followCorner() }
         commands.onClosed = { [weak self] in self?.focus() }
@@ -232,7 +232,7 @@ final class PaneView: NSView {
         (lastStatus, lastPid) = (session?.status, session?.pid)
         if anew, window == nil { return letGo() }
         if anew { attached = false }
-        let cutShort = session?.interrupted == true   // it waits for Continue: the stream from a daemon gone is over
+        let cutShort = session?.waitsUnwoken == true   // it waits for Continue: the stream from a daemon gone is over
         if cutShort, model.connections != attachedTo { attached = false }
         // A session whose connection to its host dropped (after a sleep or a network change) attaches again when it
         // is shown, as a paused one does: to its agent, which still runs in tmux on the host under the same session.

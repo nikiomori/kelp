@@ -21,6 +21,8 @@ extension Sessions {
     @discardableResult
     func tick(now: Date = Date()) -> Int {
         if !hasNetwork.withLock(\.self) { live.all.forEach { $0.waitForNetwork(now: now) } }
+        let goesOn = settings[SettingKeys.continueAfterLimit]
+        live.all.forEach { $0.continueAfterLimit(goesOn, now: now) }
         let ticked = live.all.count { $0.tick() }
         applyKeepAwake()
         if idlePauseDue(now) { hibernateIdle(now: now) }

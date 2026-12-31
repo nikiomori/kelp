@@ -12,10 +12,10 @@ extension AppModel {
     }
 
     /// Topics that only the window shows and that are polled for it alone (ports, CPU, machines, hosts, subagents'
-    /// steps). They aren't read while the window can't be seen. CI, git, sessions and the limits go on, because the
-    /// Dock, notifications and parked agents follow them.
+    /// steps, what an agent left running). They aren't read while the window can't be seen. CI, git, sessions and the
+    /// limits go on, because the Dock, notifications and parked agents follow them.
     static let seenOnly: Set<WatchTopic> = [
-        .ports, .activity, .machines, .machineDetail, .host, .hostDetail, .subagents
+        .ports, .activity, .machines, .machineDetail, .host, .hostDetail, .subagents, .running
     ]
     private func paused(_ start: WatchStart) -> Bool { away && Self.seenOnly.contains(start.topic) }
 

@@ -63,7 +63,7 @@ struct ChatStepRow: View {
                         Text("Failed").foregroundStyle(Color.textRed).fixedSize()
                     }
                 }
-                .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                .font(.chat(TextSize.row)).foregroundStyle(.secondary)
             }
             .buttonStyle(PointerButtonStyle(flush: true)).disabled(step.id == nil)
             .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
@@ -91,7 +91,7 @@ struct ChatStepRow: View {
             ChatStepLines(lines: text.components(separatedBy: "\n"), changed: false, model: model)
         } else if read {
             Text(result?.text == nil ? "The result isn’t in the conversation yet." : "It printed nothing.")
-                .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                .font(.chat(TextSize.row)).foregroundStyle(.secondary)
         }
     }
 }
@@ -100,7 +100,7 @@ private struct ShowAll: View {
     let show: () -> Void
     var body: some View {
         Button(String(localized: "Show All"), action: show)
-            .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            .buttonStyle(PointerButtonStyle(flush: true)).font(.chat(TextSize.row)).foregroundStyle(.secondary)
     }
 }
 
@@ -112,7 +112,7 @@ struct ChatStepLines: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
-            Text(text).font(.uiMono(TextSize.caption)).textSelection(.enabled)
+            Text(text).font(.chatMono(TextSize.caption)).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             if !all, lines.count > Self.shown {
                 ShowAll {

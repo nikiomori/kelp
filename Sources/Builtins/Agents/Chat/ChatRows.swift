@@ -11,7 +11,7 @@ struct WordsRow<Words: View, End: View>: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             beside(words.fixedSize().frame(maxWidth: .infinity, alignment: .leading))
-            beside(words.frame(idealWidth: TextSize.of(Metrics.wordsRoom), maxWidth: .infinity, alignment: .leading))
+            beside(words.frame(idealWidth: ChatText.of(Metrics.wordsRoom), maxWidth: .infinity, alignment: .leading))
             VStack(alignment: .leading, spacing: gap) {
                 words
                 end.frame(maxWidth: .infinity, alignment: Alignment(horizontal: under, vertical: .center))

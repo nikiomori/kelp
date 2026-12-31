@@ -6,8 +6,9 @@ public enum ChatLink {
     public static func text(title: String, id: String) -> String {
         // A bracket would end the name early, and a terminal cuts the link's word at one.
         let name = title.plainLine.filter { !"[]".contains($0) }
-        return "[\(name)](kelp://session/\(id.prefix(8)))"
+        return "[\(name)](\(address(id)))"
     }
+    public static func address(_ id: String) -> String { "kelp://session/\(id.prefix(8))" }
 
     /// The id, or the start of one, that `link` names, alone or in its Markdown. nil for any other text.
     public static func target(_ link: String) -> String? {

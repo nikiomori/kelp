@@ -42,13 +42,12 @@ extension LimitStop {
             ? String(localized: "Continue") : String(localized: "Continue at \(clock(reset, now: now))")
     }
 
-    /// Asks the daemon to type "continue" a minute after the reset, because a turn that goes on by itself has started
-    /// by then, or now when the reset has passed. A paused agent is woken by a message instead. Returns whether the
-    /// daemon took it.
+    /// Asks the daemon to type "continue" a minute after the reset (`LimitHit.goesOnAt`), or now when the reset has
+    /// passed. A paused agent is woken by a message instead. Returns whether the daemon took it.
     @MainActor static func continueLater(_ session: Session, _ app: AppModel) async -> Bool {
-        guard let reset = session.limitHit?.resetAt else { return false }
+        guard let hit = session.limitHit, let reset = hit.resetAt else { return false }
         guard reset <= Date() else {
-            return await app.call(SessionContinueAt(id: session.id, at: reset.addingTimeInterval(60))) != nil
+            return await app.call(SessionContinueAt(id: session.id, at: hit.goesOnAt)) != nil
         }
         if await app.quiet(SessionContinueAt(id: session.id, at: Date())) != nil { return true }
         return await app.call(SessionSend(id: session.id, text: "continue", enter: true)) != nil
@@ -65,9 +64,8 @@ extension LimitStop {
     /// What stands under the strip's title. `short`, for a narrow pane, says only when the limit resets, if that is
     /// known.
     static func detail(_ session: Session, short: Bool = false, now: Date = Date()) -> String {
-        if session.continueAt != nil {
-            return String(
-                localized: "Kelp types “continue” here a minute after the reset, even with its window closed.")
+        if let at = continues(session) {
+            return String(localized: "It goes on at \(clock(at, now: now)) by itself, even with its window closed.")
         }
         guard let at = session.limitHit?.resetAt, at > now else {
             return String(localized: "The work so far stays in this tab.")
@@ -93,6 +91,9 @@ final class LimitStrip: NSView {
     private lazy var later = NSButton(title: "", target: self, action: #selector(laterTapped))
     private lazy var cancel = NSButton(
         title: String(localized: "Cancel"), target: self, action: #selector(cancelTapped))
+    /// Has every chat go on after its limit, as this one will.
+    private lazy var always = NSButton(
+        checkboxWithTitle: String(localized: "After every limit"), target: self, action: #selector(alwaysTapped))
     private let buttons = NSStackView()
     /// The clock, the words, the buttons where there is room, and the ✕; `rows` has it over the buttons elsewhere.
     private let row = NSStackView()
@@ -110,6 +111,11 @@ final class LimitStrip: NSView {
         build()
         track(owner: self) { [app, id] in
             app.session(id)
+        } changed: { [weak self] _ in
+            self?.update()
+        }
+        track(owner: self) { [app] in
+            app.settings[SettingKeys.continueAfterLimit]
         } changed: { [weak self] _ in
             self?.update()
         }
@@ -139,7 +145,7 @@ final class LimitStrip: NSView {
         close.linesUpDrawn = true   // its glyph ends where the buttons under it do
         for view in [mark, words, close] { row.addArrangedSubview(view) }
         row.distribution = .fill
-        buttons.setViews([handOff, later, cancel], in: .trailing)
+        buttons.setViews([handOff, always, later, cancel], in: .trailing)
         words.setHuggingPriority(.init(1), for: .horizontal)   // it has the room the others leave
         rows.alignment = .trailing
         row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
@@ -176,14 +182,17 @@ final class LimitStrip: NSView {
             return
         }
         let arriving = isHidden, waiting = session.continueAt != nil
-        title.stringValue = LimitStop.title(app.catalog.displayName(session), session, now: now)
+        var stopped = session
+        stopped.continueAt = nil   // the line under it says when it goes on
+        title.stringValue = LimitStop.title(app.catalog.displayName(session), stopped, now: now)
         takers = waiting ? [] : LimitStop.takers(for: session, app)
         let first = LimitStop.pick(takers)
         taker = first?.id
         handOff.isHidden = first == nil
         handOff.title = first.map(LimitStop.handOffTitle) ?? ""
         later.title = waiting ? "" : LimitStop.laterTitle(session, now: now) ?? ""
-        cancel.isHidden = !waiting
+        for view in [always, cancel] { view.isHidden = !waiting }
+        always.state = app.settings[SettingKeys.continueAfterLimit] ? .on : .off
         arrange()
         showing(true)
         guard arriving else { return }
@@ -204,6 +213,9 @@ final class LimitStrip: NSView {
         let inMenu = !handOff.isHidden && !later.isHidden && asked > bounds.width - 2 * Metrics.inset
         if inMenu { later.isHidden = true }
         handOff.menu = menu(later: inMenu)
+        let isLong = !always.isHidden && asked > bounds.width - 2 * Metrics.inset   // so the tick stands over Cancel
+        buttons.orientation = isLong ? .vertical : .horizontal
+        buttons.alignment = isLong ? .trailing : .centerY
         guard beside != (buttons.superview === row) else { return }
         if beside { row.insertArrangedSubview(buttons, at: 2) } else { rows.addArrangedSubview(buttons) }
     }
@@ -247,6 +259,8 @@ final class LimitStrip: NSView {
         guard let session = app.session(id) else { return }
         Task { [app] in await LimitStop.continueLater(session, app) }
     }
+
+    @objc private func alwaysTapped() { app.settings.set(SettingKeys.continueAfterLimit, always.state == .on) }
 
     @objc private func cancelTapped() {
         let app = app, id = id

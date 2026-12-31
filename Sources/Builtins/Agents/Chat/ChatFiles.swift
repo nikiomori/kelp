@@ -49,7 +49,7 @@ struct ChatFileTile: View {
                     .padding(.trailing, Metrics.gapTight)
             }
         }
-        .font(.ui(TextSize.row))
+        .font(.chat(TextSize.row))
         .frame(height: Metrics.rowMenu)
         .background(Color(nsColor: .fillRest))
         .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))

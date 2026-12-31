@@ -3,10 +3,12 @@ import DesignKit
 import Markdown
 
 /// A field for words to an agent (the empty workspace's first task, a chat Kelp draws): it grows with the text up to
-/// six lines and then scrolls, ↩ sends them and ⇧↩ goes to a new line, which goes on with a list.
+/// six lines, or to `most`, and then scrolls, ↩ sends them and ⇧↩ goes to a new line, which goes on with a list.
 @MainActor
 package final class StartPrompt: NSView, NSTextViewDelegate {
     private static let mostLines: CGFloat = 6
+    /// How high it may grow. nil for six lines.
+    package var most: CGFloat? { didSet { if most != oldValue { fit() } } }
     private let text = Text(usingTextLayoutManager: false)   // TextKit 1: on macOS 26 a default one leaves `usedRect` empty
     private let scroll = NSScrollView()
     private let hint = NSTextField(labelWithString: ""), after = NSTextField(labelWithString: "")
@@ -81,20 +83,28 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         get { text.string }
         set {
             text.string = newValue
-            pasted = newValue.isEmpty ? [] : nil
             steps.removeAllActions()   // of words that are gone: AppKit would fail at the first of them
             changed()
         }
     }
-    /// What was pasted or dropped into the text, each as it was then. nil once the text was set from outside: what of
-    /// that was pasted isn't known.
-    private(set) var pasted: [String]? = []
     /// Whether a paste is more than words: one of a few lines is as good as typed.
     package nonisolated static func isMuch(_ text: String) -> Bool {
         text.count > 800 || text.count(where: \.isNewline) > 2
     }
 
+    /// The size of its text, at the chrome's normal one.
+    package var size: CGFloat {
+        didSet {
+            guard size != oldValue else { return }
+            let font = NSFont.ui(size)
+            for label in [hint, after] { label.font = font }
+            text.font = font
+            fit()
+        }
+    }
+
     package init(placeholder: String, accessibilityLabel: String, size: CGFloat = TextSize.heading) {
+        self.size = size
         super.init(frame: .zero)
         let font = NSFont.ui(size)
         text.plain(font: font, inset: .zero)
@@ -102,9 +112,6 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         text.textContainer?.lineFragmentPadding = 0
         text.delegate = self
         text.setAccessibilityLabel(accessibilityLabel)
-        text.onTaken = { [weak self] in
-            if Self.isMuch($0) { self?.pasted?.append($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        }
         scroll.documentView = text
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
@@ -171,7 +178,7 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         lm.ensureLayout(for: tc)
         let line = lm.defaultLineHeight(for: font), rows = text.string.utf16.reduce(1) { $1 == 10 ? $0 + 1 : $0 }
         let used = max(lm.usedRect(for: tc).height, CGFloat(rows) * line)   // the lines typed, however it's laid out
-        height.constant = min(ceil(used), ceil(line * Self.mostLines))
+        height.constant = min(ceil(used), most ?? ceil(line * Self.mostLines))
     }
 
     package func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString new: String?) -> Bool
@@ -214,7 +221,6 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         private var isNow = false   // ⌘↩, while it is the input method's
         var onFocus: ((Bool) -> Void)?
         var onPaste: ((NSPasteboard) -> Bool)?
-        var onTaken: ((String) -> Void)?
         var onReturnNow: (() -> Void)?
         /// ⌘↩, but not while a word is composed: then it is the input method's first, as ↩ is.
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -244,15 +250,11 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         }
         /// A paste and a drop both come through here.
         override func readSelection(from board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
-            let took: Bool, words = board.words
-            if let words, words != board.string(forType: .string) {
-                insertText(words, replacementRange: selectedRange())
-                took = true
-            } else {
-                took = super.readSelection(from: board, type: type)
+            guard let words = board.words, words != board.string(forType: .string) else {
+                return super.readSelection(from: board, type: type)
             }
-            if took, let words { onTaken?(words) }
-            return took
+            insertText(words, replacementRange: selectedRange())
+            return true
         }
         /// Plain text turns Paste off for an image alone.
         /// ⌘F looks through what the field stands in (a chat), not through the few words typed here.
