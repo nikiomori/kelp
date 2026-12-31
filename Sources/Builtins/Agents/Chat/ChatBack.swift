@@ -35,17 +35,12 @@ extension ChatModel {
     /// Takes the chat back to before the edited message and sends it as it is now. When the chat can't go back, neither
     /// do the files. When only they can't, the words are in the field under the chat, for the user to send or not.
     func goBack(_ edit: ChatEdit, saying text: String) async {
-        guard session?.background?.isEmpty != false else {
-            return Banner.show(
-                String(
-                    localized:
-                        "Something the agent started still runs. Stop it first, or send the message to a new chat."))
-        }
+        let ends = session?.background   // as the box says it (`ChatEditBox.stops`)
         guard let point = await point(of: edit) else { return }   // looked up first: without one nothing is stopped
         guard await rests() else { return }
         // The agent took the message back as it stopped: its conversation is before it already.
         guard let turn = turns.first(where: { $0.id == edit.turn }) else { return await say(text) }
-        var back = SessionGoBack(id: id, after: point, answers: left(from: edit.turn).answers, files: 0)
+        var back = SessionGoBack(id: id, after: point, answers: left(from: edit.turn).answers, files: 0, ends: ends)
         if edit.putsBack, let files = edit.files, files.why == nil {
             // Only looked at here: they go back last, once the chat is. What was saved since they were counted isn't
             // undone unseen: the user is told, and sends it again.
@@ -150,9 +145,12 @@ struct ChatEditBox: View {
             }
             ChatEditField(model: model, handle: field, main: main, picker: picker)
             Group {
-                if goesBack || edit.files != nil {
+                if goesBack || edit.files != nil || !stops.isEmpty {
                     WordsRow {
-                        files
+                        VStack(alignment: .leading, spacing: Metrics.lineGap) {
+                            if !goesBack, !stops.isEmpty { Self.words(stopping: stops) }
+                            files
+                        }
                     } end: {
                         buttons
                     }
@@ -185,6 +183,16 @@ struct ChatEditBox: View {
                 .buttonStyle(.borderedProminent)
                 .help(model.working ? String(localized: "Stops the agent, then sends it") : "")
         }
+    }
+
+    /// What the agent left running, which ends with it when the message is sent here.
+    private var stops: [String] { model.session?.background ?? [] }
+
+    /// "Also stops npm run dev.", with the names as code.
+    static func words(stopping names: [String]) -> some View {
+        let mono = Font(NSFont.uiMono(TextSize.row))
+        let list = Text(verbatim: names.formatted(.list(type: .and))).font(mono).foregroundStyle(.primary)
+        return Text("Also stops \(list).").font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(2)
     }
 
     /// Sent here. A new chat says itself that it starts (`AgentActions.ask`).

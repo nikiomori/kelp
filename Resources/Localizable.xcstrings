@@ -485,6 +485,40 @@
         }
       }
     },
+    "Also stops %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beendet auch %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "También detiene %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@も停止します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Также остановит %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同时会停止 %@。"
+          }
+        }
+      }
+    },
     "Ask in “%@”": {
       "localizations": {
         "ru": {
@@ -173365,40 +173399,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "这条消息已无法更改。"
-          }
-        }
-      }
-    },
-    "Something the agent started still runs. Stop it first, or send the message to a new chat.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Запущенное агентом ещё работает. Остановите это или отправьте сообщение в новый чат."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Etwas, das der Agent gestartet hat, läuft noch. Stoppen Sie es zuerst, oder senden Sie die Nachricht in einen neuen Chat."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Algo que inició el agente sigue en marcha. Detenlo primero o envía el mensaje a un chat nuevo."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "エージェントが開始した処理がまだ動いています。先に止めるか、新しいチャットに送信してください。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "智能体启动的任务仍在运行。请先停止它，或将消息发送到新对话。"
           }
         }
       }

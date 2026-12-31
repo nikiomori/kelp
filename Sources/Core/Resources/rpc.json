@@ -19709,6 +19709,17 @@
           }
         },
         {
+          "description" : "What the agent left running that the user was told ends with it (`Session.background`). Something else that runs keeps the chat from going back.",
+          "name" : "ends",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
           "name" : "files",
           "required" : true,
           "schema" : {

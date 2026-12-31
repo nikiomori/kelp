@@ -83,6 +83,26 @@ private struct Fixture {
     }
 }
 
+/// What the agent left running ends with it once the user was told so, and only that.
+@Test(arguments: [nil, [], ["npm run dev"], ["npm run dev", "make watch"]] as [[String]?])
+func aChatGoesBackOverWhatItsUserLetsEnd(told: [String]?) async throws {
+    let f = try await Fixture()
+    defer { f.d.stop() }
+    _ = try await f.c.call(SessionHook(id: f.chat.id, event: "done", hookName: "Stop"))
+    #expect(try await waitFor { try await f.row()?.status == .done })
+    f.d.sessions.existing(f.chat.id)?.state.withLock { $0.record.background = ["npm run dev"] }
+    let back = SessionGoBack(id: f.chat.id, after: "a0", answers: 1, files: 0, ends: told)
+    if told?.contains("npm run dev") == true {
+        #expect(try await f.c.call(back))
+        let row = try #require(try await f.row())
+        #expect(row.argv.contains(copy) && row.background?.isEmpty != false)
+    } else {
+        let refused = await #expect(throws: RPCError.self) { try await f.c.call(back) }
+        #expect(refused?.isStillRuns == true && !f.has("named"))
+    }
+    _ = try await f.c.call(SessionKill(id: f.chat.id))
+}
+
 /// The chat keeps its id and name and goes on in a copy that ends with the turn named; the version it left can be
 /// opened as a chat of its own, also after a restart.
 @Test func aChatGoesBackToAnEarlierTurnUnderItsId() async throws {

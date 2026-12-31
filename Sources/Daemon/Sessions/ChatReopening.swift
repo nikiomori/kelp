@@ -107,12 +107,12 @@ struct ChatReopening {
 
     /// Keeps typing away from the resting agent: what is sent to it waits. One whose turn or question was just closed
     /// has a moment until its prompt is back.
-    private func hold(_ ls: LiveSession) throws {
+    private func hold(_ ls: LiveSession, ending: [String]? = nil) throws {
         let end = Date().addingTimeInterval(3)
         while Date() < end, !ls.state.withLock({ $0.rests || $0.record.status == .working }) { usleep(50_000) }
         try ls.state.withLock { st in
             guard st.rests else { throw Busy() }
-            if let lost = st.loses { throw lost }
+            if let lost = st.loses(ending: ending) { throw lost }
             st.tuning = true
         }
     }
@@ -124,7 +124,7 @@ struct ChatReopening {
     func goBack(_ back: SessionGoBack) throws -> Bool {
         guard let ls = sessions.existing(back.id), ls.snapshot.tmux == nil else { throw RPCError.notRunning(back.id) }
         do {
-            try hold(ls)
+            try hold(ls, ending: back.ends)
             defer { ls.state.withLock { $0.tuning = false } }
             return try goBack(ls, back)
         } catch is Busy { throw RPCError.invalidParams("The agent is busy. Try again after.") }
@@ -148,9 +148,10 @@ struct ChatReopening {
         let left = EarlierChat(conversation: conversation, at: at, answers: back.answers, files: back.files)
         let files = sessions.agentUsage.conversations.tuning(of: old), pick = files.flatMap(ls.pickAgain)
         return try startAgain(
-            ls, argv, held: true,
+            ls, argv, held: true, ending: back.ends,
             change: {
                 ($0.earlier, $0.plan) = (($0.earlier ?? []) + [left], nil)   // the plan was the turn's that left
+                ($0.background, $0.awaiting, $0.answered) = (nil, nil, nil)   // ended with the agent
                 $0.nextHeld = $0.next?.count   // what waited for that turn's end is the user's to send now
             },
             started: { again, _ in
@@ -164,15 +165,15 @@ struct ChatReopening {
     /// by itself, `back` (what a wake of the chat as it was takes, when nil) brings the chat back, and nobody hears of
     /// that end either. This is false then, or fails with why, in the agent's words (`RPCError.notStarted`).
     /// `started` gets the conversation's file the old one said: an agent's hooks name it only at the next turn.
-    /// `held` when typing is kept away from the agent (`hold`), which ends here.
+    /// `held` when typing is kept away from the agent (`hold`), which ends here. `ending` names what may end with it.
     private func startAgain(
-        _ ls: LiveSession, _ argv: [String], orBack back: [String]? = nil, held: Bool = false,
+        _ ls: LiveSession, _ argv: [String], orBack back: [String]? = nil, held: Bool = false, ending: [String]? = nil,
         change: @escaping @Sendable (inout Session) -> Void, started: (LiveSession, String?) -> Void = { _, _ in }
     ) throws -> Bool {
         let old = ls.snapshot, size = ls.pty.size ?? (120, 32), status = old.status == .done ? AgentStatus.done : .idle
         let again: LiveSession? = try sessions.wakeLocks.withLock(old.id) {
-            guard sessions.live.letGo(ls, if: { $0.letGoResting(held: held) }) else {
-                if let lost = ls.state.withLock({ $0.rests ? $0.loses : nil }) { throw lost }
+            guard sessions.live.letGo(ls, if: { $0.letGoResting(held: held, ending: ending) }) else {
+                if let lost = ls.state.withLock({ $0.rests ? $0.loses(ending: ending) : nil }) { throw lost }
                 throw Busy()
             }
             defer { sessions.live.letGone(old.id) }
@@ -242,9 +243,10 @@ extension LiveSession.State {
     /// with a question, what it would have waited for.
     var leavesWork: Bool { kept.askedAtWork || record.background?.isEmpty == false }
 
-    /// What starting the resting agent again would lose. nil when nothing.
-    var loses: RPCError? {
-        if leavesWork {
+    /// What starting the resting agent again would lose. nil when nothing, but for the work that is to end (`ending`).
+    func loses(ending: [String]? = nil) -> RPCError? {
+        let ends = ending.map { Set(record.background ?? []).isSubset(of: $0) } == true
+        if leavesWork, !ends {
             return .stillRuns("The chat wasn't opened again: something its agent started still runs, and would end.")
         }
         guard kept.draftWaiting || !kept.typing.isEmpty else { return nil }
@@ -255,10 +257,10 @@ extension LiveSession.State {
 extension LiveSession {
     /// Lets go of the session to start its agent again, if that loses nothing. Terminals may be attached; they are
     /// attached anew.
-    func letGoResting(held: Bool) -> Bool {
+    func letGoResting(held: Bool, ending: [String]? = nil) -> Bool {
         state.withLock { st in
             if held { st.tuning = false }
-            guard st.rests, st.loses == nil else { return false }
+            guard st.rests, st.loses(ending: ending) == nil else { return false }
             st.letGo = true
             return true
         }
