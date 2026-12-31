@@ -316,7 +316,11 @@ enum GrokChat {
             case "turn_completed" where update["stop_reason"] as? String == "cancelled":
                 out.append(ChatLines.stopped(at: at))
             case "turn_completed":
-                guard let error = update["error"] as? [String: Any] else { continue }
+                guard let error = update["error"] as? [String: Any] else {
+                    // An agent that it started may wake it once more: what it says then is an answer of its own.
+                    out.append(ChatLines.message(["role": "assistant", "content": [], "stopReason": "stop"], at: at))
+                    continue
+                }
                 // Its own message is a word or two, and under the reason stands what Grok runs on.
                 let why = (error["data"] as? [String: Any])?["message"] ?? error["data"] ?? error["message"]
                 out.append(ChatLines.failed((why as? String)?.components(separatedBy: "\n\n").first, at: at))
