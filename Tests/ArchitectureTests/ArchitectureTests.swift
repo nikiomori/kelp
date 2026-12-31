@@ -195,7 +195,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: what an agent left running, pushed as every topic is (`RunningEvent`).
     // +9: the field of an empty workspace's page (`StartField`), which the chats' built-in makes: where it is, and the
     // chat it asks for (`StartOrder`).
-    #expect(declared == 814, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: how high a message's field may grow, which its pane says (`StartPrompt.most`).
+    #expect(declared == 815, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

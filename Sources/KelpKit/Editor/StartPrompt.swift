@@ -3,10 +3,12 @@ import DesignKit
 import Markdown
 
 /// A field for words to an agent (the empty workspace's first task, a chat Kelp draws): it grows with the text up to
-/// six lines and then scrolls, ↩ sends them and ⇧↩ goes to a new line, which goes on with a list.
+/// six lines, or to `most`, and then scrolls, ↩ sends them and ⇧↩ goes to a new line, which goes on with a list.
 @MainActor
 package final class StartPrompt: NSView, NSTextViewDelegate {
     private static let mostLines: CGFloat = 6
+    /// How high it may grow. nil for six lines.
+    package var most: CGFloat? { didSet { if most != oldValue { fit() } } }
     private let text = Text(usingTextLayoutManager: false)   // TextKit 1: on macOS 26 a default one leaves `usedRect` empty
     private let scroll = NSScrollView()
     private let hint = NSTextField(labelWithString: ""), after = NSTextField(labelWithString: "")
@@ -164,7 +166,7 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         lm.ensureLayout(for: tc)
         let line = lm.defaultLineHeight(for: font), rows = text.string.utf16.reduce(1) { $1 == 10 ? $0 + 1 : $0 }
         let used = max(lm.usedRect(for: tc).height, CGFloat(rows) * line)   // the lines typed, however it's laid out
-        height.constant = min(ceil(used), ceil(line * Self.mostLines))
+        height.constant = min(ceil(used), most ?? ceil(line * Self.mostLines))
     }
 
     package func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString new: String?) -> Bool
