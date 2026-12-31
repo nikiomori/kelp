@@ -1,5 +1,5 @@
-// The way back from a chat to the page the user was on: two fingers to the left over a chat, while the chats have the
-// window to themselves.
+// The way back from a chat, or from Agents Overview, to the page the user was on: two fingers to the left over it,
+// while the chats have the window to themselves.
 import AppKit
 import DesignKit
 import WebKit
@@ -56,10 +56,17 @@ final class PageSwipe {
         sign.pull(by: max(next, 0))
     }
 
-    /// Whether a chat is there and nothing in it that scrolls sideways itself: wide code, a table, a web page.
+    /// Whether a chat or a screen of its own is there and nothing in it that scrolls sideways itself: wide code, a
+    /// table, a web page.
     private func isFree(at point: NSPoint) -> Bool {
-        guard let main, main.halves.sight == .chats, let area = main.editors.current,
-            let hit = main.window?.contentView?.superview?.hitTest(point),
+        guard let main, main.halves.sight == .chats,
+            let hit = main.window?.contentView?.superview?.hitTest(point)
+        else { return false }
+        if let page = main.editors.page {
+            return main.app.extensions.ownScreen(page.uri) != nil && hit.isDescendant(of: page.view)
+                && !Self.scrollsSideways(page.view, at: point)
+        }
+        guard let area = main.editors.current,
             let pane = area.groupViews.values.first(where: { hit.isDescendant(of: $0.container) }),
             let tab = area.layout.groups[pane.groupId]?.selectedTab, TabURI.scheme(tab.uri) == "session"
         else { return false }

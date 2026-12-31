@@ -99,16 +99,17 @@ package final class StatusMark: NSView {
     /// pulse while it compacts, a pie for how far it got, a clock at its limit. Every place that shows a chat's mark
     /// sets these with this, after the status it shows there. Each copied them by hand, some two of the five and a
     /// folded project's logos none, so one agent stood as a ring of dots in its tab and turned as an arc in the list.
-    package func follow(_ session: Session) {
-        limited = session.limitHit != nil
-        interrupted = session.showsInterrupted
-        compacting = session.compacting
-        waitsForCommand = session.waitsForCommand
-        guessed = session.guessed == true
+    /// With no chat it draws none of them.
+    package func follow(_ session: Session?) {
+        limited = session?.limitHit != nil
+        interrupted = session?.showsInterrupted == true
+        compacting = session?.compacting == true
+        waitsForCommand = session?.waitsForCommand == true
+        guessed = session?.guessed == true
         // A program's own report wins; else how much of its plan the agent has done.
         progress =
-            session.progress.map { Double($0) / 100 }
-            ?? session.shownPlan.map { Double($0.done) / Double($0.items.count) }
+            session?.progress.map { Double($0) / 100 }
+            ?? session?.shownPlan.map { Double($0.done) / Double($0.items.count) }
     }
 
     package init(_ role: Role = .row) {
