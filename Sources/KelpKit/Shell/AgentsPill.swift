@@ -46,7 +46,7 @@ final class AgentsPill: PointerControl {
         @MainActor init?(_ app: AppModel, done: Bool) {
             let tab = app.workbench.focusedTab ?? "", here = TabURI.scheme(tab) == "session" ? TabURI.body(tab) : nil
             // The user's agent has a tab of its own at the page's edge.
-            let own = app.workbench.agentAtEdge?.id
+            let own = app.workbench.chatAtEdge?.id
             let queue = AttentionQueue(app).sessions.filter { $0.id != own }
             if done {
                 let list = queue.filter { $0.shownStatus == .done }
