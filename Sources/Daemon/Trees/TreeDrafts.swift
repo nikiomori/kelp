@@ -119,10 +119,8 @@ extension TreeSay {
 extension TreeRevise: Handled {
     func handle(_ follows: PRFollows) throws -> TaskTree { try handle(follows.trees) }
     func handle(_ trees: Trees) throws -> TaskTree {
-        try trees.give(
-            "Change the draft before anything is built: \(words)\n\nThen show it with `kelp tree draft` as before, its "
-                + "first line saying what is different, and end your turn.", to: task, in: id
-        ) { try $0.revise(task, words) }
+        let told = try trees.store.tree(id)?[task]?.redraw(words) ?? words
+        return try trees.give(told, to: task, in: id) { try $0.revise(task, words) }
     }
 }
 
