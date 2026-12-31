@@ -37,8 +37,9 @@ import Testing
 }
 
 /// With no hook waiting (Codex shows its menu after its hook), This Session picks the menu's answer that is kept for
-/// this chat, walking the cursor down to it. A menu whose only "don't ask again" is saved for good isn't answered.
-@Test func thisSessionPicksOnlyAnAnswerKeptForTheChat() async throws {
+/// this chat, walking the cursor down to it. A menu whose only "don't ask again" is saved for good isn't answered. So
+/// it is whether Kelp has read the menu by itself before (`isRead`) or not.
+@Test(arguments: [false, true]) func thisSessionPicksOnlyAnAnswerKeptForTheChat(isRead: Bool) async throws {
     let menus: [(options: [String], picked: Int?)] = [
         (["Yes, proceed (y)", "Yes, and don't ask again for these files (a)", "No (esc)"], 2),
         (["Yes", "Yes, allow all edits during this session (shift+tab)", "No"], 2),
@@ -54,6 +55,10 @@ import Testing
         let s = try await c.call(SessionCreate(cwd: p.root.path, agent: "menu\(n)"))
         func screen() async throws -> String { try await c.call(SessionRead(id: s.id)) }
         #expect(try await waitFor(5) { try await screen().contains("\(menu.options.count). ") })
+        if isRead {
+            #expect(
+                try await waitFor(10) { p.d.sessions.existing(s.id)?.snapshot.choices?.count == menu.options.count })
+        }
         guard let picked = menu.picked else {
             #expect(try await c.call(SessionChoose(id: s.id, answer: "session")) == false, "\(menu)")
             continue
