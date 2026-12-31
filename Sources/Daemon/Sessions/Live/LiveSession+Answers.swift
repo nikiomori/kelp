@@ -57,9 +57,7 @@ extension LiveSession {
                 switch answer {   // "allow" isn't "Yes, and don't ask again"
                 case "allow": #"^(\d+\.\s*)?(Yes|Allow|Approve)\b((?!,)|, (proceed|allow once|just this once)\b)"#
                 case "deny": #"^(\d+\.\s*)?(No|Deny|Reject)\b"#
-                // Only an answer kept for this chat: Claude Code's "… during this session", Codex's "… for this command
-                // in this session" or "… for these files". "Don't ask again for npm test commands" is saved for good.
-                case "session": #"^(\d+\.\s*)?Yes\b.*(\b(during|in|for) this (session|conversation)|for these files)\b"#
+                case "session": #"^(\d+\.\s*)?"# + AgentMenu.forThisChat
                 // one of its answers, by its label
                 default: #"^(\d+\.\s*)?"# + NSRegularExpression.escapedPattern(for: answer) + #"\s*$"#
                 }

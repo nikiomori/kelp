@@ -35,8 +35,13 @@ import Testing
     #expect(
         try await waitFor(10) { try await f.get("screen").body?["text"]?.string?.contains("^[[A") == true },
         "the arrow is typed as a terminal sends it")
-    let shown = try await f.get("screen").body
-    #expect(try await f.get("screen", .object(["seen": shown?["seen"] ?? .null])).body == .object(["same": true]))
+    // `cat` may not have said "hello there" back yet, and then the screen changes once more.
+    #expect(
+        try await waitFor(10) {
+            let shown = try await f.get("screen").body
+            let again = try await f.get("screen", .object(["seen": shown?["seen"] ?? .null]))
+            return again.body == .object(["same": true])
+        })
 }
 
 /// A run's steps go to the phone with its line: a file by its path in the project, a long command cut, and the newest
