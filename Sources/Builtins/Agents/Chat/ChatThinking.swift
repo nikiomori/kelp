@@ -8,7 +8,9 @@ extension ChatModel {
     var thinking: ConversationEvent.Thinking? {
         guard working, let thinking = app.latest(ConversationEvent.self, id)?.thinking else { return nil }
         guard thinking.seconds != nil else { return thinking }
-        return turns.reversed().contains { $0.thought?.text.contains(thinking.text) == true } ? nil : thinking
+        // Only in the turn it is of: it may have thought the same before.
+        let now = turns.reversed().prefix { $0.role != .user || $0.amid == true }
+        return now.contains { $0.thought?.text.contains(thinking.text) == true } ? nil : thinking
     }
     /// The same while it still comes: what it runs meanwhile says more.
     var thinksNow: ConversationEvent.Thinking? {

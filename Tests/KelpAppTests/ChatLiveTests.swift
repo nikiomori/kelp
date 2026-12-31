@@ -94,6 +94,12 @@ func aFailingRequestInWords(times: Int?, wait: TimeInterval?, why: String, next:
     event.thinking?.seconds = 24
     model.app.land(event)
     #expect(model.thinksNow == nil && model.thinking == event.thinking)
+    // The same thought in an earlier turn isn't this one.
+    var before = ChatModel.Turn(id: "before", role: .agent, text: "Done.", at: start)
+    before.thought = .init(text: "The slot has to be freed", seconds: 2)
+    let asked = ChatModel.Turn(id: "asked", role: .user, text: "Again", at: start)
+    model.show(.init(turns: [before, asked] + model.turns, more: false, known: true))
+    #expect(model.thinking == event.thinking)
     var words = ChatModel.Turn(id: "words", role: .agent, text: "First the slot.", at: start)
     words.thought = .init(text: "I look.\n\nThe slot has to be freed", seconds: 24)
     model.show(.init(turns: model.turns + [words], more: false, known: true))

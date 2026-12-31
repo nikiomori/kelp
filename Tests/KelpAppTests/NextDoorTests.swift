@@ -68,6 +68,22 @@ extension OneAtATime {
             #expect(area.panes == [["s1*"], ["s2*"]] && area.layout.root == panes && area.front == uri)
         }
 
+        /// The files that lie over a chat go over the other one when that chat names a file: the next, or one of them.
+        @Test(arguments: [("b", ["a", "b*"]), ("a", ["a*"])])
+        func filesLeaveTheChatThatNamesOne(next: String, files: [String]) throws {
+            let (rig, area) = try twoChats(wide: false)
+            defer { rig.end() }
+            area.open(second)
+            rig.bench.open(try file("a"), split: .right, rightOf: "s1")
+            #expect(area.panes == [["s1*"], ["s2", "a*"]])
+            area.open(second)
+            #expect(rig.bench.openBeside(try file(next), in: area.workspaceId, of: "s2") != nil)
+            #expect(area.panes == [["s1"] + files, ["s2*"]] && area.front == second)
+            area.open(first)
+            rig.bench.open(try file(next), split: .right, rightOf: "s1")
+            #expect(area.panes == [["s1*"], files + ["s2"]])   // in the order they stood
+        }
+
         @Test func aWideScreenHasThreeColumns() throws {
             let (rig, area) = try twoChats(wide: true)
             defer { rig.end() }
