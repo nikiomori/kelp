@@ -6,7 +6,7 @@ import WorkbenchKit
 @MainActor
 package struct WorkspaceActions {
     let app: AppModel
-    init(_ app: AppModel) { self.app = app }
+    package init(_ app: AppModel) { self.app = app }
 
     /// Reveals the focused tab's file or else the workspace's folder (Xcode's "Show in Finder" works on the selection).
     func revealCurrent() {
@@ -185,7 +185,8 @@ package struct WorkspaceActions {
         app.workbench.closedGroups.append(group)
         Banner.show(
             words, action: (String(localized: "Undo"), { WorkspaceActions(app).reopen(group) }),
-            gone: { WorkspaceActions(app).removeWhenOver(group) })
+            gone: { WorkspaceActions(app).removeWhenOver(group) },
+            while: { app.workbench.closedGroups.contains(group) })
     }
 
     /// The banner's words for a closed group: "Closed “fix-login” and its 3 tabs. Its agent is paused."
@@ -310,7 +311,7 @@ package struct WorkspaceActions {
 
     /// Takes a workspace out of the sidebar with nothing lost. Its agents pause and its tabs stay until it comes back
     /// (Window › Archived Workspaces).
-    func archive(_ worktree: Worktree) {
+    package func archive(_ worktree: Worktree) {
         Task {
             guard await UnsavedChanges.confirm(closing: [worktree.id], in: app) else { return }
             stepAway(from: worktree)

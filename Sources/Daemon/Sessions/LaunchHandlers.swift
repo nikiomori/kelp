@@ -37,6 +37,7 @@ extension SessionCreate: Handled {
         var launch = Sessions.Launch(self)
         launch.env = env.flatMap { $0.isEmpty ? nil : $0 }
         launch.pasted = pasted
+        launch.mode = mode
         // Asked from inside a session, the parent asked for is that one, whatever id was sent (`Callers.caller`). A
         // background client has no session, so it names one it started (`AgentRules`).
         let asker = Sessions.asker.flatMap { $0.hasPrefix(Caller.client) ? nil : $0 }
@@ -77,6 +78,8 @@ extension SessionCreate: Handled {
         if overview, let asker {
             sessions.existing(asker)?.state.withLock { $0.kept.turnRights.startedAgent() }
         }
+        let byUser = sessions.store.agent(origin: Sessions.asker) == nil
+        sessions.existing(session.id)?.begun(with: prompt, draft: draft, byUser: byUser)
         return session
     }
 }
@@ -180,7 +183,8 @@ extension SessionFork: Handled {
                 guard left || sessions.asides.answered(earlier, of: id) else {
                     throw RPCError.invalidParams("The chat has no such earlier version.")
                 }
-                launch.argv = Self.argv(old, manifest, conversation: earlier)
+                launch.argv =
+                    copy.isOwn ? Self.argv(old, manifest, conversation: earlier) : try copy.opening(earlier)
             } else {
                 launch.argv = try after.map { try copy.argv(after: $0, title: title, forking: whole) } ?? whole()
             }
@@ -192,7 +196,10 @@ extension SessionFork: Handled {
         if fromStart != true { launch.pages = try sessions.pagesUsed(by: old) }
         launch.kelpProfile = old.kelpProfile
         if let cols, let rows, cols > 0, rows > 0 { (launch.cols, launch.rows) = (UInt16(cols), UInt16(rows)) }
-        return try sessions.spawn(cwd: old.cwd, manifest: manifest, worktreeId: old.worktreeId, launch)
+        let copied = try sessions.spawn(cwd: old.cwd, manifest: manifest, worktreeId: old.worktreeId, launch)
+        if fromStart != true { try sessions.store.keep(sessions.store.stoppedWords(of: id), for: copied.id) }
+        sessions.existing(copied.id)?.begun(with: prompt, draft: false, byUser: true)
+        return copied
     }
 
     /// The command that goes on from a copy of `conversation`, one the session was in before.
@@ -218,7 +225,10 @@ extension SessionFork: Handled {
             {
                 return manifest.afresh(old.argv) + ["fork", id]
             }
-        default: break
+        default:
+            let copy = ForkCopy(
+                old: old, live: sessions.existing(old.id), manifest: manifest, setup: sessions.setup)
+            if let conversation = copy.conversation { return try copy.opening(conversation) }
         }
         throw RPCError.invalidParams("\(manifest.name) has no conversation to fork yet.")
     }

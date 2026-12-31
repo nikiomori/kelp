@@ -232,6 +232,7 @@ package struct Contributions {
         quickSections: [QuickSection] = [], tasks: ListedTasks? = nil, pages: ListedPages? = nil,
         fileView: FileView? = nil, pageField: (@MainActor (PageFieldPlace) -> PageField)? = nil,
         statistics: (@MainActor (_ workspace: Worktree) async -> NSView?)? = nil,
+        startField: (@MainActor (StartFieldPlace) -> StartField)? = nil,
         place: (@MainActor () -> WindowPlace)? = nil
     ) {
         self.panels = panels
@@ -261,12 +262,8 @@ package struct Contributions {
         self.events = events
         self.quickPrefixes = quickPrefixes
         self.quickSections = quickSections
-        self.tasks = tasks
-        self.fileView = fileView
-        self.pageField = pageField
-        self.pages = pages
-        self.statistics = statistics
-        self.place = place
+        (self.tasks, self.pages, self.fileView, self.pageField) = (tasks, pages, fileView, pageField)
+        (self.statistics, self.startField, self.place) = (statistics, startField, place)
     }
     package var panels: [PanelSpec] = []
     var editors: [EditorSpec] = []
@@ -350,6 +347,8 @@ package struct Contributions {
     /// What went on in a workspace's project, for the foot of its empty screen, from one built-in (the first that has
     /// it). Nil when there is nothing to count.
     var statistics: (@MainActor (_ workspace: Worktree) async -> NSView?)?
+    /// Makes the message field of an empty workspace's page, from one built-in (the first that has it).
+    var startField: (@MainActor (StartFieldPlace) -> StartField)?
     /// Makes what brings the web pages beside the chats (`WindowPlace`), the first time one is shown. It comes from one
     /// built-in; without it the window has the chats alone.
     var place: (@MainActor () -> WindowPlace)?
@@ -386,6 +385,7 @@ package struct Contributions {
         pageField = pageField ?? contributions.pageField
         pages = pages ?? contributions.pages
         statistics = statistics ?? contributions.statistics
+        startField = startField ?? contributions.startField
         place = place ?? contributions.place
         skills += contributions.skills
         agentCards += contributions.agentCards

@@ -10,7 +10,7 @@ import os
 
 /// An agent that draws `screen`, notes each key it gets, draws `then` after the first that isn't `ends`, and says it is
 /// `after` once `ends` is one of them.
-private func asker(
+func asker(
     _ id: String, _ screen: String, reports: String = "", then: String = "", ends: String, after: String = "working"
 ) -> AgentManifest {
     let script = """
@@ -51,7 +51,7 @@ struct Asked {
     var pressed: String? { FileManager.default.contents(atPath: keys).map { String(decoding: $0, as: UTF8.self) } }
 }
 
-private func blocked(_ message: String, kind: String = "permission") -> String {
+func blocked(_ message: String, kind: String = "permission") -> String {
     "\u{1B}]7501;state=blocked:kind=\(kind):app=grok:msg=\(Data(message.utf8).base64EncodedString())\u{07}"
 }
 private let command = """
@@ -166,7 +166,8 @@ private let trust = """
 
           You can stay in auto mode and approve each action yourself.
 
-          enter to stay in auto mode · esc to cancel
+          enter to stay in auto mode · esc to
+          cancel
         """
     var claude = asker("asker", dialog, reports: blocked(AgentMenu.claudesReport, kind: "none"), ends: "never")
     claude.hooks = .settingsFlag("--settings")
@@ -196,7 +197,7 @@ private let trust = """
     defer { a.w.d.stop() }
     try #require(try await waitFor(15) { try await a.row()?.choices == ["Yes, I trust this folder", "No, exit"] })
     let row = try #require(try await a.row())
-    #expect(row.status == .waiting && row.summary == "Do you trust the contents of this project?")
+    #expect(row.status == .waiting && row.summary == StartupQuestion.trust)
     let chat = try await a.w.c.call(SessionConversation(id: a.id))
     #expect(chat?.asksFirst == true)   // what is sent waits for the answer
     #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Yes, I trust this folder", question: row.summary)))
@@ -205,115 +206,9 @@ private let trust = """
     #expect(try await waitFor(10) { try await a.row()?.status == .idle })
 }
 
-private let login = "Please login with your Factory account to continue."
-
-/// An agent with no account shows its sign-in, which only its terminal does. What was sent isn't typed into it: it is
-/// held in sight, and stays the user's to send, because the sign-in's next screen looks like any other.
-@Test func aSignInOnTheScreenHoldsWhatIsSent() async throws {
-    let a = try await Asked(asker("droid", login, ends: "RET"))
-    defer { a.w.d.stop() }
-    _ = try await a.w.c.call(SessionSend(id: a.id, text: "Fix it", enter: true))
-    try #require(try await waitFor(15) { try await a.row()?.next == ["Fix it"] })
-    let row = try #require(try await a.row())
-    #expect(row.status == .waiting && row.summary == "Not signed in" && row.choices == nil && row.nextHeld == 1)
-    let chat = try await a.w.c.call(SessionConversation(id: a.id))
-    #expect(chat?.asksFirst == true && chat?.signIn == true)
-    #expect(a.pressed == nil)
-
-    try #require(a.w.d.sessions.existing(a.id)).userInput(Data("\r".utf8))
-    #expect(try await waitFor(10) { try await a.row()?.status == .idle })
-    let after = try await a.row()
-    #expect(after?.summary == "" && after?.next == ["Fix it"])
-    #expect(try await a.w.c.call(SessionConversation(id: a.id))?.asksFirst == nil)
-    #expect(a.pressed == "RET;")
-}
-
-/// From the first of its words to the look at its screen nothing is typed.
-@Test func nothingIsTypedBeforeTheLook() async throws {
-    let a = try await Asked(asker("droid", "ready", ends: "never"))
-    defer { a.w.d.stop() }
-    let live = try #require(a.w.d.sessions.existing(a.id))
-    try #require(try await waitFor(15) { live.state.withLock { $0.readyForText(submits: true) } })
-    let ready = live.state.withLock { st in
-        st.dialog.saysSignIn = true
-        return st.readyForText(submits: true)
-    }
-    #expect(!ready)
-}
-
-/// Its words leave the output that is kept while it draws on: it is over at a key typed there, not before.
-@Test func aSignInStandsTillAKeyIsTyped() async throws {
-    let a = try await Asked(asker("codex", "  Choose how you want to use Codex.", ends: "never"))
-    defer { a.w.d.stop() }
-    try #require(try await waitFor(15) { try await a.row()?.summary == "Not signed in" })
-    let looks = try #require(a.w.d.sessions.existing(a.id)).state.withLock { st in
-        [false, true].map { typed in
-            (st.typedYet, st.logSize) = (typed, st.logSize + 1)
-            return st.dialogDue(now: .distantFuture) != nil
-        }
-    }
-    #expect(looks == [false, true])
-}
-
-/// A message that went in before the sign-in was drawn doesn't hide it.
-@Test func aSignInDrawnAfterAMessageIsSeen() async throws {
-    let a = try await Asked(asker("droid", "Loading", then: login, ends: "never"))
-    defer { a.w.d.stop() }
-    _ = try await a.w.c.call(SessionSend(id: a.id, text: "Go", enter: true))
-    #expect(try await waitFor(20) { try await a.row()?.summary == "Not signed in" })
-}
-
-/// An update of Kelp's service in the middle of a sign-in still sees its end.
-@Test func aSignInGoesOverAnUpdate() async throws {
-    let a = try await Asked(asker("droid", login, ends: "RET"))
-    defer { a.w.d.stop() }
-    try #require(try await waitFor(15) { try await a.row()?.summary == "Not signed in" })
-    let next = try Daemon(root: a.w.root)
-    try next.start(adopting: try #require(a.w.d.handOver()) as Handover)
-    defer { next.stop() }
-    let live = try #require(next.sessions.existing(a.id))
-    #expect(try await waitFor(10) { live.signsIn })
-    live.userInput(Data("\r".utf8))
-    #expect(try await waitFor(10) { live.snapshot.status == .idle && live.snapshot.summary.isEmpty })
-}
-
-/// One that reports its sign-in reports the end of it too, and what was held for it goes in by itself.
-@Test func whatWaitedForAReportedSignInIsSentAfterIt() async throws {
-    let a = try await Asked(
-        asker("asker", "ready", reports: blocked("Sign in to it", kind: "auth"), ends: "RET", after: "idle"))
-    defer { a.w.d.stop() }
-    _ = try await a.w.c.call(SessionSend(id: a.id, text: "Go", enter: true))
-    try #require(try await waitFor(15) { try await a.row()?.next == ["Go"] })
-    #expect(try await a.w.c.call(SessionConversation(id: a.id))?.signIn == true)
-    #expect(a.pressed == nil)
-    try #require(a.w.d.sessions.existing(a.id)).userInput(Data("\r".utf8))
-    #expect(try await waitFor(15) { a.pressed == "RET;G;o;RET;" })
-    let after = try await a.row()
-    #expect(after?.next == nil && after?.nextHeld == nil)
-}
-
-/// Pi has a prompt with no provider too, and its words stay above it after a sign-in: a key typed there ends the wait.
-@Test func aSignInAboveAPromptEndsWithAKeyThere() async throws {
-    let words = "Warning: No models available. Use /login to log into a provider."
-    let a = try await Asked(asker("pi", words, then: words + "\n> /", ends: "never"))
-    defer { a.w.d.stop() }
-    try #require(try await waitFor(15) { try await a.row()?.summary == "Not signed in" })
-    try #require(a.w.d.sessions.existing(a.id)).userInput(Data("/".utf8))
-    #expect(try await waitFor(10) { try await a.row()?.status == .idle })
-}
-
-/// The words in a line of something else hold nothing back.
-@Test func whatOnlyMentionsASignInHoldsNothing() async throws {
-    let a = try await Asked(asker("droid", "It said: " + login, ends: "never"))
-    defer { a.w.d.stop() }
-    _ = try await a.w.c.call(SessionSend(id: a.id, text: "Go", enter: true))
-    #expect(try await waitFor(15) { a.pressed == "G;o;RET;" })
-    #expect(a.told.isEmpty)
-}
-
 /// Before its first prompt an agent has no turn to end, so its "idle" after the answer is no finished turn.
 @Test func anAnswerBeforeTheFirstPromptFinishesNothing() async throws {
-    let a = try await Asked(asker("asker", trust, reports: blocked("Trust this folder?"), ends: "RET", after: "idle"))
+    let a = try await Asked(asker("asker", trust, reports: blocked("trust this folder"), ends: "RET", after: "idle"))
     defer { a.w.d.stop() }
     try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
     #expect(try await a.row()?.summary == "Trust this folder?")
@@ -349,6 +244,31 @@ private let login = "Please login with your Factory account to continue."
     #expect(
         try await a.w.c.call(SessionChoose(id: a.id, answer: "Allow for Session", question: "Allow writing notes.md?")))
     #expect(try await waitFor(10) { a.pressed == "s;" })
+}
+
+/// fx reports a question with its answers in it. The row says the question alone, and a number answers it.
+@Test func fxsQuestionIsAskedWithoutItsAnswers() async throws {
+    let line = String(repeating: "─", count: 60)
+    let form = """
+        \(line)
+          Which order?
+
+            1) Old                 It stays as it was
+            2) New
+            3) Other
+
+        \(line)
+        1–3 choose now    ↑↓ options    enter answer    esc cancel
+        """
+    let report = blocked("Q1 of 2: Which order? [1] Old [2] New [3] Other", kind: "question")
+    let a = try await Asked(asker("fx", form, reports: report, ends: "2"))
+    defer { a.w.d.stop() }
+    try #require(try await waitFor(15) { !a.told.isEmpty })
+    let row = try #require(a.told.first)
+    #expect(row.summary == "Which order?" && row.choices == ["Old", "New"])
+    #expect(row.choiceNotes == ["It stays as it was", ""])
+    #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "New", question: row.summary)))
+    #expect(try await waitFor(10) { a.pressed == "2;" })
 }
 
 /// A key the agent didn't take leaves its question open, so it is asked again.
@@ -668,7 +588,7 @@ func copilotsFormIsAnswered(answer: String, from: Int, to: Int, pressed: String)
     let a = try await Asked(asker("asker", trust, ends: "RET"))
     defer { a.w.d.stop() }
     try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
-    let question = "Do you trust the contents of this project?"
+    let question = StartupQuestion.trust
     #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: [question: ["hi"]])))
     #expect(try await a.row()?.choices?.count == 2 && a.pressed == nil)
     #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Yes, I trust this folder", question: question)))
@@ -744,11 +664,14 @@ func whatCantBeShownWholeIsLeftToTheTerminal(_ report: String, screen: String) a
     arguments: [
         ("mkdir a &&", true, ["sleep 9", "mkdir a && ls"], "mkdir a && ls"), ("mkdir a &&", true, ["sleep 9"], nil),
         ("mkdir a", false, ["sleep 9", "mkdir  a"], "mkdir  a"), ("mkdir a", false, [], "mkdir a"),
-        (nil, false, ["mkdir a"], "mkdir a"), (nil, false, ["sleep 9", "ls"], nil), (nil, false, [], nil)
-    ] as [(String?, Bool, [String], String?)])
-func aCommandIsShownWhole(_ shown: String?, isCut: Bool, open: [String], whole: String?) {
+        (nil, false, ["mkdir a"], "mkdir a"), (nil, false, ["sleep 9", "ls"], nil), (nil, false, [], nil),
+        (nil, false, ["mkdir a", nil], nil), ("mkdir a", false, [nil, "mkdir  a"], "mkdir  a")
+    ] as [(String?, Bool, [String?], String?)])
+func aCommandIsShownWhole(_ shown: String?, isCut: Bool, open: [String?], whole: String?) {
     let menu = AgentMenu(options: [.init(label: "Yes")], command: shown, isCut: isCut)
     #expect(LiveSession.whole(menu, open) == whole)
     // What only the terminal answers isn't about the command that runs meanwhile.
     #expect(LiveSession.whole(AgentMenu(options: [], question: "Commands"), open) == nil)
+    // What is known to ask about something else has none, whatever runs meanwhile.
+    #expect(LiveSession.whole(AgentMenu(options: [.init(label: "Yes")], isNoCommand: true), open) == nil)
 }

@@ -3,6 +3,8 @@ import Foundation
 extension WorkspaceLayout {
     /// Puts each of `tabs` in a pane of its own and the other tabs together in one more. Up to three panes go side by
     /// side in a row, and more go in rows of about equal panes (four make a 2×2 grid). `[]` puts every tab in one pane.
+    /// The others are with the tab they stand `over` instead, while it is one of several `tabs`: one on its own leaves
+    /// them room. They come back over it when it has company again.
     /// Panes keep their ids where they can, so tiling what is tiled already changes nothing (dragged dividers stay).
     /// The focused tab keeps the focus.
     public mutating func tile(_ tabs: [String]) {
@@ -15,8 +17,15 @@ extension WorkspaceLayout {
             if let id = group(of: shown.id), used.insert(id).inserted { model.id = id }
             return model
         }
-        var cells = picked.map { cell([$0], showing: $0) }
-        if !rest.isEmpty {
+        if rest.isEmpty || !all.contains(where: { $0.id == over }) { over = nil }
+        let host = picked.count > 1 ? picked.first { $0.id == over } : nil
+        var cells = picked.map { tab in
+            guard tab == host else { return cell([tab], showing: tab) }
+            let shared = all.filter { $0 == tab || rest.contains($0) }, front = group(of: tab.id).flatMap { groups[$0] }
+            return cell(
+                shared, showing: shared.first { $0.id == was } ?? shared.first { $0 == front?.selectedTab } ?? tab)
+        }
+        if !rest.isEmpty, host == nil {
             let shown =
                 rest.first { $0.id == was } ?? rest.first { t in groups.values.contains { $0.selectedTab == t } }
                 ?? rest[0]
@@ -66,8 +75,8 @@ extension WorkspaceLayout {
             group.tabs = group.tabs.compactMap { old in now.first { $0.id == old.id } }
             return group
         }
-        if let front { select(front) }
+        if let front { bringForward(front) }
         for tab in now where !before.contains(tab.id) { take(tab) }
-        if let front { select(front) }
+        if let front { bringForward(front) }
     }
 }

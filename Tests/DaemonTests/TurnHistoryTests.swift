@@ -57,7 +57,7 @@ import Testing
 }
 
 /// A turn undone puts its folder back as the turn found it: after a look at what goes, only while nothing changed since
-/// the look, with .env files left alone, and never past a commit or beside another agent in the folder.
+/// the look, with .env files left alone, and never past a commit or beside another agent at work in the folder.
 @Test func aTurnIsUndoneOnlyAsPreviewed() async throws {
     let w = try await world(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
     defer { w.d.stop() }
@@ -76,8 +76,10 @@ import Testing
     let plan = try await w.c.call(SessionTurnUndo(id: s.id, turn: turn.id))
     #expect(plan.files.sorted() == ["a.txt", "new.txt"])   // .env stays out
     try "later\n".write(toFile: wt.path + "/a.txt", atomically: true, encoding: .utf8)   // changed after the look
-    await expectRefusal(says: "nothing was put back") {
-        try await w.c.call(SessionTurnUndo(id: s.id, turn: turn.id, apply: true, state: plan.state))
+    for apply in [nil, true] {
+        await expectRefusal(says: "nothing was put back") {
+            try await w.c.call(SessionTurnUndo(id: s.id, turn: turn.id, apply: apply, state: plan.state))
+        }
     }
     #expect(file("a.txt") == "later\n" && file("new.txt") == "made\n")
     // The turn's snapshot is reachable, so git gc keeps it while the turn is listed.
@@ -104,10 +106,11 @@ import Testing
     }
     #expect(file("a.txt") == before && file("b.txt") == "mine\n")
     try FileManager.default.removeItem(atPath: wt.path + "/b.txt")
-    // Another agent in the folder, or a commit since: no.
+    // Another agent at work in the folder, or a commit since: no.
     let other: Session = try await w.c.call(
         "session.create", .obj(["worktreeId": .string(wt.id), "agent": "claude-like"]), as: Session.self)
-    await expectRefusal(says: "Another agent works in this folder") {
+    try #require(w.d.sessions.existing(other.id)).hook(.working)
+    await expectRefusal(says: "Another agent has worked in this folder since that turn began") {
         try await w.c.call(SessionTurnUndo(id: s.id, turn: turn.id))
     }
     _ = try await w.c.call("session.kill", .obj(["id": .string(other.id)]))
@@ -269,21 +272,22 @@ import Testing
     live.hook(.waiting, message: question, asker: "", at: 1)
     let first = Task { await waits.waitForPermission(id, at: 1, within: 5) }
     try #require(try await waitFor { waits.waits.withLock { $0[id] != nil } })
-    let old = try #require(waits.questionId(live, for: question))
+    let old = try #require(live.snapshot.questionId)
 
     live.state.withLock { $0.nothingAsked() }   // The agent's first dialog was settled on the Mac.
     live.hook(.waiting, message: question, asker: "", at: 2)
-    #expect(waits.questionId(live, for: question) != old)
+    #expect(live.snapshot.questionId != old)
     #expect(
-        try await w.c.call(SessionChoose(id: id, answer: "allow", question: question, questionId: old.uuidString))
+        try await w.c.call(SessionChoose(id: id, answer: "allow", question: question, questionId: old))
             == false)
     let second = Task { await waits.waitForPermission(id, at: 2, within: 5) }
-    try #require(try await waitFor { waits.waits.withLock { $0[id]?.token != old && $0[id] != nil } })
+    let shown = live.state.withLock(\.front)?.id
+    try #require(try await waitFor { waits.waits.withLock { $0[id]?.map(\.question) == [shown] } })
     #expect(await first.value == nil)
     #expect(try await w.c.call(SessionPermissionWait(id: id, at: 1)) == nil)
-    let current = try #require(waits.questionId(live, for: question))
+    let current = try #require(live.snapshot.questionId)
     #expect(
-        try await w.c.call(SessionChoose(id: id, answer: "deny", question: question, questionId: current.uuidString)))
+        try await w.c.call(SessionChoose(id: id, answer: "deny", question: question, questionId: current)))
     #expect(await second.value == "deny")
 }
 
@@ -298,10 +302,10 @@ import Testing
     live.hook(.waiting, message: question, asker: "", at: 1)
     let wait = Task { await waits.waitForPermission(id, at: 1, within: 5) }
     try #require(try await waitFor { waits.waits.withLock { $0[id] != nil } })
-    let shown = try #require(waits.questionId(live, for: question))
+    let shown = try #require(live.snapshot.questionId)
     live.hook(.waiting, message: nil, at: 2)   // "permission_prompt", while already waiting
     #expect(
-        try await w.c.call(SessionChoose(id: id, answer: "allow", question: question, questionId: shown.uuidString)))
+        try await w.c.call(SessionChoose(id: id, answer: "allow", question: question, questionId: shown)))
     #expect(await wait.value == "allow")
 }
 
@@ -356,6 +360,24 @@ import Testing
     #expect(
         SessionRecap.folder(of: t, among: ["/Users/me/code/app.v2", "/Users/me/code/app.v2/.claude/worktrees/x"])
             == "/Users/me/code/app.v2")
+}
+
+/// It is asked for without Markdown, and comes in it all the same. The rows that show it draw none.
+@Test func aRecapHasNoMarkdown() async throws {
+    let program = tmp().appendingPathComponent("claude")
+    try "#!/bin/sh\n[ \"$1\" = -p ] || exec cat\necho '**Fixed** the `queue`, see [it](a.swift).'\n".write(
+        to: program, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+    let w = try daemon(agents: [
+        AgentManifest(id: "claude-like", name: "Agent", command: program.path, transcript: .claude)
+    ])
+    defer { w.d.stop() }
+    let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "claude-like")).id
+    let live = try #require(w.d.sessions.existing(id))
+    live.transcriptPath = "/p/abc.jsonl"
+    live.overrideStatus(.done)
+    #expect(try await w.c.call(SessionRecap(id: id)) == "Fixed the queue, see it.")
+    #expect(live.snapshot.summary == "Fixed the queue, see it.")
 }
 
 /// A Claude Code that doesn't know the flag that comes with the refusing rule is asked again with no tools at all; any
@@ -459,4 +481,19 @@ import Testing
     #expect(try Git.resolve(Turns.endRef(mark.id), cwd: wt.path, remotes: .none) != nil)   // kept from git gc
     try w.d.sessions.pauseSessions(of: wt.id)
     #expect(try await w.c.call(GitDiff(id: wt.id, source: .turn, session: s.id)).map(\.path) == ["agent.txt"])
+}
+
+/// A turn that ended just now is listed with its end, though its snapshot takes a moment: the chat asks as the agent
+/// comes to rest.
+@Test func theTurnsAreReadWithTheLastOnesEnd() async throws {
+    let w = try await world(agents: [AgentManifest(id: "claude-like", name: "Agent", command: "/bin/cat")])
+    defer { w.d.stop() }
+    let wt = try await firstWorkspace(w)
+    let chat = try await w.c.call(SessionCreate(worktreeId: wt.id, agent: "claude-like"))
+    let live = try #require(w.d.sessions.existing(chat.id))
+    live.hook(.working)
+    live.inOrder { _ = DispatchSemaphore(value: 0).wait(timeout: .now() + 0.3) }   // a busy Mac
+    live.hook(.done)
+    let turn = try #require(try await w.c.call(SessionTurns(id: chat.id)).first)
+    #expect(turn.endTree == turn.tree && turn.databases == false)
 }

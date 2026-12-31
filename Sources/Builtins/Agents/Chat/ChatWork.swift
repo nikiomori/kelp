@@ -53,8 +53,7 @@ final class ChatOpened {
         let shown = opens ? await model.changes(in: file, of: turn) : nil
         // A picture, a file too big to send, a turn Kelp kept no copy of: beside the chat it says which.
         if opens, shown == nil { return await model.open(file, of: turn) }
-        model.holds = true
-        withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { changes[file.path] = shown }
+        model.unfolds { changes[file.path] = shown }
     }
 
     /// The agent changed a file again in the same turn.
@@ -72,19 +71,23 @@ struct ChatPartView<Words: View>: View {
     let part: ChatPart, model: ChatModel, code: NSColor, place: ChatPlacing
     /// What opens the page the agent works on now, when it does so for this message.
     var page: String?
+    /// Its message is being changed: all that follows it leaves the chat.
+    var leaves = false
     /// Draws a turn.
     @ViewBuilder let words: (ChatModel.Turn) -> Words
     private var opened: ChatOpened { model.opened(part.id) }
 
     var body: some View {
         let fold = part.fold, made = fold.map { ChatWorkMade($0, model) }
+        let ink = leaves ? InkShade.other.rawValue : 1
         HStack(alignment: .top, spacing: Metrics.chatWorkGap) {
             VStack(alignment: .leading, spacing: Metrics.chatGap) {
                 ForEach(part.order(inLine: !place.isWide).map { part.items[$0] }, id: \.inPart) { item in
                     switch item {
-                    case .turn(let turn): words(turn)
+                    case .turn(let turn) where turn.role == .user: words(turn)
+                    case .turn(let turn): words(turn).opacity(ink)
                     case .fold(let fold):
-                        if let made { inside(fold, made) }
+                        if let made { inside(fold, made).opacity(ink) }
                     }
                 }
             }
@@ -93,6 +96,7 @@ struct ChatPartView<Words: View>: View {
                 ChatWorkSide(fold: fold, made: made, model: model, opened: opened, page: page)
                     .frame(width: Metrics.chatWork, alignment: .leading)
                     .padding(.top, Metrics.inset - Metrics.lineGap)   // its first line level with the message's
+                    .opacity(ink)
             }
         }
         .onChange(of: made?.files ?? []) { before, files in
@@ -104,6 +108,9 @@ struct ChatPartView<Words: View>: View {
     /// What of the work is between the message and the answer.
     @ViewBuilder private func inside(_ fold: ChatFold, _ made: ChatWorkMade) -> some View {
         if !place.isWide { ChatWorkLine(fold: fold, made: made, model: model, opened: opened, page: page) }
+        ForEach(fold.plans.indices, id: \.self) {
+            ChatPlanDone(steps: fold.plans[$0].flatMap(\.items), model: model).padding(.horizontal, Metrics.chatGap)
+        }
         if !fold.isOpen {
             if model.unfolded.contains(fold.id) {
                 ForEach(fold.work) {
@@ -132,9 +139,9 @@ struct ChatPartView<Words: View>: View {
                     }
                     .buttonStyle(PointerButtonStyle(flush: true)).padding(.horizontal, Metrics.chatGap)
                     .accessibilityValue(String(localized: "Expanded"))
-                    if let hunks = opened.changes[file.path] { ChatDiff(lines: ChatDiff.lines(hunks)) }
+                    if let hunks = opened.changes[file.path] { ChatDiff(lines: ChatDiff.lines(hunks), path: file.path) }
                 }
-                .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                .font(.chat(TextSize.row)).foregroundStyle(.secondary)
             }
         }
     }
@@ -171,7 +178,14 @@ private struct ChatWorkTitle: View {
             if open { model.unfolded.remove(fold.id) } else { model.unfolded.insert(fold.id) }
         } label: {
             HStack(spacing: Metrics.gap) {
-                Text(verbatim: fold.title).lineLimit(1)
+                if let seconds = fold.seconds {
+                    ViewThatFits(in: .horizontal) {
+                        Text(verbatim: fold.title)
+                        Text(verbatim: ChatAnswer.took(seconds)).lineLimit(1)
+                    }
+                } else {
+                    Text(verbatim: fold.title)
+                }
                 if fold.failed > 0 { Text("\(fold.failed) failed").foregroundStyle(Color.textRed).fixedSize() }
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).rotationEffect(
                     .degrees(open ? 90 : 0))
@@ -194,6 +208,10 @@ private struct ChatWorkSide: View {
         VStack(alignment: .leading, spacing: 0) {
             ChatWorkTitle(fold: fold, model: model).padding(.bottom, Metrics.lineGap)
             ForEach(made.pages, id: \.item.target) { ChatPageRow(page: $0, now: $0.item.target == page, model: model) }
+            if !made.files.isEmpty, model.isPutBack(fold) {
+                HStack(spacing: Metrics.gap) { ChatFilesCount(files: made.files, isBack: true) }.monospacedDigit()
+                    .padding(.vertical, Metrics.lineGap)
+            }
             ForEach(more > 0 ? Array(made.files.prefix(Self.few)) : made.files, id: \.path) { file in
                 ChatFileRow(file: file, isOpen: opened.changes[file.path] != nil, isMarked: true, model: model) {
                     opened.click(file, of: made.turn, model)
@@ -212,7 +230,7 @@ private struct ChatWorkSide: View {
                 .buttonStyle(PointerButtonStyle(flush: true))
             }
         }
-        .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+        .font(.chat(TextSize.row)).foregroundStyle(.secondary)
     }
 }
 
@@ -244,20 +262,16 @@ private struct ChatWorkLine: View {
             }
             if opened.lists { ChatFileList(files: made.files, turn: made.turn, model: model, opened: opened) }
         }
-        .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+        .font(.chat(TextSize.row)).foregroundStyle(.secondary)
     }
 
     @ViewBuilder private var count: some View {
         if !made.files.isEmpty {
             Button {
-                model.holds = true
-                withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { opened.lists.toggle() }
+                model.unfolds { opened.lists.toggle() }
             } label: {
                 HStack(spacing: Metrics.gap) {
-                    Text("\(made.files.count) files")
-                    ChatCounts(
-                        added: made.files.reduce(0) { $0 + $1.added }, removed: made.files.reduce(0) { $0 + $1.removed }
-                    )
+                    ChatFilesCount(files: made.files, isBack: model.isPutBack(fold))
                     Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
                         .rotationEffect(.degrees(opened.lists ? 90 : 0))
                 }
@@ -280,7 +294,7 @@ private struct ChatFileList: View {
                 ChatFileRow(file: file, isOpen: hunks != nil, model: model) { opened.click(file, of: turn, model) }
                     .padding(.horizontal, Metrics.chatGap)
                 if let hunks {
-                    ChatDiff(lines: ChatDiff.lines(hunks)).padding(.top, Metrics.lineGap)
+                    ChatDiff(lines: ChatDiff.lines(hunks), path: file.path).padding(.top, Metrics.lineGap)
                         .padding(.bottom, Metrics.chatGap)
                 }
             }
@@ -307,7 +321,7 @@ struct ChatMade: View {
                 }
                 ChatFileList(files: made.files, turn: turn, model: model, opened: opened)
             }
-            .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            .font(.chat(TextSize.row)).foregroundStyle(.secondary)
             .onChange(of: made.files) { before, files in
                 Task { await opened.follow(before, files, of: turn, model) }
             }

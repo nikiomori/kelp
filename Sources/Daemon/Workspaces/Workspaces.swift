@@ -127,12 +127,9 @@ final class Workspaces: Sendable {
         let branch = (try? Git.currentBranch(repo.path, remotes: remotes)) ?? repo.baseBranch
         let worktree = try workspaceLock.withLock {   // the lock makes "Workspace N" count the workspaces there now
             try syncWorkspaces()   // names the project's first workspace, so the new one doesn't take "Workspace 1"
-            let taken = Set(try store.worktrees(repo: repo.id).map(\.note))
-            var number = 1
-            while taken.contains("Workspace \(number)") { number += 1 }
             let worktree = Worktree(
-                id: id, repoId: repo.id, branch: branch, path: repo.path, note: note ?? "Workspace \(number)",
-                base: branch)
+                id: id, repoId: repo.id, branch: branch, path: repo.path,
+                note: try note ?? store.freeName(in: repo.id), base: branch)
             try store.save(worktree)
             return worktree
         }

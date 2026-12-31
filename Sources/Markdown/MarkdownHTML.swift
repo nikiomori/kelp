@@ -47,27 +47,6 @@ public enum MarkdownHTML {
         })();
         """
 
-    /// Returns the JavaScript that draws the ```mermaid blocks in the page with the bundled mermaid (no network), or
-    /// nil when there are none. It runs beside the page, as `scrollSync` does, and `dark` picks mermaid's dark theme.
-    public static func mermaid(for md: String, dark: Bool) -> String? {
-        guard md.contains("```mermaid") || md.contains("~~~mermaid"), let js = mermaidJS else { return nil }
-        return js + """
-
-            mermaid.initialize({startOnLoad: false, securityLevel: 'strict', theme: '\(dark ? "dark" : "default")'});
-
-            """ + mermaidRun
-    }
-
-    /// Draws the page's mermaid blocks again after the page's body is replaced, with the mermaid script already in the
-    /// page.
-    public static let mermaidRun = """
-        document.querySelectorAll('pre > code.language-mermaid').forEach(c => {
-          const d = document.createElement('div'); d.className = 'mermaid'; d.textContent = c.textContent;
-          c.parentElement.replaceWith(d);
-        });
-        mermaid.run().catch(() => {});   // a broken diagram shows mermaid's own error in its place
-        """
-
     static let mermaidJS = resource("mermaid.min", "js")
 
     /// Returns JavaScript that draws the formulas (`MarkdownMath`'s spans in a rendered `body`) with the bundled KaTeX,
@@ -104,7 +83,8 @@ public enum MarkdownHTML {
     /// `page` is the editor theme's background and text ("#rrggbb"), so a preview beside the editor sits on the same
     /// page. `reading` sets it as a document to read (`readingCSS`).
     public static func page(
-        body: String, baseURL: URL?, dark: Bool, page: (background: String, text: String)? = nil, reading: Bool = false
+        body: String, baseURL: URL?, dark: Bool, page: (background: String, text: String)? = nil, reading: Bool = false,
+        loadsNothing: Bool = false
     ) -> String {
         let base = baseURL.map { "<base href=\"\(esc($0.absoluteString))\">\n" } ?? ""
         let theme = page.map { ":root,:root.dark{--bg:\(esc($0.background));--fg:\(esc($0.text))}" } ?? ""
@@ -112,7 +92,7 @@ public enum MarkdownHTML {
             <!doctype html>
             <html\(dark ? " class=\"dark\"" : "")>
             <head>
-            <meta charset="utf-8">
+            <meta charset="utf-8">\(loadsNothing ? Self.closed : "")
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <meta name="color-scheme" content="\(dark ? "dark" : "light dark")">
             \(base)<style>\(css)\(reading ? readingCSS : "")\(theme)</style>
@@ -123,6 +103,12 @@ public enum MarkdownHTML {
             </html>
             """
     }
+
+    /// Lets a page load nothing at all, but for what it carries itself.
+    private static let closed = """
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; \
+        font-src data:; img-src data:">
+        """
 
     static let darkVars =
         "--fg:#f5f5f7;--muted:#a1a1a6;--bg:#1e1e1e;--border:#3d3d40;--subtle:#2a2a2d;--code:rgba(255,255,255,.09);--link:-webkit-link;"

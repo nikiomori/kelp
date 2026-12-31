@@ -60,6 +60,10 @@ async function run() {
       registrations++;
       if (!allowPush) return new Response(null, { status: 503 });
     }
+    else if (path === 'agents/gone/read') {
+      return Response.json({ box: await box(key, 'r' + n, { status: 404, body: { error: 'This agent is gone.' } }) });
+    }
+    else if (path === 'agents/a') data = body;
     else throw Error('Unexpected path ' + path);
     return Response.json({ box: await box(key, 'r' + n, { status: 200, body: data }) });
   };
@@ -77,6 +81,8 @@ async function run() {
   try { await reopened.pair(link, 'Duplicate'); throw Error('Expected consumed QR to fail'); }
   catch (error) { check(error.status === 401, 'Consumed QR refused'); }
   check(reopened.paired(id) && !reopened.recovering(), 'An unsuccessful pairing keeps the previous device');
+  const asked = JSON.stringify(await reopened.get('a', undefined, 'c1'));
+  check(asked === '{"seen":"c1","live":true}', `A chat is asked for with the words being written: ${asked}`);
 
   let refuse = false, rotated = 0, sub = { options: { applicationServerKey: Uint8Array.of(9).buffer }, async unsubscribe() { sub = null; } };
   const pushManager = {
@@ -134,6 +140,10 @@ async function run() {
   lists.shift()({ agents: [], revision: 5 });
   await wait(() => /key|ключ/.test(document.getElementById('push-state').textContent));
   check(sub === null && !document.getElementById('push-toggle').checked, 'A refused key change asks for a tap');
+
+  // Why the Mac refused is in the page's language.
+  const why = await (await import(phone + 'js/api.js')).read('gone').catch(error => error.message);
+  check(why === (/^ru\b/i.test(navigator.language) ? 'Этого агента уже нет.' : 'This agent is gone.'), `Refused: ${why}`);
 }
 const result = document.createElement('pre');
 result.id = 'test-result';

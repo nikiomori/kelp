@@ -12,17 +12,23 @@ extension Workspaces {
     /// that exist only there, unless the merged pull request carries them. A landed group that still has chats is
     /// archived with them, so nothing of theirs is lost. A landed group without chats is removed, which moves its
     /// folder to the Trash and deletes its branch.
-    /// Limit: a remote project's groups aren't looked at, and a branch merged while its agent worked goes only at the
-    /// next change of the project's branches, the next read of its pull request, or Kelp's next start.
+    /// Limit: a remote project's groups are looked at only when a goal's task there is `finished`, and a branch merged
+    /// while its agent worked goes only at the next change of the project's branches, the next read of its pull
+    /// request, or Kelp's next start.
+    /// A group whose chat the user wrote in or has open stays (`isHeld`). `finished` says that the pull request `pr` of
+    /// a goal's task is merged. The workspace then counts as landed whatever the base shows here, as long as every
+    /// commit there was pushed (`isPushed`).
     /// `someoneLeft` says a session there just ended. Otherwise an agent's empty branch goes only once it is 5 minutes
     /// old, because its agent starts a moment after its branch. The agent that made it counts as on it while its chat
     /// is open, wherever that chat is: it works in its branch from its own screen, the branch a mark on its row.
-    func tidyBranch(_ id: String, merged pr: GitHub.PullRequest? = nil, someoneLeft: Bool = false) {
+    func tidyBranch(
+        _ id: String, merged pr: GitHub.PullRequest? = nil, finished: Bool = false, someoneLeft: Bool = false
+    ) {
         dispatchPrecondition(condition: .onQueue(headQueue))
         Log.store.attempt("tidying a branch group") {
             guard let workspace = try store.worktree(id), !workspace.archived,
                 let repo = try store.repo(workspace.repoId),
-                !isMain(workspace, repo), remotes.of(repo.path) == nil,
+                !isMain(workspace, repo), finished ? remotes.connected(repo.path) : remotes.of(repo.path) == nil,
                 FileManager.default.fileExists(atPath: workspace.path)
             else { return }
             // Returns the sessions still in the group, or nil when one of them works or asks. It is called again once
@@ -52,8 +58,9 @@ extension Workspaces {
             let squashed =
                 several.isEmpty && !moved.isEmpty
                 && pr.map { $0.headRefName == branch && $0.headRefOid != nil && $0.headRefOid == tip } ?? false
-            let landed = squashed || !moved.isEmpty && isInBase(branch, moved, of: repo)
-            guard let here = try look() else { return }
+            let isOver = try finished && isPushed(checkouts)
+            let landed = isOver || squashed || !moved.isEmpty && isInBase(branch, moved, of: repo)
+            guard let here = try look(), try !isHeld(workspace, here) else { return }
             if landed, !here.isEmpty {
                 try archive(workspace, repo)
             } else if landed

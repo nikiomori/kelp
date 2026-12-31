@@ -126,7 +126,10 @@ extension Daemon {
     /// (`Handled.replied`).
     private func answerInOrder(_ handler: any Handled.Type, _ req: Request, _ client: Connection) {
         let reply = replying(to: req, on: client), params = req.params ?? .null
-        if handler.answerLater(params, in: self, conn: client.id, reply: reply) { return }
+        let isTaken = Sessions.$asker.withValue(callers.caller(client.id).origin) {
+            handler.answerLater(params, in: self, conn: client.id, reply: reply)
+        }
+        if isTaken { return }
         let answered = Swift.Result { try answerNow(handler, params, conn: client.id) }
         reply(answered)
         if case .success = answered { handler.replied(in: self) }
@@ -213,7 +216,7 @@ extension Daemon {
             // reply's payload can carry a Return). If the chunk were dropped and the attach went on, what the agent
             // types around the question would join into one line.
             guard held, ls.asksSomething else {
-                ls.userInput(chunk)
+                ls.userInput(chunk, byUser: !held)
                 return true
             }
             client.send(Data("\r\nkelp: That session asks a question, the user's to answer.\r\n".utf8))
@@ -271,8 +274,8 @@ extension Daemon {
         try JSONDecoder().decode(M.Result.self, from: await answer(M.name, try method.params() ?? .null, conn: -1))
     }
 
-    /// Answers a host's `kelp browser` as its session's agent is answered on this Mac (`HostBrowser`): held to an
-    /// agent's rules, the page the agent's own.
+    /// Answers a host's `kelp browser`, `kelp open` and `kelp tree` as its session's agent is answered on this Mac
+    /// (`HostBrowser`): held to an agent's rules, the page the agent's own.
     func answerFromHost(_ session: String, _ method: any Answered) async throws -> JSONValue {
         let caller = Caller.session(session)
         try allow(method, conn: -1, caller: caller)
@@ -283,6 +286,9 @@ extension Daemon {
                 case let ask as UIBrowserAsk: try await ask.handle(relay, conn: -1)
                 case let browse as UIBrowser: try await browse.handle(relay, conn: -1)
                 case let open as UIOpen: try JSONValue.from(open.handle(clients))   // a host page `kelp open` opened
+                case let show as TreeShow: try await offload { [follows] in try .from(show.handle(follows)) }
+                case let prove as TreeProve: try await offload { [follows] in try .from(prove.handle(follows)) }
+                case let main as TreeMain: try await offload { [follows] in try .from(main.handle(follows)) }
                 default: throw RPCError.methodNotFound
                 }
             }
@@ -290,7 +296,7 @@ extension Daemon {
     }
 
     /// Answers from now on what comes from outside the socket: a phone's calls, as the daemon's own (`conn` -1, which
-    /// counts as the user's, because an Allow tapped on the phone has to), and a host's `kelp browser`, as its agent.
+    /// counts as the user's, because an Allow tapped on the phone has to), and a host's `kelp`, as its agent.
     /// A session handed over from the kelpd before gets its socket for the host again.
     func hearFromAfar() {
         sessions.phone.hear(

@@ -34,22 +34,27 @@ public struct SessionTurn: RPCMethod {
     public typealias Result = Info?
 }
 /// Returns the session's last 20 turns, newest first, each with how the folder was when the turn began and the prompt
-/// that started it. Empty for a remote project, where no snapshots are taken.
+/// that started it. Empty for a remote project, where no snapshots are taken. A turn that began or ended just now is
+/// waited for: its snapshot takes a moment.
 public struct SessionTurns: RPCMethod {
     public static let name = "session.turns"
+    /// How many are kept.
+    public static let most = 20
     public typealias Result = [Mark]
     public var id: String
     public init(id: String) { self.id = id }
     /// The start of a turn. `tree` is the folder as it was then (a snapshot in the project's git, which git's cleanup
     /// may remove after two weeks), and `head` is the folder's HEAD then. `endTree` is the folder as the turn left it,
-    /// a snapshot too: nil while the turn runs, or when Kelp wasn't running as it ended.
+    /// a snapshot too: nil while the turn runs, or when Kelp wasn't running as it ended. `databases` is nil then too,
+    /// and else says whether the turn changed a database, or may have. `undone` is the turn whose undo put its files
+    /// back, itself or an earlier one, until that is redone.
     public struct Mark: Codable, Sendable, Equatable, Identifiable {
         public var id: String, session: String, tree: String, head: String?, folder: String, prompt: String, at: Date
-        public var endTree: String?
+        public var endTree: String?, databases: Bool?, undone: String?
         public init(
             id: String = UUID().uuidString, session: String, tree: String, head: String?, folder: String,
             prompt: String,
-            at: Date = Date(), endTree: String? = nil
+            at: Date = Date(), endTree: String? = nil, databases: Bool? = nil
         ) {
             self.id = id
             self.session = session
@@ -59,15 +64,17 @@ public struct SessionTurns: RPCMethod {
             self.prompt = prompt
             self.at = at
             self.endTree = endTree
+            self.databases = databases
         }
     }
 }
 
 /// Undoes one of the agent's turns by putting the folder back as it was when `turn` began. Without `apply`, it returns
-/// what would go back and the folder's state now. With `apply`, it undoes only while the folder is still at that
-/// `state`, and returns the state afterwards (for `session.turnRedo`). It is refused while the agent works, when there
-/// are commits since the turn began, and when another agent is in the folder. `.env` files stay as they are. The
-/// databases the turn changed (`Plan.databases`) go back with the files. With `apply`, `databases` names those the
+/// what would go back and the folder's state now; given a `state` it was looked at in before, it fails when something
+/// changed since. With `apply`, it undoes only while the folder is still at that `state`, and returns the state
+/// afterwards (for `session.turnRedo`). It is refused while the agent works, when there are commits since the turn
+/// began, and when another agent may have changed something in the folder since then. `.env` files stay as they are.
+/// The databases the turn changed (`Plan.databases`) go back with the files. With `apply`, `databases` names those the
 /// sheet listed (their `Plan.databases` names): only those go back, so one that changed since isn't put back unasked.
 /// nil puts back each the turn changed, as found now.
 public struct SessionTurnUndo: RPCMethod {

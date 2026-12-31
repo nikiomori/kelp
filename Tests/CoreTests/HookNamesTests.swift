@@ -46,9 +46,21 @@ func qwensCommandIsReadAsClaudes(_ rest: String, outcome: AgentCommand.Outcome?,
     let asked = try said(
         #"{"hook_event_name":"PreToolUse","tool_name":"request_user_input","tool_input":{"questions":[{"question":"Which?"}]}}"#
     )
-    let question = try #require(SessionHook.question(of: asked))
+    let question = try #require(SessionHook.notification(of: asked))
     #expect(question["tool_input"]?["questions"]?.array?.first?["question"] == "Which?")
-    #expect(SessionHook.question(of: try said(#"{"hook_event_name":"PreToolUse","tool_name":"Bash"}"#)) == nil)
+    #expect(SessionHook.notification(of: try said(#"{"hook_event_name":"PreToolUse","tool_name":"Bash"}"#)) == nil)
+}
+
+/// What goes on after a turn: Qwen Code's list has only the agents it started, those that are over too.
+@Test func qwensAgentsAtWorkAreReadAsClaudes() throws {
+    func atWork(_ tasks: String) throws -> [JSONValue]? {
+        try said(#"{"hook_event_name":"Stop","background_tasks":[\#(tasks)]}"#)["background_tasks"]?.array
+    }
+    let qwens = ["completed", "running", "paused"].map { #"{"id":"\#($0)","status":"\#($0)","agent_type":"explore"}"# }
+    let read = try #require(try atWork(qwens.joined(separator: ",")))
+    #expect(read.map { $0["id"] } == ["running"] && read.map { $0["type"] } == ["subagent"])
+    let claudes = #"{"id":"a","type":"subagent","status":"pending","agent_type":"Explore"},{"id":"b","type":"shell"}"#
+    #expect(try atWork(claudes)?.map { $0["type"] } == ["subagent", "shell"])
 }
 
 /// Claude Code sends an answer's words piece by piece, Qwen Code all of them each time.
@@ -60,4 +72,11 @@ func qwensCommandIsReadAsClaudes(_ rest: String, outcome: AgentCommand.Outcome?,
         hook: try said(
             #"{"hook_event_name":"MessageDisplay","message_id":"m","displayed_text":"I look at","is_final":false}"#))
     #expect(all == .init(message: "m", index: 0, text: "I look at"))
+}
+
+/// Hooks of one message start together and may read the same moment, which kelpd takes for one hook sent again. They
+/// are told apart, and stay in the order of the clock.
+@Test func hooksOfOneMomentAreTold() {
+    let first = SessionHook.time(up: 90_000.25, pid: 71_000), second = SessionHook.time(up: 90_000.25, pid: 71_001)
+    #expect(first != second && max(first, second) < 90_000.251)
 }

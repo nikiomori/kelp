@@ -18,26 +18,41 @@ extension LiveSession {
         /// The last Stop asked the user something while work it would have been held for went on (`stop(asks:)`): the
         /// row is done, but a pause would end that work.
         var askedAtWork = false
-        /// Whose permission dialogs are open, and how many: subagents by id, "" for the main thread. Claude Code sends
-        /// no hook for an answer, and none for the next dialog of a batch when the first is answered.
-        var asking: [String: Int] = [:]
+        /// Agents it started are in that work, which the record of a chat that is done no longer names.
+        var leftAgents = false
+        /// The user cut short the turn that the last Stop ended, so it isn't done either once what it was held for is.
+        var cut = false
+        /// The questions its hooks told that aren't over, which of them the row asks, and what its report calls the
+        /// dialog on its screen (`OpenAsk`). Claude Code sends no hook for an answer, and none for the next dialog of a
+        /// batch when the first is answered.
+        var open: [OpenAsk] = [], front: UUID?, named: OpenAsk.Named?
+        /// The questions that the hooks of an agent on a host reported, by their words. Of several at once nobody says
+        /// which is on its screen. "" is one that may be open and that nobody named (`State.hostAsks`).
+        var hostAsks: [String] = []
         /// Whether AskUserQuestion is open. A key answers one of its questions, and only its PostToolUse says that was
         /// the last.
         var questionOpen = false
         /// The question an agent with hooks reported and none of its hooks told of (`besideHooks`).
         var reportAsked: ReportAsked?
-        /// The status that a question only the screen shows put aside (`Dialog.before`), for the kelpd that takes over.
-        var putAside: AgentStatus?
+        /// How its turn stands by its own reports, of an agent whose reports tell a stop (`turnReported`).
+        var ownTurn: OwnTurn?
+        /// The status that a question only the screen shows put aside (`Dialog.before`), and the command that made the
+        /// agent ask it (`asksBack`), for the kelpd that takes over.
+        var putAside: AgentStatus?, asksFor: String?
         /// What the hooks told of the open questions whose menus come after them: which of these the menu on the screen
         /// is for, only the menu says.
         var toldAsks: [ToldAsk] = []
         var turnEnd = TurnEnd()
         var transcript: String?
+        /// The conversation this one is a copy of, until its own file has the words (`Conversations.transcript`).
+        var copiedFrom: URL?
         /// A line was sent and no key pressed since, so the input box is empty; `typing` alone can't say (↑ brings
         /// back an old prompt).
         var boxEmpty = false
         /// Whether the program turned on bracketed paste (ESC[?2004h), so it tells a paste from typing.
         var pasteMode = false
+        /// Whether the agent has shown its field, with the cursor in it, since it started (`State.noteField`).
+        var showedField = false
         /// A paste began (ESC[200~) and its end (ESC[201~) hasn't come yet: what comes until then is pasted text.
         var pasting = false
         /// A draft is typed but not sent (an issue's brief, a hand-off's): the user reads it and presses Return. Until
@@ -54,10 +69,11 @@ extension LiveSession {
         var turnRights = TurnRights()
         /// What the last Stop said of the routine's run this chat is (`RunVerdict`), for the run's record.
         var verdict: RunVerdict?
-        /// What the user allowed the agent or denied it from Kelp, for its chat: no agent writes that down.
+        /// What the user allowed the agent or denied it from Kelp, for its chat: no agent writes that down. With no
+        /// `denied` it is what the agent's program said in its terminal alone.
         /// Limit: what was answered in the terminal isn't there, nor what was before the agent last started.
         var permissions: [Permission] = []
-        struct Permission: Codable, Sendable { let at: Date, what: String, denied: Bool }
+        struct Permission: Codable, Sendable { let at: Date, what: String, denied: Bool? }
         /// Messages the user wrote that weren't typed yet, and what in them isn't theirs (`SessionSend.pasted`).
         var ownWords: [OwnWords] = []
         struct OwnWords: Codable, Sendable { let text: String, pasted: [String] }
@@ -73,15 +89,24 @@ extension LiveSession {
             holding = try container.decodeIfPresent(Bool.self, forKey: .holding) ?? kept.holding
             parked = try container.decodeIfPresent(Bool.self, forKey: .parked) ?? kept.parked
             askedAtWork = try container.decodeIfPresent(Bool.self, forKey: .askedAtWork) ?? kept.askedAtWork
-            asking = try container.decodeIfPresent([String: Int].self, forKey: .asking) ?? kept.asking
+            leftAgents = try container.decodeIfPresent(Bool.self, forKey: .leftAgents) ?? kept.leftAgents
+            cut = try container.decodeIfPresent(Bool.self, forKey: .cut) ?? kept.cut
+            open = try container.decodeIfPresent([OpenAsk].self, forKey: .open) ?? Self.counted(from: decoder)
+            front = try container.decodeIfPresent(UUID.self, forKey: .front) ?? (open.count == 1 ? open[0].id : nil)
+            named = try container.decodeIfPresent(OpenAsk.Named.self, forKey: .named)
+            hostAsks = try container.decodeIfPresent([String].self, forKey: .hostAsks) ?? kept.hostAsks
             questionOpen = try container.decodeIfPresent(Bool.self, forKey: .questionOpen) ?? kept.questionOpen
             reportAsked = try container.decodeIfPresent(ReportAsked.self, forKey: .reportAsked)
+            ownTurn = try container.decodeIfPresent(OwnTurn.self, forKey: .ownTurn)
             putAside = try container.decodeIfPresent(AgentStatus.self, forKey: .putAside)
+            asksFor = try container.decodeIfPresent(String.self, forKey: .asksFor)
             toldAsks = try container.decodeIfPresent([ToldAsk].self, forKey: .toldAsks) ?? kept.toldAsks
             turnEnd = try container.decodeIfPresent(TurnEnd.self, forKey: .turnEnd) ?? kept.turnEnd
             transcript = try container.decodeIfPresent(String.self, forKey: .transcript)
+            copiedFrom = try container.decodeIfPresent(URL.self, forKey: .copiedFrom)
             boxEmpty = try container.decodeIfPresent(Bool.self, forKey: .boxEmpty) ?? kept.boxEmpty
             pasteMode = try container.decodeIfPresent(Bool.self, forKey: .pasteMode) ?? kept.pasteMode
+            showedField = try container.decodeIfPresent(Bool.self, forKey: .showedField) ?? kept.showedField
             pasting = try container.decodeIfPresent(Bool.self, forKey: .pasting) ?? kept.pasting
             draftWaiting = try container.decodeIfPresent(Bool.self, forKey: .draftWaiting) ?? kept.draftWaiting
             typing = try container.decodeIfPresent(String.self, forKey: .typing) ?? kept.typing
@@ -93,7 +118,18 @@ extension LiveSession {
             ownWords = try container.decodeIfPresent([OwnWords].self, forKey: .ownWords) ?? kept.ownWords
             unheard = try container.decodeIfPresent([OwedInput].self, forKey: .unheard) ?? kept.unheard
         }
+
+        /// An older kelpd only counted the open questions, by who asked. The row has the words of the last.
+        private static func counted(from decoder: Decoder) throws -> [OpenAsk] {
+            struct Counted: Decodable { let asking: [String: Int]? }
+            return try (Counted(from: decoder).asking ?? [:]).flatMap { who, count in
+                (0..<count).map { _ in OpenAsk(by: who, at: nil, says: .init(), told: nil, isForm: false) }
+            }
+        }
     }
+
+    /// A turn that ended was cut short, by a stop or a "No", or it is over by itself.
+    enum OwnTurn: String, Codable, Sendable { case runs, cut, over }
 
     /// `by` is the record that asks ("" for the agent itself), and `before` is the status its answer goes back to.
     struct ReportAsked: Codable, Sendable {

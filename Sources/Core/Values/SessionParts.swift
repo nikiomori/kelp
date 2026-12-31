@@ -15,11 +15,21 @@ public struct LimitHit: Codable, Sendable, Equatable {
     /// True once the user has dealt with it: handed the work to another agent, or put the strip about it away. nil
     /// before.
     public var settled: Bool?
+    /// True once the user said that this chat isn't to go on by itself, though every other does
+    /// (`SettingKeys.continueAfterLimit`).
+    public var stays: Bool?
+    /// True while this chat goes on because every one does, not because the user said so of it.
+    public var byRule: Bool?
     public init(kind: String, resets: String?, at: Date = Date()) {
         self.kind = kind
         self.resets = resets
         self.at = at
     }
+    /// When the limit resets, if that can be told. The time is read relative to when the session stopped, so "3pm"
+    /// still means that day's 3pm once it has passed.
+    public var resetAt: Date? { resets.flatMap { ResetTime.parse($0, now: at) } }
+    /// When a chat goes on after the reset: a minute later, because a turn that goes on by itself has started by then.
+    public var goesOnAt: Date? { resetAt?.addingTimeInterval(60) }
 }
 
 /// A subagent that an agent started during its turn, either still at work or finished. `kind` is empty when Kelp only
@@ -78,5 +88,21 @@ extension Session {
     public mutating func use(page: String) {
         guard pages?.contains(page) != true else { return }
         pages = ((pages ?? []) + [page]).suffix(200)
+    }
+}
+
+extension [Session] {
+    /// Returns the agents that `id` started and that haven't ended, plus the agents those started, all the way down.
+    public func children(of id: String) -> [Session] {
+        filter { $0.parent == id && $0.status != .exited }.flatMap { [$0] + children(of: $0.id) }
+    }
+
+    /// Returns a sentence for a question about ending `ids`, saying that the agents they started end with them. Empty
+    /// when they started none.
+    public func childrenWords(of ids: [String]) -> String {
+        let startedCount = filter {
+            $0.parent.map(ids.contains) == true && $0.status != .exited && !ids.contains($0.id)
+        }.count
+        return startedCount == 0 ? "" : " " + String(localized: "\(startedCount) agents they started end too.")
     }
 }

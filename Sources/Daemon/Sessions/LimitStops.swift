@@ -1,3 +1,4 @@
+import AgentData
 import Agents
 import Core
 import Foundation
@@ -26,8 +27,39 @@ extension LiveSession {
         state.withLock { state in
             guard at == nil || state.record.limitHit != nil else { return }
             state.record.continueAt = at
+            state.record.limitHit?.stays = at == nil ? true : nil
+            state.record.limitHit?.byRule = nil
             emit(state.record)
         }
+    }
+
+    /// Has a chat that a limit stopped go on after the reset, as every one does with `SettingKeys.continueAfterLimit`,
+    /// unless the user cancelled that, or put the limit away before. A reset that has passed is left to the user: a
+    /// time read wrong would have the chat run into its limit again and again. Once the setting is off (not `rules`),
+    /// one that waits because of it stays where it is.
+    func continueAfterLimit(_ rules: Bool, now: Date) {
+        state.withLock { state in
+            guard rules else {
+                guard state.record.limitHit?.byRule == true else { return }
+                state.record.continueAt = nil
+                state.record.limitHit?.byRule = nil
+                return emit(state.record)
+            }
+            guard let hit = state.record.limitHit, state.record.continueAt == nil, hit.settled != true,
+                hit.stays != true, [.done, .error].contains(state.record.status), let at = hit.goesOnAt, at > now
+            else { return }
+            state.record.continueAt = at
+            state.record.limitHit?.byRule = true
+            emit(state.record)
+        }
+    }
+
+    /// What takes the turn up again. Codex answers a "continue", and leaves a goal that the limit stopped where it is.
+    private static func goOn(_ state: State) -> String {
+        guard state.record.agent == Session.codexAgent, let chat = state.kept.transcript,
+            CodexGoal.open(in: URL(fileURLWithPath: chat))?.isLimited == true
+        else { return "continue" }
+        return "/goal resume"
     }
 
     /// Types the continue once it is time and nothing is in the way (a half-typed line waits for its author), inside
@@ -39,7 +71,7 @@ extension LiveSession {
         else { return }
         state.record.continueAt = nil
         state.trail.add("typed continue")
-        type("continue", enter: true, paste: false, from: .goOn, &state)
+        type(Self.goOn(state), enter: true, paste: false, from: .goOn, &state)
         emit(state.record)
     }
 

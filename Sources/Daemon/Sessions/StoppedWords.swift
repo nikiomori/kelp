@@ -57,6 +57,8 @@ extension SessionConversation.Conversation {
                 let asked = turns[prompt].at, asked > one.began - 5   // Kelp hears of it within the second
             else { continue }
             let answer = turns[(prompt + 1)...].prefix { $0.role != .user }, said = answer.filter { $0.role == .agent }
+            // Its turn was over before this one began, whose prompt has left the chat.
+            if said.contains(where: { $0.over != nil && ($0.ended ?? $0.at ?? one.began) < one.began }) { continue }
             var kept: [SessionConversation.Turn] = []
             func keep(_ role: SessionConversation.Role, _ text: String) {
                 let id = "stopped-\(role)-\(one.at.timeIntervalSince1970)"
@@ -73,8 +75,10 @@ extension SessionConversation.Conversation {
                 keep(.did, note.words)
                 kept[kept.count - 1].note = note
             }
-            // The request that failed amid them comes after them.
-            turns.insert(contentsOf: kept, at: answer.endIndex - (answer.last?.note?.kind == .requestFailed ? 1 : 0))
+            // Before what came later: Kilo Code goes on by itself once it has made a full conversation shorter. The
+            // request that failed amid them comes after them.
+            let end = answer.firstIndex { ($0.at ?? one.at) > one.at } ?? answer.endIndex
+            turns.insert(contentsOf: kept, at: end - (answer[..<end].last?.note?.kind == .requestFailed ? 1 : 0))
         }
     }
 

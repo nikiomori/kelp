@@ -32,6 +32,9 @@ public enum ProgramStatus {
         /// Sent from a remote project's host (`Hooks.hostReport`): the input that the hook of a dialog or a failed turn
         /// got, and the conversation the agent is in.
         public var hook: JSONValue?, conv: String?
+        /// The host's last report, said once more to a connection that may have missed it and others before it
+        /// (`RemoteHost.command(_:inTmux:)`).
+        public var again = false
         public init(
             id: String? = nil, state: String, kind: String? = nil, msg: String? = nil, title: String? = nil,
             progress: Int? = nil, app: String? = nil, hook: JSONValue? = nil, conv: String? = nil
@@ -86,6 +89,7 @@ public enum ProgramStatus {
         var report = Report(
             id: pairs["id"], state: state, kind: kind, msg: text("msg"), title: text("title"), progress: progress,
             app: app)
+        report.again = pairs["again"] == "1"
         report.conv = pairs["conv"].flatMap { UUID(uuidString: $0) == nil ? nil : $0 }
         if state == "blocked" || state == "error", let hook = text("hook") {
             // A hook payload that doesn't decode counts as none, and the row says what it can.
@@ -179,5 +183,17 @@ public enum ProgramStatus {
     private static func padded(_ text: String) -> String {
         let bare = text.trimmingCharacters(in: CharacterSet(charactersIn: "="))
         return bare + String(repeating: "=", count: (4 - bare.count % 4) % 4)
+    }
+}
+
+/// Pi's reports of its /compact, known by their words alone.
+extension ProgramStatus.Report {
+    public var compacts: Bool { state == "working" && msg == "Compacting context" }
+    /// Why there was nothing to do. Pi reports it as an error, and it is none.
+    public var foundNothingToDo: String? {
+        guard state == "error" else { return nil }
+        return ["Nothing to compact (session too small)", "Already compacted"].first {
+            msg == "Compaction failed: " + $0
+        }
     }
 }

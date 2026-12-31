@@ -12,30 +12,14 @@ import WorkbenchKit
 @MainActor
 final class StartView: NSView {
     var onAgent: ((String) -> Void)?
-    /// Starts the default agent with what was typed (the workspace takes its name from the text), and says what of it
-    /// was pasted.
-    var onPrompt: ((_ agent: String, _ text: String, _ pasted: [String]?) -> Void)?
     var onOpen: ((String) -> Void)?
     /// When no agent is on this Mac, installs one of the suggested agents in a terminal tab here.
     var onInstall: ((AgentManifest) -> Void)?
-    private lazy var prompt: StartPrompt = {
-        let name = app.catalog.name(def)
-        return StartPrompt(
-            placeholder: String(localized: "What should \(name) do? ↩ starts it"),
-            accessibilityLabel: String(localized: "First task for \(name)"))
-    }()
     private let def: String
     /// The remote project's host, whose agents the page offers; nil on this Mac.
     private let host: String?
-    /// What's typed, kept by the editor area, because this view is made again whenever the workspace's agents change.
-    var draft: String {
-        get { prompt.value }
-        set { prompt.value = newValue }
-    }
-    var onDraft: ((String) -> Void)? {
-        get { prompt.onChange }
-        set { prompt.onChange = newValue }
-    }
+    /// The default agent's field, and what opens under it.
+    private var field: StartField?
     /// The rows of the agents on show, by agent id. Their plan limits follow the daemon without making the view again,
     /// so what's typed stays.
     private var rowsById: [String: StartRow] = [:]
@@ -44,7 +28,7 @@ final class StartView: NSView {
     private lazy var planBar = NSStackView(views: [planLine, planSwitch])
 
     private let app: AppModel
-    init(app: AppModel, worktree w: Worktree) {
+    init(app: AppModel, worktree w: Worktree, start: @escaping @MainActor (StartOrder) async -> Bool = { _ in false }) {
         self.app = app
         def = app.catalog.defaultAgent(in: w)
         let remote = RemoteHost.of(w.path)
@@ -58,7 +42,13 @@ final class StartView: NSView {
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.symbolConfiguration = .chrome(Metrics.iconEmpty)
         icon.contentTintColor = .tertiaryLabelColor
-        let title = NSTextField(labelWithString: app.groupName(w) ?? app.projectName(w.repoId) ?? w.displayName)
+        let title = NSTextField(labelWithString: "")
+        track(owner: title) {   // a group whose only chat moves out loses its name while this page is up
+            let group = app.worktree(w.id) ?? w
+            return app.groupName(group) ?? app.projectName(group.repoId) ?? group.displayName
+        } changed: { [weak title] in
+            title?.stringValue = $0
+        }
         title.font = .ui(TextSize.title, weight: .semibold)
         title.lineBreakMode = .byTruncatingTail
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -90,7 +80,10 @@ final class StartView: NSView {
         hero.spacing = Metrics.inset
 
         let code = codeChoice(w, repo)
-        let field = agents.contains { $0.id == def } ? promptField() : nil
+        if agents.contains(where: { $0.id == def }) {
+            field = app.extensions.all.startField?(StartFieldPlace(workspace: w, agent: def, start: start))
+        }
+        let box = field.map(boxed)
         agentGroup.show(agents.isEmpty ? installRows() : agentRows(agents))
         // The rows are made again when what they offer changes (Database, once the workspace's databases are read).
         let choices = { [weak self] in NewTabChoices.open(app, w) { self?.onOpen?(TabURI.terminal()) } }
@@ -99,7 +92,7 @@ final class StartView: NSView {
         } changed: { [weak openGroup] _ in
             openGroup?.settleInPage { openGroup?.show(choices().map(StartRow.init)) }
         }
-        let parts = [hero, code, field, field == nil ? nil : planBar, TemplateGroup(app: app, workspace: w), lists, run]
+        let parts = [hero, code, box, box == nil ? nil : planBar, TemplateGroup(app: app, workspace: w), lists, run]
         for part in parts.compactMap({ $0 }) { stack.addArrangedSubview(part) }
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -135,7 +128,8 @@ final class StartView: NSView {
         for part in stack.arrangedSubviews where part !== code {
             part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
-        if let field { followPlans(under: field) }
+        if let box, let list = field?.list { show(list, under: box, on: page) }
+        if let box { followPlans(under: box) }
         // A remote project's agents keep their logs on the host, and chats with no project are no project's.
         if remote == nil, !NoProject.holds(repo) { showStatistics(of: w) }
     }
@@ -310,26 +304,28 @@ final class StartView: NSView {
 
     /// Starts the agent with what was typed, if anything.
     private func start(_ agent: String) {
-        let text = prompt.value.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty { onAgent?(agent) } else { onPrompt?(agent, text, prompt.pasted) }
+        guard let field else { return onAgent?(agent) ?? () }
+        field.start(agent, elsewhere: EditorArea.commandClick)
     }
 
-    /// Builds the field: the default agent's icon and the text, where Return starts the agent with the text. Make sits
-    /// in the field's foot, and each word fills the field.
-    private func promptField() -> NSView {
-        prompt.onReturn = { [weak self] typed in
-            let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let self, !text.isEmpty { onPrompt?(def, text, prompt.pasted) }
-        }
-        let icon = NSImageView(image: app.catalog.icon(def, size: Self.logo) ?? NSImage())
-        let row = NSStackView(views: [icon, prompt])
-        row.spacing = Metrics.gapWide
-        row.alignment = .top
-        icon.widthAnchor.constraint(equalToConstant: Self.logo).isActive = true
-        icon.heightAnchor.constraint(equalTo: icon.widthAnchor).isActive = true
-        let box = Self.field(row, MakeWords { [weak self] k in self?.draftMake(k) })
-        prompt.onFocus = { [weak box] in box?.focused = $0 }
+    /// The field in its box, with Make at its foot. Each word there puts its line in the field, because what to make is
+    /// the user's to say.
+    private func boxed(_ field: StartField) -> NSView {
+        let box = Self.field(field.view, MakeWords { [weak field] in field?.put(Make.line($0)) })
+        field.onFocus = { [weak box] in box?.focused = $0 }
         return box
+    }
+
+    /// The list opens over what stands under the field, and moves none of it.
+    private func show(_ list: NSView, under box: NSView, on page: NSView) {
+        list.translatesAutoresizingMaskIntoConstraints = false
+        page.addSubview(list)
+        NSLayoutConstraint.activate([
+            list.topAnchor.constraint(equalTo: box.bottomAnchor, constant: Metrics.gap),
+            list.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            list.trailingAnchor.constraint(equalTo: box.trailingAnchor),
+            page.bottomAnchor.constraint(greaterThanOrEqualTo: list.bottomAnchor, constant: Metrics.gap)
+        ])
     }
 
     /// The field's box: `top` and Make's words at its foot, in from its edges as far as the text.
@@ -348,11 +344,5 @@ final class StartView: NSView {
         return box
     }
 
-    func focus() { if prompt.superview != nil { prompt.focus() } }
-
-    /// Puts the Make line in the field with the caret after it, because what to make is the user's to say.
-    private func draftMake(_ kind: Make.Kind) {
-        prompt.value = Make.line(kind)
-        prompt.focus()
-    }
+    func focus() { field?.focus() }
 }

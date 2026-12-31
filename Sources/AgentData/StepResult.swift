@@ -38,9 +38,10 @@ public enum StepResult {
         _ step: String, picture: Int?, inTail data: Data, blobs: URL? = nil, file: (String) -> String? = { _ in nil }
     ) -> SessionStepResult.Output? {
         let id = Data("\"\(step)\"".utf8)
-        var patch: String?, asked: [String]?, found: SessionStepResult.Output?
+        var patch: String?, asked: [String]?, command: String?, found: SessionStepResult.Output?
         for line in JSONL.lines(data) where line.range(of: id) != nil {
             guard let entry = JSONL.object(line) else { continue }
+            if picture == nil, command == nil { command = WorkLog.command(of: step, in: line) }
             if let payload = entry["payload"] as? [String: Any], payload["call_id"] as? String == step {
                 if let output = payload["output"] {
                     found = made(output, picture: picture)
@@ -74,7 +75,9 @@ public enum StepResult {
         }
         guard picture == nil else { return found }
         if let patch { found?.lines = lines(ofPatch: patch) }
-        return found ?? asked.flatMap { $0.isEmpty ? nil : .init(lines: $0) }
+        if found == nil, asked?.isEmpty == false || command != nil { found = .init(lines: asked) }
+        found?.command = command.map(cut)
+        return found
     }
 
     private static func made(_ content: Any?, picture: Int?, blobs: URL? = nil) -> SessionStepResult.Output? {
@@ -102,7 +105,8 @@ public enum StepResult {
     private static func patchText(_ payload: [String: Any]) -> String? {
         let raw = payload["arguments"] ?? payload["input"]
         let args = (raw as? String).flatMap { JSONL.object(Data($0.utf8)) }
-        let text = args?["input"] as? String ?? args?["patch"] as? String ?? raw as? String
+        let text =
+            args?["input"] as? String ?? args?["patch"] as? String ?? WorkLog.patch(inShell: args) ?? raw as? String
         return text?.hasPrefix("*** Begin Patch") == true ? text : nil
     }
 

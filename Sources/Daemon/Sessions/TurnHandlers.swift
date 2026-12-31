@@ -26,20 +26,21 @@ extension SessionTurnUndo: AsyncHandled {
         // Only those the sheet listed go back: one changed since it was shown isn't put back unasked
         let listed = self.databases   // the request's names; `databases` here is the project's
         let dbs = apply == true ? found.filter { listed?.contains(Turns.sheetName($0)) ?? true } : found
+        guard plan.now == state || apply != true && state == nil else {
+            throw RPCError.invalidParams("The files changed since you looked; nothing was put back.")
+        }
         guard apply == true else {
             return Plan(
                 files: plan.files, state: plan.now, databases: dbs.isEmpty ? nil : Turns.sheet(dbs, agent: agent))
         }
-        let before = state ?? ""
-        guard plan.now == before else {
-            throw RPCError.invalidParams("The files changed since you looked; nothing was put back.")
-        }
         try await databases?.undoTurn(dbs, undone: Turns.undoneKey(id))
         do {
-            return Plan(
-                files: plan.files,
-                state: try await turns.offloads.run { [self] in try undoFiles(turns, mark, dir, plan.files, before) }
-            )
+            let state = try await turns.offloads.run { [self] in
+                let state = try undoFiles(turns, mark, dir, plan.files, plan.now)
+                Log.store.attempt("noting an undone turn") { try turns.store.note(undone: true, mark) }
+                return state
+            }
+            return Plan(files: plan.files, state: state)
         } catch {
             let stuck = await databases?.redoTurn(Turns.undoneKey(id)) ?? []
             guard let stayed = Databases.stayed(stuck), var said = error as? RPCError else { throw error }
@@ -85,7 +86,8 @@ extension SessionTurnRedo: AsyncHandled {
     var fence: Fence { Fence(actsOn: id) }
     func handle(_ turns: Turns) async throws -> Done {
         try await turns.offloads.run { [self] in
-            let (_, dir) = try turns.place(session: id, turn: turn), remotes = turns.remotes, ref = Turns.undoneRef(id)
+            let (mark, dir) = try turns.place(session: id, turn: turn), remotes = turns.remotes,
+                ref = Turns.undoneRef(id)
             guard let before = try turns.kept(ref, in: dir) else {
                 throw RPCError.invalidParams("There's no undo to take back here.")
             }
@@ -95,6 +97,7 @@ extension SessionTurnRedo: AsyncHandled {
                 remotes: remotes)
             try Git.setRef(ref, to: nil, cwd: dir, remotes: remotes)
             try Git.setRef(staged, to: nil, cwd: dir, remotes: remotes)
+            Log.store.attempt("noting a redone turn") { try turns.store.note(undone: false, mark) }
         }
         let failed = await turns.databases.databases?.redoTurn(Turns.undoneKey(id)) ?? []
         guard failed.isEmpty else {
@@ -156,8 +159,8 @@ struct Turns: Sendable {
     }
 
     /// Returns the turn and the checkout's top folder when the turn may be undone or redone there: the agent rests, no
-    /// commits were made since the turn began, no other agent is in the checkout, and the turn's snapshot is still
-    /// there.
+    /// commits were made since the turn began, no other agent may have changed anything in the checkout since
+    /// (`takesOthers`), and the turn's snapshot is still there.
     func place(session id: String, turn: String) throws -> (SessionTurns.Mark, String) {
         guard try store.session(id) != nil else { throw RPCError.noSession(id) }
         let status = live[id]?.snapshot.status   // nil: paused, so not in a turn
@@ -171,13 +174,9 @@ struct Turns: Sendable {
         guard try Git.head(dir, remotes: remotes) == mark.head else {
             throw RPCError.invalidParams("Commits were made since that turn began; undoing it now would mix them up.")
         }
-        let others = live.all.filter { other in   // anywhere in the checkout, by any path to it
-            let snapshot = other.snapshot
-            return snapshot.id != id && snapshot.status != .exited && snapshot.isAgent
-                && Paths.inside(other.turnDir ?? snapshot.cwd, dir)
-        }
-        guard others.isEmpty else {
-            throw RPCError.invalidParams("Another agent works in this folder: its changes would go too.")
+        guard try !takesOthers(with: mark, in: dir) else {
+            throw RPCError.invalidParams(
+                "Another agent has worked in this folder since that turn began: its changes would go too.")
         }
         guard try Git.resolve(mark.tree + "^{tree}", cwd: dir, remotes: remotes) != nil else {
             throw RPCError.invalidParams("That turn's snapshot is gone: git cleaned it up.")
@@ -212,10 +211,12 @@ struct Turns: Sendable {
         }
     }
 
-    /// Keeps how a turn left its folder, so its diff ends where the turn stopped, and whose branch it worked on.
+    /// Keeps how a turn left its folder, so its diff ends where the turn stopped, whether it changed a database, and
+    /// whose branch it worked on.
     func stopped(_ turn: String, tree: String) {
         Log.store.attempt("keeping a turn's end") {
-            guard let mark = try store.endTurn(turn, tree: tree) else { return }
+            let changed = databases.hasChanged(turn)
+            guard let mark = try store.endTurn(turn, tree: tree, databases: changed) else { return }
             if let chat = try store.session(mark.session) { noteBranch(of: chat, since: mark.at) }
             try Git.deleteRefs([], setting: [(Self.endRef(turn), tree)], cwd: mark.folder, remotes: remotes)
         }
@@ -255,9 +256,12 @@ struct Turns: Sendable {
     }
 }
 
-extension SessionTurns: Handled {
+extension SessionTurns: AsyncHandled {
     static let agents = AgentAccess.reads
-    func handle(_ turns: Turns) throws -> Result { try turns.store.turns(session: id) }
+    func handle(_ turns: Turns) async throws -> Result {
+        await turns.live[id]?.turnWorkDone()
+        return try turns.store.turns(session: id)
+    }
 }
 
 extension SessionTurn: Handled {

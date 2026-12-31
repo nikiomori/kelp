@@ -41,14 +41,20 @@ extension ConversationTurns {
             case "edit", "write", "multiedit", "notebookedit": note(path(), in: &edited)
             case "apply_patch", "exec":
                 // Codex's code mode runs its tools from a script (`exec`). A patch in the script names the files it
-                // edits, and a script without a patch counts as a command.
+                // edits, and a script without a patch counts as a command, but not one that asks the user.
                 let script = sent as? String ?? args?["input"] as? String ?? args?["patch"] as? String ?? ""
                 let files = script.matches(of: ConversationTurns.scriptFile.regex)
                 for file in files { note(String(file.1), in: &edited) }
-                if files.isEmpty, name == "exec" { commands += 1 }
-            case "bash", "shell", "shell_command", "exec_command", "local_shell": commands += 1
+                if files.isEmpty, name == "exec", !script.contains("request_user_input(") { commands += 1 }
+            case "bash", "shell", "shell_command", "exec_command", "local_shell":
+                let files = WorkLog.patch(inShell: args).map(ConversationTurns.files) ?? []
+                for file in files { note(file, in: &edited) }
+                if files.isEmpty { commands += 1 }
             case "agent", "task": helpers += (args?["tasks"] as? [Any])?.count ?? 1
-            case "todowrite", "update_plan", "todo", "wait", "taskcreate", "taskupdate", "tasklist", "taskget": break
+            case _ where WorkLog.codexStarts.contains(name): helpers += 1
+            case "todowrite", "update_plan", "todo", "wait", "taskcreate", "taskupdate", "tasklist", "taskget",
+                "wait_agent", "list_agents", "close_agent", "interrupt_agent", "get_goal", "create_goal", "update_goal":
+                break
             default: others += 1
             }
         }
@@ -95,5 +101,21 @@ extension ConversationTurns {
             guard let first = parts.first else { return nil }
             return ([first.prefix(1).uppercased() + first.dropFirst()] + parts.dropFirst()).joined(separator: ", ")
         }
+    }
+}
+
+extension ConversationTurns {
+    // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
+    private static let patchFile = HeldRegex(/(?m)^(?:\[([^\r\n]+)#[0-9A-F]{4}\]|@@:open[ \t]+([^\r\n]+?))[ \t]*\r?$/)
+    static let scriptFile = HeldRegex(/\*\*\* (?:Update|Add|Delete) File: ([^\\\n"]+)/)
+
+    /// The files a patch names, each once: "*** Update File: a.swift", or an oh-my-pi's "[a.swift#1A2B]" or
+    /// "@@:open a.swift", by the model it runs.
+    static func files(ofPatch patch: String) -> [String] {
+        let named =
+            patch.hasPrefix("*** Begin Patch")
+            ? patch.matches(of: scriptFile.regex).map { String($0.1) }
+            : patch.matches(of: patchFile.regex).compactMap { ($0.1 ?? $0.2).map(String.init) }
+        return named.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 }

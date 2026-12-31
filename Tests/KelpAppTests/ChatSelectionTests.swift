@@ -146,6 +146,26 @@ private final class Page: NSView {
     window.close()
 }
 
+/// A right-click on a link knows it, and its menu has what can be done with a page or with a file.
+@Test @MainActor func aClickOnALinkKnowsIt() throws {
+    let (window, _, _, all) = page(ChatMarkdown.blocks("See the page first")), field = all[0]
+    let words = NSMutableAttributedString(attributedString: field.attributedStringValue)
+    let link = try #require(URL(string: "https://example.com/queue"))
+    words.addAttribute(.link, value: link, range: NSRange(location: 4, length: 8))
+    field.attributedStringValue = words
+    /// The one where the first `letters` of its words end.
+    func found(after letters: Int) -> URL? {
+        let x = words.attributedSubstring(from: NSRange(location: 0, length: letters)).size().width
+        return ChatSelectionView.link(in: field, at: field.convert(NSPoint(x: x, y: 8), to: nil))
+    }
+    #expect(found(after: 2) == nil && found(after: 8) == link && found(after: 16) == nil)
+    #expect(ChatSelectionView.link(in: field, at: field.convert(NSPoint(x: 350, y: 8), to: nil)) == nil)
+    window.close()
+    let model = ChatModel(id: "a", app: BareApp().app)
+    #expect(model.menu(for: link).items.map(\.title) == ["Open Link", "Copy Link"])
+    #expect(model.menu(for: URL(filePath: "/p/a.swift")).items.map(\.title) == ["Open", "Copy Path"])
+}
+
 /// The chat asks that while AppKit looks for the view under the pointer. An answer that looks for it again asks the
 /// chat again: a right-click on words went round until Kelp ended.
 @Test @MainActor func aClickOnWordsIsAnsweredAtOnce() throws {

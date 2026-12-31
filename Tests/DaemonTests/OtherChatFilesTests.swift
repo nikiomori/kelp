@@ -7,7 +7,8 @@ import Testing
 
 @testable import Daemon
 
-// Which file a Grok's, an Antigravity's, a Copilot's, a Crush's or an OpenCode's chat is read from.
+// Which file the chat of a Grok, an Antigravity, a Copilot, a Crush, an OpenCode, a Cursor, a Muse, an fx or a Hermes
+// is read from.
 
 @Test func aGrokReadsItsOwnUpdatesHereAndOnAHost() throws {
     let root = tmp(), id = UUID().uuidString.lowercased()
@@ -30,6 +31,28 @@ import Testing
     // Only an id goes into the host's shell, and nothing from the prompt.
     #expect(Conversations.grokTailScript(session(["grok", "--resume", "$(id)"])) == nil)
     #expect(Conversations.grokTailScript(session(["grok", "--", "--resume", id])) == nil)
+}
+
+/// What an agent of Grok's did is in a chat of its own, in the folder of where that one works.
+@Test func anAgentOfGroksIsReadFromItsOwnChat() async throws {
+    let w = try daemon(agents: [AgentManifest(id: "grok", name: "Grok", command: "/bin/cat")])
+    defer { w.d.stop() }
+    let agent = UUID().uuidString.lowercased(), sessions = w.root.appendingPathComponent("sessions")
+    let files = ["%2Fp/\(UUID())", "%2Ftree/\(agent)"].map { sessions.appendingPathComponent($0 + "/updates.jsonl") }
+    for file in files {
+        try Paths.ensure(file.deletingLastPathComponent())
+        let step = """
+            {"method":"session/update","params":{"_meta":{"agentTimestampMs":1797947321000},"update":{\
+            "sessionUpdate":"tool_call","toolCallId":"a","_meta":{"x.ai/tool":{"name":"run_terminal_command"}},\
+            "rawInput":{"command":"\(file == files[0] ? "ls" : "swift test")"}}}}
+
+            """
+        try Data(step.utf8).write(to: file)
+    }
+    let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "grok")).id
+    _ = try await w.c.call(SessionHook(id: id, event: "working", transcript: files[0].path))
+    let journal = try await w.c.call(SessionSubagentJournal(id: id, subagent: agent))
+    #expect(journal?.steps.map(\.detail) == ["swift test"])
 }
 
 /// A chat with nothing said in it is looked at every other second: its agent's files aren't listed for that.
@@ -261,4 +284,160 @@ func theFirstChatOfItsFolderIsFound(agent: String, inside: String) throws {
     #expect(read(open: ["helper", "old"]) == "old" && read(first(), open: []) == nil)   // nothing asked yet
     #expect(read(first()) == "mine" && read(first(["mine"])) == "next" && read(.latest()) == "next")
     #expect(read() == nil && read(nil, ["--resume", "old"]) == "old")
+}
+
+/// Muse's and fx's own chat among the logs they hold open: the one it is in now, not the one before a /clear, nor a
+/// helper's, though that was written to last. Once it ended, the one it was opened again in, or else the first of its
+/// folder since it started.
+@Test(arguments: [
+    ("muse", "2026/12/29/", "session.jsonl", "mine/subagent/helper", "resume"),
+    ("fx", "", "log.jsonl", "helper", "--resume")
+])
+func anAgentReadsTheLogItIsInNow(
+    agent: String, day: String, file: String, helper: String, flag: String
+) async throws {
+    let root = tmp().appendingPathComponent("sessions"), isMuse = agent == "muse"
+    func log(_ id: String) -> URL { root.appendingPathComponent("\(day)\(id)/\(file)") }
+    for (id, cwd, age) in begun + [(helper, "/no such/p", 1)] {
+        let muse = #"{"payload_type":"runtime.session.metadata","payload":{"record":{"workspace_root":"\#(cwd)"}}}"#
+        let parent = id == helper ? #","parent":"mine""# : ""
+        let fx = #"{"v":1,"seq":1,"ts":0,"kind":"session_created","workspace":"\#(cwd)"\#(parent)}"#
+        try Paths.ensure(log(id).deletingLastPathComponent())
+        try Data(((isMuse ? #"{"retained_frame":{}}"# + "\n" + muse : fx) + "\n").utf8).write(to: log(id))
+        try begin(log(id), age)
+    }
+    let p = try holding([log("old"), log("mine"), log(helper)])
+    defer {
+        p.terminate()
+        p.waitUntilExit()
+    }
+    func read(_ pick: Conversations.Pick? = nil, _ argv: [String] = [], open: [URL]? = nil) -> String? {
+        let session = Session(cwd: "/no such/p", command: agent, agent: agent, argv: [agent] + argv)
+        let file =
+            isMuse
+            ? Conversations.museFile(of: session, open: open, pick, root: root)
+            : Conversations.fxFile(of: session, open: open, pick, root: root)
+        return file.flatMap { Conversations.id(of: $0, agent) }
+    }
+    let pid = p.processIdentifier
+    // On a busy Mac lsof takes longer than Kelp waits for it, and the next look has them.
+    let open = { isMuse ? Conversations.openMuseChats(pid: pid) : Conversations.openFxChats(pid: pid) }
+    #expect(try await waitFor(20) { read(open: open()) == "mine" })
+    #expect(read(first(), open: []) == nil)   // nothing asked yet
+    #expect(read(first()) == "mine" && read(first(["mine"])) == "next" && read(.latest()) == "next")
+    #expect(read() == nil && read(nil, [flag, "old"]) == "old")
+}
+
+/// Runs `sql` in the database of the Hermes at `home`.
+private func write(_ sql: String, to home: URL, file: String = "state.db") throws {
+    try Paths.ensure(home)
+    var handle: OpaquePointer?
+    defer { sqlite3_close(handle) }
+    try #require(sqlite3_open(home.appendingPathComponent(file).path, &handle) == SQLITE_OK)
+    try #require(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
+}
+
+/// A Hermes notes the chat that it is in for its terminal, in its home or that of a profile, whose log it holds open.
+/// Once it ended, the one it was opened again in, or else the first of its folder since it started.
+@Test func aHermesReadsTheChatItNoted() async throws {
+    let (d, c, root) = try daemon()
+    defer { d.stop() }
+    let home = tmp(), work = home.appendingPathComponent("profiles/work"),
+        log = work.appendingPathComponent("logs/agent.log")
+    func add(_ chats: [(id: String, cwd: String, age: Double)], source: String, to home: URL) throws {
+        let now = Date().timeIntervalSince1970
+        let rows = chats.map { "('\($0.id)', '\(source)', '\($0.cwd)', \(now - $0.age), \(now - $0.age))" }
+        try write(
+            """
+            CREATE TABLE IF NOT EXISTS
+                sessions (id TEXT, source TEXT, cwd TEXT, started_at REAL, last_activity_at REAL);
+            INSERT INTO sessions VALUES \(rows.joined(separator: ","))
+            """, to: home)
+    }
+    try add(begun, source: "local", to: home)
+    try add([("helper", "/no such/p", 1)], source: "subagent", to: home)
+    try add([("there", "/no such/q", 30)], source: "cli", to: work)
+    try Paths.ensure(log.deletingLastPathComponent())
+    try Data().write(to: log)
+    let pid = try #require(try await c.call(SessionCreate(cwd: root.path, command: "exec tail -f '\(log.path)'")).pid)
+    func read(_ pick: Conversations.Pick? = nil, _ argv: [String] = [], runs: Bool = false) -> String? {
+        let session = Session(cwd: "/no such/p", command: "hermes", agent: "hermes", pid: pid, argv: ["hermes"] + argv)
+        return Conversations.hermesChat(of: session, runs: runs, pick, root: home)?.fragment
+    }
+    #expect(read(first()) == "mine" && read(first(["mine"])) == "next" && read(.latest()) == "next")
+    #expect(read() == nil && read(nil, ["--resume", "old"]) == "old" && read(nil, ["--resume", "there"]) == "there")
+    #expect(read(nil, ["--resume", "gone"]) == nil)
+
+    #expect(try await waitFor(20) { Conversations.openFiles(pid: pid) { $0.hasSuffix("/agent.log") }.count == 1 })
+    let terminal = String(cString: devname(dev_t(try #require(Subprocess.terminal(pid))), S_IFCHR))
+    let note = work.appendingPathComponent("terminal-sessions/tty-dev-" + terminal)
+    try Paths.ensure(note.deletingLastPathComponent())
+    try Data(#"{"session_id": "there", "cwd": "/no such/q", "ts": 1798000000.5}"#.utf8).write(to: note)
+    #expect(read(first(), runs: true) == "there" && read(nil, ["--resume", "old"], runs: true) == "there")
+    // One from before it started is another's, as its terminal's name was.
+    try begin(note, 3600)
+    #expect(read(runs: true) == nil && read(nil, ["--resume", "there"], runs: true) == "there")
+}
+
+/// The agents that a Hermes started have their chats in its database. Those that ended aren't at work.
+@Test func hermesAgentsAreReadFromTheirChats() async throws {
+    let home = tmp(), log = home.appendingPathComponent("logs/agent.log")
+    try Paths.ensure(log.deletingLastPathComponent())
+    try Data().write(to: log)
+    func read(_ file: String) -> String {
+        #"[{"id":"r","function":{"name":"read_file","arguments":"{\"path\":\"\#(file)\"}"}}]"#
+    }
+    try write(
+        """
+        CREATE TABLE sessions (id TEXT, source TEXT, parent_session_id TEXT, model TEXT, model_config TEXT,
+            title TEXT, started_at REAL, ended_at REAL);
+        CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT,
+            tool_call_id TEXT, timestamp REAL, finish_reason TEXT, reasoning TEXT, reasoning_content TEXT,
+            _compressed_summary INTEGER, active INTEGER DEFAULT 1, compacted INTEGER, display_kind TEXT,
+            display_metadata TEXT, display_order INTEGER);
+        INSERT INTO sessions (id, source, parent_session_id, started_at, ended_at) VALUES
+            ('mine', 'local', NULL, 1, NULL), ('one', 'subagent', 'mine', 9e9, NULL),
+            ('two', 'subagent', 'mine', 9e9, NULL), ('old', 'subagent', 'mine', 9e9, 7),
+            ('lost', 'subagent', 'mine', 2, NULL);
+        INSERT INTO messages (session_id, role, content, tool_calls, timestamp, display_order) VALUES
+            ('one', 'assistant', '', '\(read("a.swift"))', 5, 1), ('two', 'assistant', '', '\(read("b.swift"))', 6, 2),
+            ('old', 'assistant', '', '\(read("c.swift"))', 7, 3);
+        """, to: home)
+    let agent = AgentManifest(
+        id: "hermes", name: "Hermes", command: "/bin/zsh",
+        args: ["-c", "exec tail -f '\(log.path)'", "--resume", "mine"])
+    let w = try await world(agents: [agent])
+    defer { w.d.stop() }
+    let id = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "hermes")).id
+    func steps() async throws -> [String: SessionSubagentSteps.Last] {
+        try await w.c.call(SessionSubagentSteps(id: id))
+    }
+    #expect(
+        try await waitFor(20) { try await steps().mapValues(\.step.detail) == ["one": "a.swift", "two": "b.swift"] })
+    #expect(try await steps().mapValues(\.touched.timeIntervalSince1970) == ["one": 5, "two": 6])
+    #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "old"))?.steps.map(\.detail) == ["c.swift"])
+}
+
+/// An agent that a Crush started is found by the call that sent it: its chat has that in its id.
+@Test func aCrushAgentIsReadFromItsChat() async throws {
+    let (mine, message) = (UUID().uuidString.lowercased(), UUID().uuidString.lowercased())
+    let agent = AgentManifest(
+        id: "crush", name: "Crush", command: "/bin/zsh", args: ["-c", "sleep 60", "--session", mine])
+    let w = try await world(agents: [agent])
+    defer { w.d.stop() }
+    let place = try await firstWorkspace(w)
+    try write(
+        """
+        CREATE TABLE sessions (id TEXT, parent_session_id TEXT, title TEXT);
+        CREATE TABLE messages (session_id TEXT, role TEXT, parts TEXT, model TEXT, created_at INTEGER,
+            is_summary_message INTEGER);
+        INSERT INTO sessions VALUES ('\(mine)', NULL, 'Queue'),
+            ('\(message)$$call_1', '\(mine)', 'Subagent: amy-Look at the tests');
+        INSERT INTO messages VALUES
+            ('\(message)$$call_1', 'assistant', '[{"type":"text","data":{"text":"They pass."}}]', 'glm-5', 5, 0);
+        """, to: URL(fileURLWithPath: place.path).appendingPathComponent(".crush"), file: "crush.db")
+    let id = try await w.c.call(SessionCreate(worktreeId: place.id, agent: "crush")).id
+    let journal = try #require(try await w.c.call(SessionSubagentJournal(id: id, subagent: "call_1")))
+    #expect(journal.kind == "amy" && journal.task == "Look at the tests" && journal.report == "They pass.")
+    #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "call_2")) == nil)
 }

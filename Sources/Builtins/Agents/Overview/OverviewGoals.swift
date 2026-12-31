@@ -15,11 +15,15 @@ struct Stage {
     /// The agent that manages the goals, by its name.
     var manager: String { app.catalog.name(managerAgent) }
     var managerAgent: String { app.workbench.overviewChat?.agent ?? app.settings[SettingKeys.overviewAgent] }
-    /// Opens Agents Overview's chat beside the page.
+    /// Puts the chat with the manager on the stage.
     var openManager: (() -> Void)? {
         app.workbench.overviewChat.map { chat in { [app] in app.workbench.focus(session: chat.id) } }
     }
-    func project(_ id: String) -> String { app.repo(id)?.name ?? "" }
+    /// The project of `tree`, or how many it is in.
+    func project(_ tree: TaskTree) -> String {
+        let all = tree.projects
+        return all.count == 1 ? app.repo(all[0])?.name ?? "" : String(localized: "\(all.count) projects")
+    }
 
     /// What `tree` has cost so far, where the API is paid for it.
     func dollars(_ tree: TaskTree) -> Double {
@@ -110,7 +114,7 @@ struct GoalAsks: View {
     }
 
     private var head: String {
-        let project = stage.project(tree.repoId), manager = stage.manager
+        let project = stage.project(tree), manager = stage.manager
         return switch ask {
         case .plan: String(localized: "\(project), planned by \(manager), the manager")
         case .changed: String(localized: "\(project), changed by \(manager), the manager")
@@ -245,7 +249,7 @@ private struct GoalQuestion: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                Text(verbatim: question.text).font(.ui(TextSize.body, weight: .semibold))
+                Text(verbatim: question.shown).font(.ui(TextSize.body, weight: .semibold))
                 Text(verbatim: Self.waits(question, tree)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -260,7 +264,7 @@ private struct GoalQuestion: View {
                 )
                 .textFieldStyle(.roundedBorder).font(.ui(TextSize.body)).onSubmit(send)
             } else {
-                StageChoices(choices: question.choices, picked: picked, wide: wide) {
+                StageChoices(choices: question.choices, picked: picked, wide: wide, words: question.shown(_:)) {
                     picked = picked == $0 ? nil : $0
                 }
             }
@@ -275,11 +279,20 @@ private struct GoalQuestion: View {
     /// What stands still without an answer.
     static func waits(_ question: TreeQuestion, _ tree: TaskTree) -> String {
         let held = question.holds.compactMap { tree[$0] }.filter { !$0.state.isOver }
-        let only = String(localized: "Only you know this.")
+        let only = question.connects == nil ? String(localized: "Only you know this.") : ""
         guard let first = held.first else { return only }
-        return only + " "
+        return (only.isEmpty ? "" : only + " ")
             + (held.count == 1
                 ? String(localized: "Without an answer, “\(first.title)” waits, the rest goes on.")
                 : String(localized: "Without an answer, \(held.count) tasks wait, the rest goes on."))
+    }
+}
+
+/// Kelp's own question, whether to connect to a server, reads in the user's language. The manager writes the others.
+extension TreeQuestion {
+    var shown: String { connects.map { String(localized: "Connect to \($0)?") } ?? text }
+    func shown(_ choice: String) -> String {
+        guard connects != nil else { return choice }
+        return choice == TaskTree.connect ? String(localized: "Connect") : String(localized: "Not Now")
     }
 }

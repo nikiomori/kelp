@@ -137,7 +137,7 @@ extension StripCard {
 
     /// Builds what the agent asks. A permission shows its kind above the whole of what it would do, a question shows
     /// its answers, and anything else shows what the agent said.
-    func body(_ session: Session, _ kind: StripCardKind) -> [NSView] {
+    func body(_ session: Session, _ kind: StripCardKind, armed: Bool = false) -> [NSView] {
         switch kind {
         case .permission:
             let (title, detail) = StripModel.permission(session.summary)
@@ -149,7 +149,8 @@ extension StripCard {
         case .choices(let labels):
             // A command too long for the card is allowed where all of it shows.
             let about = (session.asksWhole.map { [code($0)] } ?? []) + (session.asksNote.map { [note($0)] } ?? [])
-            return [heading(session.summary, red: false)] + about + [answers(labels, session.keys(of: labels))]
+            let buttons = answers(labels, session.keys(of: labels), armed: armed)
+            return [heading(session.summary, red: false)] + about + [buttons]
         case .reply, .look:
             if session.status == .working { return [heading(session.displayTitle, red: false)] }
             let plain =
@@ -163,6 +164,7 @@ extension StripCard {
 
     private func heading(_ text: String, red: Bool) -> NSView {
         let label = NSTextField(wrappingLabelWithString: text)
+        says(text) { label.stringValue = $0 }
         label.font = .ui(TextSize.body, weight: .semibold)
         label.textColor = red ? .textRed : .labelColor
         label.maximumNumberOfLines = 4
@@ -174,6 +176,7 @@ extension StripCard {
     /// A quiet line under what the agent asks, such as what This Session allows.
     private func note(_ text: String) -> NSView {
         let label = NSTextField(wrappingLabelWithString: text)
+        says(text) { label.stringValue = $0 }
         label.font = .ui(TextSize.caption)
         label.textColor = .secondaryLabelColor
         label.preferredMaxLayoutWidth = width - 2 * inset
@@ -201,16 +204,23 @@ extension StripCard {
     }
 
     /// Makes one button per answer, with the answer's digit as its key. The buttons sit side by side when there are at
-    /// most three short answers, and one under another otherwise.
-    private func answers(_ labels: [String], _ keys: [String?]) -> NSView {
+    /// most three short answers, and one under another otherwise. One of them may delete something, so they arm too.
+    private func answers(_ labels: [String], _ keys: [String?], armed: Bool) -> NSView {
         let buttons = zip(labels, keys).map { label, key in
             CardButton(label, key: key.flatMap { $0.count == 1 ? $0 : nil } ?? "") { [weak self] in self?.pick(label) }
         }
+        rows = buttons
+        if !armed { arming(buttons) }
         let stack = NSStackView(views: buttons)
-        let wide = labels.count > 3 || labels.joined().count > 30
-        stack.orientation = wide ? .vertical : .horizontal
-        stack.alignment = wide ? .leading : .centerY
-        stack.spacing = wide ? Metrics.lineGap : Metrics.gap
+        for (label, button) in zip(labels, buttons) {
+            says(label) {
+                button.title = $0
+                let wide = buttons.count > 3 || buttons.map(\.title).joined().count > 30
+                stack.orientation = wide ? .vertical : .horizontal
+                stack.alignment = wide ? .leading : .centerY
+                stack.spacing = wide ? Metrics.lineGap : Metrics.gap
+            }
+        }
         return stack
     }
 
@@ -296,8 +306,15 @@ extension StripCard {
         if heads == nil, !quiet { NSButton.primary(button) } else { button.fillItself() }
     }
 
-    /// Lets the answers that allow take clicks only once they have filled in, so a click meant for something else
-    /// can't allow a card that came up under it.
+    /// Arms the answers again, as another question is on the card now.
+    func armAnew() {
+        arm?.cancel()
+        cameAt = Date()
+        arming([thisSession, allow].compactMap(\.self) + rows)
+    }
+
+    /// Lets the answers take clicks only once they have filled in, so a click meant for something else can't answer a
+    /// card that came up under it.
     private func arming(_ buttons: [NSButton]) {
         for button in buttons {
             button.isEnabled = false
@@ -308,9 +325,9 @@ extension StripCard {
             context.timingFunction = CAMediaTimingFunction(name: .linear)
             for button in buttons { button.animator().alphaValue = 1 }
         }
-        arm = Task { [weak self] in
+        arm = Task {
             do { try await Task.sleep(for: Self.armAfter) } catch { return }
-            for button in [self?.thisSession, self?.allow].compactMap(\.self) {
+            for button in buttons {
                 button.alphaValue = 1
                 button.isEnabled = true
             }

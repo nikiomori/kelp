@@ -12,6 +12,8 @@ struct GoalWork: View {
     var body: some View {
         if tree.state == .done {
             finished
+        } else if tree.state == .later {
+            kept
         } else if tree.tasks.isEmpty || tree.state == .draft {
             planning
         } else {
@@ -27,7 +29,7 @@ struct GoalWork: View {
 
     private var planning: some View {
         // Whole while the user writes something here, the plan is the next question and waits for them.
-        let isWhole = own != nil, project = stage.project(tree.repoId)
+        let isWhole = own != nil, project = stage.project(tree)
         return StageFrame(below: stage.below) {
             head(
                 isWhole
@@ -55,17 +57,29 @@ struct GoalWork: View {
         }
     }
 
+    // MARK: Kept for later
+
+    private var kept: some View {
+        StageFrame(below: stage.below) {
+            head(String(localized: "Later"))
+        } content: {
+            NewTasks(app: app, tree: tree) { [place = stage.place] in place.back() }
+        } foot: {
+        }
+    }
+
     // MARK: At work
 
     private var atWork: some View {
         StageFrame(below: stage.below) {
-            head(String(localized: "\(stage.project(tree.repoId)), \(stage.manager) manages it"))
+            head(String(localized: "\(stage.project(tree)), \(stage.manager) manages it"))
         } content: {
             StageTitle(words: tree.name)
             StageWords(words: Self.words(tree, dollars: stage.dollars(tree)))
             TreeDrawing(
                 tasks: tree.tasks.filter { $0.state != .dropped }, app: app, wide: stage.wide,
-                look: { .init($0, in: tree, chat: app.chat(of: $0)) }, click: { Self.open($0, app) },
+                look: { .init($0, in: tree, chat: app.chat(of: $0), lines: stage.desk.lines) },
+                click: { Self.open($0, app) },
                 hint: { _ in String(localized: "Click a task to open its chat.") })
         } foot: {
             StageField(hint: String(localized: "Add something, or change it"), words: words, send: send)
@@ -77,7 +91,7 @@ struct GoalWork: View {
     /// "1 of 5 merged, 2 at work, $1.90 so far."
     static func words(_ tree: TaskTree, dollars: Double) -> String {
         let tasks = tree.tasks.filter { $0.state != .dropped }
-        let merged = tasks.count { $0.state == .merged }, works = tasks.count { $0.state == .working }
+        let merged = tasks.count { $0.state == .merged }, works = tasks.count(where: \.isAtWork)
         let parts =
             [String(localized: "\(merged) of \(tasks.count) merged")]
             + (works > 0 ? [String(localized: "\(works) at work")] : [])
@@ -88,14 +102,14 @@ struct GoalWork: View {
 
     /// Opens a task's chat, where it has one.
     static func open(_ task: TreeTask, _ app: AppModel) -> (() -> Void)? {
-        app.chat(of: task).map { chat in { app.workbench.focus(session: chat.id) } }
+        app.chat(of: task).map { chat in { Task { await OverviewDesk.open(chat, app) } } }
     }
 
     // MARK: Finished
 
     private var finished: some View {
         StageFrame(below: stage.below) {
-            head(Self.finished(stage.project(tree.repoId), at: tree.changed ?? tree.made, since: stage.model.today))
+            head(Self.finished(stage.project(tree), at: tree.changed ?? tree.made, since: stage.model.today))
         } content: {
             StageTitle(words: tree.name)
             if let told = tree.told { StageWords(words: told) }
@@ -155,12 +169,14 @@ struct GoalWork: View {
 }
 
 extension TreeDrawing.Look {
-    /// Where a task stands: merged, the user's to merge, at work, stuck, or after what it builds on.
-    @MainActor init(_ task: TreeTask, in tree: TaskTree, chat: Session?) {
+    /// Where a task stands: merged, the manager's or the user's to merge, at work, stuck, or after what it builds on.
+    @MainActor init(_ task: TreeTask, in tree: TaskTree, chat: Session?, lines: [MergeLine] = []) {
         let number = task.number.map { ", #\($0)" } ?? ""
         switch task.state {
         case .merged, .dropped: self.init(words: String(localized: "Merged") + number, edge: .textGreen)
+        case .merging: self.init(words: task.merging(in: lines) + number, edge: Color(nsColor: .textBlue))
         case .ready: self.init(words: String(localized: "You merge it") + number, edge: .needsYou)
+        case .drafted: self.init(words: String(localized: "Its draft is ready for you"), edge: .needsYou)
         case .working where chat.map { [.waiting, .error].contains($0.shownStatus) } == true:
             self.init(words: String(localized: "Needs you") + number, edge: .needsYou)
         case .working: self.init(words: Self.does(chat), edge: Color(nsColor: .textBlue))

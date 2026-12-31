@@ -134,7 +134,7 @@ extension OneAtATime {
             let tab = try #require(rig.bench.loadedTabs("a")?.first { $0.uri == TabURI.session("s2") })
             rig.halves.main.editors.area("a")?.contents[tab.id] = nil   // as after Kelp opened
             rig.halves.app.sessions[1].status = .paused
-            #expect(rig.bench.takeDrop?("s2", board) == false)
+            #expect(rig.bench.takeDrop?("s2", board, { _ in }) == false)
             #expect(rig.bench.content(tab, in: "a", makes: false) == nil)
         }
 
@@ -157,7 +157,8 @@ extension OneAtATime {
             let rig = try await Rig(status: status)
             defer { rig.halves.end() }
             var got: [String] = []
-            rig.bench.takeDrop = { chat, board in
+            rig.bench.takeDrop = { chat, board, told in
+                told(true)
                 got.append(chat + " " + (board.string(forType: .string) ?? ""))
                 return true
             }
@@ -241,8 +242,9 @@ func itsEdgeHasNoCorners(size: CGSize) {
     #expect(try await waitFor { came.0 == 2 })
 }
 
-/// A link is its address, a picture and a file go with the message, words go in it; also in a chat not drawn yet.
-@MainActor @Test(arguments: ["words", "link", "file"]) func aDropGoesInTheMessage(what: String) throws {
+/// A link is its address, a picture and a file go with the message, words go in it; also in a chat not drawn yet. Many
+/// words are noted as pasted ones are: the agent is told the user may not have written them.
+@MainActor @Test(arguments: ["words", "many", "link", "file"]) func aDropGoesInTheMessage(what: String) throws {
     let app = AppModel(), chat = Session(id: "s1", worktreeId: "a", cwd: "/tmp", command: "claude", agent: "claude")
     app.sessions = [chat]
     let pane = PaneView(session: chat, app: app), board = NSPasteboard.withUniqueName()
@@ -251,18 +253,20 @@ func itsEdgeHasNoCorners(size: CGSize) {
     let model = try #require(pane.chat?.model)
     switch what {
     case "words": board.setString("low water", forType: .string)
+    case "many": board.setString("1\n2\n3\n4", forType: .string)
     case "link":
         board.writeObjects([try #require(NSURL(string: "https://tide.example/curve"))])
         board.setString("The curve", forType: .string)
     default: board.writeObjects([URL(fileURLWithPath: "/tmp/kelp-shot.png") as NSURL])
     }
     #expect(pane.take(board))
-    #expect(model.draft.text == ["words": "low water", "link": "https://tide.example/curve"][what] ?? "")
+    let words = ["words": "low water", "many": "1\n2\n3\n4", "link": "https://tide.example/curve"][what] ?? ""
+    #expect(model.draft.text == words && model.draft.pasted == (what == "many" ? [words] : []))
     #expect(model.draft.files.map { ($0 as NSString).lastPathComponent } == (what == "file" ? ["kelp-shot.png"] : []))
 }
 
-/// A picture off a page comes with words. For a chat on a server it is copied there, and its path on this Mac, which
-/// the agent can't open, isn't in the message.
+/// A picture off a page comes with its address. For a chat on a server it is copied there, and its path on this Mac,
+/// which the agent can't open, isn't in the message.
 @MainActor @Test(arguments: [false, true]) func aPictureOffAPageGoesWithItsFile(onServer: Bool) throws {
     _ = testHome
     _ = NSApplication.shared   // the copy's banner: there is no daemon here
@@ -279,7 +283,9 @@ func itsEdgeHasNoCorners(size: CGSize) {
     pane.showChat(true)
     let picture = NSImage(size: NSSize(width: 4, height: 4), flipped: false) { $0.fill(using: .copy) == () }
     board.setData(picture.tiffRepresentation, forType: .tiff)
-    board.setString("The curve", forType: .string)
+    for type in [.string, .URL] as [NSPasteboard.PasteboardType] {
+        board.setString("https://tide.example/c.png", forType: type)
+    }
     #expect(pane.take(board))
     let draft = try #require(pane.chat?.model.draft)
     #expect(draft.files.count == (onServer ? 0 : 1) && draft.text.isEmpty)

@@ -22,6 +22,9 @@ public enum WatchTopic: String, Codable, Sendable, CaseIterable {
     case limits
     /// The commands an agent ran (`CommandsEvent`), read when a command starts or ends. Key: session id.
     case commands
+    /// The commands an agent left running (`RunningEvent`), looked at every few seconds while its chat is drawn. Key:
+    /// session id.
+    case running
     /// What an agent's working subagents did last (`SubagentsEvent`), read every few seconds while someone looks. Key:
     /// session id.
     case subagents
@@ -73,6 +76,9 @@ public enum WatchTopic: String, Codable, Sendable, CaseIterable {
     /// Where an agent worked (`WorkEvent`): its conversations' sizes, read every 2 s while the Work panel or the Map
     /// tab is on screen. Key: session id.
     case work
+    /// How many of the tasks' agents work on each machine (`AgentPlacesEvent`), read every 5 s while Agents Overview's
+    /// page of helpers is on screen. No key.
+    case agentPlaces
 }
 
 /// Starts watching for this connection. The last value comes at once (or the first one, once it is read), then each

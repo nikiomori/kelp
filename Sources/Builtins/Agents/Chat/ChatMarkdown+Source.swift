@@ -93,6 +93,7 @@ extension ChatMarkdown {
     }
 
     private static func marked(_ words: String, _ run: AttributedString.Runs.Run) -> ([String], String) {
+        if run[ChatFormula.self] != nil { return ([], words) }
         let intent = run.inlinePresentationIntent ?? []
         let marks = [
             intent.contains(.strikethrough) ? "~~" : nil, intent.contains(.stronglyEmphasized) ? "**" : nil,

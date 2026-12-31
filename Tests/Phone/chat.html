@@ -51,7 +51,8 @@ async function run() {
   await import(phone + 'app.js');
   await settle();
   await settle();
-  const ran = [{ tool: 'Read', detail: 'src/a.ts' }, { tool: 'exec_command', detail: 'npm test', failed: true }, { tool: 'mcp__github__create_issue', detail: '' }];
+  const ran = [{ tool: 'Read', detail: 'src/a.ts' }, { tool: 'exec_command', detail: 'npm test', failed: true },
+    { tool: 'Bash', detail: 'git push', failed: true, notRun: 'denied' }, { tool: 'mcp__github__create_issue', detail: '' }];
   const long = Array.from({ length: 60 }, (_, i) => ({ role: 'agent', text: 'Line ' + i }));
   const turns = [{ role: 'user', text: 'Go', at: 'a' }, { role: 'did', text: 'Read 1 file' }, ...long,
     { role: 'user', text: 'More', at: 'b' }, { role: 'did', text: 'Read 1 file, ran 1 command, used 1 tool', steps: ran }];
@@ -71,7 +72,8 @@ async function run() {
   runs()[1].querySelector('summary').click();
   await new Promise(resolve => setTimeout(resolve, 50));   // its toggle event is a task of its own
   const steps = [...runs()[1].querySelectorAll('li')].map(li => [...li.children].map(part => part.textContent).join(' ').trim()).join('|');
-  check(steps === (ru ? 'Прочитал src/a.ts|Выполнил npm test Ошибка|github: create_issue' : 'Read src/a.ts|Ran npm test Failed|github: create_issue'), `Steps: ${steps}`);
+  check(steps === (ru ? 'Прочитал src/a.ts|Выполнил npm test Ошибка|Отклонено git push|github: create_issue'
+    : 'Read src/a.ts|Ran npm test Failed|Denied git push|github: create_issue'), `Steps: ${steps}`);
   await event({ ...base, statusAt: '2026-01-01T00:01:00Z' });
   now += 1000;
   await event({ ...base, statusAt: '2026-01-01T00:02:00Z' });
@@ -120,8 +122,18 @@ async function run() {
   const picks = [...$('a-choices').querySelectorAll('button')].map(button => [...button.children].map(part => part.textContent).join('/'));
   check(picks.join('|') === (ru ? '1/Redis/Рекомендуется/In memory|2/SQLite' : '1/Redis/Recommended/In memory|2/SQLite'), `Answers: ${picks.join('|')}`);
   check($('a-choices').textContent.endsWith('SQLite') && $('box').contains($('a-choices')), 'The answers stand in the field');
+  // What was on its way as the question came is no answer to it: neither the tap nor the words, which stay.
+  $('a-choices').querySelector('button').click();
+  type('And the list');
+  $('send-form').requestSubmit();
+  await settle();
+  check(!chosen.length && replies.length === 1 && $('text').value === 'And the list', `Held for a moment: ${chosen.length} ${replies.join()} ${$('text').value}`);
+  now += 1000;
   $('a-choices').querySelector('button').click();
   check(chosen[0].answer === 'Redis (Recommended)', `The label goes back as it came: ${chosen[0].answer}`);
+  $('send-form').requestSubmit();
+  await settle();
+  check(replies.length === 2 && $('text').value === '', 'A moment later words go too');
   localStorage.clear();
 }
 run().then(() => { document.body.textContent = 'PASS'; }, error => { document.body.textContent = 'FAIL: ' + error.message; });

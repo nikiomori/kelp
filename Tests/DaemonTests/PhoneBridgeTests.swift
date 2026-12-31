@@ -9,11 +9,11 @@ import Testing
 
 @testable import Daemon
 
-// The phone bridge: the envelope as the page seals it, no call twice, a push as RFC 8291 seals one, a session as the
-// page's agent, and a phone's calls from pairing to Allow.
+// The phone bridge: the envelope as the page seals it, no call twice, a session as the page's agent, and a phone's calls
+// from pairing to Allow.
 
 func key(_ text: String) throws -> SymmetricKey { SymmetricKey(data: try #require(Data(base64URL: text))) }
-private func json(_ text: String) throws -> JSONValue {
+func json(_ text: String) throws -> JSONValue {
     try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
 }
 
@@ -86,62 +86,6 @@ private func json(_ text: String) throws -> JSONValue {
     #expect(kept == phone.kept)
 }
 
-/// RFC 8291, Appendix A.
-@Test func aPushIsSealedAsRFC8291Says() throws {
-    let to = try #require(
-        PushSubscription(
-            try json(
-                #"{"endpoint":"https://web.push.apple.com/x","keys":{"p256dh":"BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4","auth":"BTBZMqHH6r4Tts7J_aSIgg"}}"#
-            )))
-    let mine = try P256.KeyAgreement.PrivateKey(
-        rawRepresentation: try #require(Data(base64URL: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw")))
-    let body = try WebPush.body(
-        Data("When I grow up, I want to be a watermelon".utf8), to: to, mine: mine,
-        salt: try #require(Data(base64URL: "DGv6ra1nlYgDCS1FRnbzlw")))
-    #expect(
-        body.base64URL
-            == "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN"
-    )
-    #expect(try WebPush.body(Data("x".utf8), to: to) != (try WebPush.body(Data("x".utf8), to: to)))   // a new key and salt each
-}
-
-/// The push service takes the post as this Mac's: a token for that service alone, signed by the key the phone was given.
-@Test func aPushIsSignedForItsService() throws {
-    let key = P256.Signing.PrivateKey(), now = Date(timeIntervalSince1970: 1_800_000_000)
-    let url = try #require(URL(string: "https://fcm.googleapis.com/fcm/send/abc"))
-    let header = try WebPush.authorization(for: url, key: key, now: now)
-    let match = try #require(header.wholeMatch(of: /vapid t=([\w-]+)\.([\w-]+)\.([\w-]+), k=([\w-]+)/))
-    #expect(Data(base64URL: String(match.4)) == key.publicKey.x963Representation)
-    #expect(
-        try json(String(decoding: try #require(Data(base64URL: String(match.1))), as: UTF8.self))
-            == (try json(#"{"typ":"JWT","alg":"ES256"}"#)))
-    #expect(
-        try json(String(decoding: try #require(Data(base64URL: String(match.2))), as: UTF8.self))
-            == (try json(#"{"aud":"https://fcm.googleapis.com","exp":1800043200,"sub":"https://kelpide.com"}"#)))
-    let signature = try P256.Signing.ECDSASignature(rawRepresentation: try #require(Data(base64URL: String(match.3))))
-    #expect(key.publicKey.isValidSignature(signature, for: Data("\(match.1).\(match.2)".utf8)))
-}
-
-/// A phone names where its pushes go: only the browsers' own push services, so it can't aim this Mac elsewhere.
-@Test func onlyABrowsersPushServiceIsASubscription() throws {
-    let point = Data(repeating: 4, count: 65).base64URL, auth = Data(repeating: 1, count: 16).base64URL
-    func subscription(_ endpoint: String, _ p256dh: String = point, _ auth: String = auth) throws -> PushSubscription? {
-        PushSubscription(try json(#"{"endpoint":"\#(endpoint)","keys":{"p256dh":"\#(p256dh)","auth":"\#(auth)"}}"#))
-    }
-    #expect(try subscription("https://web.push.apple.com/QGk")?.endpoint == "https://web.push.apple.com/QGk")
-    #expect(try subscription("https://fcm.googleapis.com/fcm/send/a") != nil)
-    #expect(try subscription("https://updates.push.services.mozilla.com/wpush/v2/a") != nil)
-    #expect(try subscription("https://db5p.notify.windows.com/w/?token=a") != nil)
-    #expect(try subscription("http://web.push.apple.com/a") == nil)
-    #expect(try subscription("https://push.apple.com.evil.example/a") == nil)
-    #expect(try subscription("https://evilpush.apple.com/a") == nil)
-    #expect(try subscription("https://localhost:8080/a") == nil)
-    #expect(try subscription("https://evil.example/@web.push.apple.com") == nil)
-    #expect(try subscription("https://web.push.apple.com/a", Data(count: 64).base64URL) == nil)
-    #expect(try subscription("https://web.push.apple.com/a", point, Data(count: 15).base64URL) == nil)
-    #expect(PushSubscription(nil) == nil && PushSubscription(.object([:])) == nil)
-}
-
 /// As kelp_lending's mock/server.mjs `fromKelp` makes one of `session.list`'s record.
 @Test func aSessionIsThePagesAgent() throws {
     var s = Session(
@@ -149,23 +93,21 @@ private func json(_ text: String) throws -> JSONValue {
         createdAt: Date(timeIntervalSince1970: 1_800_000_000.25), title: "Fix the flaky sync test",
         summary: "Allow Bash: swift test --filter SyncTests?")
     s.running = "swift build"
-    let questionId = try #require(UUID(uuidString: "915D0701-9BDA-45E6-9F04-FF5DB37F3508"))
-    s.progress = 37
-    s.next = ["Then the docs"]
+    (s.questionId, s.progress) = ("915D0701-9BDA-45E6-9F04-FF5DB37F3508", 37)
+    (s.next, s.nextHeld) = (["Then the docs", "And the news"], 1)
     #expect(PhoneAgent.shown(s))
     #expect(
         JSONValue.object(
             PhoneAgent.from(
-                s, name: "Claude Code", project: "kelp", projectId: "P", workspace: "fix/sync-retry",
-                questionId: questionId))
+                s, name: "Claude Code", project: "kelp", projectId: "P", workspace: "fix/sync-retry"))
             == (try json(
                 #"""
                 {"id":"S1","title":"Fix the flaky sync test","agent":"claude","agentName":"Claude Code","project":"kelp",
                  "projectId":"P","workspace":"fix/sync-retry","status":"waiting","statusAt":"2027-01-15T08:00:00.250Z","unread":true,
                  "summary":"Allow Bash: swift test --filter SyncTests?",
                  "ask":{"kind":"permission","text":"Allow Bash: swift test --filter SyncTests?","id":"915D0701-9BDA-45E6-9F04-FF5DB37F3508"},
-                 "running":"swift build","progress":37,"limit":null,"continueAt":null,"plan":null,"role":null,"origin":null,
-                 "next":["Then the docs"]}
+                 "running":"swift build","progress":37,"limit":null,"continueAt":null,"failing":null,"plan":null,"role":null,
+                 "origin":null,"next":["Then the docs","And the news"],"held":1}
                 """#)))
     // A question cut short is answered where it shows whole, and one that asks no permission by text.
     s.summary = "Allow Bash: swift test --filter…?"
@@ -175,11 +117,14 @@ private func json(_ text: String) throws -> JSONValue {
     // A question that lists its answers is one to pick from, even when its words ask to allow something.
     s.choices = ["Allow once", "Always allow"]
     s.summary = "Allow the cache in Redis?"
-    let picks = PhoneAgent.from(s, name: "", project: "", workspace: "", questionId: questionId)["ask"]
+    let picks = PhoneAgent.from(s, name: "", project: "", workspace: "")["ask"]
     #expect(
         picks
             == (try json(
-                #"{"kind":"question","text":"Allow the cache in Redis?","choices":["Allow once","Always allow"]}"#)))
+                #"""
+                {"kind":"question","text":"Allow the cache in Redis?","choices":["Allow once","Always allow"],
+                 "id":"915D0701-9BDA-45E6-9F04-FF5DB37F3508"}
+                """#)))
     s.choices = nil
 
     s.status = .paused
@@ -728,16 +673,21 @@ private func aPhoneWritesAndRunsATask(
     #expect(try await waitFor(5) { try await p.c.call(SessionRead(id: s.id)).contains("2. List") })
     try #require(p.d.sessions.existing(s.id)).hook(.waiting, message: "Which layout?", choices: ["Grid", "List"])
     n += 1
-    let ask = try await phone.ask("GET", "agents/\(s.id)", n: n).body?["ask"]
-    #expect(ask == (try json(#"{"kind":"question","text":"Which layout?","choices":["Grid","List"]}"#)))
-    func choose(_ answer: String, _ question: String = "Which layout?") async throws -> JSONValue? {
+    let ask = try await phone.ask("GET", "agents/\(s.id)", n: n).body?["ask"], id = try #require(ask?["id"]?.string)
+    #expect(
+        ask == (try json(#"{"kind":"question","text":"Which layout?","choices":["Grid","List"],"id":"\#(id)"}"#)))
+    func choose(_ answer: String, _ question: String = "Which layout?", of id: String? = nil) async throws
+        -> JSONValue?
+    {
         n += 1
-        let sent: JSONValue = .object(["answer": .string(answer), "question": .string(question)])
-        return try await phone.ask("POST", "agents/\(s.id)/choose", sent, n: n).body?["ok"]
+        var sent: [String: JSONValue] = ["answer": .string(answer), "question": .string(question)]
+        sent["questionId"] = id.map(JSONValue.string)
+        return try await phone.ask("POST", "agents/\(s.id)/choose", .object(sent), n: n).body?["ok"]
     }
     #expect(try await choose("Table") == .bool(false), "not one of its answers")
     #expect(try await choose("Grid", "Which colour?") == .bool(false), "not the question the phone showed")
-    #expect(try await choose("Grid") == .bool(true))
+    #expect(try await choose("Grid", of: UUID().uuidString) == .bool(false), "one before it in the same words")
+    #expect(try await choose("Grid", of: id) == .bool(true))
     #expect(try await waitFor(5) { try await p.c.call(SessionRead(id: s.id)).contains("PICKED") })
 }
 
@@ -750,4 +700,11 @@ private func aPhoneWritesAndRunsATask(
         let fields = await d.sessions.phone.conversationFields(of: session)
         #expect(fields["lastReply"] == .null && (fields["unreadable"] == .bool(true)) == unreadable, "\(agent)")
     }
+}
+
+/// A phone shows the task and the user's words, not what Kelp told the agent of it.
+@Test func aPhoneShowsATaskWithoutItsInstructions() {
+    let sent = TaskBrief(title: "Share", words: "As a link.", wrote: "share").message(telling: "kelp tree draft")
+    let turn = ConversationTurns.Turn(role: .user, text: sent)
+    #expect(turn.shown["text"]?.string == "Share\n\nAs a link.\n\n“share”" && turn.text == sent)
 }

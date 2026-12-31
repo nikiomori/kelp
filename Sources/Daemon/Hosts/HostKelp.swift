@@ -1,11 +1,11 @@
 import Core
 import Foundation
 
-/// What Kelp puts on a host for an agent that drives a page from there: `kelp` (a sh script that knows only
-/// `kelp browser`), the browser skill told where it runs, and the socket ssh brings back to kelpd (`HostBrowser`); for
-/// a terminal there, Kelp's shell integration (`ShellIntegration.onHost`). It all goes in `/tmp/kelp-<uid>`, which
-/// only the user can open, and nothing goes in the home folder. Not in `/run/user/<uid>`, which systemd removes when
-/// the last login ends while the agent in tmux lives on.
+/// What Kelp puts on a host for an agent there: `kelp` (a sh script that knows `kelp browser`, `kelp open` and what a
+/// task's agent needs of `kelp tree`), the browser skill told where it runs, and the socket ssh brings back to kelpd
+/// (`HostBrowser`); for a terminal there, Kelp's shell integration (`ShellIntegration.onHost`). It all goes in
+/// `/tmp/kelp-<uid>`, which only the user can open, and nothing goes in the home folder. Not in `/run/user/<uid>`,
+/// which systemd removes when the last login ends while the agent in tmux lives on.
 enum HostKelp {
     /// The sh that makes the folder and its files on the host, removes the socket an earlier connection left (a new
     /// forwarding can't bind over it), and prints the folder, then a line that says whether the project looks like a

@@ -38,7 +38,8 @@ private func asks(_ id: String, _ tool: String, _ input: [String: JSONValue]) ->
     #expect(try await waitFor { try await row()?.asksWhole == nil })
 }
 
-/// A no to oh-my-pi's plan is Esc in its terminal, which closes the review. Its hook isn't answered.
+/// A no to oh-my-pi's plan is Esc in its terminal, which closes the review. Its hook isn't answered. One given to the
+/// plan before this one closes nothing.
 @Test func aNoToOhMyPisPlanIsEsc() async throws {
     let w = try daemon(agents: [
         AgentManifest(
@@ -52,24 +53,30 @@ private func asks(_ id: String, _ tool: String, _ input: [String: JSONValue]) ->
     #expect(try await waitFor(5) { try await c.call(SessionRead(id: id)).contains("ready") })
     _ = try await c.call("session.hook", asks(id, PlanAsk.tool, [:]))
     #expect(try await waitFor { try await c.call(SessionList()).first { $0.id == id }?.summary == PlanAsk.question })
+    let late = SessionChoose(id: id, answer: "deny", question: PlanAsk.question, questionId: UUID().uuidString)
+    #expect(try await !c.call(late))
     #expect(try await c.call(SessionChoose(id: id, answer: "deny", question: PlanAsk.question)))
     #expect(try await waitFor(5) { try await c.call(SessionRead(id: id)).contains("ESCAPED") })
 }
 
-/// Each line stands after the step that asked, and one older than what was read is left out.
-@Test func whatWasAllowedStandsAfterItsStep() {
+/// Each line stands over the work it was asked in, or over what comes next where the agent writes a call down only once
+/// it is allowed. One older than what was read is left out. What the agent's program said comes after all that was there.
+@Test func whatWasAllowedStandsOverIt() {
     func at(_ second: Double) -> Date { Date(timeIntervalSince1970: second) }
     var chat = SessionConversation.Conversation(
         turns: [
             .init(id: "a", role: .user, text: "Go", at: at(10)), .init(id: "b", role: .did, text: "Ran 1", at: at(20)),
-            .init(id: "c", role: .agent, text: "Done", at: at(40))
+            .init(id: "c", role: .agent, text: "Done", at: at(40)),
+            .init(id: "d", role: .did, text: "Ran 1", at: at(60))
         ], more: false, known: true)
     chat.add([
         .init(at: at(5), what: "Allow ls?", denied: false), .init(at: at(25), what: "Allow make?", denied: true),
-        .init(at: at(26), what: "a\nb", denied: false)
+        .init(at: at(26), what: "a\nb", denied: false), .init(at: at(50), what: "Allow rm?", denied: false),
+        .init(at: at(70), what: "Nothing to compact", denied: nil)
     ])
     #expect(
         chat.turns.map(\.note) == [
-            nil, nil, ChatNotice(.denied, "Allow make?"), ChatNotice(.allowed, "a …", more: "a\nb"), nil
+            nil, ChatNotice(.denied, "Allow make?"), ChatNotice(.allowed, "a …", more: "a\nb"), nil, nil,
+            ChatNotice(.allowed, "Allow rm?"), nil, ChatNotice(.said, "Nothing to compact")
         ])
 }

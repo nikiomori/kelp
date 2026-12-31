@@ -3,7 +3,7 @@ import Core
 import Testing
 
 /// The agents' own dialogs, as their terminals drew them.
-private enum Dialogs {
+enum Dialogs {
     /// Claude Code's 2.1.358.
     static let claudePlan = """
            Ready to code?
@@ -23,6 +23,45 @@ private enum Dialogs {
                 shift+tab to approve with this feedback
 
            ctrl+g to edit in Kelp · ~/.claude/plans/plan-the-queue.md · esc to cancel
+        """
+    static let claudeTrust = """
+        ────────────────────────────────────────────────────────
+          Trust this folder?
+
+          /tmp/uploads
+
+          Files here can run code without asking. Learn more
+
+          ❯ No, exit
+            Yes, I trust this folder
+
+          enter to confirm · esc to cancel
+        """
+    static let claudeEdit = """
+         Do you want to make this edit to Queue.swift?
+         ❯ 1. Yes
+           2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for
+              this session (shift+tab)
+           3. No
+
+         tab to amend · esc to cancel
+        """
+    static let claudeUnchecked = """
+        ────────────────────────────────────────────────────────
+         Bash command
+         Run the tests
+
+        ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+         Scripts/test.sh
+        ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+         Auto mode can't check actions in this session, so this one needs your approval
+
+         Do you want to proceed?
+         ❯ No
+           Yes
+
+         tab to amend · esc to cancel
         """
     static let grokCommand = """
              ◆ Running write down the findings
@@ -253,10 +292,26 @@ private enum Dialogs {
           ┃  2 [ ] A full disk        No space left
         """,
         """
+          Which parts?
+
+            1. [x] Queue                     The upload queue
+            2. [ ] Tests                     What checks it
+          ⟩ 3. Submit answer (1 checked)
+            4. Tell Muse what to do instead  Type a direct instruction instead of answering.
+
+          Enter to toggle · Submit row to continue · ↑/↓ to move · Tab for an optional note · Esc to interrupt
+        """,
+        """
         Changed since the last commit:
 
           Queue.swift          m
           Retry.swift          a
+        """,
+        """
+        ❯ 1. Free the slot
+        This comes first.
+          2. Put the file back
+          3. Say so to the user when both are done and the tests have passed
         """, ""
     ]
 }
@@ -282,7 +337,7 @@ private enum Dialogs {
         (
             Dialogs.copilotCommand,
             [
-                "Yes", "Yes, and don't ask again for `touch` in this repo (/tmp/u)",
+                "Yes", "Yes, and don't ask again for touch in this repo (/tmp/u)",
                 "No, and tell Copilot what to do differently"
             ], [nil, nil, nil], 0
         ),
@@ -295,14 +350,22 @@ private enum Dialogs {
             ], [nil, nil, nil], 0
         ),
         (Dialogs.cursor, ["Trust this workspace", "Quit"], ["a", "q"], 0),
-        (Dialogs.codex, ["Trust and continue", "Back to Agent Command Center"], [nil, nil], 0),
+        (Dialogs.codex, ["Trust and continue", "Don't trust"], [nil, nil], 0),
         (
             Dialogs.pi,
             [
                 "Trust", "Trust parent folder (/tmp)", "Trust (this session only)", "Do not trust",
                 "Do not trust (this session only)"
             ], [nil, nil, nil, nil, nil], 0
-        )
+        ),
+        (Dialogs.museTrust, ["Trust and continue", "Quit"], [nil, nil], 0),
+        (
+            Dialogs.museCommand,
+            ["Allow this stage once", "Always allow in this workspace: rm ...", "Abort the entire command"],
+            ["y", "p", "\u{1B}"], 0
+        ),
+        (Dialogs.museQuestion, ["The failed one", "The next one", "None of the above"], [nil, nil, nil], 0),
+        (Dialogs.museSends, ["Submit answers", "Interrupt turn"], [nil, nil], 0)
     ] as [(String, [String], [String?], Int?)])
 func anOpenQuestionIsReadWithItsAnswers(_ screen: String, labels: [String], keys: [String?], marked: Int?) throws {
     let menu = try #require(AgentMenu.read(screen))
@@ -358,7 +421,6 @@ func aNumberedMessageOverTheInputBoxIsNoMenu(_ message: String, box: String) {
     let question = try #require(AgentMenu.read(Dialogs.grokQuestion))
     #expect(question.question == "Which file goes first after a failure?" && question.words.isEmpty)
     #expect(question.options.map(\.note) == ["It keeps its place", "The failed one goes to the end"])
-    #expect(AgentMenu.read(Dialogs.antigravity)?.question == "Do you trust the contents of this project?")
     let copilots = try #require(AgentMenu.read(Dialogs.copilotQuestion))
     #expect(copilots.question == "Which limit should the queue use?" && copilots.words == ["Limit:"])
     let field = Dialogs.copilotQuestion.replacing("Limit:", with: "Which one?:")
@@ -372,16 +434,54 @@ func aNumberedMessageOverTheInputBoxIsNoMenu(_ message: String, box: String) {
     let ticks = try #require(AgentMenu.read(Dialogs.copilotTicks))   // it is asked, but answered in the terminal
     #expect(ticks.question == "What goes in the notes?" && ticks.options.isEmpty && ticks.ownWords == nil)
     let trust = try #require(AgentMenu.read(Dialogs.grokTrust))
-    #expect(trust.question == "Do you trust the contents of this directory?")
     #expect(
         trust.words == [
             "/tmp/uploads", "Grok Build may run or modify contents in this directory, posing security risks."
         ])
     let codex = try #require(AgentMenu.read(Dialogs.codex))
-    #expect(codex.question == "Trust this folder?" && codex.words.first == "Folder access /tmp/uploads")
+    #expect(codex.words.first == "Folder access /tmp/uploads")
     #expect(codex.words.dropFirst().first?.hasPrefix("Codex can read, edit, and run files here") == true)
     let folder = try #require(AgentMenu.read(Dialogs.pi))
-    #expect(folder.question == "Trust project folder?" && folder.words.first == "/tmp/uploads")
+    #expect(folder.words.first == "/tmp/uploads")
+}
+
+/// Whichever agent asks whether to trust the folder, its card is headed alike.
+@Test(arguments: [
+    Dialogs.claudeTrust, Dialogs.grokTrust, Dialogs.antigravity, Dialogs.copilot, Dialogs.cursor, Dialogs.codex,
+    Dialogs.pi, Dialogs.museTrust
+])
+func theTrustQuestionHasOneName(_ screen: String) {
+    #expect(AgentMenu.read(screen)?.question == "Trust this folder?")
+}
+
+/// What an agent reports of it has that name too, and trusting something else keeps its own words.
+@Test func onlyTheTrustQuestionHasThatName() {
+    #expect(StartupQuestion.named("trust this folder") == StartupQuestion.trust)
+    for other in ["Do you trust the hooks of this project?", "Trust this folder and its hooks?", "Trust this server?"] {
+        #expect(StartupQuestion.named(other) == other)
+    }
+}
+
+/// Of Claude Code's own: the card says neither the key an answer has in the terminal nor the name of a link, whose
+/// address isn't on the screen.
+@Test func whatOnlyTheTerminalHasIsLeftOut() throws {
+    let trust = try #require(AgentMenu.read(Dialogs.claudeTrust))
+    #expect(trust.labels == ["No, exit", "Yes, I trust this folder"])
+    #expect(trust.words == ["/tmp/uploads", "Files here can run code without asking."])
+    let edit = try #require(AgentMenu.read(Dialogs.claudeEdit, columns: 97))
+    #expect(
+        edit.labels == [
+            "Yes",
+            "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session", "No"
+        ])
+}
+
+/// Behind a gateway that has no check for its auto mode Claude Code asks in a dialog of its own, with no numbers.
+@Test func aCommandAutoModeCantCheckIsAsked() throws {
+    let menu = try #require(AgentMenu.read(Dialogs.claudeUnchecked, columns: 100))
+    #expect(menu.question == "Do you want to proceed?" && menu.labels == ["No", "Yes"])
+    #expect(menu.words == ["Auto mode can't check actions in this session, so this one needs your approval"])
+    #expect(menu.options.map(\.marked) == [true, false] && menu.options.allSatisfy { $0.key == nil })
 }
 
 /// A long answer goes on right under its number, but a line as far in over the first answer is the question.
@@ -430,8 +530,11 @@ func aNumberedMessageOverTheInputBoxIsNoMenu(_ message: String, box: String) {
             "Exit to Interactive execution mode without running the plan"
         ),
         (Dialogs.cursor, "Trust this workspace", "Quit"), (Dialogs.pi, "Trust", "Do not trust"),
-        (Dialogs.codex, "Trust and continue", nil),
-        (Dialogs.grokQuestion, nil, nil)
+        (Dialogs.codex, "Trust and continue", "Don't trust"),
+        (Dialogs.claudeTrust, "Yes, I trust this folder", "No, exit"),
+        (Dialogs.claudeUnchecked, "Yes", "No"),
+        (Dialogs.grokQuestion, nil, nil), (Dialogs.museTrust, "Trust and continue", "Quit"),
+        (Dialogs.museCommand, "Allow this stage once", "Abort the entire command"), (Dialogs.museQuestion, nil, nil)
     ] as [(String, String?, String?)])
 func allowIsTheYesToThisTime(_ screen: String, allow: String?, deny: String?) throws {
     let menu = try #require(AgentMenu.read(screen))
@@ -444,6 +547,10 @@ func allowIsTheYesToThisTime(_ screen: String, allow: String?, deny: String?) th
     ("  Auto mode can't check actions in this session\n\n  You can stay.\n\n  enter to stay · esc to cancel", false),
     (
         "  Auto mode can't check actions in\n  this session\n\n  You can\n  stay.\n\n  enter to stay\n  · esc to go\n",
+        false
+    ),
+    (
+        "  Auto mode can't check actions in this session\n\n  You can stay.\n\n  enter to stay · esc to\n  cancel",
         false
     ),
     ("  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt", true), ("  ? for shortcuts\n\n  One moment", true),

@@ -124,7 +124,7 @@ final class PortsView: NSView {
         }
         if let pid = page.pid {
             row.menu.append(
-                .init(String(localized: "Stop"), tip: String(localized: "Stops \(command) (PID \(Int(pid)))")) {
+                .init(String(localized: "Stop"), tip: String(localized: "Stops \(command) (PID \(String(pid)))")) {
                     Task { await actions.stop(pid: pid, in: wid) }
                 })
         }

@@ -17,6 +17,20 @@ import Testing
     ("[API Error: 400 Not supported]", "400 Not supported"),
     (#"[API Error: 429: {"message":"Too many requests"}]"#, "429: Too many requests"),
     (#"{"error":"model not found"}"#, "model not found"), (#"500 {"code":1}"#, #"500 {"code":1}"#),
+    ("400 Too long (code=400) raw-http-request=/Users/me/.omp/logs/a b.json", "400 Too long (code=400)"),
     ("Bad { brace", "Bad { brace"), ("a {b} c", "a {b} c")
 ])
 func aProvidersErrorInWords(printed: String, words: String) { #expect(ProviderError.words(printed) == words) }
+
+/// A conversation the model has no room for, as providers and agents say it. Too many tokens a minute are something
+/// else, and so is a long wait.
+@Test(arguments: [
+    ("Prompt is too long: 214300 tokens > 200000 maximum", true),
+    ("This model's maximum context length is 128000 tokens. However, your messages have 131072.", true),
+    ("Your input exceeds the context window of this model.", true),
+    ("input length and `max_tokens` exceed context limit: 190000 + 20000 > 200000", true),
+    ("The input token count (1050000) exceeds the maximum number of tokens allowed (1048576).", true),
+    ("This model's maximum prompt length is 131072 but the request contains 140000 tokens.", true),
+    ("429 Request too large on tokens per minute (TPM): Limit 30000", false), ("The request took too long", false)
+])
+func aFullContextIsTold(reason: String, isFull: Bool) { #expect(ProviderError.isTooLong(reason) == isFull) }

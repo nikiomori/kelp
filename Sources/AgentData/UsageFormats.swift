@@ -41,7 +41,7 @@ public enum UsageFormat: String, Sendable, CaseIterable {
     /// the price list's.
     public var ownPrice: Bool { [.grok, .pi, .omp].contains(self) }
 
-    func reads(_ file: URL) -> Bool {
+    public func reads(_ file: URL) -> Bool {
         switch self {
         case .claude: file.pathExtension == "jsonl"
         case .codex: file.pathExtension == "jsonl" && file.lastPathComponent.hasPrefix("rollout-")
@@ -81,7 +81,7 @@ public enum UsageFormat: String, Sendable, CaseIterable {
     }
 
     /// Returns what the file's folder says, read before the file's first line.
-    func start(_ file: URL) -> [String: String] {
+    public func start(_ file: URL) -> [String: String] {
         switch self {
         // Grok keeps sessions/<cwd, percent-encoded>/<id>/updates.jsonl. A subagent's turns are already in its
         // parent's file, so the subagent's file is skipped.
@@ -94,7 +94,8 @@ public enum UsageFormat: String, Sendable, CaseIterable {
             let cwd =
                 info?["cwd"] as? String ?? dir.deletingLastPathComponent().lastPathComponent.removingPercentEncoding
                 ?? ""
-            return kind.hasPrefix("subagent") ? ["skip": "1"] : ["cwd": cwd]
+            return kind.hasPrefix("subagent")
+                ? ["skip": "1"] : ["cwd": cwd, "fork": Self.time(summary?["forked_at"])].compactMapValues { $0 }
         // Kimi keeps sessions/<folder>/session_<id>/agents/<agent>/wire.jsonl. The folder is in the session's
         // state.json.
         case .kimi:
@@ -117,16 +118,22 @@ public enum UsageFormat: String, Sendable, CaseIterable {
     }
 
     func entry(_ line: Data, _ context: inout [String: String]) -> UsageEntry? {
-        switch self {
-        case .claude: UsageIndex.entry(line)
-        case .codex: Self.codex(line, &context)
-        case .grok: context["skip"] == nil ? Self.grok(line, context) : nil
-        case .kimi: Self.kimi(line, context)
-        case .pi, .omp: Self.pi(line, &context)
-        case .qwen: Self.qwen(line)
-        case .gemini: Self.gemini(line, context)
-        }
+        let entry =
+            switch self {
+            case .claude: UsageIndex.entry(line)
+            case .codex: Self.codex(line, &context)
+            case .grok: context["skip"] == nil ? Self.grok(line, context) : nil
+            case .kimi: Self.kimi(line, context)
+            case .pi, .omp: Self.pi(line, &context)
+            case .qwen: Self.qwen(line)
+            case .gemini: Self.gemini(line, context)
+            }
+        // A fork starts with its parent's answers. They count where they were given.
+        if let entry, let fork = context["fork"].flatMap(Double.init), entry.time < fork { return nil }
+        return entry
     }
+
+    private static func time(_ value: Any?) -> String? { JSONL.date(value).map { String($0.timeIntervalSince1970) } }
 
     /// Reads Codex's rollouts. The folder comes from `session_meta`, the model from each `turn_context`, and a call's
     /// tokens from `last_token_usage` in `token_count` (its input includes the cached part). The same snapshot is often
@@ -207,11 +214,12 @@ public enum UsageFormat: String, Sendable, CaseIterable {
 
     /// Reads pi's and oh-my-pi's sessions. The folder is on the first line (`type: session`). After that, each
     /// assistant message has a `usage` (input without the cache, output including the reasoning) and the price pi gave
-    /// it. A fork copies its parent's lines with their old times, so the index skips lines older than the file.
+    /// it. A fork copies its parent's lines with their old times, and its first line says when it was made.
     static func pi(_ line: Data, _ context: inout [String: String]) -> UsageEntry? {
         guard let object = JSONL.object(line) else { return nil }
         if object["type"] as? String == "session" {
             context["cwd"] = object["cwd"] as? String
+            if object["parentSession"] != nil { context["fork"] = time(object["timestamp"]) }
             return nil
         }
         // A call made outside the conversation is a line of its own: oh-my-pi's `model_usage` (titles, thinking), or
@@ -239,9 +247,9 @@ public enum UsageFormat: String, Sendable, CaseIterable {
 
     /// Reads Qwen Code's chats from each assistant line's `usageMetadata`, which has Gemini's shape. The prompt count
     /// includes the cache, and whatever the total holds beyond the prompt is output, thinking included, whichever
-    /// provider answered.
+    /// provider answered. A line that a fork copied from its parent says so.
     static func qwen(_ line: Data) -> UsageEntry? {
-        guard let object = JSONL.object(line), object["type"] as? String == "assistant",
+        guard let object = JSONL.object(line), object["type"] as? String == "assistant", object["forkedFrom"] == nil,
             let usage = object["usageMetadata"] as? [String: Any],
             let time = JSONL.date(object["timestamp"])?.timeIntervalSince1970
         else { return nil }

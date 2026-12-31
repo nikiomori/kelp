@@ -34,7 +34,9 @@ enum WhereTyped: CaseIterable { case startPage, message, changedMessage, commitM
 @MainActor @Test(arguments: WhereTyped.allCases)
 func whatIsTypedIsTakenBackInItsFieldAlone(place: WhereTyped) async throws {
     _ = testHome
-    let known = KnownPages(["claude"]), app = AppModel(builtins: []), model = ChatModel(id: "s", app: app)
+    let known = KnownPages(["claude"]), app = AppModel(builtins: [Builtins.agents])
+    let model = ChatModel(id: "s", app: app)
+    app.extensions.reload()
     #expect(app.catalog.installed.contains { $0.id == "claude" })   // read here; the start page's field is for it
     known.end()
     let commit = CommitMessageTab(uri: CommitMessageTab.uri("w"), app: app)
@@ -44,7 +46,8 @@ func whatIsTypedIsTakenBackInItsFieldAlone(place: WhereTyped) async throws {
         case .message: StartPrompt(placeholder: "", accessibilityLabel: "Message")
         case .changedMessage:
             NSHostingView(
-                rootView: ChatEditField(model: model, handle: .init(), picker: ChatPicker(model: model, edits: true)))
+                rootView: ChatEditField(
+                    model: model, handle: .init(), main: .init(), picker: ChatPicker(model: model, edits: true)))
         case .commitMessage: commit.view
         }
     let window = hosting(view), field = try #require(text(in: view)), windows = try #require(window.undoManager)

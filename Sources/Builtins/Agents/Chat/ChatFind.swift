@@ -25,9 +25,10 @@ struct ChatFound: Equatable {
         }
         return turns.flatMap { turn -> [ChatSpot] in
             if let blocks = translated[turn.id] { return spots(blocks, in: turn.id) }
-            guard turn.role != .did, has(turn.text) || turn.role == .agent && turn.printed != .plain else { return [] }
+            let text = turn.role == .user ? turn.words : turn.text
+            guard turn.role != .did, has(text) || turn.role == .agent && turn.printed != .plain else { return [] }
             if turn.role == .user || turn.printed == .plain { return [ChatSpot(turn: turn.id, block: 0)] }
-            return spots(ChatMarkdown.blocks(turn.text), in: turn.id)
+            return spots(ChatMarkdown.blocks(turn.text, open: turn.over == false), in: turn.id)
         }.reversed()
     }
 }
@@ -38,6 +39,7 @@ extension ChatModel {
     func search(_ needle: String) async {
         found = ChatFound(needle: needle, steps: found.steps)
         guard !needle.isEmpty else { return }
+        if !loaded { await refresh() }
         var all = turns
         if canLoadEarlier, let whole = await app.quiet(SessionConversation(id: id, limit: Self.longest)) ?? nil {
             all = whole.turns
@@ -85,6 +87,13 @@ final class ChatFinder {
         case .previous?: run { await $0.stepFind(next: false) }
         default: shown()?.begin(nil)
         }
+    }
+
+    /// Opens the card on `needle`. A chat only just opened is read first.
+    func find(_ needle: String) {
+        guard let card = shown() else { return }
+        card.field.stringValue = ""   // so the card searches again, though `needle` may be what it holds
+        card.begin(needle)
     }
 
     func remove() {

@@ -41,6 +41,19 @@ public struct ThisMacLoad {
     /// The symbol for this Mac: a laptop or a desktop.
     public static var symbol: String { isLaptop ? "laptopcomputer" : "desktopcomputer" }
 
+    /// Whether this Mac has all the work it gets through.
+    public static var isBusy: Bool {
+        var load = 0.0, pressure: Int32 = 1, size = MemoryLayout<Int32>.size
+        getloadavg(&load, 1)
+        sysctlbyname("kern.memorystatus_vm_pressure_level", &pressure, &size, nil, 0)
+        return isBusy(load: load, cores: ProcessInfo.processInfo.activeProcessorCount, pressure: pressure)
+    }
+    /// Over the last minute twice as many threads wanted to run as there are cores, or macOS says that memory is short
+    /// (1 is normal, 2 a warning, 4 critical).
+    static func isBusy(load: Double, cores: Int, pressure: Int32) -> Bool {
+        load > Double(cores * 2) || pressure > 1
+    }
+
     private mutating func cpu() -> Double? {
         var info = host_cpu_load_info()
         var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)

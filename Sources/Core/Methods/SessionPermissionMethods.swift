@@ -9,11 +9,13 @@ public struct SessionChoose: RPCMethod {
     public static let name = "session.choose"
     public typealias Result = Bool
     public var id: String, answer: String, question: String?, run: String?
-    /// The instance of the permission shown on the phone. A newer question can have the same text.
+    /// Which question that was (`Session.questionId`): a newer one can have the same text.
     public var questionId: String?
     /// The whole command (`Session.asksWhole`), from a card that showed all of it: without it, a question cut short is
     /// answered in the agent alone.
     public var whole: String?
+    /// The user's own words come next (`SessionSend`), so a No doesn't end the agent's turn.
+    public var wordsFollow: Bool?
     public init(
         id: String, answer: String, question: String? = nil, run: String? = nil, questionId: String? = nil,
         whole: String? = nil
@@ -24,11 +26,16 @@ public struct SessionChoose: RPCMethod {
         self.question = question
         self.run = run
     }
+    /// The answer to what `session` asks, as its row was when it was shown. `whole`: the command, if all of it was.
+    public init(_ answer: String, to session: Session, whole: String? = nil) {
+        self.init(
+            id: session.id, answer: answer, question: session.summary, questionId: session.questionId, whole: whole)
+    }
 }
 /// The hook for a permission question (Claude Code's PermissionRequest) waits here for Allow or Deny given in Kelp.
-/// It answers "allow" or "deny", or nil once the question was answered in the terminal or ten minutes passed. The
-/// agent's own menu stays on screen meanwhile (Claude Code shows it while the hook runs), so the terminal can answer
-/// too.
+/// It answers "allow", "deny" or "stop" (denied, and the turn is over), or nil once the question was answered in the
+/// terminal or ten minutes passed. The agent's own menu stays on screen meanwhile (Claude Code shows it while the hook
+/// runs), so the terminal can answer too.
 public struct SessionPermissionWait: InternalMethod {
     public static let name = "session.permissionWait"
     public typealias Result = String?
@@ -43,9 +50,13 @@ public struct SessionPermissionWait: InternalMethod {
 }
 
 extension SessionPermissionWait {
-    /// Returns the PermissionRequest hook's decision for Kelp's answer: allow, deny, or "session", which allows and
-    /// hands back the agent's own offers to stop asking (`permission_suggestions`), each kept for this session only,
-    /// whatever settings file it named. Anything else denies.
+    /// What the agent is told of the user's no.
+    public static let denied = "Denied in Kelp"
+
+    /// Returns the PermissionRequest hook's decision for Kelp's answer: allow, deny, "stop", which denies and ends the
+    /// turn, or "session", which allows and hands back the agent's own offers to stop asking
+    /// (`permission_suggestions`), each kept for this session only, whatever settings file it named. Anything else
+    /// denies.
     /// The answers to an agent's questions (`encoded`) allow its dialog with `input`, what it asked, answered. A yes to
     /// Claude Code's plan (`tool`) hands the plan back: without it, it asks again in its own menu.
     public static func decision(
@@ -67,7 +78,8 @@ extension SessionPermissionWait {
                 return .object(fields)
             }
             return try json(["behavior": .string("allow"), "updatedPermissions": .array(kept)])
-        default: return #"{"behavior":"deny","message":"Denied in Kelp"}"#
+        case "stop": return #"{"behavior":"deny","interrupt":true,"message":"\#(denied)"}"#
+        default: return #"{"behavior":"deny","message":"\#(denied)"}"#
         }
     }
 

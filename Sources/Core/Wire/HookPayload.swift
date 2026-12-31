@@ -20,9 +20,11 @@ public struct SessionHook: InternalMethod {
     public var agentId: String?
     /// For `subagent`, the subagent's kind, when it starts.
     public var agentType: String?
+    /// For `subagent`, what the subagent is there for, in a few words, when it starts and its agent says so.
+    public var agentTask: String?
     /// For Stop, the words the turn ended with.
     public var reply: String?
-    /// What the prompt set as a /goal.
+    /// What the prompt set as a /goal. For Stop, the goal that the agent goes on with at once.
     public var goal: String?
     /// The background shells that a `<task-notification>` prompt says ended, by task id and tool call id.
     public var endedTasks: [String]?
@@ -42,17 +44,23 @@ public struct SessionHook: InternalMethod {
     public struct Words: Codable, Sendable, Equatable {
         /// The message, and which of its pieces this is, from 0.
         public var message: String, index: Int, text: String
-        public init(message: String, index: Int, text: String) {
+        /// They are what the agent thinks, and not of an answer (Kelp's own ThoughtDisplay).
+        public var thought: Thought?
+        public enum Thought: String, Codable, Sendable, CaseIterable { case goesOn, over }
+        public init(message: String, index: Int, text: String, thought: Thought? = nil) {
             self.message = message
             self.index = index
             self.text = text
+            self.thought = thought
         }
         public init?(hook payload: JSONValue) {
-            guard payload["hook_event_name"]?.string == "MessageDisplay", payload["agent_id"]?.string == nil,
+            let hook = payload["hook_event_name"]?.string, thinks = hook == "ThoughtDisplay"
+            guard thinks || hook == "MessageDisplay", payload["agent_id"]?.string == nil,
                 let message = payload["message_id"]?.string
             else { return nil }
             if let index = payload["index"]?.int, let text = payload["delta"]?.string {
-                self.init(message: message, index: index, text: text)
+                let thought: Thought? = !thinks ? nil : payload["over"]?.bool == true ? .over : .goesOn
+                self.init(message: message, index: index, text: text, thought: thought)
             } else if let all = payload["displayed_text"]?.string {   // Qwen Code: all of it so far, each time
                 self.init(message: message, index: 0, text: all)
             } else {
@@ -63,12 +71,17 @@ public struct SessionHook: InternalMethod {
     /// When the hook ran, on the clock of this boot. Hooks arrive out of order when the agent doesn't wait for one (a
     /// Notification) or when kelpd was away, and a late hook says nothing about now.
     public var at: TimeInterval?
+    /// `at` for the hook that the process `pid` is. Two that start at once may read the same time, and the second was
+    /// taken for the first one sent again: the process sets them apart, by less than a millisecond.
+    public static func time(
+        up: TimeInterval = ProcessInfo.processInfo.systemUptime, pid: pid_t = getpid()
+    ) -> TimeInterval { up + Double(pid) / 1e8 }
     enum CodingKeys: String, CodingKey {
         case id, event, transcript, cwd, trigger, notification, command, goal, at, reply, edited, page, step, plan,
             words
         case backgroundTasks = "background_tasks", sessionCrons = "session_crons", endedTasks = "ended_tasks"
         case endedExits = "ended_exits"
-        case hookName = "hook_event_name", agentId = "agent_id", agentType = "agent_type"
+        case hookName = "hook_event_name", agentId = "agent_id", agentType = "agent_type", agentTask = "agent_task"
     }
     public init(
         id: String, event: String?, transcript: String? = nil, notification: JSONValue? = nil,
@@ -169,8 +182,10 @@ extension SessionHook {
         return (input?["file_path"]?.string ?? input?["notebook_path"]?.string).flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// Returns what a prompt sets as the /goal. `/goal` alone shows the current goal, and `/goal clear` ends it.
+    /// Returns what a prompt sets as the /goal. `/goal` alone shows the current goal, and `/goal clear` ends it. For a
+    /// Stop, returns the goal that the agent goes on with at once, which only Kelp's own plugin says.
     public static func goal(of payload: JSONValue) -> String? {
+        if payload["hook_event_name"]?.string == "Stop" { return payload["open_goal"]?.string }
         guard payload["hook_event_name"]?.string == "UserPromptSubmit", let prompt = payload["prompt"]?.string,
             prompt.hasPrefix("/goal ")
         else { return nil }
@@ -214,6 +229,8 @@ extension SessionHook {
     public static func notification(of payload: JSONValue) -> JSONValue? {
         switch payload["hook_event_name"]?.string {
         case "PermissionRequest": ask(of: payload)   // The dialog's tool input says more than any notice text.
+        // The agent's own question is asked as its tool starts. Its permission's hook comes a moment later, if at all.
+        case "PreToolUse" where payload["tool_name"]?.string == "AskUserQuestion": ask(of: payload)
         case "StopFailure":   // An API error ended the turn: the text names it, and `error` is its kind.
             .obj([
                 "notification_type": "stop_failure", "message": payload["last_assistant_message"] ?? .null,

@@ -79,6 +79,13 @@ final class Store: Sendable {
         }
     }
     func worktree(_ id: String) throws -> Worktree? { try db.read { try Worktree.fetchOne($0, key: id) } }
+    /// The first "Workspace N" that is free in a project: the name of a new group (`Worktree.isUnnamed`).
+    func freeName(in repo: String) throws -> String {
+        let taken = Set(try worktrees(repo: repo).map(\.note))
+        var number = 1
+        while taken.contains("Workspace \(number)") { number += 1 }
+        return "Workspace \(number)"
+    }
     /// The folder the git, PR and CI reads take by id: a workspace, or a chat's own branch folder
     /// (`Session.branchKey`). That one is no workspace and is made up here, for these reads alone, so nothing Kelp does
     /// to a workspace (close, remove, tidy a merged branch) can reach the agent's folder.
@@ -200,7 +207,7 @@ final class Store: Sendable {
             return marks
         }
     }
-    /// Adds a turn that began. When the session has more than 20 turns, the oldest are deleted and returned.
+    /// Adds a turn that began. When the session has more than `SessionTurns.most`, the oldest are deleted and returned.
     /// Returns nil, adding nothing, when the session is gone (deleted while the turn's snapshot was taken).
     @discardableResult
     func addTurn(_ turn: SessionTurns.Mark) throws -> [SessionTurns.Mark]? {
@@ -210,18 +217,31 @@ final class Store: Sendable {
             let old = try SessionTurns.Mark.filter(Column("session") == turn.session).order(Column("at").desc).fetchAll(
                 database
             )
-            .dropFirst(20)
+            .dropFirst(SessionTurns.most)
             for mark in old { _ = try mark.delete(database) }
             return Array(old)
         }
     }
-    /// Keeps how a turn left its folder. Returns the turn, or nil when it's gone (the session went, or it was dropped).
-    func endTurn(_ id: String, tree: String) throws -> SessionTurns.Mark? {
+    /// Keeps how a turn left its folder, and whether it changed a database. Returns the turn, or nil when it's gone
+    /// (the session went, or it was dropped).
+    func endTurn(_ id: String, tree: String, databases: Bool) throws -> SessionTurns.Mark? {
         try db.write { database in
             guard var mark = try SessionTurns.Mark.fetchOne(database, key: id) else { return nil }
-            mark.endTree = tree
+            (mark.endTree, mark.databases) = (tree, databases)
             try mark.update(database)
             return mark
+        }
+    }
+    /// Notes that `turn` was undone, and with it the later ones of its session that weren't, or that it was redone.
+    func note(undone: Bool, _ turn: SessionTurns.Mark) throws {
+        try db.write { database in
+            let own = SessionTurns.Mark.filter(Column("session") == turn.session)
+            if undone {
+                try own.filter(Column("at") >= turn.at && Column("undone") == nil)
+                    .updateAll(database, Column("undone").set(to: turn.id))
+            } else {
+                try own.filter(Column("undone") == turn.id).updateAll(database, Column("undone").set(to: nil))
+            }
         }
     }
     /// The last 100 turns any agent began in `folder`, the oldest first.

@@ -418,26 +418,75 @@ func aChoiceSaysWhatFollows(choice: String, name: String, why: String?) {
     #expect(parts.name == name && parts.why == why)
 }
 
-/// What is typed is for the project it names, else the one the user was in last, unless they pick another.
-@MainActor
-@Test(arguments: [
-    ("Show the wind too", "api"), ("In Tide, show the wind", "tide"), ("harbour-api: rename them", "api"),
-    ("tides are late", "api")
-])
-func aGoalIsForTheProjectItNames(words: String, project: String) {
-    let place = OverviewPlace()
-    place.words = words
-    let projects = [("tide", "tide"), ("harbour", "harbour"), ("api", "harbour-api")].map {
-        Repo(id: $0.0, name: $0.1, path: "/tmp/\($0.0)")
+/// Tasks that build on nothing are no goal. New, they wait for the user in the chat they came from. Kept for later they
+/// are one row there. Started, each stands by itself: by its name until its agent begins, and then as its chat.
+@MainActor @Test func tasksThatBuildOnNothingStandByThemselves() throws {
+    let (app, model) = madeUpGoals()
+    func desk() -> OverviewDesk { OverviewDesk(model.cards, app: app, since: model.today) }
+    var two = madeTree(
+        "two", "Two things", .draft,
+        [madeTask("share", "Share a station"), madeTask("typo", "Typo on the pricing page")])
+    #expect(NewTasks.places(two, app) == "in tide")
+    two.tasks[1].repoId = "site"
+    app.land(TreesEvent(trees: app.trees + [two]))
+    let need = try #require(desk().needs.first { $0.id == "two" })
+    #expect(need.isNewTasks && NeedRow.verb(need) == "New" && NeedRow.name(need) == "2 new tasks")
+    #expect(NewTasks.places(two, app) == "in 2 projects")
+    changeGoal(app, "two") { $0.questions = [TreeQuestion(id: 1, text: "Which plan?", choices: [], holds: [])] }
+    #expect(desk().needs.first { $0.id == "two" }.map(NeedRow.verb) == "Plan")   // a question is asked on its page
+    changeGoal(app, "two") { $0.questions = [] }
+
+    changeGoal(app, "two") { $0.state = .later }
+    #expect(desk().kept.map(\.id) == ["two"] && !desk().needs.map(\.id).contains("two"))
+    #expect(desk().goals.map(\.id) == ["stations"] && desk().next.isEmpty)
+
+    changeGoal(app, "two") { tree in
+        tree.state = .running
+        for i in tree.tasks.indices { tree.tasks[i].allowed = true }
+        (tree.tasks[0].state, tree.tasks[0].chat) = (.working, "empty")
     }
-    #expect(place.project(among: projects, last: "api") == project)
-    place.project = "harbour"
-    #expect(place.project(among: projects, last: "api") == "harbour")
-    #expect(place.project(among: [], last: "api") == nil)
+    #expect(desk().goals.map(\.id) == ["stations"] && desk().kept.isEmpty)
+    #expect(desk().singles.map(\.id) == ["empty"] && desk().next.map(\.id) == ["typo"] && desk().atWork == 3)
+    #expect(desk().finished.map(\.id).contains("alerts"))
+    changeGoal(app, "two") { $0.tasks[0].chat = "alerts" }   // its turn is over, and its pull request not seen yet
+    #expect(desk().singles.map(\.id).contains("alerts") && !desk().finished.map(\.id).contains("alerts"))
+
+    changeGoal(app, "two") { tree in
+        for (i, chat) in ["alerts", "jump"].enumerated() {
+            (tree.tasks[i].state, tree.tasks[i].chat) = (.merged, chat)
+        }
+        (tree.state, tree.changed) = (.done, now)
+    }
+    #expect(desk().ended.isEmpty && desk().finished.map(\.id) == ["alerts", "jump"])
 }
 
-@MainActor @Test func aQuestionCanBeJustAsked() {
-    #expect(NewGoal.asks("What is stuck? ") && !NewGoal.asks("Show the wind too") && !NewGoal.asks(""))
+/// ↩ in the manager's chat starts new tasks that came or changed after the user's last message, once they have stood
+/// there for a moment, while they are in sight and the manager rests.
+@MainActor
+@Test(
+    arguments: [
+        (.done, 6, 1, true, true),
+        (.done, 4, 1, true, false),   // they came before the message
+        (.working, 6, 1, true, false),
+        (.done, 6, 0, true, false),   // they came just now
+        (.done, 6, 1, false, false)
+    ] as [(AgentStatus, Double, Double, Bool, Bool)])
+func returnStartsOnlyTasksThatAnswerTheLastMessage(
+    status: AgentStatus, said: Double, stood: Double, seen: Bool, starts: Bool
+) {
+    _ = NSApplication.shared   // no daemon takes the OK here, and the banner that says so looks for a window
+    let app = BareApp().app
+    var chat = Session(id: "ov", cwd: "/tmp", command: "claude", agent: "claude", status: status)
+    (chat.role, chat.turnAt) = (.overview, now)
+    app.sessions = [chat]
+    app.land(TreesEvent(trees: [madeTree("one", "One", .draft, [madeTask("typo", "Typo")], changed: 5)]))
+    let model = ChatModel(id: "ov", app: app), came = Date(timeIntervalSinceNow: -stood)
+    model.show(
+        .init(turns: [.init(id: "u", role: .user, text: "The other one", at: ago(said))], more: false, known: true))
+    (model.tasksCame, model.endInSight) = (came, seen)
+    #expect(model.newTasks.map(\.id) == ["one"])
+    model.startNewTasks()
+    #expect(model.tasksCame == (starts ? nil : came))
 }
 
 /// A goal is finished today, or on the day it was.

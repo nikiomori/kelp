@@ -48,9 +48,20 @@ extension BrowserTab: WKDownloadDelegate {
             return (.cancel, preferences)
         }
         if home?.takes(action, from: self) == true { return (.cancel, preferences) }
-        if action.targetFrame?.isMainFrame == true, action.isUsers { asked.refused.remove(Self.appByPage) }
+        if action.targetFrame?.isMainFrame == true, action.navigationType == .formResubmitted,
+            await !sendsAgain()
+        {
+            return (.cancel, preferences)
+        }
+        if action.targetFrame?.isMainFrame == true, action.isUsers {
+            asked.refused.remove(Self.appByPage)
+            home?.comesToFront(self, for: action)
+        }
+        if isStill(action) { preferences.allowsContentJavaScript = false }
         if action.shouldPerformDownload { downloadDecided = Date() }
-        asked.usersLoad = action.isUsers
+        // WebKit comes back for the address as it is written once its encrypted version gave nothing.
+        asked.usersLoad = action.isUsers || asked.usersLoad && action.request.url == asked.asWritten
+        if action.targetFrame?.isMainFrame == true { setRules(for: action.request, in: preferences) }
         let sends = action.request.httpMethod == "POST"
         // Limit: a part of the page that is sent on from there counts too; the tab only opens without its Back list.
         if action.targetFrame?.isMainFrame == true { sendsForm = sends } else if sends { asked.sentForm = true }

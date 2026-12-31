@@ -29,6 +29,7 @@ private final class Keys: @unchecked Sendable {
         set { lock.withLock { said = newValue } }
     }
     var asked: Int { lock.withLock { count } }
+    func forget() { lock.withLock { count = 0 } }
     func read() throws -> String? {
         lock.withLock { count += 1 }
         return try answer.get()
@@ -59,7 +60,15 @@ extension OneAtATime {
 
         // The names for the user's own list need no key: macOS could ask about it at each click in a field.
         #expect(try await browser.accounts(at: "https://shop.example").map(\.username) == ["robin", "sam"])
-        #expect(keys.asked == 0)
+        // Nor do all of them, for the Passwords tab, which lists them once it is connected.
+        try await browser.list()
+        #expect(browser.saved == nil)
+        #expect(await browser.connect() && keys.asked == 1)
+        try await browser.list()
+        #expect(browser.saved?.map(\.username).sorted() == ["far", "robin", "sam"] && keys.asked == 1)
+        browser.disconnect()
+        #expect(browser.saved == nil)
+        keys.forget()
         let found = try await browser.logins(at: "https://shop.example")
         #expect(found.map(\.login.username) == ["robin", "sam"])
         #expect(found.map(\.password) == ["made-up-chrome-secret", "sam's"])
@@ -94,7 +103,7 @@ extension OneAtATime {
             try save(
                 [Row(site + "/login", "ada", try locked("pa+ss wörd&1"))],
                 in: folder.appending(path: "Default/Login Data"))
-            #expect(try await page.run(.reload)["form"]?["manager"] == "Chrome")
+            #expect(try await page.run(.reload)["form"]?["others"] == "Chrome")
             let offer = try #require(try await page.run(.login)["ask"])
             #expect(offer["kind"] == "offer" && offer["manager"] == "Chrome" && keys.asked == 0)
 
@@ -112,7 +121,7 @@ extension OneAtATime {
             #expect(lent.map(\.manager) == ["Chrome"])
 
             try await page.run(.open, ["url": .string(site + "/login")])
-            #expect(try await page.run(.login)["manager"] == "Bitwarden or Chrome")
+            #expect(try await page.run(.login)["others"] == "Bitwarden or Chrome")
             #expect(try await page.run(.login, ["account": "ada"])["ask"] == nil)   // not asked again
             Bitwarden.of(app).account = nil
             // Asked for as Google, it has no more than the user allowed already.

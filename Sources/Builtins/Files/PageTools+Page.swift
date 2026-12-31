@@ -12,7 +12,8 @@ extension PageTools {
         editor.drawObjects = { [weak self] objects in
             guard let self else { return [:] }
             let dark = editor.view.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return await drawer.draw(objects, for: editor, dark: dark)
+            return await drawer.draw(
+                objects, definitions: editor.definitions, text: editor.pageText, dark: dark)
         }
         editor.onLink = { [weak self] in self?.openLink($0) }
         editor.savePicture = { [weak self] in await self?.savePicture($0) }

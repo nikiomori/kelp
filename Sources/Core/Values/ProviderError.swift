@@ -5,11 +5,22 @@ public enum ProviderError {
     /// `printed` without the JSON some agents leave around its words, `429: {"error":{"message":"Too many requests"}}`,
     /// or the brackets Qwen Code does: `[API Error: 429 Too many requests]`.
     public static func words(_ printed: String) -> String {
+        let printed = printed.replacing(/\ raw-http-request=.+/, with: "")   // where oh-my-pi keeps what it asked
         if let inside = printed.wholeMatch(of: /(?s)\[API Error: (.+)\]/) { return words(String(inside.1)) }
         guard let start = printed.firstIndex(of: "{") else { return printed }
         let rest = printed[start...]
         guard let message = message(in: rest), !message.isEmpty else { return printed }
         return (printed[..<start] + message).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Whether `reason` says that the conversation has more in it than the model reads, in the words of the providers
+    /// and of the agents that say it their own way.
+    public static func isTooLong(_ reason: String) -> Bool {
+        let reason = reason.lowercased()
+        return [
+            "prompt is too long", "prompt length", "input is too long", "context length", "context_length",
+            "context window", "context limit", "input token count", "input tokens exceed"
+        ].contains(where: reason.contains)
     }
 
     private static func message(in text: Substring) -> String? {

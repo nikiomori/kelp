@@ -344,20 +344,22 @@ private func loneAgent() async throws -> (w: World, s: Session) {
     let (w, s) = try await loneAgent()
     defer { w.d.stop() }
     let id = s.id, c = w.c
-    func hook(_ name: String, _ agent: String, kind: String?) async throws {
+    func hook(_ name: String, _ agent: String, kind: String?, task: String? = nil) async throws {
         var h = SessionHook(id: id, event: "subagent", hookName: name, agentId: agent)
-        h.agentType = kind
+        (h.agentType, h.agentTask) = (kind, task)
         _ = try await c.call(h)
     }
     func now() async throws -> Session? { try await c.call(SessionList()).first { $0.id == id } }
     func kinds() async throws -> [String] { try await now()?.runningSubagents.map(\.kind) ?? [] }
     _ = try await c.call(SessionHook(id: id, event: "working"))
     try await hook("SubagentStart", "a1", kind: "Explore")
-    try await hook("SubagentStart", "a2", kind: "Plan")
+    try await hook("SubagentStart", "a2", kind: "Plan", task: "Order the steps")
     #expect(try await waitFor(5) { try await kinds() == ["Explore", "Plan"] })
+    #expect(try await now()?.runningSubagents.map(\.task) == [nil, "Order the steps"])
     try await hook("SubagentStop", "a1", kind: "Explore")
     #expect(try await waitFor(5) { try await kinds() == ["Plan"] })
     #expect(try await now()?.finishedSubagents.map(\.kind) == ["Explore"])
+    #expect(try await now()?.subagentTasks == ["a2": "Order the steps"])
     let waitsForIt: JSONValue = .obj(["id": "a2", "type": "subagent", "status": "running"])
     _ = try await c.call(SessionHook(id: id, event: "done", backgroundTasks: [waitsForIt]))
     #expect(try await now()?.status == .working)
@@ -444,10 +446,16 @@ private func loneAgent() async throws -> (w: World, s: Session) {
     let w = try await world(agents: [agent])
     defer { w.d.stop() }
     let id = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "omp")).id
-    let steps = try await w.c.call(SessionSubagentSteps(id: id))
-    #expect(steps.mapValues(\.step.detail) == ["Finder": "a.swift"])
-    #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "Old"))?.steps.map(\.tool) == ["Read"])
-    #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "../chat")) == nil)
+    for isTold in [false, true] {   // its extension names the file as a turn begins
+        if isTold {
+            let turn = SessionHook(id: id, event: "saying", transcript: file.path, hookName: "UserPromptSubmit")
+            _ = try await w.c.call(turn)
+        }
+        let steps = try await w.c.call(SessionSubagentSteps(id: id))
+        #expect(steps.mapValues(\.step.detail) == ["Finder": "a.swift"])
+        #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "Old"))?.steps.map(\.tool) == ["Read"])
+        #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "../chat")) == nil)
+    }
 }
 
 /// Where an agent worked is read from its transcript and its subagents' beside it: files named from the project's root,

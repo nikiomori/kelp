@@ -118,9 +118,9 @@ extension AgentManifest {
             pictures: .bare),
         .init(
             id: "fx", name: "fx", command: "fx", hooks: .herdr, modelFlag: "--model", resumeArgs: ["--continue"],
-            install: "curl -fsSL https://fx.sh/setup.sh | bash", update: "fx upgrade",
+            resumeIdFlag: "--resume", install: "curl -fsSL https://fx.sh/setup.sh | bash", update: "fx upgrade",
             newestAt: "https://releases.fx.sh/latest.txt",
-            about: "Vercel’s small native agent, any model", site: "fx.sh", stopKeys: escTwice),
+            about: "Vercel’s small native agent, any model", site: "fx.sh", stopKeys: escTwice, pictures: .named),
         // Other agents people run. Kelp offers whichever of these actually work on this Mac (AgentAvailability).
         // Grok's installer runs again as the update.
         .init(
@@ -158,17 +158,19 @@ extension AgentManifest {
         // looks for a new version itself, at most once an hour, when Muse starts.
         // Limit: a chat closed before its first message has nothing for `resume --last` to find, and Muse says so and
         // ends, or takes the folder's latest. It has no option to name a new conversation.
+        // It draws whole frames only in a terminal it knows by its name, and Kelp's is Ghostty's.
         .init(
-            id: "muse", name: "Muse", command: "muse", modelFlag: "--model",
+            id: "muse", name: "Muse", command: "muse", env: ["TERM_PROGRAM": "ghostty"], modelFlag: "--model",
             effortArgs: Dictionary(uniqueKeysWithValues: efforts.map { ($0, ["--reasoning-effort", $0]) }),
             resumeArgs: ["resume", "--last"], resumeIdFlag: "resume",
             install: "curl -fsSL https://dev.meta.ai/install.sh | bash",
-            about: "Meta’s coding agent", site: "dev.meta.ai"),
+            about: "Meta’s coding agent", site: "dev.meta.ai", givesBack: .taken, pictures: .named),
         .init(
             // Kilo stays off a running `kilo daemon`, because its server, and so Kelp's plugin, would run in the
-            // daemon's environment.
-            id: "kilo", name: "Kilo Code", command: "kilo", env: ["KILO_NO_DAEMON": "1"],
-            hooks: .pluginDir(env: "KILO_CONFIG_DIR"),
+            // daemon's environment. Its update question is off, because it comes over the field a second after the
+            // start and takes what is typed there, and Kelp offers updates itself.
+            id: "kilo", name: "Kilo Code", command: "kilo",
+            env: ["KILO_NO_DAEMON": "1", "KILO_DISABLE_AUTOUPDATE": "1"], hooks: .pluginDir(env: "KILO_CONFIG_DIR"),
             modelFlag: "--model",
             resumeArgs: ["--continue"], resumeIdFlag: "--session",
             install: "npm install -g @kilocode/cli", update: "kilo upgrade", npm: "@kilocode/cli",
@@ -192,10 +194,11 @@ extension AgentManifest {
         // Limit: Hermes' updates aren't offered. Its releases are numbered ahead of its main branch, so an agent that
         // `hermes update` brought up to date could still read as older than the newest one.
         .init(
-            id: "hermes", name: "Hermes", command: "hermes", modelFlag: "--model",
+            id: "hermes", name: "Hermes", command: "hermes", modelFlag: "--model", resumeArgs: ["--continue"],
+            resumeIdFlag: "--resume",
             install: "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash", update: "hermes update",
             about: "Nous Research’s self-improving agent", color: "#408CD9", site: "hermes-agent.nousresearch.com",
-            stopKeys: ctrlC),
+            stopKeys: ctrlC, pictures: .named),
         .init(
             id: "copilot", name: "GitHub Copilot", command: "copilot", modelFlag: "--model", resumeArgs: ["--continue"],
             resumeIdFlag: "--resume",

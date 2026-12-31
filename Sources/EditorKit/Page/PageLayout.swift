@@ -8,6 +8,8 @@ final class PageLayout: @unchecked Sendable {
     var isOn = false
     /// Whether it's shown as it's written, in the page's look (`CodeEditor.Face.written`): nothing is hidden then.
     var isWritten = false
+    /// While several things of it change: it's laid out once, at the end (`EditorTextView.stylePage`).
+    var isHeld = false
     /// Whether the page is a field on a page of the app's (`CodeEditor.init(field:)`).
     var isField = false
     /// How high the field's words are (`fitField`): the text view would leave out the room around the last line.
@@ -41,6 +43,9 @@ final class PageLayout: @unchecked Sendable {
     var typing: [PageMap.Style]?
     /// While a key or a click moves the caret: it stays out of hidden marks. `from`: where a key moves it from.
     var settles = false, from: NSRange?
+    /// Whether that key takes it to its line's end (true) or start, which are in the row it's in: for the text view the
+    /// line goes on through the marks of the next row.
+    var toEnd: Bool?
     /// Whether the selection being made was worked out by the page, so it's right as it is.
     var isPlaced = false
     /// The end that stays while ⇧← and ⇧→ move the other.
@@ -67,6 +72,11 @@ final class PageLayout: @unchecked Sendable {
                 open.length = max(0, open.length + delta)
             }
             opened = open
+        }
+        // What's drawn is as high as before until the page is styled: not while an input method composes a letter.
+        let end = NSMaxRange(range) - delta
+        heights = heights.compactMap { row in
+            row.at < range.location ? row : row.at >= end ? (row.at + delta, row.height) : nil
         }
         take(text, closed.read(text as NSString, edited: range, delta, written: isWritten), edited: range)
     }
@@ -96,7 +106,7 @@ final class PageLayout: @unchecked Sendable {
     private func openCells(in text: String, edited: NSRange? = nil) {
         let row = opensCells ? closed.rows.first(where: isOpened) : nil
         map = row.flatMap { closed.opening($0, in: text, edited: edited)?.map } ?? closed
-        if map.table == nil { grid = nil }
+        grid = map.table.flatMap { table in grid.flatMap { PageGrid(table, as: $0) } }
     }
 
     /// Whether a row is drawn whole now, and not opened.
@@ -161,6 +171,15 @@ final class PageLayout: @unchecked Sendable {
     func rows(in range: NSRange) -> Range<Int> {
         let first = map.row(at: range.location)
         return first..<map.row(at: NSMaxRange(range)) + 1
+    }
+
+    /// The rows in `range` whole, from the first line of theirs that shows. What's hidden before a row's words is laid
+    /// out at the end of the line above, so a change there starts at the row above.
+    func whole(_ range: NSRange) -> NSRange {
+        let rows = rows(in: range), first = rows.lowerBound, start = start(of: map.rows[first])
+        let from = range.location >= start ? start : first > 0 ? self.start(of: map.rows[first - 1]) : 0
+        let end = max(NSMaxRange(range), NSMaxRange(map.rows[rows.upperBound - 1].range))
+        return NSRange(location: from, length: end - from)
     }
 
     /// The width of the gap at `location`; nil for any other character.

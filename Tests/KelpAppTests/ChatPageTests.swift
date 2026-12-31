@@ -47,8 +47,29 @@ private let talk = [
     var amid = Turn(id: "m", role: .user, text: "Also this", at: at(6))
     amid.amid = true
     let before = [answer("a0", saying.last ?? "", 1, 2), Turn(id: "u", role: .user, text: "Go", at: at(3))]
-    model.show(.init(turns: before + file.map { answer("a1", $0, 4, 5) } + [amid], more: false, known: true))
+    let turns = before + file.map { answer("a1", $0, 4, 5) } + [amid]
+    model.show(.init(turns: turns, more: false, known: true))
     #expect(model.saying == shown)
+    // Nor do they stand again under a command that only prints.
+    var cost = answer("p", "Total cost: $0.10", 8, 8)
+    cost.printed = .plain
+    let command = Turn(id: "c", role: .user, text: "/cost", at: at(7))
+    model.show(.init(turns: turns + [command, cost], more: false, known: true))
+    #expect(model.saying == shown)
+}
+
+/// The end of a helper wakes its agent, and nothing in the file says so. What the agent says then stays after its turn
+/// is over until the file has it too, though the last the page has read is the end of a turn.
+@Test @MainActor func aWokenAgentsWordsStayUntilTheFileHasThem() {
+    let app = BareApp().app, model = ChatModel(id: "a", app: app)
+    app.sessions = [Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude", status: .done)]
+    app.land(ConversationEvent(session: "a", version: "1", saying: "Both are done."))
+    var turns = [Turn(id: "u", role: .user, text: "Go", at: at(3)), answer("a1", "Both are at work.", 4, 5)]
+    turns[1].over = true
+    model.show(.init(turns: turns, more: false, known: true))
+    #expect(model.saying == ["Both are done."])
+    model.show(.init(turns: turns + [answer("a2", "Both are done.", 8, 9)], more: false, known: true))
+    #expect(model.saying == [])
 }
 
 /// Words read off a screen show until the file has them too, by their letters: the file has the marks, the rows of a
@@ -115,6 +136,26 @@ private let talk = [
     #expect(model.saying == [])
     hear([words, "The disk"])
     #expect(model.saying == ["The disk"])
+}
+
+/// Until something is said in the conversation that /new began, its agent tells nothing of it, and the one before is
+/// read. The page is empty all the same.
+@Test @MainActor func theNextConversationBeginsWithAnEmptyPage() async {
+    let app = BareApp().app, model = ChatModel(id: "a", app: app)
+    app.sessions = [Session(id: "a", cwd: "/p", command: "grok", agent: "grok", status: .working)]
+    func read(_ words: String...) {
+        model.show(.init(turns: words.map { .init(id: $0, role: .user, text: $0) }, more: true, known: true))
+    }
+    read("One", "Two")
+    await model.followCommand("/new", after: "Two")
+    #expect(model.turns.count == 2)   // not begun while it works
+    app.sessions[0].status = .done
+    await model.followCommand("/new", after: "Two")
+    #expect(model.turns.isEmpty && !model.canLoadEarlier)
+    read("One", "Two")
+    #expect(model.turns.isEmpty)
+    read("Three")
+    #expect(model.turns.map(\.text) == ["Three"])
 }
 
 /// A file that grows faster than it is read calls each read off for the next: the read goes on, or nothing would show.
@@ -308,16 +349,28 @@ extension OneAtATime {
     }
 
     /// Crush's words are in its conversation as they come. What more words may still make something else of, as the
-    /// first line of a table, isn't drawn while the agent writes on. Another's text is whole once it is there.
-    @Test(arguments: [("crush", AgentStatus.working, true), ("crush", .done, false), ("claude", .working, false)])
-    func whatTheAgentStillWritesShowsNoOpenMarks(agent: String, status: AgentStatus, hides: Bool) async throws {
+    /// first line of a table, isn't drawn while the agent writes on. Another's text is whole once it is there, unless it
+    /// was stopped in the middle of it: no more comes, and the find looks through what is drawn.
+    @Test(arguments: [
+        ("crush", AgentStatus.working, false, true), ("crush", .done, false, false), ("claude", .working, false, false),
+        ("claude", .idle, true, true)
+    ])
+    func whatTheAgentStillWritesShowsNoOpenMarks(
+        agent: String, status: AgentStatus, stopped: Bool, hides: Bool
+    ) async throws {
         func height(of end: String) throws -> () -> CGFloat {
             let app = BareApp().app, model = ChatModel(id: "a", app: app)
             app.sessions = [
                 Session(id: "a", worktreeId: "w", cwd: "/p", command: agent, agent: agent, status: status)
             ]
             let text = (0..<30).map { "Line \($0)\n\n" }.joined() + end   // higher than the window
-            model.show(.init(turns: [Turn(id: "t", role: .agent, text: text)], more: false, known: true))
+            var turn = Turn(id: "t", role: .agent, text: text)
+            if stopped {
+                turn.over = false
+                #expect(ChatFound.spots([turn], "| ").isEmpty && ChatFound.spots([turn], "Line 29").count == 1)
+                #expect(!ChatModel.blocks(turn).contains { $0.words.contains("|") })   // nor is it translated
+            }
+            model.show(.init(turns: [turn], more: false, known: true))
             let window = NSWindow(
                 contentRect: .init(x: 0, y: 0, width: 500, height: 400), styleMask: .titled, backing: .buffered,
                 defer: false)
@@ -397,9 +450,9 @@ extension OneAtATime {
     #expect(model.doing == session.stepWords)
 }
 
-/// A table's row is as high as its words: a short cell keeps to one line, in a wide chat and in a narrow one, where the
+/// A table's row is as high as its words: a short cell keeps to one line in a wide chat, and in one so narrow that the
 /// table scrolls. SwiftUI's grid used to measure it at a third of the width, and left an empty line under it.
-@Test(arguments: [560.0, 180]) @MainActor func aShortCellTakesOneLine(width: CGFloat) {
+@Test(arguments: [560.0, 120]) @MainActor func aShortCellTakesOneLine(width: CGFloat) {
     let model = ChatModel(id: "a", app: BareApp().app)
     func height(_ covers: String) -> CGFloat {
         let text = "| Team | People | Covers |\n|---|---|---|\n| Sales | 4 | \(covers) |\n| Design | 2 | The site |"

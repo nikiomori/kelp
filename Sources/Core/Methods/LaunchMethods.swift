@@ -39,6 +39,8 @@ public struct SessionCreate: RPCMethod, LaunchOptions, StartsSized {
     /// Said of a `prompt` the user wrote, as `SessionSend.pasted` of a message: its parts that aren't their own words.
     /// Agents may not say it.
     public var pasted: [String]?
+    /// The permission mode it starts in, over the agent's own options. An agent without that mode starts as it would.
+    public var mode: ChatSetup.Mode?
     public init(
         cwd: String? = nil, worktreeId: String? = nil, agent: String? = nil, command: String? = nil,
         tmux: String? = nil, model: String? = nil, prompt: String? = nil, title: String? = nil,
@@ -100,7 +102,7 @@ public struct SessionRestart: RPCMethod, LaunchOptions {
 }
 
 /// Starts a new chat beside this one, in the same folder, from a copy of its conversation; this chat goes on as it was.
-/// Only Claude Code and Codex fork a conversation (`--fork-session`, `codex fork`), so other agents are refused.
+/// The agent's own program makes the copy, so an agent that has no way to is refused.
 public struct SessionFork: RPCMethod {
     public static let name = "session.fork"
     public typealias Result = Session
@@ -132,7 +134,7 @@ public struct SessionForkPoints: RPCMethod {
     public typealias Result = [Point]
     public var id: String
     public init(id: String) { self.id = id }
-    /// A finished turn: the prompt that started it, and when it was sent.
+    /// A finished turn: the prompt that started it, and when that was sent, or the last message Codex took into it.
     public struct Point: Codable, Sendable, Equatable, Identifiable {
         public var id: String, prompt: String, at: Date?
         public init(id: String, prompt: String, at: Date?) {

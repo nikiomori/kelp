@@ -115,11 +115,16 @@ public struct PhoneTranslateEvent: RPCEvent, Equatable {
     public var on: Bool?
     /// What the agent said, to be translated, the newest first.
     public var texts: [String]?
-    public init(request: String, session: String, on: Bool? = nil, texts: [String]? = nil) {
+    /// What it asks now, whose words the answer has among its texts.
+    public var asks: [AskWords]?
+    public init(
+        request: String, session: String, on: Bool? = nil, texts: [String]? = nil, asks: [AskWords]? = nil
+    ) {
         self.request = request
         self.session = session
         self.on = on
         self.texts = texts
+        self.asks = asks
     }
 }
 
@@ -229,7 +234,7 @@ extension Session {
     public static func readsTurns(of agent: String?) -> Bool {
         [
             claudeAgent, codexAgent, "omp", "pi", "grok", "antigravity", "copilot", "opencode", "kilo", "droid", "qwen",
-            "crush", "cursor"
+            "crush", "cursor", "muse", "fx", "hermes"
         ].contains(agent) || Bot.id(ofAgent: agent) != nil
     }
 }

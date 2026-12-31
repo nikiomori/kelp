@@ -22,6 +22,15 @@ public enum StartupQuestion {
         asked?.firstMatch(in: screen, range: NSRange(screen.startIndex..., in: screen)) != nil
     }
 
+    /// The trust question by one name. Each agent words it in its own way, and what it reports of it in another.
+    public static let trust = "Trust this folder?"
+    /// `asked`, or that name if it is the trust question.
+    public static func named(_ asked: String) -> String {
+        let isTrust =
+            /(?i)(do you )?trust (the (contents|files) (of|in) )?(this|project) (folder|directory|project|workspace)\??/
+        return asked.wholeMatch(of: isTrust) == nil ? asked : trust
+    }
+
     /// Whether a numbered menu with its cursor is on screen. The input box's own "❯" is followed by text, not "1.", and
     /// once a menu
     /// is answered the newer cursor is the input box's.
@@ -44,19 +53,30 @@ public enum StartupQuestion {
     private static let signIns = [
         Session.codexAgent: "Choose how you want to use Codex", "copilot": "Please use /login to sign in",
         "crush": "To start, let's choose a provider and model", "cursor": "Press any key to log in",
-        "droid": "Please login with your Factory account", "kilo": "Connect a provider",
+        "droid": "Please login with your Factory account", "fx": "Welcome to fx",
+        "hermes": "It looks like Hermes isn't configured yet", "kilo": "Connect a provider",
         "omp": "Sign in to your providers", "opencode": "Connect an integration",
         "pi": "Warning: No models available"
     ]
     /// Those with a prompt all the same. The words stay above it after a sign-in, which starts with a key typed there.
     private static let havePrompt: Set = ["copilot", "pi"]
 
-    /// Whether `printed`, by `agent` as it started, has its words for that. In a wide terminal Codex moves the cursor
-    /// from each of them to the next. Without the first one there is nothing to take the escapes out for.
+    /// Whether `printed`, by `agent` as it started, has its words for that.
     public static func saysSignIn(_ printed: Data, agent: String) -> Bool {
-        guard let words = signIns[agent], printed.range(of: Data(words.prefix { $0 != " " }.utf8)) != nil
-        else { return false }
-        return StatusDetector.stripANSI(String(decoding: printed, as: UTF8.self)).contains(words)
+        signIns[agent].map { says($0, in: printed) } == true
+    }
+
+    /// Whether `agent` asks there whether to go on with the goal of the chat it was opened with. Codex does when that
+    /// was stopped, got stuck or ran into the plan's limit.
+    public static func asksOfGoal(_ printed: Data, agent: String) -> Bool {
+        agent == Session.codexAgent && says("Resume paused goal?", in: printed)
+    }
+
+    /// In a wide terminal Codex moves the cursor from each word to the next. Without the first one there is nothing to
+    /// take the escapes out for.
+    private static func says(_ words: String, in printed: Data) -> Bool {
+        printed.range(of: Data(words.prefix { $0 != " " }.utf8)) != nil
+            && StatusDetector.stripANSI(String(decoding: printed, as: UTF8.self)).contains(words)
     }
 
     /// The sign-in `agent` waits for on its drawn `screen`, as a question with no answers but its terminal's. `typed`:
@@ -66,5 +86,15 @@ public enum StartupQuestion {
         let frame = CharacterSet.whitespaces.union(.init(charactersIn: "│┃║"))
         let isShown = screen.split(separator: "\n").contains { $0.trimmingCharacters(in: frame).hasPrefix(words) }
         return isShown ? AgentMenu(options: [], question: notSignedIn, isSignIn: true) : nil
+    }
+}
+
+extension AgentMenu {
+    /// The trust question by its one name. Codex's other answer names a place that only its terminal has, "Back to
+    /// Agent Command Center": here it is the no that it stands for.
+    mutating func readTrust() {
+        guard question.map(StartupQuestion.named) == StartupQuestion.trust else { return }
+        question = StartupQuestion.trust
+        for at in options.indices where options[at].label.hasPrefix("Back to ") { options[at].label = "Don't trust" }
     }
 }

@@ -45,6 +45,7 @@ public enum Metrics {
     public static let searchField: CGFloat = 190   // a filter field given a width of its own (a page's bar)
     public static let numberField: CGFloat = 56   // a number's field beside its stepper
     public static let settingField: CGFloat = 240   // a text setting's field, on every Settings page
+    public static let wordsRoom: CGFloat = 200   // the least a row's words keep beside its buttons, which else go under
     // A chat: the sides of the user's messages and of the field, and the field's foot; the space between two turns,
     // which is also how far words stand in from a message's sides; and the send button.
     public static let chatInset: CGFloat = 14
@@ -113,6 +114,7 @@ public enum Metrics {
     public static let iconHero: CGFloat = 40   // the one big symbol of an empty window or workspace
     public static let iconGap: CGFloat = 2   // between two icon buttons side by side
     public static let iconGlow: CGFloat = 7   // the blur of a project's colour around its icon
+    public static let chatColumn: CGFloat = 360   // the least a chat keeps when a file comes beside two of them
     public static let paneDim: CGFloat = 0.5   // how far a pane without focus fades toward the background
     public static let unlit: CGFloat = 0.25   // off the pointer's path in a drawn map; a lapsed pairing code
     public static let stroke: CGFloat = 1.4   // a drawn ring or curve: a map's nodes, a list's lanes

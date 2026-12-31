@@ -1,4 +1,5 @@
 import AgentData
+import Agents
 import Core
 import Foundation
 
@@ -28,16 +29,25 @@ struct PhoneTranslations {
         made[text] = other
         bytes += text.utf8.count + other.utf8.count
     }
+    /// The words of `asks` by what they were. nil until all are there: a card changes once.
+    func told(_ asks: [AskWords]) -> [String: String]? {
+        let words = asks.flatMap(\.all), told = words.compactMap { word in made[word].map { (word, $0) } }
+        return told.count == words.count ? Dictionary(told) { $1 } : nil
+    }
 }
 
 extension PhoneBridge {
     private var window: Int? { clients?.apps.max() }
 
-    /// Puts the agent's words among `turns` in the reader's language as far as they are translated, and has more made.
-    /// Returns how the chat's switch stands for the page: the language (`to`), whether it is `on`, whether some words
-    /// are still as the agent wrote them (`left`), and what keeps the Mac from translating (`off`). nil where the phone
+    /// Puts the agent's words among `turns`, and those it is writing (`saying`), in the reader's language as far as
+    /// they are translated, and has more made. Returns how the chat's switch stands for the page: the language (`to`),
+    /// whether it is `on`, whether some words are still as the agent wrote them (`left`), what keeps the Mac from
+    /// translating (`off`), and a question's words by what they were, once all are there (`told`). nil where the phone
     /// has no switch.
-    func translate(_ turns: inout [ConversationTurns.Turn], of session: Session) -> JSONValue? {
+    /// Limit: only for a chat that is open there. Its row in the list and a push say what the agent wrote.
+    func translate(
+        _ turns: inout [ConversationTurns.Turn], saying: inout String, of session: Session
+    ) -> JSONValue? {
         guard session.role == nil, !session.isBotChat, !turns.isEmpty,
             let to = ChatLanguage.reading(translations.mine)?.languageCode?.identifier
         else { return nil }
@@ -46,19 +56,43 @@ extension PhoneBridge {
         let trouble = translations.trouble.flatMap { on && $0.until > Date() ? $0.why : nil }
         state["off"] = (window == nil ? .closed : trouble).map { .string($0.rawValue) }
         guard on else { return .object(state) }
-        var left: [String] = [], done = 0
-        for index in turns.indices.reversed() where turns[index].role == .agent {
-            if let made = translations.made[turns[index].text] {
-                turns[index].text = made
-                done += made.utf8.count
-            } else {
-                left.append(turns[index].text)
-            }
+        var left: [String] = [], asks: [AskWords] = [], done = 0
+        if let told = translations.told(session.askWords) {
+            state["told"] = told.isEmpty ? nil : .object(session.asks(in: told).mapValues(JSONValue.string))
+        } else {
+            asks = session.askWords
         }
-        guard !left.isEmpty else { return .object(state) }
+        saying = told(saying, isWhole: false, &left)
+        for index in turns.indices.reversed() {
+            if let note = turns[index].note, let asked = note.askWords {
+                translations.told([asked]).map { turns[index].text = note.told($0).words } ?? asks.append(asked)
+            }
+            guard turns[index].role == .agent else { continue }
+            let before = left.count
+            turns[index].text = told(turns[index].text, &left)
+            if left.count == before { done += turns[index].text.utf8.count }
+        }
+        guard !left.isEmpty || !asks.isEmpty else { return .object(state) }
         state["left"] = true
-        if state["off"] == nil { learn(left, after: done, for: session.id) }
+        // What it asks, or asked, is short and comes first.
+        if state["off"] == nil {
+            learn(asks.isEmpty ? left : [], Array(asks.prefix(8)), after: done, for: session.id)
+        }
         return .object(state)
+    }
+
+    /// `text` as far as it is translated: whole, or by the paragraphs that were while it was written. A paragraph is
+    /// once it is whole. What isn't translated yet goes to `left`.
+    private func told(_ text: String, isWhole: Bool = true, _ left: inout [String]) -> String {
+        let made = translations.made
+        if let whole = made[text] { return whole }
+        let parts = SaidWords.paragraphs(text)
+        guard !isWhole || parts.contains(where: { made[$0] != nil }) else {
+            left.append(text)
+            return text
+        }
+        left += parts.dropLast(isWhole ? 0 : 1).filter { made[$0] == nil }
+        return parts.map { made[$0] ?? $0 }.joined(separator: "\n\n")
     }
 
     private func translates(_ session: Session) -> Bool {
@@ -70,10 +104,10 @@ extension PhoneBridge {
             new: kept(StateKeys.chatTranslatesNew))
     }
 
-    /// Has the first of `texts` translated, for the page's next read. Each time it is more of them than the `done`
-    /// bytes before, because the page reads the whole conversation again after it.
+    /// Has what the agent asks, or the first of `texts`, translated for the page's next read. Each time it is more of
+    /// them than the `done` bytes before, because the page reads the whole conversation again after it.
     /// Limit: 32 KB at once. macOS translates about a kilobyte a second, and the answer is waited for two minutes.
-    private func learn(_ texts: [String], after done: Int, for chat: String) {
+    private func learn(_ texts: [String], _ asks: [AskWords], after done: Int, for chat: String) {
         guard translations.busy.insert(chat).inserted else { return }
         var room = min(max(4 << 10, done * 3), 32 << 10)
         let next = texts.prefix { text in
@@ -83,10 +117,12 @@ extension PhoneBridge {
         Task {
             var trouble: PhoneTranslations.Off? = .failed
             do {
-                let (made, lacks) = try await tell(chat, texts: Array(next))
+                let (made, lacks) = try await tell(chat, texts: Array(next), asks: asks)
                 trouble = lacks ? .language : made.isEmpty ? .failed : nil
                 // One that alone couldn't be translated stays as it is.
-                for text in next { (made[text] ?? (trouble == nil ? text : nil)).map { translations.keep(text, $0) } }
+                for text in next + asks.flatMap(\.all) {
+                    (made[text] ?? (trouble == nil ? text : nil)).map { translations.keep(text, $0) }
+                }
             } catch {
                 Log.session.error("translating for a phone: \(error)")
                 if window == nil { trouble = nil }   // Kelp was closed meanwhile, which the next read says
@@ -107,13 +143,13 @@ extension PhoneBridge {
 
     /// Sends the window a `PhoneTranslateEvent`, and waits for its answer.
     private func tell(
-        _ chat: String, on: Bool? = nil, texts: [String]? = nil
+        _ chat: String, on: Bool? = nil, texts: [String]? = nil, asks: [AskWords]? = nil
     ) async throws -> (made: [String: String], lacks: Bool) {
         guard let clients, let window else { throw RPCError.internalError("Kelp's window is closed.") }
         let request = UUID().uuidString
         let answer = try await clients.reply(to: request, from: [window], within: 120) {
             clients.notify(
-                PhoneTranslateEvent(request: request, session: chat, on: on, texts: texts), to: [window])
+                PhoneTranslateEvent(request: request, session: chat, on: on, texts: texts, asks: asks), to: [window])
         }
         guard case .object(let made)? = answer["texts"] else { return ([:], false) }
         return (made.compactMapValues(\.string), answer["lacks"]?.bool == true)

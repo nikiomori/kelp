@@ -24,14 +24,17 @@ struct ChatAsks: View {
                 kind == .permission
                 ? Self.permission(session.summary)
                 : (session.summary.isEmpty ? session.statusWords : session.summary, nil)
-            StageWords(words: plan.map(Self.asks) ?? says)
+            let said = AskTold.of(app).said(by: session)
+            StageWords(words: plan.map(Self.asks) ?? said[says] ?? says)
+                .onChange(of: said) { stage.answers.moved = Date() }   // its answers moved
             if let routine {
                 RoutineAsked(ask: routine, named: plan == nil)
             } else if let detail = ask?.what ?? asked {   // its project is over the title
                 StageCode(text: detail)
             }
             if case .choices(let labels) = kind {
-                StageChoices(choices: labels, wide: stage.wide) { answer($0) }.disabled(stage.answers.sent(need))
+                StageChoices(choices: labels, said: said, wide: stage.wide) { answer($0) }
+                    .disabled(stage.answers.sent(need))
             }
         } foot: {
             if kind == .permission {
@@ -66,7 +69,7 @@ struct ChatAsks: View {
 
     @ViewBuilder private var permission: some View {
         OtherButton(StripModel.deny(session.summary)) { answer("deny") }
-        if let kept = session.allowsForSession {
+        if let kept = StripModel.forSession(session) {
             OtherButton(String(localized: "Allow for This Session")) { answer("session") }
                 .help(String(localized: "This Session allows \(kept) until this chat ends."))
         }
@@ -76,7 +79,7 @@ struct ChatAsks: View {
     private func answer(_ answer: String) {
         let (app, session) = (app, session)
         stage.answers.act(need, app: app) {
-            await StripCard.choose(app, SessionChoose(id: session.id, answer: answer, question: session.summary))
+            await StripCard.choose(app, SessionChoose(answer, to: session))
         }
     }
 }
@@ -228,7 +231,7 @@ struct ChatToMerge: View {
         Task {
             guard let workspace = session.worktreeId,
                 await confirm(
-                    String(localized: "Merge #\(follow.number)?"),
+                    String(localized: "Merge #\(String(follow.number))?"),
                     detail: String(localized: "“\(follow.title)” goes into \(follow.base) as one commit."),
                     action: String(localized: "Merge"))
             else { return }

@@ -6,6 +6,11 @@ import SwiftUI
 // Sending a changed message in the same chat: the conversation goes back to before it, and so do the files when asked.
 
 extension ChatModel {
+    /// The files that go with the message being changed.
+    var editedFiles: Binding<[String]> {
+        Binding(get: { self.editing?.draft.files ?? [] }, set: { self.editing?.draft.files = $0 })
+    }
+
     /// The files changed since `turn` was sent. nil when Kelp kept no copy of them from before it, or none changed.
     func filesToPutBack(since turn: Turn) async -> ChatEdit.Files? {
         guard let at = turn.at, let marks = await app.quiet(SessionTurns(id: id)),
@@ -13,62 +18,58 @@ extension ChatModel {
         else { return nil }
         let changed = left(from: turn.id).files
         // Mid-turn nothing can be put back yet. Sending stops the agent first.
-        if working || asks != nil { return changed == 0 ? nil : .init(turn: mark.id, count: changed) }
+        if working || asks != nil { return changed.isEmpty ? nil : .init(turn: mark.id, paths: changed) }
         let (plan, why) = await app.tryCall(SessionTurnUndo(id: id, turn: mark.id))
-        guard let plan else { return changed == 0 ? nil : .init(turn: mark.id, count: changed, why: why) }
+        guard let plan else { return changed.isEmpty ? nil : .init(turn: mark.id, paths: changed, why: why) }
         let databases = (plan.databases ?? []).count { $0.cannot == nil }
         guard !plan.files.isEmpty || databases > 0 else { return nil }
-        return .init(turn: mark.id, count: plan.files.count, databases: databases)
+        return .init(turn: mark.id, paths: plan.files, databases: databases, state: plan.state)
     }
 
     /// What leaves the chat with the message `turn`: the answers after it, and the files the agent changed since.
-    func left(from turn: String) -> (answers: Int, files: Int) {
+    func left(from turn: String) -> (answers: Int, files: [String]) {
         let gone = turns.drop { $0.id != turn }, answers = answers
-        return (gone.count { answers[$0.id] != nil }, Set(gone.flatMap { $0.files ?? [] }.map(\.path)).count)
+        return (gone.count { answers[$0.id] != nil }, Set(gone.flatMap { $0.files ?? [] }.map(\.path)).sorted())
     }
 
     /// Takes the chat back to before the edited message and sends it as it is now. When the chat can't go back, neither
-    /// do the files.
+    /// do the files. When only they can't, the words are in the field under the chat, for the user to send or not.
     func goBack(_ edit: ChatEdit, saying text: String) async {
-        guard session?.background?.isEmpty != false else {
-            return Banner.show(
-                String(
-                    localized:
-                        "Something the agent started still runs. Stop it first, or send the message to a new chat."))
-        }
+        let ends = session?.background   // as the box says it (`ChatEditBox.stops`)
+        guard let point = await point(of: edit) else { return }   // looked up first: without one nothing is stopped
         guard await rests() else { return }
         // The agent took the message back as it stopped: its conversation is before it already.
-        guard turns.contains(where: { $0.id == edit.turn }) else { return await say(text) }
-        guard let point = await point(of: edit) else { return }
-        var back: (plan: SessionTurnUndo.Plan, turn: String)?
+        guard let turn = turns.first(where: { $0.id == edit.turn }) else { return await say(text) }
+        var back = SessionGoBack(id: id, after: point, answers: left(from: edit.turn).answers, files: 0, ends: ends)
         if edit.putsBack, let files = edit.files, files.why == nil {
-            guard let plan = await app.call(SessionTurnUndo(id: id, turn: files.turn)) else { return }
-            let databases = (plan.databases ?? []).filter { $0.cannot == nil }.map(\.name)
-            if !plan.files.isEmpty || !databases.isEmpty {
-                let undo = SessionTurnUndo(
-                    id: id, turn: files.turn, apply: true, state: plan.state, databases: databases)
-                guard let done = await app.call(undo) else { return }
-                back = (done, files.turn)
+            // Only looked at here: they go back last, once the chat is. What was saved since they were counted isn't
+            // undone unseen: the user is told, and sends it again.
+            guard let plan = await app.call(SessionTurnUndo(id: id, turn: files.turn, state: files.state)) else {
+                editing?.files = await filesToPutBack(since: turn)
+                return
             }
+            (back.files, back.state) = (plan.files.count, plan.state)
+            back.databases = (plan.databases ?? []).filter { $0.cannot == nil }.map(\.name)
+            back.undo = plan.files.isEmpty && back.databases?.isEmpty != false ? nil : files.turn
         }
-        let count = back?.plan.files.count ?? 0, agent = app.catalog.name(session?.agent)
+        let agent = app.catalog.name(session?.agent)
         let went = await reopen(
-            SessionGoBack(id: id, after: point, answers: left(from: edit.turn).answers, files: count),
-            else: String(localized: "\(agent) didn’t start again. The chat is back as it was."))
-        guard went else {
-            if let back { _ = await app.call(SessionTurnRedo(id: id, turn: back.turn, state: back.plan.state)) }
-            return
-        }
-        sending = []
+            back, else: String(localized: "\(agent) didn’t start again. The chat is back as it was."))
+        if went { sending = [] }
         await refresh()   // so what is sent next is told from what was there
-        await say(text)
+        if went { return await say(text) }
+        if !turns.contains(where: { $0.id == edit.turn }) { giveBack(text) }   // it went back, and its files couldn't
     }
 
     private func say(_ text: String) async {
         editing = nil
-        if await !send(text, now: true) {
-            draft.putBack(ChatDraft(sent: text))
-        }
+        if await !send(text, now: true) { giveBack(text) }
+    }
+    /// Leaves the changed message in the field under the chat, which is back before it.
+    func giveBack(_ text: String) {
+        editing = nil
+        let message = ChatDraft(sent: text)
+        if let field { field.putBack(message, self) } else { draft.putBack(message) }
     }
 
     /// Stops the agent's turn, or closes its question, and says whether it rests.
@@ -83,7 +84,8 @@ extension ChatModel {
         return false
     }
 
-    /// The versions the chat left, by the message that stands in their place now: the first one sent after.
+    /// The versions the chat left, by the message that stands in their place now: the first one sent after. By "" while
+    /// that is on its way.
     var versions: [String: [EarlierChat]] {
         ChatEdit.versions(session?.earlier ?? [], turns)
     }
@@ -102,55 +104,61 @@ extension ChatEdit {
     static func versions(_ earlier: [EarlierChat], _ turns: [SessionConversation.Turn]) -> [String: [EarlierChat]] {
         let sent = turns.filter { $0.role == .user && $0.amid != true }
         return earlier.reduce(into: [:]) { found, version in
-            if let turn = sent.first(where: { $0.at.map { $0 > version.at } == true }) {
-                found[turn.id, default: []].append(version)
-            }
+            let turn = sent.first { $0.at.map { $0 > version.at } == true }
+            found[turn?.id ?? "", default: []].append(version)
         }
     }
 
-    /// "Put 3 files back too".
+    /// "Put 3 files back too", and one by its name.
     static func words(_ files: Files) -> String {
         guard files.why == nil else { return String(localized: "The files stay as they are.") }
-        if files.databases == 0 { return String(localized: "Put \(files.count) files back too") }
-        return files.count == 0
-            ? String(localized: "Put the database back too")
-            : String(localized: "Put \(files.count) files and the database back too")
+        let count = files.paths.count
+        guard files.databases == 0 else {
+            return count == 0
+                ? String(localized: "Put the database back too")
+                : String(localized: "Put \(count) files and the database back too")
+        }
+        guard count == 1 else { return String(localized: "Put \(count) files back too") }
+        return String(localized: "Put \((files.paths[0] as NSString).lastPathComponent) back too")
     }
 }
 
 /// The message while it is changed, in its own place.
 struct ChatEditBox: View {
-    let model: ChatModel, edit: ChatEdit
+    let model: ChatModel, edit: ChatEdit, main: ChatField.Handle
     @State private var field = ChatField.Handle()
     @State private var picker: ChatPicker
 
-    init(model: ChatModel, edit: ChatEdit) {
+    init(model: ChatModel, edit: ChatEdit, main: ChatField.Handle) {
         self.model = model
         self.edit = edit
+        self.main = main
         _picker = State(initialValue: ChatPicker(model: model, edits: true))
     }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
         VStack(alignment: .leading, spacing: Metrics.inset) {
-            if !edit.draft.files.isEmpty {
-                ChatFiles(
-                    files: Binding(
-                        get: { model.editing?.draft.files ?? [] }, set: { model.editing?.draft.files = $0 }),
-                    model: model)
+            if !edit.draft.files.isEmpty { ChatFiles(files: model.editedFiles, model: model, field: field) }
+            if let missing = model.missing(edit.draft) {
+                Text(verbatim: missing).font(.chat(TextSize.body)).foregroundStyle(.secondary)
             }
-            ChatEditField(model: model, handle: field, picker: picker)
-            HStack(spacing: Metrics.gapWide) {
-                files
-                Spacer(minLength: 0)
-                Button(String(localized: "Cancel")) { model.editing = nil }
-                Button(String(localized: "New Chat")) { Task { await model.sendEdited(apart: true) } }
-                    .help(String(localized: "Sends it to a new chat. This one stays as it is."))
-                Button(String(localized: "Send Here")) { Task { await model.sendEdited() } }
-                    .buttonStyle(.borderedProminent)
-                    .help(model.working ? String(localized: "Stops the agent, then sends it") : "")
+            ChatEditField(model: model, handle: field, main: main, picker: picker)
+            Group {
+                if goesBack || edit.files != nil || !stops.isEmpty {
+                    WordsRow {
+                        VStack(alignment: .leading, spacing: Metrics.lineGap) {
+                            if !goesBack, !stops.isEmpty { Self.words(stopping: stops) }
+                            files
+                        }
+                    } end: {
+                        buttons
+                    }
+                } else {
+                    buttons.frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
-            .disabled(edit.goes)
+            .disabled(edit.sends != nil)
         }
         .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.inset)
         .background(Color(nsColor: .fillRest), in: shape)
@@ -159,15 +167,43 @@ struct ChatEditBox: View {
             ZStack { if picker.isOpen { ChatPickList(picker: picker) { field.take($0) } } }
                 .alignmentGuide(.top) { $0[.bottom] + Metrics.gap }
         }
-        .onAppear { field.focus() }
+        // It appears once more as another pane opens beside its own: the new chat it was sent to, which has the keys.
+        .onAppear {
+            main.changed = field
+            if edit.sends == nil { field.focus() }
+        }
     }
 
+    private var buttons: some View {
+        ButtonsRow {
+            Button(String(localized: "Cancel")) { model.leaveEdit() }
+            Button(String(localized: "New Chat")) { Task { await model.sendEdited(apart: true) } }
+                .help(String(localized: "Sends it to a new chat. This one stays as it is."))
+            Button(String(localized: "Send Here")) { Task { await model.sendEdited() } }
+                .buttonStyle(.borderedProminent)
+                .help(model.working ? String(localized: "Stops the agent, then sends it") : "")
+        }
+    }
+
+    /// What the agent left running, which ends with it when the message is sent here.
+    private var stops: [String] { model.session?.background ?? [] }
+
+    /// "Also stops npm run dev.", with the names as code.
+    static func words(stopping names: [String]) -> some View {
+        let mono = Font.chatMono(TextSize.row)
+        let list = Text(verbatim: names.formatted(.list(type: .and))).font(mono).foregroundStyle(.primary)
+        return Text("Also stops \(list).").font(.chat(TextSize.row)).foregroundStyle(.secondary).lineLimit(2)
+    }
+
+    /// Sent here. A new chat says itself that it starts (`AgentActions.ask`).
+    private var goesBack: Bool { edit.sends != nil && !edit.apart }
+
     @ViewBuilder private var files: some View {
-        if edit.goes {
-            Text("Going back…").font(.ui(TextSize.row)).foregroundStyle(.secondary)
+        if goesBack {
+            Text("Going back…").font(.chat(TextSize.row)).foregroundStyle(.secondary)
         } else if let files = edit.files {
             if let why = files.why {
-                Text(ChatEdit.words(files)).font(.ui(TextSize.row)).foregroundStyle(.secondary).help(why)
+                Text(ChatEdit.words(files)).font(.chat(TextSize.row)).foregroundStyle(.secondary).help(why)
             } else {
                 Toggle(
                     ChatEdit.words(files),
@@ -177,7 +213,7 @@ struct ChatEditBox: View {
                         model.editing?.putsBack = $0
                     }
                 )
-                .toggleStyle(.checkbox).font(.ui(TextSize.row))
+                .toggleStyle(.checkbox).font(.chat(TextSize.row))
                 .help(
                     String(localized: "As they were before this message. Your own edits in them since go back too."))
             }
@@ -187,14 +223,14 @@ struct ChatEditBox: View {
 
 /// Its field: ↩ sends it here, ⎋ leaves it as it was, and / and @ list what they do under the conversation.
 struct ChatEditField: NSViewRepresentable {
-    let model: ChatModel, handle: ChatField.Handle, picker: ChatPicker
+    let model: ChatModel, handle: ChatField.Handle, main: ChatField.Handle, picker: ChatPicker
 
     func makeNSView(context: Context) -> StartPrompt {
         let prompt = StartPrompt(
             placeholder: "", accessibilityLabel: String(localized: "Message"), size: TextSize.reading)
         handle.hold(prompt, picker)
         prompt.value = model.editing?.draft.text ?? ""
-        prompt.takesPages(model, { [model] in model.editing?.draft.name($0) }, else: nil)
+        prompt.takesPages(model, { [model] in model.editing?.draft.name($0) }) { [main] in main.paste?($0) == true }
         prompt.onChange = { [weak prompt, model, picker] text in
             model.editing?.draft.text = text
             if let prompt { picker.typed(text, caret: prompt.caret) }
@@ -202,13 +238,16 @@ struct ChatEditField: NSViewRepresentable {
         prompt.onReturn = { [model] _ in Task { await model.sendEdited() } }
         prompt.onCommand = { [model, picker, handle] command in
             if picker.isOpen, ChatField.steer(picker, command, handle) { return true }
+            if handle.takesOff(command, model.editedFiles) { return true }
             guard command == #selector(NSResponder.cancelOperation(_:)) else { return false }
-            model.editing = nil
+            model.leaveEdit()
             return true
         }
         return prompt
     }
-    func updateNSView(_ prompt: StartPrompt, context: Context) {}
+    func updateNSView(_ prompt: StartPrompt, context: Context) {
+        prompt.size = TextSize.reading * ChatText.scale
+    }
 }
 
 /// Over what leaves the chat once the changed message is sent.
@@ -216,7 +255,7 @@ struct ChatLeaves: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             Divider()
-            Text("Leaves the chat when you send").font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            Text("Leaves the chat when you send").font(.chat(TextSize.row)).foregroundStyle(.secondary)
                 .padding(.horizontal, Metrics.chatGap)
         }
     }
@@ -234,7 +273,7 @@ struct ChatVersionLine: View {
                 Text(verbatim: Self.words(version)).lineLimit(1)
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
             }
-            .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            .font(.chat(TextSize.row)).foregroundStyle(.secondary)
         }
         .buttonStyle(PointerButtonStyle(flush: true)).padding(.horizontal, Metrics.chatGap)
         .help(String(localized: "Opens it in a chat beside this one"))

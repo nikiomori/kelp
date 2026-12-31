@@ -35,7 +35,8 @@ import WebKit
 
     /// Waits for the question, fills its fields in, and answers it. Gives its words.
     func answer(_ yes: Bool, typing: [String] = []) async throws -> [String] {
-        #expect(try await waitFor { window.attachedSheet != nil })
+        let came = try await waitFor { window.attachedSheet != nil }
+        #expect(came, "no question; the page's tab is \(place.id(of: tab) == nil ? "gone" : "still there")")
         let sheet = try #require(window.attachedSheet)
         let fields = sheet.contentView?.allSubviews(of: NSTextField.self) ?? []
         for (field, text) in zip(fields.filter(\.isEditable), typing) { field.stringValue = text }
@@ -44,6 +45,24 @@ import WebKit
     }
     func read(_ script: String) async throws -> String {
         try await tab.web.evaluateJavaScript(script) as? String ?? ""
+    }
+}
+
+extension BrowserTab {
+    /// The page's own frame, as a word of its script names it.
+    func frameNow() async -> WKFrameInfo? {
+        final class Hears: NSObject, WKScriptMessageHandler {
+            var frame: WKFrameInfo?
+            func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
+                frame = message.frameInfo
+            }
+        }
+        let hears = Hears(), content = web.configuration.userContentController
+        content.add(hears, name: "frame")
+        defer { content.removeScriptMessageHandler(forName: "frame") }
+        _ = try? await web.evaluateJavaScript("webkit.messageHandlers.frame.postMessage(1); 0")
+        _ = try? await waitFor { hears.frame != nil }
+        return hears.frame
     }
 }
 

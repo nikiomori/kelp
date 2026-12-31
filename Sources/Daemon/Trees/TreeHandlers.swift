@@ -4,6 +4,33 @@ import Foundation
 import GRDB
 
 extension Trees {
+    /// What it needs of the sessions and the workspaces.
+    struct Hands: Sendable {
+        let live: SessionTable
+        /// Starts an agent on the task in a branch of its own.
+        let start: @Sendable (Repo, TaskTree, TreeTask) throws -> Session
+        /// Gives Agents Overview's agent what the user wants, as their own message.
+        let ask: @Sendable (String) throws -> Void
+        /// Gives Agents Overview's agent news to read, as it is given another agent's report.
+        let wake: @Sendable (String) throws -> Void
+        /// Gives a task's agent something to do, once it is at its prompt (`Sessions.hand`).
+        var hand: @Sendable (String, _ chat: String) -> Void = { _, _ in }
+        /// Attaches again to a chat on a server whose connection dropped (`Sessions.wake`).
+        var attach: @Sendable (String) throws -> Void = { _ in }
+        /// What the user said about a project (`ProjectPages.told`).
+        var told: @Sendable (Repo) -> [String] = { _ in [] }
+        /// Where Kelp keeps the drafts' files.
+        var drafts = FileManager.default.temporaryDirectory.appendingPathComponent("drafts")
+        /// Changes a chat's record, running or not (`Sessions.edit`).
+        var edit: @Sendable (String, @escaping @Sendable (inout Session) -> Void) throws -> Void = { _, _ in }
+        /// Puts a merged task's workspace away unless it has to stay (`Workspaces.tidyBranch`), then does the rest.
+        var close: @Sendable (String, GitHub.PullRequest?, @escaping @Sendable () -> Void) -> Void = { _, _, _ in }
+        /// Whether the manager looks at the pull requests and has them merged.
+        var merges: @Sendable () -> Bool = { false }
+        /// The most agents at once on this Mac (nil: no limit), and whether it has all the work it gets through.
+        var mac: @Sendable () -> (most: Int?, isBusy: Bool) = { (nil, false) }
+    }
+
     convenience init(_ forges: Forges, _ sessions: Sessions, _ workspaces: Workspaces) {
         let root = sessions.root
         self.init(
@@ -18,7 +45,12 @@ extension Trees {
                     let made = try workspaces.createBranchWorkspace(
                         in: repo, WorktreeCreate(repoId: repo.id, note: task.title, tabs: false))
                     var launch = Sessions.Launch()
-                    (launch.title, launch.prompt) = (task.title, tree.prompt(for: task))
+                    (launch.title, launch.prompt) = (
+                        task.title,
+                        tree.prompt(
+                            for: task, told: ProjectPages(root: root).told(repo),
+                            onHost: repo.host(sessions.remotes) != nil)
+                    )
                     return try sessions.spawn(
                         cwd: made.worktree.path, manifest: manifest, worktreeId: made.worktree.id, launch)
                 },
@@ -29,6 +61,26 @@ extension Trees {
                 wake: { [weak sessions] words in
                     guard let sessions, sessions.settings[SettingKeys.overviewTalk] != "off" else { return }
                     _ = try OverviewChat(root: root).remind(words, sessions)
+                },
+                hand: { [weak sessions] in sessions?.hand($0, to: $1) },
+                attach: { [weak sessions] in _ = try sessions?.liveSession($0) },
+                told: { ProjectPages(root: root).told($0) },
+                drafts: Paths.drafts(in: root),
+                edit: { [weak sessions] in try sessions?.edit($0, $1) },
+                close: { [weak workspaces] id, pr, then in
+                    workspaces?.headQueue.async { [weak workspaces] in
+                        workspaces?.tidyBranch(id, merged: pr, finished: true)
+                        then()
+                    }
+                },
+                merges: { [weak sessions] in
+                    guard let settings = sessions?.settings else { return false }
+                    return settings[SettingKeys.overviewMerges] && settings[SettingKeys.overviewTalk] != "off"
+                },
+                mac: { [weak sessions] in
+                    guard sessions?.settings[SettingKeys.overviewLoad] == true else { return (nil, false) }
+                    let cores = ProcessInfo.processInfo.activeProcessorCount
+                    return (AgentPlaces.most(cores: cores), ThisMacLoad.isBusy)
                 }))
     }
 }
@@ -40,7 +92,7 @@ extension Store {
     func trees(repo: String? = nil, now: Date = Date()) throws -> [TaskTree] {
         let old = now.addingTimeInterval(-14 * 86400)
         return try db.read { try TaskTree.order(Column("made").desc).fetchAll($0) }.filter {
-            (repo == nil || $0.repoId == repo) && (!$0.state.isOver || $0.changed ?? $0.made > old)
+            (repo.map($0.projects.contains) ?? true) && (!$0.state.isOver || $0.changed ?? $0.made > old)
         }
     }
     func tree(_ id: String) throws -> TaskTree? { try db.read { try TaskTree.fetchOne($0, key: id) } }
@@ -82,6 +134,18 @@ extension TreeNew: Handled {
     }
 }
 
+extension TreeBegin: Handled {
+    func handle(_ follows: PRFollows) throws -> TaskTree {
+        let trees = follows.trees
+        guard !words.allSatisfy(\.isWhitespace) else { throw RPCError.invalidParams("Give the user's words.") }
+        guard let repo = try trees.store.repo(repoId) else { throw RPCError.noProject(repoId) }
+        var tree = TaskTree(repoId: repo.id, words: words)
+        tree.title = try TreeName.line(title)
+        defer { trees.told() }
+        return try trees.store.save(tree)
+    }
+}
+
 extension TreeSay: Handled {
     var fence: Fence { Fence(notForAgents: TreeNew.theUsers) }
     func handle(_ follows: PRFollows) throws -> TaskTree {
@@ -89,6 +153,7 @@ extension TreeSay: Handled {
         guard let tree = try trees.store.tree(id), !tree.state.isOver else {
             throw RPCError.refused("That goal is over: begin a new one.")
         }
+        if let task { return try say(about: task, trees) }
         let words = words.allSatisfy(\.isWhitespace) ? "Plan again what hasn't started." : words
         // Without its name: the agent gave it that, and here it would read as the user's own words.
         try trees.hands.ask("\(words)\n\nThis is about the task tree \(tree.id.prefix(8)).")
@@ -97,10 +162,15 @@ extension TreeSay: Handled {
 }
 
 extension TreeName: Handled {
-    func handle(_ follows: PRFollows) throws -> TaskTree {
+    /// A name as a line that fits a row, whatever the agent gave it.
+    static func line(_ title: String) throws -> String {
         let line = title.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(80)
         guard !line.isEmpty else { throw RPCError.invalidParams("A tree needs its name.") }
-        return try follows.trees.change(id) { $0.title = String(line) }
+        return String(line)
+    }
+    func handle(_ follows: PRFollows) throws -> TaskTree {
+        let line = try Self.line(title)
+        return try follows.trees.change(id) { $0.title = line }
     }
 }
 
@@ -121,7 +191,8 @@ extension TreeTurn: Handled {
     func handle(_ follows: PRFollows) throws -> TaskTree {
         try follows.trees.change(id) { tree in
             guard !tree.state.isOver else { throw RPCError.refused("That goal is over: begin a new one.") }
-            let started = tree.state != .draft
+            if state == .later { return try tree.putOff() }
+            let started = ![.draft, .later].contains(tree.state)
             guard state == .stopped || started && [.running, .paused].contains(state) else {
                 throw RPCError.invalidParams("A tree can be stopped, and once you said OK held or let go on.")
             }
@@ -134,6 +205,7 @@ extension TreeTurn: Handled {
 extension TreeAnswer: Handled {
     var fence: Fence { Fence(notForAgents: TreeNew.theUsers) }
     func handle(_ follows: PRFollows) throws -> TaskTree {
+        try follows.trees.connect(question, words, in: id)
         let tree = try follows.trees.change(id) { try $0.answer(question, words) }
         follows.trees.tellAnswer(question, of: tree)
         return tree
@@ -142,18 +214,21 @@ extension TreeAnswer: Handled {
 
 extension TreePut: Handled {
     func handle(_ follows: PRFollows) throws -> TaskTree {
-        try follows.trees.change(id) { tree in
+        if let repoId, try follows.trees.store.repo(repoId) == nil { throw RPCError.noProject(repoId) }
+        return try follows.trees.change(id) { tree in
             guard tree[task] == nil else {
                 return try tree.change(task) { now in
                     (now.title, now.words) = (title ?? now.title, words ?? now.words)
                     (now.done, now.needs) = (done ?? now.done, needs ?? now.needs)
-                    now.agent = agent ?? now.agent
+                    (now.agent, now.repoId) = (agent ?? now.agent, repoId ?? now.repoId)
+                    now.lands = lands ?? now.lands
                 }
             }
-            try tree.add(
-                .init(
-                    id: task, title: title ?? "", words: words ?? "", done: done ?? "", needs: needs ?? [],
-                    agent: agent))
+            var new = TreeTask(
+                id: task, title: title ?? "", words: words ?? "", done: done ?? "", needs: needs ?? [],
+                agent: agent, repoId: repoId)
+            new.lands = lands
+            try tree.add(new)
         }
     }
 }
@@ -179,6 +254,8 @@ extension TreeTell: Handled {
 extension Methods {
     static let treeMethods: [any Answered.Type] = [
         TreeList.self, TreeNew.self, TreeAllow.self, TreeTurn.self, TreeAnswer.self, TreePut.self, TreeDrop.self,
-        TreeAsk.self, TreeTell.self, TreeSay.self, TreeName.self
+        TreeAsk.self, TreeTell.self, TreeSay.self, TreeName.self, TreeBegin.self, SessionKeep.self,
+        TreeLand.self, TreeShow.self, TreeRevise.self, TreeApprove.self, TreeMain.self, TreeReview.self,
+        TreeJudge.self, TreeProve.self
     ]
 }

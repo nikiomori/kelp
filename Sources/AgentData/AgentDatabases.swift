@@ -88,18 +88,18 @@ public enum AgentDatabases {
     /// Reads OpenCode and Kilo from the JSON of each completed assistant message. The message's `tokens` count input
     /// without the cache and output without the reasoning, and the message carries its own cost. OpenCode 2 keeps
     /// messages in `session_message`, with the older ones copied over too. So when that table exists, the old table
-    /// isn't read, because it would count those messages twice.
+    /// isn't read, because it would count those messages twice. A fork's copied messages are older than the fork.
     static func openCode(_ db: URL, since: Date) -> [UsageEntry] {
         var out: [UsageEntry] = []
         let ms = Int64(since.timeIntervalSince1970 * 1000)
         let v2 = """
             SELECT m.data, s.directory, s.id, s.title FROM session_message m JOIN session_v2 s ON s.id = m.session_id
-            WHERE m.type = 'assistant' AND m.time_created >= ?
+            WHERE m.type = 'assistant' AND m.time_created >= ? AND m.time_created >= s.time_created
             """
         let v1 =
             """
             SELECT m.data, s.directory, s.id, s.title FROM message m JOIN session s ON s.id = m.session_id
-            WHERE m.time_created >= ?
+            WHERE m.time_created >= ? AND m.time_created >= s.time_created
             """
         let read = { (st: OpaquePointer) in
             guard let message = JSONL.object(Data(text(st, 0).utf8)),
@@ -162,6 +162,7 @@ public enum AgentDatabases {
     }
 
     /// Reads a copy of `db` with its WAL, gone afterwards. On the same disk it is a clone, however big it is.
+    @discardableResult
     static func copied<T>(_ db: URL, _ read: (URL) -> T) -> T? {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("kelp-chat-\(UUID().uuidString)")

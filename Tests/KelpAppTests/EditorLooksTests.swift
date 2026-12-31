@@ -57,6 +57,38 @@ import Testing
     #expect(e.scopesAtCursor.isEmpty)
 }
 
+/// A file with a line of 2,000 letters in a pane 300 pt wide, and what is asked of it before the pane has any room.
+@MainActor private func wideFile(_ ask: (CodeEditor) -> Void) throws -> CodeEditor {
+    let e = CodeEditor(
+        text: String(repeating: "wide ", count: 400) + "\n\n\n", url: URL(fileURLWithPath: "/tmp/e.swift"))
+    try e.textView.layoutManager?.ensureLayout(for: #require(e.textView.textContainer))   // as drawing does
+    ask(e)
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+    window.contentView = e.view
+    e.view.layoutSubtreeIfNeeded()
+    return e
+}
+
+/// The start of a line isn't under the line numbers when some line is wider than the pane: not as the file opens, at a
+/// line asked for either, and not once there are more of them.
+@MainActor @Test(arguments: [nil, 3] as [Int?]) func aFileStandsAtItsLeftEdge(line: Int?) throws {
+    let e = try wideFile { if let line { $0.goTo(line: line) } }
+    let clip = e.scroll.contentView, numbers = clip.contentInsets.left
+    #expect(e.textView.frame.width > clip.bounds.width && numbers > 0 && clip.bounds.minX == -numbers)
+    e.setText(e.text + String(repeating: "\n", count: 20_000))
+    e.view.layoutSubtreeIfNeeded()
+    #expect(clip.contentInsets.left > numbers && clip.bounds.minX == -clip.contentInsets.left)
+}
+
+/// A column that a file opens at is in sight, also one further than the pane is wide and the last one.
+@MainActor @Test(arguments: [20, 60, 1_000, 2_000]) func aFileOpensAtItsColumn(column: Int) throws {
+    let e = try wideFile { $0.goTo(line: 1, column: column) }
+    let clip = e.scroll.contentView, layout = try #require(e.textView.layoutManager)
+    let letter = layout.location(forGlyphAt: column - 1).x + e.textView.textContainerOrigin.x
+    #expect(letter > clip.bounds.minX + clip.contentInsets.left && letter < clip.bounds.maxX)
+}
+
 @Test func aMirrorShowsItsPlaceholder() {
     let (text, stops) = Snippet.parse("let ${1:name} = $1 + $1;$0")
     #expect(text == "let name = name + name;")

@@ -99,7 +99,7 @@ public enum AgentTuning: String, CaseIterable, Sendable {
     private static let asked = "notice.model_migrations"
 
     /// Options an argv may have had for each choice, with whether a value follows. They go when it's made anew.
-    static let modelFlags = ["--model": true, "-m": true]
+    public static let modelFlags = ["--model": true, "-m": true]
     static let effortFlags = ["--reasoning-effort": true, "--effort": true, "--thinking": true]
     private var modeFlags: [String: Bool] {
         switch self {
@@ -218,7 +218,7 @@ public enum AgentTuning: String, CaseIterable, Sendable {
     }
 
     /// `argv` without `flags`, each with its value when one follows (`--resume` alone opens a picker).
-    static func without(_ flags: [String: Bool], _ argv: [String]) -> [String] {
+    public static func without(_ flags: [String: Bool], _ argv: [String]) -> [String] {
         var out: [String] = [], rest = argv[...]
         while let word = rest.popFirst() {
             if let valued = flags[word] {

@@ -61,8 +61,8 @@ extension Main {
                 put(reset + enter)
                 shown = ""
             case .yes, .no:
-                guard let id = selected, rows[at].status == .waiting else { break }
-                if try await !client.call(SessionChoose(id: id, answer: key == .yes ? "allow" : "deny")) {
+                guard selected != nil, rows[at].status == .waiting else { break }
+                if try await !client.call(SessionChoose(key == .yes ? "allow" : "deny", to: rows[at].session)) {
                     note = "No yes/no on its screen: press Enter to open it"
                 }
             }
@@ -119,12 +119,7 @@ extension Main {
     }
 
     private static func runAttach(_ id: String) {
-        let me = CommandLine.arguments[0], words = [me, "attach", id, "--detach"]
-        let argv = words.map { strdup($0) } + [nil]
-        defer { argv.forEach { free($0) } }
-        var pid: pid_t = 0, status: Int32 = 0
-        // This doesn't use `Process`, because it starts a process group of its own, which can't read this terminal.
-        if posix_spawnp(&pid, me, nil, nil, argv, environ) == 0 { waitpid(pid, &status, 0) }
+        _ = runHere([CommandLine.arguments[0], "attach", id, "--detach"])
     }
 
     private static func put(_ text: String) { _ = text.withCString { Darwin.write(1, $0, strlen($0)) } }

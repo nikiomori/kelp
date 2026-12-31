@@ -33,7 +33,7 @@ extension Session {
             return "#\(follow.number) · \(fixing) · " + String(localized: "try \(follow.tries) of \(PRFollow.most)")
         }
         guard status != .working else { return nil }   // what it does now says more
-        let following = String(localized: "Following #\(follow.number)")
+        let following = String(localized: "Following #\(String(follow.number))")
         return follow.checks == 0
             ? following
             : following + " · " + String(localized: "\(follow.passed) of \(follow.checks) checks passed")

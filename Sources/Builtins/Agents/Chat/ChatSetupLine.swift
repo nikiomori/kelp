@@ -1,3 +1,4 @@
+import Agents
 import AppKit
 import Core
 import DesignKit
@@ -10,6 +11,8 @@ struct ChatSetupLine: View {
     let model: ChatModel, setup: ChatSetup
     /// When a message typed now is sent. It stands in the place of the mode and the model.
     var when: Text?
+    /// Nobody sees it, it is there for its width: the menus are their words alone.
+    var isMeasure = false
 
     var body: some View {
         HStack(spacing: Metrics.inset) {
@@ -17,7 +20,7 @@ struct ChatSetupLine: View {
             context
             if when == nil { engine }
         }
-        .font(.ui(TextSize.body)).lineLimit(1)
+        .font(.chat(TextSize.body)).lineLimit(1)
     }
 
     /// In a pane too narrow for one line, the model stands over the mode, and the context at that line's end.
@@ -37,12 +40,12 @@ struct ChatSetupLine: View {
                 send
             }
         }
-        .font(.ui(TextSize.body)).lineLimit(1)
+        .font(.chat(TextSize.body)).lineLimit(1)
     }
 
     @ViewBuilder private var mode: some View {
-        if let mode = setup.mode {
-            choice(name(mode), nil, String(localized: "Permission Mode"), key: "⇧⇥") {
+        if let mode = setup.mode.map(name) ?? setup.modeName {
+            choice(mode, nil, String(localized: "Permission Mode"), key: "⇧⇥") {
                 [(nil, Self.turning(modes($0)))]
             }
             .foregroundStyle(.secondary).control(of: model)
@@ -65,7 +68,7 @@ struct ChatSetupLine: View {
         _ title: String, _ second: String?, _ what: String, key: String? = nil, opens: Bool = false,
         sections: @escaping (SessionOffers.Offers) -> [ChoiceMenu.Section]
     ) -> some View {
-        if model.canTune {
+        if model.canTune, !isMeasure {
             ChoiceMenu(
                 title: title, second: second, what: what, sections: { sections(await model.offers()) },
                 wanted: opens ? model.menu?.rawValue : nil, taken: { model.menu = nil }
@@ -92,7 +95,7 @@ struct ChatSetupLine: View {
     func efforts(_ offers: SessionOffers.Offers) -> [ChoiceMenu.Row] {
         let levels = (setup.runs(in: offers.models) ?? offers.models.first)?.efforts ?? []
         return levels.map { level in
-            .init(title: Self.effort(level), now: level == setup.effort) {
+            .init(title: Self.effort(level), now: level == setup.effort ?? PluginTuning.none) {
                 model.tune(.init(id: model.id, effort: level))
             }
         }
@@ -116,10 +119,12 @@ struct ChatSetupLine: View {
     /// The agents' words for effort, as names.
     static func effort(_ level: String) -> String {
         switch level {
+        case PluginTuning.none: String(localized: "Default")
         case "off": String(localized: "Off", comment: "How hard an agent thinks")
         case "minimal": String(localized: "Minimal", comment: "How hard an agent thinks")
         case "low": String(localized: "Low", comment: "How hard an agent thinks")
-        case "medium": String(localized: "Medium", comment: "How hard an agent thinks")
+        case "medium":
+            String(localized: "Medium (effort)", defaultValue: "Medium", comment: "How hard an agent thinks")
         case "high": String(localized: "High", comment: "How hard an agent thinks")
         case "xhigh": String(localized: "Extra High", comment: "How hard an agent thinks")
         case "max": String(localized: "Max", comment: "How hard an agent thinks")
@@ -128,7 +133,7 @@ struct ChatSetupLine: View {
     }
     /// Another agent's modes keep its own words, so the chat and its terminal say the same.
     private func name(_ mode: ChatSetup.Mode) -> String {
-        if let own = model.tuned?.name(mode) { return own }
+        if let own = model.name(mode) { return own }
         return switch mode {
         case .manual: String(localized: "Manual mode")
         case .acceptEdits: String(localized: "Accept edits")
@@ -142,7 +147,7 @@ struct ChatSetupLine: View {
 
 extension ChatModel {
     /// Whether ⇧⇥ in the field is for the agent's modes. Elsewhere it does nothing in a field of many lines.
-    var turnsModes: Bool { canTune && setup?.mode != nil }
+    var turnsModes: Bool { canTune && (setup?.mode != nil || setup?.modeName != nil) }
 
     /// ⇧⇥, as in the agents' own terminals: goes to the next mode of the menu. False when there is none, or the menu
     /// couldn't change it now either; Claude Code takes one press after another.
@@ -182,6 +187,8 @@ private struct ContextShare: View {
     var body: some View {
         let share = min(1, Double(usage.used) / Double(usage.window))
         let line = Metrics.underline
+        let words = String(
+            localized: "Context \(Int(share * 100))% full: \(usage.used / 1000)k of \(usage.window / 1000)k tokens")
         ZStack {
             Circle().strokeBorder(.tertiary, lineWidth: line)
             Circle().inset(by: line / 2).trim(from: 0, to: share).stroke(lineWidth: line)
@@ -189,13 +196,7 @@ private struct ContextShare: View {
         }
         .frame(width: Metrics.mark, height: Metrics.mark)
         .foregroundStyle(Color(nsColor: ContextMeter.textColor(ContextMeter.level(usage))))
-        .help(
-            String(
-                localized:
-                    "Context \(Int(share * 100))% full: \(usage.used / 1000)k of \(usage.window / 1000)k tokens")
-        )
-        .accessibilityElement().accessibilityLabel(String(localized: "Context"))
-        .accessibilityValue(Text(share, format: .percent.precision(.fractionLength(0))))
+        .help(words).accessibilityElement().accessibilityLabel(words).accessibilityAddTraits(.isImage)
     }
 }
 

@@ -58,8 +58,7 @@ final class Sessions: Sendable, WorkspaceSessions {
             root: root, live: live, store: store, settings: settings, clients: clients, setup: setup,
             phone: PhoneBridge(
                 store: store, settings: settings, setup: setup, live: live, clients: clients,
-                conversations: agentUsage.conversations, offloads: offloads, root: root, permissions: permissions,
-                watches: watches))
+                conversations: agentUsage.conversations, offloads: offloads, root: root, watches: watches))
         processes = SessionProcesses(live: live, store: store, remotes: remotes, forwards: setup.hostBrowser.forwards)
         turns = Turns(live: live, store: store, remotes: remotes, root: root, offloads: offloads, setup: setup)
         updates = AgentUpdates(live: live, settings: settings)
@@ -156,8 +155,10 @@ final class Sessions: Sendable, WorkspaceSessions {
         var origin: String?   // the old session's origin on a restart; else the caller's session (`Sessions.asker`)
         var role: SessionRole?   // the job it's started for (a reviewer); a restart keeps the old one's
         // `Session`'s; a restart keeps the old's
+        var mode: ChatSetup.Mode?   // `SessionCreate`'s
         var env: [String: String]?, kelpProfile: String?, pages: [String]?, given: [String]?, was: [String]?
         var earlier: [EarlierChat]?
+        var isAsleep = false   // only its record is made: its agent starts once it is written to (`chat.open`)
 
         init() {}
 
@@ -186,7 +187,7 @@ final class Sessions: Sendable, WorkspaceSessions {
     @discardableResult
     func spawn(cwd: String, manifest: AgentManifest, worktreeId: String?, _ launch: Launch = Launch()) throws -> Session
     {
-        var argv = launch.argv ?? manifest.argv(model: launch.model, effort: launch.effort)
+        var argv = launch.argv ?? manifest.argv(model: launch.model, effort: launch.effort, mode: launch.mode)
         var rec = Session(
             worktreeId: worktreeId, cwd: cwd, command: argv.joined(separator: " "), agent: manifest.id,
             title: launch.title ?? "", titleManual: launch.title != nil && !launch.titleIsAuto,
@@ -219,6 +220,10 @@ final class Sessions: Sendable, WorkspaceSessions {
         // A remote agent runs in its own tmux on the host, so a dropped connection or a daemon restart doesn't stop it.
         if !local, launch.onHostInTmux || Session.isAgent(manifest.id) {
             rec.tmux = launch.tmux ?? Tmux.own()
+        }
+        if launch.isAsleep {
+            rec.status = .paused
+            return try store.save(rec)
         }
         var env = setup.launchEnv(manifest, rec)
         let run = try setup.launch(argv, cwd: cwd, manifest: manifest, tmux: rec.tmux, env: &env)
@@ -292,13 +297,8 @@ final class Sessions: Sendable, WorkspaceSessions {
                 do { turns.dropRefs(try store.deleteSession(session), of: session.id) } catch {
                     Log.store.error("couldn't delete session \(session.id, privacy: .public): \(error)")
                 }
-                for name in ["\(session.id).log", "\(session.id).trail"] {
-                    let file = root.appendingPathComponent("history/\(name)")   // none when it never ran
-                    if FileManager.default.fileExists(atPath: file.path) {
-                        Log.store.attempt("removing \(session.id)'s history") {
-                            try FileManager.default.removeItem(at: file)
-                        }
-                    }
+                for ending in TuningFiles.endings {   // none when it never ran
+                    FileManager.default.removeIfAny(root.appendingPathComponent("history/\(session.id).\(ending)"))
                 }
             }
         }
@@ -350,7 +350,7 @@ final class Sessions: Sendable, WorkspaceSessions {
             try live.add(ls)
             ls.giveBackOwed(from: store)
             ls.start()
-            SessionHook.waitAgain(ls)
+            SessionHook.waitAgain(ls, self)
             typedAgents.watch(ls)
             ChatReopening(sessions: self).waitAgain(ls)
         } catch {

@@ -111,15 +111,27 @@ private func stopped(_ c: RPCClient, _ s: Session) async throws {
     _ = try await p.c.call("session.kill", .obj(["id": .string(s.id)]))
 }
 
+private func state(hooks: HookTransport? = nil) -> LiveSession.State {
+    LiveSession.State(
+        record: Session(cwd: "/", command: "codex", agent: "codex"),
+        manifest: AgentManifest(id: "codex", name: "Codex", command: "codex", hooks: hooks, limitScreen: .codex),
+        logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+}
+private let words = Data("You've hit your usage limit. Try again at Oct 30, 2026 3:40 PM.".utf8)
+
+/// Codex's hooks tell of no limit, but it reports that its turn failed. After one that ended well the words came from
+/// elsewhere, such as a file it read.
+@Test(arguments: [("error", "usage"), ("done", nil)])
+func codexsLimitCountsByATurnThatFailed(report: String, kind: String?) {
+    var s = state(hooks: .codexConfig)
+    s.ring = words
+    _ = s.newLimits(words)
+    s.detector.program(report, by: "codex")
+    #expect(s.sync()?.limitHit?.kind == kind && s.record.status.rawValue == report)
+}
+
 /// An agent without hooks: the words count by a turn that stopped, not in the middle of one.
 @Test func wordsCountOnlyByATurnThatStopped() throws {
-    func state() -> LiveSession.State {
-        LiveSession.State(
-            record: Session(cwd: "/", command: "codex", agent: "codex"),
-            manifest: AgentManifest(id: "codex", name: "Codex", command: "codex", limitScreen: .codex),
-            logSize: 0, callbacks: .init(), trail: .init(history: tmp(), session: "s"))
-    }
-    let words = Data("You've hit your usage limit. Try again at Oct 30, 2026 3:40 PM.".utf8)
     var s = state()
     s.ring = words
     _ = s.newLimits(words)
@@ -158,6 +170,39 @@ private func stopped(_ c: RPCClient, _ s: Session) async throws {
     #expect(try await record()?.limitHit == nil)
     _ = try await p.c.call("session.hook", .obj(["id": .string(s.id), "event": "working"]))
     #expect(try await waitFor { try await record()?.status == .working })
+}
+
+/// With the setting on, every chat a limit stopped goes on a minute after the reset, one stopped before it was on too.
+/// Not one the user cancelled or put away, and not after a reset that has passed. Turned off again it takes back what
+/// it set, but not what the user said of one chat.
+@Test(arguments: ["", "cancelled", "put away", "passed", "no time", "off", "off again", "by hand"])
+func everyChatGoesOnAfterItsLimit(but: String) async throws {
+    let p = try daemon()
+    defer { p.d.stop() }
+    let s = try await p.c.call(SessionCreate(cwd: p.root.path, command: staysUp))
+    let live = try #require(p.d.sessions.live[s.id])
+    _ = try await p.c.call("session.hook", .obj(["id": .string(s.id), "event": "done"]))
+    #expect(try await waitFor { live.snapshot.status == .done })
+    live.hitLimit(.init(kind: "5-hour", percent: 100, resets: but == "no time" ? nil : "in 3h"))
+    if but == "put away" { live.settleLimit() }
+    if but == "passed" { live.state.withLock { $0.record.limitHit?.at -= 4 * 3600 } }
+    p.d.sessions.tick()
+    #expect(live.snapshot.continueAt == nil)   // off, as it comes
+    if but != "off" { _ = try p.d.settings.set(SettingKeys.continueAfterLimit.key, .bool(true)) }
+    p.d.sessions.tick()
+    if but == "cancelled" {
+        #expect(live.snapshot.continueAt != nil)
+        live.continueAt(nil)
+        p.d.sessions.tick()
+    }
+    if ["off again", "by hand"].contains(but) {
+        #expect(live.snapshot.continueAt != nil)
+        if but == "by hand" { live.continueAt(live.snapshot.limitHit?.goesOnAt) }
+        _ = try p.d.settings.set(SettingKeys.continueAfterLimit.key, .bool(false))
+        p.d.sessions.tick()
+    }
+    let at = live.snapshot.continueAt, goes = ["", "by hand"].contains(but)
+    #expect((at != nil) == goes && at == (goes ? live.snapshot.limitHit?.goesOnAt : nil))
 }
 
 /// An API error that passes (overloaded, a dropped connection): Kelp goes on after a minute, then five, and then waits for

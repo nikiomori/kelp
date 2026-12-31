@@ -21,6 +21,8 @@ extension Sessions {
     @discardableResult
     func tick(now: Date = Date()) -> Int {
         if !hasNetwork.withLock(\.self) { live.all.forEach { $0.waitForNetwork(now: now) } }
+        let goesOn = settings[SettingKeys.continueAfterLimit]
+        live.all.forEach { $0.continueAfterLimit(goesOn, now: now) }
         let ticked = live.all.count { $0.tick() }
         applyKeepAwake()
         if idlePauseDue(now) { hibernateIdle(now: now) }
@@ -329,14 +331,14 @@ extension Sessions {
         callbacks.output = { [weak self] id, data, subs in self?.deliver(id, data, to: subs) }
         callbacks.status = { [weak self] ls, snapshot in
             guard let self, !ls.isFinal else { return }
+            SubagentWatch.settle(ls, self)
             // The record as it is now, not the snapshot from when this change was queued: a title set meanwhile stays.
             // Events and turns get each change, in order: a result passed on late, its agent ended, is still one.
             if snapshot.status != ls.snapshot.status, !live.holds.hides(snapshot) { events.heard(snapshot) }
             publishHere(ls)
             if [.idle, .error, .exited].contains(snapshot.status) { ls.keepStopped(in: store) }
             ls.noteTurn(snapshot.status, remotes: remotes)
-            // Answered in the terminal, a question's hook goes without. Read as it is now: a new one may wait already.
-            if ls.snapshot.status != .waiting { permissions.answerPermission(sid, nil) }
+            permissions.endOver(ls)
             if snapshot.status == .exited {
                 ls.keepOwed(in: store)   // it ended before it took them: Restart sends them
                 _ = live.remove(ls)

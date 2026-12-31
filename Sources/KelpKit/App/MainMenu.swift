@@ -6,7 +6,7 @@ import Sparkle
 /// Builds the menu bar. It holds what's placed so far and adds commands by id.
 @MainActor
 final class MenuBuilder {
-    let bar = NSMenu()
+    let bar = MenuBar()
     let reg: ExtensionRegistry
     /// Commands already given a place. The rest go in the menu they name (Tools by default).
     var placed: Set<String> = []
@@ -246,9 +246,8 @@ extension AppDelegate {
         edit.addToggle(SettingKeys.secureKeyboardEntry, app, title: "Secure Keyboard Entry")
     }
 
-    /// Builds the Selection menu, with the code editor's commands as in VS Code. It comes after View, because a key
-    /// goes to the first menu item that has it, whether that item is enabled or not. Outside the editor, ⌘D, ⌘[ and ⌘]
-    /// open a terminal on the right and move between panes (inside it, the editor takes them first, in EditorBox).
+    /// Builds the Selection menu, with the code editor's commands as in VS Code. Outside the editor, ⌘D, ⌘[ and ⌘] open
+    /// a terminal on the right and move between panes (inside it, the editor takes them first, in EditorBox).
     private func selectionMenu(_ menuBuilder: MenuBuilder) {
         menuBuilder.add(
             menuBuilder.sub("Selection"), "editor.addNextOccurrence", "editor.selectAllOccurrences",

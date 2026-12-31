@@ -36,6 +36,10 @@ extension Builtins {
                     "⌃G opens an agent’s prompt in a tab here.",
                     help: "⌃G in an agent opens its prompt in a tab here. For agents started from now on."),
                 s(
+                    SettingKeys.chatFontSize, "Font size", .number,
+                    "The size of the text in a chat, in points, from 10 to 28.", range: [10, 28],
+                    keywords: ["zoom", "text size", "chat font size"]),
+                s(
                     SettingKeys.hibernateMinutes, "Pause idle agents", .number,
                     "Paused agents free memory and resume the same conversation.",
                     options: ["0", "15", "30", "60", "240"],
@@ -46,6 +50,9 @@ extension Builtins {
                     help:
                         "When Kelp closes unexpectedly or the Mac restarts while agents are in the middle of a turn, they go on by themselves once Kelp is back, instead of waiting for Continue All. Uses their plans while you’re away."
                 ),
+                s(
+                    SettingKeys.continueAfterLimit, "Continue after a plan limit", .boolean,
+                    "Every chat, a minute after its limit resets, even with Kelp’s window closed."),
                 s(
                     SettingKeys.updateIdle, "Update idle agents", .boolean,
                     "Restarts into an update after its turn, in the same conversation.",

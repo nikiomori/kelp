@@ -59,13 +59,20 @@ import WorkbenchKit
     ("Look at [Image #1]", 1, [], "Look at [Image #1]"), ("[Image #1] Look", 0, [], "[Image #1] Look"),
     ("[Image #1]  /tmp/kelp-1/a.png Look", 1, [], "Look"),
     ("/tmp/kelp-1/a.png Look", 0, ["/tmp/kelp-1/a.png"], "Look"),
-    ("/logo.png is missing", 0, [], "/logo.png is missing")
+    ("/logo.png is missing", 0, [], "/logo.png is missing"), (tooMany.sent, 10, tooMany.files, "Look")
 ])
 func aMessageShowsItsPicturesAndWords(sent: String, recorded: Int, files: [String], words: String) {
     let known = (0..<recorded).map { ChatPicture(step: "s", index: $0) }, split = ChatPicture.split(sent, known)
-    #expect(split.pictures.filter { $0.file == nil } == known && split.pictures.compactMap(\.file) == files)
+    #expect(split.pictures.compactMap(\.file) == files)
+    #expect(split.pictures.filter { $0.file == nil } == (files.isEmpty ? known : []))
     #expect(split.words == words)
 }
+
+/// Twelve pictures sent to Grok, which took ten: it has marks for these, and the paths of all.
+private let tooMany: (sent: String, files: [String]) = {
+    let files = (1...12).map { "/tmp/kelp-1/\($0).png" }
+    return ((1...10).map { "[Image #\($0)] " }.joined() + " " + files.joined(separator: " ") + " Look", files)
+}()
 
 /// A picture sent stays drawn once its agent has it on record. Another message isn't shown with it.
 @MainActor @Test(arguments: [("[Image #1] Look", true), ("[Image #1] And this?", false)])

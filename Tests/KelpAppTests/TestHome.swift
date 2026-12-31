@@ -1,6 +1,5 @@
 import AppKit
 import Core
-import Daemon
 import Foundation
 import GitKit
 import TestSupport
@@ -12,6 +11,7 @@ import Testing
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
+@testable import Daemon
 @testable import KelpApp
 @testable import KelpKit
 
@@ -19,7 +19,23 @@ import Testing
 let testHome: String = {
     _ = TestIsolation.root
     _ = PagesLeft.closed
+    _ = questionsWithNoWindow
     return String(cString: getenv("KELP_HOME"))
+}()
+
+/// A question that finds no window to stand on runs a loop of its own until someone answers. Nobody does in a test program,
+/// and a whole run stood still for its half hour. Here it gets a no, and the run's log says what asked: such a question
+/// comes seconds after the page was closed, so the test that runs then is seldom the one that left it.
+private let questionsWithNoWindow: Void = {
+    guard let method = class_getInstanceMethod(NSAlert.self, #selector(NSAlert.runModal)) else { return }
+    let answer: @convention(block) (NSAlert) -> Int = { alert in
+        let asked = MainActor.assumeIsolated { alert.messageText }   // an alert runs on the main thread
+        let callers = Thread.callStackSymbols.filter { $0.contains("KelpAppTests") }.dropFirst().prefix(8)
+        print("No window for the question “\(asked)”, answered with a no")
+        print(callers.joined(separator: "\n"))
+        return NSApplication.ModalResponse.abort.rawValue
+    }
+    method_setImplementation(method, imp_implementationWithBlock(answer))
 }()
 
 /// Tests that touch what the process has once (UserDefaults, the extensions folder, a menu bar): one at a time.
@@ -45,6 +61,9 @@ final class AppRig {
         root = URL(fileURLWithPath: "/tmp/kr-\(UUID().uuidString.prefix(6))")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         daemon = try Daemon(root: root)
+        let chats = daemon.agentUsage.conversations   // ⌘P looks through them, and the user's are none of a test's
+        chats.homes.withLock { [root] in $0 = (root.appendingPathComponent("projects"), root) }
+        chats.otherPlaces.withLock { $0 = { [] } }
         try daemon.start()
         client = try RPCClient(socket: root.appendingPathComponent("kelp.sock").path)
         repo = root.appendingPathComponent("repo").path

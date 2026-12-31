@@ -140,6 +140,8 @@ public enum WorkMap {
         /// Adds what one call touched; returns the first place it touched.
         mutating func add(_ call: WorkLog.Call, agent: Int, steps keepSteps: Bool) -> Int? {
             let tool = call.tool, lower = tool.lowercased()
+            let asks = ["askuserquestion", "exitplanmode"].contains(lower)
+            guard call.notRun == nil || asks else { return nil }   // no work of the agent's, but it did ask
             var first: Int?
             func touch(
                 _ kind: AgentWork.Kind, _ name: String, read: Bool = false, edit: Bool = false,
@@ -227,7 +229,7 @@ public enum WorkMap {
                 }
             }
             if keepSteps {
-                if call.failed, kind != .spawn { kind = .failed }
+                if call.failed, call.notRun == nil, kind != .spawn { kind = .failed }
                 var step = AgentWork.Step(agent: agent, kind: kind, tool: tool, detail: detail, at: call.at)
                 step.added = call.added
                 step.removed = call.removed

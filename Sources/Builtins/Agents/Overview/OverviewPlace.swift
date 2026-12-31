@@ -11,19 +11,29 @@ final class OverviewPlace {
     enum Page: Hashable {
         /// The question of the moment (`stop`).
         case desk
+        /// The chat with the agent that manages the goals.
+        case chat
         case goal(String)
+        /// A task's whole way (`TaskStage`), by its goal and its own id.
+        case task(String, String)
+        /// What goes into the projects, and in which order.
+        case merges
         case today, week
+        /// What looks after the tasks beside the manager.
+        case helpers
+        /// What the manager knows about a project, by its id.
+        case project(String)
     }
-    /// What was typed and picked for a goal and isn't sent yet, so going to another question loses nothing.
+    /// What was typed and picked for a goal, or typed about a project, and isn't sent yet, so going to another question
+    /// loses nothing.
     struct Draft: Equatable {
         var words = ""
         /// The tasks to leave out, and the answers by question.
         var out: Set<String> = [], picked: [Int: String] = [:]
     }
     var drafts: [String: Draft] = [:]
-    /// What is typed under "What needs doing?", and the project picked for it.
-    var words = ""
-    var project: String?
+    /// The pages about the projects as they were read last, so one is there at once when it's opened again.
+    var known: [String: ProjectPage.Result] = [:]
     private(set) var page: Page
     /// The question on the stage, and which it was in the list, so the one that takes its place comes next.
     private(set) var chosen: String?
@@ -34,6 +44,10 @@ final class OverviewPlace {
     private(set) var steps = 0
     /// Whether the user is in the field of a goal's page, with words there or not yet.
     @ObservationIgnored var isTyping = false
+
+    /// The manager's chat while it is on the stage, and whether it takes the keyboard as it comes there.
+    @ObservationIgnored weak var pane: ManagerPane?
+    @ObservationIgnored var wantsChat = false
 
     init(_ page: Page = .desk) { self.page = page }
 
@@ -57,10 +71,13 @@ final class OverviewPlace {
         return true
     }
 
-    /// Leaves the page of a goal that is gone, or whose answer wasn't taken, for the question. The user didn't ask for
-    /// that, so it takes no keyboard.
+    /// Leaves the page of a goal that is gone, or whose answer wasn't taken, and that of its task, for the question.
+    /// The user didn't ask for that, so it takes no keyboard.
     func leave(_ goals: some Sequence<String>) {
-        if case .goal(let id) = page, goals.contains(id) { page = .desk }
+        switch page {
+        case .goal(let id), .task(let id, _): if goals.contains(id) { page = .desk }
+        default: break
+        }
     }
 
     /// A plan the user waits for on its page is a question once it is whole. While they write something there, or are
@@ -132,8 +149,15 @@ final class OverviewPageHost: NSHostingView<AnyView> {
         super.keyDown(with: event)
     }
     /// In a field ↩ is the field's, and in the chat beside the page it is that chat's. Held down it answers nothing.
+    /// While the manager's chat is on the stage it starts the new tasks by that field's rule.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.isReturn, event.isARepeat || window?.firstResponder !== self { return false }
+        if event.isReturn, let pane = place.pane, pane.window != nil, let chat = pane.session.pane.chat?.model,
+            chat.asks == nil, !chat.newTasks.isEmpty
+        {
+            chat.startNewTasks()
+            return true
+        }
         return super.performKeyEquivalent(with: event)
     }
 }

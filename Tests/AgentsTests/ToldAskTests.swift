@@ -291,7 +291,7 @@ private let codexNo = "No, and tell Codex what to do differently"
             [run("touch notes-2.txt", "May I add a second one?"), run("touch notes.txt", "May I add a notes file?")],
             "Allow touch notes.txt?", "May I add a notes file?",
             [
-                "Yes, proceed": "y", "Yes, and don't ask again for commands that start with `touch notes.txt`": "p",
+                "Yes, proceed": "y", "Yes, and don't ask again for commands that start with touch notes.txt": "p",
                 codexNo: "\u{1B}"
             ]
         ),
@@ -299,7 +299,7 @@ private let codexNo = "No, and tell Codex what to do differently"
             Shown.codexNext, [run("touch notes.txt"), run("touch notes-2.txt", "May I add a second one?")],
             "Allow touch notes-2.txt?", "May I add a second one?",
             [
-                "Yes, proceed": "y", "Yes, and don't ask again for commands that start with `touch notes-2.txt`": "p",
+                "Yes, proceed": "y", "Yes, and don't ask again for commands that start with touch notes-2.txt": "p",
                 codexNo: "\u{1B}"
             ]
         ),
@@ -514,8 +514,8 @@ func onceIsWhatAllowStandsFor(_ labels: [String], allow: String?, deny: String?)
 ])
 func aNoIsToldByItsWords(_ label: String, isNo: Bool) { #expect(AgentMenu.isNo(label) == isNo) }
 
-/// ↩ takes the first answer, or the one that the agent's own form marks as it opens, but never a yes for more than this
-/// time, which two of Grok's dialogs have first.
+/// ↩ takes the first answer, or the one that the agent's own form marks as it opens, or none, but never a yes for more
+/// than this time, which two of Grok's dialogs have first.
 @Test(
     arguments: [
         (
@@ -529,7 +529,7 @@ func aNoIsToldByItsWords(_ label: String, isNo: Bool) { #expect(AgentMenu.isNo(l
         (["Yes", "Yes, and don't ask again for `git tag` in this repo (/p)", codexNo], nil, "Yes"),
         (["Allow", "Allow git for Session", "Deny"], nil, "Allow"),
         (["Ask again after a minute", "Run the tests", "Yes"], nil, "Ask again after a minute"),   // a question of its own
-        (["Yes", "No"], 1, "No"), (["Yes", "No"], 0, "Yes"), (["Yes", "No"], 2, "Yes"),
+        (["Yes", "No"], 1, "No"), (["Yes", "No"], 0, "Yes"), (["Yes", "No"], -1, nil),
         (["Yes", "Always allow: git tag"], 1, "Yes")
     ] as [([String], Int?, String?)])
 func returnIsNeverALastingYes(_ labels: [String], marked: Int?, taken: String?) {
@@ -556,4 +556,78 @@ func returnIsNeverALastingYes(_ labels: [String], marked: Int?, taken: String?) 
         #expect(try ends("PostToolUse", tool), "\(tool)")
     }
     #expect(try !ends("PostToolUse", "read_file") && ends("PostToolUseFailure", "run_shell_command"))
+}
+
+/// A long question is cut in its row. In another language it is cut anew, and goes by what the row says now.
+@Test func aRowsQuestionIsCutInAnotherLanguageToo() {
+    let question = "Which " + String(repeating: "long ", count: 40) + "way?"
+    let told = "Какой " + String(repeating: "длинный ", count: 40) + "путь?"
+    var session = Session(cwd: "/p", command: "claude", agent: "claude", status: .waiting)
+    (session.questions, session.summary) = ([.init(question: question, options: [])], Hooks.asked(question))
+    let said = session.asks(in: [question: told])
+    #expect(said == [question: told, session.summary: String(told.prefix(125)) + "…"])
+    #expect(session.asks(in: [:]).isEmpty)
+}
+
+/// What Claude Code 2.1.358 reports of the dialog on its screen, as it reported it: of several questions told at once,
+/// the one asked now is found by these words. nil where they can't say.
+private struct Report: Sendable {
+    let ask: ToldAsk?, words: String, isIts: Bool?
+    init(_ ask: ToldAsk?, _ words: String, _ isIts: Bool?) { (self.ask, self.words, self.isIts) = (ask, words, isIts) }
+}
+private let longest = "touch " + String(repeating: "a", count: 780)
+
+@Test(arguments: [
+    Report(run("touch notes.txt"), "approve Bash: touch notes.txt", true),
+    Report(run("touch notes.txt"), "approve Bash: touch notes-2.txt", false),
+    Report(run("touch notes.txt"), "approve Write: /tmp/uploads/notes.txt", false),
+    // On one line, however the command is written, but with a space wherever it has one.
+    Report(run("cat <<'EOF' > a.txt\n  one\n\n  two\nEOF"), "approve Bash: cat <<'EOF' > a.txt one two EOF", true),
+    Report(run("rm -r a b"), "approve Bash: rm -r ab", false),
+    // Left out when it is longer than 800 characters.
+    Report(run(longest), "approve Bash: " + longest, true),
+    Report(run(longest + "a"), "permission prompt", true),
+    Report(run(longest), "permission prompt", false),
+    Report(ask("Read", .obj(["file_path": "/etc/hosts"])), "approve Read: /etc/hosts", true),
+    Report(ask("Read", .obj(["file_path": "/etc/hosts"])), "approve Read: /etc/shells", false),
+    Report(ask("Edit", .obj(["file_path": "/tmp/a.txt", "old_string": "a"])), "approve Update: /tmp/a.txt", true),
+    Report(ask("Write", .obj(["file_path": "/tmp/a.txt"])), "approve Write: /tmp/a.txt", true),
+    Report(ask("Write", .obj(["file_path": "/tmp/a.txt"])), "approve Update: /tmp/a.txt", false),
+    Report(ask("WebFetch", .obj(["url": "https://example.com"])), "approve Fetch: https://example.com", true),
+    Report(ask("WebSearch", .obj(["query": "swift"])), "approve Web Search", true),
+    Report(ask("NotebookEdit", .obj(["notebook_path": "/tmp/a.ipynb"])), "approve Edit Notebook", true),
+    Report(ask("Skill", .obj(["skill": "notes"])), "approve Skill", true),
+    Report(ask("mcp__notes__add_note", .obj(["text": "a"])), "approve notes - add_note (MCP)", true),
+    Report(ask("mcp__my_notes__add_note", .obj(["text": "a"])), "approve my notes - add_note (MCP)", true),
+    Report(ask("mcp__notes__add_note", .obj(["text": "a"])), "approve notes - drop_note (MCP)", false),
+    Report(ask("ExitPlanMode", .obj(["plan": "1. Look"])), "approve plan", true),
+    Report(form([("Which limit?", [("Three", ""), ("Five", "")])]), "answer: Which limit? (Three · Five)", true),
+    Report(form([("Which limit?", [("Three", ""), ("Five", "")])]), "answer: Which queue? (One · Two)", false),
+    Report(form([("Which limit?", [("Three", ""), ("Five", "")])]), "approve Read: /etc/hosts", false),
+    // A tool that no dialog was seen of.
+    Report(ask("Monitor", .obj(["command": "tail -f a.log"])), "approve Monitor", nil)
+])
+private func aReportNamesItsQuestion(_ report: Report) throws {
+    #expect(try #require(report.ask).isNamed(by: report.words) == report.isIts)
+}
+
+/// A dialog that no hook tells, as behind a gateway, is asked in the words of one that a hook does: its report's own
+/// are the terminal's. What isn't known to be a permission stays in the agent's words.
+@Test(
+    arguments: [
+        ("approve Bash: Scripts/test.sh", "Allow Scripts/test.sh?", nil),
+        ("approve Bash: " + longest, "Allow \(longest.prefix(119))…?", longest),
+        ("approve Read: /etc/hosts", "Allow reading /etc/hosts?", nil),
+        ("approve Update: /p/Sources/a.swift", "Allow editing Sources/a.swift?", nil),
+        ("approve Write: /p/a b.txt", "Allow writing a b.txt?", nil),
+        ("approve Fetch: https://example.com/a", "Allow fetching example.com?", nil),
+        ("approve Web Search", "Allow WebSearch?", nil), ("approve plan", PlanAsk.question, nil),
+        ("approve my notes - add_note (MCP)", "Allow my_notes: add_note?", nil),
+        ("permission prompt", "Needs your permission", nil), ("trust this folder", StartupQuestion.trust, nil),
+        ("approve Monitor", "approve Monitor", nil), ("Permission needs input", "Permission needs input", nil),
+        (nil, "Needs your permission", nil)
+    ] as [(String?, String, String?)])
+private func aReportReadsAsItsHookWould(words: String?, summary: String, whole: String?) {
+    let asks = ProgramStatus.Report(state: "blocked", kind: "permission", msg: words).asks(in: "/p")
+    #expect(asks.summary == summary && asks.whole == whole)
 }

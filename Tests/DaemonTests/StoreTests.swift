@@ -17,6 +17,21 @@ import os
     #expect(try s.worktrees().isEmpty)   // cascade
 }
 
+/// Each field of a session is stored but why its request to the model fails, which is over before anyone reads it back.
+@Test func aSessionIsStoredWithoutItsFailingRequest() throws {
+    let s = try Store()
+    var session = Session(
+        cwd: "/", command: "claude", agent: Session.claudeAgent, status: .working,
+        createdAt: Date(timeIntervalSince1970: 0))   // stored to the millisecond
+    (session.title, session.summary, session.plan) = ("Queue", "Reads", SessionPlan([.init("Read it", .now)]))
+    session.failing = .init(why: "Overloaded", times: 3, again: Date())
+    let saved = try s.save(session)
+    #expect(saved.failing == session.failing)   // whoever hears of the change
+    session.failing = nil
+    session.revision = saved.revision
+    #expect(try s.session(session.id) == session)
+}
+
 /// Sessions are looked up by workspace and by who started them, through an index: not every session read on an
 /// agent's call or a workspace's close.
 @Test func sessionsAreFoundByWorkspaceAndParentThroughAnIndex() throws {
@@ -158,6 +173,29 @@ import os
     Thread.detachNewThread { if (try? s.repos().count) == 1 { read.signal() } }
     #expect(read.wait(timeout: .now() + 2 * testSlowness) == .success)
     release.signal()
+}
+
+/// The chats there were before Kelp noted who wrote in them never close by themselves. One that ended has nothing to
+/// close, and a new one isn't marked.
+@Test func theChatsBeforeTheUpdateStay() throws {
+    let path = tmp().appendingPathComponent("kelp.db").path
+    let all = [AgentStatus.done, .paused, .working, .exited].map { Session(cwd: "/", command: "claude", status: $0) }
+    do {
+        let s = try Store(path: path)
+        for chat in all { try s.save(chat) }
+        // As it was before: without the two columns, and without the note that they were added.
+        try s.db.write { db in
+            try db.execute(
+                sql: """
+                    ALTER TABLE session DROP COLUMN landed; ALTER TABLE session DROP COLUMN userWrote;
+                    DELETE FROM grdb_migrations WHERE identifier = 'session.landed'
+                    """)
+        }
+    }
+    let s = try Store(path: path)
+    #expect(try all.map { try s.session($0.id)?.userWrote } == [true, true, true, nil])
+    let new = try s.save(Session(cwd: "/", command: "claude", status: .done))
+    #expect(try s.session(new.id)?.userWrote == nil)
 }
 
 /// What the daemon decides by and keeps for itself is copied out of the app's state once, where any `state.set` could

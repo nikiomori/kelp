@@ -7,40 +7,45 @@ import SwiftUI
 /// question with its answers, or a word that only the terminal can answer it.
 struct AskCard: View {
     let model: ChatModel, session: Session, kind: StripCardKind
+    /// A long command, and the lines of a change, take one part in so many of the chat's height at most.
+    var part: CGFloat = 2
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             switch kind {
             case .permission: permission
             case .choices(let labels):
-                title(asks.title)
+                title(said[asks.title] ?? asks.title)
                 if let detail = asks.detail { command(detail).padding(.horizontal, Metrics.gapWide) }
                 asked
                 VStack(spacing: 0) {
                     ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
                         AnswerRow(
                             key: session.keys(of: labels)[index], label: label, note: note(index, of: labels),
-                            chosen: model.returnAnswers && model.chosen == index
+                            said: said, chosen: model.returnAnswers && model.chosen == index
                         ) { model.pick(index) }
                         .disabled(!model.isArmed)
                     }
                 }
             case .look where model.sheet != nil:
-                if let sheet = model.sheet { QuestionsCard(model: model, sheet: sheet) }
+                if let sheet = model.sheet { QuestionsCard(model: model, sheet: sheet, said: said) }
             case .look, .reply:
-                title(session.summary.isEmpty ? String(localized: "Needs your input") : session.summary)
+                title(
+                    session.summary.isEmpty
+                        ? String(localized: "Needs your input") : said[session.summary] ?? session.summary)
                 if let bot = session.bot {
-                    Text("Only OpenBot can take this answer.").font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                    Text("Only OpenBot can take this answer.").font(.chat(TextSize.body)).foregroundStyle(.secondary)
                         .padding(.horizontal, Metrics.gapWide)
                     look(String(localized: "Open in OpenBot")) { PreviewLinks.openInOpenBot(bot) }
                 } else {
-                    look(String(localized: "Show Terminal")) { model.showTerminal() }
+                    look(String(localized: "Show Terminal")) { model.showTerminal(true) }
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var said: [String: String] { model.said }
     private func title(_ text: String) -> some View { AskTitle(text: text) }
     private func look(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(title, action: action)
@@ -75,22 +80,23 @@ struct AskCard: View {
     @ViewBuilder private var asked: some View {
         if let whole = session.asksWhole {
             ScrollView {
-                Text(verbatim: whole).font(.uiMono(TextSize.row)).textSelection(.enabled)
+                Text(verbatim: whole).font(.chatMono(TextSize.row)).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.gapWide)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(maxHeight: model.height / 2).fixedSize(horizontal: false, vertical: true)
+            .frame(maxHeight: model.most(part)).fixedSize(horizontal: false, vertical: true)
         }
-        if let change = model.asking { AskedLines(model: model, change: change) }
+        if let change = model.asking { AskedLines(model: model, change: change, part: part) }
         if let note = session.asksNote {
-            Text(verbatim: note).font(.ui(TextSize.body)).foregroundStyle(.secondary).textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, Metrics.gapWide)
+            Text(verbatim: said[note] ?? note).font(.chat(TextSize.body)).foregroundStyle(.secondary)
+                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Metrics.gapWide)
         }
     }
 
     @ViewBuilder private var permission: some View {
         let asks = asks, routine = RoutineAsk(session.summary)
-        title(asks.title)
+        title(said[asks.title] ?? asks.title)
         if session.asksWhole != nil || model.asking != nil {
             asked
         } else if let routine {
@@ -112,8 +118,8 @@ struct AskCard: View {
             }
             .padding(.horizontal, Metrics.gapWide)
         }
-        if let kept = session.allowsForSession {
-            Text("This Session allows \(kept) until this chat ends.").font(.ui(TextSize.caption))
+        if let kept = StripModel.forSession(session) {
+            Text("This Session allows \(kept) until this chat ends.").font(.chat(TextSize.caption))
                 .foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
         }
         if session.asksWhole != nil || model.asking != nil || routine != nil || asks.detail == nil {
@@ -122,18 +128,12 @@ struct AskCard: View {
     }
 
     private func command(_ text: String) -> some View {
-        Text(verbatim: text).font(.uiMono(TextSize.row)).textSelection(.enabled)
+        Text(verbatim: text).font(.chatMono(TextSize.row)).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// The buttons on a line of their own. In a narrow pane they stand one under another, so no word is cut.
-    private var answers: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Metrics.gapWide) { buttons }
-            VStack(alignment: .trailing, spacing: Metrics.gap) { buttons }
-        }
-        .frame(maxWidth: .infinity, alignment: .trailing)
-    }
+    /// The buttons on a line of their own.
+    private var answers: some View { ButtonsRow { buttons }.frame(maxWidth: .infinity, alignment: .trailing) }
 
     @ViewBuilder private var buttons: some View {
         Button(StripModel.deny(session.summary)) { model.answer("deny") }.fixedSize()
@@ -165,13 +165,13 @@ struct RoutineAsked: View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             if named {
                 Text("\(Text(verbatim: ask.name)) \(Text(verbatim: "· " + ask.who).foregroundStyle(.secondary))")
-                    .font(.ui(TextSize.body))
+                    .font(.chat(TextSize.body))
             }
-            block(ask.prompt, .ui(TextSize.body))
+            block(ask.prompt, .chat(TextSize.body))
             if let command = ask.command {
                 VStack(alignment: .leading, spacing: Metrics.gapTight) {
-                    Text(verbatim: Self.runs(ask)).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
-                    block(command, .uiMono(TextSize.row))
+                    Text(verbatim: Self.runs(ask)).font(.chat(TextSize.caption)).foregroundStyle(.secondary)
+                    block(command, .chatMono(TextSize.row))
                 }
             }
         }
@@ -191,7 +191,7 @@ struct AskTitle: View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
             Circle().fill(Color(nsColor: .needsYou)).frame(width: Metrics.dotState, height: Metrics.dotState)
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] + Metrics.hairline }.accessibilityHidden(true)
-            Text(verbatim: text).font(.ui(TextSize.heading, weight: .semibold))
+            Text(verbatim: text).font(.chat(TextSize.heading, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
         .padding(.horizontal, Metrics.gapWide)
@@ -199,23 +199,18 @@ struct AskTitle: View {
 }
 
 /// One answer: the digit that picks it, its words, and what it means. An answer the agent marks "(Recommended)"
-/// says so at the row's end. With `ticked`, a box shows whether it is one
-/// of several picked.
+/// says so at the row's end. With `ticked`, a box shows whether it is one of several picked.
 struct AnswerRow: View {
-    let key: String?, label: String, note: String, chosen: Bool
+    let key: String?, label: String, note: String
+    /// Its words in the language the chat is read in, by what they are.
+    var said: [String: String] = [:]
+    let chosen: Bool
     var ticked: Bool?
     let pick: () -> Void
     @State private var hovering = false
 
-    /// `label` without the agent's "(Recommended)", and whether it had one.
-    static func split(_ label: String) -> (words: String, recommended: Bool) {
-        guard let mark = label.range(of: #"\s*\(recommended\)\s*$"#, options: [.regularExpression, .caseInsensitive])
-        else { return (label, false) }
-        return (String(label[..<mark.lowerBound]), true)
-    }
-
     var body: some View {
-        let (words, recommended) = Self.split(label)
+        let (words, recommended) = AskWords.split(label)
         Button(action: pick) {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
                 Group {
@@ -228,20 +223,23 @@ struct AnswerRow: View {
                 }
                 .frame(minWidth: Metrics.iconMenu, alignment: .leading)
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                    HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-                        Text(verbatim: words)
-                        Spacer(minLength: 0)
-                        if recommended {
-                            Text("Recommended").font(.ui(TextSize.row)).foregroundStyle(.secondary).fixedSize()
+                    let words = Text(verbatim: said[words] ?? words)
+                    if recommended {
+                        WordsRow(gap: Metrics.lineGap, under: .leading) {
+                            words
+                        } end: {
+                            Text("Recommended").font(.chat(TextSize.row)).foregroundStyle(.secondary).fixedSize()
                         }
+                    } else {
+                        words
                     }
                     if !note.isEmpty {
-                        Text(verbatim: note).font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                        Text(verbatim: said[note] ?? note).font(.chat(TextSize.body)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-            .font(.ui(TextSize.reading))
+            .font(.chat(TextSize.reading))
             .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gapWide)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
@@ -254,5 +252,20 @@ struct AnswerRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityAddTraits(ticked ?? chosen ? .isSelected : [])
+    }
+}
+
+extension ChatModel {
+    /// What its card is set up for. An agent may ask first and say what it offers a moment later (oh-my-pi), and ask
+    /// the next in the same words (`id`).
+    struct Card: Equatable { let question: String, questions: [SessionQuestion]?, choices: [String]?, id: String? }
+    /// The card's words in the language the chat is read in, by what they were.
+    var said: [String: String] { session.map(AskTold.of(app).said) ?? [:] }
+    var card: Card? {
+        asks == nil
+            ? nil
+            : session.map {
+                Card(question: $0.summary, questions: $0.questions, choices: $0.choices, id: $0.questionId)
+            }
     }
 }

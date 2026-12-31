@@ -27,6 +27,7 @@ extension ConversationTurns {
         var step = SessionConversation.Step(
             tool: call.tool, detail: String(line.prefix(300)), failed: call.failed ? true : nil, id: call.id,
             pictures: call.pictures > 0 ? call.pictures : nil, waits: call.done == nil ? true : nil)
+        step.notRun = call.notRun
         step.since = call.done == nil ? call.at : nil
         step.helpers = call.helpers.isEmpty ? nil : call.helpers
         return step
@@ -80,6 +81,8 @@ extension ConversationTurns {
 struct ChatReader: Sendable {
     private var reader = ConversationTurns.Reader(), setup = ChatSetupReader(), log = WorkLog()
     private var aims = ChatAimsReader()
+    /// The plans that were finished, each with how many turns there were by then.
+    private var plans: [(turns: Int, plan: [ChatAims.Phase])] = []
 
     init() { reader.commands = true }
 
@@ -87,6 +90,15 @@ struct ChatReader: Sendable {
     var waits: Bool { !reader.waiting.isEmpty }
     /// How much was said in what was read, in bytes.
     var said: Int { reader.turns.reduce(0) { $0 + $1.text.utf8.count } }
+
+    /// The messages and the answers alone.
+    var words: [SessionConversation.Turn] {
+        zip(reader.turns, reader.sources).filter { $0.0.role != .did && !$0.0.text.isEmpty }.map { turn, source in
+            .init(
+                id: source.at ?? "", role: .init(rawValue: turn.role.rawValue) ?? .agent, text: turn.text,
+                at: JSONL.date(source.at))
+        }
+    }
 
     /// Reads the whole lines that follow what was read before.
     mutating func read(_ data: Data) {
@@ -96,8 +108,34 @@ struct ChatReader: Sendable {
             guard let entry = JSONL.object(line) else { continue }
             reader.read(entry)
             setup.read(entry)
+            let before = aims.finished
             aims.read(entry)
+            plans.removeAll { $0.turns > reader.turns.count }   // those turns were taken back
+            // A reminder tells of an older list. One that is changed once it is done is still that list.
+            guard let plan = aims.finished, plan != before, entry["type"] as? String != "attachment" else { continue }
+            if before != nil { _ = plans.popLast() }
+            plans.append((reader.turns.count, plan))
         }
+    }
+
+    /// The finished plans by the place of the turn each stays with: what the agent did last by then, or else next, for
+    /// the same message. A list alone is no work, and has no line.
+    private func plans(in turns: [ConversationTurns.Turn], _ sources: [ConversationTurns.Reader.Source])
+        -> [Int: [ChatAims.Phase]]
+    {
+        var places: [Int: [ChatAims.Phase]] = [:]
+        for (count, plan) in plans {
+            func work(_ places: some Sequence<Int>) -> Int? {
+                places.first { turns[$0].role == .did && sources[$0].note == nil || begins($0) }.flatMap {
+                    begins($0) ? nil : $0
+                }
+            }
+            func begins(_ place: Int) -> Bool { turns[place].role == .user && !sources[place].amid }
+            let last = min(count, turns.count - 1)
+            guard last >= 0 else { continue }
+            if let place = work((0...last).reversed()) ?? work(last..<turns.count) { places[place] = plan }
+        }
+        return places
     }
 
     func conversation(
@@ -107,7 +145,9 @@ struct ChatReader: Sendable {
         reader.endRun()
         let kept = ConversationTurns.fitting(reader.turns, limit: limit), dropped = reader.turns.count - kept.count
         var seen: [String: Int] = [:]
-        let turns = zip(kept, reader.sources.dropFirst(dropped)).map { turn, source in
+        let plans = plans(in: reader.turns, reader.sources)
+        let turns = zip(kept.indices, zip(kept, reader.sources.dropFirst(dropped))).map { place, read in
+            let (turn, source) = read
             let base = (source.at ?? "") + turn.role.rawValue
             seen[base, default: 0] += 1
             let count = seen[base] ?? 1
@@ -121,6 +161,7 @@ struct ChatReader: Sendable {
             made.ended = turn.role == .agent ? JSONL.date(source.ended) : nil
             made.thought = source.thought
             made.note = source.note
+            made.plan = plans[place + dropped]
             if source.note?.more == nil, let command = source.calls.first.flatMap(log.call)?.command {
                 made.note?.more = ConversationTurns.rest(command, after: source.note?.text)
             }
@@ -130,7 +171,7 @@ struct ChatReader: Sendable {
                 (made.asking, made.askingDeeds) = (source.asking, source.askingDeeds)
             }
             made.amid = source.amid ? true : nil
-            made.over = source.over ? true : nil
+            made.over = source.over
             if source.pictures > 0 {
                 made.steps = source.at.map { [.init(tool: "", detail: "", id: $0, pictures: source.pictures)] }
             }

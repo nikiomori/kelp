@@ -19,14 +19,20 @@ import Testing
     /// What stands under Needs You.
     var needs: [String] { OverviewNeed.all(rig.app).map(\.id) }
 
-    init(_ rig: AppRig) async throws {
+    /// `manager` is the agent that manages the goals. Kelp draws the conversations of "claude", which is `cat` here
+    /// too.
+    init(_ rig: AppRig, manager: String = "fake") async throws {
         var fake = AgentManifest(id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "cat"])
         fake.quietSeconds = 3600
         try AgentManifest.saveOverride(fake, dir: Paths.agents(in: rig.root))
+        if manager != fake.id {
+            fake.id = manager
+            try AgentManifest.saveOverride(fake, dir: Paths.agents(in: rig.root))
+        }
         // The page watches the plans' limits, and to read them the daemon would start the Codex it finds on this Mac.
         for (key, value) in [
             (SettingKeys.readPlans.key, false), (SettingKeys.overviewTalk.key, "everywhere"),
-            (SettingKeys.overviewAgent.key, "fake"), (SettingKeys.defaultAgent.key, "fake")
+            (SettingKeys.overviewAgent.key, .string(manager)), (SettingKeys.defaultAgent.key, "fake")
         ] as [(String, JSONValue)] {
             _ = try await rig.client.call(SettingsSet(key: key, value: value))
         }
@@ -69,7 +75,7 @@ import Testing
     /// The first text or button on the page that says `words`.
     func find(_ words: String) -> NSObject? {
         main.window?.contentView?.layoutSubtreeIfNeeded()
-        return tab.view.subviews.flatMap { spoken(in: $0) }.first { element in
+        return spoken(in: tab.view).first { element in
             // A text's words are its value, a button's are its label.
             ["accessibilityLabel", "accessibilityValue"].contains {
                 (element.value(forKey: $0) as? String)?.contains(words) == true
@@ -83,41 +89,240 @@ import Testing
         try #require(find(words)).spokenPress()
     }
 
+    /// Types `words` in the field that hints `hint`, and returns what edits it.
+    func type(_ words: String, in hint: String) throws -> NSTextView {
+        func fields(_ view: NSView) -> [NSTextField] {
+            (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields)
+        }
+        main.window?.makeFirstResponder(try #require(fields(tab.view).first { $0.placeholderString == hint }))
+        let editor = try #require(main.window?.firstResponder as? NSTextView)
+        editor.insertText(words, replacementRange: editor.selectedRange())
+        return editor
+    }
+
     /// ↩ as the window gets it, which gives the main button's answer once the question has stood there for a moment.
-    func pressReturn() throws {
+    func pressReturn(held: Bool = false) throws {
         let window = try #require(main.window)
         window.sendEvent(
             try #require(
                 NSEvent.keyEvent(
                     with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
                     windowNumber: window.windowNumber, context: nil, characters: "\r",
-                    charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)))
+                    charactersIgnoringModifiers: "\r", isARepeat: held, keyCode: 36)))
     }
 }
 
 extension OneAtATime {
-    /// What is typed under "What needs doing?" becomes a goal the daemon tells the page of, and the stage says that it
-    /// is being planned. Nothing waits for the user yet.
-    @Test func aGoalTypedOnThePageIsBeingPlanned() async throws {
+    /// What is typed under "What needs doing?" goes to the manager, and its chat comes on the stage. The tasks it makes
+    /// of it stand at the end of that chat, where one click keeps them for later, and another there starts them all.
+    @Test func whatIsTypedComesBackAsTasks() async throws {
         let rig = try await AppRig()
         defer { rig.done() }
-        let page = try await GoalPage(rig), tab = page.tab, words = "The best tide chart is a dial"
+        let page = try await GoalPage(rig, manager: Session.claudeAgent), tab = page.tab
         try await waitFor {
             page.main.window?.contentView?.layoutSubtreeIfNeeded()
             return tab.field.window != nil
         }
         tab.field.focus()
-        let editor = try #require(page.main.window?.firstResponder as? NSTextView)
+        let editor = try #require(page.main.window?.firstResponder as? NSTextView),
+            words = "Share a station, and the typo"
         editor.insertText(words, replacementRange: editor.selectedRange())
         editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(try await waitFor(10) { tab.place.page == .chat && tab.field.text.isEmpty })
+        #expect(try await waitFor { page.find("Chat with the manager") != nil })
+        #expect(rig.app.trees.isEmpty && page.needs.isEmpty)
 
-        // The app reads no list here, so only the daemon's event can bring the goal.
-        #expect(try await waitFor(10) { rig.app.trees.map(\.words) == [words] })
-        let goal = try #require(rig.app.trees.first)
-        #expect(goal.repoId == rig.project.id)
-        #expect(try await waitFor { tab.place.page == .goal(goal.id) && tab.field.text.isEmpty })
-        #expect(try await waitFor { page.find("is planning it") != nil })
-        #expect(page.needs.isEmpty)
+        let client = rig.client, manager = try #require(try rig.daemon.store.overviewSession())
+        let id = try await client.call(TreeBegin(repoId: rig.project.id, title: "Two things", words: words)).id
+        for task in ["share", "typo"] {
+            _ = try await client.call(
+                TreePut(id: id, task: task, title: task.capitalized, words: "Do it.", done: "It is done."))
+        }
+        _ = try await client.call(SessionHook(id: manager.id, event: "done"))   // they are shown once they are whole
+        #expect(try await waitFor(10) { page.needs == [id] && page.find("2 new tasks") != nil })
+        #expect(tab.place.page == .chat)
+
+        func press(_ words: String, _ state: TaskTree.State) async throws -> Bool {
+            try await waitFor {   // a click just after they came up does nothing
+                if page.find(words) != nil { try await page.press(words) }
+                return try rig.daemon.store.tree(id)?.state == state
+            }
+        }
+        #expect(try await press("Add to Tasks", .later))
+        #expect(try await waitFor { page.needs.isEmpty && page.find("2 new tasks") == nil })
+        tab.place.show(.goal(id))
+        #expect(try await waitFor { page.find("Start Now") != nil && page.find("Add to Tasks") == nil })
+        #expect(try await press("Start Now", .running))
+        #expect(try rig.daemon.store.tree(id)?.tasks.allSatisfy(\.allowed) == true)
+        #expect(try await waitFor { tab.place.page == .desk })   // it is no goal, so it has no page
+
+        // Under Needs You the chat is on the stage by itself, and ↩ starts what stands there: while the page has the
+        // keyboard, and from the chat's empty field.
+        for (name, inField) in [("One", false), ("Another", true)] {
+            if inField { rig.app.workbench.focus(session: manager.id) }
+            let more = try await client.call(TreeBegin(repoId: rig.project.id, title: name, words: "A typo")).id
+            _ = try await client.call(
+                TreePut(id: more, task: "typo", title: "Typo", words: "Fix it.", done: "It reads."))
+            #expect(try await waitFor(10) { page.needs.contains(more) && page.find("1 new task") != nil })
+            tab.focus()
+            #expect(try await waitFor { (page.main.window?.firstResponder is NSTextView) == inField }, "\(name)")
+            #expect(
+                try await waitFor {
+                    try page.pressReturn()
+                    return try rig.daemon.store.tree(more)?.state == .running
+                }, "\(name)")
+        }
+    }
+
+    /// What the user writes under new tasks may correct them, so ↩ starts them no more, in the empty field and on the
+    /// page alike, until the manager changed them and is through. Held down, or with them out of sight, it never does.
+    @Test(arguments: [true, false])
+    func returnDoesNotStartWhatWasJustCorrected(inField: Bool) async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let page = try await GoalPage(rig, manager: Session.claudeAgent), client = rig.client
+        try await waitFor {
+            page.main.window?.contentView?.layoutSubtreeIfNeeded()
+            return page.tab.field.window != nil
+        }
+        page.tab.field.focus()
+        let first = try #require(page.main.window?.firstResponder as? NSTextView)
+        first.insertText("Fix the typo", replacementRange: first.selectedRange())
+        first.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(try await waitFor(10) { page.tab.pane?.session.pane.chat != nil })
+        let manager = try #require(try rig.daemon.store.overviewSession())
+        let model = try #require(page.tab.pane?.session.pane.chat?.model)
+        let id = try await client.call(TreeBegin(repoId: rig.project.id, title: "One", words: "A typo")).id
+        func put(_ title: String) async throws {
+            _ = try await client.call(TreePut(id: id, task: "typo", title: title, words: "Fix it.", done: "It reads."))
+            _ = try await client.call(SessionHook(id: manager.id, event: "done"))
+        }
+        func isArmed() -> Bool {
+            model.tasksCame.map { Date().timeIntervalSince($0) > StripCard.arming } == true
+        }
+        /// Several presses, none of which may start them.
+        func startsNothing(held: Bool = false, _ line: Int = #line) async throws {
+            let came = model.tasksCame
+            for _ in 0..<3 { try page.pressReturn(held: held) }
+            #expect(model.tasksCame == came, "line \(line)")   // a press that starts them empties it
+            for _ in 0..<2 { _ = try await client.call(Ping()) }   // the first lets it ask, the second comes after that
+            #expect(try rig.daemon.store.tree(id)?.state == .draft, "line \(line)")
+        }
+        try await put("Typo")
+        #expect(try await waitFor(10) { page.find("1 new task") != nil && isArmed() })
+
+        rig.app.workbench.focus(session: manager.id)
+        #expect(try await waitFor { page.main.window?.firstResponder is NSTextView })
+        try await startsNothing(held: true)
+        model.endInSight = false
+        try await startsNothing()
+        model.endInSight = true
+
+        let field = try #require(page.main.window?.firstResponder as? NSTextView)
+        field.insertText("No, the other one", replacementRange: field.selectedRange())
+        try page.pressReturn()
+        #expect(field.string.isEmpty)
+        if !inField { page.main.window?.makeFirstResponder(page.tab.view) }
+        try await startsNothing()
+        _ = try await client.call(SessionHook(id: manager.id, event: "working"))
+        #expect(try await waitFor { model.session?.status == .working })
+        model.tasksCame = .distantPast   // as when the chat is drawn anew
+        try await startsNothing()
+        _ = try await client.call(SessionHook(id: manager.id, event: "done"))
+        model.tasksCame = nil
+        #expect(try await waitFor { model.session?.status.isAtWork == false })
+        try await startsNothing()
+
+        try await put("Typo on the other page")
+        #expect(try await waitFor(10) { isArmed() })
+        try page.pressReturn()
+        #expect(try await waitFor { try rig.daemon.store.tree(id)?.state == .running })
+    }
+
+    /// What the manager writes about a project comes up as it is written, and what the user says there is added to it as
+    /// they said it. Edit opens the file itself.
+    @Test func theManagersPageAboutAProjectIsReadAndAddedTo() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let page = try await GoalPage(rig), client = rig.client, id = rig.project.id
+        page.tab.place.show(.project(id))
+        #expect(try await waitFor(10) { page.find("Nothing yet.") != nil })
+        let path = try await client.call(
+            ProjectKnow(repoId: id, what: "The tide page.", places: ["Sources/Card: the station card"])
+        ).path
+        #expect(try await waitFor(10) { page.find("The tide page.") != nil && page.find("Nothing yet.") == nil })
+        #expect(page.find("What it is") != nil && page.find("Sources/Card the station card") != nil)
+        #expect(page.find("How work lands here") == nil)   // nothing is known about that
+
+        let editor = try page.type(
+            "Never change the colours", in: "Tell the manager something about \(rig.project.name)")
+        #expect(
+            try await waitFor {
+                editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+                return ProjectNotes(try await client.call(ProjectPage(repoId: id)).text)[.told]
+                    == ["- Never change the colours"]
+            })
+        #expect(try await waitFor { page.find("From you") != nil && page.find("Never change the colours") != nil })
+        try await page.press("Edit")
+        #expect(try await waitFor(10) { rig.app.workbench.focusedTab?.hasSuffix(path) == true })
+    }
+
+    /// A task that lands with a draft is looked at before it is built. What the user says about it goes to the manager,
+    /// and ↩ on the next draft has that one built, as it is picked there.
+    @Test func aDraftIsChangedAndThenBuilt() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let page = try await GoalPage(rig), client = rig.client, store = rig.daemon.store
+        let id = try await client.call(TreeBegin(repoId: rig.project.id, title: "Share", words: "Share a station")).id
+        let ready = try await client.call(
+            TreePut(id: id, task: "share", title: "Share", words: "Draw it.", done: "It is shared.", lands: .draft))
+        _ = try await client.call(TreeAllow(id: id, revision: ready.revision))
+        func task() throws -> TreeTask { try #require(try store.tree(id)?["share"]) }
+        #expect(try await waitFor(20) { try task().chat != nil })
+        let chat = try #require(try task().chat), need = "\(id)/share"
+        func show(_ words: String) async throws {
+            let draft = TreeDraft(
+                words: words, options: [.init(name: "At the top"), .init(name: "Under the card")],
+                parts: [.init(name: "Also as a picture", isOn: true), .init(name: "Copy the times", isOn: false)])
+            _ = try await client.call(TreeShow(session: chat, draft: draft))
+            #expect(try await waitFor(10) { page.needs == [need] && page.find(words) != nil })
+        }
+        try await show("Where should it be?")
+        #expect(page.find("drew a draft") != nil && page.find("Not Needed") != nil)
+
+        let editor = try page.type("Beside the name", in: "What should be different?")
+        #expect(
+            try await waitFor {
+                editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+                return try task().talk?.last?.words == "Beside the name"
+            })
+        let manager = try #require(try store.overviewSession())
+        #expect(
+            try await waitFor(10) {
+                try await client.call(SessionRead(id: manager.id)).contains("This is about draft 1 of “share”")
+            })
+        #expect(try await waitFor { page.needs.isEmpty })
+
+        _ = try await client.call(TreeRevise(id: id, task: "share", words: "Put it beside the name."))
+        #expect(try task().state == .working)
+        try await show("It is beside the name now")
+        #expect(page.find("draft 2") != nil && page.find("Put it beside the name.") != nil)
+        try await page.press("Under the card")
+        try await page.press("Copy the times")
+        page.tab.focus()
+        #expect(
+            try await waitFor {
+                try page.pressReturn()
+                return try task().approved != nil
+            })
+        let ok = try #require(try task().approved)
+        #expect(ok.draft == 2 && ok.option == "Under the card" && ok.parts.allSatisfy(\.isOn))
+        #expect(try await waitFor { page.needs.isEmpty })
+        #expect(
+            try await waitFor(10) {
+                _ = try await client.call(SessionHook(id: chat, event: "done"))   // it reads on once its turn is over
+                return try await client.call(SessionRead(id: chat)).contains("The user said OK to draft 2")
+            })
     }
 
     /// One OK does all of it: the task clicked out goes, the answer picked is given, and the rest may start. The goal
@@ -168,14 +373,14 @@ extension OneAtATime {
         #expect(try await waitFor { place.page == .desk && page.needs.isEmpty })
     }
 
-    /// Whoever went elsewhere while their goal was on its way stays there.
-    @Test func aGoalThatArrivesLateMovesNobody() async throws {
+    /// Whoever went elsewhere while their words were on their way stays there.
+    @Test func wordsThatArriveLateMoveNobody() async throws {
         let rig = try await AppRig()
         defer { rig.done() }
         let page = try await GoalPage(rig), tab = page.tab
-        tab.start("The best tide chart is a dial")
+        tab.send("The best tide chart is a dial")
         tab.place.show(.today)
-        #expect(try await waitFor(10) { rig.app.trees.count == 1 && !tab.field.sending })
+        #expect(try await waitFor(10) { rig.app.workbench.overviewChat != nil && !tab.field.sending })
         #expect(tab.place.page == .today)
     }
 

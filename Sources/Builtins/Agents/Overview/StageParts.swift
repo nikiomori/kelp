@@ -101,6 +101,8 @@ struct StageHead: View {
     let app: AppModel
     var agent: String?
     let words: String
+    /// Other ways out of it, before those to its chat.
+    var more: [(words: String, go: () -> Void)] = []
     /// Opens the chat it is about.
     var chat: (() -> Void)?
     var notNow: (() -> Void)?
@@ -115,6 +117,7 @@ struct StageHead: View {
             Text(verbatim: words).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: Metrics.gapWide)
             Group {
+                ForEach(more, id: \.words) { way in Button(way.words, action: way.go) }
                 if let chat { Button("Chat", action: chat) }
                 if let notNow { Button("Not Now", action: notNow) }
                 if let back { Button(back.words, action: back.go) }
@@ -226,7 +229,11 @@ struct OtherButton: View {
 struct StageChoices: View {
     let choices: [String]
     var picked: String?
+    /// Their words in the reader's language, by what they are.
+    var said: [String: String] = [:]
     let wide: Bool
+    /// How a choice reads here, for one that Kelp itself offers.
+    var words: (String) -> String = { $0 }
     let pick: (String) -> Void
 
     var body: some View {
@@ -235,7 +242,9 @@ struct StageChoices: View {
             count: wide ? min(max(choices.count, 1), 3) : 1)
         LazyVGrid(columns: columns, spacing: Metrics.gapWide) {
             ForEach(Array(choices.enumerated()), id: \.offset) { at, choice in
-                Choice(letter: Self.letter(at), choice: choice, picked: choice == picked) { pick(choice) }
+                Choice(letter: Self.letter(at), choice: AskTold.answer(words(choice), said), picked: choice == picked) {
+                    pick(choice)
+                }
             }
         }
     }

@@ -135,7 +135,7 @@ private var mainEntries: [[String: Any]] {
         result("t1", at(8)),
         prompt("Now push", at(10)),
         use("n1", "Write", ["file_path": "/p/NEW.md"], at(10, 1)),
-        result("n1", at(10, 2), detail: ["type": "create", "content": "a\nb\nc"])
+        result("n1", at(10, 2), detail: ["type": "create", "content": "a\nb\nc\n"])
     ]
 }
 private var subEntries: [[String: Any]] {
@@ -305,6 +305,23 @@ private func sources() -> [WorkMap.Source] {
         turn: nil, whole: false, working: false)
     #expect(work.places.isEmpty)
     #expect(work.steps.map(\.kind) == [.failed, .failed])
+}
+
+/// What the user said no to never happened: it is no step and no place. That they were asked something is a step.
+@Test func whatNeverRanIsNoWork() {
+    func denied(_ id: String, _ time: String) -> [String: Any] {
+        result(id, time, error: true).merging(["toolDenialKind": "user-rejected"]) { $1 }
+    }
+    let log = log([
+        prompt("try", at(1)),
+        use("e1", "Edit", ["file_path": "/p/Sources/Nope.swift"], at(1, 1)), denied("e1", at(1, 2)),
+        use("t1", "Task", ["subagent_type": "Plan"], at(1, 3)), denied("t1", at(1, 4)),
+        use("q1", "AskUserQuestion", ["questions": [["question": "Which?"]]], at(1, 5)), denied("q1", at(1, 6))
+    ])
+    let work = WorkMap.build(
+        [WorkMap.Source(agent: .init(role: .main, agent: "claude", name: "claude"), log: log)], places: layout,
+        turn: nil, whole: false, working: false)
+    #expect(work.places.isEmpty && work.steps.map(\.kind) == [.ask])
 }
 
 /// A subagent started by a subagent reports back to the one that started it.

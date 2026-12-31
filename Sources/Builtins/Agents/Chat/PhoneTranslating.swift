@@ -19,6 +19,12 @@ enum PhoneTranslating {
                 let known = ChatTranslation.known(of: event.session, in: app)
                 (made, lacks) = await ChatTranslation.whole(texts, by: mac, known: known)
             }
+            for asks in event.asks ?? [] {
+                do {
+                    let told = try await AskTold.of(app).made(asks)
+                    for words in asks.all { made[words] = told[words] ?? words }
+                } catch { lacks = lacks || error is ChatTranslation.Missing }
+            }
             app.notify { [made, lacks] in PhoneTranslated(request: event.request, texts: made, lacks: lacks) }
         }
     }

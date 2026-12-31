@@ -1,45 +1,72 @@
 import Core
 import DesignKit
 import Foundation
+import KelpKit
 import SwiftUI
 import UniformTypeIdentifiers
+import os
 
-/// What another manager's exported file would bring to one browser store, read before anything is saved.
+/// What another manager's exported file would bring, read before anything is saved.
 struct PasswordImport {
     typealias Row = PasswordFile.Row
-    let url: URL, file: PasswordFile, new: [Row]
-    /// How many are in Kelp already with another password, which stays.
-    let differing: Int
+    let url: URL, file: PasswordFile
+    /// Those that neither Kelp nor Bitwarden has.
+    let new: [Row]
+    /// How many Bitwarden and Kelp have already, and how many with another password, which stays.
+    let had: [Had]
+    struct Had: Equatable { let place: String, same: Int, other: Int }
+    /// What agents may do with a login of Kelp's that the user hasn't decided on.
+    let rule: BrowserPasswords.Rule
+    /// The manager they can go to: Bitwarden, where it is open.
+    let manager: String?
+    /// What agents may do with the new ones: in Kelp (`stays`), or in the manager, where they ask at the least.
+    func rule(stays: Bool) -> BrowserPasswords.Rule { stays || manager == nil ? rule : max(.ask, rule) }
 
-    /// The tags that come with the new passwords. Private isn't one of them: they all get it.
-    var tags: [String] {
-        var seen: Set = [BrowserPasswords.Tag.hidden]
-        return new.flatMap(\.tags).filter { seen.insert($0).inserted }
-    }
     /// What is in the file and nowhere in Kelp; nil for nothing.
-    var staying: String? {
-        let left = [
+    var staying: String? { left.isEmpty ? nil : left.joined(separator: ", ") }
+    /// The same once the new ones came in, with the passwords that differ from those the user has.
+    var onlyThere: String? {
+        let other = had.reduce(0) { $0 + $1.other }
+        let all = (other > 0 ? [String(localized: "\(other) with another password")] : []) + left
+        return all.isEmpty ? nil : all.joined(separator: ", ")
+    }
+    private var left: [String] {
+        [
             (file.withoutHTTPS, String(localized: "\(file.withoutHTTPS) without an https address")),
             (file.withoutName, String(localized: "\(file.withoutName) without a username")),
             (file.repeated, String(localized: "\(file.repeated) with a second password")),
             (file.others, String(localized: "\(file.others) without a password")), (file.codes, codes),
-            (file.notes, notes)
-        ]
-        let said = left.filter { $0.0 > 0 }.map(\.1)
-        return said.isEmpty ? nil : said.joined(separator: ", ")
+            (file.notes, notes), (file.hasFolders ? 1 : 0, String(localized: "folders and tags"))
+        ].filter { $0.0 > 0 }.map(\.1)
     }
     private var codes: String { String(localized: "\(file.codes) one-time codes") }
     private var notes: String { String(localized: "\(file.notes) notes") }
 
-    static func read(_ url: URL, for store: UUID?) async throws -> PasswordImport {
+    /// Reads the file and what is there already: in Kelp's `store`, and in Bitwarden while that is open.
+    @MainActor static func read(_ url: URL, for store: UUID?, beside bitwarden: Bitwarden) async throws
+        -> PasswordImport
+    {
         let file = try await Task.detached { try PasswordFile(Data(contentsOf: url)) }.value
-        let found = try await BrowserPasswords(store: store).unsaved(file.rows)
-        return PasswordImport(url: url, file: file, new: found.new, differing: found.differing)
+        let vault = BrowserPasswords(store: store), kelp = try await vault.unsaved(file.rows)
+        var new = kelp.new, had: [Had] = [], manager: String?
+        if bitwarden.isOpen {
+            do {
+                let there = try await bitwarden.compare(new)
+                new.removeAll { there.same.contains($0.login) || there.other.contains($0.login) }
+                had.append(Had(place: bitwarden.name, same: there.same.count, other: there.other.count))
+                manager = bitwarden.name
+            } catch { Logger.kelp("browser").error("comparing a file with Bitwarden: \(error)") }
+        }
+        had.append(
+            Had(place: "Kelp", same: file.rows.count - kelp.new.count - kelp.differing, other: kelp.differing))
+        return try await PasswordImport(
+            url: url, file: file, new: new, had: had, rule: vault.undecided(), manager: manager)
     }
 
-    /// Asks for the file; nil when cancelled.
-    @MainActor static func choose() async -> URL? {
+    /// Asks for the file, starting in `folder`; nil when cancelled.
+    @MainActor static func choose(in folder: URL? = nil) async -> URL? {
         let panel = NSOpenPanel()
+        if let folder { panel.directoryURL = folder }
         panel.allowedContentTypes = [.commaSeparatedText, .json]
         panel.prompt = String(localized: "Choose")
         panel.message = String(
@@ -48,17 +75,15 @@ struct PasswordImport {
     }
 }
 
-/// The sheet over the Passwords tab: what will come, then, once it did, whether to delete the file. Or why a file
-/// won't do.
+/// The sheet over the Passwords tab: what will come and where it goes, then, once it did, whether to delete the file.
+/// Or why a file won't do.
 struct PasswordImportSheet: View {
-    enum Content: Identifiable {
-        case found(PasswordImport), refused(PasswordFile.Unreadable)
-        var id: String { if case .found(let found) = self { found.url.path } else { "refused" } }
-    }
-    let content: Content
-    /// Saves them; nil when that failed, which a banner said.
-    let save: ([PasswordImport.Row]) async -> Int?
+    enum Content { case found(PasswordImport), refused(PasswordFile.Unreadable) }
+    let app: AppModel, store: UUID?, content: Content
+    private var bitwarden: Bitwarden { .of(app) }
     @Environment(\.dismiss) private var dismiss
+    /// Whether they stay in Kelp, where they could go to Bitwarden.
+    @State private var stays = false
     @State private var busy = false
     @State private var imported: Int?
     @State private var failure: String?
@@ -102,23 +127,21 @@ struct PasswordImportSheet: View {
         {
             if !found.new.isEmpty {
                 line(found.new.count) {
-                    HStack(spacing: Metrics.gap) {
-                        Text("new, each tagged")
-                        PasswordTag(name: BrowserPasswords.Tag.hidden)
+                    Text("new")
+                    detail(Text(verbatim: found.rule(stays: stays).heading))
+                }
+            }
+            ForEach(found.had, id: \.place) { had in
+                if had.same > 0 {
+                    line(had.same) {
+                        Text("already in \(had.place)")
+                        detail(Text("Skipped"))
                     }
-                    detail("Agents don’t know about them until you take the tag off.")
                 }
-            }
-            if found.differing > 0 {
-                line(found.differing) {
-                    Text("already in Kelp with another password")
-                    detail("Kelp keeps its own.")
-                }
-            }
-            if !found.tags.isEmpty {
-                line(found.tags.count) {
-                    ViewThatFits(in: .horizontal) {
-                        ForEach([4, 3, 2, 1], id: \.self) { tagged($0, in: found) }
+                if had.other > 0 {
+                    line(had.other) {
+                        Text("in \(had.place) with another password")
+                        detail(Text("Yours stay as they are"))
                     }
                 }
             }
@@ -128,6 +151,18 @@ struct PasswordImportSheet: View {
                     .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let manager = found.manager, !found.new.isEmpty {
+                Divider()
+                Picker("Save to", selection: $stays) {
+                    Label(manager, systemImage: LoginSources.symbol(manager)).tag(false)
+                    Label {
+                        Text(verbatim: "Kelp")
+                    } icon: {
+                        Image(systemName: "key")
+                    }.tag(true)
+                }
+                .fixedSize()
+            }
         }
         HStack(spacing: Metrics.gapWide) {
             Spacer()
@@ -135,7 +170,7 @@ struct PasswordImportSheet: View {
                 Button("OK") { dismiss() }.keyboardShortcut(.defaultAction)
             } else {
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Import") { bringIn(found.new) }.keyboardShortcut(.defaultAction)
+                Button("Import") { bringIn(found) }.keyboardShortcut(.defaultAction)
             }
         }
         .disabled(busy)
@@ -143,13 +178,14 @@ struct PasswordImportSheet: View {
 
     @ViewBuilder private func done(_ count: Int, _ found: PasswordImport) -> some View {
         Text("\(count) passwords imported").font(.ui(TextSize.body, weight: .semibold))
+        if found.manager != nil, !stays { moving(found.new) }
         Text(
             "\(found.url.lastPathComponent) still holds all of them as plain text, where any program can read them. Delete it?"
         )
         .fixedSize(horizontal: false, vertical: true)
         Group {
-            if let staying = found.staying {
-                Text("Only in that file: \(staying). It is deleted for good, not moved to the Trash.")
+            if let only = found.onlyThere {
+                Text("Only in that file: \(only). It is deleted for good, not moved to the Trash.")
             } else {
                 Text("It is deleted for good, not moved to the Trash.")
             }
@@ -163,6 +199,24 @@ struct PasswordImportSheet: View {
         }
     }
 
+    /// How many of `rows` Bitwarden has. The rest goes on without this sheet; closed, it says no more.
+    @ViewBuilder private func moving(_ rows: [PasswordImport.Row]) -> some View {
+        if let saved = bitwarden.saved.map(Set.init) {
+            let there = rows.count { saved.contains($0.login) }
+            VStack(alignment: .leading, spacing: Metrics.gapTight) {
+                ProgressView(value: Double(there), total: Double(rows.count))
+                Group {
+                    if there == rows.count {
+                        Text("All of them are in Bitwarden.")
+                    } else {
+                        Text("\(there) of \(rows.count) are in Bitwarden. Kelp keeps the others.")
+                    }
+                }
+                .font(.ui(TextSize.caption)).foregroundStyle(.secondary).monospacedDigit()
+            }
+        }
+    }
+
     @ViewBuilder private func line(_ count: Int, @ViewBuilder _ text: () -> some View) -> some View {
         Divider()
         GridRow {
@@ -172,27 +226,20 @@ struct PasswordImportSheet: View {
         }
     }
 
-    private func detail(_ text: LocalizedStringKey) -> some View {
-        Text(text).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+    private func detail(_ text: Text) -> some View {
+        text.font(.ui(TextSize.caption)).foregroundStyle(.secondary)
     }
 
-    private func tagged(_ count: Int, in found: PasswordImport) -> some View {
-        HStack(spacing: Metrics.gap) {
-            if found.file.hasFolders { Text("folders become tags:") } else { Text("tags come along:") }
-            ForEach(found.tags.prefix(count), id: \.self) { PasswordTag(name: $0) }
-            if found.tags.count > count {
-                Text(verbatim: "+\(found.tags.count - count)").foregroundStyle(.secondary)
-            }
-        }
-        .lineLimit(1)
-    }
-
-    private func bringIn(_ rows: [PasswordImport.Row]) {
+    /// All are saved in Kelp at once. Those for Bitwarden move there one by one, also once this sheet is closed.
+    private func bringIn(_ found: PasswordImport) {
+        let manager = stays ? nil : found.manager
         busy = true
         Task {
-            imported = await save(rows)
-            busy = false
-            if imported == nil { dismiss() }
+            var count: Int?
+            await app.part { PasswordBook() }.change(store) { count = try await $0.add(found.new, for: manager) }
+            if manager != nil { bitwarden.moveIn() }
+            (imported, busy) = (count, false)
+            if count == nil { dismiss() }   // a banner said why
         }
     }
 

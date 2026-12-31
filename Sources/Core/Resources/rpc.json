@@ -327,6 +327,51 @@
         ],
         "type" : "object"
       },
+      "AgentPlaces" : {
+        "description" : "How many of the tasks' agents may work at once on one machine, whatever goals they are for, and how many do. A chat the user started takes no place: it counts through the load it makes.",
+        "properties" : {
+          "host" : {
+            "description" : "The server, or nil for this Mac.",
+            "type" : "string"
+          },
+          "isBusy" : {
+            "description" : "Whether the machine has all the work it gets through. Then no second one starts.",
+            "type" : "boolean"
+          },
+          "most" : {
+            "description" : "The most at once, or nil while Kelp doesn't decide it (`SettingKeys.overviewLoad`).",
+            "type" : "integer"
+          },
+          "waiting" : {
+            "description" : "The tasks that could start, were there a place.",
+            "type" : "integer"
+          },
+          "working" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "isBusy",
+          "waiting",
+          "working"
+        ],
+        "type" : "object"
+      },
+      "AgentPlacesEvent" : {
+        "description" : "How many of the tasks' agents work on this Mac, and on each server that has some, and how many may at once. Sent to whoever watches `agentPlaces`.",
+        "properties" : {
+          "places" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgentPlaces"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "places"
+        ],
+        "type" : "object"
+      },
       "AgentSessionInfo" : {
         "description" : "One resumable conversation of a CLI coding agent, read from its on-disk transcript (AgentData reads them).",
         "properties" : {
@@ -1219,6 +1264,33 @@
         ],
         "type" : "object"
       },
+      "AskWords" : {
+        "description" : "What an agent says as it asks: its question, the answers it offers and what it says of them. What Kelp says itself is none of it (\"Allow editing App.swift?\"), nor is the command or the edit it asks about.",
+        "properties" : {
+          "answers" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "command" : {
+            "description" : "The command it asks about, which an answer may name: \"don't ask again for: touch *\".",
+            "type" : "string"
+          },
+          "says" : {
+            "description" : "The question and what the agent says of it and of its answers, and the answers without their mark (`split`).",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "answers",
+          "says"
+        ],
+        "type" : "object"
+      },
       "AutoClean" : {
         "description" : "What cleaning by itself last did in a project, which the Disk Usage tab and the Files footer say.",
         "properties" : {
@@ -1853,7 +1925,7 @@
         "type" : "string"
       },
       "ChatAims" : {
-        "description" : "What a chat's agent works toward, as its conversation's file says: the goal it was set and the plan it keeps.",
+        "description" : "What a chat's agent works toward, as its conversation says: the goal it was set and the plan it keeps.",
         "properties" : {
           "goal" : {
             "$ref" : "#/components/schemas/ChatAims.Goal"
@@ -1970,6 +2042,63 @@
         ],
         "type" : "string"
       },
+      "ChatFind.Result" : {
+        "properties" : {
+          "chats" : {
+            "description" : "One for each chat, the words said last first.",
+            "items" : {
+              "$ref" : "#/components/schemas/ChatHit"
+            },
+            "type" : "array"
+          },
+          "isReading" : {
+            "description" : "Some chats aren't read yet, so there may be more (`whole`).",
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "chats",
+          "isReading"
+        ],
+        "type" : "object"
+      },
+      "ChatHit" : {
+        "description" : "A chat with what was looked for: the newest line in it that has the words, cut to the part around them.",
+        "properties" : {
+          "agent" : {
+            "type" : "string"
+          },
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "isUsers" : {
+            "type" : "boolean"
+          },
+          "line" : {
+            "type" : "string"
+          },
+          "session" : {
+            "description" : "Its row, when it has one.",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "agent",
+          "at",
+          "id",
+          "isUsers",
+          "line",
+          "title"
+        ],
+        "type" : "object"
+      },
       "ChatNotice" : {
         "description" : "A line of a chat that neither the user nor the agent wrote: what the agent's program said about the work.",
         "properties" : {
@@ -2046,9 +2175,21 @@
           "mode" : {
             "$ref" : "#/components/schemas/ChatSetup.Mode"
           },
+          "modeName" : {
+            "description" : "The name of a mode that is none of those: one the user made.",
+            "type" : "string"
+          },
           "model" : {
             "description" : "The model as the agent writes it: an id (\"claude-opus-5-6\", \"gpt-5.6-terra\") or its name (\"Opus 5.6\").",
             "type" : "string"
+          },
+          "next" : {
+            "$ref" : "#/components/schemas/ChatChoice",
+            "description" : "What was picked and goes with the next message."
+          },
+          "takes" : {
+            "description" : "The agent takes another model, effort or mode while it runs, and has said which there are.",
+            "type" : "boolean"
           }
         },
         "required" : [
@@ -2434,6 +2575,10 @@
           "session" : {
             "type" : "string"
           },
+          "thinking" : {
+            "$ref" : "#/components/schemas/ConversationEvent.Thinking",
+            "description" : "What the agent thinks, as it comes. Once it is over it stays until the next, for the file may not hold it yet."
+          },
           "version" : {
             "type" : "string"
           }
@@ -2481,6 +2626,31 @@
         },
         "required" : [
           "since"
+        ],
+        "type" : "object"
+      },
+      "ConversationEvent.Thinking" : {
+        "properties" : {
+          "before" : {
+            "description" : "How many of the messages (`earlier` and `saying`) came after it.",
+            "type" : "integer"
+          },
+          "seconds" : {
+            "description" : "How long it took, once it is over.",
+            "type" : "number"
+          },
+          "since" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "before",
+          "since",
+          "text"
         ],
         "type" : "object"
       },
@@ -3381,7 +3551,8 @@
             "type" : "array"
           },
           "problem" : {
-            "$ref" : "#/components/schemas/ArchiveProblem"
+            "$ref" : "#/components/schemas/ArchiveProblem",
+            "description" : "What kept the archive from being listed, or from being listed whole."
           }
         },
         "required" : [
@@ -3952,6 +4123,10 @@
           },
           "pending" : {
             "type" : "integer"
+          },
+          "took" : {
+            "description" : "How long they took together, in seconds, once the last one ended.",
+            "type" : "number"
           }
         },
         "required" : [
@@ -5128,6 +5303,10 @@
             "format" : "seconds-since-2001",
             "type" : "number"
           },
+          "byRule" : {
+            "description" : "True while this chat goes on because every one does, not because the user said so of it.",
+            "type" : "boolean"
+          },
           "kind" : {
             "description" : "The limit's name as the agent gives it, such as \"5-hour\", \"weekly\" or \"usage\".",
             "type" : "string"
@@ -5138,6 +5317,10 @@
           },
           "settled" : {
             "description" : "True once the user has dealt with it: handed the work to another agent, or put the strip about it away. nil before.",
+            "type" : "boolean"
+          },
+          "stays" : {
+            "description" : "True once the user said that this chat isn't to go on by itself, though every other does (`SettingKeys.continueAfterLimit`).",
             "type" : "boolean"
           }
         },
@@ -5384,6 +5567,10 @@
         "properties" : {
           "base" : {
             "type" : "string"
+          },
+          "byManager" : {
+            "description" : "Whether the manager of the tasks merges it, so the user isn't asked to (`TreeCheck`).",
+            "type" : "boolean"
           },
           "checks" : {
             "type" : "integer"
@@ -5804,6 +5991,13 @@
       "PhoneTranslateEvent" : {
         "description" : "Sent to one of Kelp's windows for a phone that reads a chat in another language: macOS translates only for an app, and the window keeps the chat's switch. It answers with `PhoneTranslated`.",
         "properties" : {
+          "asks" : {
+            "description" : "What it asks now, whose words the answer has among its texts.",
+            "items" : {
+              "$ref" : "#/components/schemas/AskWords"
+            },
+            "type" : "array"
+          },
           "on" : {
             "description" : "Where the phone put the chat's switch. nil when it stays.",
             "type" : "boolean"
@@ -5953,6 +6147,25 @@
           "stderr",
           "stdout",
           "timedOut"
+        ],
+        "type" : "object"
+      },
+      "ProjectPage.Result" : {
+        "properties" : {
+          "changed" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "path",
+          "text"
         ],
         "type" : "object"
       },
@@ -6653,6 +6866,58 @@
         ],
         "type" : "object"
       },
+      "RunningEvent" : {
+        "description" : "The commands the agent sent to the background that still run (`Session.background`), oldest first (`WatchTopic.running`). Those of a remote project aren't known here.",
+        "properties" : {
+          "commands" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RunningEvent.Command"
+            },
+            "type" : "array"
+          },
+          "session" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "commands",
+          "session"
+        ],
+        "type" : "object"
+      },
+      "RunningEvent.Command" : {
+        "properties" : {
+          "command" : {
+            "type" : "string"
+          },
+          "pid" : {
+            "description" : "The shell that runs it.",
+            "type" : "integer"
+          },
+          "ports" : {
+            "description" : "The ports it listens on, it or what it started.",
+            "items" : {
+              "$ref" : "#/components/schemas/PortsList.Port"
+            },
+            "type" : "array"
+          },
+          "printed" : {
+            "description" : "The last lines it printed, when they go to a file.",
+            "type" : "string"
+          },
+          "since" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          }
+        },
+        "required" : [
+          "command",
+          "pid",
+          "ports",
+          "since"
+        ],
+        "type" : "object"
+      },
       "ScriptsList.Result" : {
         "properties" : {
           "digest" : {
@@ -6802,7 +7067,7 @@
             "type" : "array"
           },
           "asksNote" : {
-            "description" : "What else its dialog says, for an agent whose question is read off its screen.",
+            "description" : "What else its dialog says, read off its screen, and which question it is (\"\": only its terminal has answers).",
             "type" : "string"
           },
           "asksWhole" : {
@@ -6825,14 +7090,13 @@
             "type" : "string"
           },
           "browser" : {
-            "description" : "Whether Claude Code got Kelp's browser skill, and why (\"on · Vite in package.json\"). nil for agents without skills.",
+            "description" : "Whether Claude Code got Kelp's browser skill, and why (\"on · Vite in package.json\"). nil for other agents.",
             "type" : "string"
           },
           "choiceAt" : {
             "type" : "integer"
           },
           "choiceKeys" : {
-            "description" : "The digit the agent's own menu has beside each of them (\"\" for none). nil where they are 1, 2, 3.",
             "items" : {
               "type" : "string"
             },
@@ -6845,7 +7109,7 @@
             "type" : "array"
           },
           "choices" : {
-            "description" : "The answers of the question it waits on (an AskUserQuestion of one question, one answer), each picked by label in `session.choose`, and what each means (\"\" if unsaid). nil for any other wait, and once the agent goes on.",
+            "description" : "The answers of the one question it waits on, picked by label in `session.choose` (none: only words answer it), what each means (\"\" if unsaid) and its digit in the agent's own menu (\"\" for none, nil for 1, 2, 3). nil else.",
             "items" : {
               "type" : "string"
             },
@@ -6893,6 +7157,10 @@
             "description" : "How the session's program ended: the exit code, or 128 plus the signal that stopped it. nil while it runs.",
             "type" : "integer"
           },
+          "failing" : {
+            "$ref" : "#/components/schemas/ConversationEvent.Failing",
+            "description" : "The working agent's request to the model fails, and it sends it again by itself (`FailingOnScreen`). nil once one gets through. It isn't stored."
+          },
           "follow" : {
             "$ref" : "#/components/schemas/PRFollow",
             "description" : "Its pull request that kelpd sees through to the merge (`session.follow`). nil when it follows none."
@@ -6904,7 +7172,7 @@
             "type" : "array"
           },
           "goal" : {
-            "description" : "The /goal the agent works toward: Claude Code checks it after each turn and goes on until it is met. nil: none.",
+            "description" : "The /goal it works toward, turn after turn, until Claude Code's check or Codex itself says it is met. nil: none.",
             "type" : "string"
           },
           "guessed" : {
@@ -6922,6 +7190,10 @@
           "kelpProfile" : {
             "description" : "The Kelp profile (`Profile`, Settings › Profiles) the session runs under: its project's when it started, so a project moved to another profile keeps its running sessions on the old one until they end. nil means the default profile.",
             "type" : "string"
+          },
+          "landed" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
           },
           "lastReport" : {
             "$ref" : "#/components/schemas/AgentStatus",
@@ -6942,7 +7214,7 @@
             "type" : "array"
           },
           "nextHeld" : {
-            "description" : "How many of them, from the first, wait for the user to send them: their turn was stopped, or failed.",
+            "description" : "How many of them, from the first, wait for the user to send them: their turn was stopped, failed, or left the chat.",
             "type" : "integer"
           },
           "origin" : {
@@ -6981,6 +7253,9 @@
           "progress" : {
             "description" : "How far the session's program has got, from 0 to 100, when the program reports it (the `progress` field of OSC 7501, `kelp report`, or ConEmu's OSC 9;4).",
             "type" : "integer"
+          },
+          "questionId" : {
+            "type" : "string"
           },
           "questions" : {
             "description" : "What a dialog of several questions, or one that takes several answers, asks: `session.answer` answers it whole.",
@@ -7077,6 +7352,13 @@
           },
           "unread" : {
             "type" : "boolean"
+          },
+          "userWrote" : {
+            "type" : "boolean"
+          },
+          "waited" : {
+            "description" : "For how many seconds of the turn that began at `turnAt` the agent waited for an answer. nil for none.",
+            "type" : "number"
           },
           "was" : {
             "items" : {
@@ -7351,7 +7633,7 @@
             "description" : "Its goal and its plan."
           },
           "asksFirst" : {
-            "description" : "The agent asks something before it starts (whether to trust the folder, a new MCP server), and what is sent waits until that is answered. Without `turns` when only its terminal can answer it.",
+            "description" : "The agent asks something before it starts (whether to trust the folder, a new MCP server) or before it does what a command says, and what is sent waits until that is answered. Without `turns` when only its terminal can answer what it asks before the start.",
             "type" : "boolean"
           },
           "known" : {
@@ -7472,6 +7754,10 @@
             "description" : "The call's own id, and how many pictures it showed the agent. nil when it showed none.",
             "type" : "string"
           },
+          "notRun" : {
+            "$ref" : "#/components/schemas/SessionConversation.Step.NotRun",
+            "description" : "Why one that is `failed` never ran: the user said no to it, or its agent left it out."
+          },
           "pictures" : {
             "type" : "integer"
           },
@@ -7493,6 +7779,13 @@
           "tool"
         ],
         "type" : "object"
+      },
+      "SessionConversation.Step.NotRun" : {
+        "enum" : [
+          "denied",
+          "skipped"
+        ],
+        "type" : "string"
       },
       "SessionConversation.Thought" : {
         "description" : "The agent's thinking, and how long it took.",
@@ -7558,13 +7851,20 @@
             "description" : "The `did` turn is what the agent's program said about the work, with no steps."
           },
           "over" : {
-            "description" : "The agent ended its turn with these words. Work it left in the background may go on, and wake it. False when it was stopped amid them and its own file doesn't have them: no copy of the conversation can end there.",
+            "description" : "The agent ended its turn with these words. Work it left in the background may go on, and wake it. False on the last of a turn that was stopped, whatever that is.",
             "type" : "boolean"
           },
           "pages" : {
             "description" : "The artifact pages a `did` turn used, each once, in the order it reached them.",
             "items" : {
               "$ref" : "#/components/schemas/SessionConversation.Page"
+            },
+            "type" : "array"
+          },
+          "plan" : {
+            "description" : "The plan whose last step was done by the end of this `did` turn. Of two, the later.",
+            "items" : {
+              "$ref" : "#/components/schemas/ChatAims.Phase"
             },
             "type" : "array"
           },
@@ -7614,7 +7914,7 @@
         "type" : "string"
       },
       "SessionForkPoints.Point" : {
-        "description" : "A finished turn: the prompt that started it, and when it was sent.",
+        "description" : "A finished turn: the prompt that started it, and when that was sent, or the last message Codex took into it.",
         "properties" : {
           "at" : {
             "format" : "seconds-since-2001",
@@ -7715,6 +8015,10 @@
           },
           "text" : {
             "type" : "string"
+          },
+          "thought" : {
+            "$ref" : "#/components/schemas/SessionHook.Words.Thought",
+            "description" : "They are what the agent thinks, and not of an answer (Kelp's own ThoughtDisplay)."
           }
         },
         "required" : [
@@ -7723,6 +8027,13 @@
           "text"
         ],
         "type" : "object"
+      },
+      "SessionHook.Words.Thought" : {
+        "enum" : [
+          "goesOn",
+          "over"
+        ],
+        "type" : "string"
       },
       "SessionOffers.Command" : {
         "properties" : {
@@ -7959,6 +8270,10 @@
       },
       "SessionStepResult.Output" : {
         "properties" : {
+          "command" : {
+            "description" : "The command it ran, whole: the step's `detail` has the start of its first line.",
+            "type" : "string"
+          },
           "lines" : {
             "description" : "The lines an edit changed, each with its \"+\", \"-\" or \" \".",
             "items" : {
@@ -7972,7 +8287,7 @@
             "type" : "string"
           },
           "text" : {
-            "description" : "What the tool gave back, as text. Its start and end when it is longer than `SessionStepResult.longest`.",
+            "description" : "What the tool gave back, as text. Its start and end when it is longer than `SessionStepResult.longest`. nil while nothing came of it.",
             "type" : "string"
           }
         },
@@ -8133,11 +8448,14 @@
         "type" : "object"
       },
       "SessionTurns.Mark" : {
-        "description" : "The start of a turn. `tree` is the folder as it was then (a snapshot in the project's git, which git's cleanup may remove after two weeks), and `head` is the folder's HEAD then. `endTree` is the folder as the turn left it, a snapshot too: nil while the turn runs, or when Kelp wasn't running as it ended.",
+        "description" : "The start of a turn. `tree` is the folder as it was then (a snapshot in the project's git, which git's cleanup may remove after two weeks), and `head` is the folder's HEAD then. `endTree` is the folder as the turn left it, a snapshot too: nil while the turn runs, or when Kelp wasn't running as it ended. `databases` is nil then too, and else says whether the turn changed a database, or may have. `undone` is the turn whose undo put its files back, itself or an earlier one, until that is redone.",
         "properties" : {
           "at" : {
             "format" : "seconds-since-2001",
             "type" : "number"
+          },
+          "databases" : {
+            "type" : "boolean"
           },
           "endTree" : {
             "type" : "string"
@@ -8158,6 +8476,9 @@
             "type" : "string"
           },
           "tree" : {
+            "type" : "string"
+          },
+          "undone" : {
             "type" : "string"
           }
         },
@@ -8912,6 +9233,7 @@
             "type" : "array"
           },
           "repoId" : {
+            "description" : "The project it is for. A task may be in another one (`TreeTask.repoId`).",
             "type" : "string"
           },
           "revision" : {
@@ -8954,6 +9276,7 @@
       "TaskTree.State" : {
         "enum" : [
           "draft",
+          "later",
           "running",
           "paused",
           "done",
@@ -9044,6 +9367,258 @@
         ],
         "type" : "object"
       },
+      "TreeBuilt" : {
+        "description" : "What a task's pull request changes, and when it was opened.",
+        "properties" : {
+          "added" : {
+            "type" : "integer"
+          },
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "files" : {
+            "type" : "integer"
+          },
+          "removed" : {
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "added",
+          "files",
+          "removed"
+        ],
+        "type" : "object"
+      },
+      "TreeCheck" : {
+        "description" : "The manager's look at a task's pull request, and how far its merge is.",
+        "properties" : {
+          "after" : {
+            "description" : "The pull request that goes in before it, because both change the same lines.",
+            "type" : "integer"
+          },
+          "asked" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "back" : {
+            "description" : "When it went back as of this commit.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "ends" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "head" : {
+            "description" : "The commit it looks at. No other one is merged on its word.",
+            "type" : "string"
+          },
+          "isUsers" : {
+            "description" : "Whether the user merges this commit after all.",
+            "type" : "boolean"
+          },
+          "joint" : {
+            "description" : "The joint pull request it goes in with, and when that one's checks should be through.",
+            "type" : "integer"
+          },
+          "passed" : {
+            "description" : "How many of its checks passed, and how long they took, in seconds.",
+            "type" : "integer"
+          },
+          "took" : {
+            "type" : "number"
+          },
+          "tries" : {
+            "description" : "How often the work went back: on the manager's word, or because its checks failed together with others'.",
+            "type" : "integer"
+          },
+          "unread" : {
+            "description" : "The parts of the change it hasn't looked at yet, nil before it looked at any. It can't be right while there are some.",
+            "items" : {
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "words" : {
+            "description" : "What it saw, once it found it right, and when. From then on the pull request stands in line.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "asked",
+          "head",
+          "isUsers",
+          "passed",
+          "tries"
+        ],
+        "type" : "object"
+      },
+      "TreeDraft" : {
+        "description" : "What an agent drew for the user to look at before it builds anything.",
+        "properties" : {
+          "made" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "number" : {
+            "description" : "The first draft of a task is 1.",
+            "type" : "integer"
+          },
+          "options" : {
+            "description" : "The ways to choose from, the one the agent would take first.",
+            "items" : {
+              "$ref" : "#/components/schemas/TreeDraft.Option"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "description" : "A file that shows the whole of it.",
+            "type" : "string"
+          },
+          "parts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TreeDraft.Part"
+            },
+            "type" : "array"
+          },
+          "views" : {
+            "description" : "Pictures only to look at. One with no name is the draft itself.",
+            "items" : {
+              "$ref" : "#/components/schemas/TreeDraft.Option"
+            },
+            "type" : "array"
+          },
+          "words" : {
+            "description" : "What the user is asked, in a line. From the second draft on, what is different.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "made",
+          "number",
+          "options",
+          "parts",
+          "views",
+          "words"
+        ],
+        "type" : "object"
+      },
+      "TreeDraft.Option" : {
+        "description" : "One way to do it.",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "picture" : {
+            "description" : "The file of its picture.",
+            "type" : "string"
+          },
+          "why" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "name"
+        ],
+        "type" : "object"
+      },
+      "TreeDraft.Part" : {
+        "description" : "Something the user can have or leave out, whichever way they pick.",
+        "properties" : {
+          "isOn" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "isOn",
+          "name"
+        ],
+        "type" : "object"
+      },
+      "TreeDraftOK" : {
+        "description" : "The user's OK for a draft, as they picked it.",
+        "properties" : {
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "draft" : {
+            "type" : "integer"
+          },
+          "option" : {
+            "type" : "string"
+          },
+          "parts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TreeDraft.Part"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "at",
+          "draft",
+          "parts"
+        ],
+        "type" : "object"
+      },
+      "TreeMain.Result" : {
+        "properties" : {
+          "base" : {
+            "description" : "The base branch, and the commit that is in it (`isIn`) or is to be tested. It is nil when `conflicts` has the files that both changed, for the chat to resolve.",
+            "type" : "string"
+          },
+          "commit" : {
+            "type" : "string"
+          },
+          "conflicts" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "isIn" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "base",
+          "conflicts",
+          "isIn"
+        ],
+        "type" : "object"
+      },
+      "TreeProof" : {
+        "description" : "How a task's work looks: pictures from before and after, and a video of it in use, each where there is one.",
+        "properties" : {
+          "after" : {
+            "type" : "string"
+          },
+          "before" : {
+            "type" : "string"
+          },
+          "made" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "video" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "made"
+        ],
+        "type" : "object"
+      },
       "TreeQuestion" : {
         "description" : "Something only the user knows. The tasks it `holds` wait for the answer, and the rest goes on.",
         "properties" : {
@@ -9055,6 +9630,10 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "connects" : {
+            "description" : "The server this asks to connect to, for Kelp's own question (`TaskTree.askToConnect`).",
+            "type" : "string"
           },
           "holds" : {
             "items" : {
@@ -9077,6 +9656,38 @@
         ],
         "type" : "object"
       },
+      "TreeTalk" : {
+        "description" : "What was said about a draft: by the user, or by the manager as it passed that on.",
+        "properties" : {
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "draft" : {
+            "type" : "integer"
+          },
+          "who" : {
+            "$ref" : "#/components/schemas/TreeTalk.Who"
+          },
+          "words" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "at",
+          "draft",
+          "who",
+          "words"
+        ],
+        "type" : "object"
+      },
+      "TreeTalk.Who" : {
+        "enum" : [
+          "user",
+          "manager"
+        ],
+        "type" : "string"
+      },
       "TreeTask" : {
         "description" : "One task of a tree: what one agent does in one go, on a branch of its own.",
         "properties" : {
@@ -9088,15 +9699,45 @@
             "description" : "Whether the user's OK covers it, as it is now.",
             "type" : "boolean"
           },
+          "approved" : {
+            "$ref" : "#/components/schemas/TreeDraftOK"
+          },
+          "built" : {
+            "$ref" : "#/components/schemas/TreeBuilt",
+            "description" : "What its pull request changes, how that looks, and the manager's look at it."
+          },
           "chat" : {
             "type" : "string"
+          },
+          "check" : {
+            "$ref" : "#/components/schemas/TreeCheck"
           },
           "done" : {
             "type" : "string"
           },
+          "drafts" : {
+            "description" : "What its agent drew, the newest last, what was said about that, and the user's OK for one of them.",
+            "items" : {
+              "$ref" : "#/components/schemas/TreeDraft"
+            },
+            "type" : "array"
+          },
+          "handed" : {
+            "description" : "When its agent was last given something to do. Its turn from before that says nothing of it.",
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
           "id" : {
             "description" : "A short word for it (\"dial\"), one of a kind in its tree.",
             "type" : "string"
+          },
+          "landed" : {
+            "description" : "The commit that went into the base branch, for one that lands there by itself.",
+            "type" : "string"
+          },
+          "lands" : {
+            "$ref" : "#/components/schemas/TreeTask.Landing",
+            "description" : "nil is `pull`, as every task was before there were drafts."
           },
           "needs" : {
             "description" : "The tasks it builds on, which have to be merged first.",
@@ -9112,8 +9753,21 @@
           "number" : {
             "type" : "integer"
           },
+          "proof" : {
+            "$ref" : "#/components/schemas/TreeProof"
+          },
+          "repoId" : {
+            "description" : "The project it is in, or nil for its tree's.",
+            "type" : "string"
+          },
           "state" : {
             "$ref" : "#/components/schemas/TreeTask.State"
+          },
+          "talk" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TreeTalk"
+            },
+            "type" : "array"
           },
           "title" : {
             "description" : "`words` is all its agent is told, and `done` what a person can see once it's done.",
@@ -9137,10 +9791,21 @@
         ],
         "type" : "object"
       },
+      "TreeTask.Landing" : {
+        "description" : "How its work gets to the user.",
+        "enum" : [
+          "draft",
+          "pull",
+          "main"
+        ],
+        "type" : "string"
+      },
       "TreeTask.State" : {
         "enum" : [
           "planned",
           "working",
+          "drafted",
+          "merging",
           "ready",
           "merged",
           "stuck",
@@ -10275,6 +10940,7 @@
           "context",
           "limits",
           "commands",
+          "running",
           "subagents",
           "conversation",
           "edits",
@@ -10293,7 +10959,8 @@
           "prs",
           "issues",
           "tasks",
-          "work"
+          "work",
+          "agentPlaces"
         ],
         "type" : "string"
       },
@@ -11503,6 +12170,63 @@
         "name" : "result",
         "schema" : {
           "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Finds `query` in what was said in any chat with an agent on this Mac, for ⌘P: also in chats that have no row in Kelp. Shorter than three letters it finds nothing.",
+      "name" : "chat.find",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "Answers once every chat is read, which takes some seconds the first time.",
+          "name" : "whole",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/ChatFind.Result"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Opens a chat that `chat.find` found, to be read: it gets a row, and its agent starts once it is written to.",
+      "name" : "chat.open",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "agent",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/Session"
         }
       },
       "x-internal" : true
@@ -16865,6 +17589,60 @@
       "x-internal" : true
     },
     {
+      "description" : "Writes on that page. What the manager found out takes the place of what stood in its part, and `told`, what the user said about the project, is added to what they said before. With nothing to write, the file is made if it isn't there.",
+      "name" : "overview.know",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "lands",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "places",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "repoId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "told",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "what",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/ProjectPage.Result"
+        }
+      }
+    },
+    {
       "description" : "Returns the file where the user writes what Agents Overview's agent should know (\"reviews go to Codex\"), made if it isn't there.",
       "name" : "overview.notes",
       "paramStructure" : "by-name",
@@ -16878,6 +17656,26 @@
         }
       },
       "x-internal" : true
+    },
+    {
+      "description" : "Returns what the manager knows about a project (`ProjectNotes`), with the file it is in. `changed` is nil while nobody has written anything there.",
+      "name" : "overview.page",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "repoId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/ProjectPage.Result"
+        }
+      }
     },
     {
       "description" : "Sends what the user typed to the chat Agents Overview talks through, started if none runs, and returns that chat. It is refused while the user hasn't turned the talking on (`SettingKeys.overviewTalk`), and to agents.",
@@ -18525,7 +19323,7 @@
       }
     },
     {
-      "description" : "Asks about a chat beside its work: a copy of its conversation answers, without tools (Codex reads files only), and the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this Mac.",
+      "description" : "Asks about a chat beside its work: a copy of its conversation answers, without tools, and the chat never hears of it. The words come as `AsideEvent`s while they are said. Only for agents that fork, on this Mac.",
       "name" : "session.aside",
       "paramStructure" : "by-name",
       "params" : [
@@ -18664,7 +19462,7 @@
           }
         },
         {
-          "description" : "The instance of the permission shown on the phone. A newer question can have the same text.",
+          "description" : "Which question that was (`Session.questionId`): a newer one can have the same text.",
           "name" : "questionId",
           "required" : false,
           "schema" : {
@@ -18684,6 +19482,14 @@
           "required" : false,
           "schema" : {
             "type" : "string"
+          }
+        },
+        {
+          "description" : "The user's own words come next (`SessionSend`), so a No doesn't end the agent's turn.",
+          "name" : "wordsFollow",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
           }
         }
       ],
@@ -18925,6 +19731,14 @@
           }
         },
         {
+          "description" : "The permission mode it starts in, over the agent's own options. An agent without that mode starts as it would.",
+          "name" : "mode",
+          "required" : false,
+          "schema" : {
+            "$ref" : "#/components/schemas/ChatSetup.Mode"
+          }
+        },
+        {
           "name" : "model",
           "required" : false,
           "schema" : {
@@ -19143,7 +19957,7 @@
       }
     },
     {
-      "description" : "Starts a new chat beside this one, in the same folder, from a copy of its conversation; this chat goes on as it was. Only Claude Code and Codex fork a conversation (`--fork-session`, `codex fork`), so other agents are refused.",
+      "description" : "Starts a new chat beside this one, in the same folder, from a copy of its conversation; this chat goes on as it was. The agent's own program makes the copy, so an agent that has no way to is refused.",
       "name" : "session.fork",
       "paramStructure" : "by-name",
       "params" : [
@@ -19293,11 +20107,32 @@
           }
         },
         {
-          "description" : "How many answers leave the chat, and how many files were put back, for the line that names the earlier version.",
+          "description" : "How many answers leave the chat, and how many files are put back, for the line that names the earlier version.",
           "name" : "answers",
           "required" : true,
           "schema" : {
             "type" : "integer"
+          }
+        },
+        {
+          "name" : "databases",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "description" : "What the agent left running that the user was told ends with it (`Session.background`). Something else that runs keeps the chat from going back.",
+          "name" : "ends",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           }
         },
         {
@@ -19311,6 +20146,22 @@
           "description" : "The turn the chat ends with then (`SessionForkPoints.Point.id`). nil: nothing said yet.",
           "name" : "id",
           "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The folder's state the user saw (`SessionTurnUndo.state`). The files go back only while it is still at that: it takes the agent a while to come up in the copy, and what the user saves meanwhile isn't undone.",
+          "name" : "state",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The turn whose files go back with the chat (`SessionTurnUndo.turn`), and which of its databases. They go back last, so a chat that can't go back leaves them as they are. When they can't, the chat is back all the same.",
+          "name" : "undo",
+          "required" : false,
           "schema" : {
             "type" : "string"
           }
@@ -19480,6 +20331,13 @@
           }
         },
         {
+          "name" : "agent_task",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
           "name" : "agent_type",
           "required" : false,
           "schema" : {
@@ -19555,7 +20413,7 @@
           }
         },
         {
-          "description" : "What the prompt set as a /goal.",
+          "description" : "What the prompt set as a /goal. For Stop, the goal that the agent goes on with at once.",
           "name" : "goal",
           "required" : false,
           "schema" : {
@@ -19645,6 +20503,27 @@
           "required" : false,
           "schema" : {
             "$ref" : "#/components/schemas/SessionHook.Words"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Keeps a chat open whose goal's task is merged: it no longer says that it is finished, and never closes by itself.",
+      "name" : "session.keep",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
           }
         }
       ],
@@ -19906,7 +20785,7 @@
       "x-internal" : true
     },
     {
-      "description" : "The hook for a permission question (Claude Code's PermissionRequest) waits here for Allow or Deny given in Kelp. It answers \"allow\" or \"deny\", or nil once the question was answered in the terminal or ten minutes passed. The agent's own menu stays on screen meanwhile (Claude Code shows it while the hook runs), so the terminal can answer too.",
+      "description" : "The hook for a permission question (Claude Code's PermissionRequest) waits here for Allow or Deny given in Kelp. It answers \"allow\", \"deny\" or \"stop\" (denied, and the turn is over), or nil once the question was answered in the terminal or ten minutes passed. The agent's own menu stays on screen meanwhile (Claude Code shows it while the hook runs), so the terminal can answer too.",
       "name" : "session.permissionWait",
       "paramStructure" : "by-name",
       "params" : [
@@ -20217,6 +21096,34 @@
       }
     },
     {
+      "description" : "Ends one of them (`pid`) with all it started. To the agent it is as if the command had ended.",
+      "name" : "session.runningStop",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "pid",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Sends `text`, then Enter a beat later (unless `enter` is false), so a TUI takes it as a submit.",
       "name" : "session.send",
       "paramStructure" : "by-name",
@@ -20283,7 +21190,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns what a step of a chat printed or changed (`SessionConversation.Step.id`), or one of its pictures. An edit that waits to be allowed has the lines it would change. nil when the conversation has nothing of it.",
+      "description" : "Returns what a step of a chat printed or changed (`SessionConversation.Step.id`), or one of its pictures. An edit that waits to be allowed has the lines it would change, and a command its words. nil when the conversation has nothing of it.",
       "name" : "session.stepResult",
       "paramStructure" : "by-name",
       "params" : [
@@ -20319,7 +21226,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Stops an agent's turn, or closes what it asks, with its own keys. Some agents take a message back for it that they had not begun to answer. With `takes` its words are the answer, and nowhere else; else the chat still shows it.",
+      "description" : "Stops an agent's turn, or closes what it asks, with its own keys. Some agents take a message back for it that they had not begun to answer. With `takes` its words are the answer, and nowhere else; else the chat still shows it. Several come in the order they were sent, each on lines of its own.",
       "name" : "session.stop",
       "paramStructure" : "by-name",
       "params" : [
@@ -20410,7 +21317,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of its subagents: only Claude Code and oh-my-pi do.",
+      "description" : "Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of its subagents: only Claude Code, Codex, Grok, oh-my-pi, OpenCode, Kilo, Muse Code, fx and Hermes do.",
       "name" : "session.subagentSteps",
       "paramStructure" : "by-name",
       "params" : [
@@ -20481,7 +21388,7 @@
       }
     },
     {
-      "description" : "Changes one of a chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, also while it works, and another agent's by opening the same conversation again with it, once its turn is over. The call waits for that. It returns false when that screen didn't do as expected, or the agent didn't come up, and fails with what the agent said of it (`RPCError.notStarted`); the chat then goes on as it was. It fails with `.halfTyped` or `.stillRuns` for a chat that would lose that.",
+      "description" : "Changes one of a chat's model, effort or permission mode, for that chat only: Claude Code's on its own screen, also while it works, OpenCode's and Kilo's by Kelp's plugin in them (`ChatSetup.takes`), and another agent's by opening the same conversation again with it, once its turn is over. The call waits for that. It returns false when that screen or plugin didn't do as expected, or the agent didn't come up, and fails with what the agent said of it (`RPCError.notStarted`); the chat then goes on as it was. It fails with `.halfTyped` or `.stillRuns` for a chat that would lose that.",
       "name" : "session.tune",
       "paramStructure" : "by-name",
       "params" : [
@@ -20577,7 +21484,7 @@
       }
     },
     {
-      "description" : "Undoes one of the agent's turns by putting the folder back as it was when `turn` began. Without `apply`, it returns what would go back and the folder's state now. With `apply`, it undoes only while the folder is still at that `state`, and returns the state afterwards (for `session.turnRedo`). It is refused while the agent works, when there are commits since the turn began, and when another agent is in the folder. `.env` files stay as they are. The databases the turn changed (`Plan.databases`) go back with the files. With `apply`, `databases` names those the sheet listed (their `Plan.databases` names): only those go back, so one that changed since isn't put back unasked. nil puts back each the turn changed, as found now.",
+      "description" : "Undoes one of the agent's turns by putting the folder back as it was when `turn` began. Without `apply`, it returns what would go back and the folder's state now; given a `state` it was looked at in before, it fails when something changed since. With `apply`, it undoes only while the folder is still at that `state`, and returns the state afterwards (for `session.turnRedo`). It is refused while the agent works, when there are commits since the turn began, and when another agent may have changed something in the folder since then. `.env` files stay as they are. The databases the turn changed (`Plan.databases`) go back with the files. With `apply`, `databases` names those the sheet listed (their `Plan.databases` names): only those go back, so one that changed since isn't put back unasked. nil puts back each the turn changed, as found now.",
       "name" : "session.turnUndo",
       "paramStructure" : "by-name",
       "params" : [
@@ -20628,7 +21535,7 @@
       }
     },
     {
-      "description" : "Returns the session's last 20 turns, newest first, each with how the folder was when the turn began and the prompt that started it. Empty for a remote project, where no snapshots are taken.",
+      "description" : "Returns the session's last 20 turns, newest first, each with how the folder was when the turn began and the prompt that started it. Empty for a remote project, where no snapshots are taken. A turn that began or ended just now is waited for: its snapshot takes a moment.",
       "name" : "session.turns",
       "paramStructure" : "by-name",
       "params" : [
@@ -21558,6 +22465,57 @@
       }
     },
     {
+      "description" : "The user's OK for draft `draft` of a task: its agent builds that, with the `option` picked and the `parts` that are on. Refused when there is a newer draft.",
+      "name" : "tree.approve",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "draft",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "option",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "parts",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
       "description" : "Asks the user something only they know. The tasks it `holds` wait for the answer.",
       "name" : "tree.ask",
       "paramStructure" : "by-name",
@@ -21605,6 +22563,40 @@
       }
     },
     {
+      "description" : "Begins a tree for what the user asked for in Agents Overview's chat, which its agent makes itself. Its tasks wait for the user's OK as any tree's do. `words` are the user's own.",
+      "name" : "tree.begin",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "repoId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "title",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
       "description" : "Takes a task out. What needed it no longer waits for it, and its chat stays.",
       "name" : "tree.drop",
       "paramStructure" : "by-name",
@@ -21614,6 +22606,88 @@
           "required" : true,
           "schema" : {
             "type" : "string"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "The manager's word on a task's pull request as of `commit`: `right`, and Kelp merges it, or `words` go to its agent as what has to change.",
+      "name" : "tree.judge",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "commit",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "right",
+          "required" : true,
+          "schema" : {
+            "type" : "boolean"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Says how the work of a task that hasn't started will land (`TreeTask.lands`): the user's pick beside it.",
+      "name" : "tree.land",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "lands",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/TreeTask.Landing"
           }
         },
         {
@@ -21651,6 +22725,33 @@
             "$ref" : "#/components/schemas/TaskTree"
           },
           "type" : "array"
+        }
+      }
+    },
+    {
+      "description" : "Puts the work of the task that `session` does into the project's base branch, for a task that lands there by itself (`TreeTask.Landing.main`). Each call takes in what the base got since and names the commit to test. The call that says this one was `tested` pushes it.",
+      "name" : "tree.main",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "session",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "tested",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TreeMain.Result"
         }
       }
     },
@@ -21716,7 +22817,34 @@
       }
     },
     {
-      "description" : "Adds a task, or rewrites the one of that id while it hasn't started: a field left out stays as it is. Either way it waits for the user's OK.",
+      "description" : "Shows how the work of the task that `session` does looks, before and after. Kelp keeps copies of the files, and the ones from an earlier call go.",
+      "name" : "tree.prove",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "proof",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/TreeProof"
+          }
+        },
+        {
+          "name" : "session",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Adds a task, or rewrites the one of that id while it hasn't started: a field left out stays as it is. Either way it waits for the user's OK. `repoId` is the project it is in, when that isn't the tree's, and `lands` whether the user sees a draft first.",
       "name" : "tree.put",
       "paramStructure" : "by-name",
       "params" : [
@@ -21742,6 +22870,13 @@
           }
         },
         {
+          "name" : "lands",
+          "required" : false,
+          "schema" : {
+            "$ref" : "#/components/schemas/TreeTask.Landing"
+          }
+        },
+        {
           "name" : "needs",
           "required" : false,
           "schema" : {
@@ -21749,6 +22884,13 @@
               "type" : "string"
             },
             "type" : "array"
+          }
+        },
+        {
+          "name" : "repoId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
           }
         },
         {
@@ -21781,7 +22923,75 @@
       }
     },
     {
-      "description" : "Gives a tree's agent the user's words about it: what to add or change. With no words it plans anew what hasn't started.",
+      "description" : "Everything there is to judge a task's pull request by, as text: what was asked for, the draft the user said OK to, the pull request's own words, and what it changes as of the commit the manager was asked about. A large change comes in parts, and the text names the next one.",
+      "name" : "tree.review",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "part",
+          "required" : false,
+          "schema" : {
+            "type" : "integer"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "string"
+        }
+      }
+    },
+    {
+      "description" : "Has a task's agent draw it again, with what the user wants to be different.",
+      "name" : "tree.revise",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "task",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Gives a tree's agent the user's words about it: what to add or change. With no words it plans anew what hasn't started. With a `task` they are about that one's draft.",
       "name" : "tree.say",
       "paramStructure" : "by-name",
       "params" : [
@@ -21793,7 +23003,41 @@
           }
         },
         {
+          "name" : "task",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
           "name" : "words",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/TaskTree"
+        }
+      }
+    },
+    {
+      "description" : "Shows the user the draft of the task that `session` works on. Kelp keeps copies of its pictures and its page.",
+      "name" : "tree.show",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "draft",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/TreeDraft"
+          }
+        },
+        {
+          "name" : "session",
           "required" : true,
           "schema" : {
             "type" : "string"
@@ -21835,7 +23079,7 @@
       }
     },
     {
-      "description" : "Holds a tree (`paused`), lets it go on (`running`) or ends it (`stopped`). A task at work goes on in its chat.",
+      "description" : "Holds a tree (`paused`), lets it go on (`running`), ends it (`stopped`), or keeps one that hasn't started for later (`later`). A task at work goes on in its chat.",
       "name" : "tree.turn",
       "paramStructure" : "by-name",
       "params" : [
@@ -22823,6 +24067,13 @@
       }
     },
     {
+      "description" : "How many of the tasks' agents work on this Mac, and on each server that has some, and how many may at once. Sent to whoever watches `agentPlaces`.",
+      "name" : "event.agentPlaces",
+      "params" : {
+        "$ref" : "#/components/schemas/AgentPlacesEvent"
+      }
+    },
+    {
       "description" : "Relays `artifact.check` to the window, which draws the canvas at `path` again and answers `request` with `ui.browser.reply`.",
       "name" : "event.artifact.check",
       "params" : {
@@ -23092,6 +24343,13 @@
       "name" : "event.routines",
       "params" : {
         "$ref" : "#/components/schemas/RoutinesEvent"
+      }
+    },
+    {
+      "description" : "The commands the agent sent to the background that still run (`Session.background`), oldest first (`WatchTopic.running`). Those of a remote project aren't known here.",
+      "name" : "event.running",
+      "params" : {
+        "$ref" : "#/components/schemas/RunningEvent"
       }
     },
     {

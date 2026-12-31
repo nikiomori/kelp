@@ -8,24 +8,28 @@ import SwiftUI
 struct ChatEdit: Equatable {
     /// What the message comes after: nothing, or an answer.
     enum Place: Equatable { case start, after(ChatAnswer) }
+    static let title = String(
+        localized: "Edit (message)", defaultValue: "Edit", comment: "The button by a message the user sent")
     var turn: String, place: Place
-    /// The message's words, and what went with them (the review comments), as it was sent.
+    /// The message's words, and what went with them (the review comments, what Kelp told the agent), as it was sent.
     var draft: ChatDraft, rest: String?
     /// The files that can be put back as they were before the message, and whether they are to be.
     var files: Files?, putsBack = true
-    /// It is being sent: the agent makes the copy, which takes a moment.
-    var goes = false
+    /// What it is being sent as: the agent makes the copy, which takes a moment. Once the chat is back before the
+    /// message, that stands at its end (`ChatModel.sent`). With `apart` it goes to a new chat, and this one stays.
+    var sends: String?, apart = false
 
-    /// `turn` is the one its undo starts from (`SessionTurns.Mark.id`). `why` says why they can't go back.
+    /// `turn` is the one its undo starts from (`SessionTurns.Mark.id`). `why` says why they can't go back, and `state`
+    /// how the folder was when they were counted.
     struct Files: Equatable {
-        var turn: String, count: Int, databases = 0
-        var why: String?
+        var turn: String, paths: [String], databases = 0
+        var why: String?, state: String?
     }
 
-    /// The messages that can be asked another way, by id: those right after an answer, and the first. One typed while
-    /// the agent worked, or after a turn that was stopped, isn't, as no copy can end there.
+    /// The messages that can be asked another way, by id: the first, and those sent once a turn was over, with an
+    /// answer or because the agent was stopped. One typed while it worked isn't, as no copy can end there.
     static func places(_ turns: [ChatModel.Turn], _ answers: [String: ChatAnswer], more: Bool) -> [String: Place] {
-        var places: [String: Place] = [:], place: Place? = more ? nil : .start
+        var places: [String: Place] = [:], place: Place? = more ? nil : .start, before: Date?
         for turn in turns {
             switch turn.role {
             case .user where ClaudeCommands.parse(turn.text) != nil: break   // nothing the agent was asked
@@ -36,8 +40,12 @@ struct ChatEdit: Equatable {
                 }
                 place = nil
             case .agent where turn.printed != nil: break
-            case .agent, .did: place = answers[turn.id].flatMap { $0.cut ? nil : .after($0) }
+            case .agent, .did: place = answers[turn.id].map(Place.after)
             }
+            if place == nil, turn.over == false, let at = turn.ended ?? turn.at {
+                place = .after(ChatAnswer(ended: at, began: nil, after: before))   // stopped with no answer
+            }
+            if case .after(let answer)? = place { before = answer.ended }
         }
         return places
     }
@@ -48,20 +56,34 @@ extension ChatModel {
         canAskAside ? ChatEdit.places(turns, answers, more: conversation?.more == true) : [:]
     }
 
-    func edit(_ turn: Turn, at place: ChatEdit.Place) async {
+    /// The message as it was typed, and what went with it. nil when it can't be read; the banner says why.
+    func typed(_ turn: Turn) async -> (draft: ChatDraft, rest: String?)? {
         var text = turn.text
         // The chat holds only the start of a long message (`ConversationTurns.fitting`): the rest is read first.
         if text.hasSuffix("…") {
             let read = await app.call(SessionConversation(id: id, limit: Self.longest)) ?? nil
-            guard let whole = read?.turns.first(where: { $0.id == turn.id }) else { return }
+            guard let whole = read?.turns.first(where: { $0.id == turn.id }) else { return nil }
             text = whole.text
         }
-        let (words, extras, comments) = PromptBand.split(text, ChatPicture.all(turn.steps))
-        let rest = [extras, comments].compactMap(\.self).joined(separator: "\n\n")
-        let draft = ChatDraft(text: words, files: await files(of: turn))
-        editing = ChatEdit(turn: turn.id, place: place, draft: draft, rest: rest.isEmpty ? nil : rest)
+        let (words, told, extras, comments) = PromptBand.split(text, ChatPicture.all(turn.steps))
+        let rest = [told, extras, comments].compactMap(\.self).joined(separator: "\n\n")
+        return (ChatDraft(text: words, files: await files(of: turn)), rest.isEmpty ? nil : rest)
+    }
+
+    func edit(_ turn: Turn, at place: ChatEdit.Place) async {
+        guard let (draft, rest) = await typed(turn) else { return }
+        guard !sendsEdit else { return }   // another one is on its way, and what follows it leaves the chat
+        editing = ChatEdit(turn: turn.id, place: place, draft: draft, rest: rest)
         let files = await filesToPutBack(since: turn)
         if editing?.turn == turn.id { editing?.files = files }
+    }
+
+    /// The changed message is on its way. What is typed under the chat is sent after it, not into what leaves.
+    var sendsEdit: Bool { editing?.sends != nil }
+
+    /// Leaves the message as it was. Once the changed one is on its way it goes on, and stays on the page.
+    func leaveEdit() {
+        if !sendsEdit { editing = nil }
     }
 
     /// A message's pictures as files to send again: the user's own, which the message names, or copies of what the
@@ -89,11 +111,17 @@ extension ChatModel {
 
     /// Sends the edited message, to a new chat with `apart`.
     func sendEdited(apart: Bool = false) async {
-        guard let edit = editing, !edit.goes, !edit.draft.isEmpty else { return }
-        editing?.goes = true
-        defer { if editing?.turn == edit.turn { editing?.goes = false } }
-        guard let text = await written(edit.draft) else { return }
+        guard let asked = editing, asked.sends == nil, !asked.draft.isEmpty else { return }
+        // While it is sent the keys are in the field below. A message that stays for a file that is gone keeps them.
+        guard let draft = await withoutGone(asked.draft), let edit = editing, edit.turn == asked.turn,
+            edit.draft == asked.draft, edit.sends == nil
+        else { return }
+        editing?.sends = edit.draft.text
+        editing?.apart = apart
+        defer { if editing?.turn == edit.turn { editing?.sends = nil } }
+        guard let text = await written(draft) else { return }
         let prompt = [text, edit.rest].compactMap(\.self).joined(separator: "\n\n")
+        if editing?.turn == edit.turn { editing?.sends = prompt }
         if apart {
             guard let point = await point(of: edit), await AgentActions(app).ask(prompt, forking: id, after: point)
             else { return }
@@ -113,14 +141,14 @@ struct ChatEditRow: View {
     var body: some View {
         HStack(spacing: Metrics.gapWide) {
             if let at = turn.at {
-                Text(at, format: .dateTime.hour().minute()).font(.ui(TextSize.row).monospacedDigit())
+                Text(at, format: .dateTime.hour().minute()).font(.chat(TextSize.row).monospacedDigit())
                     .foregroundStyle(.secondary)
             }
             Button {
                 Task { await model.edit(turn, at: place) }
             } label: {
-                Label(String(localized: "Edit"), systemImage: "pencil").font(.ui(TextSize.row, weight: .medium))
-                    .padding(.horizontal, Metrics.gapWide).frame(height: TextSize.of(Metrics.row))
+                Label(ChatEdit.title, systemImage: "pencil").font(.chat(TextSize.row, weight: .medium))
+                    .padding(.horizontal, Metrics.gapWide).frame(height: ChatText.of(Metrics.row))
                     .background(
                         Color(nsColor: .fillSelected),
                         in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))

@@ -87,8 +87,11 @@ func workInTheBackgroundIsANote(summary: String, status: String?, note: ChatNoti
     #expect(try notes([user("x", ["isMeta": true, "origin": peer])]) == [expected])
     // The report of an agent this one started is in that agent's row.
     #expect(try notes([user("x", ["isMeta": true, "origin": peer.merging(["handback": true]) { $1 }])]).isEmpty)
-    let kelp = user("<kelp from=\"Login\" status=\"done\">\nIt works.\n</kelp>")
-    #expect(try notes([kelp]) == [ChatNotice(.message, "It works.", from: "Login")])
+    // The id is for the agent.
+    for from in ["Log in E5FE0FE1", "Log in"] {
+        let kelp = user("<kelp from=\"\(from)\" status=\"done\">\nIt works.\n</kelp>")
+        #expect(try notes([kelp]) == [ChatNotice(.message, "It works.", from: "Log in")])
+    }
 }
 
 @Test func aCompactionSaysHowMuchIsLeft() throws {
@@ -106,6 +109,22 @@ func workInTheBackgroundIsANote(summary: String, status: String?, note: ChatNoti
         "type": "compaction", "tokensBefore": 412_000, "tokensAfter": 38_000, "summary": "What was done."
     ]
     #expect(try notes([pi]) == [expected])
+}
+
+/// Codex writes its own summary down as if it had said it. The one that OpenAI makes for it isn't in the file.
+@Test(arguments: [("Here it is:\nWhat was done.\n", "What was done."), ("", nil)] as [(String, String?)])
+func aCompactionOfCodexSaysSo(message: String, more: String?) throws {
+    func says(_ text: String) -> [String: Any] {
+        [
+            "type": "response_item",
+            "payload": ["type": "message", "role": "assistant", "content": [["type": "output_text", "text": text]]]
+        ]
+    }
+    let turn = try chat(
+        [says("A slot."), ["type": "event_msg", "payload": ["type": "task_complete"]]]
+            + (more.map { [says($0 + "\n")] } ?? []) + [["type": "compacted", "payload": ["message": message]]])
+    #expect(turn.map(\.role) == [.agent, .did] && turn.first?.text == "A slot.")
+    #expect(turn.last?.note == ChatNotice(.compacted, more: more))
 }
 
 @Test func anotherModelIsANote() throws {

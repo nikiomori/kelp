@@ -137,7 +137,8 @@ extension QuickOpen {
         if case .item = rows[row] { true } else { false }
     }
     func tableView(_ table: NSTableView, heightOfRow row: Int) -> CGFloat {
-        TextSize.of(rows[row].isItem ? Metrics.rowMenu : Metrics.rowSection)
+        guard case .item(let it) = rows[row] else { return TextSize.of(Metrics.rowSection) }
+        return TextSize.of(it.line == nil ? Metrics.rowMenu : Metrics.rowTwoLine)
     }
     func tableView(_ table: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard case .item(let it) = rows[row] else {
@@ -150,6 +151,11 @@ extension QuickOpen {
             heading.leadingInset = Metrics.gapWide
             heading.trailingInset = Metrics.gapWide
             return heading
+        }
+        if let line = it.line {
+            let cell = table.makeView(withIdentifier: QuickLineCell.id, owner: nil) as? QuickLineCell ?? QuickLineCell()
+            cell.show(it, line, typed: field.stringValue)
+            return cell
         }
         let cell = table.makeView(withIdentifier: QuickOpenCell.id, owner: nil) as? QuickOpenCell ?? QuickOpenCell()
         var icon = it.image ?? (it.kind == "File" ? app.fileIcons.image(it.title) : NSImage.symbol(it.icon, it.kind))

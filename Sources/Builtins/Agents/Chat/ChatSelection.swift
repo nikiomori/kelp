@@ -17,8 +17,16 @@ struct ChatSelection: NSViewRepresentable {
 /// Behind an answer, as large as it: draws what is selected and copies it.
 final class ChatSelectionView: NSView {
     /// A text, laid out as the field SwiftUI puts over it to select in does.
-    private struct Laid {
-        let field: NSTextField, storage: NSTextStorage, layout: NSLayoutManager, box: NSTextContainer
+    @MainActor struct Laid {
+        let field: NSTextField, storage: NSTextStorage, layout = NSLayoutManager(), box: NSTextContainer
+        init(_ field: NSTextField) {
+            (self.field, storage) = (field, NSTextStorage(attributedString: field.attributedStringValue))
+            box = NSTextContainer(size: NSSize(width: field.bounds.width, height: .greatestFiniteMagnitude))
+            box.lineFragmentPadding = 2   // a text field's own
+            layout.addTextContainer(box)
+            storage.addLayoutManager(layout)
+            layout.ensureLayout(for: box)
+        }
     }
     private var blocks: [ChatMarkdown.Block] = [], pictures: Set<String> = []
     private var laid: [Laid] = []
@@ -78,16 +86,19 @@ final class ChatSelectionView: NSView {
         if let host { look(in: host) }
         let texts = ChatMarkdown.texts(blocks) { pictures.contains($0) }
         guard fields.map(\.stringValue) == texts else { return [] }
-        laid = fields.map { field in
-            let storage = NSTextStorage(attributedString: field.attributedStringValue), layout = NSLayoutManager()
-            let box = NSTextContainer(size: NSSize(width: field.bounds.width, height: .greatestFiniteMagnitude))
-            box.lineFragmentPadding = 2   // a text field's own
-            layout.addTextContainer(box)
-            storage.addLayoutManager(layout)
-            layout.ensureLayout(for: box)
-            return Laid(field: field, storage: storage, layout: layout, box: box)
-        }
+        laid = fields.map { Laid($0) }
         return laid
+    }
+
+    /// The link that `field` has at a point in the window.
+    static func link(in field: NSTextField, at point: NSPoint) -> URL? {
+        let text = Laid(field), point = field.convert(point, from: nil)
+        guard text.storage.length > 0 else { return nil }
+        let glyph = text.layout.glyphIndex(for: point, in: text.box)
+        let letter = text.layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: text.box)
+        guard letter.contains(point) else { return nil }
+        let place = text.layout.characterIndexForGlyph(at: glyph)
+        return text.storage.attribute(.link, at: place, effectiveRange: nil) as? URL
     }
 
     /// The place in the texts that is nearest to a point in the window.
@@ -159,10 +170,6 @@ final class ChatSelectionView: NSView {
     func isSelected(at point: NSPoint) -> Bool {
         let point = convert(point, from: nil)
         return marks.contains { $0.contains(point) }
-    }
-
-    override func menu(for event: NSEvent) -> NSMenu? {
-        selected == nil ? nil : (host as? ChatHost)?.menu(for: text)
     }
 }
 

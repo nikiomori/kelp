@@ -14,23 +14,32 @@ struct ChatNoteLine: View {
                 line.frame(minHeight: Metrics.iconButton)   // as high as one that unfolds
             } else {
                 Button {
-                    model.holds = true
-                    withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
+                    model.unfolds { open.toggle() }
                 } label: {
                     line
                 }
                 .buttonStyle(PointerButtonStyle(flush: true))
                 .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
             }
-            if open, let more = note.more {
+            if open, let more = told.more {
                 Group { if isWritten { ChatSaid(more, model) } else { Text(verbatim: more) } }
-                    .font(.ui(TextSize.row)).foregroundStyle(.secondary).textSelection(.enabled)
+                    .font(.chat(TextSize.row)).foregroundStyle(.secondary).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true).padding(.leading, Metrics.inset)
             }
         }
         .onChange(of: note.text, initial: true) {
             if isWritten, let text = note.text { model.sees([.text(AttributedString(text), heading: nil)]) }
         }
+        .onChange(of: model.translates ? note.askWords : nil, initial: true) { _, asks in
+            AskTold.of(model.app).make([asks].compactMap(\.self))
+        }
+    }
+
+    /// The note with what the agent asked in the language the chat is read in.
+    private var told: ChatNotice {
+        guard let asks = note.askWords else { return note }
+        let said = AskTold.of(model.app).said([asks], in: model.id)
+        return note.told(said, recommended: String(localized: "Recommended"))
     }
 
     /// Its words are written to be read, so the chat's switch translates them. A command or a file's name isn't.
@@ -50,18 +59,19 @@ struct ChatNoteLine: View {
                     .rotationEffect(.degrees(open ? 90 : 0))
             }
         }
-        .font(.ui(TextSize.row)).foregroundStyle(color)
+        .font(.chat(TextSize.row)).foregroundStyle(color)
     }
 
     private var text: Text {
         switch note.kind {
         case .answered:
+            let note = told
             let answer = Text(verbatim: note.answer ?? "").fontWeight(.medium).foregroundStyle(.primary)
             return Text("\(Text(verbatim: note.text ?? "")) \(answer)")
         case .allowed, .denied:
             let asked = StripModel.permission(note.text ?? "")
             let what = asked.detail ?? note.text?.replacing(/^Allow (.*)\?$/) { $0.1 } ?? ""
-            let command = Text(verbatim: what).font(.uiMono(TextSize.row))
+            let command = Text(verbatim: what).font(.chatMono(TextSize.row))
             let said =
                 note.kind == .denied
                 ? String(localized: "Denied (command)", defaultValue: "Denied")
@@ -99,11 +109,7 @@ struct ChatNoteLine: View {
         case .message: return "\(note.from ?? String(localized: "Another agent")): \(text)"
         case .said, .warned: return text
         case .recap: return String(localized: "Recap: \(text)")
-        case .requestFailed:
-            let times = note.times ?? 1
-            return times == 1
-                ? String(localized: "Request failed: \(text)")
-                : String(localized: "Request failed \(times) times: \(text)")
+        case .requestFailed: return ConversationEvent.Failing(why: text, times: note.times).words
         case .compacted:
             guard let before = note.before, let after = note.after else {
                 return String(localized: "Conversation compacted")

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 
@@ -40,7 +41,10 @@ public func waitFor(
         checks += 1
     }
     if try await cond() { return true }
-    Issue.record("waited \(timeout * testSlowness) s and it never held", sourceLocation: sourceLocation)
+    // About forty of the app's tests wait for something to slide or fade, and fail on any branch with the lid closed.
+    let asleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+    let why = asleep ? " (the display is asleep: AppKit ends no slide or fade until it is on)" : ""
+    Issue.record("waited \(timeout * testSlowness) s and it never held\(why)", sourceLocation: sourceLocation)
     return false
 }
 

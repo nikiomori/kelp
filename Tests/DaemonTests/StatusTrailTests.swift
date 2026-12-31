@@ -150,6 +150,37 @@ import Testing
     #expect(changes.last?.at == ISO8601DateFormatter().date(from: "2026-11-24T02:44:37Z")?.addingTimeInterval(0.596))
 }
 
+/// The turns in a trail with a line a second: from when to when each went, with nothing where the trail doesn't say,
+/// and "+" when it left something running.
+@Test(arguments: [
+    ("idle → working, working → waiting, waiting → working, working → done", "1–4"),
+    ("idle → working, working → done, done → hibernated, idle → working", "1–2 4–"),
+    // A question at the start is no turn: what it answers may begin one
+    ("idle → waiting, waiting → idle, idle → exited", ""),
+    ("idle → waiting, waiting → working, working → done", "2–3"),
+    // Something runs on, over an update of Kelp too, until the agent is woken or closed
+    ("idle → working, working → done +, done → done, done → working, working → done", "1–4+ 4–5"),
+    ("idle → working, working → done +, done → exited", "1–3+"),
+    ("idle → working, working → idle +", "1–+"),
+    // Kelp went down in the middle, or the older half of the trail is gone
+    ("idle → working, idle → working, working → error", "1–2 2–3"),
+    ("idle → working, idle → hibernated", "1–2"),
+    ("working → done, done → working", "–1 2–"),
+    // An agent typed into a terminal: what ran before and after it was the user's own
+    ("idle → working, working → idle, shell → claude, idle → working, claude → shell, idle → working", "4–5")
+])
+func theTurnsAreReadOffATrail(_ moves: String, _ turns: String) {
+    let start = Date(timeIntervalSince1970: 1_800_000_000)
+    let time = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    let trail = moves.components(separatedBy: ", ").enumerated().map { second, move in
+        "\((start + Double(second + 1)).formatted(time))  up 7  "
+            + move.replacingOccurrences(of: " +", with: "  hook" + StatusTrail.goesOn)
+    }
+    func words(_ at: Date?) -> String { at.map { "\(Int($0.timeIntervalSince(start).rounded()))" } ?? "" }
+    let read = StatusTrail.turns(trail.joined(separator: "\n"))
+    #expect(read.map { "\(words($0.began))–\(words($0.over))\($0.leaves ? "+" : "")" }.joined(separator: " ") == turns)
+}
+
 /// The Overview asks for the history at every agent's status change, so a trail that hasn't changed since it was read
 /// is answered from memory (here it can't be read any more), and one that grew is read again.
 @Test func anUnchangedTrailIsNotReadAgain() async throws {

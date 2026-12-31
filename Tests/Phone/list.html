@@ -37,7 +37,7 @@ async function visit(agent) {
   location.hash = agent.id;
   await moved;
   await settle();
-  window.reads.at(-1).resolve({ ...agent, turns: [{ role: 'user', text: 'Go' }] });
+  window.reads.at(-1).resolve({ turns: [{ role: 'user', text: 'Go' }], ...agent });
   await settle();
 }
 const ru = /^ru\b/i.test(navigator.language ?? '');
@@ -99,11 +99,22 @@ async function run() {
   await settle();
   check(!card() && row('s1') && row('s2'), 'One by One shows each chat again');
 
+  // A tool that is asked for by its name alone is named on the card, over Allow All.
+  const tool = one => window.stream.agent({ data: JSON.stringify({ ...one, ask: permission(one.ask.id, 'Allow github: create_issue?') }) });
+  rows.slice(0, 2).forEach(tool);
+  check(card().querySelector('.lead').textContent === (ru ? '2 чата хотят использовать github: create_issue' : '2 chats ask to use github: create_issue')
+    && !card().querySelector('.command'), `The card names the tool: ${card().querySelector('.lead').textContent}`);
+  card().querySelector('.answer button').click();
+  for (const one of rows.slice(0, 2)) window.stream.agent({ data: JSON.stringify({ ...one, ask: { ...one.ask, id: one.ask.id + 'b' } }) });
+  await settle();
+  if (card()) card().querySelector('.answer button').click();
+  await settle();
+
   // This Session in a row, only where the agent offers it, with what it would allow.
   const labels = id => [...row(id).querySelectorAll('.answer button')].map(b => b.textContent).join();
   check(labels('s1') === (ru ? 'Запретить,На этот чат,Разрешить' : 'Deny,This Session,Allow'), `Offered: ${labels('s1')}`);
   check(labels('s3') === (ru ? 'Запретить,Разрешить' : 'Deny,Allow'), `Not offered: ${labels('s3')}`);
-  check(row('s1').querySelector('.hint').textContent === (ru ? '«На этот чат» разрешает npm test commands до конца этого чата.'
+  check(row('s1').querySelector('.hint').textContent === (ru ? '«На этот чат» разрешает команды npm test до конца этого чата.'
     : 'This Session allows npm test commands until this chat ends.'), 'The row says what This Session allows');
   row('s1').querySelector('.answer button.session').click();
   await settle();
@@ -160,6 +171,62 @@ async function run() {
   dispatchEvent(new Event('online'));
   for (let i = 0; i < 5; i++) await settle();
   check($('limits').hidden, 'No limits read: no foot');
+
+  // What the Mac says by itself comes in English and is in the page's language: a row's line, and what is under it.
+  for (const [fields, line, under] of [
+    [{ ask: permission('t', 'Allow github: create_issue?') }, ['Allow github: create_issue?', 'Разрешить github: create_issue?']],
+    [{ ask: permission('t', 'Allow starting with this plan?') }, ['Start with this plan?', 'Начать по этому плану?']],
+    [{ ask: permission('t', 'Allow changing 3 rows of orders in app_dev?') }, ['Allow this change?', 'Разрешить это изменение?'],
+      ['3 rows of orders in app_dev', 'orders в app_dev, строк: 3']],
+    [{ ask: permission('t', 'Allow a routine, Triage: “Label.” (Claude Code, weekdays at 9:00)?') },
+      ['Allow this routine?', 'Разрешить эту рутину?'], Array(2).fill('Triage: “Label.” (Claude Code, weekdays at 9:00)')],
+    [{ ask: permission('t', 'Allow making a machine, deb (from a.iso)?') }, ['Make this machine?', 'Создать эту машину?'], Array(2).fill('deb (from a.iso)')],
+    [{ ask: { kind: 'question', text: 'Needs your answer' } }, ['Needs your answer', 'Нужен ваш ответ']],
+    [{ ask: { kind: 'question', text: 'Needs your vote' } }, Array(2).fill('Needs your vote')],   // the agent's own words
+    [{ status: 'error', limit: { kind: 'weekly', resets: 'Oct 20 at 5am' } },
+      ['Limit: weekly, resets Oct 20 at 5am', 'Лимит: неделя, сбросится Oct 20 at 5am']],
+    [{ status: 'error', limit: { kind: 'usage', resets: '3:40pm' } }, ['Limit: usage, resets 3:40pm', 'Лимит: сбросится 3:40pm']],
+    [{ status: 'error', limit: { kind: 'usage' } }, ['Limit: usage', 'Лимит: исчерпан']],
+    [{ status: 'working', plan: steps, failing: { why: 'Rate limited', times: 3, again: at } },
+      ['Request failed 3 times: Rate limited', 'Запрос не удался 3 раза: Rate limited']],
+    [{ status: 'working', failing: { why: 'Rate limited', times: null, again: null } },
+      ['Request failed: Rate limited', 'Запрос не удался: Rate limited']],
+  ]) {
+    window.stream.agent({ data: JSON.stringify(agent('t', { status: 'waiting', ...fields })) });
+    await settle();
+    const texts = ['.line', '.command'].map(part => row('t').querySelector(part)?.textContent);
+    check(texts[0] === line[+ru] && texts[1] === under?.[+ru], `In the page's language: ${texts}`);
+  }
+  // And in the chat: what it does now, and the notes between its words.
+  await visit(agent('t', { status: 'working', summary: 'Compacting the conversation…', turns: [
+    'Allowed: Allow editing App.swift?', 'Denied: rm -rf build', 'Request failed: 529', 'Goal met, he said'].map(text => ({ role: 'did', text })) }));
+  check($('a-run').firstChild.textContent === (ru ? 'Сжимает разговор…' : 'Compacting the conversation…'), `Now: ${$('a-run').textContent}`);
+  const notes = [...document.querySelectorAll('#a-reply .did')].map(did => did.textContent).join('; ');
+  check(notes === (ru ? 'Разрешено: App.swift; Запрещено: rm -rf build; Запрос не удался: 529; Goal met, he said'
+    : 'Allowed: Allow editing App.swift?; Denied: rm -rf build; Request failed: 529; Goal met, he said'), `Notes: ${notes}`);
+  // Its request fails: why in place of what it does, and when it is sent again, by the second.
+  const now = Date.now, start = now();
+  Date.now = () => start;
+  const again = () => $('a-run').firstChild.textContent.split('\n').at(-1);
+  const fails = async at => {
+    window.stream.agent({ data: JSON.stringify(agent('t', { status: 'working', running: 'make', failing: { why: '529', times: 2, again: at } })) });
+    await settle();
+  };
+  await fails(new Date(start + 84000).toISOString());
+  check($('a-run').firstChild.textContent === (ru ? 'Запрос не удался 2 раза: 529\nПробует снова через 1:24' : 'Request failed 2 times: 529\nTrying again in 1:24'),
+    `It fails: ${$('a-run').firstChild.textContent}`);
+  Date.now = () => start + 90000;
+  await fails(new Date(start + 84000).toISOString());
+  check(again() === (ru ? 'Пробует снова' : 'Trying again'), `Its time is over: ${again()}`);
+  await fails(null);
+  check(again() === (ru ? 'Пробует снова' : 'Trying again'), `It is on its way: ${again()}`);
+  Date.now = now;
+  window.stream.agent({ data: JSON.stringify(agent('t', { status: 'working', running: 'make' })) });
+  await settle();
+  check($('a-run').firstChild.textContent === 'make', 'It got through: what it runs');
+  window.stream.agent({ data: JSON.stringify(agent('t', { status: 'error', limit: { kind: 'usage' } })) });
+  await settle();
+  check($('a-limit').textContent === (ru ? 'Упёрся в лимит.' : 'Hit its usage limit.'), `No name to tell: ${$('a-limit').textContent}`);
 }
 try {
   await run();

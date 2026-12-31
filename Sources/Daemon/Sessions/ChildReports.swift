@@ -171,13 +171,16 @@ extension Sessions {
     }
 
     /// Delivers a report to `parent`. A parent that is paused, or between two kelpds, gets the report when it runs
-    /// again: the report is marked as told, so nothing says it twice. A parent that ended has nobody to read it, and
+    /// again: the report is marked as told, so nothing says it twice. So does one on a host whose connection dropped,
+    /// once it is attached to again. A parent that ended has nobody to read it, and
     /// one that was typed into a terminal leaves its shell there, which would run the report as a command.
     private func tell(_ parent: String, _ text: String, wakes: Bool = false) {
         let running = existing(parent)
         if running?.report(text) == true || running?.snapshot.isTerminal == true { return }
         Log.session.attempt("keeping a report for \(parent)") {
-            guard let record = try store.session(parent), record.status != .exited else { return }
+            guard let record = try store.session(parent), record.status != .exited || record.connectionLost else {
+                return
+            }
             try store.owe([OwedInput(session: parent, text: text, report: true)])
             // Overview promised to say when it's done, so a pause doesn't keep the news until the user writes.
             if wakes || record.role == .overview, record.status == .paused { _ = try liveSession(parent) }
@@ -299,10 +302,10 @@ extension Sessions {
                 $0.madeBy = $0.madeBy == old ? new : $0.madeBy == typedOld ? typedNew : $0.madeBy
             }
         }
-        if let was = try store.session(old), was.next != nil || was.follow != nil {
+        if let was = try store.session(old) {
             try edit(new) {
-                if was.next != nil { ($0.next, $0.nextHeld) = (was.next, was.nextHeld) }
-                $0.follow = was.follow
+                if was.next != nil { ($0.next, $0.nextHeld) = (was.next, was.next?.count) }   // its turn is over
+                ($0.follow, $0.landed, $0.userWrote) = (was.follow, was.landed, was.userWrote)
             }
         }
         existing(new)?.giveBack(try store.takeOwed(old) + (existing(old)?.takeOwed() ?? []))

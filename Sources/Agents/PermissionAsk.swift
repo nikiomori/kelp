@@ -129,7 +129,7 @@ extension Hooks {
     }
 
     /// An agent's own question as its row shows it.
-    static func asked(_ question: String) -> String {
+    public static func asked(_ question: String) -> String {
         let line = oneLine(question)
         return line.count > 126 ? String(line.prefix(125)) + "…" : line
     }
@@ -146,6 +146,12 @@ extension Session {
         return questions.count == 1 ? questions[0].question : nil
     }
 
+    /// `said`, its words in another language by what they were (`askWords`), and the question as its row has it.
+    public func asks(in said: [String: String]) -> [String: String] {
+        guard let told = questions?.first.flatMap({ said[$0.question] }) else { return said }
+        return said.merging([summary: Hooks.asked(told)]) { whole, _ in whole }
+    }
+
     /// The digit beside each of `answers`, which picks it: its own menu's, so a key known by heart from the terminal
     /// means the same here. nil for one without.
     public func keys(of answers: [String]) -> [String?] {
@@ -153,13 +159,18 @@ extension Session {
         return own.map { $0.isEmpty ? nil : $0 }
     }
 
+    /// Whether the row has the words of what it waits for. An agent may say only that it asks.
+    public var asksInWords: Bool { asksPermission || status == .waiting && (choices != nil || questions != nil) }
+
     /// Whether the session waits on a permission, such as "Claude needs your permission to use Bash" or a blocked OSC
     /// report of kind permission. Only a permission whose question shows all of it gets Allow / Deny where it's shown
-    /// (`Hooks.shownWhole`). A question of the agent's own is none, whatever it speaks of.
+    /// (`Hooks.shownWhole`). A question of the agent's own is none, whatever it speaks of, nor is one that only its
+    /// terminal takes an answer to: it has no `questionId`, and of Crush's the report says that its dialog wasn't read.
     public var asksPermission: Bool {
         if let own = questions?.first, Hooks.asked(own.question) == summary { return false }
         let summary = summary.lowercased()
-        return status == .waiting && Hooks.shownWhole(self.summary) && asksWhole == nil
+        return status == .waiting && questionId != "" && Hooks.shownWhole(self.summary) && asksWhole == nil
+            && self.summary != AgentMenu.crushsReport
             && (["permission", "approve", "allow"].contains { summary.contains($0) } || PasswordAsk.asks(self.summary))
     }
 }

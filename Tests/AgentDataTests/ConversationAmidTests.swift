@@ -59,6 +59,8 @@ private func queued(_ prompt: Any, _ second: Int, _ more: [String: Any] = ["orig
             "Build it", "Ran 1 command", "Only the debug one", "Ran 1 command", "Like this", "Ran 1 command", "Built."
         ])
     #expect(turns.map(\.amid) == [nil, nil, true, nil, true, nil, nil])
+    let last = ConversationTurns.last(inTail: try data(lines))
+    #expect(last.filter(\.amid).map(\.text) == ["Only the debug one", "Like this"])
     let sent = try #require(turns.first { $0.text == "Like this" }?.steps?.first)
     #expect(sent.pictures == 1)
     #expect(try StepResult.read(#require(sent.id), picture: 0, inTail: data(lines))?.picture == Data("A".utf8))
@@ -69,6 +71,27 @@ private func queued(_ prompt: Any, _ second: Int, _ more: [String: Any] = ["orig
     try data(lines).write(to: file)
     let given = try #require(Conversation(file: file)).turns.first
     #expect(given == .init(user: true, text: "Build it\n\nOnly the debug one\n\nLike this"))
+}
+
+private func command(_ name: String, _ args: String) -> String {
+    "<command-name>/\(name)</command-name>\n<command-args>\(args)</command-args>"
+}
+
+/// On the phone too no turn begins with a command that Claude Code answers itself, but one does with a command of the
+/// user's. The /rename that Kelp copies a chat with is nobody's message.
+@Test(
+    arguments: [
+        (command("compact", "Keep the tests"), "/compact Keep the tests", true),
+        (command("rename", "Retries"), "/rename Retries", true),
+        ("<command-message>review</command-message>\n" + command("review", "it"), "/review it", false),
+        ("What is a (fork)", "What is a (fork)", false),
+        (command("rename", "Retries" + ForkPoints.unseen), nil, false),
+        (command("rename", "Retries (fork)"), nil, false)
+    ] as [(String, String?, Bool)])
+func aCommandWithWordsOnThePhone(line: String, shown: String?, amid: Bool) throws {
+    let lines = [asked("Why?", 1), said("Because.", 2, stop: "end_turn"), asked(line, 3)]
+    let after = ConversationTurns.last(inTail: try data(lines)).dropFirst(2)
+    #expect(after.map(\.text) == [shown].compactMap { $0 } && after.allSatisfy { $0.amid == amid })
 }
 
 /// What the user said with a no is a message of theirs. Claude Code has it beside the call it refused; a helper's is in
@@ -133,7 +156,7 @@ private func queued(_ prompt: Any, _ second: Int, _ more: [String: Any] = ["orig
             "message": ["role": "assistant", "stopReason": stop, "content": [["type": "text", "text": words]]]
         ]
     }
-    for (stop, over) in [("stop", true), ("toolUse", nil), ("aborted", nil), ("error", nil)] as [(String, Bool?)] {
+    for (stop, over) in [("stop", true), ("toolUse", nil), ("aborted", false), ("error", nil)] as [(String, Bool?)] {
         #expect(ConversationTurns.chat(inTail: try data([pi("Hi", stop)]), cut: false).turns.first?.over == over)
     }
     let codex: [[String: Any]] = [
@@ -146,4 +169,28 @@ private func queued(_ prompt: Any, _ second: Int, _ more: [String: Any] = ["orig
         ["type": "event_msg", "timestamp": at(2), "payload": ["type": "task_complete", "turn_id": "t"]]
     ]
     #expect(ConversationTurns.chat(inTail: try data(codex), cut: false).turns.map(\.over) == [true])
+}
+
+/// Where the agent was stopped: amid its words, at work, or before anything came of the message. What it says once
+/// woken is an answer of its own.
+@Test func whereTheAgentWasStoppedIsNoted() throws {
+    let stop = "[Request interrupted by user]"
+    let claude =
+        [
+            asked("Look", 1), said("The first", 2, stop: ""), asked(stop, 3), said("It ended.", 4, stop: "end_turn"),
+            asked("Go on", 5)
+        ] + ran("a", 6) + [
+            asked("[Request interrupted by user for tool use]", 7), asked("Again", 8), asked(stop, 9), asked("Now", 10)
+        ]
+    let turns = ConversationTurns.chat(inTail: try data(claude), cut: false).turns
+    #expect(turns.map(\.text) == ["Look", "The first", "It ended.", "Go on", "Ran 1 command", "Again", "Now"])
+    #expect(turns.map(\.over) == [nil, false, true, nil, false, false, nil])
+    let codex: [[String: Any]] = [
+        [
+            "type": "response_item", "timestamp": at(1),
+            "payload": ["type": "message", "role": "user", "content": [["type": "input_text", "text": "Look"]]]
+        ],
+        ["type": "event_msg", "timestamp": at(2), "payload": ["type": "turn_aborted", "turn_id": "t"]]
+    ]
+    #expect(ConversationTurns.chat(inTail: try data(codex), cut: false).turns.map(\.over) == [false])
 }

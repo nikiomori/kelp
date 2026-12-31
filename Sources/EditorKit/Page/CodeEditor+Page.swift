@@ -17,6 +17,9 @@ extension CodeEditor {
     /// How the page's words look, for what the app draws among them.
     public struct PageText: Sendable {
         public let size: Double, line: Double, color: NSColor, background: NSColor
+        public init(size: Double, line: Double, color: NSColor, background: NSColor) {
+            (self.size, self.line, self.color, self.background) = (size, line, color, background)
+        }
     }
     public var pageText: PageText {
         let look = textView.page.look

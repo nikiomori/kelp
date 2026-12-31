@@ -1,9 +1,10 @@
-import Core
+import AppKit
 import Foundation
 import TestSupport
 import Testing
 
 @testable import BuiltinBrowser
+@testable import Core
 @testable import KelpKit
 
 /// Which of Bitwarden's logins Kelp may type on a page: those saved for its site, over https, that don't want the
@@ -149,7 +150,7 @@ extension OneAtATime {
             bitwarden.tool = tool
             #expect(try await page.run(.login)["accounts"] == .array([]))   // no Bitwarden here: nothing to offer
             bitwarden.isInstalled = { true }
-            #expect(try await page.run(.reload)["form"]?["manager"] == "Bitwarden")   // so the agent tries `login`
+            #expect(try await page.run(.reload)["form"]?["others"] == "Bitwarden")   // so the agent tries `login`
             #expect(!bitwarden.mayHelp(at: "http://localhost:3000"))
             func asked(_ answer: JSONValue, _ kind: PasswordAsk.Kind) -> JSONValue? {
                 #expect(answer["ask"]?["kind"] == .string(kind.rawValue), "\(answer)")
@@ -175,14 +176,14 @@ extension OneAtATime {
             // The answer is kept in Kelp, the password isn't.
             let lent = try await page.passwords.lent().filter { $0.login.origin == site }
             #expect(lent.map(\.login.username) == ["ada"] && lent.first?.manager == "Bitwarden")
-            #expect(lent.first?.user?.title == "Search ranking" && lent.first?.ruling == .use)
+            #expect(lent.first?.user?.title == "Search ranking" && lent.first?.rule == .use)
             #expect(try await page.passwords.entries().allSatisfy { $0.login.origin != site })
             let login = try #require(lent.first?.login)
             await #expect(throws: (any Error).self) { try await page.passwords.password(for: login) }
 
             try await page.run(.open, ["url": .string(site + "/login")])
             let listed = try await page.run(.login)
-            #expect(listed["accounts"] == .array([.object(["user": "ada"])]) && listed["manager"] == "Bitwarden")
+            #expect(listed["accounts"] == .array([.object(["user": "ada"])]) && listed["others"] == "Bitwarden")
             #expect(try await page.run(.login, ["account": "ada"])["ask"] == nil)   // not asked again
             #expect(page.site.seen.last == "GET /home")
 
@@ -193,11 +194,202 @@ extension OneAtATime {
             // Closed, it asks to be opened. Hidden from agents, the login isn't there for them.
             bitwarden.lock()
             _ = try await asked(page.run(.login, ["account": "ada"]), .unlock)
-            try await page.passwords.setTags([BrowserPasswords.Tag.hidden], for: login)
+            try await page.passwords.set(.hidden, for: [login])
             #expect(await page.refused(.login, ["account": "ada"]).contains("No account ada"))
             try await page.passwords.remove(login)
             let left = try await page.passwords.lent().map(\.login)
             #expect(!left.contains(login))
+        }
+    }
+}
+
+/// A login is listed once, under the first address Kelp may type it at. One without a username or an https address
+/// isn't.
+@Test func aManagersLoginIsListedUnderOneAddress() {
+    let rows: [(uris: [String], user: String?, listed: String?)] = [
+        (["https://www.shop.example/login?a=1"], "robin", "https://www.shop.example"),
+        (["shop.example"], "robin", "https://shop.example"),
+        (["androidapp://a", "http://b.example", "https://c.example", "https://d.example"], "sam", "https://c.example"),
+        (["http://plain.example"], "robin", nil), ([], "robin", nil), (["https://shop.example"], nil, nil),
+        (["https://shop.example/again"], "robin", nil)   // there already
+    ]
+    let saved = rows.map { FoundLogin.Saved(addresses: $0.uris, username: $0.user, password: "x") }
+    #expect(FoundLogin.listed(saved).map(\.origin) == rows.compactMap(\.listed))
+}
+
+/// What a file has is there when Bitwarden has it for the site, with that password. Another password counts only for
+/// the very same address: elsewhere on the site it may be another account's, so the file's comes in too.
+@Test func aFileIsComparedWithAllOfBitwarden() async throws {
+    let items = [
+        bitwardenItem("robin", ["https://shop.example/login", "https://pay.example"], "p1"),
+        bitwardenItem("guarded", ["https://bank.example"], "p2", ["reprompt": 1]),
+        bitwardenItem("gone", ["https://bank.example"], "p3", ["deletedDate": "2026-01-01"])
+    ]
+    let rows: [(site: String, user: String, password: String, found: String)] = [
+        ("shop.example", "robin", "p1", "same"), ("admin.shop.example", "robin", "p1", "same"),
+        ("pay.example", "robin", "old", "other"), ("admin.shop.example", "robin", "old", "new"),
+        ("shop.example", "sam", "p1", "new"), ("mail.example", "robin", "p1", "new"),
+        ("bank.example", "guarded", "p2", "same"), ("bank.example", "gone", "p3", "new")
+    ]
+    for row in rows {
+        let login = try #require(BrowserPasswords.Login(site: row.site, username: row.user))
+        let there = await Bitwarden.compare([.init(login: login, password: row.password)], with: items)
+        let found = there.same.contains(login) ? "same" : there.other.contains(login) ? "other" : "new"
+        #expect(found == row.found, "\(row)")
+    }
+}
+
+extension OneAtATime {
+    /// A file's logins go to Bitwarden as logins of their own, also beside one of the same site and name. When its
+    /// server takes no more for now, the rest goes a little later.
+    @Test(.timeLimit(minutes: 1)) func aFilesLoginsMoveToBitwardenInRounds() async throws {
+        _ = testHome
+        _ = NSApplication.shared   // giving up would show a banner
+        let app = AppModel(), bitwarden = Bitwarden.of(app), passwords = BrowserPasswords(store: nil)
+        try await passwords.removeAll()
+        let kept = bitwardenItem("robin", ["https://shop.example"], "mine", ["id": "1"])
+        let tool = try standIn([
+            "items.json": String(decoding: JSONEncoder().encode([kept]), as: UTF8.self), "takes": "2"
+        ])
+        defer { drop(tool) }
+        (bitwarden.tool, bitwarden.account, bitwarden.pace) = (tool, "robin@example.com", .milliseconds(20))
+        try await bitwarden.unlock(phrase)
+        await LoginSources.list(app)
+        let file = tool.folder.appendingPathComponent("Google Passwords.csv")
+        try """
+        name,url,username,password,note
+        a,https://shop.example/login,robin,mine,
+        b,https://admin.shop.example,robin,p1,
+        c,https://www.shop.example,robin,p2,
+        d,https://mail.example,robin,p3,
+        e,https://pay.example,sam,p4,
+        f,https://pay.example,ada,p5,
+        """.write(to: file, atomically: true, encoding: .utf8)
+        let found = try await PasswordImport.read(file, for: nil, beside: bitwarden)
+        #expect(found.manager == "Bitwarden" && found.new.count == 5)
+        #expect(found.had == [.init(place: "Bitwarden", same: 1, other: 0), .init(place: "Kelp", same: 0, other: 0)])
+        // Agents ask about what goes to Bitwarden, also before it is there, and the sheet says so.
+        try await passwords.setUndecided(.use)
+        let opened = try await PasswordImport.read(file, for: nil, beside: bitwarden)
+        #expect(opened.rule(stays: false) == .ask && opened.rule(stays: true) == .use)
+        try await passwords.add(found.new, for: found.manager)
+        let waiting = try await passwords.entries()
+        #expect(waiting.count == 5 && waiting.allSatisfy { $0.rule == .ask })   // safe before the first one moves
+        try await passwords.setUndecided(.ask)
+        bitwarden.moveIn()
+        #expect(try await waitFor(20) { try await passwords.entries().isEmpty })
+        #expect(
+            try bitwardensOwn(tool).sorted() == [
+                "ada: p5", "robin: mine", "robin: p1", "robin: p2", "robin: p3", "sam: p4"
+            ])
+        let there = Set(bitwarden.saved ?? [])
+        #expect(found.new.allSatisfy { there.contains($0.login) })   // what the sheet counts
+        try await passwords.removeAll()
+    }
+
+    /// A password saved in a space with logins of its own goes to Bitwarden as any other.
+    @Test(.timeLimit(minutes: 1)) func aSpacesPasswordMovesToBitwardenToo() async throws {
+        let rig = try AskRig(), bitwarden = Bitwarden.of(rig.app), tool = try standIn()
+        defer {
+            rig.window.orderOut(nil)
+            drop(tool)
+        }
+        rig.place.all.add("Work")
+        rig.place.all.change(rig.place.all.current) { $0.ownLogins = true }
+        let store = try #require(rig.place.all.logins(of: rig.place.all.current)),
+            vault = BrowserPasswords(store: store)
+        let ada = try #require(BrowserPasswords.Login(site: "shop.example", username: "ada"))
+        (bitwarden.tool, bitwarden.account) = (tool, "robin@example.com")
+        try await bitwarden.unlock(phrase)
+        try await vault.save("secret", for: ada)
+        await bitwarden.take(ada, from: store)
+        await bitwarden.moving?.value
+        #expect(try bitwardensOwn(tool) == ["ada: secret"])
+        #expect(try await vault.entries().isEmpty)
+        try await vault.removeAll()
+    }
+
+    /// The Passwords tab lists all that Bitwarden has while it is open, but for what Kelp may not type, and what moves
+    /// there meanwhile. Closed, it says nothing.
+    @Test(.timeLimit(minutes: 1)) func bitwardensLoginsAreListedWhileItIsOpen() async throws {
+        _ = testHome
+        let app = AppModel(), bitwarden = Bitwarden.of(app), passwords = BrowserPasswords(store: nil)
+        try await passwords.removeAll()
+        let items = [
+            bitwardenItem("robin", ["https://shop.example"]), bitwardenItem("sam", ["https://mail.example"]),
+            bitwardenItem("guarded", ["https://bank.example"], "x", ["reprompt": 1]),
+            bitwardenItem("gone", ["https://bank.example"], "x", ["deletedDate": "2026-01-01"]),
+            bitwardenItem("passkey", ["https://bank.example"], nil),
+            bitwardenItem("empty", ["https://bank.example"], "")
+        ]
+        let tool = try standIn(["items.json": String(decoding: JSONEncoder().encode(items), as: UTF8.self)])
+        defer { drop(tool) }
+        (bitwarden.tool, bitwarden.account) = (tool, "robin@example.com")
+        @MainActor func listed() async throws -> [String] {
+            await LoginSources.list(app)
+            return try await passwords.entries(with: LoginSources.theirs(app)).map(\.login.username)
+        }
+        #expect(try await listed().isEmpty && bitwarden.saved == nil)
+        try await bitwarden.unlock(phrase)
+        #expect(try await listed() == ["sam", "robin"])
+
+        let ada = try #require(BrowserPasswords.Login(site: "https://new.example", username: "ada"))
+        try await passwords.save("secret", for: ada)
+        try await passwords.set(.ask, for: [ada])
+        await bitwarden.take(ada, from: nil)
+        await bitwarden.moving?.value
+        #expect(try await passwords.entries().isEmpty)
+        let entries = try await passwords.entries(with: LoginSources.theirs(app))   // not asked again
+        #expect(entries.map(\.login.username) == ["sam", "ada", "robin"] && entries.allSatisfy { $0.manager != nil })
+        #expect(try await LoginSources.password(for: ada, in: "Bitwarden", app) == "secret")
+        bitwarden.lock()
+        #expect(bitwarden.saved == nil)
+        #expect(try await passwords.entries(with: LoginSources.theirs(app)).map(\.login) == [ada])
+        try await passwords.removeAll()
+    }
+
+    /// What the user says of a login in the list holds wherever that login is for, also at another address than the one
+    /// it is listed under. A login they didn't decide on follows the setting for those, but is asked about at the least:
+    /// "may use" is said of a manager's login itself.
+    @Test(.timeLimit(minutes: 1), arguments: [BrowserPasswords.Rule.use, .ask, .hidden], [true, false])
+    func aRuleSetInTheListHoldsOnAllOfALoginsSites(rule: BrowserPasswords.Rule, itself: Bool) async throws {
+        try await withSite("/login") { page in
+            let bitwarden = Bitwarden.of(page.app), site = page.site.origin
+            let kept = bitwardenItem("ada", ["https://shop.example", site], "pa+ss wörd&1")
+            let tool = try standIn(["items.json": String(decoding: JSONEncoder().encode([kept]), as: UTF8.self)])
+            defer { drop(tool) }
+            (bitwarden.tool, bitwarden.account) = (tool, "robin@example.com")
+            try await bitwarden.unlock(phrase)
+            await LoginSources.list(page.app)
+            let listed = try await page.passwords.entries(with: LoginSources.theirs(page.app)).filter {
+                $0.manager != nil
+            }
+            let login = try #require(listed.first?.login)
+            #expect(listed.count == 1 && login.origin == "https://shop.example" && listed.first?.rule == .ask)
+            if itself {
+                try await page.passwords.set(rule, for: [login], in: [login: "Bitwarden"])
+            } else {
+                try await page.passwords.setUndecided(rule)
+            }
+            let answer = try await page.run(.login)
+            switch itself ? rule : max(.ask, rule) {
+            case .use:
+                #expect(answer["page"]?.string?.contains("Hi, ada") == true, "\(answer)")
+                let used = try await page.passwords.entries(with: LoginSources.theirs(page.app)).first {
+                    $0.login == login
+                }
+                #expect(used?.user?.title == "Search ranking" && used?.used != nil)
+            case .ask:
+                #expect(answer["ask"]?["user"] == "ada", "\(answer)")
+                let signedIn = try await page.run(.login, ["allowed": try #require(answer["ask"])])
+                #expect(signedIn["page"]?.string?.contains("Hi, ada") == true, "\(signedIn)")
+                #expect(try await page.passwords.rules(of: [(login, login)], in: "Bitwarden") == [.use])
+            case .hidden:
+                #expect(answer["accounts"] == .array([]) && answer["ask"] == nil, "\(answer)")
+                #expect(await page.refused(.login, ["account": "ada"]).contains("No account ada"))
+            }
+            try await page.passwords.setUndecided(.ask)
+            try await page.passwords.remove(login)
         }
     }
 }
@@ -216,7 +408,7 @@ extension OneAtATime {
             (bitwarden.tool, bitwarden.account) = (tool, "robin@example.com")
             try await bitwarden.unlock(phrase)
             let login = try #require(BrowserPasswords.Login(site: site, username: account))
-            try await page.passwords.lend(login, from: bitwarden.name)
+            try await page.passwords.set(.use, for: [login], in: [login: bitwarden.name])
             if account == "wrong" {
                 #expect(
                     await page.refused(.login, ["account": "wrong"]).contains("didn't take it. It says: Wrong code"))
@@ -286,8 +478,8 @@ private let phrase = "made-up master"
 
 /// A folder with a program in the tool's place that asks, answers and serves as `bw` does, for the master password
 /// `phrase`. `files` go beside it: `items.json` is the account's vault, where it saves too, `wants-code` makes it ask
-/// for 123456, and with `offline` or `refuses` it saves nothing. `slow` is the real
-/// tool's pace.
+/// for 123456, and with `offline` or `refuses` it saves nothing. `takes` is how many it saves after each sync; it words
+/// the refusal in the tool's two ways by turns. `slow` is the real tool's pace.
 func standIn(_ files: [String: String] = [:]) throws -> BitwardenTool {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bw-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -325,7 +517,11 @@ private let script = #"""
     my $home = $ENV{BITWARDENCLI_APPDATA_DIR};
     sub note { open(my $f, '>>', "$home/heard"); print $f "@_\n"; close $f; }
     sub kept { open(my $f, '<', "$home/$_[0].json") or return []; local $/; return decode_json(<$f>); }
-    sub keep { open(my $f, '>', "$home/$_[0].json"); print $f encode_json($_[1]); close $f; }
+    # Beside, then renamed: a test that reads meanwhile finds it whole.
+    sub keep {
+        open(my $f, '>', "$home/$_[0].new"); print $f encode_json($_[1]); close $f;
+        rename("$home/$_[0].new", "$home/$_[0].json");
+    }
     sub fail { print STDERR "\n\e[2K$_[0]\n"; exit 1; }
     sub ask { print STDERR "? $_[0] \e[37D\e[37C"; my $said = <STDIN>; chomp $said; return $said; }
     if ($ARGV[0] eq 'hang') { note('hang', $$); print STDERR "working"; sleep 60; }
@@ -337,7 +533,8 @@ private let script = #"""
         fail('Two-step token is invalid. Try again.') if $code ne '123456';
     }
     exit 0 if $ARGV[0] ne 'serve';
-    my $open = 0;
+    my ($open, $took, $refused) = (0, 0, 0);
+    my $takes = do { open(my $f, '<', "$home/takes"); <$f> || 0 };
     open(my $out, '>&=', 0);
     $out->autoflush(1);
     while (my $line = <STDIN>) {
@@ -357,8 +554,12 @@ private let script = #"""
             $wrong = 'fetch failed';
         } elsif ($path eq '/sync') {
             open(my $f, '>', "$home/synced"); close $f;
-        } elsif ($path =~ m{^/list/object/(items\?url=https%3A%2F%2F|folders$)}) {
+            $took = 0;
+        } elsif ($path =~ m{^/list/object/(items(?:\?url=https%3A%2F%2F.*)?|folders)$}) {
             $data = {object => 'list', data => kept($1 eq 'folders' ? 'folders' : 'items')};
+        } elsif ($takes && $path eq '/object/item' && $took++ >= $takes) {
+            $wrong = $refused++ % 2 ? 'Rate limit exceeded. Try again later.'
+                : 'CreateCipherError: error in response: status code 429 Too Many Requests: {"object":"error"}';
         } elsif (-e "$home/refuses") {
             $wrong = 'Items belong to the organization here.';
         } elsif ($path =~ m{^/object/(item|folder)(?:/(.+))?$}) {

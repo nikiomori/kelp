@@ -110,18 +110,25 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var status: AgentStatus {
         didSet {
             guard status != oldValue else { return }
-            statusAt = Date()
-            if status.isAtWork, !oldValue.isAtWork { turnAt = statusAt }
+            let now = Date()
+            if oldValue == .waiting, status == .working {
+                waited = (waited ?? 0) + now.timeIntervalSince(statusAt ?? now)
+            }
+            statusAt = now
+            if status.isAtWork, !oldValue.isAtWork { (turnAt, waited) = (now, nil) }
             if status != .paused { interruptedAt = nil }   // back at work (or ended): no longer cut short
             if status == .exited || status == .paused { passwordPrompt = nil }   // nobody waits at the prompt now
             // A Stop that waits for a subagent keeps the session working. When the turn is cut short, no hook says the
             // subagents ended, so they are cleared here.
             if !status.isAtWork { (subagents, subagentTasks, subagentRuns, step) = (nil, nil, nil, nil) }
+            if status != .working { failing = nil }   // it stopped, asks or ended
         }
     }
     /// When `status` last changed ("working for 4m", "done 2h ago"), and when it last went to work, which a question in
     /// the middle of the turn doesn't move. nil for sessions older than these fields.
     public var statusAt: Date?, turnAt: Date?
+    /// For how many seconds of the turn that began at `turnAt` the agent waited for an answer. nil for none.
+    public var waited: Double?
     public var unread: Bool
     public var pid: Int32
     public var createdAt: Date
@@ -161,7 +168,7 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var tmux: String?
     /// The current Codex thread reported by a host hook, kept after the terminal closes or its log is trimmed.
     public var codexThread: UUID?
-    /// The /goal the agent works toward: Claude Code checks it after each turn and goes on until it is met. nil: none.
+    /// The /goal it works toward, turn after turn, until Claude Code's check or Codex itself says it is met. nil: none.
     public var goal: String?
     /// Commands the agent started in the background that were still running when its turn ended, such as a test run it
     /// waits for or a dev server.
@@ -175,19 +182,20 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var answered: Bool?
     /// The answers of the one question it waits on, picked by label in `session.choose` (none: only words answer it),
     /// what each means ("" if unsaid) and its digit in the agent's own menu ("" for none, nil for 1, 2, 3). nil else.
-    public var choices: [String]?, choiceNotes: [String]?, choiceKeys: [String]?, choiceAt: Int?   // marked at first
+    public var choices: [String]?, choiceNotes: [String]?, choiceKeys: [String]?, choiceAt: Int?   // marked (-1: none)
     /// What a dialog of several questions, or one that takes several answers, asks: `session.answer` answers it whole.
     public var questions: [SessionQuestion]?
     /// Messages held until the agent's turn ends (`session.next`), in the order they go in.
     public var next: [String]?
-    /// How many of them, from the first, wait for the user to send them: their turn was stopped, or failed.
+    /// How many of them, from the first, wait for the user to send them: their turn was stopped, failed, or left the
+    /// chat.
     public var nextHeld: Int?
     /// What `session.choose`'s "session" allows for this chat, in words ("npm test commands"), when the agent offers.
     public var allowsForSession: String?
     /// The whole command a permission asks to run, when `summary` has only its first line.
     public var asksWhole: String?
-    /// What else its dialog says, for an agent whose question is read off its screen.
-    public var asksNote: String?
+    /// What else its dialog says, read off its screen, and which question it is ("": only its terminal has answers).
+    public var asksNote: String?, questionId: String?
     /// True while the program waits for a password (its terminal reads without echo, as sudo, ssh and `read -s` do):
     /// the app types there in Secure Keyboard Entry and shows a lock. nil otherwise, and once the line is sent.
     public var passwordPrompt: Bool?
@@ -228,16 +236,19 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// or a wake reaches the same server. They are stored and shown as the command line is: not for secrets.
     public var env: [String: String]?
     public var typed: TypedAgent?   // Set while an agent the user typed into this terminal runs (`TypedAgent`).
+    public var landed: Date?, userWrote: Bool?   // When its goal's task was merged, and if it stays (`FinishedChat`).
     /// The session whose program asked for this one (`session.create` from inside a session, `--outlive` too). The
     /// daemon sets it from the caller's process, never from what the caller sent, so an agent may act on what it
     /// started and nothing more.
     public var origin: String?
-    /// Whether Claude Code got Kelp's browser skill, and why ("on · Vite in package.json"). nil for agents without
-    /// skills.
+    /// Whether Claude Code got Kelp's browser skill, and why ("on · Vite in package.json"). nil for other agents.
     public var browser: String?
     /// Set when the session is working but nothing has been heard from it for minutes (no hook, or no output for an
     /// agent without hooks). The sidebar then says "quiet 34m", not a working ring. nil while news keeps coming.
     public var quietSince: Date?
+    /// The working agent's request to the model fails, and it sends it again by itself (`FailingOnScreen`). nil once
+    /// one gets through. It isn't stored.
+    public var failing: ConversationEvent.Failing?
     /// The artifact page the agent works with in this turn (`SessionPage`), from its hooks: Artifacts Overview shows
     /// its face on that page. nil between turns, and while the turn touched no page.
     public var page: SessionPage?
@@ -366,22 +377,6 @@ public struct Session: Codable, Sendable, Equatable, Revised {
         return (1...127).contains(code) || Self.crashSignals.contains(Int32(clamping: code - 128))
     }
     private static let crashSignals = [SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE, SIGTRAP]
-}
-
-extension [Session] {
-    /// Returns the agents that `id` started and that haven't ended, plus the agents those started, all the way down.
-    public func children(of id: String) -> [Session] {
-        filter { $0.parent == id && $0.status != .exited }.flatMap { [$0] + children(of: $0.id) }
-    }
-
-    /// Returns a sentence for a question about ending `ids`, saying that the agents they started end with them. Empty
-    /// when they started none.
-    public func childrenWords(of ids: [String]) -> String {
-        let startedCount = filter {
-            $0.parent.map(ids.contains) == true && $0.status != .exited && !ids.contains($0.id)
-        }.count
-        return startedCount == 0 ? "" : " " + String(localized: "\(startedCount) agents they started end too.")
-    }
 }
 
 extension Worktree {

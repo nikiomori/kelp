@@ -146,6 +146,50 @@ extension OneAtATime {
             #expect(rig.notifier.posted["s2"] == nil)
         }
 
+        /// An agent may say that it asks before it says what. It is told a moment later, in the words that came by
+        /// then, unless it has its answer.
+        @Test func aQuestionIsToldInTheWordsThatCameAfterIt() async throws {
+            let rig = try PageRig(), app = rig.app
+            defer { rig.end() }
+            var told: [String: String] = [:]
+            rig.bench.answerHere = { chat, _ in
+                told[chat.id] = chat.summary
+                return true
+            }
+            for chat in [2, 1] {
+                let before = app.sessions[chat]
+                app.sessions[chat].status = .waiting
+                rig.notifier.statusChanged(app.sessions[chat], before)
+            }
+            #expect(told.isEmpty)
+            (app.sessions[1].summary, app.sessions[1].choices) = ("Which limit?", ["Three", "Five"])
+            app.sessions[2].status = .working
+            #expect(try await waitFor(10) { !told.isEmpty })
+            #expect(told == ["s2": "Which limit?"])
+        }
+
+        /// The chat in front of the user gets no banner, so VoiceOver says what it came to, once.
+        @Test func whatTheChatInSightCameToIsSaid() throws {
+            let rig = try PageRig(.chats), app = rig.app
+            defer { rig.end() }
+            var said: [String] = []
+            rig.notifier.looksAt = { $0.id == "s1" }
+            rig.notifier.speak = { said.append($0) }
+            func now(_ chat: Int, _ status: AgentStatus, _ words: String) {
+                let before = app.sessions[chat]
+                (app.sessions[chat].status, app.sessions[chat].summary) = (status, words)
+                app.sessions[chat].unread = status == .done
+                rig.notifier.statusChanged(app.sessions[chat], before)
+                rig.notifier.statusChanged(app.sessions[chat], app.sessions[chat])   // told again, it is no news
+            }
+            for chat in [0, 1] {
+                now(chat, .waiting, "Allow npm test?")
+                now(chat, .working, "")
+                now(chat, .done, "What it said before")
+            }
+            #expect(said == ["Chat 1 needs you: Allow npm test?", "Chat 1 finished"])
+        }
+
         /// Held while the user types, news is counted at the top too if they are at a page by then, and else told.
         @Test(arguments: [true, false]) func whatWasHeldIsToldWhereTheUserIs(atPage: Bool) throws {
             let rig = try PageRig(), app = rig.app, notifier = rig.notifier

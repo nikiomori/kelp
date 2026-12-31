@@ -78,6 +78,18 @@ extension ChatModel {
         menu.add(String(localized: "Quote in Message")) { field.quote(words) }
         return menu
     }
+
+    /// The menu over a link in the words, to a page or to a file they name.
+    func menu(for link: URL) -> NSMenu {
+        let menu = NSMenu(), isFile = link.isFileURL
+        menu.add(isFile ? String(localized: "Open") : String(localized: "Open Link")) { [weak self] in
+            self?.open(link)
+        }
+        menu.add(isFile ? String(localized: "Copy Path") : String(localized: "Copy Link")) {
+            copyText(isFile ? link.path(percentEncoded: false) : link.absoluteString)
+        }
+        return menu
+    }
 }
 
 /// The card they are asked and answered on, over the chat's right side.
@@ -90,7 +102,7 @@ struct ChatAsideCard: View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             HStack(spacing: Metrics.gapWide) {
                 Image(systemName: "questionmark.bubble").font(.symbol(Metrics.iconSmall)).foregroundStyle(.secondary)
-                Text("Aside").font(.ui(TextSize.body, weight: .semibold))
+                Text("Aside").font(.chat(TextSize.body, weight: .semibold))
                 Spacer(minLength: 0)
                 Button {
                     model.closeAside()
@@ -105,7 +117,7 @@ struct ChatAsideCard: View {
             }
             .frame(maxHeight: room, alignment: .top).fixedSize(horizontal: false, vertical: true)
             if let failed = aside.failed {
-                Text(verbatim: failed).font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                Text(verbatim: failed).font(.chat(TextSize.body)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ChatAsideField(model: model, placeholder: placeholder)
@@ -113,7 +125,7 @@ struct ChatAsideCard: View {
                 .background(
                     Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
             if aside.asking == nil, let words = aside.words, let conversation = aside.conversation {
-                HStack(spacing: Metrics.gapWide) {
+                ButtonsRow(under: .leading) {
                     Button(String(localized: "Add to Message")) {
                         field.add(words)
                         model.closeAside()
@@ -136,21 +148,22 @@ struct ChatAsideCard: View {
 
     private var talk: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
-            Text(verbatim: aside.quote).font(.ui(TextSize.body)).foregroundStyle(.secondary).lineLimit(3)
+            Text(verbatim: aside.quote).font(.chat(TextSize.body)).foregroundStyle(.secondary).lineLimit(3)
                 .padding(.leading, Metrics.inset)
                 .overlay(alignment: .leading) {
                     Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: Metrics.underline)
                 }
             ForEach(aside.said) { said in
-                Text(verbatim: said.question).font(.ui(TextSize.body, weight: .semibold))
+                Text(verbatim: said.question).font(.chat(TextSize.body, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 let text = said.answer ?? model.app.latest(AsideEvent.self, said.id)?.text ?? ""
                 if text.isEmpty {
-                    Text("Working").font(.ui(TextSize.body)).workingLight()
+                    Text("Working").font(.chat(TextSize.body)).workingLight()
                 } else {
                     AnswerText(
                         turn: "aside", blocks: model.told(text, open: said.answer == nil),
-                        code: Color(nsColor: model.app.themes.codeInk), needle: "", model: model, fadesOver: .cardGround
+                        code: Color(nsColor: model.app.themes.codeInk), needle: "", model: model,
+                        fadesOver: .cardGround, isWritten: said.answer == nil
                     )
                 }
             }
@@ -183,6 +196,7 @@ private struct ChatAsideField: NSViewRepresentable {
         return prompt
     }
     func updateNSView(_ prompt: StartPrompt, context: Context) {
+        prompt.size = TextSize.body * ChatText.scale
         if prompt.placeholder != placeholder { prompt.placeholder = placeholder }
     }
 }

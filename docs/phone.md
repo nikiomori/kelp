@@ -5,16 +5,21 @@ a notification when one needs you. It's a web page, not an app from a store, and
 
 The chats that need you are together at the top, the one that has waited longest first, each a card with its question and
 its answers. Under them it looks like Kelp's sidebar: each project with its other chats, a chat's state in its name (red
-when it failed, bold when it finished and you haven't looked), its plan's progress, and the chats of no project under
-Chats. The plans' limits are one line at the foot, those the sidebar's foot shows by its settings; a tap opens their
-names and windows. Under a project's chats are the list panels of your extensions: a tap runs the panel's command on the
-Mac and shows its rows.
+when it failed, bold when it finished and you haven't looked), its plan's progress or why its requests to the model
+fail, and the chats of no project under Chats. The plans' limits are one line at the foot, those the sidebar's foot
+shows by its settings; a tap opens their names and windows. Under a project's chats are the list panels of your
+extensions: a tap runs the panel's command on the Mac and shows its rows.
 
 A chat reads as the Mac's Chat does: your messages on a block, the agent's words, and a grey line for what it did in
 between. A tap on that line opens its steps: the files it read and edited and the commands it ran, without what they
-printed. The newest 64 KB of steps are sent. While the agent works, the last line is what it runs now, and one line over
-the field is its plan. A question or a permission is asked in the field itself. Stop stands in Send's place while the
-agent works and you have typed nothing.
+printed. The newest 64 KB of steps are sent. While the agent works, the last line is what it runs now, or why a request
+to the model failed and when it is sent again, and one line over the field is its plan. A question or a permission is
+asked in the field itself. Stop stands in Send's place while the agent works and you have typed nothing.
+
+An agent's words show while it writes them, as on the Mac. At the end of the chat the page follows them; scrolled up, it
+stays where you read until you send something. The page asks for them only while you look at the chat, three times a
+second at most, and gets only what is new; put the phone away and it stops asking. The words of Antigravity, Cursor,
+Droid and an OpenBot bot come once they are in the agent's file, and a shared chat's page shows finished messages alone.
 
 ## How a phone gets to your Mac
 
@@ -103,8 +108,9 @@ For OMP it reads the conversation the process has open, not the most recently ch
 Where the Mac has a language beside English, Translate to … in ⋯ shows what an agent says in it. It is the switch of the
 Mac's own chat: turned on in one place, it is on in the other. The Mac translates (macOS 26.4 or later), so no text goes
 to a translation service, and only Kelp's window can have macOS do it: with Kelp closed the phone shows what it had
-translated already and the original of the rest, and says why. What an agent did is told in the phone's language either
-way, English or Russian.
+translated already and the original of the rest, and says why. Words that are being written show as they are, and in
+your language once their paragraph is whole. What an agent did is told in the phone's language either way, English or
+Russian.
 
 While Settings › Agents has "Talk to Agents Overview" On Phone or Everywhere, the line under the list writes to Agents
 Overview, the agent for every project, and shows its conversation with the chats it names as rows to tap. It is the same
@@ -155,16 +161,19 @@ tailnet can open it. The Mac has to be awake.
 ## Check it yourself
 
 - Run `node --test Tests/Phone/markdown.test.mjs` to check how the phone displays an agent's Markdown.
-  `Tests/Phone/api.test.mjs` checks how it reads an agent's question, and `Tests/Phone/words.test.mjs` that no word of
+  `Tests/Phone/api.test.mjs` checks how it reads an agent's question, `Tests/Phone/russian.test.mjs` that the page has
+  Russian for what Kelp itself says in English (`js/russian.js`), and `Tests/Phone/words.test.mjs` that no word of
   the page is listed twice.
 - From the repository root, run `python3 -m http.server --bind 127.0.0.1` and open
   `http://127.0.0.1:8000/Tests/Phone/conversation.html` to check live updates, scrolling, a question's answers and Copy
   with a sample chat, and `Tests/Phone/list.html` for This Session, Allow All, plans, Chats and the limits.
   `Tests/Phone/overview.html` checks the line to Agents Overview, its conversation and what finished while
-  you were away. `Tests/Phone/sending.html` checks a dialog of several questions and the replies that wait for the turn's
-  end. `Tests/Phone/menu.html` checks a chat's menu, its terminal and keys, and what the phone is told of.
+  you were away. `Tests/Phone/sending.html` checks a dialog of several questions, the replies that wait for the turn's
+  end, and where the page goes with what you send. `Tests/Phone/menu.html` checks a chat's menu, its terminal and keys,
+  and what the phone is told of.
   `Tests/Phone/needs.html` checks the chats that need you, New Chat and the limits' line. `Tests/Phone/shared.html` checks the page of a shared chat,
-  `Tests/Phone/panel.html` an extension's panels, `Tests/Phone/chat.html` a run's steps, the plan's line and Stop.
+  `Tests/Phone/panel.html` an extension's panels, `Tests/Phone/chat.html` a run's steps, the plan's line and Stop,
+  `Tests/Phone/live.html` an agent's words while it writes them.
 - `swift test --filter 'aPhone|aSubscription|thePhones|aBusyPhonePort|phoneStateChanges|onlyKelps|boxesNodeSealedOpen|aPushIs|noNumberCountsTwice|aSharedLink'`: boxes sealed by
   another implementation opened here, the replay rules, RFC 8291's Appendix A as the push vector, a phone pairing and
   allowing end to end, This Session, the limits.

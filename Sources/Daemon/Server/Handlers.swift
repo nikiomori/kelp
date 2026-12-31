@@ -42,8 +42,7 @@ struct Fence {
     /// Whether the method answers an agent's question (Allow / Deny). Only the user may answer, so it is never accepted
     /// from a session an agent runs or started, which could approve its own question or another agent's.
     var answersQuestion: Bool = false
-    /// The workspace the method works in (`kelp browser`'s tabs, a port's process). An agent works only in its own
-    /// workspace, whose pages may carry the user's logins that the agent was let into.
+    /// The workspace the method works in, only its own for an agent: another's pages may carry the user's logins.
     var inWorkspace: String?
     /// A folder the method writes in (an artifact's `cwd`), held like `inWorkspace` to the workspace that holds it. A
     /// folder outside every workspace (a chat with no project) is open to anyone.
@@ -99,6 +98,7 @@ extension ChatReopening: DaemonService { static func of(_ d: Daemon) -> Self { .
 extension AgentAddons: DaemonService {
     static func of(_ daemon: Daemon) -> AgentAddons { .init(setup: daemon.sessions.setup, live: daemon.sessions.live) }
 }
+extension ChatSearch: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.sessions) } }
 extension SessionSetup: DaemonService { static func of(_ daemon: Daemon) -> SessionSetup { daemon.sessions.setup } }
 extension SessionProcesses: DaemonService { static func of(_ d: Daemon) -> SessionProcesses { d.sessions.processes } }
 extension Turns: DaemonService { static func of(_ daemon: Daemon) -> Turns { daemon.sessions.turns } }

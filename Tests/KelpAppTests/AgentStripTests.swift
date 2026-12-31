@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import DesignKit
 import TestSupport
 import Testing
 
@@ -125,6 +126,34 @@ extension StripPlaceTests {
         rig.app.sessions = []
         #expect(try await waitFor { !strip.isShowing })
     }
+
+    /// A strip that begins to fade and is wanted again before the screen drew any of it stays: behind a closed lid it
+    /// would be gone when the lid opens, with an agent's question on it.
+    @Test(arguments: [nil, .left] as [StripEdge?]) func aStripWantedAgainAtOnceStays(edge: StripEdge?) async throws {
+        StripPlace.save(edge.map { StripPlace(corner: .bottomLeft, display: nil, edge: $0, y: 200) })
+        Motion.pinned = false   // with nothing on its way, the animator of a test's unseen window says 0
+        defer {
+            StripPlace.save(nil)
+            Motion.pinned = nil
+        }
+        let rig = BareApp(), asking = [session(rig.workspace.id, .waiting, summary: "Allow npm test?")]
+        _ = NSApplication.shared
+        let strip = AgentStrip(app: rig.app)
+        strip.front = { false }
+        strip.animates = false
+        strip.start()
+        rig.app.sessions = asking
+        #expect(try await waitFor { strip.isShowing })
+        strip.animates = true
+        for sessions in [[], asking] {
+            rig.app.sessions = sessions
+            strip.refresh()
+            #expect(strip.panelForTests?.animator().alphaValue == (sessions.isEmpty ? 0 : 1))
+        }
+        strip.animates = false
+        rig.app.sessions = []
+        strip.refresh()
+    }
 }
 
 @MainActor @Test func thePillSaysWhatACommandIsAndTheCardKeepsItWhole() {
@@ -184,6 +213,62 @@ private let screenArea = NSRect(x: 0, y: 0, width: 2000, height: 1200)
             .first?.words == "Done: Release notes updated")
 }
 
+/// While its request to the model fails, a chat says so in place of "Working", in a row that says what each agent does,
+/// on the pill and in the tip, and stays as calm. Several at work are a count.
+@MainActor @Test func aFailingRequestIsSaidInPlaceOfWorking() {
+    var chat = session("a", .working)
+    (chat.title, chat.step) = ("Fix the login race", .init(.running, "npm test"))
+    #expect(SummaryCard.does(chat) == "Working")
+    chat.summary = "Reads **all** of `main`"
+    #expect(SummaryCard.does(chat) == "Reads all of main")
+    chat.summary = ""
+    chat.failing = .init(why: "Rate limited", times: 3, again: Date() + 30)
+    let words = "Request failed 3 times: Rate limited"
+    #expect(chat.askLine(mode: "always")?.text == words && chat.askLine(mode: "needsYou") == nil)
+    #expect(SummaryCard.does(chat) == words)
+    #expect(chat.statusWords == "Trying again")
+    let one = StripModel.items([chat], workspaces: places).first
+    #expect(one?.words == words && one?.agents == ["Trying again · Fix the login race"] && one?.cell == .working)
+    var other = session("a", .working, at: 1)
+    other.title = "Docs"
+    let two = StripModel.items([other, chat], workspaces: places).first
+    #expect(
+        two?.words == "Working: 2" && Set(two?.agents ?? []) == ["Trying again · Fix the login race", "Working · Docs"])
+}
+
+/// None of the places that show an agent's words in a line draws Markdown: the pill, the card over it, the chat's row
+/// and its banner. What a permission would run is shown as it is, whether it has answers of its own or Allow and Deny.
+@MainActor
+@Test(
+    arguments: [
+        (
+            AgentStatus.done, "A slot is taken in `dequeue`, **not** before", "A slot is taken in dequeue, not before",
+            nil
+        ),
+        (
+            .waiting, "Which of `a.swift` or [the plan](plan.md)?", "Which of a.swift or the plan?",
+            ["`a.swift`", "a.swift"]
+        ),
+        (.waiting, "Allow echo `date` *now*?", "Allow echo `date` *now*?", nil),
+        (.waiting, "Allow echo `date` *now*?", "Allow echo `date` *now*?", ["Yes, `date`", "Yes, `date`"]),
+        (.error, "# Out of `credits`", "Out of credits", nil)
+    ] as [(AgentStatus, String, String, [String]?)])
+func aLineShowsNoMarkdown(status: AgentStatus, summary: String, says: String, answer: [String]?) {
+    let app = AppModel()
+    var chat = session("a", status, unread: true, summary: summary)
+    chat.choices = answer.map { [$0[0]] }
+    app.sessions = [chat]
+    let pill = StripModel.items([chat], workspaces: places).first?.words
+    #expect(pill == (status == .done ? "Done: " : "") + says)
+    #expect(chat.askLine(mode: "always")?.text == says)
+    #expect(Notifier(app: app).words(of: chat).body == says)
+    let card = StripCard(chat, app: app, fullScreen: false) { _ in }
+    let views = card.body(chat, .of(chat)).flatMap { [$0] + $0.allSubviews(of: NSControl.self) }
+    let words = views.compactMap { ($0 as? NSTextField)?.stringValue }
+    #expect(words.contains { $0.contains(" ") && says.contains($0) }, "\(words)")
+    #expect(views.compactMap { ($0 as? CardButton)?.title } == answer.map { [$0[1]] } ?? [])
+}
+
 @MainActor @Test func finishedWorkStaysAWhileOnceReadInKelp() {
     let now = Date()
     let read = session("a", .done, summary: "Release notes updated", at: now.timeIntervalSince1970 - 120)
@@ -200,6 +285,10 @@ private let screenArea = NSRect(x: 0, y: 0, width: 2000, height: 1200)
     #expect(String(s.characters) == "Plan ready: Kelp plan as is")
     #expect(s.runs.compactMap(\.link) == [URL(string: "https://claude.ai/artifact/x")])
     #expect(String(CardView.linked("a [b").characters) == "a [b")
+    // What it asks to run stands there letter for letter.
+    let app = AppModel(), says = "Allow `git log *.md` of [it](a)?"
+    #expect(String(CardView.says(session("a", .waiting, summary: says), app).characters) == says)
+    #expect(String(CardView.says(session("a", .done, summary: "Read `it`"), app).characters) == "Read it")
     #expect(String(CardView.linked("Took 5~10 min, not 20~30").characters) == "Took 5~10 min, not 20~30")
 }
 
@@ -231,14 +320,20 @@ private let screenArea = NSRect(x: 0, y: 0, width: 2000, height: 1200)
     #expect(shown == label.intrinsicContentSize.height)   // no line is left out
 }
 
-/// A digit on the card is the one the agent's own menu has beside that answer, as in its terminal.
-@MainActor @Test func theCardsDigitsAreItsMenusOwn() {
+/// A digit on the card is the one the agent's own menu has beside that answer, as in its terminal. No answer is ↩'s,
+/// and they arm as Allow does, again for the next question in the same words, so a click meant for something else picks
+/// none.
+@MainActor @Test func theCardsDigitsAreItsMenusOwn() async throws {
     var asks = session("a", .waiting, summary: "Write down the findings")
     let answers = ["Yes, proceed", "No, reject", "Always"]
     (asks.choices, asks.choiceKeys) = (answers, ["2", "3", ""])
     let card = StripCard(asks, app: AppModel(), fullScreen: false) { _ in }
     let buttons = card.body(asks, .choices(answers)).flatMap { $0.allSubviews(of: NSButton.self) }
-    #expect(buttons.map(\.keyEquivalent) == ["2", "3", ""])
+    #expect(buttons.map(\.keyEquivalent) == ["2", "3", ""] && !buttons.contains(where: \.isEnabled))
+    #expect(try await waitFor { buttons.allSatisfy(\.isEnabled) })
+    card.armAnew()
+    #expect(buttons.allSatisfy { !$0.isEnabled })
+    #expect(try await waitFor { buttons.allSatisfy(\.isEnabled) })
 }
 
 extension StripPlaceTests {

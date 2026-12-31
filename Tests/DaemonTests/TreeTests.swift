@@ -26,6 +26,8 @@ private func chat(_ status: AgentStatus, follow: PRFollow.State? = nil, limit: B
     return chat
 }
 
+private let followed = chat(.done, follow: .watching)
+
 /// Whether the agent in Agents Overview gets to read `words`.
 private func managerReads(_ words: String, _ r: World) async throws -> Bool {
     try await waitFor(10) {
@@ -35,14 +37,14 @@ private func managerReads(_ words: String, _ r: World) async throws -> Bool {
 }
 
 /// What `gh` answers in `folder`, for one of its commands ("pr-view").
-private func says(_ what: String, _ answer: String, in folder: String) throws {
+func says(_ what: String, _ answer: String, in folder: String) throws {
     let says = URL(fileURLWithPath: folder).appendingPathComponent(".gh-says")
     try FileManager.default.createDirectory(at: says, withIntermediateDirectories: true)
     try answer.write(to: says.appendingPathComponent(what), atomically: true, encoding: .utf8)
 }
-private func pull(_ state: String, made: String = "2100-01-01T00:00:00Z") -> String {
+func pull(_ state: String, made: String = "2100-01-01T00:00:00Z", head: String = "abc") -> String {
     """
-    {"author":{"login":"ada"},"headRefName":"split","headRefOid":"abc","isDraft":false,"number":12,
+    {"author":{"login":"ada"},"headRefName":"split","headRefOid":"\(head)","isDraft":false,"number":12,
     "state":"\(state)","title":"Split","url":"https://github.com/o/r/pull/12","body":"","baseRefName":"main",
     "mergeStateStatus":"CLEAN","statusCheckRollup":[],"createdAt":"\(made)"}
     """
@@ -55,8 +57,7 @@ private func pull(_ state: String, made: String = "2100-01-01T00:00:00Z") -> Str
         (chat(.done, limit: true), nil, .nothing),   // it goes on once the limit is back
         (chat(.exited), nil, .stuck("Its agent stopped before it had a pull request.")),
         (nil, nil, .stuck("Its chat is gone.")),
-        (chat(.done, follow: .watching), nil, .followed(12, asks: false)),
-        (chat(.done, follow: .ready), 12, .followed(12, asks: true)),
+        (followed, nil, .followed(followed.follow!)), (followed, 12, .followed(followed.follow!)),
         (chat(.done), 12, .unfollowed(12)), (nil, 12, .unfollowed(12))   // merged, whether its chat is there or not
     ] as [(Session?, Int?, TreeTask.Seen)])
 func whatATasksChatSaysOfIt(_ chat: Session?, _ number: Int?, _ seen: TreeTask.Seen) {
@@ -94,6 +95,7 @@ func whatATasksChatSaysOfIt(_ chat: Session?, _ number: Int?, _ seen: TreeTask.S
         (SettingKeys.overviewTalk.key, "everywhere"), (SettingKeys.overviewAgent.key, "fake"),
         (SettingKeys.defaultAgent.key, "fake")
     ] { _ = try r.d.settings.set(key, .string(value)) }
+    _ = try r.d.settings.set(SettingKeys.overviewMerges.key, .bool(false))   // the user merges here
     let path = r.repo.path, origin = tmp().path, trees = r.d.follows.trees
     func git(_ args: String...) throws { try Git.run(args, cwd: path, remotes: .none) }
     try "/.gh-says\n".write(toFile: path + "/.git/info/exclude", atomically: true, encoding: .utf8)
@@ -111,6 +113,7 @@ func whatATasksChatSaysOfIt(_ chat: Session?, _ number: Int?, _ seen: TreeTask.S
     _ = try await r.c.call(TreePut(id: new.id, task: "split", title: "Split", words: "Split it.", done: "Two files."))
     let ready = try await r.c.call(
         TreePut(id: new.id, task: "dial", title: "Dial", words: "Draw it.", done: "A dial.", needs: ["split"]))
+    _ = try await r.c.call(ProjectKnow(repoId: r.repo.id, told: "Never change the colours"))
     func now(_ task: String) throws -> TreeTask { try #require(try r.d.store.tree(new.id)?[task]) }
     /// Kelp's own look, every few seconds, may come first.
     func until(_ task: String, _ state: TreeTask.State) async throws {
@@ -134,7 +137,10 @@ func whatATasksChatSaysOfIt(_ chat: Session?, _ number: Int?, _ seen: TreeTask.S
     let folder = try #require(try r.d.store.worktree(split.worktreeId ?? "")?.path)
     #expect(folder != path)
     #expect(
-        try await waitFor(10) { try await r.c.call(SessionRead(id: first)).contains("It is done when: Two files.") })
+        try await waitFor(10) {
+            let told = try await r.c.call(SessionRead(id: first))
+            return told.contains("It is done when: Two files.") && told.contains("- Never change the colours")
+        })
 
     try says("pr-list", "[\(pull("OPEN"))]", in: folder)
     try says("pr-view", pull("OPEN"), in: folder)
@@ -288,14 +294,16 @@ func aTaskMergedAtOnceIsMerged(onGitHub: String, made: String, state: TreeTask.S
     var tree = TaskTree(repoId: "r", words: "A dial")
     for id in ["dial", "night"] { try tree.add(.init(id: id, title: id, words: "Build it.", done: "It shows.")) }
     let night = try #require(tree["night"])
-    #expect(tree.prompt(for: night).contains("It is done when: It shows.\n\nThis is one part of: A dial"))
+    #expect(
+        tree.prompt(for: night).contains(
+            "The user wrote: “A dial”\n\n<kelp-told>\nIt is done when: It shows.\n\nThis is one part of"))
     for (text, holds) in [
         ("Dark blue or black?", ["night"]), ("Which font?", ["dial"]), ("Seconds too?", []), ("A sound?", [])
     ] as [(String, [String])] { try tree.ask(text, choices: [], holds: holds) }
     for (question, words) in [(1, "Black"), (2, "Thin"), (3, "No")] { try tree.answer(question, words) }
     let told = tree.prompt(for: night)
     #expect(told.contains("The user was asked “Dark blue or black?” and answered: Black\n"))
-    #expect(told.contains("The user was asked “Seconds too?” and answered: No\n"))
+    #expect(told.contains("The user was asked “Seconds too?” and answered: No\n\n"))
     #expect(!told.contains("Which font?") && !told.contains("A sound?"))
 }
 
@@ -340,6 +348,8 @@ func aTaskMergedAtOnceIsMerged(onGitHub: String, made: String, state: TreeTask.S
     }
     let asked = try await r.c.call(
         TreeAsk(id: id, text: "Dark blue or black?", choices: ["Dark blue", "Black"], holds: ["night"]))
+    let drawn = try await r.c.call(TreeLand(id: id, task: "dial", lands: .draft))
+    #expect(drawn["dial"]?.lands == .draft && drawn["night"]?.lands == nil && drawn.revision == asked.revision)
     // With the OK, in one step, one task goes out and one question gets its answer.
     _ = try await r.c.call(TreePut(id: id, task: "sound", title: "Sound", words: "Play it.", done: "It rings."))
     let more = try await r.c.call(TreeAsk(id: id, text: "Seconds too?"))
@@ -365,8 +375,9 @@ func aTaskMergedAtOnceIsMerged(onGitHub: String, made: String, state: TreeTask.S
     await #expect(throws: RPCError.self) { try await r.c.call(TreeTurn(id: id, state: .running)) }
 }
 
-/// Agents Overview's agent changes a tree in any turn, as nothing of it starts without the user's OK. The OK, the
-/// answers and the end are the user's, and other agents only read.
+/// Agents Overview's agent changes a tree in any turn, as nothing of it starts without the user's OK. It begins one,
+/// and has a draft drawn again, only when the user has just written. The OKs, the answers and the end are the user's.
+/// Other agents only read, but for the draft of their own task.
 @Test func theTreesOKIsTheUsersAlone() async throws {
     let r = try await world(agents: [fake])
     defer { r.d.stop() }
@@ -379,21 +390,37 @@ func aTaskMergedAtOnceIsMerged(onGitHub: String, made: String, state: TreeTask.S
     }
     let changes: [any Answered] = [
         TreePut(id: "t", task: "dial"), TreeDrop(id: "t", task: "dial"), TreeAsk(id: "t", text: "Which?"),
-        TreeTell(id: "t", words: "A dial."), TreeName(id: "t", title: "A dial")
+        TreeTell(id: "t", words: "A dial."), TreeName(id: "t", title: "A dial"), TreeReview(id: "t", task: "dial"),
+        TreeJudge(id: "t", task: "dial", commit: "0123456", right: true, words: "It is there")
     ]
     let theUsers: [any Answered] = [
         TreeNew(repoId: r.repo.id, words: "More"), TreeAllow(id: "t", revision: 1),
         TreeTurn(id: "t", state: .running), TreeAnswer(id: "t", question: 1, words: "Yes"),
-        TreeSay(id: "t", words: "Bigger")
+        TreeSay(id: "t", words: "Bigger"), TreeLand(id: "t", task: "dial", lands: .pull),
+        TreeApprove(id: "t", task: "dial", draft: 1)
     ]
+    let onTheirWord: [any Answered] = [
+        TreeBegin(repoId: r.repo.id, title: "Two things", words: "Do both"),
+        TreeRevise(id: "t", task: "dial", words: "Smaller"),
+        ProjectKnow(repoId: r.repo.id, told: "Never change the colours")
+    ]
+    let draft = TreeDraft(words: "This?", options: [.init(name: "A")])
     let live = try #require(r.d.sessions.existing(overview.id))
     for users in [true, false] {
         live.state.withLock { users ? $0.kept.turnRights.userSent() : $0.kept.turnRights.reportSent() }
         #expect(changes.filter { !may($0, overview.id) }.map { type(of: $0).name } == [])
         #expect(theUsers.filter { may($0, overview.id) }.map { type(of: $0).name } == [])
+        #expect(onTheirWord.filter { may($0, overview.id) }.count == (users ? onTheirWord.count : 0))
     }
-    #expect((changes + theUsers).filter { may($0, other.id) }.map { type(of: $0).name } == [])
+    #expect(may(TreeShow(session: other.id, draft: draft), other.id))   // its own, which the task is looked up by
+    #expect(!may(TreeShow(session: other.id, draft: draft), overview.id))
+    let proof = TreeProof(after: "/after.png")
+    #expect(may(TreeProve(session: other.id, proof: proof), other.id))
+    #expect(!may(TreeProve(session: other.id, proof: proof), overview.id))
+    #expect(may(TreeMain(session: other.id), other.id) && !may(TreeMain(session: other.id), overview.id))
+    #expect((changes + theUsers + onTheirWord).filter { may($0, other.id) }.map { type(of: $0).name } == [])
     #expect(may(TreeList(), other.id) && may(TreeList(), overview.id))
+    #expect(may(ProjectPage(repoId: r.repo.id), other.id) && may(ProjectPage(repoId: r.repo.id), overview.id))
 }
 
 /// The window hears of each change, whoever made it, and the user's words about a tree reach its agent with the tree's

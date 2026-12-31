@@ -16,7 +16,7 @@ struct ChatComments: View {
                 Image(systemName: "text.bubble").font(.symbol(Metrics.iconSmall))
                 Text(verbatim: Self.words(model.comments)).lineLimit(1).truncationMode(.middle)
             }
-            .font(.ui(TextSize.row)).padding(.horizontal, Metrics.gapWide).frame(height: Metrics.rowSection)
+            .font(.chat(TextSize.row)).padding(.horizontal, Metrics.gapWide).frame(height: Metrics.rowSection)
             .background(
                 Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
         }
@@ -36,7 +36,7 @@ extension ChatModel {
     /// The user's comments on the changes here that wait to be sent. While the agent asks something, what is typed is
     /// its answer, so they wait on.
     var comments: [DiffComment] {
-        guard asks == nil, let workspace = session?.worktreeId else { return [] }
+        guard asks == nil, beginning == nil, let workspace = session?.worktreeId else { return [] }
         return app.reviewComments.own(workspace)
     }
 
@@ -46,7 +46,7 @@ extension ChatModel {
 
     func showComments() {
         guard let workspace = session?.worktreeId else { return }
-        _ = app.workbench.openBeside(TabURI.diff(workspace), in: workspace)
+        _ = app.workbench.openBeside(TabURI.diff(workspace), in: workspace, of: id)
     }
 
     /// Sends the comments with `text` as one message.

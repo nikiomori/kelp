@@ -15,18 +15,33 @@ extension Hooks {
         export default (pi) => {
           let count = 0;
           const own = (ctx) => ctx?.agent?.kind !== "sub";
-          pi.on("agent_start", (_, ctx) => { if (own(ctx)) run("saying", { hook_event_name: "UserPromptSubmit" }); });
+          // /new goes on in another file, which is there once something was said.
+          pi.on("agent_start", (_, ctx) => {
+            const transcript_path = ctx?.sessionManager?.getSessionFile?.();
+            if (own(ctx)) run("saying", { hook_event_name: "UserPromptSubmit", transcript_path });
+          });
           pi.on("message_start", (_, ctx) => { if (own(ctx)) count++; });
           pi.on("message_update", ({ assistantMessageEvent: piece }, ctx) => {
-            if (own(ctx) && piece?.type === "text_delta") say(`${count} ${piece.contentIndex}`, piece.delta);
+            if (!own(ctx)) return;
+            const id = `${count} ${piece?.contentIndex}`;
+            if (piece?.type === "text_delta") say(id, piece.delta);
+            if (piece?.type === "thinking_delta") think(id, piece.delta);
+            if (piece?.type === "thinking_end") think(id, "", true);
           });
           pi.on("tool_execution_start", ({ toolName, toolCallId: id, args }) => {
             if (toolName !== "ask" || !args?.html) return;
-            // A message closes the form, and the agent goes on with what it says (`AskForm`).
+            // A message closes the form, and the agent goes on with what it says (`AskForm`). It would refuse a tool
+            // that asks beside it too, so it waits until that was answered.
             return ask(id, { tool_name: "ask", tool_input: args }, ({ updatedInput: { questions, answers } }) => {
               const all = questions.map(({ question }) => [question, answers[question]]);
               const words = all.length > 1 ? all.map((one) => one.join("\\n")).join("\\n\\n") : all[0][1];
-              pi.sendUserMessage(words.replaceAll(" (Recommended)", ""), { deliverAs: "steer" });
+              const say = (isAlone) => {
+                if (!asked.has(id)) return;   // answered in the terminal, or the turn was stopped
+                const isBeside = [...asked.values()].some(({ what }) => what.tool_name !== "ask");
+                if (isBeside || !isAlone) return setTimeout(() => say(!isBeside), 200);
+                pi.sendUserMessage(words.replaceAll(" (Recommended)", ""), { deliverAs: "steer" });
+              };
+              say(true);
             });
           });
           pi.on("tool_execution_end", ({ toolCallId }) => over(toolCallId));
@@ -62,6 +77,56 @@ extension Hooks {
 
         """
 
+    /// The plugins' `report(state)`: it runs `kelp hook state` for each new state, one run after another, unless
+    /// `skip`, and names the chat shown (`chat`). `say(message, words)` brings the words an answer goes on with, for
+    /// the chat view: those that come while a run is on its way go together in the next one. The last message's go
+    /// with the turn's end as well: they may ask the user something. `think(thought, words, over)` does the same for
+    /// what the agent thinks, and says when that is over.
+    static func reporter(skip: String) -> String {
+        """
+        let last, chat, lastChat, queue = Promise.resolve();
+        const cutShort = { notification_type: "interrupted" };
+        const report = (state, more) => {
+          if (\(skip)) return;
+          last = state;
+          lastChat = chat;
+          const end = state === "done" && { hook_event_name: "Stop", last_assistant_message: spoken };
+          run(state, { transcript_path: chat, ...end, ...more });
+          if (end) spoken = "";
+        };
+        const run = (state, said) => queue = queue.then(() => new Promise((done) => {
+          const c = spawn("kelp", ["hook", state], { stdio: ["pipe", "ignore", "ignore"] });
+          c.on("exit", done); c.on("error", done);
+          c.stdin.on("error", () => {});   // it ended before it read
+          c.stdin.end(JSON.stringify(said));
+        }));
+        const teller = (hook_event_name) => {
+          let message, index = 0, words = "", isOver, sending = false;
+          const send = () => {
+            sending = words !== "" || isOver;
+            if (!sending) return;
+            const said = { hook_event_name, message_id: message, index: index++, delta: words, over: isOver };
+            [words, isOver] = ["", undefined];
+            run("saying", said).then(() => setTimeout(send, 150));
+          };
+          return (id, more, ends) => {
+            if (!process.env.KELP_SESSION) return;
+            if (id !== message) [message, index, words] = [id, 0, ""];
+            words += more;
+            isOver = ends;
+            if (!sending) send();
+          };
+        };
+        const speak = teller("MessageDisplay"), think = teller("ThoughtDisplay");
+        let spoken = "", speaks;
+        const say = (id, more) => {
+          if (id !== speaks) [speaks, spoken] = [id, ""];
+          spoken += more;
+          speak(id, more);
+        };
+        """
+    }
+
     /// `ask(id, what, answer)` tells Kelp what the agent asks, and `over(id)` that it asks no more. The terminal shows
     /// one dialog at a time, and Kelp hears of that one, before it opens where the agent waits for `ask`: `kelp hook`
     /// prints a line then and waits for the answer given in Kelp.
@@ -72,12 +137,16 @@ extension Hooks {
           asked.set(id, { what, answer });
           if (asked.size === 1) return tell(id);
         };
-        const over = (id) => {
+        const over = async (id) => {
           const one = asked.get(id);
           if (!asked.delete(id)) return;
           one.hook?.kill();
-          if (asked.size) return tell(asked.keys().next().value);
-          run("command", { hook_event_name: "PostToolBatch" });   // one that never opened has no other end
+          const { agent_id } = one.what;
+          const asks = () => [...asked.values()].some(({ what }) => what.agent_id === agent_id);
+          const isLast = !asks();
+          if (asked.size) await tell(asked.keys().next().value);
+          // One that never opened has no other end. The last of several that end together tells it for all.
+          if (isLast && !asks()) run("command", { hook_event_name: "PostToolBatch", agent_id });
         };
         const tell = (id) => new Promise((told) => {
           setTimeout(told, 1000);   // the terminal doesn't wait for a Kelp that is busy
@@ -114,15 +183,23 @@ extension Hooks {
     /// writes it into the user's own settings.
     static let questions = """
         const kinds = {
-          bash: "Bash", shell: "Bash", edit: "Edit", write: "Write", read: "Read", webfetch: "WebFetch",
+          bash: "Bash", shell: "Bash", edit: "apply_patch", write: "Write", read: "Read", webfetch: "WebFetch",
           websearch: "WebSearch", external_directory: "access outside the project",
           doom_loop: "going on after repeated failures", task: "a subagent", subagent: "a subagent",
         };
+        // Their "edit" may make a file or delete it. What it does to each is told as in a patch of Codex's.
+        const patch = ({ files = [], diff }, path) =>
+          (files.length > 1 ? files : [{ patch: diff, filePath: path, ...files[0] }])
+            .map(({ file, filePath = file, patch, status, type = status }) => {
+              const does = /^del/.test(type) ? "Delete" : /^@@ -0,0 /m.test(patch) ? "Add" : "Update";
+              return `*** ${does} File: ${filePath}`;
+            }).join("\\n");
         const permit = (id, session_id, kind, input, about, reply) => {
           const tool_name = kinds[kind] ?? kind, all = about.filter((one) => one !== "*").join(", ");
           if (tool_name === "Bash" && !input.command) return report("waiting");   // it can't be shown whole
+          const file_path = input.filepath ?? input.filePath ?? input.path ?? all;
           return through(id, { session_id, tool_name, tool_input: {
-            command: input.command, file_path: input.filepath ?? input.filePath ?? input.path ?? all,
+            command: kind === "edit" ? patch(input, file_path) : input.command, file_path,
             url: input.url ?? all, query: input.query ?? all, details: all,
           } }, ({ behavior }) => reply(behavior === "allow" ? "once" : "reject"));
         };
@@ -138,7 +215,9 @@ extension Hooks {
           const fit = labels.filter((one) => `${said}, `.startsWith(`${one}, `)).sort((a, b) => b.length - a.length);
           return !said ? [] : !fit.length ? [said] : [fit[0], ...answers(said.slice(fit[0].length + 2), labels)];
         };
-        const through = (id, what, reply) => ask(id, what, async (decision) => {
+        const through = (id, what, reply) => ask(id, {
+          ...what, agent_id: helpers.has(what.session_id) ? what.session_id : undefined,
+        }, async (decision) => {
           try {
             const got = await reply(decision);
             if (got?.error) throw got.error;
@@ -152,4 +231,21 @@ extension Hooks {
           for (const [id, { what }] of [...asked]) if (what.session_id === session) over(id);
         };
         """
+
+    /// The agents that OpenCode's and Kilo Code's own starts, on the chat's row while they work. kelpd holds the turn
+    /// for them: OpenCode 2 ends its own at once and goes on when one of them is done, as Kilo does with one in the
+    /// background.
+    static let helpers = """
+        const helpers = new Set();
+        const started = (id, agent_type, agent_task) => {
+          if (helpers.has(id)) return;
+          helpers.add(id);
+          run("subagent", { hook_event_name: "SubagentStart", agent_id: id, agent_type, agent_task });
+        };
+        const stopped = (id) => {
+          if (helpers.delete(id)) run("subagent", { hook_event_name: "SubagentStop", agent_id: id });
+        };
+        """
+    /// The key at which OpenCode 2's plugin ends the agents its own started: F20, which keyboards don't have.
+    public static let stopsHelpers = "\u{1B}[34~"
 }

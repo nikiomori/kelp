@@ -17,12 +17,15 @@ final class PaneView: NSView {
     let restartButton = NSButton()
     /// The bar that says the session stopped and offers what to do about it. It sits under the output, so it covers
     /// none of it, and it has no height while the session runs.
-    private lazy var endedBar = Bar.foot([endedLabel], [runAgainButton, restartButton, closeButton])
+    private(set) lazy var endedBar = Bar.foot([endedLabel], [runAgainButton, restartButton, closeButton])
     private lazy var runAgainButton = NSButton.primary(
         NSButton(title: String(localized: "Run Again"), target: self, action: #selector(runAgainTapped)))
     private lazy var closeButton = NSButton(
         title: String(localized: "Close"), target: self, action: #selector(closeTapped))
     let endedSlot = NSView()
+    /// The ended bar, and over it the cards that call for the user (`overlay`), one above another. They lie over the
+    /// terminal, which keeps its size, and the chat ends above them, so nothing covers its field.
+    let foot = PaneFoot()
     private(set) lazy var endedHeight = endedSlot.heightAnchor.constraint(equalToConstant: 0)
     private var endedLeaving = false
     /// What of the user's the chat was let into, over the terminal (`PaneView+Lines.swift`).
@@ -68,7 +71,7 @@ final class PaneView: NSView {
         self.app = app
         self.embedded = embedded
         // Cut short by Kelp's going down: it shows what it printed last, not woken, and attaches once it goes on.
-        attachedTo = session.interrupted ? -1 : app.connections
+        attachedTo = session.waitsUnwoken ? -1 : app.connections
         commands = CommandsBar(session: session.id, app: app)
         super.init(frame: .zero)
         wantsLayer = true
@@ -81,12 +84,12 @@ final class PaneView: NSView {
         ])
         buildEndedBar()
         buildLines()
-        attached = !(session.interrupted || asksFirst(session))
+        attached = !(session.waitsUnwoken || asksFirst(session))
         buildTerminal(session, attached ? nil : Self.replay(session))   // what it printed last, until it goes on
         if !embedded { followCorner() }
         commands.onClosed = { [weak self] in self?.focus() }
         followPassword()
-        registerForDraggedTypes([.fileURL, .png, .tiff, .string, .chatGift])
+        registerForDraggedTypes(NSPasteboard.PasteboardType.toAMessage + [.chatGift])
         followGift()
         followPasteMenu()
         update(session)
@@ -113,16 +116,6 @@ final class PaneView: NSView {
         }
     }
 
-    /// Places a card over the bottom of the terminal, inset from its edges, above the ended bar.
-    func overlay(_ card: NSView) {
-        card.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(card)
-        NSLayoutConstraint.activate([
-            card.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.gapWide * 1.5),
-            card.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Metrics.gapWide * 1.5),
-            card.bottomAnchor.constraint(equalTo: endedSlot.topAnchor, constant: -Metrics.gapWide * 1.5)
-        ])
-    }
     required init?(coder: NSCoder) { fatalError() }
 
     private lazy var preview = PathPreview(app: app)
@@ -201,13 +194,16 @@ final class PaneView: NSView {
             button.controlSize = .small
         }
         endedSlot.clipsToBounds = true
-        for v in [endedSlot, endedBar] { v.translatesAutoresizingMaskIntoConstraints = false }
-        addSubview(endedSlot)
+        openEnded(false)
+        for v in [foot, endedBar] { v.translatesAutoresizingMaskIntoConstraints = false }
+        addSubview(foot)
+        foot.addArrangedSubview(endedSlot)
         endedSlot.addSubview(endedBar)
         NSLayoutConstraint.activate([
-            endedHeight, endedSlot.bottomAnchor.constraint(equalTo: commands.topAnchor),
-            endedSlot.leadingAnchor.constraint(equalTo: leadingAnchor),
-            endedSlot.trailingAnchor.constraint(equalTo: trailingAnchor),
+            endedHeight, foot.bottomAnchor.constraint(equalTo: commands.topAnchor),
+            foot.leadingAnchor.constraint(equalTo: leadingAnchor),
+            foot.trailingAnchor.constraint(equalTo: trailingAnchor),
+            endedSlot.widthAnchor.constraint(equalTo: foot.widthAnchor),
             endedBar.topAnchor.constraint(equalTo: endedSlot.topAnchor),
             endedBar.leadingAnchor.constraint(equalTo: endedSlot.leadingAnchor),
             endedBar.trailingAnchor.constraint(equalTo: endedSlot.trailingAnchor)
@@ -229,14 +225,14 @@ final class PaneView: NSView {
         // A program that ended keeps its terminals attached (they show its last screen), so `kelp attach` doesn't end
         // when the host drops, and libghostty hears nothing: the record says when, and a drop after this terminal
         // attached ended what it shows. It attaches again as after a pause: when shown, on Reconnect or by itself.
-        if let session, session.connectionLost, session.statusAt ?? .distantPast > attachedAt { attached = false }
+        if let session, session.connectionLost, isCutOff(session) { attached = false }
         // Started again under its id, with a choice of the chat's or from an earlier turn: this terminal follows it, a
         // hidden one once it's shown. One that was paused, or whose host was gone, came back for this terminal.
         let anew = session != nil && session?.pid != lastPid && ![nil, .paused, .exited].contains(lastStatus)
         (lastStatus, lastPid) = (session?.status, session?.pid)
         if anew, window == nil { return letGo() }
         if anew { attached = false }
-        let cutShort = session?.interrupted == true   // it waits for Continue: the stream from a daemon gone is over
+        let cutShort = session?.waitsUnwoken == true   // it waits for Continue: the stream from a daemon gone is over
         if cutShort, model.connections != attachedTo { attached = false }
         // A session whose connection to its host dropped (after a sleep or a network change) attaches again when it
         // is shown, as a paused one does: to its agent, which still runs in tmux on the host under the same session.
@@ -263,10 +259,10 @@ final class PaneView: NSView {
         }
         if stopped != (endedHeight.constant > 0), !endedLeaving {
             if stopped {
-                endedHeight.constant = endedBar.fittingSize.height
+                openEnded(true)
                 endedBar.comeIn()
             } else if window == nil || Motion.reduced {
-                endedHeight.constant = 0
+                openEnded(false)
             } else {
                 // The bar fades out the way it came in, and the terminal takes its room only once it's gone, so the
                 // bar isn't cut off in a single frame.
@@ -279,7 +275,7 @@ final class PaneView: NSView {
                     MainActor.assumeIsolated {   // AppKit runs it on the main thread
                         guard let self, self.endedLeaving else { return }
                         self.endedLeaving = false
-                        self.endedHeight.constant = 0
+                        self.openEnded(false)
                         self.endedBar.alphaValue = 1
                     }
                 }

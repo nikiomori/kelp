@@ -7,7 +7,7 @@ import os
 /// a socket here (`macSocket`), and the host's shared connection brings a socket on the host to it (`ssh -O forward
 /// -R`), so no new login is made. `kelp` on the host is a sh script (`HostKelp`) that sends its words here; they are
 /// read as the CLI reads them (`BrowserWords`) and answered as the session's agent, held to an agent's rules. The
-/// socket speaks only `kelp browser`, for that one session.
+/// socket speaks only `kelp browser`, `kelp open` and a task's `kelp tree`, for that one session.
 /// The page sees the host's network (`HostBrowser+Run.swift`): its localhost through forwarded ports, the rest through
 /// a SOCKS proxy on the host.
 final class HostBrowser: Sendable {
@@ -45,10 +45,11 @@ final class HostBrowser: Sendable {
         self.store = store
     }
 
-    /// Whether a session gets the channel: an agent on a host, in tmux there, that takes Kelp's skills as a plugin
-    /// folder (Claude Code). Other agents read skills from the project's folder, which is a later step.
+    /// Whether a session has `kelp` on its PATH: an agent on a host, in tmux there. The browser skill goes only to one
+    /// that takes Kelp's skills as a plugin folder (Claude Code). Other agents read skills from the project's folder,
+    /// which is a later step.
     static func wanted(_ manifest: AgentManifest, tmux: String?) -> Bool {
-        tmux != nil && manifest.pluginDirFlag != nil && Session.isAgent(manifest.id)
+        tmux != nil && Session.isAgent(manifest.id)
     }
 
     /// Listens again for a session on a host the kelpd before this one ran: the host's connection kept its forwarding
@@ -198,7 +199,7 @@ extension HostBrowser {
     static let requestLimit = 4_000_000
 
     /// Reads one request from `kelp` on the host (HTTP, as curl sends it), answers it line by line, and returns. A
-    /// request to /open is `kelp open` (a page opened on the Mac), any other `kelp browser`.
+    /// request to /open is `kelp open` (a page opened on the Mac), one to /tree `kelp tree`, any other `kelp browser`.
     func serve(_ fd: Int32, _ session: String) {
         guard let (path, body) = Self.readRequest(fd) else { return }
         _ = Unix.writeAll(fd, Data("HTTP/1.0 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n".utf8))
@@ -207,7 +208,11 @@ extension HostBrowser {
             say.error("kelp browser: Kelp couldn't read what was sent.")
             return say.exit(1)
         }
-        say.exit(path == "/open" ? open(session, request.words, cwd: request.cwd, say) : run(session, request, say))
+        switch path {
+        case "/open": say.exit(open(session, request.words, cwd: request.cwd, say))
+        case "/tree": say.exit(tree(session, request, say))
+        default: say.exit(run(session, request, say))
+        }
     }
 
     /// What `kelp` on the host sends: its socket, the folder it runs in, its words, and stdin (when the words need it).

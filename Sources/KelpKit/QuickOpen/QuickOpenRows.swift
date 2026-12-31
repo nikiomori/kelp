@@ -33,6 +33,7 @@ extension QuickOpen {
         var accessory: (@MainActor () -> NSView?)?
         var note = ""
         var mono = false
+        var line: String?   // under the title, in a taller row
         /// A terminal's folder, as its tab shows it beside a namesake (`EditorArea.terminalFolders`), dimmed after the
         /// title.
         var folder: String?
@@ -56,7 +57,7 @@ extension QuickOpen {
     static func item(_ row: QuickItem, kind: String = "") -> Item {
         Item(
             kind: kind, icon: row.icon, title: row.title, detail: row.detail, action: row.open, split: row.split,
-            image: row.image, accessory: row.accessory, note: row.note, mono: row.mono)
+            image: row.image, accessory: row.accessory, note: row.note, mono: row.mono, line: row.line)
     }
 
     static func group(_ it: Item) -> String {

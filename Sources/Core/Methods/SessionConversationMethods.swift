@@ -14,6 +14,8 @@ public struct SessionConversation: InternalMethod {
     public struct Step: Codable, Sendable, Equatable {
         public var tool: String, detail: String
         public var failed: Bool?
+        /// Why one that is `failed` never ran: the user said no to it, or its agent left it out.
+        public var notRun: NotRun?
         /// The call's own id, and how many pictures it showed the agent. nil when it showed none.
         public var id: String?, pictures: Int?
         /// Nothing came of it yet: it runs, or waits to be allowed.
@@ -22,6 +24,7 @@ public struct SessionConversation: InternalMethod {
         public var since: Date?
         /// The agents the call started to do a part of the work.
         public var helpers: [Helper]?
+        public enum NotRun: String, Codable, Sendable, CaseIterable { case denied, skipped }
         public init(
             tool: String, detail: String, failed: Bool? = nil, id: String? = nil, pictures: Int? = nil,
             waits: Bool? = nil
@@ -92,9 +95,11 @@ public struct SessionConversation: InternalMethod {
         public var deeds: [ChatDeed]?, askingDeeds: [ChatDeed]?
         /// The user sent it while the agent worked, and the turn goes on after it.
         public var amid: Bool?
-        /// The agent ended its turn with these words. Work it left in the background may go on, and wake it. False when
-        /// it was stopped amid them and its own file doesn't have them: no copy of the conversation can end there.
+        /// The agent ended its turn with these words. Work it left in the background may go on, and wake it. False on
+        /// the last of a turn that was stopped, whatever that is.
         public var over: Bool?
+        /// The plan whose last step was done by the end of this `did` turn. Of two, the later.
+        public var plan: [ChatAims.Phase]?
         /// The `did` turn is what the agent's program said about the work, with no steps.
         public var note: ChatNotice?
         public enum Printed: String, Codable, Sendable, CaseIterable { case plain, markdown }
@@ -119,8 +124,9 @@ public struct SessionConversation: InternalMethod {
         /// Whether the file held anything Kelp knows. False for one with nothing said yet, and for a file written in a
         /// form Kelp can't read.
         public var known: Bool
-        /// The agent asks something before it starts (whether to trust the folder, a new MCP server), and what is sent
-        /// waits until that is answered. Without `turns` when only its terminal can answer it.
+        /// The agent asks something before it starts (whether to trust the folder, a new MCP server) or before it does
+        /// what a command says, and what is sent waits until that is answered. Without `turns` when only its terminal
+        /// can answer what it asks before the start.
         public var asksFirst: Bool?
         /// What it asks first is a sign-in, which only its terminal does. What is sent meanwhile is held
         /// (`Session.next`).
@@ -163,6 +169,21 @@ public struct ConversationEvent: RPCEvent, Equatable {
     public var earlier: [String]?
     /// These words were read off the agent's screen: its conversation may write them a little differently.
     public var drawn: Bool?
+    /// What the agent thinks, as it comes. Once it is over it stays until the next, for the file may not hold it yet.
+    public var thinking: Thinking?
+    public struct Thinking: Codable, Sendable, Equatable {
+        public var text: String, since: Date
+        /// How long it took, once it is over.
+        public var seconds: Double?
+        /// How many of the messages (`earlier` and `saying`) came after it.
+        public var before: Int
+        public init(text: String, since: Date, seconds: Double? = nil, before: Int = 0) {
+            self.text = text
+            self.since = since
+            self.seconds = seconds
+            self.before = before
+        }
+    }
     /// The agent's request to the model fails, and it sends it again by itself.
     public var failing: Failing?
     public struct Failing: Codable, Sendable, Equatable {

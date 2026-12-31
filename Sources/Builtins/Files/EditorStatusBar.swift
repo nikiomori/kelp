@@ -277,7 +277,8 @@ final class EditorStatusBar: NSView {
     private func leaveFinding() { finding.fadeOut(Motion.fast * 2 / 3) { self.findingSince != nil } }
 
     func show(cursor: (line: Int, column: Int)?) {
-        place.stringValue = cursor.map { String(localized: "Line \($0.line), Column \($0.column)") } ?? ""
+        place.stringValue =
+            cursor.map { String(localized: "Line \(String($0.line)), Column \(String($0.column))") } ?? ""
     }
 }
 

@@ -164,7 +164,9 @@ extension OneAtATime {
         ("I've fixed the login bug!\nMore detail below.", "Fixed the login bug!"), ("Done", "Done"),
         ("В Sources **356 файлов**, считая подпапки.", "В Sources 356 файлов, считая подпапки"),
         ("Updated README.md and docs/arch.md. Tests pass.", "Updated README.md and docs/arch.md"),
-        ("Is v1.2 ready? Yes.", "Is v1.2 ready?"), ("Fixed it.", "Fixed it")
+        ("Is v1.2 ready? Yes.", "Is v1.2 ready?"), ("Fixed it.", "Fixed it"),
+        ("## Result\n\nAll of it passes.", "Result"), ("See [the plan](docs/plan.md). It is short.", "See the plan"),
+        ("I read `**/*.swift`, all of it.", "Read **/*.swift, all of it"), ("```\nmake test\n```", "make test")
     ]
     for (reply, headline) in cases { #expect(Notifier.firstSentence(reply) == headline) }
     let long = String(repeating: "word ", count: 40)
@@ -177,6 +179,9 @@ extension OneAtATime {
     #expect(session(.waiting, summary: "Allow rm -rf build?").asksPermission)
     #expect(!session(.working, summary: "needs your permission").asksPermission)   // not waiting any more
     #expect(!session(.waiting, summary: "Which file should I edit?").asksPermission)
+    var elsewhere = session(.waiting, summary: "Codex asks: touch allow.txt")
+    elsewhere.questionId = ""   // only its terminal takes an answer
+    #expect(!elsewhere.asksPermission && !elsewhere.asksInWords)
     // A question of the agent's own may speak of permissions, and Kelp may ask for its own while it is open.
     for words in ["Allow guests to upload?", String(repeating: "Which permissions? ", count: 9)] {
         var s = session(.waiting, summary: "")
@@ -253,7 +258,7 @@ extension OneAtATime {
     #expect(LimitStop.title("Claude Code", s, now: before) == "Claude Code hit its 5-hour limit")
     #expect(LimitStop.title("Claude Code", s, now: after) == "Claude Code: the limit has reset")
     #expect(LimitStop.detail(s, now: before).hasPrefix("Resets at"))
-    #expect(LimitStop.banner(try #require(s.limitHit)) == "5-hour · resets 3:40pm")
+    #expect(LimitStop.banner(try #require(s.limitHit)) == "5 hours · resets 3:40pm")
     s.continueAt = reset.addingTimeInterval(60)
     #expect(LimitStop.rowLine(s, now: before)?.word == "Continues")
     #expect(LimitStop.title("Claude Code", s, now: before).hasPrefix("Claude Code will continue at"))

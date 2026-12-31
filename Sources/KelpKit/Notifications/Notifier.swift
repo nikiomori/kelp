@@ -97,6 +97,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     var held: [Session] = []   // finished or failed agents, each with its latest status
     /// Whether anyone is at the Mac: tests say.
     var isAnyoneHere: @MainActor () -> Bool = Presence.here
+    /// Whether the user looks at a chat, and what says words aloud (`sayInSight`): tests say.
+    lazy var looksAt: @MainActor (Session) -> Bool = { [app] in
+        NSApp.isActive && app.workbench.isViewing(session: $0.id)
+    }
+    var speak: @MainActor (String) -> Void = { Banner.speak($0) }
     private var heldAlerts: [(id: String, post: () -> Void)] = []   // limit warnings, posted as they were made
     private var quietWait: Task<Void, Never>?
 
@@ -153,7 +158,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             ss.map { session in
                 (
                     app.worktree(session.worktreeId)?.displayName ?? app.catalog.displayName(session),
-                    session.status == .error, session.summary
+                    session.status == .error, session.says(app.asks) ?? ""
                 )
             })
         let content = UNMutableNotificationContent()
@@ -236,22 +241,24 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// Called per `event.session` as it arrives, so a status that changes back within a moment still gets a banner.
     func statusChanged(_ session: Session, _ old: Session?) {
         let away = app.arrangement.isParked(session.id) || app.isChore(session)
-        if session.followAsks, session.follow?.state != old?.follow?.state { return followAsks(session) }
+        if Self.followAsksAnew(session, after: old) { return followAsks(session) }
         guard Self.banners(session, after: old, away: away) else { return }
+        sayInSight(session)
         let turn = NotifyRule.turn(session, after: old)
-        // What the agent said with this change (a permission request, an error) is shown instead of its last reply. A
-        // question asked again in the same turn has the same words.
-        let asks = session.asksPermission || session.choices != nil || session.questions != nil
-        if session.status != .done, !session.summary.isEmpty, asks || session.summary != old?.summary {
-            tell(session, turn: turn)
-            return
-        }
+        if Self.saysWhy(session, after: old) { return tell(session, turn: turn) }
         // What Overview says by itself is the news as it stands (kelpd put it in the summary), however short its turn.
         if session.status == .done, session.planned(app) != nil {
             tell(session, turn: nil)
             return
         }
         Task { await summarizeThenNotify(session, turn: turn) }
+    }
+
+    /// Whether the agent said something with this change (a permission request, an error), which is shown instead of
+    /// its last reply. A question asked again in the same turn has the same words.
+    private static func saysWhy(_ session: Session, after old: Session?) -> Bool {
+        session.status != .done && !session.summary.isEmpty
+            && (session.asksInWords || session.summary != old?.summary)
     }
 
     /// Whether a change of status gets a banner: a chat that asks, failed (unless Kelp goes on by itself) or finished,
@@ -306,6 +313,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         try? await Task.sleep(for: .milliseconds(1200))
         // A turn that ended with a question (Codex, whether to build its plan) is told as the question.
         if session.status == .done, app.session(session.id)?.status == .waiting { return }
+        if session.status == .waiting {
+            guard let now = app.session(session.id), now.status == .waiting else { return }   // it has its answer
+            if Self.saysWhy(now, after: session) { return tell(now, turn: turn) }   // its words came since
+        }
         // When nobody is at the Mac, a recap made from a fork of the conversation (what it did, what's left) waits for
         // whoever comes back. It is made only for a banner that will show, because a recap is a run of Claude and isn't
         // worth it for a muted row or a short turn.
@@ -329,8 +340,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// "I added `mul(a, b)` to `calc.py`. It returns…" → "Added mul(a, b) to calc.py".
     static func firstSentence(_ text: String) -> String {
-        let plain = text.replacingOccurrences(of: "`", with: "").replacingOccurrences(of: "**", with: "")
-        let line = plain.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+        let lines = text.split(whereSeparator: \.isNewline).lazy.map { String($0).withoutMarkdown }
+        let line = lines.first { !$0.isEmpty } ?? text
         // A sentence ends at . ! or ? followed by a space or the end: the dot in "calc.py" doesn't end it.
         let end =
             line.indices.first { index in
@@ -363,26 +374,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         let content = UNMutableNotificationContent()
-        let name = app.catalog.displayName(s), plans = app.extensions.all.plans
-        content.title =
-            (s.limitHit == nil ? nil : plans?.title(name, s))
-            ?? name
-            + (again
-                ? String(localized: " still needs you")
-                : s.status == .waiting
-                    ? String(localized: " needs you")
-                    : s.status == .error ? String(localized: " ran into an error") : String(localized: " finished"))
+        (content.title, content.body) = words(of: s, again: again)
         content.subtitle = app.arrangement.place(of: s)
-        // What Overview says by itself goes by the name it was planned under.
-        if s.status == .done, s.limitHit == nil, let planned = s.planned(app) { content.title = planned.routine.name }
-        content.body =
-            s.limitHit.flatMap { plans?.banner($0) }
-            ?? (s.summary.isEmpty
-                ? (s.status == .waiting
-                    ? String(localized: "Waiting for your answer")
-                    : String(localized: "Ready for review")) : s.summary)
         content.sound = sound(s.limitHit == nil ? s.status : .waiting)
         content.userInfo = ["session": s.id, "question": s.summary]
+        content.userInfo["questionId"] = s.questionId
         if let cat = Self.category(s) { content.categoryIdentifier = cat }
         // Each banner gets its own id, because macOS may silently show a notification added again under the same id.
         let rid = again ? "\(s.id)-again-\(s.status.rawValue)" : "\(s.id)-\(s.status.rawValue)"

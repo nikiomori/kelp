@@ -7,32 +7,56 @@ typealias ChatHelper = SessionConversation.Helper
 
 /// How an agent that the chat's agent started goes.
 enum ChatHelperState: Equatable {
-    /// `run` is what Kelp knows of it from the hooks, which only Claude Code has.
+    /// `run` is what Kelp knows of it from the hooks, which Claude Code, Codex, OpenCode, Kilo and Qwen Code have, or
+    /// from what Grok reports.
     case working(run: Subagent?), done, failed
-    /// Its conversation never says how it ended: its agent was stopped or closed first.
-    case left
+    /// Its conversation never says how it ended: its agent was stopped or closed first. Or the user said no to it.
+    case left(SessionConversation.Step.NotRun? = nil)
 
     var works: Bool { if case .working = self { true } else { false } }
     var asks: Bool { if case .working(let run?) = self { run.asks == true } else { false } }
+    /// What stands for a report where there is none.
+    var words: String? {
+        switch self {
+        case .working, .done: nil
+        case .failed: String(localized: "Failed")
+        case .left(let why): why?.words ?? String(localized: "Didn’t finish")
+        }
+    }
 }
 
 extension ChatModel {
-    /// Claude Code's hooks say which agents run. oh-my-pi has none, so its agent works while its file grows, or while
-    /// the turn that started it goes on.
+    /// The hooks of Claude Code, Codex, OpenCode, Kilo and Qwen Code, and Grok's reports, say which agents run. One of
+    /// any other's works while its file grows, or while the turn that started it goes on.
     func state(of helper: ChatHelper) -> ChatHelperState {
-        guard let session, session.status != .exited, session.status != .paused else { return helper.over ?? .left }
+        let over = over(helper)
+        guard let session, session.status != .exited, session.status != .paused else { return over ?? .left() }
         let runs = session.runningSubagents
         // Until its call's result tells its id, only its task does.
         let run =
             runs.first { $0.id == helper.id }
             ?? (helper.ended == nil ? runs.first { SubagentWork($0, of: id, in: app).task == helper.task } : nil)
-        if run != nil { return .working(run: run) }
-        if let over = helper.over { return over }
-        guard session.agent != Session.claudeAgent else { return .left }
+        if run != nil, !isGivenMore(helper) { return .working(run: run) }
+        if let over { return over }
+        guard session.agent != Session.claudeAgent else { return .left() }
         let grows = app.latest(SubagentsEvent.self, id)?.steps[helper.id] != nil
         let asked = turns.last { $0.role == .user && $0.amid != true }?.at ?? .distantPast
-        return grows || working && helper.started >= asked ? .working(run: nil) : .left
+        return grows || isOn && helper.started >= asked ? .working(run: nil) : .left()
     }
+
+    /// How it ended, as its conversation says. nil while that doesn't.
+    private func over(_ helper: ChatHelper) -> ChatHelperState? {
+        guard helper.ended != nil else { return nil }
+        guard helper.failed == true else { return .done }
+        let step = turns.flatMap { $0.steps ?? [] }.first { $0.helpers?.contains(helper) == true }
+        return step?.notRun.map { .left($0) } ?? .failed
+    }
+
+    /// One that was given more to do once it was done has a row for each time, and only the last is at work.
+    private func isGivenMore(_ helper: ChatHelper) -> Bool {
+        helper.ended != nil && helpers.last { $0.id == helper.id }.map { $0.started > helper.started } == true
+    }
+    private var helpers: [ChatHelper] { turns.flatMap { $0.steps ?? [] }.flatMap { $0.helpers ?? [] } }
 
     /// What an agent at work does now.
     func does(_ helper: ChatHelper, _ state: ChatHelperState) -> String? {
@@ -43,16 +67,16 @@ extension ChatModel {
 
     /// The runs with a row where they were started.
     var toldRuns: Set<String> {
-        Set(
-            turns.flatMap { $0.steps ?? [] }.flatMap { $0.helpers ?? [] }.compactMap {
-                if case .working(let run?) = state(of: $0) { run.id } else { nil }
-            })
+        Set(helpers.compactMap { if case .working(let run?) = state(of: $0) { run.id } else { nil } })
     }
-}
-
-extension ChatHelper {
-    /// How it ended, as its conversation says.
-    fileprivate var over: ChatHelperState? { ended == nil ? nil : failed == true ? .failed : .done }
+    /// The others, without those that nothing is known of. Muse Code tells only that one is at work.
+    var untoldRuns: [Subagent] {
+        let told = toldRuns
+        return (session?.runningSubagents ?? []).filter { run in
+            let isKnown = run.task != nil || !run.kind.isEmpty || SubagentWork(run, of: id, in: app).words != nil
+            return isKnown && !told.contains(run.id)
+        }
+    }
 }
 
 /// The agents that the chat's agent gave parts of its work, a row for each. The rows stay once they are done.
@@ -68,15 +92,14 @@ struct ChatAgents: View {
         let open = toggled ?? (!folded || work > 0)
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             Button {
-                model.holds = true
-                withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { toggled = !open }
+                model.unfolds { toggled = !open }
             } label: {
                 HStack(spacing: Metrics.gapWide) {
                     Text(verbatim: Self.words(helpers.count, work: work)).lineLimit(1)
                     Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }
-                .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                .font(.chat(TextSize.row)).foregroundStyle(.secondary)
             }
             .buttonStyle(PointerButtonStyle(flush: true))
             .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
@@ -106,7 +129,7 @@ struct ChatHelperMark: View {
         case .working: SpinnerView(mini: true)
         case .done: mark("checkmark", .textGreen).accessibilityLabel("Done")
         case .failed: mark("xmark", .textRed).accessibilityLabel("Failed")
-        case .left: mark("minus", .secondary).accessibilityLabel("Didn’t finish")
+        case .left: mark("minus", .secondary).accessibilityLabel(Text(verbatim: state.words ?? ""))
         }
     }
     private func mark(_ symbol: String, _ color: Color) -> some View {
@@ -137,7 +160,7 @@ struct ChatAgentRow: View {
         let state = model.state(of: helper)
         HStack(alignment: .top, spacing: Metrics.gapWide) {
             VStack(spacing: Metrics.gapWide) {
-                ChatHelperMark(state: state).frame(width: Metrics.mark, height: TextSize.of(Metrics.iconSlot))
+                ChatHelperMark(state: state).frame(width: Metrics.mark, height: ChatText.of(Metrics.iconSlot))
                 if open { Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: Metrics.strokeBold) }
             }
             VStack(alignment: .leading, spacing: Metrics.gapWide) {
@@ -161,7 +184,7 @@ struct ChatAgentRow: View {
                 Group {
                     if helper.task.isEmpty { Text(verbatim: helper.kindName) } else { ChatSaid(helper.task, model) }
                 }
-                .font(.ui(TextSize.body, weight: .medium)).lineLimit(1)
+                .font(.chat(TextSize.body, weight: .medium)).lineLimit(open ? nil : 1)
                 Spacer(minLength: 0)
                 ChatHelperTime(helper: helper, state: state)
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).foregroundStyle(.secondary)
@@ -169,7 +192,7 @@ struct ChatAgentRow: View {
             }
             if !open, let line = line(state) {
                 Group { if line == report { ChatSaid(line, model) } else { Text(line) } }
-                    .font(.ui(TextSize.row)).lineLimit(1).truncationMode(.tail)
+                    .font(.chat(TextSize.row)).lineLimit(1).truncationMode(.tail)
                     .foregroundStyle(state.asks ? Color.textOrange : state == .failed ? .textRed : .secondary)
             }
         }
@@ -179,9 +202,8 @@ struct ChatAgentRow: View {
     private func line(_ state: ChatHelperState) -> AttributedString? {
         switch state {
         case .working: return model.does(helper, state).map { AttributedString($0) }
-        case .left: return AttributedString(String(localized: "Didn’t finish"))
-        case .done, .failed:
-            return report ?? (state == .failed ? AttributedString(String(localized: "Failed")) : nil)
+        case .left: return state.words.map { AttributedString($0) }
+        case .done, .failed: return report ?? state.words.map { AttributedString($0) }
         }
     }
     /// How its report begins. Its Markdown's marks are read, not shown.
@@ -220,9 +242,9 @@ private struct ChatAgentReport: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             if read || journal != nil {
-                Text(verbatim: facts).font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(1)
+                Text(verbatim: facts).font(.chat(TextSize.row)).foregroundStyle(.secondary).lineLimit(1)
                 if let told = journal?.told {
-                    ChatSaid(told, model).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                    ChatSaid(told, model).font(.chat(TextSize.row)).foregroundStyle(.secondary)
                         .lineLimit(Self.told).textSelection(.enabled).help(told)
                 }
                 if !state.works, let report = journal?.report ?? helper.report {
@@ -233,7 +255,7 @@ private struct ChatAgentReport: View {
                     )
                     .onChange(of: blocks, initial: true) { model.sees(blocks) }
                 }
-                if let failed { Text(verbatim: failed).font(.ui(TextSize.row)).foregroundStyle(Color.textRed) }
+                if let failed { Text(verbatim: failed).font(.chat(TextSize.row)).foregroundStyle(Color.textRed) }
                 if journal != nil {
                     HStack(spacing: Metrics.gapWide) {
                         Button("All Steps") { SubagentWork.open(helper.id, of: model.id, in: model.app) }

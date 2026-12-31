@@ -30,7 +30,6 @@ actor PhoneBridge {
     /// `conversations` is where the agents keep their conversations, `offloads` holds the slots for work that waits on
     /// a disk or a program, and `root` is Kelp's home.
     let conversations: Conversations, offloads: Slots, root: URL
-    let permissions: PermissionWaits
     /// Kelp's windows, told when a phone pairs. nil in a test that builds the bridge alone.
     let clients: Clients?
     private let news: AsyncStream<News>.Continuation
@@ -89,17 +88,17 @@ actor PhoneBridge {
     var shares: [String: Share] = [:]
     var sharedReads: [String: SharedRead] = [:]
     var translations = PhoneTranslations()   // PhoneBridge+Translate.swift
+    var chats: [String: PhoneChat] = [:]   // PhoneBridge+Live.swift
     let watches: Watches?
 
     init(
         store: Store, settings: SettingsStore, setup: SessionSetup, live: SessionTable, clients: Clients? = nil,
-        conversations: Conversations, offloads: Slots, root: URL, permissions: PermissionWaits,
-        watches: Watches? = nil, tailscale: PhoneTailscale? = nil
+        conversations: Conversations, offloads: Slots, root: URL, watches: Watches? = nil,
+        tailscale: PhoneTailscale? = nil
     ) {
         self.clients = clients
         self.watches = watches
         self.tailscale = tailscale ?? PhoneTailscale(store: store)
-        self.permissions = permissions
         self.conversations = conversations
         self.offloads = offloads
         self.root = root
@@ -375,8 +374,7 @@ extension PhoneBridge {
         return PhoneAgent.from(
             session, name: name, project: repo?.name ?? "", projectId: repo?.id,
             workspace: worktree?.displayName ?? "",
-            questionId: session.asksPermission
-                ? live[session.id].flatMap { permissions.questionId($0, for: session.summary) } : nil)
+            takesMessages: live[session.id]?.state.withLock(\.isUsers) == true)
     }
 
     /// Handles a saved change to a session. The phones hear of an agent that looks different now, or that is gone.

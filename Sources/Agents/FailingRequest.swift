@@ -6,7 +6,9 @@ import os
 /// minutes. No hook tells it, and the conversation has it only once the agent gives up.
 public enum FailingRequest {
     /// The agents' own lines, of December 2026: `why`, how many `times` it failed by now (or which try is `next`), and
-    /// in what time it is sent again (`wait`). One that is worded anew isn't found, and the chat says less.
+    /// in what time it is sent again (`wait`). One that is worded anew isn't found, and the chat says less. Each is
+    /// looked for at its own place, where the agent draws neither its messages nor what a tool printed: those can be
+    /// about such a line, or have one.
     private static let lines: [String: [NSRegularExpression]] = [
         // Its subagents' lines don't start at the edge. The first two tries, over in three seconds, have no reason.
         Session.claudeAgent: [
@@ -17,16 +19,24 @@ public enum FailingRequest {
             #"^• Reconnecting\.\.\. (?:(?<times>\d+)/\d+|waiting for network) \([^)\n]*\)"#
                 + #"\n  └ (?<why>[^\n]+(?:\n    [^\n]+)*)"#
         ],
-        "grok": [#"^ *[⠀-⣿] (?<why>[^|\n]+?) \| Retrying \(attempt (?<times>\d+)\)"#],
+        "grok": [#"^ {2,4}[⠀-⣿] (?<why>[^|\n]+?) \| Retrying \(attempt (?<times>\d+)\)"#],
         // Without a network it asks for one every few seconds.
-        "kilo": [kilos, #"^ *[⬝■]{8} (?<why>\S.*?) \[waiting for network\]"#],
+        "kilo": [kilos, underField + #" {3}[⬝■]{8} (?<why>\S.*?) \[waiting for network\]"#],
+        // Limit: version 2 draws it among its messages, so one that begins with these very words is taken for it.
         "opencode": [
-            #"^ *⚠ Retrying(?: in (?<wait>[\dhms ]+?))? · attempt (?<next>\d+)"#
+            #"^ {5}⚠ Retrying(?: in (?<wait>[\dhms ]+?))? · attempt (?<next>\d+)"#
                 + #" · (?<why>(?:\S| (?! {2})|\n *(?=\S))+)"#,
             kilos   // its versions before 2, which Kilo is made from
         ],
-        // It doesn't count. A short wait is told by no more than its light.
-        "copilot": [#"^ *[○◎◉●] (?<why>[^·\n]+?), retrying · (?:[3-9]s|\d\ds|\d+m)"#]
+        // In the line over its field (the last ❯), or alone there in its older look. The same words at the edge are
+        // printed, and stay when that wait is over. A narrow window cuts the line, and it says why only when it gave
+        // up.
+        "hermes": [
+            #"^(?:── \S| ) ⏳ (?<why>.+?)(?:,| —) retrying(?: automatically)?(?: in (?<wait>\d+s)\b)?"#
+                + #"(?:.*\(attempt (?<times>\d+)/)?.*\n.*❯[^❯]*\z"#
+        ],
+        // Its messages begin with such a dot, too. It doesn't count. A short wait is told by no more than its light.
+        "copilot": [underField + #" [○◎◉●] (?<why>[^·\n]+?), retrying · (?:[3-9]s|\d\ds|\d+m)"#]
     ].mapValues { patterns in
         patterns.compactMap { pattern in
             Logger.kelp("agents").attempt("reading the pattern of a failing request") {
@@ -34,8 +44,9 @@ public enum FailingRequest {
             }
         }
     }
+    private static let underField = #"^ *[─╹].*\n"#   // the field's lower edge is over the line
     private static let kilos =
-        #"^ *[⬝■]{8} (?<why>\S.*?) \[retrying(?: in (?<wait>[\dhms ]+?))? attempt #(?<times>\d+)\]"#
+        underField + #" {3}[⬝■]{8} (?<why>\S.*?) \[retrying(?: in (?<wait>[\dhms ]+?))? attempt #(?<times>\d+)\]"#
     private static let part = HeldRegex(/(\d+)([hms])/)
 
     /// Whether what `agent` printed may have such a line in it. Claude Code leaves out a letter that stands there

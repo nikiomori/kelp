@@ -4,6 +4,7 @@ import Foundation
 import GitKit
 import TestSupport
 import Testing
+import WorkbenchKit
 
 @testable import KelpKit
 
@@ -50,6 +51,34 @@ extension OneAtATime {
         try await bannerGoes(rig, plain.group)
         try await ended(rig, branch.group, branch: "fix-login", kept: false)
         try await ended(rig, plain.group, branch: nil, kept: false)
+    }
+
+    /// The banner of a closed tab, or group, goes before its time once ⇧⌘T brought that back: its Undo has nothing to do.
+    @Test func undoGoesOnceItIsDoneAnotherWay() async throws {
+        let rig = try await AppRig(files: [:])
+        defer { rig.done() }
+        _ = NSApplication.shared
+        rig.app.extensions.reload()   // the Agents built-in closes a session's tab
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.orderFrontRegardless()   // a banner shows in a window on screen
+        defer { window.orderOut(nil) }
+        rig.app.workbench.workspaceId = rig.workspace.id
+        func goes(_ words: String) async throws -> Bool {
+            #expect(try await waitFor { undoButton(on: words) != nil })
+            await mainActorTurns()   // ⇧⌘T is a key pressed later
+            WorkspaceActions(rig.app).reopenClosed()
+            return try await waitFor(5) { undoButton(on: words) == nil }
+        }
+
+        let run = try #require(await rig.app.call(SessionCreate(worktreeId: rig.workspace.id, command: "sleep 30")))
+        rig.app.upsert(run)
+        let area = EditorArea(app: rig.app, workspaceId: rig.workspace.id)
+        area.open(TabURI.session(run.id))
+        #expect(await area.closeTabAsking(try #require(area.layout.allTabs.first?.id)))
+        #expect(try await goes("Closed “\(rig.app.catalog.displayName(run))”. It runs on for a minute."))
+        #expect(try await goes(try await closedGroup(rig, branch: nil).words))
     }
 }
 

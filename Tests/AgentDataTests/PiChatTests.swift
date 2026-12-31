@@ -60,12 +60,31 @@ private func file(_ messages: [[String: Any]]) throws -> Data {
     #expect(touched.map(\.file) == [page])
     #expect(chat.setup?.model == "glm-5.2" && chat.setup?.effort == "high")
     #expect(chat.setup?.asked == JSONL.date("2026-12-22T09:59:00.000Z"))   // when it was set
-    #expect(StepResult.read("a", picture: nil, inTail: tail) == .init(text: "no rule"))
+    #expect(StepResult.read("a", picture: nil, inTail: tail) == .init(text: "no rule", command: "make"))
     let edit = StepResult.read("b", picture: nil, inTail: tail)
     #expect(edit?.lines == ["      ...", " let a = 1", "-let b = 2", "+let b = 3", "+"])
     #expect(StepResult.read("c", picture: 0, inTail: tail)?.picture == png)
     let sent = try #require(chat.turns[0].steps?.first?.id)
     #expect(StepResult.read(sent, picture: 0, inTail: tail)?.picture == png)
+}
+
+/// A file written whole comes with no word on what changed. It has the lines it is written with if it looks new: the
+/// chat did nothing with it before, and OpenCode doesn't say that it was there.
+@Test(
+    arguments: [
+        ("a\nb\n", nil, "Successfully wrote to /p/new.md", 2), ("a\nb", nil, "Successfully wrote 3 bytes", 2),
+        ("", nil, "Successfully wrote to /p/new.md", 0), ("a\n", "/p/other.md", "Successfully wrote to", 1),
+        ("a\nb\n", "/p/new.md", "Successfully wrote to /p/new.md", 0), ("a\nb\n", "new.md", "Successfully wrote", 0),
+        ("a\nb\n", nil, "Created file successfully: new.md", 2), ("a\nb\n", nil, "Wrote file successfully: new.md", 0)
+    ] as [(String, String?, String, Int)])
+func aNewFileHasTheLinesItIsWrittenWith(content: String, read: String?, said: String, added: Int) throws {
+    let before = read.map { [call("r", "read", ["path": $0]), result("r", [text("old")])] } ?? []
+    let tail = try file(
+        before + [
+            call("w", "write", ["path": "/p/new.md", "content": content]), result("w", [text(said)])
+        ])
+    let run = try #require(ConversationTurns.chat(inTail: tail, cut: false).turns.last)
+    #expect(run.files == [.init(path: "/p/new.md", added: added, removed: 0)])
 }
 
 /// Its two ways to write an edit; a line of the file that looks like neither names nothing.

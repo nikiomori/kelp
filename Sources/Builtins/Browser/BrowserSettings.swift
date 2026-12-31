@@ -55,7 +55,8 @@ extension Builtins {
             custom: { AnyView(BrowserSettings(app: app)) },
             keywords: [
                 "Default Browser", "Downloads", "History", "Extensions", "Add-ons", "Translate", "Memory", "Sleep",
-                "Saved Passwords", "Password Tags", "Password", "Login", "Cookies", "Sign Out", "Cache",
+                "Saved Passwords", "Password", "Import Passwords", "Export Passwords", "Login", "Cookies", "Sign Out",
+                "Cache",
                 "Clear Browsing Data",
                 "Your login for agents", "--shared", "Password Managers", "Bitwarden", "1Password",
                 "Google", "Chrome", "Arc", "Brave", "Dia", "Edge"
@@ -82,7 +83,6 @@ struct BrowserSettings: View {
         ExtensionSettings(app: app)
         BrowserPasswordSettings(app: app, store: store, profileName: profile.ownBrowser ? profile.name : nil)
             .id(store)   // Don't carry rows between stores.
-        ManagerSettings(app: app)
         TitledSection("Your login for agents") {
             Text("On these sites agents use your login from Kelp’s browser; elsewhere they get a page of their own.")
                 .foregroundStyle(.secondary)

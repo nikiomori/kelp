@@ -63,14 +63,17 @@ final class SessionTab: SwitchingTab {
     var badge: TabBadge? { .of(session, meter: app.latest(ContextEvent.self, sessionId)?.shown) }
     /// The grid of a pane on screen only, because a hidden pane's grid is from whatever size it last had.
     var terminalGrid: (cols: Int, rows: Int)? { pane.window == nil ? nil : pane.gridSize }
+    /// None for a running agent: its tab has the sidebar's card under the pointer. The words here change with each step
+    /// of an agent, and a tab that changed is set anew, all of it.
     var toolTip: String? {
-        session.map {
-            "\(title) — \($0.statusWords)" + ($0.summary.isEmpty ? "" : "\n\($0.summary)")
-                + ($0.workingElsewhere.map { "\n\($0)" } ?? "")
-                + ($0.backgroundTip.map { "\n\($0)" } ?? "")
-        }
+        guard let session, session.isTerminal || session.status == .exited else { return nil }
+        return "\(title) — \(session.statusWords)" + (session.says(app.asks).map { "\n\($0)" } ?? "")
     }
     func focus() { pane.focus() }
+    func zoomContent(by step: Double?) -> Bool {
+        if pane.chat != nil { ChatText.zoom(by: step, app) }
+        return pane.chat != nil
+    }
     func sendSelectionToAgent() -> Bool { pane.sendSelectionToAgent() }
 
     /// The session goes on out of sight for a minute and a banner offers Undo (`AgentActions.hold`). Only an agent in
@@ -125,7 +128,9 @@ final class SessionTab: SwitchingTab {
                 : program != nil || session.customCommand != nil
                     ? String(localized: "Closed “\(name)”. It runs on for a minute.")
                     : String(localized: "Closed “\(name)”.")
-        Banner.show(text, action: (String(localized: "Undo"), { app.workbench.undoClose(session: sid) }))
+        Banner.show(
+            text, action: (String(localized: "Undo"), { app.workbench.undoClose(session: sid) }),
+            while: { app.workbench.areClosed([TabURI.session(sid)]) })
         return true
     }
 }

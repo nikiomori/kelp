@@ -21,7 +21,7 @@ public struct PRFollow: Codable, Sendable, Equatable, Hashable {
         case unpushed
         /// GitHub's rules keep it from merging, for a reason Kelp can't name.
         case blocked
-        /// Whether the user has to say what's next.
+        /// Whether it takes a word from somebody: the user, but for `byManager`.
         public var asks: Bool { ![.watching, .fixing].contains(self) }
     }
 
@@ -37,6 +37,11 @@ public struct PRFollow: Codable, Sendable, Equatable, Hashable {
     public var head: String?
     /// The commit whose failure or conflict the chat was given last, and when.
     public var given: String?, givenAt: Date?
+    /// Whether the manager of the tasks merges it, so the user isn't asked to (`TreeCheck`).
+    public var byManager: Bool?
+
+    /// Whether the user has to say what's next.
+    public var asks: Bool { state.asks && !(state == .ready && byManager == true) }
 
     public init(number: Int, title: String, url: String, base: String, project: String) {
         (self.number, self.title, self.url, self.base, self.project) = (number, title, url, base, project)
@@ -56,7 +61,7 @@ public struct PRFollow: Codable, Sendable, Equatable, Hashable {
 extension Session {
     /// Whether its pull request, followed to the merge, waits for the user. While the agent works, or asks something
     /// itself, that goes first.
-    public var followAsks: Bool { follow?.state.asks == true && [.done, .error, .paused, .idle].contains(status) }
+    public var followAsks: Bool { follow?.asks == true && [.done, .error, .paused, .idle].contains(status) }
     /// Whether kelpd follows its pull request and nobody has to do anything yet.
     public var followed: Bool { follow != nil && !followAsks && status != .exited }
 }

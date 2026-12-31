@@ -85,7 +85,7 @@ extension Conversations {
         switch session.agent {
         case Session.claudeAgent: live.flatMap(transcript(of:)) ?? transcript(of: session)
         case Session.codexAgent: codexFile(of: session, live: live, pick)
-        case "grok": Self.grokFile(of: session, root: UsageFormat.grok.defaultRoot)
+        case "grok": Self.grokFile(of: session, runs: live != nil, root: UsageFormat.grok.defaultRoot)
         case "antigravity":
             Self.antigravityFile(of: session, open: live.map { _ in Self.openDatabases(pid: session.pid) }, pick)
         case "copilot": Self.copilotFile(of: session, held: live.map { _ in Self.heldChats(pid: session.pid) }, pick)
@@ -101,20 +101,25 @@ extension Conversations {
         case "crush": Self.crushChat(of: session, pick)
         case "cursor":
             Self.cursorFile(of: session, open: live.map { _ in Self.openCursorChats(pid: session.pid) }, pick)
+        case "muse": Self.museFile(of: session, open: live.map { _ in Self.openMuseChats(pid: session.pid) }, pick)
+        case "fx": Self.fxFile(of: session, open: live.map { _ in Self.openFxChats(pid: session.pid) }, pick)
+        case "hermes": Self.hermesChat(of: session, runs: live != nil, pick)
         default:
             if let bot = session.bot {
                 botChat(bot, of: session)
             } else {
-                Self.piFile(
-                    of: session, runs: live != nil, pick,
-                    root: session.agent.flatMap(UsageFormat.init).flatMap(\.defaultRoot))
+                live?.transcriptPath.map { URL(fileURLWithPath: $0) }
+                    ?? Self.piFile(
+                        of: session, runs: live != nil, pick,
+                        root: session.agent.flatMap(UsageFormat.init).flatMap(\.defaultRoot))
             }
         }
     }
 
     /// The agents that aren't told which conversation is theirs as they start, and whose own Kelp can tell.
     static let found: Set = [
-        Session.codexAgent, "omp", "antigravity", "copilot", "cursor", "qwen", "droid", "opencode", "kilo", "crush"
+        Session.codexAgent, "omp", "antigravity", "copilot", "cursor", "qwen", "droid", "opencode", "kilo", "crush",
+        "muse", "fx", "hermes"
     ]
 
     /// The conversation `session`'s argv names: the one it was in when its last turn ended
@@ -132,10 +137,15 @@ extension Conversations {
     func conversation(of session: Session, live: LiveSession) -> String? {
         let file: URL?
         switch session.agent {
-        case "grok": return chatFile(of: session, live: live) == nil ? nil : Self.grokID(session)
         case Session.codexAgent: file = Self.openRollout(pid: session.pid)
-        case "qwen", "droid", "opencode", "kilo": file = live.transcriptPath.map { URL(fileURLWithPath: $0) }
-        case "pi", "omp", "antigravity", "copilot", "cursor": file = chatFile(of: session, live: live)
+        case "qwen", "droid":
+            file = live.transcriptPath.map { URL(fileURLWithPath: $0) }
+            // The one /clear began is told at once, and can be opened once something was said in it.
+            let isThere = file.map { FileManager.default.fileExists(atPath: $0.path) }
+            if isThere == false, let own = Self.named(session) { return own }
+        case "opencode", "kilo": file = live.transcriptPath.map { URL(fileURLWithPath: $0) }
+        case "pi", "omp", "grok", "antigravity", "copilot", "cursor", "muse", "fx", "hermes":
+            file = chatFile(of: session, live: live)
         case "crush":
             let database = CrushChat.database(cwd: session.cwd, root: CrushChat.root)
             file = CrushChat.newest(since: session.createdAt, in: database)
@@ -155,7 +165,7 @@ extension Conversations {
         return switch agent {
         case Session.codexAgent: UUID(uuidString: String(name.suffix(36)))?.uuidString.lowercased()
         case "pi", "omp": file.path
-        case "copilot", "cursor": file.deletingLastPathComponent().lastPathComponent
+        case "copilot", "cursor", "grok", "muse", "fx": file.deletingLastPathComponent().lastPathComponent
         default: file.fragment ?? name   // a row of a database, or a file of its own
         }
     }
@@ -216,11 +226,28 @@ extension Conversations {
         return left(by: session, all.filter { $0.pathExtension == "jsonl" }, pick, folder: DroidChat.folder)
     }
 
-    /// The one with the id Grok was started with, else the newest written in its folder since it started.
-    static func grokFile(of session: Session, root: URL?) -> URL? {
+    /// The one written to last of those Grok has open: /new, /resume and its dashboard open more beside the one it was
+    /// started with. Else that one, by its id, or the newest written in its folder since it started.
+    /// Limit: in tmux, as on a host, it is the one Grok was started with.
+    static func grokFile(of session: Session, runs: Bool = false, root: URL?) -> URL? {
         guard let root else { return nil }
+        let open = runs ? openGrokChats(pid: session.pid, root: root) : []
+        if let last = open.max(by: { written($0) < written($1) }) { return last }
         if let id = grokID(session) { return PiHistory.grokFile(id: id, root: root) }
         return PiHistory.newestGrok(cwd: session.cwd, since: session.createdAt, root: root)
+    }
+
+    /// Those with something said in them of the ones Grok notes as open in the terminal of `pid`.
+    private static func openGrokChats(pid: Int32, root: URL) -> [URL] {
+        let note = root.deletingLastPathComponent().appendingPathComponent("active_sessions.json")
+        let files = FileManager.default
+        guard let terminal = Subprocess.terminal(pid), let list = files.contents(atPath: note.path),
+            let open = Log.session.attempt(
+                "reading which chats Grok has open", { try JSONDecoder().decode([JSONValue].self, from: list) })
+        else { return [] }
+        return open.filter { $0["pid"]?.int.flatMap(pid_t.init(exactly:)).flatMap(Subprocess.terminal) == terminal }
+            .compactMap { $0["session_id"]?.string.flatMap { PiHistory.grokFile(id: $0, root: root) } }
+            .filter { files.fileExists(atPath: $0.path) }
     }
 
     /// Antigravity isn't told an id. It holds its chat's database open, and its subagents' too. `open` is nil for one
@@ -268,6 +295,39 @@ extension Conversations {
 
     private static func openCursorChats(pid: Int32) -> [URL] {
         openFiles(pid: pid) { $0.contains("/chats/") && $0.hasSuffix("/" + CursorChat.file) }
+    }
+
+    /// Muse holds its chat's log open, and the one from before a /clear or a /rewind beside it: its own is the one
+    /// written to last. `open` is nil for one that has ended.
+    static func museFile(
+        of session: Session, open: [URL]?, _ pick: Pick? = nil,
+        root: URL? = AgentHome.dir("muse")?.appendingPathComponent("sessions")
+    ) -> URL? {
+        if let open { return open.max { written($0) < written($1) } }
+        // In a folder for each year, month and day.
+        let fm = FileManager.default
+        let chats = (0..<4).reduce([root].compactMap(\.self)) { folders, _ in folders.flatMap(fm.items) }
+        return left(
+            by: session, chats.map { $0.appendingPathComponent(MuseChat.file) }, pick, folder: MuseChat.folder)
+    }
+
+    static func openMuseChats(pid: Int32) -> [URL] {
+        openFiles(pid: pid) { $0.hasSuffix("/" + MuseChat.file) && !MuseChat.isHelper($0) }
+    }
+
+    /// fx holds its chat's log open, and beside it those of the agents that it started. `open` is nil for one that has
+    /// ended.
+    static func fxFile(
+        of session: Session, open: [URL]?, _ pick: Pick? = nil,
+        root: URL? = AgentHome.dir("fx")?.appendingPathComponent("sessions/v2")
+    ) -> URL? {
+        if let open { return open.max { written($0) < written($1) } }
+        let chats = root.map(FileManager.default.items) ?? []
+        return left(by: session, chats.map { $0.appendingPathComponent(FxChat.file) }, pick, folder: FxChat.folder)
+    }
+
+    static func openFxChats(pid: Int32) -> [URL] {
+        openFiles(pid: pid) { $0.hasSuffix("/" + FxChat.file) }.filter { FxChat.folder($0) != nil }
     }
 
     /// The chat OpenCode's window shows, which Kelp's plugin names at each turn.

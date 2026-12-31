@@ -19,6 +19,8 @@ import WorkbenchKit
     /// The panes at first, by what their tabs show.
     let stood: [[String]]
     var isAway = false, wantsPassword = false
+    /// The server answers, but a terminal that attaches ends at once and wakes nothing.
+    var endsAtOnce = false
     /// The server is back once this many tries have failed.
     var failing = Int.max
     /// How often the panes came to stand otherwise, and how often a terminal attached in vain.
@@ -50,6 +52,7 @@ import WorkbenchKit
         app.sessions = chats.map {
             var chat = Session(id: $0, worktreeId: "wh", cwd: folder, command: "claude", agent: "claude", status: .idle)
             (chat.tmux, chat.title, chat.titleManual) = ("kelp-" + $0, $0, true)
+            chat.pid = 1   // its agent has run: one without is opened only to be read, and doesn't wake as it is chosen
             if lost { (chat.status, chat.exitCode) = (.exited, 255) }
             return chat
         }
@@ -113,6 +116,7 @@ import WorkbenchKit
         for id in chats {
             if let pane = pane(id), pane.attached, pane.attachedAt != attached[id] {
                 attached[id] = pane.attachedAt
+                if endsAtOnce { continue }
                 if isAway { (vain, drops[id]) = (vain + 1, Date() + 0.02) }
                 say(id, .idle)
             } else if let at = drops[id], Date() >= at {
@@ -210,6 +214,56 @@ extension OneAtATime {
             click(bar)
             try await devbox.live { devbox.moves == moves }
             #expect(devbox.moves == moves && devbox.allBack == password)
+        }
+
+        /// The chat's field goes with the connection. The one that comes back with it has the keyboard, with the caret
+        /// where it was, unless the user went elsewhere meanwhile or was elsewhere all along.
+        @Test(arguments: [(true, false, "Go! on"), (true, true, "Go on"), (false, false, "Go on")])
+        func theFieldHasTheKeyboardAgainWithTheServer(typesHere: Bool, leaves: Bool, says: String) async throws {
+            let devbox = try await Devbox(chats: 1, file: true)
+            defer { devbox.rig.end() }
+            let pane = try #require(devbox.pane("devbox0")), window = devbox.rig.window, elsewhere = NSTextView()
+            window.contentView?.addSubview(elsewhere)
+            pane.showChat(true)
+            let field = { pane.allSubviews(of: StartPrompt.self).first }
+            try await devbox.live { field()?.window != nil }
+            let first = try #require(field())
+            first.value = "Go on"
+            pane.focus()
+            first.caret = 2
+            if !typesHere { window.makeFirstResponder(elsewhere) }
+            HostHeal.of(devbox.app).pauses = [60]   // the server isn't back before the user went
+            devbox.drop()
+            try await devbox.live { field() == nil }
+            if leaves { window.makeFirstResponder(elsewhere) }
+            devbox.isAway = false
+            HostHeal.of(devbox.app).happened(.network)
+            try await devbox.live { devbox.allBack && field()?.window != nil }
+            #expect(field() !== first)
+            (window.firstResponder as? NSTextView)?.insertText(
+                "!", replacementRange: NSRange(location: NSNotFound, length: 0))
+            #expect(pane.chat?.model.draft.text == says)
+            #expect(elsewhere.string == (says == "Go on" ? "!" : ""))
+        }
+
+        /// A terminal that attaches and ends at once is a try that failed: the bar offers Reconnect until the next one,
+        /// and one that holds brings the chat back.
+        @Test func anAttachThatEndsAtOnceIsATryThatFailed() async throws {
+            let devbox = try await Devbox(chats: 1)
+            defer { devbox.rig.end() }
+            let heal = HostHeal.of(devbox.app), pane = try #require(devbox.pane("devbox0"))
+            (heal.patience, heal.pauses) = (0.1, [60])
+            (devbox.endsAtOnce, devbox.failing) = (true, 1)
+            let first = pane.attachedAt
+            devbox.drop()
+            devbox.isAway = false
+            try await devbox.live { pane.attachedAt != first && !pane.attached }
+            #expect(!pane.restartButton.isHidden && pane.restartButton.title == "Reconnect")
+            #expect(pane.lostWords(devbox.app.session("devbox0")).hasPrefix("Connection lost. Trying again in "))
+            devbox.endsAtOnce = false
+            click(pane.restartButton)
+            try await devbox.live { devbox.allBack }
+            #expect(devbox.allBack && pane.attached)
         }
     }
 }

@@ -56,13 +56,12 @@ extension BrowserRelay {
         let kind = ask["kind"]?.string.flatMap(PasswordAsk.Kind.init) ?? .login
         let user = ask["user"]?.string, manager = ask["manager"]?.string
         guard let session = driver.session.flatMap(asks.existing), let site = ask["site"]?.string,
-            kind == .login ? user != nil : manager != nil
+            kind == .login ? user != nil : kind == .pick || manager != nil
         else { throw RPCError.refused("kelp browser login runs in a session of Kelp's: its row asks the user.") }
         let question = PasswordAsk.question(kind, site: site, user: user, manager: manager)
         let what =
             switch kind {
-            case .login: "sign in to \(site) as \(user ?? "")"
-            case .pick: "sign in to \(site)"
+            case .login, .pick: "sign in to \(site)"   // the agent hears no name of an account it wasn't let use
             case .unlock, .offer: "use their \(manager ?? "") on \(site)"
             }
         do {

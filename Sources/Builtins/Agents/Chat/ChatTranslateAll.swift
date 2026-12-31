@@ -12,14 +12,15 @@ extension ChatModel {
     var readsIn: Locale.Language? { translator == nil ? nil : reads }
 
     static func translates(_ id: String, in app: AppModel) -> Bool {
-        let chats = app.uiState[StateKeys.chatTranslated]
-        guard
-            ChatLanguage.translates(
-                id, started: app.session(id)?.createdAt ?? .distantPast, chats: chats,
-                new: app.uiState[StateKeys.chatTranslatesNew])
-        else { return false }
-        if chats?[id]?.bool != true { keep(id, true, in: app) }   // its own from here on, whatever another chat's is
+        guard isTranslated(id, in: app) else { return false }
+        // Its own from here on, whatever another chat's is.
+        if app.uiState[StateKeys.chatTranslated]?[id]?.bool != true { keep(id, true, in: app) }
         return true
+    }
+    static func isTranslated(_ id: String, in app: AppModel) -> Bool {
+        ChatLanguage.translates(
+            id, started: app.session(id)?.createdAt ?? .distantPast, chats: app.uiState[StateKeys.chatTranslated],
+            new: app.uiState[StateKeys.chatTranslatesNew])
     }
 
     /// Keeps the switch for a chat, forgetting chats that are gone.
@@ -38,6 +39,7 @@ extension ChatModel {
         app.uiState[StateKeys.chatTranslatesNew] = .object([
             "on": .bool(on), "since": .double(Date().timeIntervalSince1970)
         ])
+        AskTold.of(app).again()
     }
 
     /// Turns this chat's switch.
@@ -63,7 +65,9 @@ extension ChatModel {
 
     /// Words the agent is saying, as far as they are translated.
     func told(_ text: String, open: Bool) -> [ChatMarkdown.Block] {
-        let blocks = ChatMarkdown.blocks(text, open: open)
+        told(ChatMarkdown.blocks(text, open: open), open: open)
+    }
+    func told(_ blocks: [ChatMarkdown.Block], open: Bool) -> [ChatMarkdown.Block] {
         guard translates, !stuck, let pair = readingPair(blocks) else { return blocks }
         return ChatTranslation.told(blocks, known[pair.to] ?? [:], open: open)
     }
@@ -131,6 +135,11 @@ extension ChatModel {
     private func nextSentences() -> (sentences: [AttributedString], pair: ChatTranslation.Pair)? {
         func left(_ blocks: [ChatMarkdown.Block], _ pair: ChatTranslation.Pair, open: Bool) -> [AttributedString] {
             Array(ChatTranslation.sentences(blocks, open: open).filter { known[pair.to]?[$0] == nil }.prefix(4))
+        }
+        if let thought = thoughtInSight {
+            let blocks = [ChatMarkdown.Block.text(AttributedString(thought), heading: nil)]
+            let pair = readingPair(blocks), some = pair.map { left(blocks, $0, open: true) } ?? []
+            if let pair, !some.isEmpty { return (some, pair) }
         }
         let saying = saying
         for (index, text) in saying.enumerated() {

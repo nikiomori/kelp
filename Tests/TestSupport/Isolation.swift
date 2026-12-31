@@ -32,6 +32,10 @@ public func tmp() -> URL {
     return u
 }
 
+/// A test's own preferences, empty, in the process's folder. Under a name instead of a path each would leave a file in
+/// the user's ~/Library/Preferences, which stays there once its values are gone.
+public func preferences() -> UserDefaults? { UserDefaults(suiteName: tmp().path + "/preferences") }
+
 /// A test's own copy of the git repository at `template`, made once a run: `git init`, `add` and `commit` for each test
 /// add up. Its reflogs say it was made now, as a repository made for the test would: whether a branch is a workspace's
 /// own is read from there, within a minute (`Git.made`), and a test late in the run would otherwise get another answer.

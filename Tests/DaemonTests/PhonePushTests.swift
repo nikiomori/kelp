@@ -1,4 +1,5 @@
 import Core
+import CryptoKit
 import Foundation
 import Testing
 
@@ -109,4 +110,60 @@ func aQuestionAskedWhileHereWaitsThenGoesOnceYouLeave(waited: TimeInterval, away
     #expect(r.httpMethod == "POST")
     #expect(r.httpBody == Data("api".utf8))
     #expect(r.url?.query?.contains("title=") == true)
+}
+
+/// RFC 8291, Appendix A.
+@Test func aPushIsSealedAsRFC8291Says() throws {
+    let to = try #require(
+        PushSubscription(
+            try json(
+                #"{"endpoint":"https://web.push.apple.com/x","keys":{"p256dh":"BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4","auth":"BTBZMqHH6r4Tts7J_aSIgg"}}"#
+            )))
+    let mine = try P256.KeyAgreement.PrivateKey(
+        rawRepresentation: try #require(Data(base64URL: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw")))
+    let body = try WebPush.body(
+        Data("When I grow up, I want to be a watermelon".utf8), to: to, mine: mine,
+        salt: try #require(Data(base64URL: "DGv6ra1nlYgDCS1FRnbzlw")))
+    #expect(
+        body.base64URL
+            == "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN"
+    )
+    #expect(try WebPush.body(Data("x".utf8), to: to) != (try WebPush.body(Data("x".utf8), to: to)))   // a new key and salt each
+}
+
+/// The push service takes the post as this Mac's: a token for that service alone, signed by the key the phone was given.
+@Test func aPushIsSignedForItsService() throws {
+    let key = P256.Signing.PrivateKey(), now = Date(timeIntervalSince1970: 1_800_000_000)
+    let url = try #require(URL(string: "https://fcm.googleapis.com/fcm/send/abc"))
+    let header = try WebPush.authorization(for: url, key: key, now: now)
+    let match = try #require(header.wholeMatch(of: /vapid t=([\w-]+)\.([\w-]+)\.([\w-]+), k=([\w-]+)/))
+    #expect(Data(base64URL: String(match.4)) == key.publicKey.x963Representation)
+    #expect(
+        try json(String(decoding: try #require(Data(base64URL: String(match.1))), as: UTF8.self))
+            == (try json(#"{"typ":"JWT","alg":"ES256"}"#)))
+    #expect(
+        try json(String(decoding: try #require(Data(base64URL: String(match.2))), as: UTF8.self))
+            == (try json(#"{"aud":"https://fcm.googleapis.com","exp":1800043200,"sub":"https://kelpide.com"}"#)))
+    let signature = try P256.Signing.ECDSASignature(rawRepresentation: try #require(Data(base64URL: String(match.3))))
+    #expect(key.publicKey.isValidSignature(signature, for: Data("\(match.1).\(match.2)".utf8)))
+}
+
+/// A phone names where its pushes go: only the browsers' own push services, so it can't aim this Mac elsewhere.
+@Test func onlyABrowsersPushServiceIsASubscription() throws {
+    let point = Data(repeating: 4, count: 65).base64URL, auth = Data(repeating: 1, count: 16).base64URL
+    func subscription(_ endpoint: String, _ p256dh: String = point, _ auth: String = auth) throws -> PushSubscription? {
+        PushSubscription(try json(#"{"endpoint":"\#(endpoint)","keys":{"p256dh":"\#(p256dh)","auth":"\#(auth)"}}"#))
+    }
+    #expect(try subscription("https://web.push.apple.com/QGk")?.endpoint == "https://web.push.apple.com/QGk")
+    #expect(try subscription("https://fcm.googleapis.com/fcm/send/a") != nil)
+    #expect(try subscription("https://updates.push.services.mozilla.com/wpush/v2/a") != nil)
+    #expect(try subscription("https://db5p.notify.windows.com/w/?token=a") != nil)
+    #expect(try subscription("http://web.push.apple.com/a") == nil)
+    #expect(try subscription("https://push.apple.com.evil.example/a") == nil)
+    #expect(try subscription("https://evilpush.apple.com/a") == nil)
+    #expect(try subscription("https://localhost:8080/a") == nil)
+    #expect(try subscription("https://evil.example/@web.push.apple.com") == nil)
+    #expect(try subscription("https://web.push.apple.com/a", Data(count: 64).base64URL) == nil)
+    #expect(try subscription("https://web.push.apple.com/a", point, Data(count: 15).base64URL) == nil)
+    #expect(PushSubscription(nil) == nil && PushSubscription(.object([:])) == nil)
 }

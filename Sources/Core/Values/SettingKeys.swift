@@ -10,6 +10,8 @@ public enum SettingKeys {
     /// Whether the agents Kelp's going down cut off mid-turn go on by themselves when it starts again, instead of
     /// waiting for Continue All.
     public static let resumeAfterCrash = Setting("sessions.resumeAfterCrash", false)
+    /// Whether every chat that a plan limit stopped goes on by itself once the limit has reset.
+    public static let continueAfterLimit = Setting("sessions.continueAfterLimit", false)
     public static let updateIdle = Setting("agents.updateIdle", true)
     /// Whether a card says that agents on this Mac have a newer version.
     public static let updateNotices = Setting("agents.updateNotices", true)
@@ -28,6 +30,12 @@ public enum SettingKeys {
     /// it's closed. The offer's ✕ and the row's menu change them, so neither has a row in Settings.
     public static let overviewOffer = Setting("overview.offer", true)
     public static let overviewRow = Setting("overview.row", true)
+    /// Whether Kelp decides how many of the tasks' agents run at once, by this Mac's load (`AgentPlaces`). Off, each
+    /// starts as soon as nothing else holds it. Its switch is on Agents Overview's page of helpers.
+    public static let overviewLoad = Setting("overview.load", true)
+    /// Whether the manager looks at the tasks' pull requests and has those it found right merged. Off, the user merges
+    /// each. Its switch is there too.
+    public static let overviewMerges = Setting("overview.merges", true)
     public static let accounts = Setting<[JSONValue]>("accounts.profiles", [])
     /// The Kelp profiles (`Profile`, Settings › Profiles), each a set of the accounts above with a commit identity, a
     /// GitHub login and variables. The default profile is there even when it isn't listed.

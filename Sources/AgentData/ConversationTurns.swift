@@ -6,27 +6,21 @@ import Foundation
 /// files, ran 1 command"). It reads the files of Claude Code, Codex, pi and oh-my-pi, and those
 /// `ChatLines` rewrites.
 public enum ConversationTurns {
-    // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
-    private static let patchFile = HeldRegex(/(?m)^(?:\[([^\r\n]+)#[0-9A-F]{4}\]|@@:open[ \t]+([^\r\n]+?))[ \t]*\r?$/)
-    static let scriptFile = HeldRegex(/\*\*\* (?:Update|Add|Delete) File: ([^\\\n"]+)/)
-
-    /// The files a patch names, each once: "*** Update File: a.swift", or an oh-my-pi's "[a.swift#1A2B]" or
-    /// "@@:open a.swift", by the model it runs.
-    static func files(ofPatch patch: String) -> [String] {
-        let named =
-            patch.hasPrefix("*** Begin Patch")
-            ? patch.matches(of: scriptFile.regex).map { String($0.1) }
-            : patch.matches(of: patchFile.regex).compactMap { ($0.1 ?? $0.2).map(String.init) }
-        return named.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
-    }
+    /// The most of a run's thinking kept.
+    public static let longestThought = 20_000
 
     public struct Turn: Equatable, Sendable {
         public enum Role: String, Sendable { case user, did, agent }
         public var role: Role, text: String
         /// When the user asked, as the file has it (ISO 8601).
         public var at: String?
-        /// The calls of a run of tools, where they were asked for, and what its line counts.
-        public var steps: [SessionConversation.Step]?, deeds: [ChatDeed]?
+        /// No turn begins with it: it was sent while the agent worked, or is a command Claude Code answers itself.
+        public var amid = false
+        /// The calls of a run of tools, where they were asked for, and what its line counts. While the agent asks for
+        /// the last of them, that one hasn't run (`askingDeeds`).
+        public var steps: [SessionConversation.Step]?, deeds: [ChatDeed]?, askingDeeds: [ChatDeed]?
+        /// What the line says where no tools ran.
+        public var note: ChatNotice?
         public init(role: Role, text: String, at: String? = nil, steps: [SessionConversation.Step]? = nil) {
             self.role = role
             self.text = text
@@ -46,14 +40,17 @@ public enum ConversationTurns {
     /// host).
     public static func last(inTail data: Data, limit: Int = 256 << 10, steps: Bool = false) -> [Turn] {
         var reader = Reader()
+        let calls = steps ? calls(in: data) : [:]
+        reader.waiting = Set(calls.lazy.filter { $1.done == nil }.map(\.key))
         for line in JSONL.lines(data) { if let entry = JSONL.object(line) { reader.read(entry) } }
         reader.endRun()
+        for (index, source) in reader.sources.enumerated() where source.amid { reader.turns[index].amid = true }
         if steps {
-            let calls = calls(in: data)
             for (index, source) in reader.sources.enumerated() where reader.turns[index].role == .did {
                 let made = source.calls.compactMap { calls[$0] }.map(step)
                 reader.turns[index].steps = made.isEmpty ? nil : made
-                reader.turns[index].deeds = source.deeds
+                (reader.turns[index].deeds, reader.turns[index].askingDeeds) = (source.deeds, source.askingDeeds)
+                reader.turns[index].note = source.note
             }
         }
         return fitting(reader.turns.filter { !$0.text.isEmpty }, limit: limit)
@@ -104,11 +101,10 @@ public enum ConversationTurns {
         private var settled = Run(), plans = PlanFiles(), places = Places()
         /// What was asked and isn't answered yet, by the call, and the form that the next message answers.
         var asked: [String: [Asked]] = [:], closed: [SessionQuestion]?
+        var goal = Goal()   // Codex's
         private(set) var at: String?   // the entry's being read
-        private var before: String?   // the entry's before it
+        private var before: String?   // of what came before it
         private var thought: SessionConversation.Thought?   // not followed by a step or words yet
-        /// The most of a run's thinking kept.
-        static let longestThought = 20_000
 
         struct Source {
             /// The time of the entry it began with, as the file has it.
@@ -123,8 +119,9 @@ public enum ConversationTurns {
             var asking: String?
             /// What the two lines count.
             var deeds: [ChatDeed]?, askingDeeds: [ChatDeed]?
-            /// The user sent it while the agent worked; the agent said the turn is over with these words.
-            var amid = false, over = false
+            /// The user sent it while the agent worked; the agent said the turn is over with these words, or it was
+            /// stopped there (false).
+            var amid = false, over: Bool?
             /// What the agent's program said, when the turn is that and no run of tools.
             var note: ChatNotice?
         }
@@ -133,9 +130,12 @@ public enum ConversationTurns {
         mutating func read(_ entry: [String: Any]) {
             if let place = places.back(with: entry) { leave(after: place) }
             let count = turns.count
-            defer { places.note(entry, before: count, turns: turns.count) }
             let payload = entry["payload"] as? [String: Any], at = entry["timestamp"] as? String
-            before = self.at
+            defer {
+                places.note(entry, before: count, turns: turns.count)
+                // Codex tells of each thing in an event too, the moment before it writes it down.
+                if entry["type"] as? String != "event_msg" { before = at }
+            }
             self.at = at
             known = known || ["user", "assistant", "message", "response_item"].contains(entry["type"] as? String)
             hear(entry)
@@ -150,22 +150,27 @@ public enum ConversationTurns {
                     entry["isCompactSummary"] as? Bool != true, !JSONL.isFiller(entry)
                 else { return }
                 let message = entry["message"] as? [String: Any]
+                if JSONL.isStop(message?["content"]) { return stop() }
                 say(role, message?["content"], at: at)
                 if Self.ends.contains(message?["stop_reason"] as? String) { end() }
             case ("message", _):
                 if let message = entry["message"] as? [String: Any] { readPi(message, at: at) }
             case ("response_item", "message"?): say(payload?["role"] as? String, payload?["content"], at: at)
             case ("event_msg", "task_complete"?): end()
+            case ("event_msg", "turn_aborted"?): stop()
+            case ("event_msg", "item_completed"?): aside(payload?["item"])
+            case ("compacted", _): shorten(to: payload?["message"] as? String)
             case ("response_item", "reasoning"?): think(JSONL.texts(payload?["summary"]).joined(separator: "\n\n"))
             case ("response_item", let kind?) where kind.hasSuffix("_call"):
                 let raw = payload?["arguments"] ?? payload?["input"] ?? payload?["action"]
                 let sent: Any? = (raw as? String).flatMap { JSONL.object(Data($0.utf8)) } ?? raw
                 let name = payload?["name"] as? String ?? (kind == "local_shell_call" ? "shell" : nil)
-                if !asks(name, sent, call: payload?["call_id"]) {
+                if name.map(ConversationTurns.asides.contains) != true, !asks(name, sent, call: payload?["call_id"]) {
                     called(payload?["call_id"] ?? payload?["id"], at: at) { $0.used(name, sent) }
                 }
             default: break
             }
+            if let payload { noteGoal(payload) }
         }
 
         /// Reads a line about one of Claude Code's slash commands: the command, or what it printed. A command that
@@ -269,6 +274,7 @@ public enum ConversationTurns {
                     }
                 }
                 if Self.ends.contains(message["stopReason"] as? String) { end() }
+                if message["stopReason"] as? String == "aborted" { stop() }
                 if commands, failed { noteFailures(of: message) }
             case "toolResult": plans.returned(message)
             default: break
@@ -281,9 +287,12 @@ public enum ConversationTurns {
             for item in items where item["type"] as? String == "thinking" { think(item["thinking"] as? String) }
             let texts = JSONL.texts(content)
             let text = texts.compactMap(role == "user" ? JSONL.typed : Self.said).joined(separator: "\n\n")
+            let isCommand = texts.first?.hasPrefix("<command-name>") == true   // and begins no turn (`readCommand`)
+            if isCommand, text.hasPrefix("/rename "), ForkPoints.copied(text) { return }   // Kelp's own
             add(
                 text, role: role == "user" ? .user : .agent, at: role == "user" ? at : nil,
                 pictures: role == "user" ? WorkLog.pictures(items) : 0, amid: amid)
+            if isCommand, !text.isEmpty { turns[turns.count - 1].amid = true }
             for item in items where item["type"] as? String == "tool_use" {
                 let name = item["name"] as? String
                 if name == PlanAsk.tool, let plan = (item["input"] as? [String: Any])?["plan"] as? String {
@@ -315,7 +324,8 @@ public enum ConversationTurns {
             let took = JSONL.date(at).flatMap { end in JSONL.date(before).map { max(0, end.timeIntervalSince($0)) } }
             let all = [thought?.text, text].compactMap { $0 }.joined(separator: "\n\n")
             thought = .init(
-                text: String(all.prefix(Self.longestThought)), seconds: (thought?.seconds ?? 0) + (took ?? 0))
+                text: String(all.prefix(ConversationTurns.longestThought)),
+                seconds: (thought?.seconds ?? 0) + (took ?? 0))
         }
 
         mutating func add(
@@ -325,7 +335,7 @@ public enum ConversationTurns {
             guard !text.isEmpty || pictures > 0 else { return }
             endRun()
             if role == .agent, printed == nil, let last = turns.indices.last, turns[last].role == .agent,
-                sources[last].printed == nil, !sources[last].over
+                sources[last].printed == nil, sources[last].over == nil
             {
                 turns[last].text += "\n\n" + text
                 sources[last].ended = self.at
@@ -345,6 +355,12 @@ public enum ConversationTurns {
         /// The agent says its turn is over with what it said last. It may be woken later, by its background work.
         private mutating func end() {
             if run.calls.isEmpty, turns.last?.role == .agent { sources[sources.count - 1].over = true }
+        }
+
+        /// The person stopped the agent after what was said or done last.
+        private mutating func stop() {
+            endRun()
+            if let last = sources.indices.last, sources[last].over == nil { sources[last].over = false }
         }
 
         /// Takes off what was said from the first message after `place` turns.
@@ -368,14 +384,6 @@ public enum ConversationTurns {
                 thought = nil
             }
             (run, settled) = (Run(), Run())
-        }
-
-        private static func said(_ raw: String) -> String? {
-            // Codex writes its plan between tags, which its terminal leaves out.
-            let text = ["<proposed_plan>", "</proposed_plan>"]
-                .reduce(raw) { $0.replacingOccurrences(of: $1, with: "") }
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            return text.isEmpty ? nil : text
         }
     }
 }

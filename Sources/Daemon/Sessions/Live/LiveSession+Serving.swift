@@ -19,14 +19,18 @@ extension LiveSession {
         return TurnEnd.isServer(command, listening: Self.listens(command, among: pty.tree()))
     }
 
-    /// Whether a process under the session's program that runs `command` listens, it or a process it started. Claude
-    /// Code runs a background command as `zsh -c "… eval '<command>' …"`, its quotes escaped as `'\''`.
-    static func listens(_ command: String, among tree: [pid_t]) -> Bool {
-        let quoted = command.replacingOccurrences(of: "'", with: #"'\''"#)
-        let shells = tree.filter { pid in
-            let line = Subprocess.arguments(pid)?.dropFirst().joined(separator: " ") ?? ""
-            return line.contains(command) || line.contains(quoted)
+    /// Whether a process started with `args` runs `command`. Claude Code runs a background command as
+    /// `zsh -c "… eval '<command>' …"`, a quote in it written as `'"'"'` (2.1.358) or as `'\''` (before).
+    static func runs(_ command: String, _ args: [String]) -> Bool {
+        let line = args.dropFirst().joined(separator: " ")
+        return ["'", #"'"'"'"#, #"'\''"#].contains {
+            line.contains(command.replacingOccurrences(of: "'", with: $0))
         }
+    }
+
+    /// Whether a process under the session's program that runs `command` listens, it or a process it started.
+    static func listens(_ command: String, among tree: [pid_t]) -> Bool {
+        let shells = tree.filter { Subprocess.arguments($0).map { runs(command, $0) } == true }
         return shells.contains { Subprocess.tree($0).contains { !SessionProcesses.listening($0).isEmpty } }
     }
 }

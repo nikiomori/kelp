@@ -32,6 +32,26 @@ private func d(_ s: String) -> Data { Data(s.utf8) }
     #expect(prs[1].reviewDecision == nil && prs[1].isDraft && prs[1].checks == .init() && prs[1].mergeState == "DRAFT")
 }
 
+/// How long the checks took counts the runs that count, once all of them ended.
+@Test(arguments: [("COMPLETED", 180.0), ("IN_PROGRESS", nil)] as [(String, TimeInterval?)])
+func howLongTheChecksTook(_ status: String, _ took: TimeInterval?) throws {
+    func check(_ name: String, _ from: String, _ to: String, _ status: String = "COMPLETED") -> String {
+        """
+        {"conclusion":"SUCCESS","name":"\(name)","startedAt":"2026-10-15T\(from)Z","completedAt":"2026-10-15T\(to)Z",\
+        "status":"\(status)","workflowName":"CI"}
+        """
+    }
+    let checks = [
+        check("test", "04:00:00", "04:30:00"), check("test", "05:00:00", "05:02:00"),
+        check("lint", "05:01:00", "05:03:00", status)
+    ]
+    let json = """
+        [{"author":{"login":"ada"},"headRefName":"x","isDraft":false,"number":7,"state":"OPEN","title":"X","url":"u",
+        "statusCheckRollup":[\(checks.joined(separator: ","))]}]
+        """
+    #expect(try GitHub.parsePullRequests(d(json)).first?.checks.took == took)
+}
+
 @Test func parsePRViewKeepsConversationInOrder() throws {
     let json = """
         {"author":{"login":"ada"},"headRefName":"fix/x","isDraft":false,"number":49,"state":"OPEN","title":"Fix",
@@ -224,6 +244,21 @@ private func d(_ s: String) -> Data { Data(s.utf8) }
         !ForgeError(tool: "gh", args: ["pr", "list", "--json", "number"], status: 1, stderr: "boom\nmore").description
             .contains(
                 "--json"))
+}
+
+/// What gh prints when GitHub can be asked again later, and when it said no.
+@Test(arguments: [
+    ("error connecting to api.github.com\ncheck your internet connection", true),
+    ("Post \"https://api.github.com/graphql\": dial tcp: lookup api.github.com: no such host", true),
+    ("HTTP 502: Bad Gateway (https://api.github.com/graphql)", true),
+    ("HTTP 401: Bad credentials (https://api.github.com/graphql)", true),
+    ("To get started with GitHub CLI, please run:  gh auth login", true),
+    ("X Pull request o/r#12 is not mergeable: the base branch policy prohibits the merge.", false),
+    ("GraphQL: Changes must be made through the merge queue (mergePullRequest)", false),
+    ("HTTP 403: Resource not accessible by integration (https://api.github.com/graphql)", false)
+])
+func aDroppedConnectionIsNoRefusal(stderr: String, hadNoAnswer: Bool) {
+    #expect(ForgeError(tool: "gh", args: [], status: 1, stderr: stderr).hadNoAnswer == hadNoAnswer)
 }
 
 @Test func workflowDispatchInputs() {

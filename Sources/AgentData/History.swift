@@ -27,6 +27,17 @@ public enum ClaudeHistory {
         return nil
     }
 
+    /// Whether the user stopped the conversation's turn at `since` or later. Claude Code notes that there as it
+    /// happens.
+    public static func stopped(transcript url: URL, since: Date) -> Bool {
+        for line in JSONL.lines(Data(tail: 65_536, of: url) ?? Data()).reversed() {
+            guard let entry = JSONL.object(line), let at = JSONL.date(entry["timestamp"]) else { continue }
+            guard at >= since else { return false }
+            if JSONL.isStop((entry["message"] as? [String: Any])?["content"]) { return true }
+        }
+        return false
+    }
+
     /// Sessions under `root/<encoded-cwd>/<sessionId>.jsonl`, newest first. Subagent transcripts (deeper) are skipped.
     public static func sessions(root: URL = defaultRoot) -> [AgentSessionInfo] {
         let fm = FileManager.default
@@ -68,7 +79,8 @@ public enum ClaudeHistory {
         return root.appendingPathComponent(String(real.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" }))
     }
 
-    private static func isScripted(_ url: URL) -> Bool {
+    /// Whether the conversation in `url` is a script's (`claude -p`).
+    public static func isScripted(_ url: URL) -> Bool {
         let head = Data(head: 8192, of: url) ?? Data()
         return String(bytes: head, encoding: .utf8)?.contains(#""entrypoint":"sdk-"#) == true
     }
@@ -94,7 +106,7 @@ public enum ClaudeHistory {
             case "summary": summary = object["summary"] as? String ?? summary
             case "custom-title": custom = object["customTitle"] as? String ?? custom
             case "ai-title": aiTitle = object["aiTitle"] as? String ?? aiTitle
-            case "last-prompt": lastPrompt = (object["lastPrompt"] as? String).flatMap(JSONL.typed) ?? lastPrompt
+            case "last-prompt": lastPrompt = JSONL.promptText(object["lastPrompt"]) ?? lastPrompt
             case "assistant": count += 1
             case "user":
                 count += 1
@@ -237,7 +249,8 @@ public enum PiHistory {
         grokFolder(id: id, root: root)?.appendingPathComponent("updates.jsonl")
     }
 
-    /// The updates written to last of Grok's conversations in `cwd`, if that was since `since`.
+    /// The updates written to last of Grok's conversations in `cwd`, if that was since `since`. Its agents keep theirs
+    /// among them, which are nobody's to talk in.
     public static func newestGrok(cwd: String, since: Date, root: URL) -> URL? {
         let allowed = CharacterSet.alphanumerics.union(.init(charactersIn: "-._~"))
         guard let name = (Paths.real(cwd) ?? cwd).addingPercentEncoding(withAllowedCharacters: allowed) else {
@@ -247,7 +260,8 @@ public enum PiHistory {
             $0.appendingPathComponent("updates.jsonl")
         }
         return files.compactMap { file in FileManager.default.modified(file.path).map { (file, $0) } }
-            .filter { $0.1 >= since }.max { $0.1 < $1.1 }?.0
+            .filter { $0.1 >= since }.sorted { $0.1 > $1.1 }
+            .first { UsageFormat.grok.start($0.0)["skip"] == nil }?.0
     }
 
     private static func grokFolder(id: String, root: URL) -> URL? {
@@ -349,8 +363,11 @@ enum JSONL {
         }
     }
 
-    static func object(_ data: Data) -> [String: Any]? {
-        try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    static func object(_ data: Data) -> [String: Any]? { value(data) as? [String: Any] }
+
+    /// Any JSON value, a bare string or number too.
+    static func value(_ data: Data) -> Any? {
+        try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
     }
 
     /// A number field as an Int, 0 when it's missing.

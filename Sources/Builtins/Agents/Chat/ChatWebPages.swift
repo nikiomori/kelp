@@ -118,14 +118,14 @@ extension StartPrompt {
         return out + Text(AttributedString(words[from...]))
     }
 
-    private static let font = NSFont.ui(TextSize.reading)
+    private static var font: NSFont { .chat(TextSize.reading) }
     private static var drop: CGFloat { font.descender - 1 }
 
     /// In the colours of the theme it is shown in: SwiftUI draws it with the Mac's own.
     static func image(_ title: String, dark: Bool) -> NSImage {
         let look = NSAppearance(named: dark ? .darkAqua : .aqua)
         let words = NSAttributedString(string: title, attributes: [.font: font, .foregroundColor: NSColor.labelColor])
-        let globe = NSImage.symbol("globe", size: TextSize.of(TextSize.row))
+        let globe = NSImage.symbol("globe", size: ChatText.of(TextSize.row))
         let icon = globe.size, text = words.size(), side = Metrics.gap
         let size = NSSize(
             width: ceil(side + icon.width + Metrics.gapTight + text.width + side), height: ceil(text.height) + 2)
@@ -157,8 +157,7 @@ struct ChatPageLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
             Button {
-                model.holds = true
-                withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
+                model.unfolds { open.toggle() }
             } label: {
                 HStack(spacing: Metrics.gapWide) {
                     Image(systemName: "globe").font(.symbol(Metrics.iconSmall)).frame(width: Metrics.iconSlot)
@@ -166,14 +165,14 @@ struct ChatPageLine: View {
                     Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }
-                .font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                .font(.chat(TextSize.body)).foregroundStyle(.secondary)
             }
             .buttonStyle(PointerButtonStyle(flush: true))
             .help(page.address)
             .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
             if open {
                 ScrollView {
-                    Text(verbatim: page.text).font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                    Text(verbatim: page.text).font(.chat(TextSize.body)).foregroundStyle(.secondary)
                         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: Metrics.chatPicture).fixedSize(horizontal: false, vertical: true)

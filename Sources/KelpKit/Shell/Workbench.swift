@@ -121,8 +121,9 @@ package final class Workbench {
     /// The screens of their own that are open (`TabProvider.ownScreen`), on screen or behind a workspace. Each has a
     /// row over the projects until it's closed (`close(screen:)`).
     var screens: [String] = []
-    /// The chat open beside Agents Overview's board (nil while closed). The page shows it (`OverviewTab`).
-    package var chatBeside: String?
+    /// The chat with Agents Overview's agent while it is asked for on the page (nil while closed), which shows it
+    /// (`OverviewTab`).
+    package var chatOnPage: String?
     /// Workspaces, server pages and `screens` by when they were last on screen, latest first, kept across launches.
     /// This is ⌃Tab's order.
     var recentWorkspaces: [String] { app.uiState.strings("workbench.recentWorkspaces") }
@@ -178,8 +179,9 @@ package final class Workbench {
     /// the card stands, and says whether it took the chat.
     @ObservationIgnored package var answerHere: ((Session, AnswerPlace) -> Bool)?
     /// Puts what is dropped for a chat in its message without sending it (the Agents built-in's pane). False when it
-    /// couldn't.
-    @ObservationIgnored package var takeDrop: ((_ chat: String, NSPasteboard) -> Bool)?
+    /// can't. `told` hears whether it is in, which a photo still on its way or a copy to a host is only later.
+    @ObservationIgnored package var takeDrop:
+        ((_ chat: String, NSPasteboard, _ told: @escaping @MainActor (Bool) -> Void) -> Bool)?
     /// Opens all that was said in a chat as a document beside it (the Agents built-in's).
     @ObservationIgnored package var openDocument: ((_ chat: String) -> Void)?
     /// The window before the user, or nil with another app in front: tests say.
@@ -219,9 +221,9 @@ package final class Workbench {
     /// Every workspace's layout, loaded or not (`WorkspaceLayouts`).
     @ObservationIgnored lazy var layouts = WorkspaceLayouts(state: app.uiState)
     /// What ⇧⌘T brings back. It lives here, not in `EditorArea`, because an area not seen lately leaves memory.
-    @ObservationIgnored var closedTabs = ClosedTabs()
+    var closedTabs = ClosedTabs()
     /// The groups closed in the last minute, latest last, which ⇧⌘T brings back too (`nextClosedGroup`).
-    @ObservationIgnored var closedGroups: [ClosedGroup] = []
+    var closedGroups: [ClosedGroup] = []
     /// How long a closed group can come back, the minute Kelp holds a closed tab's session. Tests shorten it.
     @ObservationIgnored var groupUndoFor: TimeInterval = 60
     /// The history for Back / Forward (⌃⌘← / ⌃⌘→). It is observed, so the title bar's arrows follow it.

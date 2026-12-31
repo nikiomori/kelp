@@ -239,9 +239,7 @@ extension OneAtATime {
 /// window, and one already in full screen isn't toggled out of it.
 @MainActor @Test(arguments: [(left: true, shown: false, toggles: 1), (false, false, 0), (true, true, 0)])
 func aWindowLeftInFullScreenComesBackThere(left: Bool, shown: Bool, toggles: Int) throws {
-    let suite = "kelp-test-full-screen-\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    let defaults = try #require(preferences())
     let quit = FullScreenProbe(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)
     quit.full = left
     MainWindowController.noteFullScreen(quit, in: defaults)

@@ -90,7 +90,7 @@ enum StripModel {
 
     static func items(
         _ sessions: [Session], workspaces: [(id: String, name: String, repo: String?)], now: Date = Date(),
-        keepsRead: Bool = true
+        keepsRead: Bool = true, asks: (Session) -> String? = { _ in nil }
     ) -> [StripItem] {
         let byWorkspace = Dictionary(grouping: sessions) { $0.place }   // once, not a scan per workspace
         return workspaces.compactMap { workspace in
@@ -102,7 +102,7 @@ enum StripModel {
             }
             .sorted { rank($0) < rank($1) }
             guard let (lead, worst) = own.first else { return nil }
-            let says = lead.followWords ?? (lead.summary.isEmpty ? nil : lead.summary)
+            let says = lead.followWords ?? lead.says(asks)
             let busy = own.count { $0.1 == .working }
             let words =
                 switch worst {
@@ -110,12 +110,15 @@ enum StripModel {
                 case .failed: says ?? String(localized: "Failed")
                 case .done: says.map { String(localized: "Done: \($0)") } ?? String(localized: "Done")
                 case .working where busy > 1: String(localized: "Working: \(busy)")
-                case .working: String(localized: "Working")
+                case .working: lead.failing?.words ?? String(localized: "Working")
                 }
-            let said = worst == .working ? status(worst).words : brief(words)
+            @MainActor func does(_ entry: (Session, DockFace.Cell)) -> String {
+                entry.0.failing == nil ? status(entry.1).words : entry.0.statusWords
+            }
+            let said = worst == .working ? does((lead, worst)) : brief(words)
             let agents =
                 ["\(said) · \(lead.displayTitle)"]
-                + own.dropFirst().map { "\(status($0.1).words) · \($0.0.displayTitle)" }
+                + own.dropFirst().map { "\(does($0)) · \($0.0.displayTitle)" }
             return StripItem(
                 workspace: workspace.id, name: workspace.name, repo: workspace.repo, cell: worst, session: lead.id,
                 agents: agents,
@@ -194,11 +197,13 @@ enum StripModel {
 
     /// Returns the strip's frame at its corner, wholly on the screen.
     static func frame(_ size: NSSize, in area: NSRect, at corner: StripCorner) -> NSRect {
+        // On whole points, as a window stands: it would seem to have moved with every news otherwise.
+        let width = size.width.rounded(.up)
         let left =
             corner.isLeft
-            ? area.minX + margin : corner.isRight ? area.maxX - size.width - margin : area.midX - size.width / 2
+            ? area.minX + margin : corner.isRight ? area.maxX - width - margin : (area.midX - width / 2).rounded(.down)
         let bottom = corner.isTop ? area.maxY - size.height - margin : area.minY + margin
-        return NSRect(x: left, y: bottom, width: size.width, height: size.height)
+        return NSRect(x: left, y: bottom, width: width, height: size.height)
     }
 
     /// Returns the corner that a strip let go at `frame` goes to.
@@ -270,6 +275,28 @@ extension StripModel {
         }
         guard what.contains(" "), !what.contains(": ") else { return (summary, nil) }
         return (String(localized: "Allow this command?"), what)
+    }
+
+    /// What This Session allows, in the user's language: "npm test commands and every edit", as kelpd words it
+    /// (`Hooks.allowsForSession`). With a part of another form all of it stays as it came: a command has its own "and".
+    static func forSession(_ session: Session) -> String? {
+        guard let allowed = session.allowsForSession else { return nil }
+        let parts = allowed.components(separatedBy: " and ").flatMap {
+            $0.hasPrefix(folders) ? [$0] : $0.components(separatedBy: ", ")
+        }
+        let said = parts.compactMap(allowance)
+        return said.count == parts.count ? said.formatted(.list(type: .and)) : allowed
+    }
+
+    private static let folders = "files in "
+    private static func allowance(_ words: String) -> String? {
+        func rest(_ start: String) -> String? { words.hasPrefix(start) ? String(words.dropFirst(start.count)) : nil }
+        if words == "every edit" { return String(localized: "every edit") }
+        if let names = rest(folders) { return String(localized: "files in \(names)") }
+        if let tool = rest("every use of ") { return String(localized: "every use of \(tool)") }
+        if let site = rest("pages on ") { return String(localized: "pages on \(site)") }
+        guard words.hasSuffix(" commands") else { return nil }
+        return String(localized: "\(String(words.dropLast(9))) commands")
     }
 }
 

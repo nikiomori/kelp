@@ -94,7 +94,7 @@ extension SessionWrite: SessionInput {
     static let agents = AgentAccess.acts
     static var inOrder: Bool { true }   // keystrokes
     var fence: Fence { Fence(actsOn: id, typesInto: id) }
-    func apply(to session: LiveSession) throws -> Done {
+    func apply(to session: LiveSession, byUser: Bool) throws -> Done {
         let data: Data
         if let base64, let decoded = Data(base64Encoded: base64) {
             data = decoded
@@ -105,7 +105,7 @@ extension SessionWrite: SessionInput {
         }
         // Keystrokes count as the user's typing; text goes to the program as it is.
         if base64 != nil {
-            session.userInput(data)
+            session.userInput(data, byUser: byUser)
         } else if !data.isEmpty {
             // A raw reply (for instance from the phone) takes precedence over a pending delegated answer too.
             session.state.withLock { state in
@@ -125,18 +125,16 @@ extension SessionSend: SessionInput {
     /// refused, not queued (`typesInto`), because `submit` holds text back only for a question an agent said, and the
     /// send's Enter would answer this one.
     var fence: Fence {
-        Fence(
-            actsOn: id,
-            notForAgents: pasted.map { _ in Self.onlyTheirs },
-            typesInto: id)
+        Fence(actsOn: id, notForAgents: pasted.map { _ in Self.onlyTheirs }, typesInto: id)
     }
     static let onlyTheirs = "Only the user's own words are sent as theirs: leave out `pasted`."
-    func apply(to session: LiveSession) throws -> Done {
+    func apply(to session: LiveSession, byUser: Bool) throws -> Done {
         if let pasted { session.wrote(text, pasted: pasted) }
         // Typed now, or once the program is ready for it: started, with no question open, no unread draft in its box
         // and no text ahead (`LiveSession.submit`). A paused one wakes on its lane, not the reader's (`SessionInput`).
         try session.submit(text, enter: enter != false)
         if enter != false { session.named(by: text) }
+        if byUser, enter != false, text != Session.goOnText { session.userWrote() }
         return Done()
     }
 }
@@ -196,85 +194,6 @@ extension SessionKill: AsyncHandled {
         sessions.endOwnTmux(before)
         if before.tmux != nil { try sessions.edit(id) { $0.tmux = nil } }
         return Done()
-    }
-}
-
-extension SessionChoose: Handled {
-    var fence: Fence { Fence(actsOn: id, answersQuestion: true) }
-    func handle(_ sessions: Sessions) throws -> Bool {
-        guard let ls = sessions.existing(id) else { return false }
-        let token = questionId.flatMap(UUID.init(uuidString:))
-        if questionId != nil {
-            guard let token, let question, answer == "allow" || answer == "deny",
-                sessions.permissions.questionId(ls, for: question) == token
-            else { return false }
-        }
-        // Not Allow, Deny or This Session but one of a question's answers (`Session.choices`): it goes to the hook that
-        // waits for it, or is picked in its menu, by its label.
-        // A command read off the screen is allowed only from where all of it was shown.
-        let unseen = ls.snapshot.asksWhole != nil && whole != ls.snapshot.asksWhole
-        guard ["allow", "deny", "session"].contains(answer) else {
-            if unseen { return false }
-            let asked = ls.snapshot
-            if ls.snapshot.bot == nil, question == nil || question == ls.snapshot.summary,
-                let asked = ls.snapshot.questions, asked.count == 1,
-                try SessionAnswer(id: id, answers: [asked[0].question: [answer]]).handle(sessions.permissions)
-            {
-                return true
-            }
-            // A bot has no menu: its answer goes the way Allow does.
-            let words = try SessionPermissionWait.encoded([ls.snapshot.summary: [answer]])
-            let picked =
-                ls.snapshot.bot == nil
-                ? ls.choose(answer, to: question) != nil
-                : ls.answeredThroughHook(question) { _ in sessions.permissions.answerPermission(id, words) }
-            if picked {
-                ls.note(asked, picked: answer)
-                sessions.publish(ls)
-            }
-            return picked
-        }
-        // Kelp's own question (a database change): its command waits on it, whatever the screen says meanwhile. An
-        // answer shown for one run's change goes to that change alone.
-        if let run { return sessions.permissions.answerKelp(id, question: nil, answer, only: token, run: run) }
-        if answer != "session", sessions.permissions.answerKelp(id, question: question, answer, only: token) {
-            return true
-        }
-        // A question cut short (a long or many-line command) is answered where it shows whole: in the agent's dialog.
-        if unseen || question.map(Hooks.shownWhole) == false && whole == nil { return false }
-        // oh-my-pi has no "no" to its plan but Esc, which closes its review: the agent waits for what the user says.
-        if answer == "deny", ls.snapshot.agent == "omp", ls.snapshot.summary == PlanAsk.question,
-            question == nil || question == PlanAsk.question
-        {
-            ls.write(Data([0x1B]))
-            return true
-        }
-        let asked = ls.snapshot
-        // The session's hook waits for the answer (`session.permissionWait`), so the answer goes there, not into the
-        // menu. A banner's answer goes only to the question it showed, since the hook waiting now may be a newer one's.
-        if ls.answeredThroughHook(
-            question,
-            take: { menuID in
-                sessions.permissions.answerPermission(id, answer, only: token, menuID: token == nil ? nil : menuID)
-            })
-        {
-            ls.note(asked, denied: answer == "deny")
-            sessions.publish(ls)
-            return true
-        }
-        guard ls.choose(answer, to: question, menuID: token) != nil else { return false }
-        ls.note(asked, denied: answer == "deny")
-        sessions.publish(ls)
-        return true
-    }
-}
-
-extension SessionPermissionWait: AsyncHandled {
-    static let agents = AgentAccess.acts
-    static let within: TimeInterval = 600   // for Kelp's answer; the hook's own timeout is longer (`Hooks.listens`)
-    var fence: Fence { Fence(reportsFor: id) }   // only the session's own hook waits for its answer
-    func handle(_ permissions: PermissionWaits) async throws -> String? {
-        await permissions.waitForPermission(id, at: at, within: Self.within)
     }
 }
 

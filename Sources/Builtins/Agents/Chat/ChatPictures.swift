@@ -27,10 +27,11 @@ struct ChatPicture: Hashable {
     }
 
     /// A message's pictures and its words. The agent has the pictures on record with the message, and marks for them in
-    /// the words. Until it has the message, and with one told only their paths, they are the files it begins with.
+    /// the words. Until it has the message, and with one told only their paths, they are the files it begins with. So
+    /// they are when there are more of those: the agent took only so many pictures (`PictureLimits.count`).
     static func split(_ message: String, _ recorded: [ChatPicture] = []) -> (pictures: [ChatPicture], words: String) {
         let sent = Self.sent(message, recorded)
-        guard recorded.isEmpty else { return (recorded, sent.words) }
+        guard sent.files.count > recorded.count else { return (recorded, sent.words) }
         return (sent.files.map { ChatPicture(step: $0, index: 0, name: name($0), file: $0) }, sent.words)
     }
     /// A message without the marks, and the pictures whose files it names.
@@ -67,7 +68,7 @@ struct ChatPictures: View {
                     model.holds = true
                     all = true
                 } label: {
-                    Text(verbatim: "+\(pictures.count - Self.shown)").font(.ui(TextSize.body))
+                    Text(verbatim: "+\(pictures.count - Self.shown)").font(.chat(TextSize.body))
                         .foregroundStyle(.secondary)
                         .frame(width: Metrics.chatPictureRow / 2, height: Metrics.chatPictureRow)
                         .background(
@@ -166,13 +167,21 @@ struct PictureFace: View {
             }
             .onDrag { ready.flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider() }
             .onTapGesture(perform: open)
-            .contextMenu {
-                Button(String(localized: "Copy Picture")) { with { await Self.copy($0) } }
-                Button(String(localized: "Save As…")) { with { await Self.save($0) } }
-                Button(String(localized: "Open in Preview")) { with { Self.preview($0) } }
-            }
+            .contextMenu { PictureMenu(file: file) }
             .help(shows).accessibilityLabel(shows)
             .accessibilityAddTraits(.isButton).accessibilityAction(.default, open)
+    }
+}
+
+/// What a right click on a picture offers.
+struct PictureMenu: View {
+    /// The whole picture as a file, once it is there.
+    let file: () async -> URL?
+
+    var body: some View {
+        Button(String(localized: "Copy Picture")) { with { await Self.copy($0) } }
+        Button(String(localized: "Save As…")) { with { await Self.save($0) } }
+        Button(String(localized: "Open in Preview")) { with { Self.preview($0) } }
     }
 
     private func with(_ act: @escaping @MainActor (URL) async -> Void) {

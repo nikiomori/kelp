@@ -30,7 +30,9 @@ package struct PRMerging {
 
     private func merge(method: String, title: String, done: @escaping () -> Void) {
         Task {
-            guard await confirm(String(localized: "\(title) #\(pr.number)?"), action: String(localized: "Merge")) else {
+            guard
+                await confirm(String(localized: "\(title) #\(String(pr.number))?"), action: String(localized: "Merge"))
+            else {
                 return
             }
             guard let wid = folder ?? app.worktrees.first(where: { $0.repoId == repoId })?.id else {
@@ -39,7 +41,7 @@ package struct PRMerging {
             }
             let merge = GitHubPRMerge(worktreeId: wid, pr: pr.number, method: method, head: pr.headRefOid)
             if await app.call(merge) != nil {
-                Banner.show(String(localized: "Merged #\(pr.number)"))
+                Banner.show(String(localized: "Merged #\(String(pr.number))"))
                 app.watchAgain(.prs, repoId)   // the open PRs are read again, and the list follows them
                 done()
             }

@@ -27,16 +27,22 @@ extension OneAtATime {
         return tab
     }
 
-    /// ⇧⌘V turns the page to its Markdown and back; the preview isn't built for it, and there's no Split.
+    /// ⇧⌘V turns the page to its Markdown and back; no preview is made for it, and there's no Split.
     @Test func aMarkdownFileIsWrittenOnItsPage() {
         let tab = open("# Plan\n\nWords\n", URL(fileURLWithPath: "/tmp/plan.md"))
         #expect(tab.writesOnPage && tab.editor.showsPage && tab.currentMode == "preview")
-        #expect(tab.web.isHidden && !tab.editor.view.isHidden)
+        #expect(tab.view.allSubviews(of: DropWebView.self).isEmpty && !tab.editor.view.isHidden)
         tab.cycleMode()
         #expect(!tab.editor.showsPage && tab.currentMode == "edit")
-        #expect(tab.web.isHidden && !tab.editor.view.isHidden)
+        #expect(tab.view.allSubviews(of: DropWebView.self).isEmpty && !tab.editor.view.isHidden)
         tab.cycleMode()
         #expect(tab.editor.showsPage)
+        // ⌘F with the keys on something else in the tab: the text finds in itself.
+        let find = NSMenuItem(title: "", action: #selector(MarkdownTab.performFindPanelAction(_:)), keyEquivalent: "")
+        find.tag = Int(NSFindPanelAction.showFindPanel.rawValue)
+        tab.performFindPanelAction(find)
+        #expect(tab.view.descendant(FindBar.self)?.isHidden == false)
+        #expect(tab.view.allSubviews(of: DropWebView.self).isEmpty)
     }
 
     /// What a key adds to a file with Windows line ends has them too, and the caret stands where it does in any other.
@@ -170,16 +176,56 @@ extension OneAtATime {
         #expect(!tab.writesOnPage && !tab.editor.showsPage && !tab.web.isHidden)
     }
 
-    /// A table and a picture are drawn as the reading page draws them, with their links, each once.
-    @Test func aTableAndAPictureAreDrawnOnThePage() async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kelp-page-\(UUID().uuidString)")
+    private func newFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kelp-page-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+
+    /// `p.png` in `folder`, 120 wide.
+    private func savePicture(in folder: URL, high: Int = 40) throws {
         let image = try #require(
             NSBitmapImageRep(
-                bitmapDataPlanes: nil, pixelsWide: 120, pixelsHigh: 40, bitsPerSample: 8, samplesPerPixel: 4,
+                bitmapDataPlanes: nil, pixelsWide: 120, pixelsHigh: high, bitsPerSample: 8, samplesPerPixel: 4,
                 hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
         try image.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("p.png"))
+    }
+
+    private func height(_ source: String, _ drawer: PageDrawer) async -> CGFloat {
+        let object = PageObject(source: source, width: 700),
+            editor = CodeEditor(text: "", url: URL(fileURLWithPath: "/tmp/a.md"))
+        return await drawer.draw([object], text: editor.pageText, dark: false)[object]?.size.height ?? 0
+    }
+
+    /// All files draw their tables in one web page, one after another, and without leave to read their folder: Kelp
+    /// waits for the system to give it, for seconds at worst.
+    @Test func filesDrawTheirTablesInOneWebPage() async throws {
+        let drawers = ["/tmp/one/", "/tmp/two/"].map { PageDrawer(folder: URL(fileURLWithPath: $0)) }
+        try await waitFor {   // an earlier test's page may be drawing still
+            let one = await height("| A |\n|---|\n| 1 |", drawers[0]), web = PageDrawer.spare
+            let two = await height("| A |\n|---|\n| 1 |\n| 2 |", drawers[1])
+            return one > 20 && two > one && web != nil && PageDrawer.spare === web && web?.url?.isFileURL != true
+        }
+    }
+
+    /// A web page keeps the pictures it showed: one from the disk is drawn in another.
+    @Test func aPictureIsDrawnAsItIsOnTheDiskNow() async throws {
+        let folder = try newFolder(), drawer = PageDrawer(folder: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for high in [40, 80] {
+            try savePicture(in: folder, high: high)
+            let drawn = await height("![p](p.png)", drawer)
+            #expect(drawn >= CGFloat(high) && drawn <= CGFloat(high + 12))
+        }
+    }
+
+    /// A table and a picture are drawn as the reading page draws them, with their links, each once.
+    @Test func aTableAndAPictureAreDrawnOnThePage() async throws {
+        let folder = try newFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try savePicture(in: folder)
+        PageDrawer.spare = nil   // the first page of a new one
         let text = "| A | B |\n|---|---|\n| [x][site] | 2 |\n\n![p](p.png)\n\nWords\n\n[site]: https://a.b/c\n"
         let tab = open(text, folder.appendingPathComponent("plan.md")), editor = tab.editor
         let shown = {

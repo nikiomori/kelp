@@ -193,7 +193,7 @@ extension MainWindowController {
     func followLights() {
         let away = hides(left)
         let floor = away ? lightsStart : lightsEnd + 12
-        if toggleFloor?.constant != floor {
+        if toggleFloor?.animator().constant != floor {
             NSAnimationContext.runAnimationGroup { ctx in   // with the column, as `slide` moves it
                 ctx.duration = Motion.duration(away ? Motion.fast : Motion.fold)
                 ctx.timingFunction = away ? CAMediaTimingFunction(name: .easeIn) : Motion.soft

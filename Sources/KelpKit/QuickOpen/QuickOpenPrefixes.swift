@@ -57,8 +57,8 @@ extension QuickOpen {
         go()
         field.window?.makeFirstResponder(field)
         let title =
-            column.map { String(localized: "Go to Line \(line), Column \($0)") }
-            ?? String(localized: "Go to Line \(line)")
+            column.map { String(localized: "Go to Line \(String(line)), Column \(String($0))") }
+            ?? String(localized: "Go to Line \(String(line))")
         let item = Item(kind: "Line", icon: "arrow.right.to.line", title: title, detail: "", action: go)
         setRows([item], grouped: false)
     }
@@ -180,21 +180,32 @@ extension QuickOpen {
         }
     }
 
-    /// Adds the built-ins' sections (`QuickSection`) under ⌘P's own matches, once they are read, and keeps the row
-    /// chosen meanwhile.
+    /// Adds the built-ins' sections (`QuickSection`) under ⌘P's own matches, once they are read, and again while one
+    /// has more to come (it answers once there is). The row chosen meanwhile stays chosen.
     func addSections(_ query: String, after own: [Item]) async {
-        var more: [Item] = []
-        for section in app.extensions.all.quickSections {
-            more += await section.rows(query).map { Self.item($0, kind: section.heading) }
-            guard !Task.isCancelled else { return }
-        }
-        guard !more.isEmpty else { return }
-        let kept = own.isEmpty ? -1 : table.selectedRow
-        setRows(own + more, grouped: true)
-        if rows.indices.contains(kept), rows[kept].isItem {
-            table.selectRowIndexes([kept], byExtendingSelection: false)
+        let sections = app.extensions.all.quickSections
+        var shown: [String] = []
+        while true {
+            var more: [Item] = []
+            for section in sections {
+                more += await section.rows(query).map { Self.item($0, kind: section.heading) }
+                guard !Task.isCancelled else { return }
+            }
+            let names = more.map(Self.rowID)
+            if names != shown { show(own, more, first: shown.isEmpty) }
+            shown = names
+            guard sections.contains(where: { $0.isMore() }) else { return }
         }
     }
+
+    private func show(_ own: [Item], _ more: [Item], first: Bool) {
+        let kept = own.isEmpty && first ? nil : rows.indices.contains(table.selectedRow) ? rows[table.selectedRow] : nil
+        setRows(own + more, grouped: true)
+        guard case .item(let chosen)? = kept else { return }
+        let row = rows.firstIndex { if case .item(let it) = $0 { Self.rowID(it) == Self.rowID(chosen) } else { false } }
+        if let row { table.selectRowIndexes([row], byExtendingSelection: false) }
+    }
+    private static func rowID(_ it: Item) -> String { usedID(it) + (it.line ?? "") }
 
     /// Scores a title. It matches when it contains the query, or when each query word starts a word of the title.
     nonisolated static func wordScore(_ title: String, _ query: String) -> Int? {

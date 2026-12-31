@@ -73,13 +73,10 @@ private func refuses(_ body: () throws -> Void) -> Bool {
     #expect(tree.startable.map(\.id) == ["night"])
 }
 
-@Test func onlySoManyWorkAtOnce() throws {
-    var tree = try running(["a", "b", "c", "d", "e"].map { ($0, []) })
-    #expect(tree.startable.map(\.id) == ["a", "b", "c"])
-    for id in ["a", "b", "c"] { tree.move(id) { $0.state = .working } }
-    #expect(tree.startable.isEmpty)
-    tree.move("a") { $0.state = .ready }   // waits for the user and takes no place
-    #expect(tree.startable.map(\.id) == ["d"])
+@Test func aTreeOnHoldStartsNothing() throws {
+    var tree = try running([("a", []), ("b", [])])
+    tree.move("a") { $0.state = .working }
+    #expect(tree.startable.map(\.id) == ["b"])
     tree.state = .paused
     #expect(tree.startable.isEmpty)
 }
@@ -200,8 +197,13 @@ func aPlanIsShownOnceItIsWhole(changed: TimeInterval?, status: AgentStatus?, now
     (chat.turnAt, chat.statusAt) = (.distantPast, .distantPast)   // told apart from what comes, however soon it does
     for status in [AgentStatus.waiting, .working] { chat.status = status }
     #expect(chat.turnAt == .distantPast && chat.statusAt != .distantPast)
+    #expect(chat.waited.map { $0 < 5 } == true)   // working before the question is no wait
+    chat.status = .waiting
+    chat.statusAt = Date() - 60
+    chat.status = .working
+    #expect(chat.waited.map { $0 >= 60 && $0 < 65 } == true)
     for status in [AgentStatus.done, .working] { chat.status = status }
-    #expect(chat.turnAt != .distantPast)
+    #expect(chat.turnAt != .distantPast && chat.waited == nil)
 }
 
 /// What stands under Needs You: the first plan, then only what is new, a question, and a task its agent left stuck.
@@ -227,4 +229,29 @@ func aPlanIsShownOnceItIsWhole(changed: TimeInterval?, status: AgentStatus?, now
     try tree.change("dial") { $0.words = "Draw it round." }
     try tree.allow(seen: tree.revision, without: ["dial"])   // nothing is left to do
     #expect(tree.state == .done && tree.asks(in: nil) == nil)
+}
+
+/// Tasks that build on nothing are a list, whatever projects they are in. The user starts it now, or keeps it for
+/// later, where it asks for nothing until they start it.
+@Test func aListIsStartedNowOrKeptForLater() throws {
+    var tree = TaskTree(repoId: "tide", words: "Share a station, and fix the typo")
+    #expect(!tree.isList && tree.projects == ["tide"])
+    #expect(throws: RPCError.self) { try tree.putOff() }   // there is nothing to keep
+    try tree.add(task("share"))
+    try tree.add(.init(id: "typo", title: "Typo", words: "Fix it.", done: "It reads well.", repoId: "site"))
+    #expect(tree.isList && tree.projects == ["tide", "site"])
+    #expect(tree.tasks.map(tree.project) == ["tide", "site"])
+
+    (tree.asked, tree.changed) = (.distantPast, Date())
+    #expect(tree.asks(in: nil) == .plan)
+    try tree.putOff()
+    #expect(tree.state == .later && tree.asks(in: nil) == nil && tree.startable.isEmpty)
+    try tree.allow(seen: tree.revision)
+    #expect(tree.state == .running && tree.startable.map(\.id) == ["share", "typo"])
+    #expect(throws: RPCError.self) { try tree.putOff() }
+
+    try tree.add(task("watch", needs: ["share"]))
+    #expect(!tree.isList)
+    try tree.drop("watch")
+    #expect(tree.isList)
 }

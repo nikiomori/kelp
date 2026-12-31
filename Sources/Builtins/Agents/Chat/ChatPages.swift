@@ -17,7 +17,7 @@ struct ChatPageRow: View {
                 Text(verbatim: Self.words(page.doing, now: now)).foregroundStyle(.secondary).fixedSize()
                 Spacer(minLength: 0)
             }
-            .font(.ui(TextSize.row))
+            .font(.chat(TextSize.row))
         }
         .buttonStyle(PointerButtonStyle())
         .padding(.horizontal, -Metrics.gapTight)
@@ -30,7 +30,8 @@ struct ChatPageRow: View {
         case (.editing, true): String(localized: "Editing now")
         case (.editing, false): String(localized: "page", comment: "After the name of a page an agent made")
         case (.reading, true): String(localized: "Reading now")
-        case (.reading, false): String(localized: "Read")
+        case (.reading, false):
+            String(localized: "Read (a page)", defaultValue: "Read", comment: "After the name of a page an agent read")
         case (.answering, true): String(localized: "Answering comments now")
         case (.answering, false): String(localized: "Answered comments")
         }
@@ -66,7 +67,7 @@ struct ChatPageCard: View {
                         Button(action: open) { Text("Open").fontWeight(.medium).foregroundStyle(.primary) }
                     }
                 }
-                .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                .buttonStyle(PointerButtonStyle(flush: true)).font(.chat(TextSize.row)).foregroundStyle(.secondary)
             }
             .onChange(of: sight) { model.stoodPages[page.item.target] = place?.run }
         }
@@ -102,7 +103,7 @@ extension ChatModel {
         // What its hook said is kept after its turn, while the agent waits for a command of its own.
         let over = turns.last { $0.over == true }?.ended ?? .distantPast
         let now = session?.page.flatMap { $0.at > over ? $0 : nil }
-        return ChatPages.places(turns, isOn: isOn, now: now, stood: stoodPages)
+        return ChatPages.places(turns, isOn: isOn || !isOver, now: now, stood: stoodPages)
     }
 
     /// The pages stay where they are drawn now until the user is back at the chat's end (`leftPages`).

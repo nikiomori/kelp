@@ -58,26 +58,31 @@ struct TurnView: View, Equatable {
                 .background(
                     Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
             case .agent:
-                let blocks = translation?.blocks ?? ChatMarkdown.blocks(turn.text, open: isOpen)
-                AnswerText(
-                    turn: turn.id, blocks: blocks, code: Color(nsColor: code), needle: needle, model: model
-                )
-                .contextMenu { menu(blocks, translation) }
-                .opacity(translation?.slow == true ? InkShade.other.rawValue : 1)
-                .onAppear { model.shows(turn, true) }
-                .onDisappear { model.shows(turn, false) }
-                .padding(.horizontal, inset)
-                // Else it would be under every text.
-                if !model.translates { note(translation).padding(.horizontal, inset) }
-                if let answer {
-                    ChatActs(
-                        text: words(translation), answer: answer, model: model,
-                        translate: model.canTranslate(turn, blocks)
-                            ? (translation != nil, { model.toggleTranslation(of: turn) }) : nil
+                let blocks = translation?.blocks ?? ChatMarkdown.blocks(turn.text, open: isOpen || turn.over == false)
+                let menu = menu(blocks, translation)
+                VStack(alignment: .leading, spacing: Metrics.gapWide) {
+                    AnswerText(
+                        turn: turn.id, blocks: blocks, code: Color(nsColor: code), needle: needle, model: model,
+                        isWritten: isOpen || turn.over == false
                     )
-                    .opacity(answer.last || pointed ? 1 : 0)
+                    .opacity(translation?.slow == true ? InkShade.other.rawValue : 1)
+                    .onAppear { model.shows(turn, true) }
+                    .onDisappear { model.shows(turn, false) }
                     .padding(.horizontal, inset)
+                    // Else it would be under every text.
+                    if !model.translates { note(translation).padding(.horizontal, inset) }
+                    if let answer {
+                        ChatActs(
+                            text: words(translation), answer: answer, model: model,
+                            translate: model.canTranslate(turn, blocks)
+                                ? (translation != nil, { model.toggleTranslation(of: turn) }) : nil
+                        )
+                        .opacity(answer.last || pointed ? 1 : 0)
+                        .padding(.horizontal, inset)
+                    }
                 }
+                // Between its words and beside them too.
+                .contentShape(Rectangle()).contextMenu { menu }.environment(\.messageMenu, AnyView(menu))
             }
         }
         .overlay(alignment: .topLeading) {
@@ -117,6 +122,11 @@ extension TurnView {
                 model.toggleTranslation(of: turn)
             }
         }
+        // What shows only while the message is pointed at has to be reached without pointing too.
+        if let answer {
+            ForEach(model.ways(from: answer), id: \.title) { way in Button(way.title) { Task { await way.go() } } }
+        }
+        if let place { Button(ChatEdit.title) { Task { await model.edit(turn, at: place) } } }
     }
 
     @ViewBuilder private func note(_ translation: ChatTranslation?) -> some View {
@@ -137,39 +147,48 @@ struct PromptBand: View {
     let model: ChatModel
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let (words, extras, comments) = Self.split(text, pictures)
+        let (words, told, extras, comments) = Self.split(text, pictures)
         let pages = extras.map(ChatWebPage.all) ?? []
         VStack(alignment: .leading, spacing: Metrics.inset) {
-            band(words, extras, comments, pages)
+            band(words, told, extras, comments, pages)
             ForEach(pages, id: \.address) {
                 ChatPageLine(page: $0, model: model).padding(.horizontal, Metrics.chatGap)
             }
         }
     }
 
-    private func band(_ words: String, _ extras: String?, _ comments: String?, _ pages: [ChatWebPage]) -> some View {
+    private func band(
+        _ words: String, _ told: String?, _ extras: String?, _ comments: String?, _ pages: [ChatWebPage]
+    ) -> some View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
             let pictures = ChatPicture.split(text, pictures).pictures
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
             let (documents, words) = sentFiles(in: words)
             if !documents.isEmpty {
-                PictureRows { ForEach(documents, id: \.self) { ChatFileTile(path: $0, model: model) } }
+                PictureRows { ForEach(documents, id: \.self) { ChatFileTile(path: $0, row: documents, model: model) } }
             }
-            if !words.isEmpty {
+            if let brief = told == nil || translated != nil ? nil : TaskBrief(words) {
+                ChatTask(brief: brief, needle: needle)
+            } else if !words.isEmpty {
+                let shown = translated.map { String($0.characters) } ?? words
                 ChatPageChip.text(
                     ChatWords.marked(translated ?? ChatWords.typed(words), needle), pages, dark: scheme == .dark
                 )
-                .font(.ui(TextSize.reading)).lineSpacing(Metrics.readingGap)
+                .font(.chat(TextSize.reading)).lineSpacing(Metrics.readingGap)
                 .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                .reads(as: translated.map { String($0.characters) } ?? words)
+                .reads(as: shown)
+                // VoiceOver can go from one message of the user's to the next, as ⌥↑ and ⌥↓ do.
+                .accessibilityLabel([String(localized: "You"), shown].joined(separator: ": "))
+                .accessibilityAddTraits(.isHeader)
             }
+            if let told { ChatTold(words: TaskBrief.told(told), model: model) }
             if let extras, case let rest = ChatExtra.words(in: extras, but: pages), !rest.isEmpty {
                 Label(rest, systemImage: "paperclip")
-                    .font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(1).help(extras)
+                    .font(.chat(TextSize.row)).foregroundStyle(.secondary).lineLimit(1).help(extras)
             }
             if let comments {
                 Label(String(localized: "With comments on the changes"), systemImage: "text.bubble")
-                    .font(.ui(TextSize.row)).foregroundStyle(.secondary).help(comments)
+                    .font(.chat(TextSize.row)).foregroundStyle(.secondary).help(comments)
             }
         }
         .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.inset)
@@ -188,18 +207,20 @@ struct PromptBand: View {
     }
 
     /// The words typed, without what names a picture sent with them, and what else was sent, which the agent reads as
-    /// pages of text: what words of the message stand for (`ChatExtra`), and the review comments (`CommentSend`).
+    /// pages of text: how Kelp wants a task done (`TaskBrief`), what words of the message stand for (`ChatExtra`), and
+    /// the review comments (`CommentSend`).
     static func split(
         _ text: String, _ pictures: [ChatPicture] = []
-    ) -> (words: String, extras: String?, comments: String?) {
+    ) -> (words: String, told: String?, extras: String?, comments: String?) {
         func cut(_ text: String, at heading: String) -> (String, String?) {
             guard let start = text.range(of: heading) else { return (text, nil) }
             let before = text[..<start.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
             return (before, String(text[start.lowerBound...]))
         }
         let (rest, comments) = cut(ChatPicture.split(text, pictures).words, at: CommentSend.heading)
-        let (words, extras) = cut(rest, at: ChatExtra.heading)
-        return (words, extras, comments)
+        let (all, extras) = cut(rest, at: ChatExtra.heading)
+        let (words, told) = TaskBrief.parts(all)
+        return (words, told, extras, comments)
     }
 }
 
@@ -230,15 +251,14 @@ private struct RunOfTools: View {
 
     private var line: some View {
         Button {
-            model.holds = true
-            withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
+            model.unfolds { open.toggle() }
         } label: {
             HStack(spacing: Metrics.gap) {
-                Text(verbatim: model.line(of: turn)).lineLimit(1).truncationMode(.tail)
+                Text(verbatim: model.line(of: turn))
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
                     .rotationEffect(.degrees(open ? 90 : 0))
             }
-            .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            .font(.chat(TextSize.row)).foregroundStyle(.secondary)
         }
         .buttonStyle(PointerButtonStyle(flush: true))
         .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
@@ -259,19 +279,33 @@ struct AnswerText: View {
     let turn: String, blocks: [ChatMarkdown.Block], code: Color, needle: String, model: ChatModel
     /// Each block fades in as it comes, over this colour, which the words stand on.
     var fadesOver: NSColor?
+    /// More of it may come: its last block isn't whole yet.
+    var isWritten = false
+    @Environment(\.colorScheme) private var scheme
     /// The files the words name, looked up after they are shown.
     @State private var files: [String: URL] = [:]
 
     var body: some View {
+        let pictures = ChatBlock.pictures(blocks, files)
+        let look = ChatDrawings.look(on: fadesOver ?? model.app.themes.terminalBackground, dark: scheme == .dark)
+        let drawings = model.app.part { ChatDrawings() }
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                ChatBlock(block: block, files: files, code: code, needle: needle, model: model)
+                ChatBlock(block: block, files: files, code: code, needle: needle, model: model, pictures: pictures)
                     .modifier(FadesIn(over: fadesOver)).id(ChatSpot(turn: turn, block: index))
+                    .environment(\.isStillWritten, isWritten && index == blocks.count - 1)
             }
         }
-        .textSelection(.enabled)
-        .background { ChatSelection(blocks: blocks, pictures: Set(files.filter { ChatBlock.isPicture($1) }.keys)) }
-        .task(id: blocks) { files = await model.files(blocks) }
+        .textSelection(.enabled).environment(\.drawings, drawings).environment(\.drawnLook, look)
+        .background {
+            let shown = files.filter { ChatBlock.isPicture($1) }.keys
+            ChatSelection(
+                blocks: blocks, pictures: drawings.sources(blocks, look, needle, isWritten).union(shown))
+        }
+        .task(id: blocks) {
+            let found = await model.files(blocks)
+            if !Task.isCancelled { files = found }   // more was said meanwhile, and is looked up
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

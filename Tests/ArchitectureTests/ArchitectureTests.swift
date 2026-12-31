@@ -180,7 +180,27 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: when a previewed page has come whole (`PreviewLinks.onShown`), so its tab doesn't flash white before that.
     // +1: whether a link was the user's own click (`WKNavigationAction.isUsers`), for the browser and a claude.ai page.
     // +2: the servers that don't answer (`Workbench.unreachable`), as their terminals find out: the panes follow it.
-    #expect(declared == 781, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: whether what waits is new tasks, which the chat shows and the page's list names, and a project's icon, which
+    // stands beside each of them.
+    // +2: Close Chat over a finished chat's field, which closes it with its workspace (`WorkspaceActions.archive`).
+    // +1: the database card gives its link its place itself, and an override is `package` as its class is.
+    // +3: how often the user gave each agent something to hear (`AppModel.given`), which takes its chat to the end.
+    // +1: whether a closed tab can still come back (`Workbench.areClosed`): its banner's Undo goes once it can't.
+    // +1: a question in the language its chat is read in (`AppModel.asks`), which rows and cards quote.
+    // +2: what a chat says where no Markdown is drawn (`Session.says`, `plain`): the strip, a tab's tip, a row.
+    // +2: what a request that fails says, and when it is sent again (`Failing.words`, `next`): the strip and the chat.
+    // +2: what a chat's message takes of a drag (`toAMessage`), and pasted words without their signs for pictures.
+    // +2: a step of ⌘Z that isn't typing (`onUndo`, a file taken off a message), and words put after those typed.
+    // +6: the keys go to what asked for them before it was there, unless someone types elsewhere by then (`LateKeys`),
+    // a file goes to its line without them, and a click on the prompt's grey words is one in its text.
+    // +1: how often a turn was undone or redone (`AppModel.turnsPutBack`), in a diff too: the chat says so.
+    // +2: what an agent left running, pushed as every topic is (`RunningEvent`).
+    // +9: the field of an empty workspace's page (`StartField`), which the chats' built-in makes: where it is, and the
+    // chat it asks for (`StartOrder`).
+    // +2: how high a message's field may grow, which its pane says (`StartPrompt.most`), and how large its text is.
+    // +4: the web page that draws a Markdown page's tables, diagrams and formulas, for the chats' too (`PageDrawer`).
+    // +1: how a page looks, small, which a chat shows by a link to it (`Workbench.preview`).
+    #expect(declared == 824, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -249,8 +269,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 339, "lines over 120: \(over120)")
-    #expect(over120 >= 339, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 338, "lines over 120: \(over120)")
+    #expect(over120 >= 338, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -488,7 +508,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Files/Disk/DiskCleaning.swift": (
             1, "a clean shows for a second however quick it was, and the footer says what it freed for three"
         ),
-        "Builtins/Files/PageDrawer.swift": (
+        "KelpKit/Shared/PageDrawer.swift": (
             1, "the web page that draws tables and pictures goes after a minute without use"
         ),
         "EditorKit/Page/PagePictures.swift": (
@@ -506,6 +526,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Browser/PageLogins.swift": (
             1, "a frame a password was sent in is gone: nothing of its site came in its place for a moment"
+        ),
+        "Builtins/Browser/PasswordsTab.swift": (
+            1, "the list waits a second for what the password managers have, then shows without it: one may be syncing"
         ),
         "Builtins/Browser/HiddenSignIn.swift": (
             1, "Kelp signing an agent in looks whether the page has its form, and took it: WebKit says neither"
@@ -728,13 +751,16 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             3, "whether an account's folder, Kelp's own, holds its login and is there to reveal"
         ),
         "Builtins/Agents/Session/PathPreview.swift": (3, "a path a terminal printed is a file, before it's a link"),
+        "Builtins/Agents/Session/Dropped.swift": (4, "what is dropped or pasted into a chat and is no file yet, saved"),
         "Builtins/Agents/Session/HostDrop.swift": (
-            3, "a file from this Mac dropped or pasted for a host's session, and a pasted image or long text, saved"
+            2, "whether a file for a host's session is on this Mac, and a long text pasted, saved"
         ),
         "Builtins/Agents/Chat/ChatPictures.swift": (
             6, "a picture sent, shown, or one from a chat, for Quick Look, copied, or saved where the user picked"
         ),
         "Builtins/Agents/Chat/ChatBlock.swift": (2, "a picture an answer names, shown: its date, and an SVG's bytes"),
+        "Builtins/Agents/Chat/ChatWords.swift": (1, "whether a project has git, before a name is looked for in it"),
+        "Builtins/Agents/Overview/DraftStage.swift": (1, "a draft's picture, from the copy kelpd keeps in Kelp's home"),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),
         "Builtins/Browser/BrowserDownloads.swift": (
             3, "a download's folder (~/Downloads, or Kelp's temporary one), a name not taken there, a PDF saved in it"

@@ -34,7 +34,7 @@ func aChatSaysWhyItsAgentEnded(code: Int, summary: String, tmux: String?, said: 
     func turnsToTheTerminal(_ code: Int, _ summary: String) -> Bool {
         let model = ended(code, summary)
         var shown = false
-        model.showTerminal = { shown = true }
+        model.showTerminal = { _ in shown = true }
         let turns = [SessionConversation.Turn(id: "q", role: .user, text: "Look at the queue")]
         model.show(.init(turns: talked ? turns : [], more: false, known: talked))
         let view = NSHostingView(
@@ -58,7 +58,7 @@ func aChatSaysWhyItsAgentEnded(code: Int, summary: String, tmux: String?, said: 
     app.sessions = chats
     let views = ChatViews(app: app), pane = PaneView(session: chats[0], app: app)
     pane.chooseChat(true)
-    pane.chat?.model.showTerminal()
+    pane.chat?.model.showTerminal(false)
     #expect(pane.chat == nil && !views.isChat(chats[0]) && views.isChat(chats[1]))
     pane.chooseChat(false)
     #expect(!views.isChat(chats[1]))

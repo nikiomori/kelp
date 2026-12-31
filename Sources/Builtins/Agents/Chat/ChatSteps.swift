@@ -26,34 +26,60 @@ enum ChatSteps {
     }
 }
 
-/// One step of a run of tools. A click opens what it printed, or the lines it changed, under it.
+extension SessionConversation.Step.NotRun {
+    var words: String {
+        switch self {
+        case .denied: String(localized: "Denied")
+        case .skipped: String(localized: "Skipped")
+        }
+    }
+}
+
+/// One step of a run of tools, on a line. A click opens its command whole, and what it printed or the lines it changed
+/// under it.
 struct ChatStepRow: View {
     let step: SessionConversation.Step, model: ChatModel
     @State private var open = false
+    @State private var all = false
     @State private var result: SessionStepResult.Output?
     @State private var read = false
 
     var body: some View {
+        let detail = ChatSteps.detail(open ? result?.command ?? step.detail : step.detail, in: model.session?.cwd)
+        let lines = ChatSteps.row(step.tool, detail).components(separatedBy: "\n")
+        let shown = all ? lines : Array(lines.prefix(ChatStepLines.shown))
         VStack(alignment: .leading, spacing: Metrics.gapTight) {
             Button {
                 model.holds = true
                 open.toggle()
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-                    Text(verbatim: ChatSteps.row(step.tool, ChatSteps.detail(step.detail, in: model.session?.cwd)))
-                        .lineLimit(1).truncationMode(.middle)
-                    if step.failed == true { Text("Failed").foregroundStyle(Color.textRed).fixedSize() }
+                    Text(verbatim: shown.joined(separator: "\n"))
+                        .lineLimit(open ? nil : 1).truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let left = step.notRun {
+                        Text(verbatim: left.words).fixedSize()
+                    } else if step.failed == true {
+                        Text("Failed").foregroundStyle(Color.textRed).fixedSize()
+                    }
                 }
-                .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                .font(.chat(TextSize.row)).foregroundStyle(.secondary)
             }
             .buttonStyle(PointerButtonStyle(flush: true)).disabled(step.id == nil)
             .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
+            if open, shown.count < lines.count {
+                ShowAll {
+                    model.holds = true
+                    all = true
+                }
+            }
             if open { opened }
         }
         .task(id: open) {
             guard open, !read, let id = step.id else { return }
             result = await app.quiet(SessionStepResult(id: model.id, step: id)) ?? nil
-            read = !Task.isCancelled
+            // It grows once more, after its command.
+            if !Task.isCancelled { (read, model.holds) = (true, true) }
         }
     }
     private var app: AppModel { model.app }
@@ -64,9 +90,17 @@ struct ChatStepRow: View {
         } else if let text = result?.text, !text.isEmpty {
             ChatStepLines(lines: text.components(separatedBy: "\n"), changed: false, model: model)
         } else if read {
-            Text(result == nil ? "The result isn’t in the conversation yet." : "It printed nothing.")
-                .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            Text(result?.text == nil ? "The result isn’t in the conversation yet." : "It printed nothing.")
+                .font(.chat(TextSize.row)).foregroundStyle(.secondary)
         }
+    }
+}
+
+private struct ShowAll: View {
+    let show: () -> Void
+    var body: some View {
+        Button(String(localized: "Show All"), action: show)
+            .buttonStyle(PointerButtonStyle(flush: true)).font(.chat(TextSize.row)).foregroundStyle(.secondary)
     }
 }
 
@@ -78,14 +112,13 @@ struct ChatStepLines: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
-            Text(text).font(.uiMono(TextSize.caption)).textSelection(.enabled)
+            Text(text).font(.chatMono(TextSize.caption)).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             if !all, lines.count > Self.shown {
-                Button(String(localized: "Show All")) {
+                ShowAll {
                     model.holds = true
                     all = true
                 }
-                .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gapWide)

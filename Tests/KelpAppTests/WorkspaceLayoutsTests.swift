@@ -70,7 +70,7 @@ import WorkbenchKit
         var line: Int?
         init(_ uri: String) { self.uri = uri }
         func focus() {}
-        func goTo(line: Int) { self.line = line }
+        func goTo(line: Int, focus: Bool) { self.line = line }
     }
     let rig = try await AppRig(files: [:])
     defer { rig.done() }

@@ -207,17 +207,19 @@ final class SettingsStore: Sendable {
 
 /// Tells clients the settings (`event.settings`) one change after another, each with the settings as they are when its
 /// turn comes. So two sets close together can't announce themselves the wrong way round (the app takes each event as
-/// the whole of the settings). Keep Mac Awake follows at once.
+/// the whole of the settings). Keep Mac Awake follows at once, and so do the places on the page of helpers.
 final class SettingsEvents: Sendable {
     let store: SettingsStore
     let clients: Clients
+    private let watches: Watches
     /// What else follows each change, after the clients hear it (Keep Mac Awake, the phone).
     private let followed: @Sendable () -> Void
     private let queue = DispatchQueue(label: "kelp.settings-events")
 
-    init(store: SettingsStore, clients: Clients, followed: @escaping @Sendable () -> Void) {
+    init(store: SettingsStore, clients: Clients, watches: Watches, followed: @escaping @Sendable () -> Void) {
         self.store = store
         self.clients = clients
+        self.watches = watches
         self.followed = followed
     }
 
@@ -231,6 +233,7 @@ final class SettingsEvents: Sendable {
     private var announce: @Sendable () -> Void {
         { [self] in
             clients.notify(SettingsEvent(settings: store.values))
+            watches.touched(.init(topic: .agentPlaces, key: ""), tag: "\(store[SettingKeys.overviewLoad])")
             followed()
         }
     }
@@ -289,6 +292,7 @@ extension SettingsSet: Handled {
         "overview.",   // whether, and through which agent, one chat reaches every project
         SettingKeys.tmux.key, SettingKeys.childReports.key, SettingKeys.worktreesFolder.key,
         SettingKeys.resumeAfterCrash.key,   // agents going on by themselves after a crash spend the user's plans
+        SettingKeys.continueAfterLimit.key,   // so do those going on after a limit
         SettingKeys.databaseAccess.key,   // what agents may do to found databases; changing it lifts the Allow
         SettingKeys.databaseTimeout.key,   // how long an agent's read may hold a database
         // how an agent calls the user (waiting, done, failed) and whether the banner stays: not the agent's to quiet

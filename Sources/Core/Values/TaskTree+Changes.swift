@@ -30,6 +30,8 @@ extension TaskTree {
         try check(task)
         (task.state, task.allowed) = (.planned, false)
         (task.worktreeId, task.chat, task.number, task.note) = (nil, nil, nil, nil)
+        (task.drafts, task.talk, task.approved, task.handed, task.landed) = (nil, nil, nil, nil, nil)
+        (task.built, task.proof, task.check) = (nil, nil, nil)
         tasks[at] = task
         revision += 1
     }
@@ -55,6 +57,22 @@ extension TaskTree {
         revision += 1
     }
 
+    /// What the user is asked before Kelp connects to a server, and the two answers.
+    public static let (connect, notNow) = ("Connect", "Not Now")
+    /// Has the tasks `held` wait until the user lets Kelp connect to `host`. One question does for all of them.
+    public mutating func askToConnect(_ host: String, for held: [String]) throws {
+        if let at = questions.firstIndex(where: { $0.connects == host && $0.answer == nil }) {
+            questions[at].holds += held.filter { !questions[at].holds.contains($0) }
+        } else {
+            try ask("Connect to \(host)?", choices: [Self.connect, Self.notNow], holds: held)
+            questions[questions.count - 1].connects = host
+        }
+    }
+    /// Takes the question back once the server is connected some other way.
+    public mutating func connected(_ host: String) {
+        questions.removeAll { $0.connects == host && $0.answer == nil }
+    }
+
     public mutating func answer(_ question: Int, _ words: String) throws {
         guard let at = questions.firstIndex(where: { $0.id == question }) else {
             throw RPCError.invalidParams("There is no question \(question).")
@@ -62,6 +80,10 @@ extension TaskTree {
         guard questions[at].answer == nil else { throw RPCError.refused("That question is answered already.") }
         questions[at].answer = words
         revision += 1
+        // Not connecting puts what is for there back to what the user hasn't said OK to, or it would ask at once again.
+        if questions[at].connects != nil, words != Self.connect {
+            for id in questions[at].holds { move(id) { $0.allowed = false } }
+        }
         // Asked before there was a task to do, it is what the agent makes the plan from now.
         if tasks.allSatisfy({ $0.state == .dropped }) { asked = Date() }
     }
@@ -79,8 +101,19 @@ extension TaskTree {
         guard tasks.contains(where: { !$0.state.isOver }) else {
             throw RPCError.refused("There is no task to start yet.")
         }
-        for at in tasks.indices { tasks[at].allowed = true }
-        if state == .draft { state = .running }
+        let apart = questions.filter { answers[$0.id] != nil && $0.connects != nil && $0.answer != Self.connect }
+        for at in tasks.indices { tasks[at].allowed = !apart.contains { $0.holds.contains(tasks[at].id) } }
+        if [.draft, .later].contains(state) { state = .running }
+    }
+
+    /// Puts a tree the user hasn't started under Later, as it is.
+    public mutating func putOff() throws {
+        try open()
+        guard [.draft, .later].contains(state) else { throw RPCError.refused("It has started: hold it instead.") }
+        guard tasks.contains(where: { !$0.state.isOver }) else {
+            throw RPCError.refused("There is no task to keep for later yet.")
+        }
+        state = .later
     }
 
     /// Records where a task got to, and ends the tree with its last one. What was found out about the task as it was
@@ -98,10 +131,10 @@ extension TaskTree {
         (state, changed) = (.done, Date())
     }
 
-    private func open() throws {
+    func open() throws {
         guard !state.isOver else { throw RPCError.refused("That goal is over: begin a new one.") }
     }
-    private func index(_ id: String) throws -> Int {
+    func index(_ id: String) throws -> Int {
         guard let at = tasks.firstIndex(where: { $0.id == id }) else {
             throw RPCError.invalidParams("There is no task “\(id)”.")
         }

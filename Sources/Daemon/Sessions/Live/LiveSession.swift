@@ -54,7 +54,7 @@ final class LiveSession: Sendable {
     let searched = OSAllocatedUnfairLock<(stamp: [Int], text: OutputSearch.Lines)?>(initialState: nil)
     let logURL: URL
     let trail: StatusTrail
-    let said = SaidOnScreen(), failing = FailingOnScreen()
+    let said = SaidOnScreen(), failing = FailingOnScreen(), stateScreen = StateOnScreen()
     /// Everything written into the program, in order: text Kelp types (Enter included, see `type`) and the user's keys,
     /// so keys pressed while a send waits for its Enter land after that Enter instead of being sent with it.
     let sends = DispatchQueue(label: "kelp.session.send")
@@ -65,18 +65,6 @@ final class LiveSession: Sendable {
     static let busyRegex = try! NSRegularExpression(
         pattern: #"port (\d{2,5}) is (?:already )?in use|(?:EADDRINUSE|address already in use)[^\n]*?[: ](\d{4,5})\b"#,
         options: .caseInsensitive)
-    /// What an agent prints once its turn was cut short: Claude Code's "Interrupted · What should Claude do instead?"
-    /// (for Esc on its question, which ends the turn with no hook, "Declined to answer Claude's questions"), Codex's
-    /// "■ Conversation interrupted - tell the model what to do differently." Words placed one by one come with odd spacing.
-    static let stoppedMarkers = [
-        "Interrupted", "What should Claude do instead", "tell Claude what to do",
-        "declined to answer questions", "Declined to answer Claude", "Conversation interrupted",
-        "tell the model what to do"
-    ]
-    static func printedStopped(_ seen: String) -> Bool {
-        let flat = seen.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return stoppedMarkers.contains(where: flat.contains)
-    }
 
     convenience init(
         record: Session, manifest: AgentManifest, argv: [String], env: [String: String], historyDir: URL, cols: UInt16,
@@ -143,7 +131,7 @@ final class LiveSession: Sendable {
         }
     }
     var isAttached: Bool { state.withLock { !$0.attached.isEmpty } }
-    var snapshot: Session { state.withLock { $0.record } }
+    var snapshot: Session { state.withLock { $0.row } }
 
     /// Trims the log to its own last `ringLimit` bytes, read from the file, and returns its new size. After a wake the
     /// ring holds only what was printed since, and trimming to that would drop most of what the session showed before
@@ -213,7 +201,7 @@ final class LiveSession: Sendable {
         }
         (st.logSize, st.turnDrawn) = (st.logSize + chunk.count, st.turnDrawn + chunk.count)
         st.noteDrawn(chunk.count)
-        let said = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread, st.menuID)
+        let said = st.onRow
         var heard = Heard(probe: st.readReports(text, chunk), topic: st.readTopic(text, chunk))
         let marked = readShell(text, chunk, &st), told = st.readNotifications(text, chunk)
         if let keys = st.releaseHeld() { write(keys) }   // under the lock: keys typed next go after them
@@ -234,8 +222,7 @@ final class LiveSession: Sendable {
         heard.id = st.record.id
         heard.trimLog = st.logSize > Self.logLimit
         let changed = st.sync()
-        let now = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread, st.menuID)
-        emit(changed ?? (said != now || marked || told ? st.record : nil))
+        emit(changed ?? (said != st.onRow || marked || told ? st.row : nil))
         return heard
     }
 
@@ -303,7 +290,9 @@ final class LiveSession: Sendable {
     func tick() -> Bool {
         guard !state.withLock({ $0.atRest }) else { return false }
         steer()
-        readDialog()
+        readScreen()
+        endCutTurn()
+        followCodex()
         state.withLock { st in
             st.detector.tick()
             st.releaseStale()
@@ -312,27 +301,32 @@ final class LiveSession: Sendable {
             if let arm = st.interruptArmed {
                 if st.lastHookAt > arm.at {
                     st.interruptArmed = nil
-                } else if Self.printedStopped(arm.seen) {
-                    st.stoppedByUser()
+                } else if st.kept.ownTurn.map({ $0 == .cut }) ?? Self.printedStopped(arm.seen) {
+                    st.saysStopped()
                 } else if Date().timeIntervalSince(arm.at) > 10 {
                     st.interruptArmed = nil
                 }
             }
             let named = st.nameAfterShell()
+            st.askNext()
             if st.noteQuiet() || st.commandRanLong() || named { emit(st.record) }
             emit(st.sync())
             continueIfDue(&st)
             if st.dialog.entered != nil { sends.async { [weak self] in self?.enterAgain() } }
             // Deliver the launch prompt once the TUI has drawn and gone quiet (or after a timeout).
-            let quiet = Date().timeIntervalSince(st.lastOutputAt ?? st.started) > 1.5   // a program that prints nothing (cat) is quiet too
+            // A program that prints nothing (cat) is quiet too. Claude Code counts the seconds of the agents it started
+            // on its screen, so once it has answered the time since its last hook counts.
+            let lastAt = st.record.answeredAtWork ? st.lastHookAt : st.lastOutputAt ?? st.started
+            let isSilent = Date().timeIntervalSince(lastAt) > 1.5
+            let quiet = isSilent && (st.startedUp || !hasPick(st.record))
             let settled = st.settled(quiet: quiet, size: pty.size)
             // Not once the session is let go, because a session being handed over takes what waits along with it
             // (`handedOver`).
-            if let prompt = st.pendingPrompts.first, settled, !st.letGo, st.readyForText(submits: !prompt.draft) {
+            if let prompt = st.pendingPrompts.first, settled, !st.letGo, st.takes(draft: prompt.draft) {
                 st.pendingPrompts.removeFirst()
                 type(prompt.text, enter: !prompt.draft, paste: prompt.paste, &st)   // queued here, under the lock: nothing sent meanwhile gets ahead
             }
-            if quiet, settled { typeNext(&st) }
+            if quiet && settled || st.nextIsDue { typeNext(&st) }
             if quiet, settled, !st.letGo, st.takesReport() {
                 // For a program that takes no pastes, the report goes on one line, because each of its newlines would
                 // submit a part.
@@ -344,29 +338,6 @@ final class LiveSession: Sendable {
             }
         }
         return true
-    }
-
-    /// Writes bytes into the program after anything Kelp is still typing (`sends`), so a key never lands between a
-    /// send's text and its Enter.
-    func write(_ data: Data, menuID: UUID? = nil) {
-        let answers = TerminalReplies.isReply(data)
-        sends.async { [state, pty] in
-            guard let menuID else { return pty.write(data, answers: answers) }
-            let check = { @Sendable (send: () -> Int) -> Int? in
-                state.withLockUnchecked { $0.menuID == menuID && $0.kelpQuestion == nil ? send() : nil }
-            }
-            pty.write(data, guardedBy: check)
-        }
-    }
-
-    /// For a hand-over, stops taking input (a caller is refused, not told it went in), then waits until what was taken
-    /// is written to the program (a program that doesn't read is given up on after `within` seconds).
-    func drainInput(within seconds: TimeInterval) {
-        let end = Date().addingTimeInterval(seconds)
-        _ = letGo()
-        while state.withLock({ $0.inputsInFlight }) > 0, Date() < end { usleep(10_000) }
-        sends.sync {}
-        while pty.queued.withLock({ $0 }) > 0, Date() < end { usleep(10_000) }
     }
 
     func update(_ change: @Sendable (inout Session) -> Void) -> Session {

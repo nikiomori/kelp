@@ -21,6 +21,7 @@ private final class Heard: Sendable {
     var earlier: [String]? { all.withLock { $0.last?.earlier } }
     var running: ConversationEvent.Running? { all.withLock { $0.last?.running } }
     var failing: ConversationEvent.Failing? { all.withLock { $0.last?.failing } }
+    var thinking: ConversationEvent.Thinking? { all.withLock { $0.last?.thinking } }
 }
 
 /// Whoever shows a chat hears of each line its agent writes, and reads the conversation with it.
@@ -125,6 +126,44 @@ private final class Heard: Sendable {
     #expect(try await waitFor(5) { heard.saying == nil })
 }
 
+/// What the agent thinks is pushed as it comes, and stays once it is over, under the messages from before it, until a
+/// step or the next prompt. A piece that comes late doesn't open it again.
+@Test func aChatHearsWhatItsAgentThinks() async throws {
+    let w = try await world(agents: [.init(id: "omp", name: "omp", command: "/bin/sh", args: ["-c", "exec sleep 30"])])
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "omp"))
+    let heard = Heard()
+    heard.listen(w.c)
+    w.c.notify(WatchStart(.conversation, s.id))
+    func say(_ message: String, _ index: Int, _ text: String, _ thought: SessionHook.Words.Thought? = nil) async throws
+    {
+        var hook = SessionHook(
+            id: s.id, event: "saying", hookName: thought == nil ? "MessageDisplay" : "ThoughtDisplay")
+        hook.words = .init(message: message, index: index, text: text, thought: thought)
+        _ = try await w.c.call(hook)
+    }
+    func thinks(_ text: String?, over: Bool = false, before: Int = 0) async throws -> Bool {
+        try await waitFor(5) {
+            heard.thinking?.text == text && (heard.thinking?.seconds != nil) == over
+                && (heard.thinking?.before ?? 0) == before
+        }
+    }
+    try await say("a", 0, "I look.")
+    try await say("t", 0, "The slot ", .goesOn)
+    #expect(try await thinks("The slot"))
+    try await say("b", 0, "Next.")
+    try await say("t", 1, "is freed", .goesOn)
+    #expect(try await thinks("The slot is freed", over: true, before: 1))
+    #expect(heard.saying == "Next.")
+    try await say("u", 0, "Then", .goesOn)
+    #expect(try await thinks("Then"))
+    try await say("u", 1, "", .over)
+    #expect(try await thinks("Then", over: true))
+    _ = try await w.c.call(SessionHook(id: s.id, event: "command", hookName: "PreToolUse"))
+    try await say("c", 0, "Done.")
+    #expect(try await waitFor(5) { heard.saying == "Done." && heard.thinking == nil })
+}
+
 /// What a request to the model fails with is pushed while its agent tries it again.
 @Test func aChatHearsThatARequestFails() async throws {
     let agent = try await DrawingAgent("kilo"), heard = Heard()
@@ -132,7 +171,7 @@ private final class Heard: Sendable {
     heard.listen(agent.w.c)
     agent.w.c.notify(WatchStart(.conversation, agent.id))
     try await agent.turn("working")
-    try await agent.draw(["⬝⬝⬝■■■■■ Rate limited [retrying attempt #2]"])
+    try await agent.fails(2)
     #expect(try await waitFor(10) { heard.failing == .init(why: "Rate limited", times: 2) })
     try await agent.turn("done")
     #expect(try await waitFor(10) { heard.failing == nil })
@@ -153,6 +192,10 @@ private final class Heard: Sendable {
     try Data("{}\n".utf8).write(to: file)
     _ = try await w.c.call(SessionHook(id: s.id, event: "done", transcript: file.path))
     #expect(chat.file(of: live.snapshot, live)?.path == file.path)
+    // So does what it says of the conversation that /clear began.
+    let next = file.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".jsonl")
+    _ = try await w.c.call(SessionHook(id: s.id, event: "idle", transcript: next.path))
+    #expect(chat.file(of: live.snapshot, live)?.path == next.path)
 }
 
 /// A piece whose hook was stopped never comes: what came after it waits a second for it, and no longer.
@@ -314,4 +357,53 @@ func aCommandsLastLinesReadAsInATerminal(printed: String, lines: [String]) {
     #expect(CommandOutputFile.find(in: folder, since: start)?.lastPathComponent == "own.output")
     try add("beside.output", 1_002)
     #expect(CommandOutputFile.find(in: folder, since: start) == nil)
+}
+
+/// Of a turn that is over, the words shown last are what it ended with, and a try that broke off is gone.
+@Test(
+    arguments: [
+        (["The cause"], ["It is freed too early."]),   // said anew in one piece
+        (["The cause", "It is", "It is"], ["The cause", "It is freed too early."]),   // two tries began the same
+        (["It is", "It is freed too early.\n"], ["It is freed too early."]),
+        // Two texts of one message of Claude Code's, and a try of Qwen Code's with the next one on it.
+        (["The cause.It is freed too early."], ["The cause.", "It is freed too early."]),
+        (["I look.", "It is freed too early.\n"], ["I look.", "It is freed too early."]),   // the usual end
+        (["I look.", "It is freed"], ["I look.", "It is freed too early."]),   // a piece is on its way
+        ([], [])
+    ] as [([String], [String])])
+func aTurnsLastWordsAreWhatItEndedWith(said: [String], shown: [String]) {
+    var saying = said.enumerated().map { index, text in
+        var one = LiveSession.Saying(message: "\(index)")
+        one.add(.init(message: "\(index)", index: 0, text: text))
+        return one
+    }
+    saying.end(with: "It is freed too early.")
+    #expect(saying.map(\.words) == shown)
+}
+
+/// The words come by hooks the agent doesn't wait for, so the turn's end may be heard before the answer's own.
+@Test(arguments: [true, false]) func anAnswerHeardAfterTheTurnsEndStandsOnce(called: Bool) async throws {
+    let w = try await world(agents: [
+        .init(id: "claude", name: "Claude", command: "/bin/sh", args: ["-c", "exec sleep 30"])
+    ])
+    defer { w.d.stop() }
+    let s = try await w.c.call(SessionCreate(worktreeId: try await firstWorkspace(w).id, agent: "claude"))
+    let live = try #require(w.d.sessions.existing(s.id))
+    func after(_ event: String, _ name: String, _ words: String? = nil) async throws -> [String] {
+        var hook = SessionHook(id: s.id, event: event, hookName: name)
+        if name == "Stop" {
+            hook.reply = words
+        } else {
+            hook.words = words.map { .init(message: $0, index: 0, text: $0) }
+        }
+        _ = try await w.c.call(hook)
+        return live.saying
+    }
+    #expect(try await after("saying", "MessageDisplay", "I look.") == ["I look."])
+    if called { #expect(try await after("command", "PreToolUse") == ["I look."]) }
+    #expect(try await after("done", "Stop", "Both are done.") == [called ? "I look." : "Both are done."])
+    #expect(try await after("saying", "MessageDisplay", "Both are done.") == ["I look.", "Both are done."])
+    #expect(try await after("working", "UserPromptSubmit") == [])   // the end of a helper wakes it
+    #expect(try await after("saying", "MessageDisplay", "The cause") == ["The cause"])
+    #expect(try await after("done", "Stop", "It was the disk.") == ["It was the disk."])
 }

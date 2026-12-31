@@ -10,54 +10,77 @@ import WorkbenchKit
 @testable import KelpApp
 @testable import KelpKit
 
-// Two fingers that go back a page, and rest on the way: they lead to the user's agent.
+// Two fingers that go back a page, and pull on or rest on the way: they lead to the user's agent.
 
 extension OneAtATime.ToTheAgent {
-    /// How the fingers go, how long they rest, how they go on, and whether letting go shows the chat.
-    struct Hold: Sendable, CustomTestStringConvertible {
-        let moves: [Int32], rest: TimeInterval, then: [Int32], goes: Bool
-        var testDescription: String { "\(moves), \(rest) s, \(then)" }
-        init(_ moves: [Int32], _ rest: TimeInterval, _ then: [Int32] = [], goes: Bool) {
-            (self.moves, self.rest, self.then, self.goes) = (moves, rest, then, goes)
+    /// How the fingers go, each move after so many seconds, whether letting go shows the chat, and whether the trackpad
+    /// told on the way that it would.
+    struct Swipe: Sendable, CustomTestStringConvertible {
+        let moves: [(TimeInterval, Int32)], goes: Bool, clicks: Bool
+        var testDescription: String { moves.map { "\($0) s, \($1)" }.joined(separator: "; ") }
+        init(_ moves: [(TimeInterval, Int32)], goes: Bool, clicks: Bool? = nil) {
+            (self.moves, self.goes, self.clicks) = (moves, goes, clicks ?? goes)
         }
     }
-    /// Held still long enough, the swipe ends at the chat, and WebKit hears that it was called off. Anything else is
-    /// WebKit's: moved on or back, let go sooner, a page still in its place, the way on to the next page.
+    /// Pulled on until the ring is full, the swipe ends at the chat, and WebKit hears that it was called off. Anything
+    /// else is WebKit's.
     @Test(arguments: [
-        Hold([100, 100], 0.7, goes: true), Hold([100, 100], 0.4, goes: false), Hold([40], 0.7, goes: false),
-        Hold([-100, -100], 0.7, goes: false), Hold([100, 100], 0.7, [60], goes: false),
-        Hold([100, 100], 0.7, [-180], goes: false), Hold([100, 100], 0.7, [12, 8], goes: true),
-        Hold([100, 3, -2, 3], 0.7, goes: true)
+        // A short one is Back, a long one the chat, and a quick one Back however long.
+        Swipe([(0.3, 240)], goes: false), Swipe([(0.3, 240), (0.05, 200)], goes: true),
+        Swipe([(0.1, 480)], goes: false), Swipe([(0.1, 480), (0.2, 0)], goes: true),
+        // Fingers slip a little as they lift. Pulled back further, they gave up.
+        Swipe([(0.3, 440), (0.05, -60)], goes: true), Swipe([(0.3, 440), (0.05, -120)], goes: false, clicks: true),
+        // At rest halfway the ring fills by itself, and a tremble doesn't start it over.
+        Swipe([(0.1, 160), (0.7, 0)], goes: true), Swipe([(0.1, 160), (0.4, 0)], goes: false),
+        Swipe([(0.1, 160), (0.35, 12), (0.4, 0)], goes: true), Swipe([(0.1, 160), (0.35, 150)], goes: true),
+        Swipe([(0.1, 160), (0.7, -100)], goes: false, clicks: true),
+        // The page is still in its place, or goes on to the next one.
+        Swipe([(0.1, 40), (0.7, 0)], goes: false), Swipe([(0.3, -480), (0.7, 0)], goes: false)
     ])
-    func restingOnTheWayBackShowsTheChat(_ hold: Hold) async throws {
+    func pullingOnPastBackShowsTheChat(_ swipe: Swipe) async throws {
         let rig = try await Rig()
         defer { rig.end() }
         let page = rig.page.pull.rest, front = rig.chats.place.tabs.front
         page.begin(in: rig.chats.halves.app, nil)
-        for dx in hold.moves { #expect(page.hear(try wheel(.changed, dx)).phase == .changed) }
-        #expect(rig.sign.isHidden)   // a swipe that goes on shows nothing
-        rest(page, for: hold.rest)
-        for dx in hold.then { _ = page.hear(try wheel(.changed, dx)) }
-        #expect(rig.sign.isReady == hold.goes && page.isFull == hold.goes)
+        for (after, dx) in swipe.moves {
+            pass(page, after)
+            if dx != 0 { #expect(page.hear(try wheel(.changed, dx)).phase == .changed) }
+        }
+        #expect(rig.sign.isReady == swipe.goes && page.isFull == swipe.goes)
         for end in [try fingers(4), try wheel(.ended, 0)] {
             let heard = page.hear(end)
-            #expect((heard === end) != hold.goes)
-            if hold.goes { #expect(heard.type == .gesture && !heard.isFingersEnd && state(heard) == 8) }
+            #expect((heard === end) != swipe.goes)
+            if swipe.goes { #expect(heard.type == .gesture && !heard.isFingersEnd && state(heard) == 8) }
         }
         #expect(try await waitFor { !rig.sign.isPulled && rig.sign.isHidden })
-        #expect(rig.bench.sight == (hold.goes ? .chats : .web) && rig.chats.place.tabs.front == front)
-        #expect(rig.taps.count == (hold.rest > Motion.hold && hold.moves[0] == 100 ? 1 : 0))
+        #expect(rig.bench.sight == (swipe.goes ? .chats : .web) && rig.chats.place.tabs.front == front)
+        #expect(rig.taps.count == (swipe.clicks ? 1 : 0))
     }
 
-    /// The ring fills evenly over half a second, once they rested a moment, and by itself with the window's frames.
+    /// The ring fills evenly with the fingers, past the way that is Back's alone.
+    @Test func theRingFillsWithTheFingers() async throws {
+        let rig = try await Rig()
+        defer { rig.end() }
+        let page = rig.page.pull.rest
+        page.begin(in: rig.chats.halves.app, nil)
+        pass(page, 0.3)
+        let shares = try ([110, 80, 80, 80, 80] as [Int32]).map { more in
+            _ = page.hear(try wheel(.changed, more))
+            #expect(rig.sign.isHidden == (page.share == 0))
+            return page.share
+        }
+        #expect(shares == [0, 0.25, 0.5, 0.75, 1] && rig.sign.isReady)
+    }
+
+    /// At rest it fills evenly over half a second, after a moment, and by itself with the window's frames.
     @Test(.enabled(if: CGDisplayIsAsleep(CGMainDisplayID()) == 0)) func theRingFillsByTime() async throws {
         let rig = try await Rig()
         defer { rig.end() }
         let page = rig.page.pull.rest
         page.begin(in: rig.chats.halves.app, nil)
-        _ = page.hear(try wheel(.changed, 200))
+        _ = page.hear(try wheel(.changed, 110))
         let shares = [0.1, 0.27, 0.35].map { more in
-            rest(page, for: more)
+            pass(page, more)
             return page.share
         }
         #expect(shares[0] == 0 && abs(shares[1] - 0.5) < 0.05 && shares[2] == 1)
@@ -65,7 +88,7 @@ extension OneAtATime.ToTheAgent {
         window.orderFront(nil)
         defer { window.orderOut(nil) }
         page.begin(in: rig.chats.halves.app, window)
-        _ = page.hear(try wheel(.changed, 200))
+        _ = page.hear(try wheel(.changed, 110))
         #expect(page.share == 0)
         #expect(try await waitFor { rig.sign.isReady })
         // WebKit lets go of the swipe by itself, or the next one starts: nothing happened.
@@ -79,7 +102,7 @@ extension OneAtATime.ToTheAgent {
         defer { rig.end() }
         let page = rig.page.pull.rest, now = ProcessInfo.processInfo.systemUptime
         page.begin(in: rig.chats.halves.app, nil, at: now)
-        _ = page.hear(try wheel(.changed, 200))
+        _ = page.hear(try wheel(.changed, 110))
         page.fill(at: now + 2)
         #expect(page.share == 0 && !page.isFull)
     }
@@ -98,8 +121,8 @@ extension OneAtATime.ToTheAgent {
         #expect(try await waitFor { rest == nil && FingersApp.onFingers == nil && !rig.sign.isPulled })
     }
 
-    /// The fingers rest, as the app sees it from frame to frame.
-    private func rest(_ page: PageRest, for time: TimeInterval) {
+    /// So long nothing moves, as the app sees it from frame to frame.
+    private func pass(_ page: PageRest, _ time: TimeInterval) {
         let from = page.counted
         for step in stride(from: 0.016, through: time, by: 0.016) { page.fill(at: from + step) }
         page.fill(at: from + time)

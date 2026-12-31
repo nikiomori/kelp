@@ -51,31 +51,15 @@ enum DiffColors {
     private static func spans(of lines: [DiffLine], file: Int, keep side: DiffLine.Kind, grammar: CodeGrammar)
         -> [String: [Span]]
     {
-        var starts: [Int] = [], at = 0
-        for line in lines {
-            starts.append(at)
-            at += line.text.utf16.count + 1
-        }
-        guard at <= limit, !lines.isEmpty else { return [:] }
-        func kept(_ diffLine: DiffLine) -> Bool { diffLine.kind == side || (side == .add && diffLine.kind == .context) }
+        guard !lines.isEmpty, lines.reduce(0, { $0 + $1.text.utf16.count + 1 }) <= limit else { return [:] }
         var out: [String: [Span]] = [:]
-        for (range, name) in grammar.highlights(lines.map(\.text).joined(separator: "\n")) {
-            // Finds the last line starting at or before the capture, then each line the capture runs into.
-            var lineIndex = max(0, starts.partitionPoint { $0 <= range.location } - 1)
-            while lineIndex < lines.count, starts[lineIndex] < NSMaxRange(range) {
-                let line = lines[lineIndex], length = line.text.utf16.count
-                let cut = NSIntersectionRange(range, NSRange(location: starts[lineIndex], length: length))
-                if cut.length > 0, kept(line), length <= Highlighter.maxColored, let lineKey = key(file, line) {
-                    out[lineKey, default: []].append(
-                        Span(range: NSRange(location: cut.location - starts[lineIndex], length: cut.length), name: name)
-                    )
-                }
-                lineIndex += 1
-            }
-        }
         // A line with no captures is still marked as coloured by the grammar (all plain), so no regex runs for it.
-        for line in lines where kept(line) {
-            if let lineKey = key(file, line), out[lineKey] == nil { out[lineKey] = [] }
+        for (line, spans) in zip(lines, grammar.highlights(lines: lines.map(\.text))) {
+            guard line.kind == side || side == .add && line.kind == .context, let lineKey = key(file, line) else {
+                continue
+            }
+            let isColored = line.text.utf16.count <= Highlighter.maxColored
+            out[lineKey] = isColored ? spans.map { Span(range: $0.range, name: $0.name) } : []
         }
         return out
     }

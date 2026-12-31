@@ -10,10 +10,15 @@ extension SessionHook {
         "ask_user_question": "AskUserQuestion", "request_user_input": "AskUserQuestion"
     ]
 
-    /// A hook's payload as Claude Code would have written it: the tool's name, and what came of a command. One of
-    /// another agent's stays as it is.
+    /// A hook's payload as Claude Code would have written it: the tool's name, what came of a command, and which
+    /// subagents are at work. One of another agent's stays as it is.
     public static func inClaudesWords(_ payload: JSONValue) -> JSONValue {
-        guard case .object(var fields) = payload, let name = payload["tool_name"]?.string.flatMap({ names[$0] }),
+        guard case .object(var fields) = payload else { return payload }
+        if let tasks = payload["background_tasks"]?.array {
+            fields["background_tasks"] = .array(tasks.compactMap(atWork))
+            return .object(fields)
+        }
+        guard let name = payload["tool_name"]?.string.flatMap({ names[$0] }),
             payload["tool_input"]?["details"] == nil   // Kelp's own plugins say theirs in full
         else { return payload }
         fields["tool_name"] = .string(name)
@@ -32,11 +37,10 @@ extension SessionHook {
         return .object(fields)
     }
 
-    /// The agent's own question, as the tool that asks it starts: what a permission's hook tells of one.
-    public static func question(of payload: JSONValue) -> JSONValue? {
-        guard payload["hook_event_name"]?.string == "PreToolUse",
-            payload["tool_name"]?.string == "AskUserQuestion"
-        else { return nil }
-        return ask(of: payload)
+    /// Qwen Code lists its subagents alone, so with no type, and also those that are over.
+    private static func atWork(_ task: JSONValue) -> JSONValue? {
+        guard case .object(var fields) = task, fields["type"] == nil, fields["agent_type"] != nil else { return task }
+        fields["type"] = "subagent"
+        return fields["status"] == "running" ? .object(fields) : nil
     }
 }

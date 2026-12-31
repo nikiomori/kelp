@@ -45,6 +45,42 @@ func aQuestionWithNoHookIsReadFromTheReport(kind: String, line: String) {
     #expect(s.record.status == .working && s.record.summary.isEmpty && !s.asked)
 }
 
+/// Grok says that its turn is over and that the agents it sent go on, so nobody waits for them to go on with it. What
+/// one of them asks is no news of the turn, and the end of one wakes it.
+@Test func aTurnOfGroksIsOverWhileItsAgentsGoOn() {
+    var s = LiveSession.State(
+        record: Session(cwd: "/", command: "grok", agent: "grok"),
+        manifest: AgentManifest(id: "grok", name: "Grok", command: "grok"), logSize: 0, callbacks: .init(),
+        trail: .init(history: tmp(), session: "s"))
+    for (state, words, status, isOver, isNews) in [
+        ("working", "Waiting for 2 subagents…", AgentStatus.working, false, false),   // its turn waits for them
+        ("working", "2 subagents still running", .working, true, true),
+        ("blocked:kind=permission", "Read the tests", .waiting, false, true),
+        ("working", "2 subagents still running", .working, true, false),
+        ("working", "Working", .working, false, false),   // one is back
+        ("working", "1 subagent still running", .working, true, true),
+        ("idle", "1 command still running", .done, true, true),   // a server, which nobody waits for
+        ("working", "1 subagent still running", .working, true, true)
+    ] {
+        s.record.unread = false   // it was looked at
+        s.reports("state=\(state):app=grok:msg=\(Data(words.utf8).base64EncodedString())")
+        #expect(s.record.status == status && s.record.unread == isNews, "\(words)")
+        #expect(s.turnEnded == isOver && s.record.answeredAtWork == (isOver && status == .working), "\(words)")
+    }
+}
+
+/// Behind a gateway Claude Code asks with no hook, and its report is all there is of the question: it reads as every
+/// permission does. Its trust question has the one name too.
+@Test(arguments: [
+    ("approve Bash: Scripts/test.sh", "Allow Scripts/test.sh?"), ("trust this folder", "Trust this folder?")
+])
+func aQuestionWithNoHookReadsLikeOneWithIt(words: String, line: String) {
+    var s = hooked()
+    s.hook(.working)
+    s.reports("state=blocked:kind=permission:app=claude:msg=" + Data(words.utf8).base64EncodedString())
+    #expect(s.record.status == .waiting && s.record.summary == line)
+}
+
 /// A dialog before the first prompt is a record of its own: it asks, is no subagent, and leaves the row as it was. Another
 /// record's news doesn't end it, and one Kelp answers itself calls nobody.
 @Test func aDialogAtStartAsks() {
@@ -73,6 +109,8 @@ func aQuestionWithNoHookIsReadFromTheReport(kind: String, line: String) {
     s.reports("state=working")
     s.hooksSilent(at: 1e9)
     #expect(s.sync()?.status == .working && !s.asked && s.record.summary == LiveSession.State.noHooks)
+    s.reports("state=idle")
+    #expect(s.kept.ownTurn == .cut)   // a stop is still told by it
 }
 
 /// A dialog a hook told of stays the hook's, whichever of the two comes first: it isn't asked twice, and it ends once.
@@ -116,6 +154,48 @@ func aReportBesideHooksEndsATurnNoHookEnds(
     if stopped { held.stopKeyAt = Date() }
     held.reports("state=\(state)")
     #expect(held.record.status == .working)
+}
+
+/// "idle" right after an answer is a "No" that ended the turn, unless the agent said how it ended or says it after every
+/// turn. It counts as it comes: the notice of the question it was asked may be heard after the answer, and then nobody
+/// looks out for a stop any more.
+@Test(arguments: [
+    ("claude", "idle", true, true), ("claude", "idle", false, false), ("claude", "done idle", true, false),
+    ("codex", "working idle", true, true), ("codex", "working done idle", true, false),
+    ("codex", "working error idle", true, false), ("opencode", "working idle", true, false)
+])
+func anAgentRestsAfterANo(agent: String, reports: String, answered: Bool, ends: Bool) {
+    var s = hooked()
+    s.record.agent = agent
+    s.hook(.working)
+    s.reports("state=working")
+    if answered { s.interruptArmed = (Date(), "") }
+    for state in reports.split(separator: " ") { s.reports("state=\(state)") }
+    #expect(s.record.status == (ends ? .idle : .working))
+    #expect(s.record.summary == (ends ? "Stopped by you" : ""))
+}
+
+/// A stop is of what was sent before it, also when the agent hadn't begun with that yet. What is sent after it is
+/// another turn, whose idle is no stop: where a Stop follows it waits for that, else it is the turn's end.
+@Test(arguments: [("working stop idle", true), ("send stop working idle", true), ("stop send working idle", false)])
+func aStopIsOfWhatWasSentBeforeIt(steps: String, stopped: Bool) {
+    for hooks in [HookTransport.settingsFlag("--settings"), nil] {
+        var s = LiveSession.State(
+            record: Session(cwd: "/", command: "grok", agent: "grok"),
+            manifest: AgentManifest(id: "grok", name: "Grok", command: "grok", hooks: hooks), logSize: 0,
+            callbacks: .init(), trail: .init(history: tmp(), session: "s"))
+        s.hook(.working)
+        for (index, step) in steps.split(separator: " ").enumerated() {
+            let at = Date(timeIntervalSinceNow: Double(index) / 10 - 1)
+            switch step {
+            case "stop": s.stopKeyAt = at
+            case "send": s.lastSentAt = at
+            default: s.reports("state=\(step)")
+            }
+        }
+        #expect(s.record.status == (stopped ? .idle : hooks == nil ? .done : .working))
+        #expect(s.record.summary == (stopped ? "Stopped by you" : ""))
+    }
 }
 
 /// Esc turns Claude Code's plan down and ends the turn, and only its report says so. The row waited on, with the

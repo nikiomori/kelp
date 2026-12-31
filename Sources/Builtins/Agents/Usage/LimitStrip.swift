@@ -42,13 +42,15 @@ extension LimitStop {
             ? String(localized: "Continue") : String(localized: "Continue at \(clock(reset, now: now))")
     }
 
-    /// Asks the daemon to type "continue" a minute after the reset, because a turn that goes on by itself has started
-    /// by then. When the reset has passed, it sends "continue" now. Returns whether the daemon took it.
+    /// Asks the daemon to type "continue" a minute after the reset (`LimitHit.goesOnAt`), or now when the reset has
+    /// passed. A paused agent is woken by a message instead. Returns whether the daemon took it.
     @MainActor static func continueLater(_ session: Session, _ app: AppModel) async -> Bool {
-        guard let reset = session.limitHit?.resetAt else { return false }
-        return reset <= Date()
-            ? await app.call(SessionSend(id: session.id, text: "continue", enter: true)) != nil
-            : await app.call(SessionContinueAt(id: session.id, at: reset.addingTimeInterval(60))) != nil
+        guard let hit = session.limitHit, let reset = hit.resetAt else { return false }
+        guard reset <= Date() else {
+            return await app.call(SessionContinueAt(id: session.id, at: hit.goesOnAt)) != nil
+        }
+        if await app.quiet(SessionContinueAt(id: session.id, at: Date())) != nil { return true }
+        return await app.call(SessionSend(id: session.id, text: "continue", enter: true)) != nil
     }
 
     /// What a stopped chat's row says: "Codex hit its 5-hour limit. It resets at 3:41 PM, in 2h 10m."
@@ -59,34 +61,45 @@ extension LimitStop {
         return title + " " + String(localized: "It resets at \(clock(reset, now: now)), in \(time).")
     }
 
-    static func detail(_ session: Session, now: Date = Date()) -> String {
-        if session.continueAt != nil {
-            return String(
-                localized: "Kelp types “continue” here a minute after the reset, even with its window closed.")
+    /// What stands under the strip's title. `short`, for a narrow pane, says only when the limit resets, if that is
+    /// known.
+    static func detail(_ session: Session, short: Bool = false, now: Date = Date()) -> String {
+        if let at = continues(session) {
+            return String(localized: "It goes on at \(clock(at, now: now)) by itself, even with its window closed.")
         }
         guard let at = session.limitHit?.resetAt, at > now else {
             return String(localized: "The work so far stays in this tab.")
         }
-        return String(
-            localized:
-                "Resets at \(clock(at, now: now)), in \(LimitForecast.duration(at.timeIntervalSince(now))). The work so far stays in this tab."
-        )
+        let clock = clock(at, now: now), time = LimitForecast.duration(at.timeIntervalSince(now))
+        return short
+            ? String(localized: "It resets at \(clock), in \(time).")
+            : String(localized: "Resets at \(clock), in \(time). The work so far stays in this tab.")
     }
 }
 
 /// A strip over the bottom of an agent's terminal, shown when a plan limit stopped the agent. It offers to go on in
 /// another agent, or in this one at the reset. It floats over the terminal instead of beside it, so the agent's TUI
-/// keeps its size. ✕ puts the strip away, but the agent's row still says the limit stopped it until the agent does
-/// something else.
+/// keeps its size; the chat ends above it (`PaneFoot`). ✕ puts the strip away, but the agent's row still says that the
+/// limit stopped it until the agent does something else.
 @MainActor
 final class LimitStrip: NSView {
+    /// What of the strip's row the clock, the ✕ and the gaps take.
+    private static let edges = 2 * Metrics.inset + 2 * Metrics.control + 3 * Metrics.gapWide
     private let app: AppModel, id: String
-    private let title = NSTextField(labelWithString: ""), detail = NSTextField(labelWithString: "")
+    private let title = NSTextField(wrappingLabelWithString: ""), detail = NSTextField(wrappingLabelWithString: "")
     private let handOff = NSComboButton(title: "", menu: NSMenu(), target: nil, action: nil)
     private lazy var later = NSButton(title: "", target: self, action: #selector(laterTapped))
     private lazy var cancel = NSButton(
         title: String(localized: "Cancel"), target: self, action: #selector(cancelTapped))
-    private var taker: String?
+    /// Has every chat go on after its limit, as this one will.
+    private lazy var always = NSButton(
+        checkboxWithTitle: String(localized: "After every limit"), target: self, action: #selector(alwaysTapped))
+    private let buttons = NSStackView()
+    /// The clock, the words, the buttons where there is room, and the ✕; `rows` has it over the buttons elsewhere.
+    private let row = NSStackView()
+    private lazy var rows = NSStackView.column([row, buttons], spacing: Metrics.gapWide)
+    private var takers: [LimitStop.Taker] = [], taker: String?
+    private var arrangedFor: CGFloat = 0
     private var watchingPlans = false
     private var clock: Task<Void, Never>?
 
@@ -98,6 +111,11 @@ final class LimitStrip: NSView {
         build()
         track(owner: self) { [app, id] in
             app.session(id)
+        } changed: { [weak self] _ in
+            self?.update()
+        }
+        track(owner: self) { [app] in
+            app.settings[SettingKeys.continueAfterLimit]
         } changed: { [weak self] _ in
             self?.update()
         }
@@ -116,12 +134,6 @@ final class LimitStrip: NSView {
         title.font = .ui(TextSize.body, weight: .semibold)
         detail.font = .ui(TextSize.caption)
         detail.textColor = .secondaryLabelColor
-        for label in [title, detail] {
-            label.lineBreakMode = .byTruncatingTail
-            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        }
-        detail.lineBreakMode = .byWordWrapping   // a sentence isn't cut in the middle: it takes a second line
-        detail.maximumNumberOfLines = 2
         let words = NSStackView.column([title, detail], spacing: Metrics.lineGap)
         handOff.target = self
         handOff.action = #selector(handOffTapped)
@@ -130,25 +142,33 @@ final class LimitStrip: NSView {
             guard let self else { return }
             Task { [app = self.app, id = self.id] in await app.call(SessionSettleLimit(id: id)) }
         }
-        let row = NSStackView(views: [mark, words, handOff, later, cancel, close])
-        row.spacing = Metrics.gapWide
-        row.detachesHiddenViews = true
-        // A card's inset all round, and the bar's to its last icon (the ✕) at the right.
-        row.edgeInsets = NSEdgeInsets(
-            top: Metrics.inset, left: Metrics.inset, bottom: Metrics.inset, right: Metrics.insetTrailing)
-        // In a narrow pane the "Continue at" button hides first, then the hand-off button. The words are cut before
-        // any button hides.
-        row.setVisibilityPriority(.init(rawValue: 300), for: later)
-        row.setVisibilityPriority(.init(rawValue: 400), for: handOff)
-        // Below required, or the stack squeezes the buttons and never detaches them; above the words', so they're cut
-        // before. Under the window's own size, or a narrow pane's strip widened the window.
-        row.setClippingResistancePriority(.windowSizeStayPut - 10, for: .horizontal)
-        pin(FloatingCard(row))
+        close.linesUpDrawn = true   // its glyph ends where the buttons under it do
+        for view in [mark, words, close] { row.addArrangedSubview(view) }
+        row.distribution = .fill
+        buttons.setViews([handOff, always, later, cancel], in: .trailing)
+        words.setHuggingPriority(.init(1), for: .horizontal)   // it has the room the others leave
+        rows.alignment = .trailing
+        row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
+        // The pane holds its width at 251, so nothing here asks for more, or the strip pushed the divider beside it.
+        // The words ask for the least: they wrap before a button is cut.
+        for stack in [row, rows, buttons] {
+            stack.spacing = Metrics.gapWide
+            stack.setClippingResistancePriority(.init(2), for: .horizontal)
+        }
+        for label in [title, detail] { label.setContentCompressionResistancePriority(.init(1), for: .horizontal) }
+        let plate = NSView(), inset = Metrics.inset
+        plate.pin(rows, inset: NSEdgeInsets(top: inset, left: inset, bottom: inset, right: inset))
+        pin(FloatingCard(plate))
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         update()
+    }
+
+    override func layout() {
+        super.layout()
+        if bounds.width != arrangedFor { arrange() }
     }
 
     private func update() {
@@ -161,31 +181,55 @@ final class LimitStrip: NSView {
             showing(false)
             return
         }
-        let arriving = isHidden
-        title.stringValue = LimitStop.title(app.catalog.displayName(session), session, now: now)
-        detail.stringValue = LimitStop.detail(session, now: now)
-        let waiting = session.continueAt != nil, laterTitle = LimitStop.laterTitle(session, now: now)
-        let takers = waiting ? [] : LimitStop.takers(for: session, app)
+        let arriving = isHidden, waiting = session.continueAt != nil
+        var stopped = session
+        stopped.continueAt = nil   // the line under it says when it goes on
+        title.stringValue = LimitStop.title(app.catalog.displayName(session), stopped, now: now)
+        takers = waiting ? [] : LimitStop.takers(for: session, app)
         let first = LimitStop.pick(takers)
         taker = first?.id
         handOff.isHidden = first == nil
         handOff.title = first.map(LimitStop.handOffTitle) ?? ""
-        handOff.menu = menu(takers)
-        later.isHidden = waiting || laterTitle == nil
-        later.title = laterTitle ?? ""
-        cancel.isHidden = !waiting
+        later.title = waiting ? "" : LimitStop.laterTitle(session, now: now) ?? ""
+        for view in [always, cancel] { view.isHidden = !waiting }
+        always.state = app.settings[SettingKeys.continueAfterLimit] ? .on : .off
+        arrange()
         showing(true)
         guard arriving else { return }
         isHidden = false
         comeIn()   // filled in first, so it rises at its height
     }
 
-    private func menu(_ takers: [LimitStop.Taker]) -> NSMenu {
+    /// Fits the strip to its pane's width. Where the buttons don't leave the words enough of the row they go under
+    /// them, and the second one into the first one's menu if that line is too short for both.
+    /// Limit: in Russian, the longest, the button left stands out by up to 10 points in a pane under 208.
+    private func arrange() {
+        guard let session = app.session(id) else { return }
+        arrangedFor = bounds.width
+        later.isHidden = later.title.isEmpty
+        let asked = buttons.lineWidth, room = bounds.width - Self.edges - asked
+        let beside = asked < 0 || room >= TextSize.of(Metrics.wordsRoom)
+        detail.stringValue = LimitStop.detail(session, short: !beside)
+        let inMenu = !handOff.isHidden && !later.isHidden && asked > bounds.width - 2 * Metrics.inset
+        if inMenu { later.isHidden = true }
+        handOff.menu = menu(later: inMenu)
+        let isLong = !always.isHidden && asked > bounds.width - 2 * Metrics.inset   // so the tick stands over Cancel
+        buttons.orientation = isLong ? .vertical : .horizontal
+        buttons.alignment = isLong ? .trailing : .centerY
+        guard beside != (buttons.superview === row) else { return }
+        if beside { row.insertArrangedSubview(buttons, at: 2) } else { rows.addArrangedSubview(buttons) }
+    }
+
+    private func menu(later: Bool) -> NSMenu {
         let menu = NSMenu()
         for taker in takers {
             let item = menu.add(taker.name) { [weak self] in self?.hand(to: taker.id) }
             item.show(app.catalog.icon(taker.id))
             if let used = taker.used { item.badge = NSMenuItemBadge(string: "\(Int(used.rounded()))%") }
+        }
+        if later {
+            menu.addItem(.separator())
+            menu.add(self.later.title) { [weak self] in self?.laterTapped() }
         }
         return menu
     }
@@ -215,6 +259,8 @@ final class LimitStrip: NSView {
         guard let session = app.session(id) else { return }
         Task { [app] in await LimitStop.continueLater(session, app) }
     }
+
+    @objc private func alwaysTapped() { app.settings.set(SettingKeys.continueAfterLimit, always.state == .on) }
 
     @objc private func cancelTapped() {
         let app = app, id = id

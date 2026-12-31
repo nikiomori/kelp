@@ -12,7 +12,8 @@ struct SayingText: View {
     var body: some View {
         AnswerText(
             turn: "saying", blocks: model.told(text, open: open), code: Color(nsColor: model.app.themes.codeInk),
-            needle: model.found.needle, model: model, fadesOver: model.app.themes.terminalBackground
+            needle: model.found.needle, model: model, fadesOver: model.app.themes.terminalBackground,
+            isWritten: open
         )
         .onAppear { model.stepOver = model.session?.stepWords }
         .onChange(of: text, initial: true) { model.translateAll() }
@@ -59,6 +60,9 @@ struct ChatLive: View {
     @State private var watched: Watched?
     /// A step this quick shows only its name, so a run of them doesn't flicker.
     static let slow: TimeInterval = 2
+    /// The line's. With it, what comes in its place takes as much room: the line under an answer (`ChatActs`), which is
+    /// nearer to the words.
+    static let height = Metrics.control + Metrics.gapWide - Metrics.chatGap
 
     private var helpers: [Subagent] { model.session?.runningSubagents ?? [] }
 
@@ -67,7 +71,17 @@ struct ChatLive: View {
             let running = model.running
             if let failing = model.failing {
                 ChatNoteLine(note: failing.note, model: model)
-                TimelineView(.periodic(from: .now, by: 1)) { line(failing.next(at: $0.date), since: nil) }
+                TimelineView(.periodic(from: .now, by: 1)) { now in
+                    line(failing.next(at: now.date, ChatAnswer.took), since: nil)
+                }
+            } else if let thinking = model.thinksNow {
+                VStack(alignment: .leading, spacing: Metrics.gapTight) {
+                    TimelineView(.periodic(from: thinking.since, by: 1)) {
+                        line(String(localized: "Thinking"), since: $0.date.timeIntervalSince(thinking.since))
+                    }
+                    ChatThinking(text: thinking.text, model: model).id(thinking.since)
+                }
+                .onAppear { model.stepOver = model.session?.stepWords }   // the step before it is over
             } else if let since = running?.since ?? model.stepNow?.since {
                 TimelineView(.periodic(from: since, by: 1)) { now in
                     let ran = now.date.timeIntervalSince(since)
@@ -79,9 +93,9 @@ struct ChatLive: View {
             } else if let since = helpers.map(\.started).min(), model.doing == nil {
                 TimelineView(.periodic(from: since, by: 1)) { line(words, since: $0.date.timeIntervalSince(since)) }
             } else {
-                line(words, since: nil)
+                line(words, since: nil, quiet: model.quietSince)
             }
-            let told = model.toldRuns, untold = helpers.filter { !told.contains($0.id) }
+            let untold = model.untoldRuns
             if !untold.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.gapTight) {
                     ForEach(untold) { ChatHelperRow(run: $0, model: model) }
@@ -95,17 +109,25 @@ struct ChatLive: View {
         }
     }
 
-    private func line(_ words: String, since ran: TimeInterval?) -> some View {
+    private func line(_ words: String, since ran: TimeInterval?, quiet: Date? = nil) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-            Text(words).font(.ui(TextSize.reading)).lineLimit(1).truncationMode(.middle).workingLight()
+            Text(words).font(.chat(TextSize.reading)).lineLimit(1).truncationMode(.middle).workingLight()
             if let ran { ChatTime(seconds: ran) }
+            if let quiet {
+                TimelineView(.periodic(from: quiet, by: 60)) {
+                    Text("No news for \(ChatAnswer.minutes($0.date.timeIntervalSince(quiet)))")
+                        .font(.chat(TextSize.row).monospacedDigit()).foregroundStyle(Color.textOrange).fixedSize()
+                }
+            }
         }
+        .frame(height: Self.height)
     }
 
     var words: String {
         if let step = model.doing { return step }
         guard helpers.isEmpty else { return String(localized: "\(helpers.count) agents at work") }
-        return model.session?.statusWords ?? ""   // as its row says it
+        // As its row says it, but until the turn's end is on the page.
+        return model.working ? model.session?.statusWords ?? "" : AgentStatus.working.words
     }
 }
 
@@ -115,6 +137,13 @@ extension ChatModel {
         let step = session?.stepWords
         guard running != nil || saying.isEmpty && (step == nil || step != stepOver) else { return nil }
         return step ?? stepNow.map { ChatSteps.words($0.tool, $0.detail) }
+    }
+    /// Since when nothing came from the agent, once that is minutes. What it writes now is news no hook tells of.
+    var quietSince: Date? { working && saying.isEmpty ? session?.quietSince : nil }
+    /// When the turn began, later by as long as the agent waited for answers in it.
+    var workedSince: Date? {
+        guard working, let session else { return nil }
+        return session.turnAt?.addingTimeInterval(session.waited ?? 0)
     }
     /// The agent's request to the model fails, and it sends it again by itself.
     var failing: ConversationEvent.Failing? { working ? app.latest(ConversationEvent.self, id)?.failing : nil }
@@ -127,17 +156,12 @@ extension ConversationEvent.Failing {
         note.times = times
         return note
     }
-    /// What the agent does about it.
-    func next(at now: Date) -> String {
-        guard let wait = again?.timeIntervalSince(now), wait > 0 else { return String(localized: "Trying again") }
-        return String(localized: "Trying again in \(ChatAnswer.took(wait))")
-    }
 }
 
 struct ChatTime: View {
     let seconds: TimeInterval
     var body: some View {
-        Text(verbatim: ChatAnswer.took(seconds)).font(.ui(TextSize.row).monospacedDigit()).foregroundStyle(.secondary)
+        Text(verbatim: ChatAnswer.took(seconds)).font(.chat(TextSize.row).monospacedDigit()).foregroundStyle(.secondary)
             .fixedSize()
     }
 }
@@ -149,7 +173,7 @@ private struct ChatPrinting: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(lines.enumerated()), id: \.offset) { Text(verbatim: $1).lineLimit(1).truncationMode(.tail) }
         }
-        .font(.uiMono(TextSize.caption)).foregroundStyle(.secondary)
+        .font(.chatMono(TextSize.caption)).foregroundStyle(.secondary)
         .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gapWide)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
@@ -172,9 +196,9 @@ private struct ChatHelperRow: View {
 
     private var content: some View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-            Text(verbatim: work.task).font(.ui(TextSize.row, weight: .medium))
+            Text(verbatim: work.task).font(.chat(TextSize.row, weight: .medium))
                 .lineLimit(1).layoutPriority(1)
-            Text(verbatim: work.words ?? "").font(.ui(TextSize.row)).lineLimit(1).truncationMode(.middle)
+            Text(verbatim: work.words ?? "").font(.chat(TextSize.row)).lineLimit(1).truncationMode(.middle)
                 .foregroundStyle(run.asks == true ? Color.textOrange : .secondary)
             Spacer(minLength: 0)
             TimelineView(.periodic(from: run.started, by: 1)) {

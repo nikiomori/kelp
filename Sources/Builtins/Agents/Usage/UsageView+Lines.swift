@@ -16,15 +16,15 @@ extension UsageView {
     }
 
     nonisolated static func label(_ kind: String) -> String {
-        kind == "session"
-            ? String(localized: "5 hours")
-            : kind == "week"
-                ? String(localized: "Week")
-                : kind == "month"
-                    ? String(localized: "Month")
-                    : kind.hasPrefix("week · ")
-                        ? String(localized: "Week, \(String(kind.dropFirst(7)))")
-                        : kind.prefix(1).uppercased() + kind.dropFirst()
+        switch kind {
+        case "session", "5-hour": String(localized: "5 hours")
+        case "week", "weekly": String(localized: "Week")
+        case "month": String(localized: "Month")
+        case "usage": String(localized: "Usage")
+        case _ where kind.hasPrefix("week · "): String(localized: "Week, \(String(kind.dropFirst(7)))")
+        case _ where kind.hasSuffix(" weekly"): String(localized: "Week, \(String(kind.dropLast(7)))")
+        default: kind.prefix(1).uppercased() + kind.dropFirst()
+        }
     }
 
     static func codex(_ usage: UsageGet.Result) -> [Line] {

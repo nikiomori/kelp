@@ -57,6 +57,7 @@ public enum ChatTail {
                 && bytes[(at - key.utf8CodeUnitCount)..<at].elementsEqual(key.withUTF8Buffer { Array($0) })
         }
         if follows(#""data":""#) || follows(#""base64":""#) || follows(#""Data":""#) { return at }
-        return follows(#""uri":""#) && bytes[at...].starts(with: Data("data:".utf8)) ? at + 5 : nil
+        let isLink = follows(#""uri":""#) || follows(#""url": ""#)
+        return isLink && bytes[at...].starts(with: Data("data:".utf8)) ? at + 5 : nil
     }
 }

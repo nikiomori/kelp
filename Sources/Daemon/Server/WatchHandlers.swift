@@ -93,10 +93,10 @@ extension Daemon {
     /// - the interval from which its reads back off while nothing changes, for network topics (gh, glab, ssh).
     /// A topic's reads hold the daemon until the watch stops.
     func topic(_ watch: Watches.Key) -> Watches.Topic {
-        let key = watch.key, bots = sessions.bots
+        let key = watch.key, bots = sessions.bots, first = FirstRead()
         switch watch.topic {
         case .git:
-            let first = FirstRead(), memo = BranchMemo()
+            let memo = BranchMemo()
             return Watches.Topic(
                 folder: workspaceFolder(key, ignoring: { Git.touchesStatus($0.map(\.path)) }), backsOffFrom: 10
             ) {
@@ -139,7 +139,7 @@ extension Daemon {
                 let working = sessions.existing(key)?.snapshot.status == .working
                 return (line(ContextEvent(session: key, usage: usage ?? nil)), working ? 15 : nil)
             }
-        case .commands, .edits, .conversation: return agentTools(watch)
+        case .commands, .edits, .conversation, .running: return agentTools(watch)
         case .subagents:   // each working subagent's tail while a card or journal is open: a transcript sends no events
             return Watches.Topic { [self] _ in
                 let steps = await logged(.subagents, key) { try await ask(SessionSubagentSteps(id: key)) }
@@ -147,6 +147,7 @@ extension Daemon {
             }
         case .work: return Watches.Topic(backsOffFrom: 2) { [self, reader = WorkReader.of(self)] _ in   // see `touched`
                 ((await logged(.work, key) { try await offload { try reader.event(key) } } ?? nil).flatMap(line), 2) }
+        case .agentPlaces: return follows.trees.placesTopic
         case .phone, .shares, .bots: return watch.topic == .bots ? bots.topic : sessions.phone.topic(watch.topic)
         case .limits:
             // Read from memory (the probes read the plans on their own clock), so cheap. Token totals are read again
@@ -159,14 +160,12 @@ extension Daemon {
         case .file:
             guard key.hasPrefix("/") else { return Watches.Topic { _ in (nil, nil) } }
             if let located = remotes.containing(key) {   // no file events from a host: the digest is read there
-                let first = FirstRead()
                 return Watches.Topic(backsOffFrom: 10) { [self] _ in
                     await hostFileRead(key, located.remote, located.remotePath, first: first.take())
                 }
             }
             return Watches.Topic(folder: Watches.fileFolder(key)) { [self] _ in await fileRead(key) }
         case .files:
-            let first = FirstRead()
             return Watches.Topic(folder: workspaceFolder(key, ignoring: Git.touchesFileList), backsOffFrom: 10) {
                 [self] _ in await filesRead(key, first: first.take())
             }
@@ -374,15 +373,14 @@ extension Daemon {
         }
     }
 
-    /// Its conversation (`ChatFile`), or what its tools did, in memory (`Sessions.touchCommands`, `touchEdits`).
+    /// Its conversation (`ChatFile`), what it left running, or what its tools did (`touchCommands`, `touchEdits`).
     private func agentTools(_ watch: Watches.Key) -> Watches.Topic {
         let key = watch.key
         if watch.topic == .conversation { return ChatFile(.of(self)).topic(key, offloads) }
+        if watch.topic == .running { return LiveSession.runningTopic(key, sessions, offloads) }
         return Watches.Topic { [self] _ in
-            guard watch.topic == .edits else {
-                return (line(CommandsEvent(session: key, commands: sessions.existing(key)?.commands ?? [])), nil)
-            }
-            let last = sessions.existing(key)?.lastEdit
+            let live = sessions.existing(key), last = live?.lastEdit, ran = live?.commands ?? []
+            if watch.topic == .commands { return (line(CommandsEvent(session: key, commands: ran)), nil) }
             return (line(EditsEvent(session: key, path: last?.path, count: last?.count ?? 0)), nil)
         }
     }

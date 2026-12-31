@@ -358,7 +358,9 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         }
         ChatSharing.of(app).follow()
         track(owner: self) { [app] in
-            Values(app.latest(SharedChatsEvent.self)?.chats ?? [], OverviewNeed.all(app).count)
+            Values(
+                app.latest(SharedChatsEvent.self)?.chats ?? [], OverviewNeed.all(app).map(\.id),
+                app.sessions.filter { $0.status == .waiting }.map(app.asks))
         } changed: { [weak self] _ in
             self?.updateRowsSoon()
         }
@@ -388,4 +390,6 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     var windowUnderPointer: () -> Int = {
         NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
     }
+    /// The row it was last asked for, when, and whether the pointer was on it and not on a window over it.
+    var asked: (row: Int, at: TimeInterval, isFree: Bool) = (-1, 0, false)
 }

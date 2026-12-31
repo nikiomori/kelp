@@ -8,6 +8,8 @@ import os
 /// One block of an answer, and for a quote the blocks in it.
 struct ChatBlock: View {
     let block: ChatMarkdown.Block, files: [String: URL], code: Color, needle: String, model: ChatModel
+    /// All pictures of the answer: Quick Look's arrow keys go through them.
+    let pictures: [String]
 
     var body: some View {
         if case .code = block {
@@ -18,6 +20,11 @@ struct ChatBlock: View {
     }
 
     static func isPicture(_ file: URL) -> Bool { FilePreviews.pictures.contains(file.pathExtension.lowercased()) }
+
+    /// The files of the pictures in `blocks`, from the first to the last.
+    static func pictures(_ blocks: [ChatMarkdown.Block], _ files: [String: URL]) -> [String] {
+        blocks.flatMap(\.pictures).compactMap { files[$0] }.filter(isPicture).map(\.path)
+    }
 
     @ViewBuilder private var drawn: some View {
         switch block {
@@ -30,13 +37,14 @@ struct ChatBlock: View {
                     HStack(spacing: Metrics.gap) {
                         Image(systemName: note.symbol).font(.symbol(Metrics.iconPoint))
                             .frame(width: Metrics.iconSlot)
-                        Text(verbatim: note.name).font(.ui(TextSize.reading, weight: .semibold))
+                        Text(verbatim: note.name).font(.chat(TextSize.reading, weight: .semibold))
                     }
                     .foregroundStyle(Color(nsColor: note.color))
                     .accessibilityElement(children: .combine).textSelection(.disabled)
                 }
                 ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                    ChatBlock(block: block, files: files, code: code, needle: needle, model: model)
+                    ChatBlock(
+                        block: block, files: files, code: code, needle: needle, model: model, pictures: pictures)
                 }
             }
             .foregroundStyle(note == nil ? .secondary : .primary)
@@ -47,16 +55,18 @@ struct ChatBlock: View {
         case .picture(let text, let path, let mark, let depth):
             if let file = files[path], Self.isPicture(file) {
                 let picture = AnswerPicture(
-                    file: URL(fileURLWithPath: file.path), shows: String(text.characters), model: model)
+                    file: URL(fileURLWithPath: file.path), shows: String(text.characters), row: pictures, model: model)
                 if depth == 0 { picture } else { item(mark, depth, .top) { picture } }
             } else if depth == 0 {
                 words(text)
             } else {
                 item(mark, depth, .firstTextBaseline) { words(text) }
             }
+        case .code(let text, let language?) where ChatDrawings.draws(language):
+            ChatDrawing(text: text, language: language, needle: needle, model: model)
         case .code(let text, let language): ChatCode(text: text, language: language, needle: needle, model: model)
         case .rule: Divider()
-        case .table(let rows): table(rows)
+        case .table(let rows): ChatTable(rows: rows, files: files, code: code, needle: needle)
         }
     }
 
@@ -80,52 +90,66 @@ struct ChatBlock: View {
         case ChatMarkdown.open:
             Image(systemName: "square").font(.symbol(Metrics.iconPoint))
                 .accessibilityLabel(String(localized: "Not Done"))
-        default: Text(verbatim: mark ?? "").font(.ui(TextSize.reading).monospacedDigit())
+        default: Text(verbatim: mark ?? "").font(.chat(TextSize.reading).monospacedDigit())
         }
     }
 
     private func words(_ text: AttributedString, _ size: CGFloat? = nil, bold: Bool = false) -> some View {
+        AnswerWords(
+            text: text, files: files, code: code, needle: needle, size: size ?? TextSize.reading, bold: bold)
+    }
+}
+
+/// Words of an answer: the files they name are links, and what find looks for is marked.
+struct AnswerWords: View {
+    let text: AttributedString, files: [String: URL], code: Color, needle: String
+    var size = TextSize.reading, bold = false
+    @Environment(\.drawings) private var drawings
+    @Environment(\.drawnLook) private var look
+    @State private var shown: ChatDrawings.Shown?
+
+    var body: some View {
+        let formulas = formulas
+        drawn(formulas).lineSpacing(Metrics.readingGap).fixedSize(horizontal: false, vertical: true)
+            .task(id: formulas) {
+                shown = drawings?.shows(formulas)
+                drawings?.want(formulas)
+            }
+    }
+
+    /// The formulas among the words. None while they are looked through for something in one.
+    private var formulas: [ChatDrawings.Key] {
+        guard let look, text.runs.contains(where: { $0[ChatFormula.self] != nil }) else { return [] }
+        return text.runs.compactMap { run in
+            let words = String(text[run.range].characters)
+            let isFound = !needle.isEmpty && words.localizedCaseInsensitiveContains(needle)
+            return run[ChatFormula.self] == nil || isFound ? nil : .init(source: words, look: look)
+        }
+    }
+
+    /// The words with their formulas drawn, each once it is there.
+    private func drawn(_ formulas: [ChatDrawings.Key]) -> Text {
+        let text = inked, font = Font.chat(size, weight: bold ? .semibold : .regular)
+        var out = Text(verbatim: ""), from = text.startIndex, left = formulas[...]
+        for run in text.runs where !left.isEmpty && run[ChatFormula.self] != nil {
+            guard let key = left.first, String(text[run.range].characters) == key.source else { continue }
+            left.removeFirst()
+            guard let picture = drawings?.picture(key) else { continue }
+            out =
+                out + Text(AttributedString(text[from..<run.range.lowerBound]))
+                + Text(Image(nsImage: picture.image)).baselineOffset(-picture.drop)
+            from = run.range.upperBound
+        }
+        return (out + Text(AttributedString(text[from...]))).font(font)
+    }
+
+    private var inked: AttributedString {
         var text = ChatWords.linked(text, files)
         for run in text.runs where run.inlinePresentationIntent?.contains(.code) == true {
             if run.link == nil { text[run.range].foregroundColor = code }
-            text[run.range].font = .uiMono(TextSize.row)
+            text[run.range].font = .chatMono(TextSize.row)
         }
-        return Text(ChatWords.marked(text, needle)).font(
-            .ui(size ?? TextSize.reading, weight: bold ? .semibold : .regular)
-        )
-        .lineSpacing(Metrics.readingGap).fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// Its columns are as wide as their words; a table wider than the chat scrolls.
-    private func table(_ rows: [[AttributedString]]) -> some View {
-        ViewThatFits(in: .horizontal) {
-            grid(rows)
-            ScrollView(.horizontal, showsIndicators: false) { grid(rows) }
-        }
-        .padding(.vertical, Metrics.gap)
-    }
-
-    private func grid(_ rows: [[AttributedString]]) -> some View {
-        Grid(alignment: .topLeading, horizontalSpacing: Metrics.pageInset, verticalSpacing: Metrics.gapWide) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                GridRow {
-                    ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                        // A date or a name broken in two is hard to read; a sentence takes more lines.
-                        let short = cell.characters.count <= 24
-                        words(cell, bold: index == 0)
-                            .frame(
-                                idealWidth: short ? nil : Metrics.popoverWidth, maxWidth: short ? nil : .infinity,
-                                alignment: .leading
-                            )
-                            .fixedSize(horizontal: short, vertical: true)
-                    }
-                }
-                if index < rows.count - 1 {   // the one under the head is stronger
-                    Divider().overlay(index == 0 ? Color(nsColor: .tertiaryLabelColor) : .clear)
-                        .gridCellUnsizedAxes(.horizontal)
-                }
-            }
-        }
+        return ChatWords.marked(text, needle)
     }
 }
 
@@ -159,21 +183,23 @@ extension ChatNote {
     }
 }
 
-/// A picture an answer shows, as wide as its words; a click opens it full size in Quick Look.
+/// A picture an answer shows, as wide as its words; a click opens it full size in Quick Look, among the others.
 private struct AnswerPicture: View {
-    let file: URL, shows: String, model: ChatModel
+    let file: URL, shows: String, row: [String], model: ChatModel
     @State private var image: NSImage?
 
     var body: some View {
         Group {
             if let image = image ?? model.shown[file]?.image, image.size.height > 0 {
-                PictureFace(image: image, shows: shows, alone: true, open: { PathQuickLook.show(file) }) { file }
+                PictureFace(image: image, shows: shows, alone: true, open: open) { file }
             } else {
-                Text(verbatim: shows).font(.ui(TextSize.reading)).textSelection(.disabled)
+                Text(verbatim: shows).font(.chat(TextSize.reading)).textSelection(.disabled)
             }
         }
         .task(id: file) { image = await model.picture(file) }
     }
+
+    private func open() { Task { await model.look(at: file.path, among: row) } }
 }
 
 extension ChatModel {

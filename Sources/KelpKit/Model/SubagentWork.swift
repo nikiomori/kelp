@@ -33,10 +33,14 @@ package struct SubagentWork {
 
     /// Opens its journal. nil when its agent keeps none.
     package var open: (@MainActor () -> Void)? {
-        guard let agent = app.session(session), app.catalog.manifest(agent.agent)?.transcript == .claude else {
-            return nil
-        }
+        guard let agent = app.session(session), Self.isKept(by: agent, in: app) else { return nil }
         return { Self.open(run.id, of: session, in: app) }
+    }
+
+    /// Whether what the subagents on `agent`'s row do can be read, step by step.
+    static func isKept(by agent: Session, in app: AppModel) -> Bool {
+        app.catalog.manifest(agent.agent)?.transcript == .claude
+            || [Session.codexAgent, "opencode", "kilo", "grok", "qwen", "crush"].contains(agent.agent)
     }
 
     package static func open(_ id: String, of session: String, in app: AppModel, split: SplitDirection? = nil) {
