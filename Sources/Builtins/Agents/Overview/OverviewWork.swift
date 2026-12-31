@@ -102,6 +102,7 @@ struct AtWorkRow: View {
                     .fill(Color(nsColor: .fillRest))
             }
         }
+        .padding(.vertical, isOpen ? Metrics.gap : 0)
         .contextMenu { menu }
     }
 

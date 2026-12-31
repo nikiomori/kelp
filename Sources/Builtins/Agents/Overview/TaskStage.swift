@@ -195,6 +195,8 @@ struct TaskSteps: View {
                     VStack(alignment: .leading, spacing: Metrics.lineGap) {
                         if step.mark == .runs, let now {
                             Button(action: now) { words(step) }.buttonStyle(PointerButtonStyle(flush: true))
+                                // The plate is taller than a line, and the words stay beside their mark.
+                                .padding(.vertical, (TextSize.of(Metrics.iconSlot) - Metrics.iconButton) / 2)
                                 .help(String(localized: "Open Chat"))
                         } else {
                             words(step)
