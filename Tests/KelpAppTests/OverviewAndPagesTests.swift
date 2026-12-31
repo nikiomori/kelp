@@ -120,6 +120,20 @@ extension OneAtATime {
             #expect(try await waitFor { tab.screen == nil && tab.agent?.id == "s1" })
         }
 
+        /// The clock of a chat at its limit goes with that chat: Overview, with no chat of its own yet, has no mark.
+        @Test func anotherChatsMarkIsntOverviews() async throws {
+            let rig = try await Rig(), app = rig.chats.halves.app, tab = rig.tab
+            defer { rig.chats.end() }
+            let mark = try #require(tab.subviews.compactMap { $0 as? StatusMark }.first)
+            app.sessions[0].limitHit = LimitHit(kind: "5-hour", resets: "3pm")
+            rig.bench.focus(session: "s1")
+            rig.chats.halves.see(.web)
+            #expect(try await waitFor { tab.agent?.id == "s1" && mark.limited })
+            rig.bench.show(page: TabURI.overview)
+            try await rig.toThePage()
+            #expect(tab.agent == nil && !mark.limited && mark.status == .idle)
+        }
+
         /// What scrolls sideways in Overview keeps its scroll, and the list beside it has no such swipe.
         @Test func otherMovesAreOverviews() async throws {
             let rig = try await Rig(), overview = try #require(rig.overview)

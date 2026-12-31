@@ -95,7 +95,7 @@ final class AgentTab: NSView {
         logo.contentTintColor = look == nil ? nil : .labelColor   // a symbol, which is fainter by itself
         mark.unread = next?.unread == true
         mark.status = next?.shownStatus ?? .idle
-        if let next { mark.follow(next) }
+        mark.follow(next)
         setAccessibilityLabel(String(localized: "Back to \(words)"))
         sign.show(logo.image, words, isDimmed: isPaused)
         setAccessibilityValue(next?.shownStatus.words)
