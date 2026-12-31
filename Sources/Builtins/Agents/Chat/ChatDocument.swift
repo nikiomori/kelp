@@ -80,7 +80,7 @@ struct ChatDocument {
     private func said(_ turn: Turn) -> [String] {
         switch turn.role {
         case .user:
-            let (words, _, comments) = PromptBand.split(turn.text)
+            let (words, _, _, comments) = PromptBand.split(turn.text)
             return [
                 Self.closed(Self.typed(words)),
                 comments == nil ? "" : Self.aside(String(localized: "With comments on the changes"))

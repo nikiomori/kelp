@@ -83,7 +83,7 @@ extension JSONL {
 
     /// The first user text block supplies the session title and work-log prompt.
     static func promptText(_ content: Any?) -> String? {
-        texts(content).lazy.compactMap(typed).first
+        texts(content).lazy.compactMap(typed).first.map(TaskBrief.shown)
     }
 
     /// Whether Claude Code noted there, as a message of the user's, that they stopped it.

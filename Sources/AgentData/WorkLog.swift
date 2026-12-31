@@ -90,7 +90,7 @@ public struct WorkLog: Sendable {
                     codexItem(item)
                 }
                 if payload["type"] as? String == "user_message",
-                    let text = (payload["message"] as? String).flatMap(JSONL.typed)
+                    let text = JSONL.promptText(payload["message"])
                 {
                     note(prompt: text, at: at)
                 }

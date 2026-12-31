@@ -1,3 +1,4 @@
+import Core
 import Foundation
 import TestSupport
 import Testing
@@ -85,4 +86,12 @@ import Testing
     // What was pasted between the user's words stands where it was, with no more space round it.
     let sent = "It printed:\n\n\n<pasted_content id=\"ab12\">\none\ntwo\n</pasted_content id=\"ab12\">\n\nWhy?"
     #expect(JSONL.typed(sent) == "It printed:\none\ntwo\nWhy?")
+}
+
+/// A chat on a task goes by the task in History and in the work of the day, and not by what Kelp told its agent.
+@Test func aTasksChatIsNamedByItsTask() {
+    let brief = TaskBrief(title: "Share a station", words: "As a link.", wrote: "share them")
+    let sent = brief.message(telling: "kelp tree draft")
+    #expect(JSONL.promptText(sent) == "Share a station\n\nAs a link.\n\n“share them”")
+    #expect(JSONL.typed(sent) == sent)   // the chat itself folds the rest
 }

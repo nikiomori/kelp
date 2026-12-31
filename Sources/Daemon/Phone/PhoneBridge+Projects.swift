@@ -276,6 +276,7 @@ extension PhoneBridge {
 extension ConversationTurns.Turn {
     /// The turn as the page reads it.
     var shown: JSONValue {
+        let text = role == .user ? TaskBrief.shown(text) : text
         var fields: [String: JSONValue] = ["role": .string(role.rawValue), "text": .string(text)]
         if let at { fields["at"] = .string(at) }
         // The page says a run of steps in its own language, by what it counts.
