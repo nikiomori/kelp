@@ -126,8 +126,10 @@ final class AgentStrip {
             )
         }
         return State(
-            items: StripModel.items(loud, workspaces: shown + StripModel.bots(app), now: now, keepsRead: !behind)
-                .map { StripModel.ci($0, app) },
+            items: StripModel.items(
+                loud, workspaces: shown + StripModel.bots(app), now: now, keepsRead: !behind, asks: app.asks
+            )
+            .map { StripModel.ci($0, app) },
             mode: app.settings[SettingKeys.dockStrip],
             comesFor: app.settings[SettingKeys.dockStripComesFor],
             fullScreen: app.settings[SettingKeys.dockStripFullScreen])

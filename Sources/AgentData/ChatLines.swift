@@ -152,13 +152,14 @@ public enum ChatLines {
         return out
     }
 
+    /// A file's lines: none comes after its last newline.
+    static func lines(_ text: String) -> [Substring] {
+        let all = text.split(separator: "\n", omittingEmptySubsequences: false)
+        return all.last?.isEmpty == true ? all.dropLast() : all
+    }
+
     /// The lines that differ between two versions of a file, each with three lines around it, as pi has them.
     static func numbered(from old: String, to new: String) -> [String] {
-        func lines(_ text: String) -> [Substring] {
-            var all = text.split(separator: "\n", omittingEmptySubsequences: false)
-            if all.last?.isEmpty == true { all.removeLast() }   // after the last newline
-            return all
-        }
         let before = lines(old), after = lines(new)
         var gone = IndexSet(), came = IndexSet()
         for change in after.difference(from: before) {
@@ -315,7 +316,11 @@ enum GrokChat {
             case "turn_completed" where update["stop_reason"] as? String == "cancelled":
                 out.append(ChatLines.stopped(at: at))
             case "turn_completed":
-                guard let error = update["error"] as? [String: Any] else { continue }
+                guard let error = update["error"] as? [String: Any] else {
+                    // An agent that it started may wake it once more: what it says then is an answer of its own.
+                    out.append(ChatLines.message(["role": "assistant", "content": [], "stopReason": "stop"], at: at))
+                    continue
+                }
                 // Its own message is a word or two, and under the reason stands what Grok runs on.
                 let why = (error["data"] as? [String: Any])?["message"] ?? error["data"] ?? error["message"]
                 out.append(ChatLines.failed((why as? String)?.components(separatedBy: "\n\n").first, at: at))
@@ -367,10 +372,7 @@ enum GrokChat {
 
     /// The lines that differ, as pi has them: a sign, a number and the line.
     static func changed(from old: String, to new: String) -> [String] {
-        func lines(_ text: String) -> [Substring] {
-            text.isEmpty ? [] : text.split(separator: "\n", omittingEmptySubsequences: false)
-        }
-        var before = lines(old)[...], after = lines(new)[...], out: [String] = []
+        var before = ChatLines.lines(old)[...], after = ChatLines.lines(new)[...], out: [String] = []
         while let first = before.first, first == after.first {
             before.removeFirst()
             after.removeFirst()

@@ -15,7 +15,7 @@ struct ChatFiles: View {
         ScrollView(.horizontal) {
             HStack(spacing: Metrics.gapWide) {
                 ForEach(files, id: \.self) { path in
-                    ChatFileTile(path: path, model: model) { field.move(path, in: $files) }
+                    ChatFileTile(path: path, row: files, model: model) { field.move(path, in: $files) }
                 }
             }
         }
@@ -24,9 +24,9 @@ struct ChatFiles: View {
 }
 
 /// One file of a message: a picture as itself, another by its name beside its first page, or beside an icon when macOS
-/// draws none. A click opens it in Quick Look.
+/// draws none. A click opens it in Quick Look, among the others of its `row`.
 struct ChatFileTile: View {
-    let path: String, model: ChatModel
+    let path: String, row: [String], model: ChatModel
     /// Takes the file off a message being written; nil in one that was sent.
     var remove: (() -> Void)?
     @State private var image: NSImage?
@@ -54,7 +54,8 @@ struct ChatFileTile: View {
         .background(Color(nsColor: .fillRest))
         .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
         .help(name)
-        .task(id: [path, copy]) {
+        .contextMenu { if Self.isPicture(path) { PictureMenu { await model.here(path) } } }
+        .task(id: copy ?? path) {
             // A host's file has no picture until it was copied here: another file may be at its path on this Mac.
             guard let file = copy ?? (model.host == nil ? path : nil) else { return }
             let drawn = await Self.thumbnail(file)
@@ -85,7 +86,7 @@ struct ChatFileTile: View {
     }
 
     private func open() {
-        Task { copy = await model.look(at: path) ?? copy }
+        Task { copy = await model.look(at: path, among: row)?.path ?? copy }
     }
 
     private nonisolated static func isPicture(_ path: String) -> Bool {
@@ -171,21 +172,27 @@ extension ChatModel {
     /// The host the agent works on, whose files a message names by their paths there; nil on this Mac.
     var host: String? { session.flatMap { TerminalPaths.host($0.cwd) }?.host }
 
-    /// Shows a message's file in Quick Look, a host's once it is copied here. Returns that copy's path.
-    func look(at path: String) async -> String? {
+    /// A message's file on this Mac, a host's once it is copied here. nil for one that is gone.
+    func here(_ path: String) async -> URL? {
         guard let host else {
             // A stat of a file on a slow volume mustn't stall the window.
-            guard await Task.detached(operation: { FileManager.default.modified(path) != nil }).value else {
-                NSSound.beep()
-                return nil
-            }
-            PathQuickLook.show(URL(fileURLWithPath: path))
-            return nil
+            let isThere = await Task.detached { FileManager.default.modified(path) != nil }.value
+            return isThere ? URL(fileURLWithPath: path, isDirectory: false) : nil
         }
         let fetch = FilesFetch(path: path, worktreeId: session?.worktreeId)
-        guard let copy = await HostCopy.fetch(fetch, from: host, in: app) else { return nil }
-        PathQuickLook.show(URL(fileURLWithPath: copy))
-        return copy
+        return await HostCopy.fetch(fetch, from: host, in: app).map { URL(fileURLWithPath: $0, isDirectory: false) }
+    }
+
+    /// Shows a file in Quick Look, whose arrow keys go through the others of its `row`. A host's comes alone: nobody
+    /// asked for the others to be copied. Returns the file on this Mac.
+    @discardableResult func look(at path: String, among row: [String]) async -> URL? {
+        guard let file = await here(path) else {
+            if host == nil { NSSound.beep() }   // a copy that failed has said so
+            return nil
+        }
+        let files = host == nil ? row.map { URL(fileURLWithPath: $0, isDirectory: false) } : [file]
+        quickLook(files, files.firstIndex(of: file) ?? 0)
+        return file
     }
 
     /// Opens a link of the agent's as its terminal does.

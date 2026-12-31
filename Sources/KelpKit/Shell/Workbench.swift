@@ -221,9 +221,9 @@ package final class Workbench {
     /// Every workspace's layout, loaded or not (`WorkspaceLayouts`).
     @ObservationIgnored lazy var layouts = WorkspaceLayouts(state: app.uiState)
     /// What ⇧⌘T brings back. It lives here, not in `EditorArea`, because an area not seen lately leaves memory.
-    @ObservationIgnored var closedTabs = ClosedTabs()
+    var closedTabs = ClosedTabs()
     /// The groups closed in the last minute, latest last, which ⇧⌘T brings back too (`nextClosedGroup`).
-    @ObservationIgnored var closedGroups: [ClosedGroup] = []
+    var closedGroups: [ClosedGroup] = []
     /// How long a closed group can come back, the minute Kelp holds a closed tab's session. Tests shorten it.
     @ObservationIgnored var groupUndoFor: TimeInterval = 60
     /// The history for Back / Forward (⌃⌘← / ⌃⌘→). It is observed, so the title bar's arrows follow it.

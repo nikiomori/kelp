@@ -194,8 +194,8 @@ struct PhoneSettings: View {
             case "address" where port != 0:
                 Text(
                     """
-                    Kelp serves the phone’s page itself at http://127.0.0.1:\(Int(port)). Point your tunnel or proxy \
-                    there and give the HTTPS address the phone opens.
+                    Kelp serves the phone’s page itself at http://127.0.0.1:\(String(port)). Point your tunnel or \
+                    proxy there and give the HTTPS address the phone opens.
                     """)
             case "address": Text("Set phone.port to a whole number from 1 to 65535.")
             default:

@@ -1261,6 +1261,33 @@
         ],
         "type" : "object"
       },
+      "AskWords" : {
+        "description" : "What an agent says as it asks: its question, the answers it offers and what it says of them. What Kelp says itself is none of it (\"Allow editing App.swift?\"), nor is the command or the edit it asks about.",
+        "properties" : {
+          "answers" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "command" : {
+            "description" : "The command it asks about, which an answer may name: \"don't ask again for: touch *\".",
+            "type" : "string"
+          },
+          "says" : {
+            "description" : "The question and what the agent says of it and of its answers, and the answers without their mark (`split`).",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "answers",
+          "says"
+        ],
+        "type" : "object"
+      },
       "AutoClean" : {
         "description" : "What cleaning by itself last did in a project, which the Disk Usage tab and the Files footer say.",
         "properties" : {
@@ -1895,7 +1922,7 @@
         "type" : "string"
       },
       "ChatAims" : {
-        "description" : "What a chat's agent works toward, as its conversation's file says: the goal it was set and the plan it keeps.",
+        "description" : "What a chat's agent works toward, as its conversation says: the goal it was set and the plan it keeps.",
         "properties" : {
           "goal" : {
             "$ref" : "#/components/schemas/ChatAims.Goal"
@@ -5698,6 +5725,13 @@
       "PhoneTranslateEvent" : {
         "description" : "Sent to one of Kelp's windows for a phone that reads a chat in another language: macOS translates only for an app, and the window keeps the chat's switch. It answers with `PhoneTranslated`.",
         "properties" : {
+          "asks" : {
+            "description" : "What it asks now, whose words the answer has among its texts.",
+            "items" : {
+              "$ref" : "#/components/schemas/AskWords"
+            },
+            "type" : "array"
+          },
           "on" : {
             "description" : "Where the phone put the chat's switch. nil when it stays.",
             "type" : "boolean"
@@ -6738,7 +6772,7 @@
             "type" : "string"
           },
           "browser" : {
-            "description" : "Whether Claude Code got Kelp's browser skill, and why (\"on · Vite in package.json\"). nil for agents without skills.",
+            "description" : "Whether Claude Code got Kelp's browser skill, and why (\"on · Vite in package.json\"). nil for other agents.",
             "type" : "string"
           },
           "choiceAt" : {
@@ -6805,6 +6839,10 @@
             "description" : "How the session's program ended: the exit code, or 128 plus the signal that stopped it. nil while it runs.",
             "type" : "integer"
           },
+          "failing" : {
+            "$ref" : "#/components/schemas/ConversationEvent.Failing",
+            "description" : "The working agent's request to the model fails, and it sends it again by itself (`FailingOnScreen`). nil once one gets through. It isn't stored."
+          },
           "follow" : {
             "$ref" : "#/components/schemas/PRFollow",
             "description" : "Its pull request that kelpd sees through to the merge (`session.follow`). nil when it follows none."
@@ -6816,7 +6854,7 @@
             "type" : "array"
           },
           "goal" : {
-            "description" : "The /goal the agent works toward: Claude Code checks it after each turn and goes on until it is met. nil: none.",
+            "description" : "The /goal it works toward, turn after turn, until Claude Code's check or Codex itself says it is met. nil: none.",
             "type" : "string"
           },
           "guessed" : {
@@ -7273,7 +7311,7 @@
             "description" : "Its goal and its plan."
           },
           "asksFirst" : {
-            "description" : "The agent asks something before it starts (whether to trust the folder, a new MCP server), and what is sent waits until that is answered. Without `turns` when only its terminal can answer it.",
+            "description" : "The agent asks something before it starts (whether to trust the folder, a new MCP server) or before it does what a command says, and what is sent waits until that is answered. Without `turns` when only its terminal can answer what it asks before the start.",
             "type" : "boolean"
           },
           "known" : {
@@ -8070,11 +8108,14 @@
         "type" : "object"
       },
       "SessionTurns.Mark" : {
-        "description" : "The start of a turn. `tree` is the folder as it was then (a snapshot in the project's git, which git's cleanup may remove after two weeks), and `head` is the folder's HEAD then. `endTree` is the folder as the turn left it, a snapshot too: nil while the turn runs, or when Kelp wasn't running as it ended.",
+        "description" : "The start of a turn. `tree` is the folder as it was then (a snapshot in the project's git, which git's cleanup may remove after two weeks), and `head` is the folder's HEAD then. `endTree` is the folder as the turn left it, a snapshot too: nil while the turn runs, or when Kelp wasn't running as it ended. `databases` is nil then too, and else says whether the turn changed a database, or may have.",
         "properties" : {
           "at" : {
             "format" : "seconds-since-2001",
             "type" : "number"
+          },
+          "databases" : {
+            "type" : "boolean"
           },
           "endTree" : {
             "type" : "string"
@@ -19712,7 +19753,7 @@
           }
         },
         {
-          "description" : "What the prompt set as a /goal.",
+          "description" : "What the prompt set as a /goal. For Stop, the goal that the agent goes on with at once.",
           "name" : "goal",
           "required" : false,
           "schema" : {
@@ -20588,7 +20629,7 @@
       "x-internal" : true
     },
     {
-      "description" : "Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of its subagents: only Claude Code, Codex, oh-my-pi, OpenCode, Kilo, Muse Code, fx and Hermes do.",
+      "description" : "Returns what each of an agent's working subagents did last, by id. Empty for an agent that keeps no transcript of its subagents: only Claude Code, Codex, Grok, oh-my-pi, OpenCode, Kilo, Muse Code, fx and Hermes do.",
       "name" : "session.subagentSteps",
       "paramStructure" : "by-name",
       "params" : [
@@ -20755,7 +20796,7 @@
       }
     },
     {
-      "description" : "Undoes one of the agent's turns by putting the folder back as it was when `turn` began. Without `apply`, it returns what would go back and the folder's state now; given a `state` it was looked at in before, it fails when something changed since. With `apply`, it undoes only while the folder is still at that `state`, and returns the state afterwards (for `session.turnRedo`). It is refused while the agent works, when there are commits since the turn began, and when another agent is in the folder. `.env` files stay as they are. The databases the turn changed (`Plan.databases`) go back with the files. With `apply`, `databases` names those the sheet listed (their `Plan.databases` names): only those go back, so one that changed since isn't put back unasked. nil puts back each the turn changed, as found now.",
+      "description" : "Undoes one of the agent's turns by putting the folder back as it was when `turn` began. Without `apply`, it returns what would go back and the folder's state now; given a `state` it was looked at in before, it fails when something changed since. With `apply`, it undoes only while the folder is still at that `state`, and returns the state afterwards (for `session.turnRedo`). It is refused while the agent works, when there are commits since the turn began, and when another agent may have changed something in the folder since then. `.env` files stay as they are. The databases the turn changed (`Plan.databases`) go back with the files. With `apply`, `databases` names those the sheet listed (their `Plan.databases` names): only those go back, so one that changed since isn't put back unasked. nil puts back each the turn changed, as found now.",
       "name" : "session.turnUndo",
       "paramStructure" : "by-name",
       "params" : [
@@ -20806,7 +20847,7 @@
       }
     },
     {
-      "description" : "Returns the session's last 20 turns, newest first, each with how the folder was when the turn began and the prompt that started it. Empty for a remote project, where no snapshots are taken.",
+      "description" : "Returns the session's last 20 turns, newest first, each with how the folder was when the turn began and the prompt that started it. Empty for a remote project, where no snapshots are taken. A turn that began or ended just now is waited for: its snapshot takes a moment.",
       "name" : "session.turns",
       "paramStructure" : "by-name",
       "params" : [

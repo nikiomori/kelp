@@ -20,9 +20,10 @@ struct ChatSheet: Equatable {
     var isAnswered: Bool { !answer(index).isEmpty }
 
     /// The question with its place among them, when there are several.
-    var title: String {
-        guard questions.count > 1 else { return question.question }
-        return String(localized: "\(index + 1) of \(questions.count)") + " · " + question.question
+    var title: String { title(question.question) }
+    func title(_ question: String) -> String {
+        guard questions.count > 1 else { return question }
+        return String(localized: "\(index + 1) of \(questions.count)") + " · " + question
     }
 
     /// Ticks an option. In a question of one answer it takes the place of the one before; in the others a second click
@@ -98,6 +99,9 @@ extension ChatModel {
         comments.isEmpty && (draft.isEmpty || draft.files.isEmpty && isNumber(draft.text))
     }
 
+    /// Whether what is asked came just now: words that were on their way to the agent then are no answer to it.
+    var asksAnew: Bool { asks != nil && !isArmed }
+
     private func answer(numbered typed: String) -> Int? {
         if let sheet { return ChatSheet.answer(typed, of: sheet.question.options.count) }
         guard case .choices(let labels)? = asks else { return nil }
@@ -107,19 +111,19 @@ extension ChatModel {
 
 /// The questions in one card, one at a time, with Back and Next.
 struct QuestionsCard: View {
-    let model: ChatModel, sheet: ChatSheet
+    let model: ChatModel, sheet: ChatSheet, said: [String: String]
     static let next = String(
         localized: "Next (button)", defaultValue: "Next", comment: "Goes on to the next of the agent’s questions")
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
-            AskTitle(text: sheet.title)
+            AskTitle(text: sheet.title(said[sheet.question.question] ?? sheet.question.question))
             VStack(spacing: 0) {
                 ForEach(Array(sheet.question.options.enumerated()), id: \.offset) { index, option in
                     AnswerRow(
-                        key: "\(index + 1)", label: option.label, note: option.about, chosen: sheet.isTicked(index),
-                        ticked: sheet.question.several ? sheet.isTicked(index) : nil
-                    ) { model.sheet?.tick(index) }
+                        key: "\(index + 1)", label: option.label, note: option.about, said: said,
+                        chosen: sheet.isTicked(index), ticked: sheet.question.several ? sheet.isTicked(index) : nil
+                    ) { if model.isArmed { model.sheet?.tick(index) } }
                 }
             }
             if let typed = sheet.typed {

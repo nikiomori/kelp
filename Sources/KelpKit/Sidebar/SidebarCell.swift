@@ -514,7 +514,7 @@ extension SidebarCell {
     private func showAsk(_ session: Session) {
         let line = session.rowLine(
             mode: app.settings[SettingKeys.agentDetail], children: app.children(of: session.id),
-            back: app.arrangement.parkedBack[session.id], plans: app.extensions.all.plans)
+            back: app.arrangement.parkedBack[session.id], plans: app.extensions.all.plans, asks: app.asks)
         setAsk(line)
     }
 

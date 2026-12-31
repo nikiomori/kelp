@@ -53,8 +53,7 @@ final class ChatOpened {
         let shown = opens ? await model.changes(in: file, of: turn) : nil
         // A picture, a file too big to send, a turn Kelp kept no copy of: beside the chat it says which.
         if opens, shown == nil { return await model.open(file, of: turn) }
-        model.holds = true
-        withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { changes[file.path] = shown }
+        model.unfolds { changes[file.path] = shown }
     }
 
     /// The agent changed a file again in the same turn.
@@ -72,19 +71,23 @@ struct ChatPartView<Words: View>: View {
     let part: ChatPart, model: ChatModel, code: NSColor, place: ChatPlacing
     /// What opens the page the agent works on now, when it does so for this message.
     var page: String?
+    /// Its message is being changed: all that follows it leaves the chat.
+    var leaves = false
     /// Draws a turn.
     @ViewBuilder let words: (ChatModel.Turn) -> Words
     private var opened: ChatOpened { model.opened(part.id) }
 
     var body: some View {
         let fold = part.fold, made = fold.map { ChatWorkMade($0, model) }
+        let ink = leaves ? InkShade.other.rawValue : 1
         HStack(alignment: .top, spacing: Metrics.chatWorkGap) {
             VStack(alignment: .leading, spacing: Metrics.chatGap) {
                 ForEach(part.order(inLine: !place.isWide).map { part.items[$0] }, id: \.inPart) { item in
                     switch item {
-                    case .turn(let turn): words(turn)
+                    case .turn(let turn) where turn.role == .user: words(turn)
+                    case .turn(let turn): words(turn).opacity(ink)
                     case .fold(let fold):
-                        if let made { inside(fold, made) }
+                        if let made { inside(fold, made).opacity(ink) }
                     }
                 }
             }
@@ -93,6 +96,7 @@ struct ChatPartView<Words: View>: View {
                 ChatWorkSide(fold: fold, made: made, model: model, opened: opened, page: page)
                     .frame(width: Metrics.chatWork, alignment: .leading)
                     .padding(.top, Metrics.inset - Metrics.lineGap)   // its first line level with the message's
+                    .opacity(ink)
             }
         }
         .onChange(of: made?.files ?? []) { before, files in
@@ -171,7 +175,14 @@ private struct ChatWorkTitle: View {
             if open { model.unfolded.remove(fold.id) } else { model.unfolded.insert(fold.id) }
         } label: {
             HStack(spacing: Metrics.gap) {
-                Text(verbatim: fold.title)
+                if let seconds = fold.seconds {
+                    ViewThatFits(in: .horizontal) {
+                        Text(verbatim: fold.title)
+                        Text(verbatim: ChatAnswer.took(seconds)).lineLimit(1)
+                    }
+                } else {
+                    Text(verbatim: fold.title)
+                }
                 if fold.failed > 0 { Text("\(fold.failed) failed").foregroundStyle(Color.textRed).fixedSize() }
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny)).rotationEffect(
                     .degrees(open ? 90 : 0))
@@ -250,8 +261,7 @@ private struct ChatWorkLine: View {
     @ViewBuilder private var count: some View {
         if !made.files.isEmpty {
             Button {
-                model.holds = true
-                withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { opened.lists.toggle() }
+                model.unfolds { opened.lists.toggle() }
             } label: {
                 HStack(spacing: Metrics.gap) {
                     Text("\(made.files.count) files")

@@ -90,6 +90,91 @@ extension OneAtATime {
         #expect(model.answers["last"] != nil && !model.showsWork)
     }
 
+    /// What is opened at the end of the page grows there, and what was pressed stays under the pointer: also where it
+    /// grows bit by bit, so that the end is still in sight after the first, and as it shuts.
+    @Test func whatIsOpenedAtTheEndMovesNothing() async throws {
+        let chat = try await longChat(20, works: true), model = chat.model
+        var turns = talk(20, works: true).turns
+        turns[58].files = [.init(path: "/p/a.swift", added: 9, removed: 0)]   // in the last work
+        model.show(.init(turns: turns, more: false, known: true))
+        let opened = model.opened("q19"), file = "/p/a.swift"
+        opened.lists = true
+        func change(_ lines: Int, _ words: String = "let a = 1") -> [Hunk] {
+            let lines = (0..<lines).map { _ in DiffLine(kind: .add, text: words) }
+            return [Hunk(header: "", oldStart: 1, newStart: 1, lines: lines)]
+        }
+        func places(_ hunks: [Hunk]?) async throws -> [CGFloat] {
+            try await chat.places {
+                model.unfolds { opened.changes[file] = hunks }
+                try await chat.rest()
+            }
+        }
+        try await chat.rest()
+        let start = chat.now
+        #expect(start.toEnd <= chat.scroll.bounds.height + 1)
+        #expect(try await places(change(4, wrapped + wrapped)) == [], "as it opens")
+        #expect(chat.now.drawn > start.drawn + 60)
+        #expect(try await places(nil) == [], "as it shuts")
+        #expect(chat.now.drawn == start.drawn)
+        opened.changes[file] = change(1)   // the page follows its end
+        try await chat.rest()
+        for lines in 2...6 { #expect(try await places(change(lines)) == [], "with \(lines) lines") }
+    }
+
+    /// Nor does a step move the page: its command takes a line more as it opens, and what came of it is there later.
+    @Test func aStepOpenedAtTheEndMovesNothing() async throws {
+        let chat = try await longChat(20, works: true), model = chat.model, page = chat.scroll.contentView
+        var turns = talk(20, works: true).turns
+        turns[58].steps = [.init(tool: "Bash", detail: wrapped, id: "s")]
+        model.show(.init(turns: turns, more: false, known: true))
+        func press(_ words: String) throws {
+            chat.view.layoutSubtreeIfNeeded()
+            try #require(spoken(in: chat.view).last { $0.spokenWords == words }).spokenPress()
+        }
+        model.unfold("w19")
+        try await chat.rest()
+        try press("Read 1 file")
+        try await chat.rest()
+        page.scroll(to: NSPoint(x: 0, y: page.documentRect.maxY - page.bounds.height))
+        chat.scroll.reflectScrolledClipView(page)
+        #expect(try await waitFor(5) { chat.latest == nil })
+        let start = chat.now
+        #expect(
+            try await chat.places {
+                try press(wrapped)
+                try await chat.rest()
+            } == [])
+        #expect(chat.now.drawn > start.drawn + Metrics.pageInset)
+    }
+
+    /// A chat that fits its pane is followed as it outgrows it, also after something on it was opened and shut.
+    @Test func whatOutgrowsThePaneIsFollowed() async throws {
+        let chat = try await longChat(1, height: 200), model = chat.model
+        func say(_ lines: Int) {
+            var turns = talk(1).turns
+            turns[1].text = (1...lines).map { "- Line \($0)" }.joined(separator: "\n")
+            model.show(.init(turns: turns, more: false, known: true))
+        }
+        say(8)
+        try await chat.rest()
+        let short = chat.now.drawn
+        say(9)
+        try await chat.rest()
+        let line = chat.now.drawn - short, field = chat.view.frame.height - chat.scroll.bounds.height
+        say(8)
+        chat.window.setContentSize(NSSize(width: 500, height: short + field + line - Metrics.pageInset / 2))
+        try await chat.rest()
+        #expect(chat.now.drawn == chat.scroll.bounds.height)   // all of it is in sight
+        model.unfolds {}
+        try await chat.rest()
+        for lines in [9, 10] {
+            say(lines)
+            try await chat.rest()
+        }
+        #expect(chat.now.drawn > chat.scroll.bounds.height && chat.latest == nil)
+        #expect(abs(chat.now.toEnd - chat.scroll.bounds.height) < 1)
+    }
+
     /// A long chat opens with its end alone. A message far above is drawn once it is gone to, or a word of it is found,
     /// and is there at once. One that is drawn is slid to. Each stays there as more of the chat comes over it.
     @Test(arguments: [(20, true), (20, false), (120, false)])
@@ -156,75 +241,6 @@ extension OneAtATime {
         try await chat.wheel(400)
         #expect(try await waitFor(8) { chat.now.top >= 6 * chat.scroll.contentView.bounds.height })
         #expect(abs(chat.now.toEnd - start.toEnd - 400) < 1)
-    }
-
-    /// A swipe asks at its start for all it will come by, which a slow move doesn't. On its way to a message the page
-    /// asks for nothing until it has rested there, and in a tab that isn't shown not at all. A closed one doesn't live
-    /// on in what waits for the page to rest.
-    @Test func aSwipeAsksForAllItComesBy() async throws {
-        let rows = Rows(), handle = ChatScroll.Handle(), window = rowsWindow(rows, handle)
-        let scroll = try #require(window.contentView?.allSubviews(of: NSScrollView.self).first),
-            page = scroll.contentView
-        func move(to place: CGFloat) {
-            page.scroll(to: NSPoint(x: 0, y: place))
-            NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
-        }
-        move(to: 1500)
-        #expect(rows.asked.isEmpty)
-        // One move right after another, though not each time on a busy Mac.
-        for turn in 1...20 where rows.asked.isEmpty { move(to: 1500 - CGFloat(turn) * 40) }
-        #expect(rows.asked.first.map { $0 > 0 } == true && page.bounds.minY > 2 * page.bounds.height)
-        // The way of a jump isn't the swipe's that comes right after it, and End jumps by hand.
-        rows.asked = []
-        page.scroll(to: NSPoint(x: 0, y: 4500))
-        move(to: 4495)
-        #expect(rows.asked.isEmpty)
-        move(to: 500)
-        #expect(rows.asked.allSatisfy { $0 < 2 })
-
-        var asked: Int?
-        rows.asked = []
-        handle.goes { asked = rows.asked.count }
-        page.scroll(to: NSPoint(x: 0, y: 500))
-        #expect(try await waitFor(5) { !rows.asked.isEmpty })
-        #expect(asked == 0)
-
-        var chat: Rows? = Rows()
-        weak let kept = chat
-        handle.goes { [chat] in _ = chat }
-        chat = nil
-        #expect(kept != nil)
-        window.contentView = nil   // another tab is shown, or this one is closed
-        #expect(kept == nil)
-        rows.asked = []
-        let hidden = ContinuousClock.now
-        #expect(try await waitFor(5) { hidden.duration(to: .now) > .seconds(1) })
-        #expect(rows.asked.isEmpty)
-    }
-
-    private func rowsWindow(_ rows: Rows, _ handle: ChatScroll.Handle) -> NSWindow {
-        let window = NSWindow(
-            contentRect: .init(x: 0, y: 0, width: 300, height: 200), styleMask: .titled, backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        let view = NSHostingView(rootView: RowsView(rows: rows, handle: handle))
-        window.contentView = view
-        view.layoutSubtreeIfNeeded()
-        return window
-    }
-
-    /// A text at the page's top stays there as the chat changes over it, also one that had no height yet.
-    @Test(arguments: [CGFloat(0), 20]) func theTextAtTheTopStays(height: CGFloat) throws {
-        let handle = ChatScroll.Handle(), window = rowsWindow(Rows(), handle)
-        let inside = try #require(window.contentView?.allSubviews(of: ChatScroll.Inside.self).first)
-        let page = try #require(inside.enclosingScrollView?.contentView), text = NSTextField(labelWithString: "Line")
-        text.frame = NSRect(x: 0, y: 1500, width: 100, height: height)
-        inside.superview?.superview?.addSubview(text)
-        page.scroll(to: NSPoint(x: 0, y: 1500))
-        handle.stays()
-        text.frame = NSRect(x: 0, y: 1700, width: 100, height: 20)
-        window.contentView?.layoutSubtreeIfNeeded()
-        #expect(page.bounds.minY == 1700)
     }
 
     /// In a chat that shows translated, what is still to come is translated before it comes. Else each text would
@@ -566,20 +582,6 @@ extension OneAtATime {
 private let longAnswer = (0..<40).map { "Last \($0)" }.joined(separator: "\n\n")
 /// Takes more lines in a narrower pane.
 private let wrapped = "The queue was stuck: a file that had failed went back to its end and not its start, in step"
-
-/// What was asked for, in parts of what is drawn.
-@MainActor private final class Rows { var asked: [CGFloat] = [] }
-
-private struct RowsView: View {
-    let rows: Rows, handle: ChatScroll.Handle
-
-    var body: some View {
-        ScrollView {
-            Color.clear.frame(width: 100, height: 6000)
-                .background { ChatScroll(handle: handle, away: true) { rows.asked.append($1) } }
-        }
-    }
-}
 
 /// A chat drawn in a window of its own.
 @MainActor private struct LongChat {

@@ -86,7 +86,7 @@ extension Runs {
                 else { continue }
                 let screen = app.groupName(worktree) ?? app.projectName(worktree.repoId) ?? worktree.displayName
                 Banner.show(
-                    String(localized: ":\(event.port) is taken: \(port.command) on \(screen)."),
+                    String(localized: ":\(String(event.port)) is taken: \(port.command) on \(screen)."),
                     action: (
                         String(localized: "Show"),
                         { [app] in

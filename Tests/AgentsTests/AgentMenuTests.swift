@@ -3,7 +3,7 @@ import Core
 import Testing
 
 /// The agents' own dialogs, as their terminals drew them.
-private enum Dialogs {
+enum Dialogs {
     /// Claude Code's 2.1.358.
     static let claudePlan = """
            Ready to code?
@@ -23,6 +23,45 @@ private enum Dialogs {
                 shift+tab to approve with this feedback
 
            ctrl+g to edit in Kelp · ~/.claude/plans/plan-the-queue.md · esc to cancel
+        """
+    static let claudeTrust = """
+        ────────────────────────────────────────────────────────
+          Trust this folder?
+
+          /tmp/uploads
+
+          Files here can run code without asking. Learn more
+
+          ❯ No, exit
+            Yes, I trust this folder
+
+          enter to confirm · esc to cancel
+        """
+    static let claudeEdit = """
+         Do you want to make this edit to Queue.swift?
+         ❯ 1. Yes
+           2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for
+              this session (shift+tab)
+           3. No
+
+         tab to amend · esc to cancel
+        """
+    static let claudeUnchecked = """
+        ────────────────────────────────────────────────────────
+         Bash command
+         Run the tests
+
+        ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+         Scripts/test.sh
+        ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+         Auto mode can't check actions in this session, so this one needs your approval
+
+         Do you want to proceed?
+         ❯ No
+           Yes
+
+         tab to amend · esc to cancel
         """
     static let grokCommand = """
              ◆ Running write down the findings
@@ -226,89 +265,6 @@ private enum Dialogs {
 
         ──────────────────────────────────────────────────────────────────────
         """
-    static let museTrust = """
-        Do you trust this workspace?
-        Workspace: /tmp/uploads
-
-        Trusting allows project-local skills, rules, hooks, MCP servers, and plugin config to load and run before the
-        model runs.
-        Only trust this workspace when you trust its contents.
-
-        ⟩ 1  Trust and continue
-          2  Quit
-
-        Use Up/Down or 1/2, then Enter. Esc quits.
-        """
-    static let museCommand = """
-        ❯ Write down the findings
-
-        ◆ Calling tools (4s · esc to interrupt)
-
-        ── Voice input (⌥ + v to start) ──────────────────────────────────────────────────────────────────
-        Would you like to run the following command?
-
-          $ rm -f notes.txt the-notes-of-the-day-before.txt && echo "a slot stays taken" >
-            notes.txt
-          Stage 1/2
-          Current argv: ["rm","-f","notes.txt","the-notes-of-the-day-
-                        before.txt"]
-
-        ⟩ 1. Allow this stage once (y)
-          2. Always allow in this workspace: rm ... (p)
-          3. Abort the entire command (esc)
-        Change approval defaults in /permissions
-        ──────────────────────────────────────────────────────────────────────────────────────────────────
-          stand-in · low · /tmp/uploads
-        """
-    static let museLines = """
-        ── Voice input (⌥ + v to start) ──────────────────────────────────────────────────────────────────
-        Would you like to run the following command?
-
-          $ for i in 1 2 3; do
-          │   rm -f old$i.txt
-          │
-          │   echo "$i is gone, and nobody will miss it in the days
-            to come"
-          │ done
-
-        ⟩ 1. Yes, proceed (y)
-          2. No, and tell Muse Code what to do differently (esc)
-        Change approval defaults in /permissions
-        ──────────────────────────────────────────────────────────────────────────────────────────────────
-        """
-    static let museQuestion = """
-        ❯ Look at the queue
-
-        ◆ Request user input Order, Name — running (4s)
-
-          Which file goes first after a failure, now that two of them may fail at
-          once?
-
-          ⟩ 1. The failed one                It keeps its place, and the files after it wait
-                                             until it is through
-            2. The next one                  The failed one goes to the end
-            3. None of the above             Optionally, add details in notes (tab).
-            4. Tell Muse what to do instead  Type a direct instruction instead of answering.
-
-          1 of 2
-          Enter to select · ↑/↓ to move · ←/→ to switch question · Tab for an optional note · Esc to interrupt
-
-        ── Voice input (⌥ + v to start) ──────────────────────────────────────────────────────────────────
-        ❯
-        ──────────────────────────────────────────────────────────────────────────────────────────────────
-        """
-    static let museSends = """
-        ◆ Request user input Order, Name — running (9s)
-
-          Review answers before submit · Enter to edit or submit · ↑/↓ to move · Esc to go back
-            Order: The failed one
-            Name: Queue
-          ⟩ Submit answers
-            Interrupt turn
-
-        ── Voice input (⌥ + v to start) ──────────────────────────────────────────────────────────────────
-        ❯
-        """
     /// What is no question, though parts of it look like one.
     static let none = [
         """
@@ -381,7 +337,7 @@ private enum Dialogs {
         (
             Dialogs.copilotCommand,
             [
-                "Yes", "Yes, and don't ask again for `touch` in this repo (/tmp/u)",
+                "Yes", "Yes, and don't ask again for touch in this repo (/tmp/u)",
                 "No, and tell Copilot what to do differently"
             ], [nil, nil, nil], 0
         ),
@@ -394,7 +350,7 @@ private enum Dialogs {
             ], [nil, nil, nil], 0
         ),
         (Dialogs.cursor, ["Trust this workspace", "Quit"], ["a", "q"], 0),
-        (Dialogs.codex, ["Trust and continue", "Back to Agent Command Center"], [nil, nil], 0),
+        (Dialogs.codex, ["Trust and continue", "Don't trust"], [nil, nil], 0),
         (
             Dialogs.pi,
             [
@@ -465,7 +421,6 @@ func aNumberedMessageOverTheInputBoxIsNoMenu(_ message: String, box: String) {
     let question = try #require(AgentMenu.read(Dialogs.grokQuestion))
     #expect(question.question == "Which file goes first after a failure?" && question.words.isEmpty)
     #expect(question.options.map(\.note) == ["It keeps its place", "The failed one goes to the end"])
-    #expect(AgentMenu.read(Dialogs.antigravity)?.question == "Do you trust the contents of this project?")
     let copilots = try #require(AgentMenu.read(Dialogs.copilotQuestion))
     #expect(copilots.question == "Which limit should the queue use?" && copilots.words == ["Limit:"])
     let field = Dialogs.copilotQuestion.replacing("Limit:", with: "Which one?:")
@@ -479,16 +434,54 @@ func aNumberedMessageOverTheInputBoxIsNoMenu(_ message: String, box: String) {
     let ticks = try #require(AgentMenu.read(Dialogs.copilotTicks))   // it is asked, but answered in the terminal
     #expect(ticks.question == "What goes in the notes?" && ticks.options.isEmpty && ticks.ownWords == nil)
     let trust = try #require(AgentMenu.read(Dialogs.grokTrust))
-    #expect(trust.question == "Do you trust the contents of this directory?")
     #expect(
         trust.words == [
             "/tmp/uploads", "Grok Build may run or modify contents in this directory, posing security risks."
         ])
     let codex = try #require(AgentMenu.read(Dialogs.codex))
-    #expect(codex.question == "Trust this folder?" && codex.words.first == "Folder access /tmp/uploads")
+    #expect(codex.words.first == "Folder access /tmp/uploads")
     #expect(codex.words.dropFirst().first?.hasPrefix("Codex can read, edit, and run files here") == true)
     let folder = try #require(AgentMenu.read(Dialogs.pi))
-    #expect(folder.question == "Trust project folder?" && folder.words.first == "/tmp/uploads")
+    #expect(folder.words.first == "/tmp/uploads")
+}
+
+/// Whichever agent asks whether to trust the folder, its card is headed alike.
+@Test(arguments: [
+    Dialogs.claudeTrust, Dialogs.grokTrust, Dialogs.antigravity, Dialogs.copilot, Dialogs.cursor, Dialogs.codex,
+    Dialogs.pi, Dialogs.museTrust
+])
+func theTrustQuestionHasOneName(_ screen: String) {
+    #expect(AgentMenu.read(screen)?.question == "Trust this folder?")
+}
+
+/// What an agent reports of it has that name too, and trusting something else keeps its own words.
+@Test func onlyTheTrustQuestionHasThatName() {
+    #expect(StartupQuestion.named("trust this folder") == StartupQuestion.trust)
+    for other in ["Do you trust the hooks of this project?", "Trust this folder and its hooks?", "Trust this server?"] {
+        #expect(StartupQuestion.named(other) == other)
+    }
+}
+
+/// Of Claude Code's own: the card says neither the key an answer has in the terminal nor the name of a link, whose
+/// address isn't on the screen.
+@Test func whatOnlyTheTerminalHasIsLeftOut() throws {
+    let trust = try #require(AgentMenu.read(Dialogs.claudeTrust))
+    #expect(trust.labels == ["No, exit", "Yes, I trust this folder"])
+    #expect(trust.words == ["/tmp/uploads", "Files here can run code without asking."])
+    let edit = try #require(AgentMenu.read(Dialogs.claudeEdit, columns: 97))
+    #expect(
+        edit.labels == [
+            "Yes",
+            "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session", "No"
+        ])
+}
+
+/// Behind a gateway that has no check for its auto mode Claude Code asks in a dialog of its own, with no numbers.
+@Test func aCommandAutoModeCantCheckIsAsked() throws {
+    let menu = try #require(AgentMenu.read(Dialogs.claudeUnchecked, columns: 100))
+    #expect(menu.question == "Do you want to proceed?" && menu.labels == ["No", "Yes"])
+    #expect(menu.words == ["Auto mode can't check actions in this session, so this one needs your approval"])
+    #expect(menu.options.map(\.marked) == [true, false] && menu.options.allSatisfy { $0.key == nil })
 }
 
 /// A long answer goes on right under its number, but a line as far in over the first answer is the question.
@@ -510,69 +503,6 @@ func aNumberedMessageOverTheInputBoxIsNoMenu(_ message: String, box: String) {
         .replacing("  4. Suggest changes", with: "❯ 4. The third first ")
     let typing = try #require(AgentMenu.read(there))
     #expect(typing.isTyping && typing.isSame(as: plan) && !typing.options.contains(where: \.marked))
-}
-
-/// Muse asks about a command a part at a time, and has a row for words of one's own under the answers to its questions.
-@Test func musesDialogsAreReadWhole() throws {
-    let command = try #require(AgentMenu.read(Dialogs.museCommand))
-    #expect(command.question == "Would you like to run the following command?" && !command.isCut)
-    #expect(
-        command.command
-            == "rm -f notes.txt the-notes-of-the-day-before.txt && echo \"a slot stays taken\" > notes.txt")
-    #expect(
-        command.words == [
-            #"Stage 1/2 Current argv: ["rm","-f","notes.txt","the-notes-of-the-day-before.txt"]"#
-        ])
-    // At first it doesn't say what it asks, nor take keys.
-    let first = Dialogs.museCommand.replacing(
-        "Would you like to run the following command?", with: "Approval request · keys active in a moment")
-    #expect(AgentMenu.read(first) == command && AgentMenu.read(first.replacing("$ rm", with: "rm")) == nil)
-    let lines = try #require(AgentMenu.read(Dialogs.museLines))
-    #expect(
-        lines.command == """
-            for i in 1 2 3; do
-              rm -f old$i.txt
-
-              echo "$i is gone, and nobody will miss it in the days to come"
-            done
-            """)
-    #expect(!lines.isCut && lines.words.isEmpty && lines.option(for: "allow")?.label == "Yes, proceed")
-    // Of a long one it shows the first lines and the last.
-    let short = Dialogs.museLines.replacing(
-        "  │\n", with: "  … 77 command rows omitted      ctrl+o view full command\n")
-    let cut = try #require(AgentMenu.read(short))
-    #expect(cut.isCut && cut.command == "for i in 1 2 3; do\n  rm -f old$i.txt")
-    let asked = try #require(AgentMenu.read(Dialogs.museQuestion))
-    #expect(
-        asked.question == "Which file goes first after a failure, now that two of them may fail at once?"
-            && asked.words.isEmpty)
-    #expect(
-        asked.options.map(\.note) == [
-            "It keeps its place, and the files after it wait until it is through", "The failed one goes to the end", ""
-        ])
-    #expect(asked.ownWords == "3" && !asked.isTyping && asked.isForm && asked.ownLimit == 500)
-    // Beside a command its step has another name, cut in a narrow window, and the seconds in it go on.
-    for step in [
-        "Request user input ×1 · Running 1 command…", "Running 1 command · Request user input ×1… (6s)",
-        "Running 1 command · Request us… (22s)"
-    ] {
-        let beside = Dialogs.museQuestion.replacing("Request user input Order, Name — running (4s)", with: step)
-        #expect(AgentMenu.read(beside) == asked)
-    }
-    let there = Dialogs.museQuestion.replacing("⟩ 1.", with: "  1.").replacing("  3. None", with: "⟩ 3. None")
-    let onRow = try #require(AgentMenu.read(there))
-    #expect(onRow.ownWords == "\t" && !onRow.isTyping && onRow.isSame(as: asked))
-    let note = "      Note (optional): The queue keeps its order, and a failed file goes back to\n      where it was▌\n"
-    let field = there.replacing("    4. Tell", with: note + "    4. Tell")
-    let typing = try #require(AgentMenu.read(field))
-    #expect(typing.isTyping && typing.isSame(as: asked))
-    // One opened beside another answer would take the number for a word.
-    let aside = Dialogs.museQuestion.replacing("    2. The", with: note + "    2. The")
-    let other = try #require(AgentMenu.read(aside))
-    #expect(other.ownWords == nil && !other.isTyping && other.isSame(as: asked))
-    let sends = try #require(AgentMenu.read(Dialogs.museSends))
-    #expect(sends.question == "Review answers before submit" && sends.words == ["Order: The failed one", "Name: Queue"])
-    #expect(sends.isForm && !cut.isForm)
 }
 
 /// So does what to change in Claude Code's, which stays the same question while words are written there.
@@ -600,7 +530,9 @@ func aNumberedMessageOverTheInputBoxIsNoMenu(_ message: String, box: String) {
             "Exit to Interactive execution mode without running the plan"
         ),
         (Dialogs.cursor, "Trust this workspace", "Quit"), (Dialogs.pi, "Trust", "Do not trust"),
-        (Dialogs.codex, "Trust and continue", nil),
+        (Dialogs.codex, "Trust and continue", "Don't trust"),
+        (Dialogs.claudeTrust, "Yes, I trust this folder", "No, exit"),
+        (Dialogs.claudeUnchecked, "Yes", "No"),
         (Dialogs.grokQuestion, nil, nil), (Dialogs.museTrust, "Trust and continue", "Quit"),
         (Dialogs.museCommand, "Allow this stage once", "Abort the entire command"), (Dialogs.museQuestion, nil, nil)
     ] as [(String, String?, String?)])
@@ -615,6 +547,10 @@ func allowIsTheYesToThisTime(_ screen: String, allow: String?, deny: String?) th
     ("  Auto mode can't check actions in this session\n\n  You can stay.\n\n  enter to stay · esc to cancel", false),
     (
         "  Auto mode can't check actions in\n  this session\n\n  You can\n  stay.\n\n  enter to stay\n  · esc to go\n",
+        false
+    ),
+    (
+        "  Auto mode can't check actions in this session\n\n  You can stay.\n\n  enter to stay · esc to\n  cancel",
         false
     ),
     ("  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt", true), ("  ? for shortcuts\n\n  One moment", true),

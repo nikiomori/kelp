@@ -73,8 +73,10 @@ struct OverviewStrip: View {
             let number = one.task.number
         else { return nil }
         let words =
-            line.holds(one).map { String(localized: "#\(number) waits, it changes the same file as #\($0)") }
-            ?? String(localized: "Checked #\(number) and put it in line")
+            line.holds(one).map {
+                String(localized: "#\(String(number)) waits, it changes the same file as #\(String($0))")
+            }
+            ?? String(localized: "Checked #\(String(number)) and put it in line")
         return (words, one.task.check?.at)
     }
 

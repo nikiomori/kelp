@@ -15,22 +15,24 @@ struct AskCard: View {
             switch kind {
             case .permission: permission
             case .choices(let labels):
-                title(asks.title)
+                title(said[asks.title] ?? asks.title)
                 if let detail = asks.detail { command(detail).padding(.horizontal, Metrics.gapWide) }
                 asked
                 VStack(spacing: 0) {
                     ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
                         AnswerRow(
                             key: session.keys(of: labels)[index], label: label, note: note(index, of: labels),
-                            chosen: model.returnAnswers && model.chosen == index
+                            said: said, chosen: model.returnAnswers && model.chosen == index
                         ) { model.pick(index) }
                         .disabled(!model.isArmed)
                     }
                 }
             case .look where model.sheet != nil:
-                if let sheet = model.sheet { QuestionsCard(model: model, sheet: sheet) }
+                if let sheet = model.sheet { QuestionsCard(model: model, sheet: sheet, said: said) }
             case .look, .reply:
-                title(session.summary.isEmpty ? String(localized: "Needs your input") : session.summary)
+                title(
+                    session.summary.isEmpty
+                        ? String(localized: "Needs your input") : said[session.summary] ?? session.summary)
                 if let bot = session.bot {
                     Text("Only OpenBot can take this answer.").font(.ui(TextSize.body)).foregroundStyle(.secondary)
                         .padding(.horizontal, Metrics.gapWide)
@@ -43,6 +45,7 @@ struct AskCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var said: [String: String] { model.said }
     private func title(_ text: String) -> some View { AskTitle(text: text) }
     private func look(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(title, action: action)
@@ -85,14 +88,15 @@ struct AskCard: View {
         }
         if let change = model.asking { AskedLines(model: model, change: change, part: part) }
         if let note = session.asksNote {
-            Text(verbatim: note).font(.ui(TextSize.body)).foregroundStyle(.secondary).textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, Metrics.gapWide)
+            Text(verbatim: said[note] ?? note).font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Metrics.gapWide)
         }
     }
 
     @ViewBuilder private var permission: some View {
         let asks = asks, routine = RoutineAsk(session.summary)
-        title(asks.title)
+        title(said[asks.title] ?? asks.title)
         if session.asksWhole != nil || model.asking != nil {
             asked
         } else if let routine {
@@ -197,20 +201,16 @@ struct AskTitle: View {
 /// One answer: the digit that picks it, its words, and what it means. An answer the agent marks "(Recommended)"
 /// says so at the row's end. With `ticked`, a box shows whether it is one of several picked.
 struct AnswerRow: View {
-    let key: String?, label: String, note: String, chosen: Bool
+    let key: String?, label: String, note: String
+    /// Its words in the language the chat is read in, by what they are.
+    var said: [String: String] = [:]
+    let chosen: Bool
     var ticked: Bool?
     let pick: () -> Void
     @State private var hovering = false
 
-    /// `label` without the agent's "(Recommended)", and whether it had one.
-    static func split(_ label: String) -> (words: String, recommended: Bool) {
-        guard let mark = label.range(of: #"\s*\(recommended\)\s*$"#, options: [.regularExpression, .caseInsensitive])
-        else { return (label, false) }
-        return (String(label[..<mark.lowerBound]), true)
-    }
-
     var body: some View {
-        let (words, recommended) = Self.split(label)
+        let (words, recommended) = AskWords.split(label)
         Button(action: pick) {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
                 Group {
@@ -223,7 +223,7 @@ struct AnswerRow: View {
                 }
                 .frame(minWidth: Metrics.iconMenu, alignment: .leading)
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                    let words = Text(verbatim: words)
+                    let words = Text(verbatim: said[words] ?? words)
                     if recommended {
                         WordsRow(gap: Metrics.lineGap, under: .leading) {
                             words
@@ -234,7 +234,7 @@ struct AnswerRow: View {
                         words
                     }
                     if !note.isEmpty {
-                        Text(verbatim: note).font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                        Text(verbatim: said[note] ?? note).font(.ui(TextSize.body)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -259,6 +259,8 @@ extension ChatModel {
     /// What its card is set up for. An agent may ask first and say what it offers a moment later (oh-my-pi), and ask
     /// the next in the same words (`id`).
     struct Card: Equatable { let question: String, questions: [SessionQuestion]?, choices: [String]?, id: String? }
+    /// The card's words in the language the chat is read in, by what they were.
+    var said: [String: String] { session.map(AskTold.of(app).said) ?? [:] }
     var card: Card? {
         asks == nil
             ? nil

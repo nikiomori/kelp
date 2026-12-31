@@ -80,9 +80,9 @@ struct ServerSide: View {
             "\(session.waitsForCommand)", "\(session.guessed == true)", "\(session.progress ?? -1)"
         ].joined(separator: " ")
         row.trailing = cost(session.id)
-        if session.status == .waiting, !session.summary.isEmpty {
+        if session.status == .waiting, let says = session.says(app.asks) {
             row.lead = String(localized: "Asks:")
-            row.detail = session.summary
+            row.detail = says
         }
         row.click = { app.workbench.focus(session: session.id) }
         return row

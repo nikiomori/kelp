@@ -31,8 +31,10 @@ extension LiveSession {
     /// When the turn the agent is in began, or nil between turns.
     var turnStarted: Date? { state.withLock { $0.inTurn ? $0.turnStart : nil } }
 
-    /// Waits for the turn work queued so far: a turn that just began is listed once its snapshot is taken.
-    func turnWorkDone() async { await withCheckedContinuation { done in turnWork.async { done.resume() } } }
+    /// Waits for the work of the status changes so far: a turn that just began is listed once its snapshot is taken.
+    func turnWorkDone() async {
+        await withCheckedContinuation { done in inOrder { self.turnWork.async { done.resume() } } }
+    }
 
     /// Called with every status change: a snapshot when work starts, the changes when it stops (git work off the lock).
     func noteTurn(_ status: AgentStatus, remotes: Remotes = .none) {
@@ -61,7 +63,8 @@ extension LiveSession {
                     Log.session.attempt("a turn's HEAD") { try Git.head(cwd, remotes: remotes) } ?? nil
                 }
                 let mark = snapshot.map {
-                    SessionTurns.Mark(session: id, tree: $0.tree, head: head, folder: cwd, prompt: prompt)
+                    SessionTurns.Mark(
+                        session: id, tree: $0.tree, head: head, folder: cwd, prompt: prompt, at: start ?? Date())
                 }
                 self?.state.withLock { ($0.turnTree, $0.turnMark) = (snapshot?.tree, mark?.id) }
                 if let snapshot, let mark { self?.callbacks.turnStarted?(mark, snapshot.staged) }

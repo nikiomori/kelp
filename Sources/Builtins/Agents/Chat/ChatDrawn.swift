@@ -158,8 +158,9 @@ struct ChatScroll: NSViewRepresentable {
         }
 
         /// The page shows the end of what is drawn, as it is laid out until now, and isn't on its way to a message.
+        /// While it is laid out anew, which can take two steps, it only looks so: it shows all there was before.
         var isAtEnd: Bool {
-            guard arrive == nil, let page = view?.enclosingScrollView?.contentView else { return false }
+            guard arrive == nil, kept == nil, let page = view?.enclosingScrollView?.contentView else { return false }
             return page.documentRect.maxY - page.bounds.maxY <= Metrics.pageInset
         }
 
@@ -297,4 +298,17 @@ struct ChatScroll: NSViewRepresentable {
         return view
     }
     func updateNSView(_ view: Inside, context: Context) { (view.away, view.more) = (away, more) }
+}
+
+extension ChatModel {
+    /// Opens or shuts something on the page by hand (`holds`). While it shuts, the page's end is still further down:
+    /// SwiftUI would go there.
+    func unfolds(_ step: () -> Void) {
+        (holds, isUnfolding) = (true, true)
+        withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) {
+            step()
+        } completion: {
+            self.isUnfolding = false
+        }
+    }
 }

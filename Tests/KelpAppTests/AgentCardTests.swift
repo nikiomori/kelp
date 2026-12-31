@@ -16,6 +16,37 @@ func theFooterSaysWhenAWorkingAgentWentQuiet(status: AgentStatus, quiet: Bool, s
     if said { #expect(AgentCard.quiet(agent)?.contains("7") == true) }
 }
 
+/// Why the agent's request to the model fails is a line of its card. The card is of the moment it opened, but its state
+/// is "Working" again as soon as one gets through.
+@MainActor @Test func theCardSaysWhyARequestFails() throws {
+    final class Said { var words = "" }
+    let repo = Repo(id: "r1", name: "Atlas", path: "/tmp/kelp-card-atlas")
+    let tree = Worktree(id: "w1", repoId: "r1", branch: "main", path: "/tmp/kelp-card-atlas")
+    var agent = Session(id: "a", worktreeId: "w1", cwd: "/", command: "claude", agent: "claude", status: .working)
+    try withSidebar(repos: [repo], worktrees: [tree], sessions: [agent]) { vc, _ in
+        @MainActor func height() throws -> CGFloat {
+            let card = try #require(CardModel(.agent("a"), app: vc.app))
+            return NSHostingView(rootView: CardView(model: card)).fittingSize.height
+        }
+        let before = try height()
+        agent.failing = .init(why: "Rate limited", times: 3)
+        vc.app.sessions = [agent]
+        #expect(try height() > before + NSLayoutManager().defaultLineHeight(for: .ui(TextSize.caption)) - 1)
+        @MainActor func state(_ agent: Session) -> String {
+            let said = Said()
+            @MainActor func text(_ words: String) -> Text {
+                said.words = words
+                return Text(words)
+            }
+            _ = NSHostingView(rootView: StateWords(agent: agent, app: vc.app) { text($0) }).fittingSize
+            return said.words
+        }
+        #expect(state(agent) == "Trying again")
+        vc.app.sessions[0].failing = nil
+        #expect(state(agent) == "Working")
+    }
+}
+
 /// What filled the context opens under the footer, remembered: with it folded the card ends at the footer, opened it
 /// lists every part.
 @MainActor @Test func theContextOpensUnderTheFooter() throws {

@@ -85,10 +85,10 @@ extension ChatField {
         }
     }
 
-    /// How wide `text` is on one line, or the field's own words while nothing is typed. nil for more than a line.
-    static func width(of text: String, or placeholder: String) -> CGFloat? {
+    /// How wide `text` is on one line. nil for more than a line.
+    static func width(of text: String) -> CGFloat? {
         guard !text.contains(where: \.isNewline) else { return nil }
-        let words = (text.isEmpty ? placeholder : text) as NSString
+        let words = text as NSString
         return ceil(words.size(withAttributes: [.font: NSFont.ui(TextSize.reading)]).width) + Metrics.gapTight
     }
 }

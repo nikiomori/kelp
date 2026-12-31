@@ -86,7 +86,7 @@ extension QuickOpen {
             return paired(
                 Item(
                     kind: "Pull Request", icon: "arrow.triangle.pull",
-                    title: String(localized: "Open Pull Request #\(number)"),
+                    title: String(localized: "Open Pull Request #\(String(number))"),
                     detail: [name, title].compactMap { $0 }.joined(separator: " · "),
                     action: { app.workbench.open(TabURI.pullRequest(repo: project, number: number)) }),
                 outside(url))

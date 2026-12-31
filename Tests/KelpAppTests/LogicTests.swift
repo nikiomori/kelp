@@ -164,7 +164,9 @@ extension OneAtATime {
         ("I've fixed the login bug!\nMore detail below.", "Fixed the login bug!"), ("Done", "Done"),
         ("В Sources **356 файлов**, считая подпапки.", "В Sources 356 файлов, считая подпапки"),
         ("Updated README.md and docs/arch.md. Tests pass.", "Updated README.md and docs/arch.md"),
-        ("Is v1.2 ready? Yes.", "Is v1.2 ready?"), ("Fixed it.", "Fixed it")
+        ("Is v1.2 ready? Yes.", "Is v1.2 ready?"), ("Fixed it.", "Fixed it"),
+        ("## Result\n\nAll of it passes.", "Result"), ("See [the plan](docs/plan.md). It is short.", "See the plan"),
+        ("I read `**/*.swift`, all of it.", "Read **/*.swift, all of it"), ("```\nmake test\n```", "make test")
     ]
     for (reply, headline) in cases { #expect(Notifier.firstSentence(reply) == headline) }
     let long = String(repeating: "word ", count: 40)

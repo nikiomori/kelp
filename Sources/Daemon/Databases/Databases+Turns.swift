@@ -38,12 +38,9 @@ extension Databases {
     /// The turn the agent `session` is in now, or nil between turns. A turn that just began is waited for: it is listed
     /// once its snapshot is taken (or isn't, in a folder without git).
     func currentTurn(_ session: String) async -> String? {
-        guard let agent = live[session], let started = agent.turnStarted else { return nil }
+        guard let agent = live[session], agent.turnStarted != nil else { return nil }
         await agent.turnWorkDone()
-        guard let mark = (Log.store.attempt("reading the turns") { try store.turns(session: session) })?.first,
-            mark.at >= started
-        else { return nil }
-        return mark.id
+        return agent.state.withLock { $0.turnMark }
     }
 
     /// Whether Kelp keeps a database by making a copy of it in Postgres: a branch's own copy on this Mac.

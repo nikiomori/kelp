@@ -10,6 +10,8 @@ struct StatusTrail: Sendable {
     /// Past this size the file keeps only its newer half, some thousands of lines.
     static let limit = 256 << 10
     private static let time = Date.ISO8601FormatStyle(includingFractionalSeconds: true, timeZone: .current)
+    /// How a turn's last line ends when something the agent started runs on.
+    static let goesOn = ", and something it started runs on"
 
     let url: URL
     private let disk = DispatchQueue(label: "kelp.session.trail", qos: .utility)

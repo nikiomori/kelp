@@ -79,7 +79,8 @@ func readChat(_ url: URL) throws -> SessionConversation.Conversation {
         ["sessionUpdate": "tool_call", "toolCallId": "d", "rawInput": ["variant": "WebSearch"]],
         ended("d", [], ["action": ["type": "search", "query": "swift 7"]]),
         began("e", "use_tool", ["tool_name": "blender__look", "tool_input": ["path": "x"]]),
-        ended("e", [], status: "failed"),
+        ended("e", [], status: "failed"), began("f", "write", ["file_path": "/p/b.swift"]),
+        ended("f", [["type": "diff", "path": "/p/b.swift", "oldText": "", "newText": "one\ntwo\n"]]),   // a new file
         ["sessionUpdate": "agent_message_chunk", "content": words("Fixed.")],
         [
             "sessionUpdate": "user_message_chunk", "content": words("Go on with the goal"),
@@ -90,10 +91,13 @@ func readChat(_ url: URL) throws -> SessionConversation.Conversation {
     #expect(chat.turns.map(\.role) == [.user, .did, .agent] && chat.turns.map(\.text)[0] == "Fix it")
     #expect(chat.turns[0].steps?.first?.pictures == 1 && chat.turns[1].thought?.text == "Look first.")
     let steps = try #require(chat.turns[1].steps)
-    #expect(steps.map(\.tool) == ["Bash", "Edit", "Read", "WebSearch", "blender__look"])
-    #expect(steps.map(\.detail) == ["make", "/p/a.swift", "/p/s.png", "swift 7", "x"])
-    #expect(steps.map(\.failed) == [true, nil, nil, nil, true] && steps[2].pictures == 1)
-    #expect(chat.turns[1].files == [.init(path: "/p/a.swift", added: 2, removed: 1)])
+    #expect(steps.map(\.tool) == ["Bash", "Edit", "Read", "WebSearch", "blender__look", "Write"])
+    #expect(steps.map(\.detail) == ["make", "/p/a.swift", "/p/s.png", "swift 7", "x", "/p/b.swift"])
+    #expect(steps.map(\.failed) == [true, nil, nil, nil, true, nil] && steps[2].pictures == 1)
+    #expect(
+        chat.turns[1].files == [
+            .init(path: "/p/a.swift", added: 2, removed: 1), .init(path: "/p/b.swift", added: 2, removed: 0)
+        ])
     #expect(chat.setup?.model == "grok-4.7" && chat.setup?.effort == "high")
     #expect(StepResult.read("a", picture: nil, in: url) == .init(text: "no rule", command: "make"))
     #expect(StepResult.read("b", picture: nil, in: url)?.lines == ["-two", "+2", "+3"])

@@ -83,10 +83,11 @@ extension AgentMenu {
 }
 
 extension AgentMenu.Option {
-    /// Without what a key does there: "No (Esc to stop)". The end of that may be cut off (Grok's).
+    /// Without what a key does there, "No (Esc to stop)", or the key alone: "Yes, for this session (shift+tab)". The
+    /// end of that may be cut off (Grok's).
     var withoutItsAside: Self {
         var option = self
-        option.label = label.replacing(/\ \((Esc|(Esc|type)\ to\ [^)]*)\)?$/, with: "")
+        option.label = label.replacing(/\ \((Esc|shift\+tab|(Esc|type)\ to\ [^)]*)\)?$/, with: "")
         return option
     }
 }

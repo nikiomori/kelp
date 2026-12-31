@@ -90,9 +90,9 @@ final class ChatFile: Sendable {
                 let session = live.snapshot, here = conversations.host(of: session) == nil
                 let next: TimeInterval = here ? (session.status == .working ? 0.2 : 0.5) : 3
                 let isDrawn = DrawnWords.agents.contains(session.agent ?? "")
-                let said = isDrawn ? try await offloads.run { try live.said.texts(of: live) } : live.saying
-                let (running, failing) = try await offloads.run {
-                    (live.printing(), try live.failing.look(at: live, said: said.last))
+                let (said, running, failing) = try await offloads.run {
+                    let said = try live.words()
+                    return (said, live.printing(), try live.failing.look(at: live, said: said.last))
                 }
                 var event = ConversationEvent(session: key, version: version, saying: said.last, running: running)
                 event.earlier = said.count > 1 ? said.dropLast() : nil

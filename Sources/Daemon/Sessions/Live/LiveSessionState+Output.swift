@@ -34,7 +34,7 @@ extension LiveSession.State {
     }
 
     /// What a chunk may change on the row beside its status.
-    var rowSays: (String, Int?, LimitHit?, UUID?, [String: String]?) {
+    var onRow: (String, Int?, LimitHit?, UUID?, [String: String]?) {
         (record.summary, record.progress, record.limitHit, record.codexThread, record.subagents)
     }
 
@@ -336,5 +336,11 @@ extension LiveSession.State {
         else { return }
         record.limitHit = seen.hit
         limitSeen = nil
+    }
+
+    /// A sign of life from the agent: a hook, or what it printed.
+    mutating func heard(at now: Date = Date()) {
+        lastHookAt = now
+        lastLifeUp = ProcessInfo.processInfo.systemUptime
     }
 }

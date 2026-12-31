@@ -9,7 +9,7 @@ import SwiftUI
 struct ChatAnswer: Equatable {
     /// `began` is nil for one the agent gave once woken, with no prompt since the answer before it.
     var ended: Date, began: Date?
-    /// When the turn before was over: with its last answer, or because the agent was stopped.
+    /// When the turn before was over, however it ended.
     var after: Date?
     /// It is the chat's last, so its actions always show.
     var last = false
@@ -28,6 +28,7 @@ struct ChatAnswer: Equatable {
     static func all(_ turns: [SessionConversation.Turn], working: Bool) -> [String: ChatAnswer] {
         var answers: [String: ChatAnswer] = [:], prompt: Date?, before: Date?, open: (String, ChatAnswer)?
         var given: String?, stopped: Date?   // the last answer to this prompt so far, and when the agent was stopped
+        var seen: Date?, asked: Date?   // the last sign of the turn so far, and when its message was sent
         func close() {
             guard let (id, answer) = open else { return }
             if let given { answers[given]?.goesOn = true }
@@ -41,8 +42,8 @@ struct ChatAnswer: Equatable {
             case .user where turn.amid == true: break
             case .user:
                 close()
-                before = given.flatMap { answers[$0]?.ended } ?? stopped ?? before
-                (given, stopped, prompt) = (nil, nil, turn.at)
+                before = Self.ended(seen, asked: asked, next: turn.at) ?? before
+                (given, stopped, prompt, asked) = (nil, nil, turn.at, turn.at)
             case .agent where turn.printed != nil: close()   // a command's, not the agent's
             case .agent:
                 if let ended = turn.ended { open = (turn.id, .init(ended: ended, began: prompt, after: before)) }
@@ -53,14 +54,35 @@ struct ChatAnswer: Equatable {
                 if let given { answers[given]?.goesOn = true }
             }
             if turn.over == false { stopped = turn.ended ?? turn.at }
+            // What Kelp notes of the next turn as it begins may stand before its message.
+            if turn.note == nil { seen = [seen, turn.at, turn.ended].compactMap(\.self).max() }
         }
         if !working { close() }
         if let last = turns.last(where: { $0.note == nil })?.id { answers[last]?.last = true }
         return answers
     }
 
+    /// When a turn was over by the time the `next` message was sent. One whose request failed, or whose agent was
+    /// killed, has no end of its own: that is its last sign. It may have left none but its message, and its snapshot is
+    /// dated a moment before or after that, as the next one's is: what lies between belongs to the nearer.
+    /// nil when both were sent at once, and are one turn.
+    private static func ended(_ seen: Date?, asked: Date?, next: Date?) -> Date? {
+        guard let seen, let asked, let next else { return seen }
+        let apart = next.timeIntervalSince(asked)
+        return seen == asked && apart < 2 ? nil : max(seen, asked + apart / 2)
+    }
+
     /// Whether something that happened at `at` belongs to this turn.
     func holds(_ at: Date) -> Bool { at <= ended && at > after ?? .distantPast }
+
+    /// The turn of `kept` (newest first) that its Undo takes back: the one that began with the user's message, and with
+    /// it what the agent did once woken since. nil when nothing changed, or Kelp has no copy from before it.
+    func undoes(_ kept: [SessionTurns.Mark]) -> SessionTurns.Mark? {
+        let own = kept.filter { holds($0.at) }
+        // When all that are kept are its own, the first may be gone already.
+        guard let first = own.last, own.count < SessionTurns.most else { return nil }
+        return own.first?.endTree != first.tree || own.contains { $0.databases != false } ? first : nil
+    }
 
     /// When it came, and how long it took.
     var words: [String] {
@@ -82,11 +104,21 @@ struct ChatActs: View {
     var translate: (on: Bool, toggle: () -> Void)?
 
     var body: some View {
-        HStack(spacing: Metrics.gapWide) {
-            HStack(spacing: Metrics.inset) { ForEach(answer.words, id: \.self) { Text(verbatim: $0) } }
-                .font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
+        HStack(spacing: 0) {
+            // In a narrow chat the buttons stay, and how long it took goes before when it came.
+            ViewThatFits(in: .horizontal) {
+                said(answer.words)
+                said([answer.words[0]])
+                Color.clear.frame(width: 0, height: 0)
+            }
             HStack(spacing: Metrics.iconGap) { icons }.control(of: model)
         }
+    }
+
+    private func said(_ words: [String]) -> some View {
+        HStack(spacing: Metrics.inset) { ForEach(words, id: \.self) { Text(verbatim: $0) } }
+            .font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
+            .padding(.trailing, Metrics.gapWide)
     }
 
     @ViewBuilder private var icons: some View {
@@ -114,12 +146,15 @@ extension ChatModel {
     /// Where the chat can go from `answer`: the buttons under it, and rows of its menu.
     func ways(from answer: ChatAnswer) -> [Way] {
         guard canGoBack, !answer.goesOn else { return [] }
-        let back: Way = ("arrow.uturn.backward", String(localized: "Undo Turn…"), { await self.undo(answer) })
-        guard AgentActions(app).canFork(id) else { return [back] }
-        return [
-            ("arrow.triangle.branch", String(localized: "Fork After This Answer"), { await self.fork(after: answer) }),
-            back
-        ]
+        var ways: [Way] = []
+        if AgentActions(app).canFork(id) {
+            let title = String(localized: "Fork After This Answer")
+            ways.append(("arrow.triangle.branch", title, { await self.fork(after: answer) }))
+        }
+        if let turn = answer.undoes(turnsKept) {
+            ways.append(("arrow.uturn.backward", String(localized: "Undo Turn…"), { await self.undo(turn) }))
+        }
+        return ways
     }
 
     /// Goes on from `answer` in a new chat beside this one; from the last, with a plain copy.
@@ -133,13 +168,15 @@ extension ChatModel {
         actions.fork(id, after: point.id)
     }
 
-    /// Undoes the turn `answer` ended, after asking.
-    func undo(_ answer: ChatAnswer) async {
-        guard let marks = await app.call(SessionTurns(id: id)) else { return }
-        guard let mark = marks.first(where: { answer.holds($0.at) }) else {
-            return Banner.show(String(localized: "Kelp has no copy of the files from before this turn."))
-        }
-        if let came = await TurnUndo.ask(mark, in: app), !came.undone { Banner.show(came.words) }
+    /// Reads the turns that can be undone.
+    func readTurns() async {
+        guard canGoBack, let kept = await app.quiet(SessionTurns(id: id)), !Task.isCancelled else { return }
+        turnsKept = kept
+    }
+
+    /// Undoes `turn`, after asking.
+    func undo(_ turn: SessionTurns.Mark) async {
+        if let came = await TurnUndo.ask(turn, in: app), !came.undone { Banner.show(came.words) }
     }
 }
 
@@ -151,8 +188,7 @@ struct ChatThought: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
             Button {
-                model.holds = true
-                withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
+                model.unfolds { open.toggle() }
             } label: {
                 HStack(spacing: Metrics.gap) {
                     Text("Thought for \(ChatAnswer.took(thought.seconds))")

@@ -67,6 +67,10 @@ extension LiveSession {
 
     /// The last messages since the prompt, oldest first.
     var saying: [String] { state.withLock { $0.saying.map { $0.text() } } }
+    /// The same of any agent: read off its screen where no hook brings them.
+    func words() throws -> [String] {
+        DrawnWords.agents.contains(snapshot.agent ?? "") ? try said.texts(of: self) : saying
+    }
 }
 
 extension [LiveSession.Saying] {

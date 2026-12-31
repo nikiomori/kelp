@@ -129,7 +129,7 @@ extension Hooks {
     }
 
     /// An agent's own question as its row shows it.
-    static func asked(_ question: String) -> String {
+    public static func asked(_ question: String) -> String {
         let line = oneLine(question)
         return line.count > 126 ? String(line.prefix(125)) + "…" : line
     }
@@ -144,6 +144,12 @@ extension Session {
     public var oneQuestion: String? {
         guard let questions else { return choices == nil ? nil : summary }
         return questions.count == 1 ? questions[0].question : nil
+    }
+
+    /// `said`, its words in another language by what they were (`askWords`), and the question as its row has it.
+    public func asks(in said: [String: String]) -> [String: String] {
+        guard let told = questions?.first.flatMap({ said[$0.question] }) else { return said }
+        return said.merging([summary: Hooks.asked(told)]) { whole, _ in whole }
     }
 
     /// The digit beside each of `answers`, which picks it: its own menu's, so a key known by heart from the terminal

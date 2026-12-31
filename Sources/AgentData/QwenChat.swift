@@ -132,11 +132,13 @@ enum QwenChat {
         let output = printed(drawn) ?? told.wholeMatch(of: wrapped.regex).map { String($0.1) } ?? told
         let pictures = (response["parts"] as? [[String: Any]] ?? parts).compactMap(picture)
         let diff = drawn?["fileDiff"] as? String ?? "", status = shown?["status"] as? String
-        // One that was stopped as it ran is cancelled too.
+        // One that was stopped as it ran is cancelled too, and so is one that never got its turn.
         let isLeft = status == "cancelled" && shown?["executionStatus"] as? String == "not_started"
+        let isRefused = told.contains("User did not allow")
         return ChatLines.result(
             id, [ChatLines.text(output)] + pictures, diff: ChatLines.numbered(diff: diff),
-            failed: ["error", "cancelled"].contains(status), notRun: isLeft ? .denied : nil,
+            failed: ["error", "cancelled"].contains(status),
+            notRun: !isLeft ? nil : isRefused ? .denied : .skipped,
             answers: ChatLines.answers(drawn?["answers"]) { $0["answer"] as? String },
             helper: helper(id, drawn, said: output))
     }

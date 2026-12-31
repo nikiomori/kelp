@@ -2,6 +2,7 @@ import AgentData
 import Agents
 import AppKit
 import Core
+import DesignKit
 import Foundation
 import SwiftUI
 import TestSupport
@@ -52,7 +53,7 @@ private func turns(_ kinds: String) -> [Turn] {
         ("uauda", false, ["u0": "start", "u2": "u0"]),
         ("ua", true, [:]),   // the start isn't read yet
         ("uaudu", false, ["u0": "start", "u2": "u0"]),   // typed while it worked
-        ("uudau", false, ["u0": "start", "u4": "u0 u1"]),
+        ("uudau", false, ["u0": "start", "u4": "u1"]),   // its agent was killed before it did anything
         ("usuau", false, ["u0": "start", "u2": "u0", "u4": "u2"]),   // stopped while it answered
         ("uauxuau", false, ["u0": "start", "u2": "u0", "u4": "u2", "u6": "u4"]),   // stopped at work
         ("uauxau", false, ["u0": "start", "u2": "u0", "u5": "u2"]),   // stopped at work, then woken
@@ -274,12 +275,12 @@ extension OneAtATime {
         #expect(try await waitFor { !model.working })
         await model.refresh()
         await model.edit(try #require(model.turns.first), at: .start)
-        #expect(model.editing?.files?.count == 1)
+        #expect(model.editing?.files?.paths == ["queue.txt"])
         if !can { FileManager.default.createFile(atPath: commits, contents: nil) }
         model.editing?.draft.text = "Fix it twice"
         try rig.write("queue.txt", "two of them\n")
         await model.sendEdited()
-        #expect(model.editing?.sends == nil && model.editing?.files?.count == 1 && agent.lines.count == 1)
+        #expect(model.editing?.sends == nil && model.editing?.files?.paths == ["queue.txt"] && agent.lines.count == 1)
         await model.sendEdited()
         #expect(model.editing == nil && model.draft.text == (can ? "" : "Fix it twice"))
         let text = try String(contentsOfFile: rig.repo + "/queue.txt", encoding: .utf8)
@@ -316,13 +317,26 @@ extension OneAtATime {
     }
 }
 
+private func mark(_ id: String, _ at: Double) -> SessionTurns.Mark {
+    .init(
+        id: id, session: "s", tree: "t", head: "h", folder: "/tmp", prompt: "", at: Date(timeIntervalSince1970: at))
+}
+
+/// A changed file opens against the copy its own turn began with. Kelp dates that when it is finished: the turn's first
+/// step may have come before.
+@Test(
+    arguments: [
+        (100.1, "own"), (105, "own"), (99, "before"), (201, "woken"), (300.05, "next"),
+        (5, nil)   // from before the first copy
+    ] as [(Double, String?)])
+func aFileOpensAgainstTheCopyOfItsOwnTurn(step: Double, copy: String?) {
+    let marks = [mark("next", 300.2), mark("woken", 200), mark("own", 100.2), mark("before", 40)]   // newest first
+    let sent = [0, 39.9, 100, 300].map(Date.init(timeIntervalSince1970:))
+    #expect(ChatModel.mark(marks, before: Date(timeIntervalSince1970: step), sent: sent)?.id == copy)
+}
+
 /// The files go back to where the message's own turn began, also when a turn the chat went back from began near it.
 @Test func theTurnOfAMessageIsTheOneThatBeganWithIt() {
-    func mark(_ id: String, _ at: Double) -> SessionTurns.Mark {
-        .init(
-            id: id, session: "s", tree: "t", head: "h", folder: "/tmp", prompt: "",
-            at: Date(timeIntervalSince1970: at))
-    }
     let marks = [mark("new", 200), mark("left", 100.2), mark("first", 10)]   // newest first
     #expect(ChatEdit.mark(marks, at: Date(timeIntervalSince1970: 99))?.id == "left")
     #expect(ChatEdit.mark(marks, at: Date(timeIntervalSince1970: 201))?.id == "new")
@@ -373,6 +387,64 @@ extension OneAtATime {
         #expect(window.firstResponder is NSTextView == (sends == nil))
     }
 
+    /// A message on its way to a new chat leaves this one as it is, so its box doesn't say that the chat goes back.
+    @Test func onlyAChatThatGoesBackSaysSo() async throws {
+        let model = ChatModel(id: "s", app: BareApp().app)
+        model.editing = ChatEdit(turn: "u", place: .start, draft: ChatDraft(text: "Ask twice"), rest: nil)
+        await model.sendEdited(apart: true)   // nothing starts it here
+        var edit = try #require(model.editing)
+        #expect(edit.apart && edit.sends == nil)
+        func says() -> Bool {
+            let view = NSHostingView(
+                rootView: ChatEditBox(model: model, edit: edit, main: ChatField.Handle()).frame(width: 500))
+            view.frame.size = view.fittingSize
+            view.layoutSubtreeIfNeeded()
+            return spoken(in: view).contains { $0.spokenWords == "Going back…" }
+        }
+        edit.sends = "Ask twice"
+        #expect(!says())
+        edit.apart = false
+        #expect(says())
+    }
+
+    /// What leaves the chat with a message that is being changed fades: the answer to it, and all after that.
+    @Test func whatFollowsAChangedMessageFades() async throws {
+        let app = BareApp().app, model = ChatModel(id: "s", app: app)
+        app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude", status: .done)]
+        model.show(.init(turns: turns("uauaua"), more: false, known: true))
+        let view = NSHostingView(
+            rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: ChatField.Handle()))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 600), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = view
+        /// How far each answer stands out from the page.
+        func inks() throws -> [Double] {
+            try ["Said 1", "Said 3", "Said 5"].map { words in
+                let said = try #require(spoken(in: view).first { $0.spokenWords == words })
+                let box = view.convert(window.convertFromScreen(said.spokenFrame), from: nil)
+                let map = try #require(view.bitmapImageRepForCachingDisplay(in: box))
+                view.cacheDisplay(in: box, to: map)
+                let dark = (0..<map.pixelsWide).flatMap { x in
+                    (0..<map.pixelsHigh).compactMap { y in
+                        map.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)
+                            .map { $0.alphaComponent * (1 - $0.brightnessComponent) }
+                    }
+                }
+                return (dark.max() ?? 0) - (dark.min() ?? 0)
+            }
+        }
+        #expect(try await waitFor(10) { spoken(in: view).contains { $0.spokenWords == "Said 5" } })
+        let before = try inks()
+        #expect(before.allSatisfy { $0 > 0.3 }, "\(before)")
+        model.editing = ChatEdit(turn: "u2", place: .start, draft: ChatDraft(text: "Ask 2"), rest: nil)
+        #expect(try await waitFor(10) { window.firstResponder is NSTextView })
+        let shares = zip(try inks(), before).map { $0 / $1 }, faded = InkShade.other.rawValue
+        #expect(zip(shares, [1, faded, faded]).allSatisfy { abs($0 - $1) < 0.1 }, "\(shares)")
+    }
+
     /// The version's line comes with the changed message, and is where it stays once the agent has that: nothing moves.
     @Test func theVersionLeftIsNamedWithTheMessageOnItsWay() async throws {
         let app = BareApp().app, model = ChatModel(id: "s", app: app), turns = turns("uaua")   // sent at 0 and 20
@@ -400,6 +472,16 @@ extension OneAtATime {
         #expect(try await waitFor(10) { model.onPage.contains("a3") })
         #expect(place() == before)
     }
+}
+
+/// One file that can go back is named.
+@Test(
+    arguments: [
+        (["/p/src/Queue.swift"], 0, "Put Queue.swift back too"), (["a", "b"], 0, "Put 2 files back too"),
+        (["a"], 1, "Put 1 files and the database back too"), ([], 1, "Put the database back too")
+    ] as [([String], Int, String)])
+func whatGoesBackWithTheMessageIsNamed(paths: [String], databases: Int, words: String) {
+    #expect(ChatEdit.words(.init(turn: "t", paths: paths, databases: databases)) == words)
 }
 
 @Test(arguments: [
