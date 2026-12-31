@@ -200,6 +200,21 @@ private func said(_ lines: [TalkLine]) -> [String] {
     #expect(line?.words == "" && line?.pictures == [ChatPicture(step: "p", index: 0)])
 }
 
+/// The page keeps the chats it shows and the few it showed last. The others are let go, and read again when shown.
+@MainActor @Test func chatsOutOfSightAreLetGo() async throws {
+    let app = AppModel(), reader = TalkReader(), others = (1...TalkReader.kept).map { "\($0)" }
+    reader.read(["shown": "", "left": ""], app)
+    weak var shown = reader.model("shown", app)
+    weak var left = reader.model("left", app)
+    for id in others.dropLast() { reader.read(["shown": "", id: ""], app) }
+    #expect(shown != nil && left != nil)
+    reader.read(["shown": "", others[others.count - 1]: ""], app)
+    #expect(left != nil)
+    reader.read(["shown": "", "more": ""], app)
+    #expect(try await waitFor { left == nil })
+    #expect(shown != nil)
+}
+
 /// What was sent just now stands where it was said, once: words that never come back in the agent's chat stay there
 /// and don't slide under what came later.
 @MainActor @Test func whatWasSentStandsAtItsTime() {
