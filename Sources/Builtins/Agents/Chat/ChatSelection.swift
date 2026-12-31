@@ -17,8 +17,18 @@ struct ChatSelection: NSViewRepresentable {
 /// Behind an answer, as large as it: draws what is selected and copies it.
 final class ChatSelectionView: NSView {
     /// A text, laid out as the field SwiftUI puts over it to select in does.
-    private struct Laid {
-        let field: NSTextField, storage: NSTextStorage, layout: NSLayoutManager, box: NSTextContainer
+    struct Laid {
+        let field: NSTextField, storage: NSTextStorage, layout = NSLayoutManager(), box: NSTextContainer
+
+        @MainActor init(_ field: NSTextField) {
+            self.field = field
+            storage = NSTextStorage(attributedString: field.attributedStringValue)
+            box = NSTextContainer(size: NSSize(width: field.bounds.width, height: .greatestFiniteMagnitude))
+            box.lineFragmentPadding = 2   // a text field's own
+            layout.addTextContainer(box)
+            storage.addLayoutManager(layout)
+            layout.ensureLayout(for: box)
+        }
     }
     private var blocks: [ChatMarkdown.Block] = [], pictures: Set<String> = []
     private var laid: [Laid] = []
@@ -78,15 +88,7 @@ final class ChatSelectionView: NSView {
         if let host { look(in: host) }
         let texts = ChatMarkdown.texts(blocks) { pictures.contains($0) }
         guard fields.map(\.stringValue) == texts else { return [] }
-        laid = fields.map { field in
-            let storage = NSTextStorage(attributedString: field.attributedStringValue), layout = NSLayoutManager()
-            let box = NSTextContainer(size: NSSize(width: field.bounds.width, height: .greatestFiniteMagnitude))
-            box.lineFragmentPadding = 2   // a text field's own
-            layout.addTextContainer(box)
-            storage.addLayoutManager(layout)
-            layout.ensureLayout(for: box)
-            return Laid(field: field, storage: storage, layout: layout, box: box)
-        }
+        laid = fields.map(Laid.init)
         return laid
     }
 

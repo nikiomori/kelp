@@ -27,9 +27,17 @@ final class ChatHost: NSHostingView<ChatView> {
     private var drag: ChatDrag?
     private var pointed: String?   // the selected words a right-click is on
     private var keys: Any?
+    private var glance: ChatGlance?
+
+    required init(rootView: ChatView) {
+        super.init(rootView: rootView)
+        glance = ChatGlance(rootView.model, in: self)
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window == nil { glance?.leave() }
         if let keys { NSEvent.removeMonitor(keys) }
         keys = window.flatMap { _ in
             NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -89,6 +97,7 @@ final class ChatHost: NSHostingView<ChatView> {
     override func hitTest(_ point: NSPoint) -> NSView? {
         pointed = nil
         guard let hit = super.hitTest(point), let event = Builtins.currentEvent() else { return super.hitTest(point) }
+        if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) { glance?.card.close() }
         press(on: hit, event)
         guard event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control)
         else { return hit }

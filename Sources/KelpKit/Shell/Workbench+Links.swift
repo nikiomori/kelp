@@ -1,6 +1,6 @@
 // A web link clicked in a chat: on a page beside it.
+import AppKit
 import Core
-import Foundation
 import WorkbenchKit
 
 extension String {
@@ -25,6 +25,10 @@ extension Workbench {
     /// The pages open in the browser, and what one of them says, or any other (`WindowPlace.read`).
     package var pagesToName: [(title: String, address: String)] { place?.named ?? [] }
     package func read(page address: String) async -> PageText? { await makePlace()?.read(address) }
+    /// How a page looks, small (`WindowPlace.preview`). nil while no built-in brings pages.
+    package func preview(page: URL, size: NSSize, ground: NSColor) -> NSView? {
+        makePlace()?.preview(page, size: size, ground: ground)
+    }
 
     /// Shows a chat's web link beside the chat: on the chat's own page at that address, or else in a tab of the user's.
     package func follow(link: String, of session: String?) {
