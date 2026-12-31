@@ -197,7 +197,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // chat it asks for (`StartOrder`).
     // +2: how high a message's field may grow, which its pane says (`StartPrompt.most`), and how large its text is.
     // +4: the web page that draws a Markdown page's tables, diagrams and formulas, for the chats' too (`PageDrawer`).
-    #expect(declared == 820, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: how a page looks, small, which a chat shows by a link to it (`Workbench.preview`).
+    #expect(declared == 821, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
