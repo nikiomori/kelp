@@ -14,6 +14,10 @@ final class TalkReader {
     /// Taken apart once for as long as they stay the same.
     private var taken: [String: (turns: [SessionConversation.Turn], rounds: [TalkRound])] = [:]
     private var watched: WatchedSet?
+    /// Those read, the ones shown last first.
+    private var recent: [String] = []
+    /// How many out of sight are kept, so that going back to one shows it at once.
+    static let kept = 8
 
     init(_ turns: [String: [SessionConversation.Turn]] = [:]) { given = turns }
 
@@ -21,6 +25,7 @@ final class TalkReader {
     func read(_ chats: [String: String], _ app: AppModel) {
         if watched == nil { watched = WatchedSet(.conversation, in: app) }
         watched?.keys = Set(chats.keys)
+        letGo(but: chats)
         for (id, version) in chats where seen[id] != version {
             seen[id] = version
             let model = model(id, app)
@@ -31,6 +36,15 @@ final class TalkReader {
         }
     }
     func stop() { watched?.keys = [] }
+
+    /// Long chats take memory, and the page may stay open for days.
+    private func letGo(but shown: [String: String]) {
+        recent = shown.keys + recent.filter { shown[$0] == nil }
+        for id in recent.dropFirst(shown.count + Self.kept) {
+            (models[id], seen[id], taken[id]) = (nil, nil, nil)
+        }
+        recent = Array(recent.prefix(shown.count + Self.kept))
+    }
 
     func rounds(_ chat: String, _ app: AppModel) -> [TalkRound] {
         let turns = model(chat, app).conversation?.turns ?? given[chat] ?? []
