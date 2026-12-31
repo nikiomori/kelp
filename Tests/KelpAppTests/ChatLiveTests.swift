@@ -103,6 +103,29 @@ func aFailingRequestInWords(times: Int?, wait: TimeInterval?, why: String, next:
     #expect(model.thinking == nil)
 }
 
+/// Its words are there on the window's glass too, where the system's own greys are mixed with what is under them.
+@Test(arguments: [NSAppearance.Name.aqua, .darkAqua]) @MainActor func aThoughtIsSeenOnGlass(
+    _ look: NSAppearance.Name
+) throws {
+    let glass = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 400, height: 100))
+    let view = NSHostingView(rootView: ChatThinking(text: "The slot has to be freed first", model: chat([])))
+    view.frame = glass.bounds
+    let window = NSWindow(contentRect: glass.frame, styleMask: .titled, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.appearance = NSAppearance(named: look)
+    window.contentView = glass
+    glass.addSubview(view)
+    view.layoutSubtreeIfNeeded()
+    let drawn = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    view.cacheDisplay(in: view.bounds, to: drawn)
+    let ink = (0..<drawn.pixelsWide).flatMap { x in
+        (0..<drawn.pixelsHigh).compactMap { drawn.colorAt(x: x, y: $0) }.filter { $0.alphaComponent > 0.3 }
+    }
+    // Full white is what the mixed grey comes to: nothing in light, and no grey in dark.
+    #expect(ink.count > 500)
+    #expect(!ink.contains { $0.alphaComponent > 0.9 && $0.brightnessComponent > 0.9 })
+}
+
 /// However long a thought is, it takes three lines while it comes, and fewer only while it has fewer.
 @Test @MainActor func aThoughtTakesThreeLines() {
     let model = chat([])
