@@ -1,4 +1,5 @@
 import AgentData
+import Agents
 import Core
 import Foundation
 import TestSupport
@@ -114,6 +115,7 @@ func wordsSaidInAChatAreFound(query: String, lines: [String]) async throws {
 }
 
 /// ↩ on a chat without a row gives it one that can be read, with its agent not started; the next time it is that row.
+/// What is written there starts the agent, in that conversation.
 @Test func aFoundChatOpensToBeRead() async throws {
     let (d, c, root) = try daemon()
     defer { d.stop() }
@@ -122,6 +124,13 @@ func wordsSaidInAChatAreFound(query: String, lines: [String]) async throws {
     }
     d.agentUsage.conversations.otherPlaces.withLock { $0 = { [] } }
     let id = UUID().uuidString.lowercased(), folder = root.path
+    var agent = AgentManifest(
+        id: "claude", name: "Claude Code", command: "/bin/bash", args: ["-c", #"echo "began $*"; cat"#, "agent"],
+        resumeArgs: [])
+    agent.resumeIdFlag = "--resume"
+    let agents = Paths.agents(in: root)
+    try FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
+    try JSONEncoder().encode(agent).write(to: agents.appendingPathComponent("claude.json"))
     // Claude Code names a folder's chats after its real path.
     let file = try chat(root, id, [("user", "Where is the lantern?"), ("assistant", "In the shed")], folder: folder)
     let own = ClaudeHistory.folder(cwd: folder, root: root.appendingPathComponent("projects"))
@@ -141,6 +150,12 @@ func wordsSaidInAChatAreFound(query: String, lines: [String]) async throws {
     #expect(try await c.call(ChatFind(query: "lantern")).chats.first?.session == opened.id)
     #expect(try await c.call(ChatOpen(agent: found.agent, id: found.id)).id == opened.id)
     #expect(try await c.call(SessionList()).filter { $0.agent == Session.claudeAgent }.map(\.pid) == [0])
+
+    _ = try await c.call(SessionSend(id: opened.id, text: "And the candle?", enter: true))
+    let screen = { try await c.call(SessionRead(id: opened.id)) }
+    #expect(try await waitFor(15) { try await screen().contains("And the candle?") })
+    #expect(try await screen().contains("began --resume \(id)"))
+    #expect(try await c.call(SessionList()).filter { $0.agent == Session.claudeAgent }.map { $0.pid > 0 } == [true])
 }
 
 /// Where each agent keeps its chats, and the folder one was in. A subagent's lies among them or deeper, and is nobody's.
