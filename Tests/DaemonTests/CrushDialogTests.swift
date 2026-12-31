@@ -186,6 +186,10 @@ func crushsFieldGetsTheKeysBackForWords(before: String, keys: String, way: Strin
     }
     let pressed = before + keys.replacing(" held", with: "")
     #expect(try await waitFor(10) { a.pressed ?? "" == pressed })
+    // It notes a key before it draws what that opens, and the way back is read off the screen.
+    if let opened = pressed.hasSuffix("p") ? "agent ● running" : pressed.hasSuffix("D") ? "ctrl+d close" : nil {
+        #expect(try await waitFor(10) { try await a.shows(opened) })
+    }
     if isHeld {
         _ = try await a.w.c.call(SessionNext(id: a.id, add: next))
         live.write(Data("f".utf8))
