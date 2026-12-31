@@ -10,6 +10,8 @@ public enum SettingKeys {
     /// Whether the agents Kelp's going down cut off mid-turn go on by themselves when it starts again, instead of
     /// waiting for Continue All.
     public static let resumeAfterCrash = Setting("sessions.resumeAfterCrash", false)
+    /// Whether every chat that a plan limit stopped goes on by itself once the limit has reset.
+    public static let continueAfterLimit = Setting("sessions.continueAfterLimit", false)
     public static let updateIdle = Setting("agents.updateIdle", true)
     /// Whether a card says that agents on this Mac have a newer version.
     public static let updateNotices = Setting("agents.updateNotices", true)

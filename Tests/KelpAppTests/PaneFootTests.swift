@@ -75,6 +75,27 @@ func aReachedLimitKeepsToItsPane(first: CGFloat) async throws {
         #expect(later.isHidden == inMenu && (inMenu || width != 320) && !(inMenu && oneRow), "\(width)")
     }
 
+    // Told to go on, it has the tick for every later limit beside Cancel, and room for its words.
+    session.continueAt = session.limitHit?.goesOnAt
+    app.upsert(session)
+    let always = try #require(strip.allSubviews(of: NSButton.self).first { $0.title == "After every limit" })
+    let cancel = try #require(strip.allSubviews(of: NSButton.self).first { $0.title == "Cancel" })
+    #expect(try await waitFor { !cancel.isHidden })
+    for width in [900, 320, first] {
+        drag(window, to: width)
+        #expect(!always.isHidden && handOff.isHidden && later.isHidden && always.state == .off)
+        #expect(always.convert(always.bounds, to: cancel).maxX <= 0 && strip.frame.width <= width)
+        #expect(words.last?.stringValue.hasPrefix("It goes on at ") == true && words.allSatisfy(\.showsAll))
+    }
+
+    drag(window, to: 900)
+    always.title = "After every limit, each day anew, too"
+    for width in [320, 900, first] {   // over Cancel where their line is too short for both
+        drag(window, to: width)
+        let tick = always.convert(always.bounds, to: strip), end = cancel.convert(cancel.bounds, to: strip)
+        #expect((tick.maxX > end.minX) == (width == 320) && end.maxX <= strip.bounds.width, "\(width)")
+    }
+
     session.limitHit?.settled = true
     app.upsert(session)
     #expect(try await waitFor { strip.isHidden })

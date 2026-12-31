@@ -5311,6 +5311,10 @@
           "settled" : {
             "description" : "True once the user has dealt with it: handed the work to another agent, or put the strip about it away. nil before.",
             "type" : "boolean"
+          },
+          "stays" : {
+            "description" : "True once the user said that this chat isn't to go on by itself, though every other does (`SettingKeys.continueAfterLimit`).",
+            "type" : "boolean"
           }
         },
         "required" : [

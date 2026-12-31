@@ -451,6 +451,40 @@
         }
       }
     },
+    "After every limit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach jedem Limit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tras cada límite"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制限のたびに"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После каждого лимита"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次达到限额后"
+          }
+        }
+      }
+    },
     "Ask in “%@”": {
       "localizations": {
         "ru": {
@@ -621,6 +655,40 @@
         }
       }
     },
+    "Continue after a plan limit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach einem Plan-Limit fortfahren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar tras un límite del plan"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プランの制限後に続行"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжать после лимита плана"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "达到套餐限额后继续"
+          }
+        }
+      }
+    },
     "Copy Table": {
       "localizations": {
         "de": {
@@ -686,6 +754,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法从 %@ 读取密码。"
+          }
+        }
+      }
+    },
+    "Every chat, a minute after its limit resets, even with Kelp’s window closed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder Chat, eine Minute nach dem Zurücksetzen seines Limits, auch bei geschlossenem Kelp-Fenster."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada chat, un minuto después de restablecerse su límite, aunque la ventana de Kelp esté cerrada."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのチャットが、制限のリセットの1分後に続行します。Kelpのウインドウを閉じていても同じです。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый чат, через минуту после сброса лимита, даже с закрытым окном Kelp."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个聊天都会在限额重置一分钟后继续，即使 Kelp 的窗口已关闭。"
           }
         }
       }
@@ -891,6 +993,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "聊天中"
+          }
+        }
+      }
+    },
+    "It goes on at %@ by itself, even with its window closed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es geht um %@ von selbst weiter, auch bei geschlossenem Fenster."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continúa por sí solo a las %@, aunque la ventana esté cerrada."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウを閉じていても、%@に自動で続行します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чат продолжится сам в %@, даже с закрытым окном."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将于 %@ 自动继续，即使窗口已关闭。"
           }
         }
       }
@@ -65304,40 +65440,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kelp 需要为此重新打开。"
-          }
-        }
-      }
-    },
-    "Kelp types “continue” here a minute after the reset, even with its window closed.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp напечатает здесь «continue» через минуту после сброса, даже с закрытым окном."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp tippt hier eine Minute nach dem Zurücksetzen „continue“, auch wenn sein Fenster geschlossen ist."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp escribe «continue» aquí un minuto después del restablecimiento, aunque su ventana esté cerrada."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ウインドウを閉じていても、リセットの1分後にKelpがここに“continue”と入力します。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重置一分钟后，Kelp 会在这里输入“continue”，即使其窗口已关闭。"
           }
         }
       }
