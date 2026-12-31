@@ -139,7 +139,7 @@ extension Daemon {
                 let working = sessions.existing(key)?.snapshot.status == .working
                 return (line(ContextEvent(session: key, usage: usage ?? nil)), working ? 15 : nil)
             }
-        case .commands, .edits, .conversation: return agentTools(watch)
+        case .commands, .edits, .conversation, .running: return agentTools(watch)
         case .subagents:   // each working subagent's tail while a card or journal is open: a transcript sends no events
             return Watches.Topic { [self] _ in
                 let steps = await logged(.subagents, key) { try await ask(SessionSubagentSteps(id: key)) }
@@ -373,15 +373,14 @@ extension Daemon {
         }
     }
 
-    /// Its conversation (`ChatFile`), or what its tools did, in memory (`Sessions.touchCommands`, `touchEdits`).
+    /// Its conversation (`ChatFile`), what it left running, or what its tools did (`touchCommands`, `touchEdits`).
     private func agentTools(_ watch: Watches.Key) -> Watches.Topic {
         let key = watch.key
         if watch.topic == .conversation { return ChatFile(.of(self)).topic(key, offloads) }
+        if watch.topic == .running { return LiveSession.runningTopic(key, sessions, offloads) }
         return Watches.Topic { [self] _ in
-            guard watch.topic == .edits else {
-                return (line(CommandsEvent(session: key, commands: sessions.existing(key)?.commands ?? [])), nil)
-            }
-            let last = sessions.existing(key)?.lastEdit
+            let live = sessions.existing(key), last = live?.lastEdit, ran = live?.commands ?? []
+            if watch.topic == .commands { return (line(CommandsEvent(session: key, commands: ran)), nil) }
             return (line(EditsEvent(session: key, path: last?.path, count: last?.count ?? 0)), nil)
         }
     }

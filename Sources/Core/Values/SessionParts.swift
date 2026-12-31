@@ -15,11 +15,21 @@ public struct LimitHit: Codable, Sendable, Equatable {
     /// True once the user has dealt with it: handed the work to another agent, or put the strip about it away. nil
     /// before.
     public var settled: Bool?
+    /// True once the user said that this chat isn't to go on by itself, though every other does
+    /// (`SettingKeys.continueAfterLimit`).
+    public var stays: Bool?
+    /// True while this chat goes on because every one does, not because the user said so of it.
+    public var byRule: Bool?
     public init(kind: String, resets: String?, at: Date = Date()) {
         self.kind = kind
         self.resets = resets
         self.at = at
     }
+    /// When the limit resets, if that can be told. The time is read relative to when the session stopped, so "3pm"
+    /// still means that day's 3pm once it has passed.
+    public var resetAt: Date? { resets.flatMap { ResetTime.parse($0, now: at) } }
+    /// When a chat goes on after the reset: a minute later, because a turn that goes on by itself has started by then.
+    public var goesOnAt: Date? { resetAt?.addingTimeInterval(60) }
 }
 
 /// A subagent that an agent started during its turn, either still at work or finished. `kind` is empty when Kelp only

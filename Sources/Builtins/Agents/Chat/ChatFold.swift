@@ -247,11 +247,18 @@ struct ChatStopped: View {
     let model: ChatModel, reason: String, session: Session
 
     var body: some View {
+        let way = model.wayOn(after: reason)
         WordsRow {
             VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                Text(verbatim: reason).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: way == nil ? reason : model.grownTooLong)
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                if let way {
+                    Text(verbatim: way.about).font(.chat(TextSize.caption)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let next = LimitStop.rowLine(session) {
-                    Text(verbatim: next.word + " " + next.text).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                    Text(verbatim: next.word + " " + next.text).font(.chat(TextSize.caption)).foregroundStyle(
+                        .secondary)
                 }
             }
         } end: {
@@ -259,11 +266,14 @@ struct ChatStopped: View {
                 Button(String(localized: "Show Terminal")) { model.showTerminal(true) }.fixedSize()
             } else if session.agent == Session.claudeAgent, Self.wantsLogin(reason) {
                 Button(String(localized: "Sign In in Terminal")) { Task { await model.send("/login") } }.fixedSize()
+            } else if let way {
+                Button(way.title) { Task { await model.goOn(way) } }.buttonStyle(.borderedProminent)
+                    .fixedSize().disabled(model.goesOn)
             } else if !model.neverSent {   // the message held over the field has Send Now
                 Button(String(localized: "Try Again")) { Task { await model.send("continue") } }.fixedSize()
             }
         }
-        .font(.ui(TextSize.body)).padding(Metrics.inset)
+        .font(.chat(TextSize.body)).padding(Metrics.inset)
         .background(
             Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
     }

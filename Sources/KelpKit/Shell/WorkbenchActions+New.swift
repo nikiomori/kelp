@@ -30,7 +30,8 @@ extension Workbench {
             else {
                 return
             }
-            await startChat(on: screen.id, cwd: cwd, prompt: prompt)
+            await startChat(
+                on: screen.id, cwd: cwd, app.catalog.startable.map { StartOrder(agent: $0, prompt: prompt) })
         }
     }
 
@@ -53,12 +54,14 @@ extension Workbench {
 
     /// New Chat in New Group, and a click on an agent with ⌘ held (`EditorArea.startAgent`): the group ⇧⌘N makes with
     /// the agent already started in it, one step where there were two.
-    func newChatInGroup(repo: String? = nil, agent: String? = nil, prompt: String? = nil, pasted: [String]? = nil) {
-        Task {
-            guard let rid = await project(repo), let id = await app.call(WorkspaceCreate(repoId: rid))?.id
-            else { return }
-            await startChat(on: id, agent: agent, prompt: prompt, pasted: pasted)
-        }
+    func newChatInGroup(repo: String? = nil, agent: String? = nil) {
+        Task { await newChatInGroup(repo: repo, (agent ?? app.catalog.startable).map { StartOrder(agent: $0) }) }
+    }
+    /// The same with what the empty workspace's page asks for. Returns whether its agent started.
+    @discardableResult func newChatInGroup(repo: String?, _ order: StartOrder?) async -> Bool {
+        guard let rid = await project(repo), let id = await app.call(WorkspaceCreate(repoId: rid))?.id
+        else { return false }
+        return await startChat(on: id, order)
     }
 
     /// ⌃⌘N, and Own Branch on a group's empty screen, make the same with code of its own: a new branch from the
@@ -101,7 +104,8 @@ extension Workbench {
             guard await runSheet(alert) == .alertFirstButtonReturn else { return }
             let choice = sheet.choice
             guard let made = await app.call(NewChatSheet.request(choice, repo: rid)) else { return }
-            await startChat(on: made.worktree.id, agent: choice.agent)
+            await startChat(
+                on: made.worktree.id, (choice.agent ?? app.catalog.startable).map { StartOrder(agent: $0) })
             if made.setupNeedsTrust == true { await KelpFile(app: app).setup(made.worktree.id, pullRequest: choice.pr) }
         }
     }
@@ -120,21 +124,22 @@ extension Workbench {
 
     /// Starts a new agent of the default kind before anything shows, so it comes as a row of its own. With no agent on
     /// this Mac, the empty screen offers to install one.
-    private func startChat(
-        on id: String, cwd: String? = nil, agent: String? = nil, prompt: String? = nil, pasted: [String]? = nil
-    ) async {
+    /// Starts what is asked on a screen and shows it there, or the screen alone when no agent started.
+    @discardableResult private func startChat(on id: String, cwd: String? = nil, _ order: StartOrder?) async -> Bool {
         var chat: Session?
-        if let kind = agent ?? app.catalog.startable {
-            var create = sized(SessionCreate(cwd: cwd, worktreeId: id, agent: kind, prompt: prompt))
+        if let order {
+            var create = sized(order.create(in: id))
+            create.cwd = cwd
             create.kelpProfile = app.arrangement.chatProfile(in: id)   // outside every project: the sidebar's profile
-            create.pasted = pasted
             chat = await app.call(create)
         }
-        if let chat {
-            app.upsert(chat)
-            focus(session: chat.id)
-        } else {
+        guard let chat else {
             show(workspace: id)
+            return false
         }
+        app.upsert(chat)
+        order?.give(to: chat, app)
+        focus(session: chat.id)
+        return true
     }
 }

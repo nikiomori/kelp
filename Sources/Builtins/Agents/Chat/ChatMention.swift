@@ -191,7 +191,13 @@ extension ChatModel {
 
     /// A row of the list was put in the field.
     func mentioned(_ row: ChatPick.Row, inEdit: Bool = false) {
-        if let chat = row.chat { Task { [app, id] in await app.call(SessionGive(id: chat, to: id)) } }
+        if let chat = row.chat {
+            if beginning == nil {
+                Task { [app, id] in await app.call(SessionGive(id: chat, to: id)) }
+            } else {
+                draft.chats.append(chat)   // there is no chat yet to give it to
+            }
+        }
         if let extra = row.extra {
             if inEdit { editing?.draft.name(extra) } else { draft.name(extra) }
         }

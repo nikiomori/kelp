@@ -41,34 +41,18 @@ extension PaneView {
     /// Puts files, an image, a page's link or words in the message. False when it takes nothing of them. `told` hears
     /// once something is in, or that a promised file didn't come: both can be long after the drop.
     func take(_ pb: NSPasteboard, told: (@MainActor (Bool) -> Void)? = nil) -> Bool {
-        if receive(pb, told) { return true }
-        let given = Dropped(pb, inTerminal: chat == nil)
-        put(given.files, told)
-        // A link says its address, not its words.
-        let words = given.files.isEmpty ? NSURL(from: pb)?.absoluteString ?? given.words : given.words
-        if let words {
-            insert(words)
-            if given.files.isEmpty { told?(true) }
-        }
-        return !given.files.isEmpty || words != nil
+        Dropped.take(
+            pb, inTerminal: chat == nil,
+            .init(
+                files: { [weak self] files, late in late ? self?.add(files, told) : self?.put(files, told) },
+                words: insert, keys: keepKeys
+            ) { [app, sessionId] isIn in
+                if let told { return told(isIn) }
+                if !isIn { Self.notAdded(to: app.session(sessionId).map(app.catalog.displayName) ?? "") }
+            })
     }
-
-    /// Takes the files that a program writes only once they are dropped (Photos, Mail): each goes in when it is there.
-    /// A browser promises a file too, beside the picture itself.
-    /// Limit: nothing shows meanwhile, and a photo that is only in iCloud takes a while.
-    private func receive(_ pb: NSPasteboard, _ told: (@MainActor (Bool) -> Void)?) -> Bool {
-        guard pb.availableType(from: [.fileURL, .URL]) == nil,
-            let promised = pb.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver],
-            !promised.isEmpty, let folder = Dropped.folder()
-        else { return false }
-        keepKeys()   // now, as any drop does: when a file comes, the user may type elsewhere
-        Self.receive(promised, folder) { [weak self, app, sessionId] file in
-            if let file { return self?.add([file.path], told) ?? () }
-            if let told { return told(false) }
-            let name = app.session(sessionId).map(app.catalog.displayName) ?? ""
-            Banner.show(String(localized: "Couldn’t add it to the message to \(name)"), style: .error)
-        }
-        return true
+    static func notAdded(to name: String) {
+        Banner.show(String(localized: "Couldn’t add it to the message to \(name)"), style: .error)
     }
     /// Has programs write what they promised into a folder, and hands over each file, or nil for one that failed. A
     /// test sets it, because AppKit does that only in a real drag.
@@ -110,13 +94,7 @@ extension PaneView {
     /// Takes the files or the image pasted into the chat view's field; false for words, which the field takes itself.
     func pasteInChat(_ pb: NSPasteboard) -> Bool {
         giveCopiedChat()
-        if let long = HostDrop.savedText(pb) {
-            put([long])
-            return true
-        }
-        let given = Dropped(pb, inTerminal: false)
-        put(given.files)
-        return !given.files.isEmpty && given.words == nil
+        return Dropped.paste(pb) { put($0) }
     }
 
     /// ⌘V in a session on a host, for files or an image (`pasteFiles`); the terminal pastes everything else itself.

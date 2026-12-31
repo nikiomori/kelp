@@ -37,6 +37,7 @@ extension SessionCreate: Handled {
         var launch = Sessions.Launch(self)
         launch.env = env.flatMap { $0.isEmpty ? nil : $0 }
         launch.pasted = pasted
+        launch.mode = mode
         // Asked from inside a session, the parent asked for is that one, whatever id was sent (`Callers.caller`). A
         // background client has no session, so it names one it started (`AgentRules`).
         let asker = Sessions.asker.flatMap { $0.hasPrefix(Caller.client) ? nil : $0 }

@@ -13,9 +13,23 @@ struct ChatDraft: Equatable {
     var extras: [ChatExtra] = []
     /// What was pasted into the text, each as it was then: the agent is told the user may not have written it.
     var pasted: [String] = []
+    /// The chats the words name, on an empty workspace's page: the one that starts there may read them (`given`).
+    var chats: [String] = []
+
+    /// Those of them that the words still name.
+    var given: [String] { chats.filter { text.contains(ChatLink.address($0)) } }
 
     /// Has `more` go with the text, each once.
     mutating func add(_ more: [String]) { files += more.filter { !files.contains($0) } }
+
+    /// What was typed on after `sent` had gone.
+    func without(_ sent: ChatDraft) -> ChatDraft {
+        guard self != sent else { return ChatDraft() }
+        var left = self
+        if text.hasPrefix(sent.text) { left.text = String(text.dropFirst(sent.text.count)) }
+        left.files.removeAll(where: sent.files.contains)
+        return left
+    }
 
     /// Notes what is pasted, if it is more than words.
     mutating func paste(_ text: String) {
@@ -84,14 +98,18 @@ struct ChatDraft: Equatable {
         }
         return ChatDraft(
             text: kept["text"]?.string ?? "", files: files, extras: extras ?? [],
-            pasted: kept["pasted"]?.array?.compactMap(\.string) ?? [])
+            pasted: kept["pasted"]?.array?.compactMap(\.string) ?? [],
+            chats: kept["chats"]?.array?.compactMap(\.string) ?? [])
     }
 
     /// Keeps the draft of `id`, forgetting chats that are gone.
     @MainActor func keep(_ id: String, in app: AppModel) {
         guard self != Self.kept(id, in: app) else { return }
         var all: [String: JSONValue] = [:]
-        if case .object(let kept)? = app.uiState[Self.key] { all = kept.filter { app.session($0.key) != nil } }
+        if case .object(let kept)? = app.uiState[Self.key] {
+            // What is typed on an empty workspace's page is kept by the workspace (`ChatStart`).
+            all = kept.filter { app.session($0.key) != nil || app.worktree($0.key) != nil }
+        }
         let extras = extras.map { extra in
             JSONValue.object([
                 "word": .string(extra.word), "terminal": extra.terminal.map(JSONValue.string) ?? .null,
@@ -102,7 +120,8 @@ struct ChatDraft: Equatable {
         }
         let draft = JSONValue.object([
             "text": .string(text), "files": .array(files.map(JSONValue.string)), "extras": .array(extras),
-            "pasted": .array(pasted.filter(text.contains).map(JSONValue.string))
+            "pasted": .array(pasted.filter(text.contains).map(JSONValue.string)),
+            "chats": .array(given.map(JSONValue.string))
         ])
         all[id] = isEmpty ? nil : draft
         app.uiState[Self.key] = all.isEmpty ? nil : .object(all)

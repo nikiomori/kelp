@@ -41,7 +41,7 @@ public enum UsageFormat: String, Sendable, CaseIterable {
     /// the price list's.
     public var ownPrice: Bool { [.grok, .pi, .omp].contains(self) }
 
-    func reads(_ file: URL) -> Bool {
+    public func reads(_ file: URL) -> Bool {
         switch self {
         case .claude: file.pathExtension == "jsonl"
         case .codex: file.pathExtension == "jsonl" && file.lastPathComponent.hasPrefix("rollout-")
@@ -81,7 +81,7 @@ public enum UsageFormat: String, Sendable, CaseIterable {
     }
 
     /// Returns what the file's folder says, read before the file's first line.
-    func start(_ file: URL) -> [String: String] {
+    public func start(_ file: URL) -> [String: String] {
         switch self {
         // Grok keeps sessions/<cwd, percent-encoded>/<id>/updates.jsonl. A subagent's turns are already in its
         // parent's file, so the subagent's file is skipped.

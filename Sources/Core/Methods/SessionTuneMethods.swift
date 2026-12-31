@@ -164,9 +164,12 @@ public struct SessionGoBack: InternalMethod {
     /// The folder's state the user saw (`SessionTurnUndo.state`). The files go back only while it is still at that: it
     /// takes the agent a while to come up in the copy, and what the user saves meanwhile isn't undone.
     public var state: String?
+    /// What the agent left running that the user was told ends with it (`Session.background`). Something else that runs
+    /// keeps the chat from going back.
+    public var ends: [String]?
     public init(
         id: String, after: String?, answers: Int, files: Int, undo: String? = nil, databases: [String]? = nil,
-        state: String? = nil
+        state: String? = nil, ends: [String]? = nil
     ) {
         self.id = id
         self.after = after
@@ -175,6 +178,7 @@ public struct SessionGoBack: InternalMethod {
         self.undo = undo
         self.databases = databases
         self.state = state
+        self.ends = ends
     }
 }
 

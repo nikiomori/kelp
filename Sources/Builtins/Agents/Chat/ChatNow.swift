@@ -22,15 +22,16 @@ extension ChatModel {
     }
 }
 
-/// Over the field: how far the agent is through its plan and the step it is on, how many agents work for it, and how
-/// long it has been after its goal. It shows only what there is. A click unfolds all of it, upwards.
+/// Over the field: how far the agent is through its plan and the step it is on, how many agents work for it, how long
+/// it has been after its goal, and what it left running. It shows only what there is. A click unfolds all of it,
+/// upwards.
 struct ChatNow: View {
     let model: ChatModel
     @State private var open = false
 
     var body: some View {
         let aims = model.aims, team = model.team
-        if aims != nil || !team.isEmpty {
+        if aims != nil || !team.isEmpty || !model.leftRunning.isEmpty {
             let shape = RoundedRectangle(cornerRadius: Metrics.radiusXL, style: .continuous)
             VStack(spacing: 0) {
                 if open {
@@ -41,22 +42,35 @@ struct ChatNow: View {
                     }
                     Divider()
                 }
-                Button {
-                    open.toggle()   // at once: the conversation scrolls to its end by the size this has
-                } label: {
-                    line(aims, work: team.count { model.state(of: $0.helper).works })
+                if aims == nil, team.isEmpty, model.leftRunning.count == 1 {
+                    ChatCommandLine(command: model.leftRunning[0], model: model, isOpen: open) {
+                        open.toggle()
+                    } end: {
+                        chevron.foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, Metrics.inset).frame(height: ChatText.of(Metrics.rowMenu))
+                } else {
+                    Button {
+                        open.toggle()   // at once: the conversation scrolls to its end by the size this has
+                    } label: {
+                        line(aims, work: team.count { model.state(of: $0.helper).works })
+                    }
+                    .buttonStyle(PointerButtonStyle(flush: true))
+                    .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
                 }
-                .buttonStyle(PointerButtonStyle(flush: true))
-                .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
             }
-            .font(.ui(TextSize.row))
+            .font(.chat(TextSize.row))
             .background(Color(nsColor: .fillRest), in: shape)
             .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: Metrics.sheetEdge))
         }
     }
 
+    private var chevron: some View {
+        Image(systemName: "chevron.up").font(.symbol(Metrics.iconTiny)).rotationEffect(.degrees(open ? 180 : 0))
+    }
+
     private func line(_ aims: ChatAims?, work: Int) -> some View {
-        let plan = aims?.steps, goal = aims?.goal
+        let plan = aims?.steps, goal = aims?.goal, running = model.leftRunning.count
         return HStack(spacing: Metrics.gapWide) {
             if let plan, !plan.items.isEmpty {
                 ChatPie(part: Double(plan.done) / Double(plan.items.count))
@@ -65,9 +79,12 @@ struct ChatNow: View {
             } else if let goal {
                 Image(systemName: "target").font(.symbol(Metrics.iconSmall))
                 Text(verbatim: goal.text).lineLimit(1)
-            } else {
+            } else if work > 0 || running == 0 {
                 Image(systemName: "person.2").font(.symbol(Metrics.iconSmall))
                 Text("\(work) agents at work").lineLimit(1)
+            } else {
+                Image(systemName: "terminal").font(.symbol(Metrics.iconSmall))
+                Text("\(running) commands running").fontWeight(.medium).lineLimit(1)
             }
             Spacer(minLength: 0)
             Group {
@@ -78,6 +95,13 @@ struct ChatNow: View {
                     }
                     .accessibilityElement().accessibilityLabel(Text("\(work) agents at work"))
                 }
+                if running > 0, aims != nil || work > 0 {
+                    HStack(spacing: Metrics.gapTight) {
+                        Image(systemName: "terminal").font(.symbol(Metrics.iconSmall))
+                        Text(verbatim: "\(running)").monospacedDigit()
+                    }
+                    .accessibilityElement().accessibilityLabel(Text("\(running) commands running"))
+                }
                 if let goal, goal.since != nil || goal.paused != nil {
                     HStack(spacing: Metrics.gapTight) {
                         if plan?.items.isEmpty == false {
@@ -86,11 +110,11 @@ struct ChatNow: View {
                         ChatGoalTime(goal: goal, runs: model.goalRuns)
                     }
                 }
-                Image(systemName: "chevron.up").font(.symbol(Metrics.iconTiny)).rotationEffect(.degrees(open ? 180 : 0))
+                chevron
             }
             .foregroundStyle(.secondary).fixedSize()
         }
-        .padding(.horizontal, Metrics.inset).frame(height: TextSize.of(Metrics.rowMenu))
+        .padding(.horizontal, Metrics.inset).frame(height: ChatText.of(Metrics.rowMenu))
         .contentShape(Rectangle())
     }
 }
@@ -139,7 +163,7 @@ private struct ChatPie: View {
     }
 }
 
-/// The line unfolded: the goal in full, the plan part by part, and the agents.
+/// The line unfolded: the goal in full, the plan part by part, the agents, and the commands.
 private struct ChatNowParts: View {
     let aims: ChatAims?, team: [(helper: ChatHelper, turn: String)], model: ChatModel
 
@@ -156,7 +180,7 @@ private struct ChatNowParts: View {
                     }
                     Text(verbatim: goal.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
-                if !plan.isEmpty || !team.isEmpty { Divider() }
+                if !plan.isEmpty || !team.isEmpty || !model.leftRunning.isEmpty { Divider() }
             }
             if !plan.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
@@ -164,7 +188,7 @@ private struct ChatNowParts: View {
                     head(String(localized: "Plan")) { Text("\(steps.done) of \(steps.items.count)") }
                     ForEach(Array(plan.enumerated()), id: \.offset) { ChatPhase(phase: $1, model: model) }
                 }
-                if !team.isEmpty { Divider() }
+                if !team.isEmpty || !model.leftRunning.isEmpty { Divider() }
             }
             if !team.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -179,6 +203,13 @@ private struct ChatNowParts: View {
                         }
                         .buttonStyle(PointerButtonStyle(flush: true))
                     }
+                }
+                if !model.leftRunning.isEmpty { Divider() }
+            }
+            if !model.leftRunning.isEmpty {
+                VStack(alignment: .leading, spacing: Metrics.lineGap) {
+                    head(String(localized: "Commands")) { Text("\(model.leftRunning.count) running") }
+                    ChatCommands(model: model)
                 }
             }
         }
@@ -230,13 +261,13 @@ private struct ChatTeamRow: View {
         let does = Text(verbatim: does(state)).lineLimit(1)
             .foregroundStyle(state.asks ? Color.textOrange : .secondary)
         HStack(alignment: .top, spacing: Metrics.gap) {
-            ChatHelperMark(state: state).frame(width: Metrics.mark, height: TextSize.of(Metrics.iconSlot))
+            ChatHelperMark(state: state).frame(width: Metrics.mark, height: ChatText.of(Metrics.iconSlot))
                 .accessibilityHidden(true)   // the words say it
             // By the task's length alone: what it does changes all the time, and the row would jump with it.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Metrics.gap) {
                     task.fixedSize()
-                    does.frame(idealWidth: TextSize.of(Metrics.wordsRoom), maxWidth: .infinity, alignment: .leading)
+                    does.frame(idealWidth: ChatText.of(Metrics.wordsRoom), maxWidth: .infinity, alignment: .leading)
                 }
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
                     task

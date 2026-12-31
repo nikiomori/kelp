@@ -383,6 +383,40 @@
         }
       }
     },
+    "A new chat starts with your message.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein neuer Chat beginnt mit Ihrer Nachricht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un chat nuevo empieza con tu mensaje."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいチャットがあなたのメッセージから始まります。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый чат начнётся с вашего сообщения."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新聊天会从你的消息开始。"
+          }
+        }
+      }
+    },
     "Address or search": {
       "localizations": {
         "ru": {
@@ -413,6 +447,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "地址或搜索内容"
+          }
+        }
+      }
+    },
+    "After every limit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach jedem Limit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tras cada límite"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制限のたびに"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После каждого лимита"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次达到限额后"
+          }
+        }
+      }
+    },
+    "Also stops %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beendet auch %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "También detiene %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@も停止します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Также остановит %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同时会停止 %@。"
           }
         }
       }
@@ -587,6 +689,108 @@
         }
       }
     },
+    "Continue after a plan limit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach einem Plan-Limit fortfahren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar tras un límite del plan"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プランの制限後に続行"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжать после лимита плана"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "达到套餐限额后继续"
+          }
+        }
+      }
+    },
+    "Copy Source": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quelltext kopieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar código fuente"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ソースをコピー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать исходный текст"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝源码"
+          }
+        }
+      }
+    },
+    "Copy Table": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabelle kopieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar tabla"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表をコピー"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать таблицу"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝表格"
+          }
+        }
+      }
+    },
     "Couldn’t read the password from %@.": {
       "comment": "A password manager",
       "localizations": {
@@ -618,6 +822,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法从 %@ 读取密码。"
+          }
+        }
+      }
+    },
+    "Every chat, a minute after its limit resets, even with Kelp’s window closed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder Chat, eine Minute nach dem Zurücksetzen seines Limits, auch bei geschlossenem Kelp-Fenster."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada chat, un minuto después de restablecerse su límite, aunque la ventana de Kelp esté cerrada."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのチャットが、制限のリセットの1分後に続行します。Kelpのウインドウを閉じていても同じです。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый чат, через минуту после сброса лимита, даже с закрытым окном Kelp."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个聊天都会在限额重置一分钟后继续，即使 Kelp 的窗口已关闭。"
           }
         }
       }
@@ -789,6 +1027,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 %@ 中，当前已锁定"
+          }
+        }
+      }
+    },
+    "In Chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Chats"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En los chats"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャット内"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В чатах"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天中"
+          }
+        }
+      }
+    },
+    "It goes on at %@ by itself, even with its window closed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es geht um %@ von selbst weiter, auch bei geschlossenem Fenster."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continúa por sí solo a las %@, aunque la ventana esté cerrada."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウを閉じていても、%@に自動で続行します。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чат продолжится сам в %@, даже с закрытым окном."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将于 %@ 自动继续，即使窗口已关闭。"
           }
         }
       }
@@ -1068,6 +1374,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有图片"
+          }
+        }
+      }
+    },
+    "Send in a New Chat": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In neuem Chat senden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar en un chat nuevo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいチャットで送信"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить в новом чате"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在新聊天中发送"
+          }
+        }
+      }
+    },
+    "Shorten and Send Again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kürzen und erneut senden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resumir y reenviar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "短縮して再送信"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сократить и отправить снова"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精简后重新发送"
+          }
+        }
+      }
+    },
+    "Shortening keeps a summary of it. Then your message goes again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vom Chat bleibt eine Zusammenfassung. Danach wird Ihre Nachricht erneut gesendet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Del chat se conserva un resumen. Después tu mensaje se envía de nuevo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャットの要約が残り、そのあとメッセージがもう一度送信されます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вместо чата останется его краткий пересказ. Затем ваше сообщение уйдёт снова."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会保留聊天的摘要，然后重新发送你的消息。"
           }
         }
       }
@@ -1376,6 +1784,40 @@
         }
       }
     },
+    "This chat has grown longer than %@ can read.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Chat ist länger geworden, als %@ lesen kann."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este chat ya es más largo de lo que %@ puede leer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このチャットは%@が読める長さを超えました。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чат стал длиннее, чем может прочитать %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此聊天已超出 %@ 能读取的长度。"
+          }
+        }
+      }
+    },
     "Those that touch different files share one test run. The others wait for the one before them.": {
       "localizations": {
         "ru": {
@@ -1650,6 +2092,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "管理者正在检查“%@”。"
+          }
+        }
+      }
+    },
+    "You: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tú: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなた: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你：%@"
           }
         }
       }
@@ -16473,6 +16949,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "以磅为单位，从 8 到 40。"
+          }
+        }
+      }
+    },
+    "The size of the text in a chat, in points, from 10 to 28.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер текста в чате, в пунктах, от 10 до 28."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Textgröße in einem Chat, in Punkt, von 10 bis 28."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El tamaño del texto en un chat, en puntos, de 10 a 28."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャットの文字サイズ。ポイント単位、10〜28。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天中文字的大小，以磅为单位，从 10 到 28。"
           }
         }
       }
@@ -39629,6 +40140,106 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 项检查正在运行"
+          }
+        }
+      }
+    },
+    "%lld commands running": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld command running"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld commands running"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Выполняется %lld команда"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Выполняются %lld команды"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Выполняется %lld команд"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Выполняется %lld команды"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Befehl läuft"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Befehle laufen"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comando en ejecución"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comandos en ejecución"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld件のコマンドを実行中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个命令正在运行"
           }
         }
       }
@@ -64966,40 +65577,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kelp 需要为此重新打开。"
-          }
-        }
-      }
-    },
-    "Kelp types “continue” here a minute after the reset, even with its window closed.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp напечатает здесь «continue» через минуту после сброса, даже с закрытым окном."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp tippt hier eine Minute nach dem Zurücksetzen „continue“, auch wenn sein Fenster geschlossen ist."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kelp escribe «continue» aquí un minuto después del restablecimiento, aunque su ventana esté cerrada."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ウインドウを閉じていても、リセットの1分後にKelpがここに“continue”と入力します。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重置一分钟后，Kelp 会在这里输入“continue”，即使其窗口已关闭。"
           }
         }
       }
@@ -93457,40 +94034,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "放弃…"
-          }
-        }
-      }
-    },
-    "First task for %@": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Первая задача для %@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erste Aufgabe für %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Primera tarea para %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@の最初のタスク"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 的第一个任务"
           }
         }
       }
@@ -134737,40 +135280,6 @@
         }
       }
     },
-    "What should %@ do? ↩ starts it": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Что поручить %@? ↩ — запустить"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Was soll %@ tun? ↩ startet"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Qué debe hacer %@? ↩ lo inicia"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@に何を頼みますか？↩で開始"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "要 %@ 做什么？按 ↩ 开始"
-          }
-        }
-      }
-    },
     "Run Routine Now": {
       "localizations": {
         "ru": {
@@ -173027,40 +173536,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "这条消息已无法更改。"
-          }
-        }
-      }
-    },
-    "Something the agent started still runs. Stop it first, or send the message to a new chat.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Запущенное агентом ещё работает. Остановите это или отправьте сообщение в новый чат."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Etwas, das der Agent gestartet hat, läuft noch. Stoppen Sie es zuerst, oder senden Sie die Nachricht in einen neuen Chat."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Algo que inició el agente sigue en marcha. Detenlo primero o envía el mensaje a un chat nuevo."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "エージェントが開始した処理がまだ動いています。先に止めるか、新しいチャットに送信してください。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "智能体启动的任务仍在运行。请先停止它，或将消息发送到新对话。"
           }
         }
       }

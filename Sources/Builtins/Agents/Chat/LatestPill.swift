@@ -11,10 +11,10 @@ struct LatestPill: View {
                 Button(action: action) {
                     HStack(spacing: Metrics.gapTight) {
                         Image(systemName: "arrow.down").font(.symbol(Metrics.iconSmall))
-                        Text("Latest").font(.ui(TextSize.row, weight: .medium))
+                        Text("Latest").font(.chat(TextSize.row, weight: .medium))
                     }
-                    .padding(.horizontal, Metrics.inset).frame(height: TextSize.of(Metrics.row))
-                    .floatingCard(radius: TextSize.of(Metrics.row) / 2)
+                    .padding(.horizontal, Metrics.inset).frame(height: ChatText.of(Metrics.row))
+                    .floatingCard(radius: ChatText.of(Metrics.row) / 2)
                 }
                 .buttonStyle(PointerButtonStyle(flush: true)).transition(.opacity)
             }

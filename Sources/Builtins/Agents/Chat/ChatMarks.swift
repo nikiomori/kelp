@@ -128,7 +128,7 @@ struct ChatMarkCard: View {
             if !said.asked.isEmpty { Text(verbatim: said.asked).fontWeight(.medium).lineLimit(2) }
             if !said.answered.isEmpty { Text(verbatim: said.answered).foregroundStyle(.secondary).lineLimit(3) }
         }
-        .font(.ui(TextSize.row)).multilineTextAlignment(.leading)
+        .font(.chat(TextSize.row)).multilineTextAlignment(.leading)
         .frame(width: Metrics.cardWidth - 2 * Metrics.inset, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gapWide)

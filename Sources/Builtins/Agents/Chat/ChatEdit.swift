@@ -56,19 +56,24 @@ extension ChatModel {
         canAskAside ? ChatEdit.places(turns, answers, more: conversation?.more == true) : [:]
     }
 
-    func edit(_ turn: Turn, at place: ChatEdit.Place) async {
+    /// The message as it was typed, and what went with it. nil when it can't be read; the banner says why.
+    func typed(_ turn: Turn) async -> (draft: ChatDraft, rest: String?)? {
         var text = turn.text
         // The chat holds only the start of a long message (`ConversationTurns.fitting`): the rest is read first.
         if text.hasSuffix("…") {
             let read = await app.call(SessionConversation(id: id, limit: Self.longest)) ?? nil
-            guard let whole = read?.turns.first(where: { $0.id == turn.id }) else { return }
+            guard let whole = read?.turns.first(where: { $0.id == turn.id }) else { return nil }
             text = whole.text
         }
         let (words, told, extras, comments) = PromptBand.split(text, ChatPicture.all(turn.steps))
         let rest = [told, extras, comments].compactMap(\.self).joined(separator: "\n\n")
-        let draft = ChatDraft(text: words, files: await files(of: turn))
+        return (ChatDraft(text: words, files: await files(of: turn)), rest.isEmpty ? nil : rest)
+    }
+
+    func edit(_ turn: Turn, at place: ChatEdit.Place) async {
+        guard let (draft, rest) = await typed(turn) else { return }
         guard !sendsEdit else { return }   // another one is on its way, and what follows it leaves the chat
-        editing = ChatEdit(turn: turn.id, place: place, draft: draft, rest: rest.isEmpty ? nil : rest)
+        editing = ChatEdit(turn: turn.id, place: place, draft: draft, rest: rest)
         let files = await filesToPutBack(since: turn)
         if editing?.turn == turn.id { editing?.files = files }
     }
@@ -136,14 +141,14 @@ struct ChatEditRow: View {
     var body: some View {
         HStack(spacing: Metrics.gapWide) {
             if let at = turn.at {
-                Text(at, format: .dateTime.hour().minute()).font(.ui(TextSize.row).monospacedDigit())
+                Text(at, format: .dateTime.hour().minute()).font(.chat(TextSize.row).monospacedDigit())
                     .foregroundStyle(.secondary)
             }
             Button {
                 Task { await model.edit(turn, at: place) }
             } label: {
-                Label(ChatEdit.title, systemImage: "pencil").font(.ui(TextSize.row, weight: .medium))
-                    .padding(.horizontal, Metrics.gapWide).frame(height: TextSize.of(Metrics.row))
+                Label(ChatEdit.title, systemImage: "pencil").font(.chat(TextSize.row, weight: .medium))
+                    .padding(.horizontal, Metrics.gapWide).frame(height: ChatText.of(Metrics.row))
                     .background(
                         Color(nsColor: .fillSelected),
                         in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))

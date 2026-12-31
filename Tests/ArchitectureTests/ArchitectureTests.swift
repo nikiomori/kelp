@@ -192,8 +192,13 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +6: the keys go to what asked for them before it was there, unless someone types elsewhere by then (`LateKeys`),
     // a file goes to its line without them, and a click on the prompt's grey words is one in its text.
     // +1: how often a turn was undone or redone (`AppModel.turnsPutBack`), in a diff too: the chat says so.
+    // +2: what an agent left running, pushed as every topic is (`RunningEvent`).
+    // +9: the field of an empty workspace's page (`StartField`), which the chats' built-in makes: where it is, and the
+    // chat it asks for (`StartOrder`).
+    // +2: how high a message's field may grow, which its pane says (`StartPrompt.most`), and how large its text is.
+    // +4: the web page that draws a Markdown page's tables, diagrams and formulas, for the chats' too (`PageDrawer`).
     // +1: how a page looks, small, which a chat shows by a link to it (`Workbench.preview`).
-    #expect(declared == 804, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 821, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -501,7 +506,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Files/Disk/DiskCleaning.swift": (
             1, "a clean shows for a second however quick it was, and the footer says what it freed for three"
         ),
-        "Builtins/Files/PageDrawer.swift": (
+        "KelpKit/Shared/PageDrawer.swift": (
             1, "the web page that draws tables and pictures goes after a minute without use"
         ),
         "EditorKit/Page/PagePictures.swift": (

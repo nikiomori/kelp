@@ -269,8 +269,9 @@ import Testing
     // icons, and that a column stood folded, whose narrow width the split view saved.
     // +4: the panel that was open beside the chats, and that the one beside a page was closed.
     // −3: the visited pages are read and written in one place.
-    #expect(app.count <= 106, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
-    #expect(app.count >= 106, "\(app.count) now: lower this")
+    // +2: whether long lines of code wrap in the chats, for a block of code and for changed lines.
+    #expect(app.count <= 108, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
+    #expect(app.count >= 108, "\(app.count) now: lower this")
     #expect(all.count == app.count, "defaults under the app: \(all.filter { !app.contains($0) })")
 }
 

@@ -193,8 +193,9 @@ extension OneAtATime {
     }
 
     private func height(_ source: String, _ drawer: PageDrawer) async -> CGFloat {
-        let object = PageObject(source: source, width: 700), editor = CodeEditor(text: "", url: drawer.folder)
-        return await drawer.draw([object], for: editor, dark: false)[object]?.size.height ?? 0
+        let object = PageObject(source: source, width: 700),
+            editor = CodeEditor(text: "", url: URL(fileURLWithPath: "/tmp/a.md"))
+        return await drawer.draw([object], text: editor.pageText, dark: false)[object]?.size.height ?? 0
     }
 
     /// All files draw their tables in one web page, one after another, and without leave to read their folder: Kelp

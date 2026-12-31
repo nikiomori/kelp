@@ -110,8 +110,12 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var status: AgentStatus {
         didSet {
             guard status != oldValue else { return }
-            statusAt = Date()
-            if status.isAtWork, !oldValue.isAtWork { turnAt = statusAt }
+            let now = Date()
+            if oldValue == .waiting, status == .working {
+                waited = (waited ?? 0) + now.timeIntervalSince(statusAt ?? now)
+            }
+            statusAt = now
+            if status.isAtWork, !oldValue.isAtWork { (turnAt, waited) = (now, nil) }
             if status != .paused { interruptedAt = nil }   // back at work (or ended): no longer cut short
             if status == .exited || status == .paused { passwordPrompt = nil }   // nobody waits at the prompt now
             // A Stop that waits for a subagent keeps the session working. When the turn is cut short, no hook says the
@@ -123,6 +127,8 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// When `status` last changed ("working for 4m", "done 2h ago"), and when it last went to work, which a question in
     /// the middle of the turn doesn't move. nil for sessions older than these fields.
     public var statusAt: Date?, turnAt: Date?
+    /// For how many seconds of the turn that began at `turnAt` the agent waited for an answer. nil for none.
+    public var waited: Double?
     public var unread: Bool
     public var pid: Int32
     public var createdAt: Date

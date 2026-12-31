@@ -22,6 +22,7 @@ extension Builtins {
         icon: "sparkles", essential: true
     ) { app in
         let addons: LiveAddons = app.part { LiveAddons() }   // the one the panel on screen was built with
+        ChatText.follow(app)
         // A chat that asks is answered where the user is. The card is made the first time it's needed.
         app.workbench.answerHere = { session, place in app.part { AnswerHere(app) }.open(session, at: place) }
         app.asks = { AskTold.of(app).line($0) }
@@ -138,8 +139,9 @@ extension Builtins {
                     return true
                 }
             ],
-            quickSections: [OutputRows.section(app)],
-            statistics: { await ProjectStatistics.view(app, $0) }
+            quickSections: [SaidRows.section(app), OutputRows.section(app)],
+            statistics: { await ProjectStatistics.view(app, $0) },
+            startField: { ChatStart($0, app) }
         )
     }
 }

@@ -2039,6 +2039,63 @@
         ],
         "type" : "string"
       },
+      "ChatFind.Result" : {
+        "properties" : {
+          "chats" : {
+            "description" : "One for each chat, the words said last first.",
+            "items" : {
+              "$ref" : "#/components/schemas/ChatHit"
+            },
+            "type" : "array"
+          },
+          "isReading" : {
+            "description" : "Some chats aren't read yet, so there may be more (`whole`).",
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "chats",
+          "isReading"
+        ],
+        "type" : "object"
+      },
+      "ChatHit" : {
+        "description" : "A chat with what was looked for: the newest line in it that has the words, cut to the part around them.",
+        "properties" : {
+          "agent" : {
+            "type" : "string"
+          },
+          "at" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "isUsers" : {
+            "type" : "boolean"
+          },
+          "line" : {
+            "type" : "string"
+          },
+          "session" : {
+            "description" : "Its row, when it has one.",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "agent",
+          "at",
+          "id",
+          "isUsers",
+          "line",
+          "title"
+        ],
+        "type" : "object"
+      },
       "ChatNotice" : {
         "description" : "A line of a chat that neither the user nor the agent wrote: what the agent's program said about the work.",
         "properties" : {
@@ -5243,6 +5300,10 @@
             "format" : "seconds-since-2001",
             "type" : "number"
           },
+          "byRule" : {
+            "description" : "True while this chat goes on because every one does, not because the user said so of it.",
+            "type" : "boolean"
+          },
           "kind" : {
             "description" : "The limit's name as the agent gives it, such as \"5-hour\", \"weekly\" or \"usage\".",
             "type" : "string"
@@ -5253,6 +5314,10 @@
           },
           "settled" : {
             "description" : "True once the user has dealt with it: handed the work to another agent, or put the strip about it away. nil before.",
+            "type" : "boolean"
+          },
+          "stays" : {
+            "description" : "True once the user said that this chat isn't to go on by itself, though every other does (`SettingKeys.continueAfterLimit`).",
             "type" : "boolean"
           }
         },
@@ -6629,6 +6694,58 @@
         ],
         "type" : "object"
       },
+      "RunningEvent" : {
+        "description" : "The commands the agent sent to the background that still run (`Session.background`), oldest first (`WatchTopic.running`). Those of a remote project aren't known here.",
+        "properties" : {
+          "commands" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RunningEvent.Command"
+            },
+            "type" : "array"
+          },
+          "session" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "commands",
+          "session"
+        ],
+        "type" : "object"
+      },
+      "RunningEvent.Command" : {
+        "properties" : {
+          "command" : {
+            "type" : "string"
+          },
+          "pid" : {
+            "description" : "The shell that runs it.",
+            "type" : "integer"
+          },
+          "ports" : {
+            "description" : "The ports it listens on, it or what it started.",
+            "items" : {
+              "$ref" : "#/components/schemas/PortsList.Port"
+            },
+            "type" : "array"
+          },
+          "printed" : {
+            "description" : "The last lines it printed, when they go to a file.",
+            "type" : "string"
+          },
+          "since" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          }
+        },
+        "required" : [
+          "command",
+          "pid",
+          "ports",
+          "since"
+        ],
+        "type" : "object"
+      },
       "ScriptsList.Result" : {
         "properties" : {
           "digest" : {
@@ -7066,6 +7183,10 @@
           },
           "userWrote" : {
             "type" : "boolean"
+          },
+          "waited" : {
+            "description" : "For how many seconds of the turn that began at `turnAt` the agent waited for an answer. nil for none.",
+            "type" : "number"
           },
           "was" : {
             "items" : {
@@ -10647,6 +10768,7 @@
           "context",
           "limits",
           "commands",
+          "running",
           "subagents",
           "conversation",
           "edits",
@@ -11876,6 +11998,63 @@
         "name" : "result",
         "schema" : {
           "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Finds `query` in what was said in any chat with an agent on this Mac, for ⌘P: also in chats that have no row in Kelp. Shorter than three letters it finds nothing.",
+      "name" : "chat.find",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "Answers once every chat is read, which takes some seconds the first time.",
+          "name" : "whole",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/ChatFind.Result"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Opens a chat that `chat.find` found, to be read: it gets a row, and its agent starts once it is written to.",
+      "name" : "chat.open",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "agent",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "$ref" : "#/components/schemas/Session"
         }
       },
       "x-internal" : true
@@ -19140,6 +19319,14 @@
           }
         },
         {
+          "description" : "The permission mode it starts in, over the agent's own options. An agent without that mode starts as it would.",
+          "name" : "mode",
+          "required" : false,
+          "schema" : {
+            "$ref" : "#/components/schemas/ChatSetup.Mode"
+          }
+        },
+        {
           "name" : "model",
           "required" : false,
           "schema" : {
@@ -19517,6 +19704,17 @@
         },
         {
           "name" : "databases",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "description" : "What the agent left running that the user was told ends with it (`Session.background`). Something else that runs keeps the chat from going back.",
+          "name" : "ends",
           "required" : false,
           "schema" : {
             "items" : {
@@ -20484,6 +20682,34 @@
           "$ref" : "#/components/schemas/Session"
         }
       }
+    },
+    {
+      "description" : "Ends one of them (`pid`) with all it started. To the agent it is as if the command had ended.",
+      "name" : "session.runningStop",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "pid",
+          "required" : true,
+          "schema" : {
+            "type" : "integer"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
     },
     {
       "description" : "Sends `text`, then Enter a beat later (unless `enter` is false), so a TUI takes it as a submit.",
@@ -23691,6 +23917,13 @@
       "name" : "event.routines",
       "params" : {
         "$ref" : "#/components/schemas/RoutinesEvent"
+      }
+    },
+    {
+      "description" : "The commands the agent sent to the background that still run (`Session.background`), oldest first (`WatchTopic.running`). Those of a remote project aren't known here.",
+      "name" : "event.running",
+      "params" : {
+        "$ref" : "#/components/schemas/RunningEvent"
       }
     },
     {

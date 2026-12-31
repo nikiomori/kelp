@@ -102,7 +102,9 @@ final class ChatModel {
         draft.keep(id, in: app)
     }
 
-    var session: Session? { app.session(id) }
+    /// The chat isn't there yet, and starts with its first message (`ChatStart`).
+    var beginning: ChatBeginning?
+    var session: Session? { beginning?.chat ?? app.session(id) }
     var turns: [Turn] { conversation?.turns ?? [] }
     /// What the agent had said when the user's last message came, which belongs above it. Copilot's file has the
     /// message before its turn begins.
@@ -110,6 +112,8 @@ final class ChatModel {
     /// The step it was at as it began to write, in words (`doing`).
     @ObservationIgnored var stepOver: String?
     var working: Bool { session?.status == .working }
+    /// The last message goes again (`goOn`).
+    var goesOn = false
 
     /// Where the pages were drawn (`drawnPages`) when the user scrolled up from the chat's end. They stay there too
     /// until the user is back: one that goes takes away its room, and the words under it would move as they are read.
@@ -146,6 +150,8 @@ final class ChatModel {
     var lastOver: String?
     /// The turns Kelp has the files from before, newest first, as the last one left them (`readTurns`).
     var turnsKept: [SessionTurns.Mark] = []
+    /// The commands the agent left running (`WatchTopic.running`).
+    var leftRunning: [ChatCommand] { app.latest(RunningEvent.self, id)?.commands ?? [] }
 
     /// The messages shown in another language, by their turn (`ChatTranslation`).
     var translations: [String: ChatTranslation] = [:]

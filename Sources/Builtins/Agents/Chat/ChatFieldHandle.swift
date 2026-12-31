@@ -22,6 +22,7 @@ extension ChatField {
         /// The one that takes what is typed over words of the page: the message being changed comes first.
         var written: Handle { changed ?? self }
         private(set) var hasKeys = false
+        var onKeys: ((Bool) -> Void)?
         /// The view behind the conversation (`ChatBehind`).
         weak var behind: ChatBehind.Inside?
         func focus(atEnd: Bool = true) {
@@ -61,7 +62,10 @@ extension ChatField {
         /// The field it is for, and the list over it.
         func hold(_ prompt: StartPrompt, _ list: ChatPicker) {
             (self.prompt, self.list) = (prompt, list)
-            prompt.onFocus = { [weak self] in self?.hasKeys = $0 }
+            prompt.onFocus = { [weak self] in
+                self?.hasKeys = $0
+                self?.onKeys?($0)
+            }
             prompt.onWindow = { [weak self, weak prompt] in
                 guard let self, let prompt, let window = prompt.window else { return }
                 if late.come(in: window) {
@@ -89,6 +93,6 @@ extension ChatField {
     static func width(of text: String) -> CGFloat? {
         guard !text.contains(where: \.isNewline) else { return nil }
         let words = text as NSString
-        return ceil(words.size(withAttributes: [.font: NSFont.ui(TextSize.reading)]).width) + Metrics.gapTight
+        return ceil(words.size(withAttributes: [.font: NSFont.chat(TextSize.reading)]).width) + Metrics.gapTight
     }
 }

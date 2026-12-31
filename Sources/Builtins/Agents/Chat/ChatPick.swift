@@ -278,7 +278,7 @@ struct ChatPickList: View {
     }
 
     private func title(_ row: ChatPick.Row) -> some View {
-        Text(verbatim: row.title).font(.ui(TextSize.row, weight: .medium)).lineLimit(1)
+        Text(verbatim: row.title).font(.chat(TextSize.row, weight: .medium)).lineLimit(1)
     }
 
     private func words(_ row: ChatPick.Row) -> some View {
@@ -306,7 +306,7 @@ struct ChatPickList: View {
                 }
             }
         }
-        .font(.ui(TextSize.row))
+        .font(.chat(TextSize.row))
         .padding(.horizontal, Metrics.gapWide).frame(height: Metrics.rowSection)
     }
 }

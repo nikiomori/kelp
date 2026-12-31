@@ -155,8 +155,10 @@ final class Sessions: Sendable, WorkspaceSessions {
         var origin: String?   // the old session's origin on a restart; else the caller's session (`Sessions.asker`)
         var role: SessionRole?   // the job it's started for (a reviewer); a restart keeps the old one's
         // `Session`'s; a restart keeps the old's
+        var mode: ChatSetup.Mode?   // `SessionCreate`'s
         var env: [String: String]?, kelpProfile: String?, pages: [String]?, given: [String]?, was: [String]?
         var earlier: [EarlierChat]?
+        var isAsleep = false   // only its record is made: its agent starts once it is written to (`chat.open`)
 
         init() {}
 
@@ -185,7 +187,7 @@ final class Sessions: Sendable, WorkspaceSessions {
     @discardableResult
     func spawn(cwd: String, manifest: AgentManifest, worktreeId: String?, _ launch: Launch = Launch()) throws -> Session
     {
-        var argv = launch.argv ?? manifest.argv(model: launch.model, effort: launch.effort)
+        var argv = launch.argv ?? manifest.argv(model: launch.model, effort: launch.effort, mode: launch.mode)
         var rec = Session(
             worktreeId: worktreeId, cwd: cwd, command: argv.joined(separator: " "), agent: manifest.id,
             title: launch.title ?? "", titleManual: launch.title != nil && !launch.titleIsAuto,
@@ -218,6 +220,10 @@ final class Sessions: Sendable, WorkspaceSessions {
         // A remote agent runs in its own tmux on the host, so a dropped connection or a daemon restart doesn't stop it.
         if !local, launch.onHostInTmux || Session.isAgent(manifest.id) {
             rec.tmux = launch.tmux ?? Tmux.own()
+        }
+        if launch.isAsleep {
+            rec.status = .paused
+            return try store.save(rec)
         }
         var env = setup.launchEnv(manifest, rec)
         let run = try setup.launch(argv, cwd: cwd, manifest: manifest, tmux: rec.tmux, env: &env)

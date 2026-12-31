@@ -34,7 +34,7 @@ struct AskCard: View {
                     session.summary.isEmpty
                         ? String(localized: "Needs your input") : said[session.summary] ?? session.summary)
                 if let bot = session.bot {
-                    Text("Only OpenBot can take this answer.").font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                    Text("Only OpenBot can take this answer.").font(.chat(TextSize.body)).foregroundStyle(.secondary)
                         .padding(.horizontal, Metrics.gapWide)
                     look(String(localized: "Open in OpenBot")) { PreviewLinks.openInOpenBot(bot) }
                 } else {
@@ -80,7 +80,7 @@ struct AskCard: View {
     @ViewBuilder private var asked: some View {
         if let whole = session.asksWhole {
             ScrollView {
-                Text(verbatim: whole).font(.uiMono(TextSize.row)).textSelection(.enabled)
+                Text(verbatim: whole).font(.chatMono(TextSize.row)).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.gapWide)
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -88,7 +88,7 @@ struct AskCard: View {
         }
         if let change = model.asking { AskedLines(model: model, change: change, part: part) }
         if let note = session.asksNote {
-            Text(verbatim: said[note] ?? note).font(.ui(TextSize.body)).foregroundStyle(.secondary)
+            Text(verbatim: said[note] ?? note).font(.chat(TextSize.body)).foregroundStyle(.secondary)
                 .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Metrics.gapWide)
         }
@@ -119,7 +119,7 @@ struct AskCard: View {
             .padding(.horizontal, Metrics.gapWide)
         }
         if let kept = StripModel.forSession(session) {
-            Text("This Session allows \(kept) until this chat ends.").font(.ui(TextSize.caption))
+            Text("This Session allows \(kept) until this chat ends.").font(.chat(TextSize.caption))
                 .foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
         }
         if session.asksWhole != nil || model.asking != nil || routine != nil || asks.detail == nil {
@@ -128,7 +128,7 @@ struct AskCard: View {
     }
 
     private func command(_ text: String) -> some View {
-        Text(verbatim: text).font(.uiMono(TextSize.row)).textSelection(.enabled)
+        Text(verbatim: text).font(.chatMono(TextSize.row)).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -165,13 +165,13 @@ struct RoutineAsked: View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             if named {
                 Text("\(Text(verbatim: ask.name)) \(Text(verbatim: "· " + ask.who).foregroundStyle(.secondary))")
-                    .font(.ui(TextSize.body))
+                    .font(.chat(TextSize.body))
             }
-            block(ask.prompt, .ui(TextSize.body))
+            block(ask.prompt, .chat(TextSize.body))
             if let command = ask.command {
                 VStack(alignment: .leading, spacing: Metrics.gapTight) {
-                    Text(verbatim: Self.runs(ask)).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
-                    block(command, .uiMono(TextSize.row))
+                    Text(verbatim: Self.runs(ask)).font(.chat(TextSize.caption)).foregroundStyle(.secondary)
+                    block(command, .chatMono(TextSize.row))
                 }
             }
         }
@@ -191,7 +191,7 @@ struct AskTitle: View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
             Circle().fill(Color(nsColor: .needsYou)).frame(width: Metrics.dotState, height: Metrics.dotState)
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] + Metrics.hairline }.accessibilityHidden(true)
-            Text(verbatim: text).font(.ui(TextSize.heading, weight: .semibold))
+            Text(verbatim: text).font(.chat(TextSize.heading, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
         .padding(.horizontal, Metrics.gapWide)
@@ -228,18 +228,18 @@ struct AnswerRow: View {
                         WordsRow(gap: Metrics.lineGap, under: .leading) {
                             words
                         } end: {
-                            Text("Recommended").font(.ui(TextSize.row)).foregroundStyle(.secondary).fixedSize()
+                            Text("Recommended").font(.chat(TextSize.row)).foregroundStyle(.secondary).fixedSize()
                         }
                     } else {
                         words
                     }
                     if !note.isEmpty {
-                        Text(verbatim: said[note] ?? note).font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                        Text(verbatim: said[note] ?? note).font(.chat(TextSize.body)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-            .font(.ui(TextSize.reading))
+            .font(.chat(TextSize.reading))
             .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gapWide)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(

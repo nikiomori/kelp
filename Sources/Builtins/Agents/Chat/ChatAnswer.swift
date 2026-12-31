@@ -94,6 +94,11 @@ struct ChatAnswer: Equatable {
         Duration.seconds(max(1, seconds.rounded())).formatted(
             .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
     }
+    /// In whole minutes that are over.
+    static func minutes(_ seconds: Double) -> String {
+        Duration.seconds(60 * (seconds.rounded() / 60).rounded(.down)).formatted(
+            .units(allowed: [.hours, .minutes], width: .abbreviated))
+    }
 }
 
 /// Under an answer: when it came, then copy it, read it in another language, go on from it in another chat, put the
@@ -117,7 +122,7 @@ struct ChatActs: View {
 
     private func said(_ words: [String]) -> some View {
         HStack(spacing: Metrics.inset) { ForEach(words, id: \.self) { Text(verbatim: $0) } }
-            .font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
+            .font(.chat(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
             .padding(.trailing, Metrics.gapWide)
     }
 
@@ -202,12 +207,12 @@ struct ChatThought: View {
                     Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }
-                .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                .font(.chat(TextSize.row)).foregroundStyle(.secondary)
             }
             .buttonStyle(PointerButtonStyle(flush: true))
             .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
             if open {
-                ChatSaid(thought.text, model).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                ChatSaid(thought.text, model).font(.chat(TextSize.row)).foregroundStyle(.secondary)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, Metrics.inset)
             }

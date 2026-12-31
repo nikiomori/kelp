@@ -104,13 +104,16 @@ package struct QuickItem {
     let note: String
     /// The title is machine text (a line a terminal printed), set in the monospaced face.
     let mono: Bool
+    /// A line under the title, which makes the row a taller one: words with what was typed in them.
+    let line: String?
     /// A view at the row's end, such as a database's stage.
     let accessory: (@MainActor () -> NSView?)?
     let open: () -> Void, split: (() -> Void)?
 
     package init(
         _ title: String, detail: String, icon: String = "", image: NSImage? = nil, note: String = "",
-        mono: Bool = false, accessory: (@MainActor () -> NSView?)? = nil, open: @escaping () -> Void,
+        mono: Bool = false, line: String? = nil, accessory: (@MainActor () -> NSView?)? = nil,
+        open: @escaping () -> Void,
         split: (() -> Void)? = nil
     ) {
         self.title = title
@@ -119,6 +122,7 @@ package struct QuickItem {
         self.image = image
         self.note = note
         self.mono = mono
+        self.line = line
         self.accessory = accessory
         self.open = open
         self.split = split
@@ -126,12 +130,18 @@ package struct QuickItem {
 }
 
 /// A built-in's rows for whatever is typed in ⌘P, under `heading` (English, shown translated) after ⌘P's own matches.
-/// The rows are asked for again on every key; an empty list shows no heading.
+/// The rows are asked for again on every key, and at once while there `isMore` to come: they are answered then once
+/// there is. An empty list shows no heading.
 package struct QuickSection {
     let heading: String
     let rows: @MainActor (_ typed: String) async -> [QuickItem]
-    package init(_ heading: String, rows: @escaping @MainActor (_ typed: String) async -> [QuickItem]) {
+    let isMore: @MainActor () -> Bool
+    package init(
+        _ heading: String, isMore: @escaping @MainActor () -> Bool = { false },
+        rows: @escaping @MainActor (_ typed: String) async -> [QuickItem]
+    ) {
         self.heading = heading
+        self.isMore = isMore
         self.rows = rows
     }
 }

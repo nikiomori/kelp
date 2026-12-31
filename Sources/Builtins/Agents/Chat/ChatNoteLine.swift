@@ -23,7 +23,7 @@ struct ChatNoteLine: View {
             }
             if open, let more = told.more {
                 Group { if isWritten { ChatSaid(more, model) } else { Text(verbatim: more) } }
-                    .font(.ui(TextSize.row)).foregroundStyle(.secondary).textSelection(.enabled)
+                    .font(.chat(TextSize.row)).foregroundStyle(.secondary).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true).padding(.leading, Metrics.inset)
             }
         }
@@ -59,7 +59,7 @@ struct ChatNoteLine: View {
                     .rotationEffect(.degrees(open ? 90 : 0))
             }
         }
-        .font(.ui(TextSize.row)).foregroundStyle(color)
+        .font(.chat(TextSize.row)).foregroundStyle(color)
     }
 
     private var text: Text {
@@ -71,7 +71,7 @@ struct ChatNoteLine: View {
         case .allowed, .denied:
             let asked = StripModel.permission(note.text ?? "")
             let what = asked.detail ?? note.text?.replacing(/^Allow (.*)\?$/) { $0.1 } ?? ""
-            let command = Text(verbatim: what).font(.uiMono(TextSize.row))
+            let command = Text(verbatim: what).font(.chatMono(TextSize.row))
             let said =
                 note.kind == .denied
                 ? String(localized: "Denied (command)", defaultValue: "Denied")

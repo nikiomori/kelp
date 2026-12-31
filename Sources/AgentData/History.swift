@@ -79,7 +79,8 @@ public enum ClaudeHistory {
         return root.appendingPathComponent(String(real.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" }))
     }
 
-    private static func isScripted(_ url: URL) -> Bool {
+    /// Whether the conversation in `url` is a script's (`claude -p`).
+    public static func isScripted(_ url: URL) -> Bool {
         let head = Data(head: 8192, of: url) ?? Data()
         return String(bytes: head, encoding: .utf8)?.contains(#""entrypoint":"sdk-"#) == true
     }

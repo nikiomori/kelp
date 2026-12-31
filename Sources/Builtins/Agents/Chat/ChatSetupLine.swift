@@ -20,7 +20,7 @@ struct ChatSetupLine: View {
             context
             if when == nil { engine }
         }
-        .font(.ui(TextSize.body)).lineLimit(1)
+        .font(.chat(TextSize.body)).lineLimit(1)
     }
 
     /// In a pane too narrow for one line, the model stands over the mode, and the context at that line's end.
@@ -40,7 +40,7 @@ struct ChatSetupLine: View {
                 send
             }
         }
-        .font(.ui(TextSize.body)).lineLimit(1)
+        .font(.chat(TextSize.body)).lineLimit(1)
     }
 
     @ViewBuilder private var mode: some View {

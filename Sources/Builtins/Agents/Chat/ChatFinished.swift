@@ -17,13 +17,13 @@ struct ChatFinished: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
                     Text("In \(app.repo(place.repoId)?.baseBranch ?? "main")")
-                        .font(.ui(TextSize.body, weight: .semibold))
-                    Text("Finished, \(LimitStop.clock(at))").font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                        .font(.chat(TextSize.body, weight: .semibold))
+                    Text("Finished, \(LimitStop.clock(at))").font(.chat(TextSize.caption)).foregroundStyle(.secondary)
                 }
                 .lineLimit(1)
                 Spacer(minLength: Metrics.gapWide)
                 Button("Keep Open") { Task { await app.call(SessionKeep(id: session.id)) } }
-                    .buttonStyle(PointerButtonStyle()).font(.ui(TextSize.row))
+                    .buttonStyle(PointerButtonStyle()).font(.chat(TextSize.row))
                 Button("Close Chat") { WorkspaceActions(app).archive(place) }.buttonStyle(BarButtonStyle())
             }
             .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gap)

@@ -42,8 +42,6 @@ final class EditorArea: NSViewController {
     var closed: Set<String> = []
     /// Tabs asking before they close: a second ⌘W meanwhile doesn't ask again.
     var closing: Set<String> = []
-    /// What's typed in the empty workspace's field.
-    var startDraft = ""
     /// The group shown alone (⇧⌘↩), not saved: a relaunch shows every pane.
     var zoomed: String?
     /// Your tab while something opens aside: it stays in sight in a zoomed pane, or the one beside a web page.
@@ -525,26 +523,19 @@ final class EditorArea: NSViewController {
     static var commandClick: Bool { NSApp.currentEvent?.isClick(with: .command) == true }
     /// What a click on an agent does (the button at the end of the tabs, "+", the empty screen): it starts here, and
     /// with ⌘ held (`elsewhere`) in a new group of this project.
-    func startAgent(
-        _ agent: String? = nil, prompt: String? = nil, pasted: [String]? = nil,
-        elsewhere: Bool = EditorArea.commandClick
-    ) {
-        guard elsewhere else { return starter.newAgent(agent, prompt: prompt, pasted: pasted) }
-        app.workbench.newChatInGroup(
-            repo: worktree?.repoId, agent: agent ?? app.catalog.defaultAgent(in: worktree),
-            prompt: prompt?.isEmpty == false ? prompt : nil, pasted: pasted)
+    func startAgent(_ agent: String? = nil, elsewhere: Bool = EditorArea.commandClick) {
+        guard elsewhere else { return starter.newAgent(agent) }
+        app.workbench.newChatInGroup(repo: worktree?.repoId, agent: agent ?? app.catalog.defaultAgent(in: worktree))
     }
 
     private func showStart() {
         guard start == nil, let worktree else { return }
-        let startView = StartView(app: app, worktree: worktree)
-        startView.onAgent = { [weak self] agent in self?.startAgent(agent) }
-        startView.onPrompt = { [weak self] agent, text, pasted in
-            self?.startDraft = ""
-            self?.startAgent(agent, prompt: text, pasted: pasted)
+        let startView = StartView(app: app, worktree: worktree) { [weak self] order in
+            guard let self else { return false }
+            guard order.elsewhere else { return await starter.start(order) }
+            return await app.workbench.newChatInGroup(repo: self.worktree?.repoId, order)
         }
-        startView.draft = startDraft
-        startView.onDraft = { [weak self] in self?.startDraft = $0 }
+        startView.onAgent = { [weak self] agent in self?.startAgent(agent) }
         startView.onOpen = { [weak self] uri in
             if TabURI.runs(uri) { self?.runURI(uri) } else { self?.open(uri) }
         }

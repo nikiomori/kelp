@@ -91,6 +91,15 @@ struct ChatReader: Sendable {
     /// How much was said in what was read, in bytes.
     var said: Int { reader.turns.reduce(0) { $0 + $1.text.utf8.count } }
 
+    /// The messages and the answers alone.
+    var words: [SessionConversation.Turn] {
+        zip(reader.turns, reader.sources).filter { $0.0.role != .did && !$0.0.text.isEmpty }.map { turn, source in
+            .init(
+                id: source.at ?? "", role: .init(rawValue: turn.role.rawValue) ?? .agent, text: turn.text,
+                at: JSONL.date(source.at))
+        }
+    }
+
     /// Reads the whole lines that follow what was read before.
     mutating func read(_ data: Data) {
         log.read(data)

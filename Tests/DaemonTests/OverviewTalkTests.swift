@@ -225,8 +225,10 @@ func overviewsAgentEditsNoFiles(id: String, asks: [String], without: [String]) t
     try r.rights { $0.userSent() }
     var flagged = SessionCreate(worktreeId: r.workspace.id, agent: "fake")
     flagged.args = ["--dangerously-skip-permissions"]
+    var free = SessionCreate(worktreeId: r.workspace.id, agent: "fake")
+    free.mode = .acceptEdits
     let never: [any Answered] = [
-        flagged, SessionCreate(worktreeId: r.workspace.id, command: "rm -rf build"),
+        flagged, free, SessionCreate(worktreeId: r.workspace.id, command: "rm -rf build"),
         SessionCreate(worktreeId: r.workspace.id, agent: Session.shellAgent),
         SessionSend(id: r.chat.id, text: "go on"),   // its own words, which would count as the user's
         SessionWrite(id: r.chat.id, text: "go on\r"), SessionKill(id: r.chat.id),

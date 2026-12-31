@@ -2,12 +2,6 @@ import Core
 import Foundation
 import KelpKit
 
-extension LimitHit {
-    /// When the limit resets, if that can be told. The time is read relative to when the session stopped, so "3pm"
-    /// still means that day's 3pm once it has passed.
-    var resetAt: Date? { resets.flatMap { ResetTime.parse($0, now: at) } }
-}
-
 /// The words for a session a plan limit stopped: the line on its row, its banner, and its title (`PlanWords`, for the
 /// shell). Its strip also says who could go on with its work.
 enum LimitStop {
