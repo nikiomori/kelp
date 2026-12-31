@@ -196,6 +196,7 @@ private struct AddPictures: View {
 /// The pictures that go or went with what the user says. A click shows one large, and × takes one off that isn't sent
 /// yet.
 struct SaidPictures: View {
+    private static let small = CGSize(width: Metrics.tileFile, height: Metrics.tileFile)
     let files: [String]
     var remove: ((String) -> Void)?
     var body: some View {
@@ -205,9 +206,8 @@ struct SaidPictures: View {
                     Button {
                         PathQuickLook.show(URL(fileURLWithPath: file))
                     } label: {
-                        DraftPicture(path: file).frame(maxHeight: Metrics.smallPage.height)
+                        DraftPicture(path: file, room: remove == nil ? Metrics.smallPage : Self.small)
                             .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
-                            .fixedSize()
                     }
                     .buttonStyle(PointerButtonStyle(flush: true))
                     .accessibilityLabel((file as NSString).lastPathComponent)
@@ -228,7 +228,7 @@ struct SaidPictures: View {
                     }
                 }
             }
-            .padding(.top, remove == nil ? 0 : Metrics.gapTight)
+            .padding(.top, Metrics.gapTight)
         }
     }
 }

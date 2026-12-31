@@ -34,7 +34,7 @@ private func ago(_ minutes: Double) -> Date { Date().addingTimeInterval(-minutes
     if passedOn { said.append(TreeTalk(who: .manager, words: "Put it beside the name.", draft: 1)) }
     var draft = TreeDraft(words: "Where should it be?", options: [])
     draft.made = ago(20)
-    for at in said.indices { said[at].at = ago(10 - Double(at)) }
+    for at in said.indices { said[at].at = ago(passedOn ? 10 - Double(at) : 0) }   // unread for long, the draft would ask again
     let (app, model) = try withADraft([draft], talk: said)
     if passedOn {
         changeGoal(app, "share") { $0.tasks[0].state = .working }
@@ -118,7 +118,8 @@ func whatComesNextForATask(state: TreeTask.State, managed: Bool, ahead: [String]
     changeGoal(app, "share") {
         $0.questions = [TreeQuestion(id: 1, text: "Which picture did you mean?", choices: [], holds: ["share"])]
     }
-    let need = try #require(stage(app, model).desk.needs.first)
+    let desk = stage(app, model).desk, need = try #require(desk.needs.first)
+    #expect(desk.works.allSatisfy { $0.task == nil })   // it waits for the user and nobody else
     #expect(NeedRow.name(need) == "Share a station" && NeedRow.verb(need) == "Asks you")
     let page = words(app, model, place)
     for part in ["Which picture did you mean?", "Your answer", "Send"] { #expect(page.contains(part), "\(part)") }

@@ -175,6 +175,7 @@ struct TaskSteps: View {
     let steps: [TaskStep]
     /// What a click on the step that goes on shows.
     var now: (() -> Void)?
+    var gap = Metrics.inset
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -201,9 +202,9 @@ struct TaskSteps: View {
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, Metrics.inset)
+                    .padding(.bottom, gap)
                     if let time = step.since.map({ OverviewRow.span($0) }) ?? step.at.map({ LimitStop.clock($0) }) {
-                        Text(verbatim: time).font(.ui(TextSize.row).monospacedDigit()).foregroundStyle(.tertiary)
+                        Text(verbatim: time).font(.ui(TextSize.row).monospacedDigit()).foregroundStyle(.secondary)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)

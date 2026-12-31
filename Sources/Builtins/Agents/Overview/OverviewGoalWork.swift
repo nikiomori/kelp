@@ -63,7 +63,7 @@ struct GoalWork: View {
         StageFrame {
             head(String(localized: "Later"))
         } content: {
-            NewTasks(app: app, tree: tree) { [place = stage.place] in place.back() }
+            NewTasks(app: app, tree: tree, then: { [place = stage.place] in place.back() })
         } foot: {
         }
     }

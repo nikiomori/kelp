@@ -126,9 +126,11 @@ struct FootLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let (sizes, inRow) = plan(bounds.width, subviews)
         var at = CGPoint(x: bounds.minX, y: bounds.minY)
+        let line = min(bounds.height, Metrics.rowMenu)   // the buttons stay by the field's last line
         for (part, size) in zip(subviews, sizes) {
             if inRow {
-                part.place(at: CGPoint(x: at.x, y: bounds.midY), anchor: .leading, proposal: .init(size))
+                let middle = bounds.maxY - max(size.height, line) / 2
+                part.place(at: CGPoint(x: at.x, y: middle), anchor: .leading, proposal: .init(size))
                 at.x += size.width + gap
             } else {
                 part.place(at: CGPoint(x: bounds.maxX, y: at.y), anchor: .topTrailing, proposal: .init(size))

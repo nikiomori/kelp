@@ -64,7 +64,10 @@ struct OverviewDesk {
         let singles = rest.filter { works($0.session) && !atTasks.contains($0.session.id) }
         self.singles = singles
         let passed = trees.filter { !$0.state.isOver }.flatMap { tree in
-            tree.tasks.filter { $0.state == .drafted && !tree.asksDraft($0, in: manager, now: now) }.map {
+            tree.tasks.filter { task in
+                task.state == .drafted && !tree.asksDraft(task, in: manager, now: now)
+                    && tree.question(holding: task) == nil
+            }.map {
                 OverviewWork(session: app.chat(of: $0), tree: tree, task: $0, isPassedOn: true)
             }
         }

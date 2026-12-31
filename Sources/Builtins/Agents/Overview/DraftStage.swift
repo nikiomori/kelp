@@ -268,17 +268,23 @@ private struct DraftEdge: View {
 /// A picture an agent made, whole, from the copy Kelp keeps.
 struct DraftPicture: View {
     let path: String
+    /// The room it fills as far as its shape lets it. Without one it takes what there is.
+    var room: CGSize?
     @State private var image: NSImage?
     @State private var isMissing = false
     var body: some View {
         Group {
-            if let image {
+            if let image, let room {
+                let scale = min(room.width / image.size.width, room.height / image.size.height, 1)
+                Image(nsImage: image).resizable()
+                    .frame(width: image.size.width * scale, height: image.size.height * scale)
+            } else if let image {
                 Image(nsImage: image).resizable().scaledToFit()
                     .frame(maxWidth: image.size.width, maxHeight: min(image.size.height, Metrics.chatPicture))
             } else if isMissing {
                 Text("No picture").font(.ui(TextSize.row)).foregroundStyle(.secondary)
             } else {
-                Color.clear.frame(height: Metrics.chatPictureRow)
+                Color.clear.frame(width: room?.width, height: room?.height ?? Metrics.chatPictureRow)
             }
         }
         .accessibilityHidden(true)

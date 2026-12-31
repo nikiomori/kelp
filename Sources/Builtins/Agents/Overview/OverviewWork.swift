@@ -92,7 +92,7 @@ struct AtWorkRow: View {
                 work.task == nil ? "" : isOpen ? String(localized: "Expanded") : String(localized: "Collapsed"))
             if isOpen, let tree = work.tree, let task = work.task {
                 let steps = TaskStep.way(task, in: tree, work: work, stage: stage)
-                TaskSteps(steps: steps, now: now(task))
+                TaskSteps(steps: steps, now: now(task), gap: Metrics.blockGap)
                     .padding(.horizontal, Metrics.chatGap).padding(.top, Metrics.gap).transition(.opacity)
             }
         }
