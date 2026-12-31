@@ -197,8 +197,13 @@ func aPlanIsShownOnceItIsWhole(changed: TimeInterval?, status: AgentStatus?, now
     (chat.turnAt, chat.statusAt) = (.distantPast, .distantPast)   // told apart from what comes, however soon it does
     for status in [AgentStatus.waiting, .working] { chat.status = status }
     #expect(chat.turnAt == .distantPast && chat.statusAt != .distantPast)
+    #expect(chat.waited.map { $0 < 5 } == true)   // working before the question is no wait
+    chat.status = .waiting
+    chat.statusAt = Date() - 60
+    chat.status = .working
+    #expect(chat.waited.map { $0 >= 60 && $0 < 65 } == true)
     for status in [AgentStatus.done, .working] { chat.status = status }
-    #expect(chat.turnAt != .distantPast)
+    #expect(chat.turnAt != .distantPast && chat.waited == nil)
 }
 
 /// What stands under Needs You: the first plan, then only what is new, a question, and a task its agent left stuck.

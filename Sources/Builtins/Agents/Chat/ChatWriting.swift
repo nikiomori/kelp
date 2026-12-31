@@ -88,7 +88,7 @@ struct ChatWriting: View {
                     }
                 }
                 line { settings }
-                settings.stacked(attach, button)
+                settings.stacked(attach, HStack(spacing: Metrics.inset) { end })
             }
         } else {
             line { if showsWhen { when } }
@@ -96,7 +96,11 @@ struct ChatWriting: View {
     }
     /// As wide as the settings on one line, with nothing to see.
     private var atRest: some View {
-        line { if let setup { ChatSetupLine(model: model, setup: setup, isMeasure: true) } }.hidden()
+        HStack(spacing: Metrics.inset) {
+            line { if let setup { ChatSetupLine(model: model, setup: setup, isMeasure: true) } }
+            if !stops { time }
+        }
+        .hidden()
     }
     /// What the chat runs with. nil until any of it is known.
     private var setup: ChatSetup? { model.setup == ChatSetup() ? nil : model.setup }
@@ -107,7 +111,24 @@ struct ChatWriting: View {
                 attach.padding(.trailing, -Metrics.gapTight)   // its sign, not its square, stands as far as the rest
             }
             settings()
-            button
+            end
+        }
+    }
+    /// Beside the button that would end the turn stands how long it goes on.
+    @ViewBuilder private var end: some View {
+        if stops { time }
+        button
+    }
+    /// After the first minute, without the time the agent waited for an answer.
+    @ViewBuilder private var time: some View {
+        if let since = model.workedSince {
+            TimelineView(.periodic(from: since, by: 60)) {
+                let worked = $0.date.timeIntervalSince(since)
+                if worked.rounded() >= 60 {
+                    Text(verbatim: ChatAnswer.minutes(worked))
+                        .font(.ui(TextSize.body).monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                }
+            }
         }
     }
 
@@ -132,10 +153,10 @@ struct ChatWriting: View {
         .buttonStyle(IconButtonStyle(String(localized: "Insert File…"))).control(of: model)
     }
 
+    private var stops: Bool { model.working && model.draft.isEmpty && !model.isBot }
     /// Sends, or stops the agent while it works and nothing is typed. Stop and words ready to go are never fainter.
     private var button: some View {
-        let empty = model.sendsEdit || model.draft.isEmpty && model.comments.isEmpty,
-            stops = model.working && model.draft.isEmpty && !model.isBot
+        let empty = model.sendsEdit || model.draft.isEmpty && model.comments.isEmpty
         return Button {
             if stops { Task { if let back = await model.stop() { field.putBack(back, model) } } } else { field.send() }
         } label: {

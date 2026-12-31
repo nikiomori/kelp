@@ -7176,6 +7176,10 @@
           "userWrote" : {
             "type" : "boolean"
           },
+          "waited" : {
+            "description" : "For how many seconds of the turn that began at `turnAt` the agent waited for an answer. nil for none.",
+            "type" : "number"
+          },
           "was" : {
             "items" : {
               "type" : "string"

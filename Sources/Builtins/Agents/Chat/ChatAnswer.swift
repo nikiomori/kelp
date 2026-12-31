@@ -81,6 +81,11 @@ struct ChatAnswer: Equatable {
         Duration.seconds(max(1, seconds.rounded())).formatted(
             .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
     }
+    /// In whole minutes that are over.
+    static func minutes(_ seconds: Double) -> String {
+        Duration.seconds(60 * (seconds.rounded() / 60).rounded(.down)).formatted(
+            .units(allowed: [.hours, .minutes], width: .abbreviated))
+    }
 }
 
 /// Under an answer: when it came, then copy it, read it in another language, go on from it in another chat, put the
