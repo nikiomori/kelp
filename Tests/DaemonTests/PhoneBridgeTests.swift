@@ -701,3 +701,10 @@ private func aPhoneWritesAndRunsATask(
         #expect(fields["lastReply"] == .null && (fields["unreadable"] == .bool(true)) == unreadable, "\(agent)")
     }
 }
+
+/// A phone shows the task and the user's words, not what Kelp told the agent of it.
+@Test func aPhoneShowsATaskWithoutItsInstructions() {
+    let sent = TaskBrief(title: "Share", words: "As a link.", wrote: "share").message(telling: "kelp tree draft")
+    let turn = ConversationTurns.Turn(role: .user, text: sent)
+    #expect(turn.shown["text"]?.string == "Share\n\nAs a link.\n\n“share”" && turn.text == sent)
+}

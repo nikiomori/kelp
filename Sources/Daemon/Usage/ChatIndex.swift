@@ -179,10 +179,11 @@ final class ChatIndex: Sendable {
             sql: "INSERT INTO runs (first, last, chat) VALUES (?, ?, ?)",
             arguments: [first, first + Int64(said.count) - 1, number])
         for (at, turn) in said.enumerated() {
+            let isUsers = turn.role == .user
             try db.execute(
                 sql: "INSERT INTO said (rowid, words, chat, isUsers, at) VALUES (?, ?, ?, ?, ?)",
                 arguments: [
-                    first + Int64(at), plain(turn.text), number, turn.role == .user,
+                    first + Int64(at), plain(isUsers ? TaskBrief.shown(turn.text) : turn.text), number, isUsers,
                     (turn.at ?? place.at).timeIntervalSince1970
                 ])
         }

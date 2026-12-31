@@ -11,7 +11,7 @@ struct ChatEdit: Equatable {
     static let title = String(
         localized: "Edit (message)", defaultValue: "Edit", comment: "The button by a message the user sent")
     var turn: String, place: Place
-    /// The message's words, and what went with them (the review comments), as it was sent.
+    /// The message's words, and what went with them (the review comments, what Kelp told the agent), as it was sent.
     var draft: ChatDraft, rest: String?
     /// The files that can be put back as they were before the message, and whether they are to be.
     var files: Files?, putsBack = true
@@ -65,8 +65,8 @@ extension ChatModel {
             guard let whole = read?.turns.first(where: { $0.id == turn.id }) else { return nil }
             text = whole.text
         }
-        let (words, extras, comments) = PromptBand.split(text, ChatPicture.all(turn.steps))
-        let rest = [extras, comments].compactMap(\.self).joined(separator: "\n\n")
+        let (words, told, extras, comments) = PromptBand.split(text, ChatPicture.all(turn.steps))
+        let rest = [told, extras, comments].compactMap(\.self).joined(separator: "\n\n")
         return (ChatDraft(text: words, files: await files(of: turn)), rest.isEmpty ? nil : rest)
     }
 

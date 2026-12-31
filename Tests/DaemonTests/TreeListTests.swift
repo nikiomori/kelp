@@ -76,7 +76,7 @@ private let fake = {
     var tree = TaskTree(repoId: "r", words: "Fix the typo on the pricing page")
     try tree.add(.init(id: "typo", title: "Typo", words: "Fix it.", done: "It reads well."))
     let alone = tree.prompt(for: tree.tasks[0])
-    #expect(alone.contains("The user wrote: Fix the typo on the pricing page") && !alone.contains("one part of"))
+    #expect(alone.contains("The user wrote: “Fix the typo on the pricing page”") && !alone.contains("one part of"))
     try tree.add(.init(id: "share", title: "Share", words: "Share it.", done: "It shares."))
     #expect(tree.prompt(for: tree.tasks[0]).contains("This is one part of"))
 

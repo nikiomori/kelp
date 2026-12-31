@@ -121,6 +121,16 @@ func wordsSaidInAChatAreFound(query: String, lines: [String]) async throws {
     #expect(try await find("ladder", d).map(\.id) == ["next"])
 }
 
+/// A task's chat is found by the task and the user's words, not by what Kelp told its agent.
+@Test func whatKelpToldAnAgentIsntFound() async throws {
+    let root = tmp(), d = try daemon(chats: root)
+    let brief = TaskBrief(title: "Hang the lantern", words: "By the shed door", wrote: "before it gets dark")
+    try chat(root, "task", [("user", brief.message(telling: "Tick off each step with kelp task done"))])
+    #expect(try await find("shed door", d).map(\.id) == ["task"])
+    #expect(try await find("before it gets", d).map(\.id) == ["task"])
+    #expect(try await find("Tick off", d).isEmpty)
+}
+
 /// The copy of what was said is the user's alone, and made again when it's gone.
 @Test func theIndexIsTheUsersAlone() async throws {
     let root = tmp()

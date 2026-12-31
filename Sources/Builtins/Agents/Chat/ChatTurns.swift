@@ -147,17 +147,19 @@ struct PromptBand: View {
     let model: ChatModel
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let (words, extras, comments) = Self.split(text, pictures)
+        let (words, told, extras, comments) = Self.split(text, pictures)
         let pages = extras.map(ChatWebPage.all) ?? []
         VStack(alignment: .leading, spacing: Metrics.inset) {
-            band(words, extras, comments, pages)
+            band(words, told, extras, comments, pages)
             ForEach(pages, id: \.address) {
                 ChatPageLine(page: $0, model: model).padding(.horizontal, Metrics.chatGap)
             }
         }
     }
 
-    private func band(_ words: String, _ extras: String?, _ comments: String?, _ pages: [ChatWebPage]) -> some View {
+    private func band(
+        _ words: String, _ told: String?, _ extras: String?, _ comments: String?, _ pages: [ChatWebPage]
+    ) -> some View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
             let pictures = ChatPicture.split(text, pictures).pictures
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
@@ -165,7 +167,9 @@ struct PromptBand: View {
             if !documents.isEmpty {
                 PictureRows { ForEach(documents, id: \.self) { ChatFileTile(path: $0, row: documents, model: model) } }
             }
-            if !words.isEmpty {
+            if let brief = told == nil || translated != nil ? nil : TaskBrief(words) {
+                ChatTask(brief: brief, needle: needle)
+            } else if !words.isEmpty {
                 let shown = translated.map { String($0.characters) } ?? words
                 ChatPageChip.text(
                     ChatWords.marked(translated ?? ChatWords.typed(words), needle), pages, dark: scheme == .dark
@@ -177,6 +181,7 @@ struct PromptBand: View {
                 .accessibilityLabel([String(localized: "You"), shown].joined(separator: ": "))
                 .accessibilityAddTraits(.isHeader)
             }
+            if let told { ChatTold(words: TaskBrief.told(told), model: model) }
             if let extras, case let rest = ChatExtra.words(in: extras, but: pages), !rest.isEmpty {
                 Label(rest, systemImage: "paperclip")
                     .font(.chat(TextSize.row)).foregroundStyle(.secondary).lineLimit(1).help(extras)
@@ -202,18 +207,20 @@ struct PromptBand: View {
     }
 
     /// The words typed, without what names a picture sent with them, and what else was sent, which the agent reads as
-    /// pages of text: what words of the message stand for (`ChatExtra`), and the review comments (`CommentSend`).
+    /// pages of text: how Kelp wants a task done (`TaskBrief`), what words of the message stand for (`ChatExtra`), and
+    /// the review comments (`CommentSend`).
     static func split(
         _ text: String, _ pictures: [ChatPicture] = []
-    ) -> (words: String, extras: String?, comments: String?) {
+    ) -> (words: String, told: String?, extras: String?, comments: String?) {
         func cut(_ text: String, at heading: String) -> (String, String?) {
             guard let start = text.range(of: heading) else { return (text, nil) }
             let before = text[..<start.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
             return (before, String(text[start.lowerBound...]))
         }
         let (rest, comments) = cut(ChatPicture.split(text, pictures).words, at: CommentSend.heading)
-        let (words, extras) = cut(rest, at: ChatExtra.heading)
-        return (words, extras, comments)
+        let (all, extras) = cut(rest, at: ChatExtra.heading)
+        let (words, told) = TaskBrief.parts(all)
+        return (words, told, extras, comments)
     }
 }
 

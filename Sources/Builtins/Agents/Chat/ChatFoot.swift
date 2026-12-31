@@ -68,7 +68,7 @@ struct ChatField: NSViewRepresentable {
         /// Shows the message `by` further back in the field, once its pictures are read. False when there is none.
         func step(_ by: Int, in prompt: StartPrompt, _ model: ChatModel, _ list: ChatPicker) -> Bool {
             let asked = model.prompts, field = prompt.value
-            let sent = asked.map { ChatPicture.sent($0.text, ChatPicture.all($0.steps)).words }
+            let sent = asked.map { TaskBrief.shown(ChatPicture.sent($0.text, ChatPicture.all($0.steps)).words) }
             guard let words = history.step(by, field: field, sent: sent) else { return false }
             let show = { [weak prompt] (files: [String]) in
                 guard let prompt, prompt.value == field else { return }   // something was typed meanwhile
