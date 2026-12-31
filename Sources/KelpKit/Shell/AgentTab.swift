@@ -1,5 +1,5 @@
 // The user's agent at the edge of a page that is alone in the window: its logo and its state in a bulge of the edge,
-// the way back to its chat, and a place to drop something for it.
+// the way back to its chat, and a place to drop something for it. Over Agents Overview it is the way back there.
 import AppKit
 import Core
 import DesignKit
@@ -32,6 +32,8 @@ final class AgentTab: NSView {
     private let outline = NSView()   // a view: a layer alone would lie under the ground
     private(set) lazy var card = HoverCard(app: app)
     private(set) var agent: Session?
+    /// The screen it leads back to in place of a chat; `agent` is then the one that screen talks through, if any.
+    private(set) var screen: String?
     private var down: NSEvent?, pulls = false
     private(set) var isOpen = false { didSet { if isOpen != oldValue { shape() } } }
 
@@ -62,12 +64,12 @@ final class AgentTab: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         trackPointer([.mouseMoved, .activeInActiveApp])
-        sign.go = { [weak self] in self?.agent.map { app.workbench.focus(session: $0.id) } }
+        sign.go = { app.workbench.goToAgent() }
         sign.onMove = { [weak self] in self?.left = $0.bulge }
         track(owner: self) {
-            app.workbench.agentAtEdge
-        } changed: { [weak self] in
-            self?.show($0)
+            Values(app.workbench.chatAtEdge, app.workbench.screenAtEdge)
+        } changed: { [weak self] _ in
+            self?.show(app.workbench.chatAtEdge, app.workbench.screenAtEdge)
         }
         track(owner: self) {
             app.themes.look
@@ -79,23 +81,26 @@ final class AgentTab: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    private func show(_ next: Session?) {
-        if next?.id != agent?.id { card.close() }
-        let was = agent, wasHidden = isHidden
-        agent = next
-        isHidden = next == nil
-        guard let next else { return sign.putAway() }
-        let words = app.catalog.displayName(next), isPaused = next.shownStatus == .paused
-        logo.image = app.catalog.icon(next.agent)
+    private func show(_ next: Session?, _ screen: String?) {
+        let isOther = next?.id != agent?.id || screen != self.screen
+        if isOther { card.close() }
+        let was = agent?.shownStatus, wasHidden = isHidden, look = screen.flatMap(app.extensions.ownScreen)
+        (agent, self.screen) = (next, screen)
+        isHidden = next == nil && look == nil
+        guard !isHidden else { return sign.putAway() }
+        let words = look?.title ?? next.map(app.catalog.displayName) ?? ""
+        let isPaused = look == nil && next?.shownStatus == .paused
+        logo.image = look == nil ? next.flatMap { app.catalog.icon($0.agent) } : look?.icon
         logo.alphaValue = isPaused ? Metrics.unavailable : 1
-        mark.unread = next.unread
-        mark.status = next.shownStatus
-        mark.follow(next)
+        logo.contentTintColor = look == nil ? nil : .labelColor   // a symbol, which is fainter by itself
+        mark.unread = next?.unread == true
+        mark.status = next?.shownStatus ?? .idle
+        if let next { mark.follow(next) }
         setAccessibilityLabel(String(localized: "Back to \(words)"))
         sign.show(logo.image, words, isDimmed: isPaused)
-        setAccessibilityValue(next.shownStatus.words)
+        setAccessibilityValue(next?.shownStatus.words)
         // Its words change all the time while it works: only another look is drawn anew.
-        if wasHidden || was?.id != next.id || was?.shownStatus != next.shownStatus { shape() }
+        if wasHidden || isOther || was != next?.shownStatus { shape() }
     }
 
     // MARK: its shape
@@ -177,7 +182,7 @@ final class AgentTab: NSView {
 
     /// Two fingers went so far to the right since they came down.
     func pull(by travel: CGFloat) {
-        guard agent != nil else { return }
+        guard !isHidden else { return }
         if !sign.isPulled { card.close() }
         sign.pull(by: travel)
     }
@@ -197,7 +202,7 @@ final class AgentTab: NSView {
     private func point(_ event: NSEvent) {
         // The list slid out lies over it, and its rows have cards of their own.
         let isOn = window?.contentView?.superview?.hitTest(event.locationInWindow) === self
-        let kind = isOn ? agent.map { SidebarItem.Kind.agent($0.id) } : nil
+        let kind = isOn && screen == nil ? agent.map { SidebarItem.Kind.agent($0.id) } : nil
         card.hover(kind, rect: solid, in: self)
     }
 
@@ -224,11 +229,11 @@ final class AgentTab: NSView {
         go(beside: false)
         return true
     }
-    /// To the chat, or to its question where the user is. `beside`: the chat comes beside the page.
+    /// To the chat, or to its question where the user is, or to the screen. `beside`: it comes beside the page.
     func go(beside: Bool) {
-        guard let agent else { return }
         let bench = app.workbench
         if beside { return bench.see(.both) }
+        guard screen == nil, let agent else { return bench.goToAgent() }
         if agent.shownStatus == .waiting, let window,
             bench.answerHere?(agent, .clicked(window.convertToScreen(solidInWindow))) == true
         {
@@ -239,9 +244,9 @@ final class AgentTab: NSView {
 
     // MARK: what is dropped
 
-    /// A chat that asks something takes nothing: it would be typed into its question.
+    /// A chat that asks something takes nothing: it would be typed into its question. Nor does a screen.
     private func takes(_ drag: NSDraggingInfo) -> Bool {
-        holds(drag.draggingLocation) && agent.map { $0.status != .waiting } == true
+        screen == nil && holds(drag.draggingLocation) && agent.map { $0.status != .waiting } == true
     }
     fileprivate func over(_ drag: NSDraggingInfo?) -> NSDragOperation {
         isOpen = drag.map(takes) == true
@@ -284,9 +289,16 @@ private final class Catcher: NSView {
 }
 
 extension Workbench {
+    /// The screen of its own (Agents Overview) that a page alone in the main window hides: the way back leads there.
+    var screenAtEdge: String? {
+        guard sight == .web, let page, app.extensions.ownScreen(page) != nil else { return nil }
+        return page
+    }
+    /// The chat whose state the tab at the page's edge shows: the user's agent, or the one Agents Overview talks through.
+    var chatAtEdge: Session? { screenAtEdge == TabURI.overview ? overviewChat : agentAtEdge }
     /// The user's agent while a page alone in the main window hides its chat: the one used last there.
     var agentAtEdge: Session? {
-        guard sight == .web, let main = mainWorkspaceId else { return nil }
+        guard sight == .web, screenAtEdge == nil, let main = mainWorkspaceId else { return nil }
         // While a group's own window has the keys, `lastSession` is that group's.
         let last =
             main == workspaceId ? lastSession : layouts[main].focusedGroup?.selectedTab.map { TabURI.body($0.uri) }

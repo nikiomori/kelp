@@ -192,6 +192,7 @@ final class PullSign: NSView {
             x: isLeft ? middle.x + Self.nameAt : middle.x - Self.nameAt - words, y: (middle.y - tall / 2).rounded(),
             width: words, height: tall)
         name.alphaValue = stand.label
+        icon.contentTintColor = stand.label > 0.5 ? .cardGround : .labelColor   // a symbol, on the ground it has then
     }
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
@@ -216,8 +217,8 @@ final class PullSign: NSView {
 private func mix(_ a: CGFloat, _ b: CGFloat, _ part: CGFloat) -> CGFloat { a + (b - a) * part }
 
 extension Workbench {
-    /// Whether a page alone in the main window hides the user's agent, whose tab stands at its edge.
-    package var canGoToAgent: Bool { agentAtEdge != nil }
+    /// Whether a page alone in the main window hides the user's agent, or Agents Overview, whose tab stands at its edge.
+    package var canGoToAgent: Bool { screenAtEdge != nil || agentAtEdge != nil }
     /// Two fingers pull that tab's logo out by so much. nil: they let go.
     package func pullAgent(by travel: CGFloat?) {
         guard let tab = window?.agentTab else { return }
@@ -229,5 +230,12 @@ extension Workbench {
         return window?.agentTab.sign.isReady == true
     }
     /// Goes back to it from the start of a page's tab.
-    package func goToAgent() { if let agentAtEdge { focus(session: agentAtEdge.id) } }
+    package func goToAgent() {
+        if screenAtEdge != nil {
+            showChats()
+            focusChats()
+        } else if let agentAtEdge {
+            focus(session: agentAtEdge.id)
+        }
+    }
 }
