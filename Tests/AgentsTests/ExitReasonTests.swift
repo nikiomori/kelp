@@ -15,6 +15,10 @@ import Testing
     ("──────\n  No session found for current directory  \n──────", false, "No session found for current directory"),
     ("thread 'main' panicked at src/main.rs:4", false, "thread 'main' panicked at src/main.rs:4"),
     ("Tide 1.2\n✗ Fatal error: the disk is full", false, "✗ Fatal error: the disk is full"),
+    (
+        "Welcome to Tide 1.2\n....\n Unable to connect to its services\n\n Failed to connect to tide.dev: EPERM", false,
+        "Unable to connect to its services"
+    ),
     ("Error: of a tool\n› Look at the queue\nBye", true, nil),
     ("› Look at the queue\nError: lost the connection\n\n", true, "Error: lost the connection"),
     ("\n  \n---\n", false, nil)
