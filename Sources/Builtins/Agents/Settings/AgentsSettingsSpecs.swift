@@ -36,6 +36,10 @@ extension Builtins {
                     "⌃G opens an agent’s prompt in a tab here.",
                     help: "⌃G in an agent opens its prompt in a tab here. For agents started from now on."),
                 s(
+                    SettingKeys.chatFontSize, "Font size", .number,
+                    "The size of the text in a chat, in points, from 10 to 28.", range: [10, 28],
+                    keywords: ["zoom", "text size", "chat font size"]),
+                s(
                     SettingKeys.hibernateMinutes, "Pause idle agents", .number,
                     "Paused agents free memory and resume the same conversation.",
                     options: ["0", "15", "30", "60", "240"],

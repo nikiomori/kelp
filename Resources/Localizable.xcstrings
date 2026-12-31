@@ -16953,6 +16953,41 @@
         }
       }
     },
+    "The size of the text in a chat, in points, from 10 to 28.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер текста в чате, в пунктах, от 10 до 28."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Textgröße in einem Chat, in Punkt, von 10 bis 28."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El tamaño del texto en un chat, en puntos, de 10 a 28."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャットの文字サイズ。ポイント単位、10〜28。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天中文字的大小，以磅为单位，从 10 到 28。"
+          }
+        }
+      }
+    },
     "It went on to %@: give it this site too?": {
       "localizations": {
         "ru": {
