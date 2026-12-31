@@ -72,6 +72,9 @@ private struct Beside {
             try await begin()
             try save(what == "writes ours" ? "ours" : nil)
             try await stop()
+        case "writes unseen":   // git couldn't take its snapshot
+            try await take("\(who) writes")
+            try await take("\(who) loses its last snapshot")
         case "leaves a server":
             try await begin()
             try await stop([.object(["type": "shell", "command": "npm run dev"])], serving: ["npm run dev"])
@@ -91,7 +94,9 @@ private struct Beside {
             try await stop()
         case "undoes its last": try await undo(w.d.store.turns(session: id).first)
         case "undoes all": try await undo(w.d.store.turns(session: id).last)
-        case "starts an agent": try runs(agent)
+        case "starts an agent":   // typed at the prompt; one that comes later ends the agent's turn
+            #expect(try await waitFor { try live().state.withLock { $0.promptReady } })
+            try runs(agent)
         case "quits its agent": try runs(w.d.sessions.setup.manifest(Session.shellAgent, command: nil))
         case "moves elsewhere": _ = try live().update { [elsewhere] in $0.workDir = elsewhere?.path }
         case "goes over an update": try live().adopted(modes: "", bytes: 0)
@@ -136,6 +141,8 @@ private struct Beside {
     ("mine writes, terminal begins, terminal stops, terminal starts an agent", "mine", true),
     ("terminal starts an agent, terminal writes, terminal quits its agent, mine writes, terminal begins", "mine", true),
     ("mine writes, terminal starts an agent, terminal writes, terminal quits its agent", "mine", false),
+    ("mine writes, terminal starts an agent, terminal writes unseen, terminal quits its agent", "mine", false),
+    ("terminal starts an agent, terminal writes unseen, terminal quits its agent, mine writes", "mine", true),
     // It is at work, or what it started is, or was since
     ("mine writes, other begins", "mine", false),
     ("other begins, mine writes", "mine", false),

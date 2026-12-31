@@ -23,13 +23,14 @@ extension Turns {
         let marks = try store.turns(session: chat.id)   // the newest first
         func isHere(_ folder: String) -> Bool { Paths.inside(folder, dir) }
         let here = isHere(ls?.turnDir ?? chat.currentDir)
-        // A terminal has turns too, once an agent was typed into it.
-        guard chat.isAgent || !marks.isEmpty, here || marks.contains(where: { isHere($0.folder) }) else { return false }
+        guard here || marks.contains(where: { isHere($0.folder) }) else { return false }
+        let history = setup.root.appendingPathComponent("history")
+        let trail = (live.trail(chat.id) ?? StatusTrail(history: history, session: chat.id)).read()
+        // A terminal has turns too, once an agent was typed into it, which its trail says when no snapshot does.
+        guard chat.isAgent || !marks.isEmpty || trail.contains(Session.shellAgent + " → ") else { return false }
         // What a chat did before it was started again went with its old record.
         if here, chat.was != nil, chat.createdAt >= start { return true }
 
-        let history = setup.root.appendingPathComponent("history")
-        let trail = (live.trail(chat.id) ?? StatusTrail(history: history, session: chat.id)).read()
         let since = StatusTrail.turns(trail).filter { ($0.over ?? .distantFuture) >= start }
         let first = min(start, since.first?.began ?? start) - 0.01   // each is kept to the millisecond
         let own = marks.filter { $0.at > first }
