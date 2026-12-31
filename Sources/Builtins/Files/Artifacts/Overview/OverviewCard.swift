@@ -84,7 +84,7 @@ final class OverviewCard: NSCollectionViewItem {
         tags.isHidden = item.tags?.isEmpty != false
         mark.image = item.url == nil ? nil : app.catalog.icon(Session.claudeAgent, size: Metrics.iconSmall)
         mark.isHidden = mark.image == nil
-        mark.toolTip = String(localized: "On claude.ai: opens in your browser")
+        mark.toolTip = ClaudePages.mark(item)
         view.toolTip = item.title
         // Without the network a page on claude.ai with no copy here can't open: it fades, and says why.
         let away = item.url != nil && item.copy == nil && Reach.offline   // asked only of a page it would fade

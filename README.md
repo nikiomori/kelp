@@ -212,7 +212,7 @@ Container; needs docker and the Dev Containers CLI).
 <td valign="top">
 <b>Artifacts</b><br/>
 Docs, reviews, slides, designs and dashboards an agent makes for you, in a tab with their versions. Select text on one to
-ask the agent about it.
+ask the agent about it. A page it published on claude.ai opens here too, and takes your comments.
 </td>
 <td valign="top">
 <b>Dock</b><br/>

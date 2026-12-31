@@ -27,6 +27,11 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
 
     package func webViewWebContentProcessDidTerminate(_: WKWebView) { onEnded?() }
 
+    /// Called when a page has come whole.
+    package var onShown: (() -> Void)?
+
+    package func webView(_: WKWebView, didFinish _: WKNavigation!) { onShown?() }
+
     /// Loads `html` as the preview's page. Kelp's `scripts` (JavaScript) run in `world`, in order, once the document is
     /// read. The tab's message handlers belong to that world, not to the page's.
     package func load(
@@ -229,4 +234,11 @@ package final class PreviewLinks: NSObject, WKNavigationDelegate {
     }
 
     private static func sansFragment(_ url: URL) -> String { url.absoluteString.components(separatedBy: "#")[0] }
+}
+
+extension WKNavigationAction {
+    /// Whether the user's click or key led to it. WebKit has no public word for it; without its own it counts as so.
+    package var isUsers: Bool {
+        !responds(to: Selector(("_isUserInitiated"))) || value(forKey: "_isUserInitiated") as? Bool != false
+    }
 }

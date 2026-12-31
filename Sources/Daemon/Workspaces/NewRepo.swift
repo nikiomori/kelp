@@ -148,3 +148,9 @@ extension RepoCloneCancel: AsyncHandled {
 extension Methods {
     static let cloneMethods: [any Answered.Type] = [RepoClone.self, RepoCloneCancel.self]
 }
+
+extension Workspaces {
+    /// Makes the folder, or fails if anything is there already, so exactly one of two clones racing for one name gets
+    /// it.
+    static func claim(_ dest: String) -> Bool { mkdir(dest, 0o755) == 0 }
+}

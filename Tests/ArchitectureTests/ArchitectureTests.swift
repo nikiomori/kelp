@@ -177,6 +177,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // sidebar counts, the goals behind it, and the chat that works on a goal's task.
     // +1: when a paste is more than words (`StartPrompt.isMuch`), one rule for the start page and a chat's field.
     // +1: the steps ⌘Z takes back in a field for words to an agent, which go with it (`StartPrompt.undoManager`).
+    // +2: when a previewed page has come whole (`PreviewLinks.onShown`), so its tab doesn't flash white before that.
+    // +1: whether a link was the user's own click (`WKNavigationAction.isUsers`), for the browser and a claude.ai page.
     // +2: the servers that don't answer (`Workbench.unreachable`), as their terminals find out: the panes follow it.
     // +2: whether what waits is new tasks, which the chat shows and the page's list names, and a project's icon, which
     // stands beside each of them.
@@ -198,7 +200,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: how high a message's field may grow, which its pane says (`StartPrompt.most`), and how large its text is.
     // +4: the web page that draws a Markdown page's tables, diagrams and formulas, for the chats' too (`PageDrawer`).
     // +1: how a page looks, small, which a chat shows by a link to it (`Workbench.preview`).
-    #expect(declared == 821, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 824, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -512,6 +514,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "EditorKit/Page/PagePictures.swift": (
             2,
             "a page waits a moment for its pictures to show in one piece, and draws them once keys and resizing pause"
+        ),
+        "Builtins/Files/ClaudePages/ClaudePageEditorView.swift": (
+            1, "a canvas's boards load after it says it is up: it is shown once none has loaded for a moment"
         ),
         "Builtins/Browser/PasswordBook.swift": (1, "a copied password leaves the clipboard after a minute"),
         "Builtins/Browser/Bitwarden/Bitwarden.swift": (1, "Bitwarden closes after eight hours without use"),

@@ -22,6 +22,7 @@ final class Workspaces: Sendable {
     let headQueue = DispatchQueue(label: "kelp.heads")   // syncs one at a time, off every reader and the pool
     let trustLock = NSLock()   // guards each read-modify-write of trusted-configs.json
     let routines: Routines   // agents on a schedule, each in a workspace of its own
+    let pageEditor: PageEditor   // the editor of pages from claude.ai, while one is open
     let databases: Databases   // the projects' databases (db.*), what agents may do with them, and what agents ran
     let commitPlans: CommitPlans   // the commits agents proposed, until the window takes them
     let sweeps = WorktreeSweeps()   // worktree sizes per project, one sweep at a time, kept a moment
@@ -37,15 +38,14 @@ final class Workspaces: Sendable {
         self.clients = clients
         self.routines = Routines(store: store, sessions: sessions, clients: clients, root: root, remotes: remotes)
         self.commitPlans = CommitPlans(store: store)
+        self.pageEditor = PageEditor(
+            home: root.appendingPathComponent("page-editor"), offloads: sessions.offloads
+        ) { clients.notify($0) }
         self.databases = Databases(
             store: store, sessions: sessions, watches: sessions.watches, remotes: remotes, offloads: sessions.offloads)
     }
 
     func notify(_ event: some RPCEvent, to only: Set<Int>? = nil) { clients.notify(event, to: only) }
-
-    /// Makes the folder, or fails if anything is there already, so exactly one of two clones racing for one name gets
-    /// it.
-    static func claim(_ dest: String) -> Bool { mkdir(dest, 0o755) == 0 }
 
     /// The folder of the workspace a client named.
     func folder(_ worktreeId: String) throws -> String { try store.worktree(named: worktreeId).path }

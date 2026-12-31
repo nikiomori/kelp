@@ -123,7 +123,7 @@ final class OverviewTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
             var views: [NSView] = [icon, name]
             if item.url != nil, let logo = app.catalog.icon(Session.claudeAgent, size: Metrics.iconSmall) {
                 let mark = NSImageView(image: logo)
-                mark.toolTip = String(localized: "On claude.ai: opens in your browser")
+                mark.toolTip = ClaudePages.mark(item)
                 views.append(mark)
             }
             if let tags = item.tags, !tags.isEmpty { views.append(TagCapsule.line(tags, styles: model.styles)) }

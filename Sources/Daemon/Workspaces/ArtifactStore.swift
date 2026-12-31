@@ -90,6 +90,7 @@ extension Artifacts {
             let copy = folder.appendingPathComponent(pageCopy).path
             item.preview = fileStat(copy) == nil ? nil : copy
             item.copy = copyState(folder: folder, root: root)
+            item.needsSite = needsSite(folder: folder) ? true : nil
             return item
         }
         item.preview = target
