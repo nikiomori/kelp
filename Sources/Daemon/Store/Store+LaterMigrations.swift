@@ -138,6 +138,11 @@ extension Store {
         migrator.registerMigration("session.questionId") { db in   // `Session.questionId`
             try db.alter(table: "session") { t in t.add(column: "questionId", .text) }
         }
+        // Whether a turn changed a database (`Mark.databases`). Those from before are taken for ones that changed none.
+        migrator.registerMigration("turn.databases") { db in
+            try db.alter(table: "turn") { t in t.add(column: "databases", .boolean) }
+            try db.execute(sql: "UPDATE turn SET databases = 0 WHERE endTree IS NOT NULL")
+        }
         migrator.registerMigration("taskTree.files") { db in   // `TaskTree.files`
             try db.alter(table: "taskTree") { t in t.add(column: "files", .text) }
         }

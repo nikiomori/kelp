@@ -72,7 +72,7 @@ struct MergeStage: View {
                     ForEach(line.next) { one in
                         car(one)
                         if let number = line.holds(one) {
-                            Text("Same file as #\(number)").font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                            Text("Same file as #\(String(number))").font(.ui(TextSize.row)).foregroundStyle(.secondary)
                                 .padding(.leading, Metrics.gapTight)
                         }
                     }

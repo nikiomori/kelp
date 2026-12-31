@@ -49,6 +49,7 @@ extension Session {
     /// A session whose connection to its host dropped says so, because "Ended" would read as finished.
     package var statusWords: String {
         if connectionLost { return String(localized: "Connection lost") }
+        if let failing { return failing.next(at: .distantFuture) }   // no time: it would stand still here
         if answeredAtWork { return Self.answeredWords }
         let shown = markStatus
         if commandMark == .error, let code = shellCommand?.exit { return String(localized: "Failed · exit \(code)") }
@@ -83,6 +84,23 @@ extension Session {
         guard let dir = workDir else { return nil }
         let inside = Paths.relative(dir, to: cwd) ?? (dir as NSString).abbreviatingWithTildeInPath
         return String(localized: "Works in \(inside)")
+    }
+}
+
+extension ConversationEvent.Failing {
+    /// What failed, as the conversation says it once the agent gives up.
+    package var words: String {
+        let times = times ?? 1
+        return times == 1
+            ? String(localized: "Request failed: \(why)")
+            : String(localized: "Request failed \(times) times: \(why)")
+    }
+    /// What the agent does about it. `took` words the time it waits.
+    package func next(
+        at now: Date, _ took: (Double) -> String = { shortSpan($0, units: 2, smallest: .second) }
+    ) -> String {
+        guard let wait = again?.timeIntervalSince(now), wait > 0 else { return String(localized: "Trying again") }
+        return String(localized: "Trying again in \(took(max(1, wait.rounded())))")
     }
 }
 
@@ -127,15 +145,17 @@ extension Session {
     /// Returns a row's second line. It is what the row's own agent asks, or else what one of its children asks, under
     /// that child's name. `children` holds the agents it started and the ones they started (`AppModel.children(of:)`).
     /// `back` is why a parked agent came back (`Arrangement.parkedBack`), shown when nothing more urgent is. `plans`
-    /// gives the words for a plan limit that stopped an agent (`Contributions.plans`).
+    /// gives the words for a plan limit that stopped an agent (`Contributions.plans`), and `asks` a question in the
+    /// reader's language (`AppModel.asks`).
     @MainActor func rowLine(
-        mode: String, children: [Session], back: String? = nil, plans: PlanWords? = nil
+        mode: String, children: [Session], back: String? = nil, plans: PlanWords? = nil,
+        asks: (Session) -> String? = { _ in nil }
     ) -> (prefix: (String, NSColor)?, text: String)? {
-        let own = askLine(mode: mode, plans: plans)
+        let own = askLine(mode: mode, plans: plans, asks: asks)
         guard own?.prefix == nil else { return own }
         if let back { return ((String(localized: "Back:"), .secondaryLabelColor), back) }
         for child in children {
-            if let line = child.askLine(mode: mode, plans: plans), let color = line.prefix?.1 {
+            if let line = child.askLine(mode: mode, plans: plans, asks: asks), let color = line.prefix?.1 {
                 return ((child.displayTitle + ":", color), line.text)
             }
         }
@@ -148,11 +168,13 @@ extension Session {
     /// Returns the second line on an agent's row, or nil for none. It is "Limit: resets 3:40 PM" when a plan limit
     /// stopped the agent. For an agent that needs you, it is what the agent wants in its own words (its summary), such
     /// as "Asks: may I run npm test?" or "Failed: rate limit until 14:00". With `always`, every agent says what it is
-    /// working on: how far through its plan (`planWords`), else the step its tool takes when its hooks say
-    /// (`stepWords`), else its status.
-    @MainActor func askLine(mode: String, plans: PlanWords? = nil) -> (prefix: (String, NSColor)?, text: String)? {
+    /// working on: why its request to the model fails, else how far through its plan (`planWords`), else the step its
+    /// tool takes when its hooks say (`stepWords`), else its status.
+    @MainActor func askLine(
+        mode: String, plans: PlanWords? = nil, asks: (Session) -> String? = { _ in nil }
+    ) -> (prefix: (String, NSColor)?, text: String)? {
         let st = shownStatus
-        let text = summary.isEmpty ? (st == .working ? planWords ?? stepWords : nil) ?? statusWords : summary
+        let text = failing?.words ?? says(asks) ?? (st == .working ? planWords ?? stepWords : nil) ?? statusWords
         if mode != "never", let limit = plans?.rowLine(self) { return ((limit.word, .textOrange), limit.text) }
         switch (mode, st) {
         case ("never", _): return nil
@@ -163,6 +185,16 @@ extension Session {
         default: return nil
         }
     }
+
+    /// What it asks, in the reader's language where `asks` has that, or said last, for a line. nil when it says
+    /// nothing.
+    package func says(_ asks: (Session) -> String?) -> String? {
+        let words = asks(self) ?? summary
+        return words.isEmpty ? nil : plain(words)
+    }
+    /// `words` of its own for a place that draws no Markdown. What it asks to be allowed stays as it would run.
+    package func plain(_ words: String) -> String { asksToRun ? words : words.withoutMarkdown }
+    var asksToRun: Bool { asksPermission || asksWhole != nil }
 
     /// Whether the chat is asking for you, has failed, or has finished and you haven't looked yet.
     package var wantsYou: Bool {

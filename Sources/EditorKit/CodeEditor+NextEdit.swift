@@ -217,9 +217,9 @@ extension CodeEditor {
         let pill = nextEdit.pill ?? JumpPill()
         if pill.superview !== tv { tv.addSubview(pill) }
         nextEdit.pill = pill
-        let line = shown.proposal.lines.lowerBound + 1, label = String(localized: "to line \(line)")
+        let line = shown.proposal.lines.lowerBound + 1, label = String(localized: "to line \(String(line))")
         if pill.isHidden || pill.label != label {
-            announce(String(localized: "Next edit on line \(line). Tab goes there."))
+            announce(String(localized: "Next edit on line \(String(line)). Tab goes there."))
         }
         pill.label = label
         let string = tv.string as NSString

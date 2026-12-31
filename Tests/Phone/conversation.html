@@ -472,10 +472,33 @@ async function run() {
   event({ ...asking, ask: { kind: 'question', text: 'Write notes', choices: ['Yes, proceed', 'No, reject'], whole: 'touch a &&\nls', note: 'Not reviewed' } });
   check(document.getElementById('a-about').textContent === 'touch a &&\nls' && document.getElementById('a-about-note').textContent === 'Not reviewed',
     'A command should show whole above its answers');
+  advance(1);
   document.querySelector('#a-choices button').click();
   check(chosen[1]?.whole === 'touch a &&\nls', 'The answer should say which command it is for');
   chosen[1].resolve({ ok: false });
   await settle();
+  // In a chat that is read in another language its questions are too, and an answer goes back as the agent wrote it.
+  const told = { 'Where should it live?': 'Где его хранить?', Redis: 'Redis', 'In memory': 'В памяти', 'Quick to read': 'Быстро читать' };
+  const live = { question: 'Where should it live?', several: false, options: [{ label: 'Redis (Recommended)', about: 'Quick to read' }, { label: 'In memory', about: '' }] };
+  const abroad = { ...asking, statusAt: '2026-01-01T00:01:30Z', ask: { kind: 'question', text: live.question, choices: live.options.map(o => o.label), notes: live.options.map(o => o.about) } };
+  event(abroad);
+  advance(1);
+  reads.at(-1).resolve({ ...abroad, turns, translate: { to: 'ru', on: true, told } });
+  await settle();
+  const said = [...document.querySelectorAll('#a-choices button')], mark = ru ? 'Рекомендуется' : 'Recommended';
+  check(document.getElementById('a-question').textContent === 'Где его хранить?' && said.map(b => b.textContent).join() === `1Redis${mark}Быстро читать,2В памяти`,
+    `A question should come in the reader's language (${document.getElementById('a-question').textContent} ${said.map(b => b.textContent).join()})`);
+  const given = chosen.length;
+  said[1].click();
+  check(chosen.length === given, 'A tap as its words change was meant for what stood there before');
+  advance(1);
+  said[1].click();
+  check(chosen.at(-1).answer === 'In memory' && chosen.at(-1).question === live.question, 'Its answer should go back in the words of the agent');
+  chosen.at(-1).resolve({ ok: false });
+  await settle();
+  event({ ...abroad, ask: { kind: 'question', text: live.question, questions: [live, { question: 'When?', several: false, options: [] }] } });
+  const page = document.getElementById('a-sheet').textContent;
+  check(['Где его хранить?', `Redis (${mark})`, 'Быстро читать', 'В памяти'].every(words => page.includes(words)), `So should each of several (${page})`);
   event({ ...asking, agentName: 'Claude Code', ask: { kind: 'question', text: 'Drop goal?', choices: ['Yes', 'No'], takesMessages: true } });
   check(document.querySelectorAll('#a-choices button').length === 2 && field.placeholder === (ru ? 'Сообщение для Claude Code' : 'Message Claude Code'),
     'What a command brought up is answered by its answers alone');

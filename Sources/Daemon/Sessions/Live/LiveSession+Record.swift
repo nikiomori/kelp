@@ -39,7 +39,7 @@ extension LiveSession {
     }
 
     /// Notes that the user wrote in the chat (`Session.userWrote`).
-    func userWrote() { state.withLock { st in if st.userWrote() { emit(st.record) } } }
+    func userWrote() { state.withLock { st in if st.userWrote() { emit(st.row) } } }
     /// The same of the message the chat was begun with, when the user sent one. A goal's task isn't begun this way.
     /// Limit: what a button of Kelp's asks an agent (a review, a commit) counts as well, so that chat stays open too.
     func begun(with prompt: String?, draft: Bool?, byUser: Bool) {

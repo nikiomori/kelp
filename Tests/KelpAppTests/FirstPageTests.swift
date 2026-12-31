@@ -88,7 +88,7 @@ private func pdf(_ size: CGSize = CGSize(width: 300, height: 400)) throws -> Dat
     try pdf().write(to: file)
     let app = AppModel(builtins: [])
     app.sessions = [Session(id: "s", cwd: "/tmp", command: "claude", agent: "claude")]
-    let view = NSHostingView(rootView: ChatFileTile(path: file.path, model: ChatModel(id: "s", app: app)) {})
+    let view = NSHostingView(rootView: ChatFileTile(path: file.path, row: [], model: ChatModel(id: "s", app: app)) {})
     let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 300, height: 60), styleMask: [.titled], backing: .buffered, defer: true)
     window.isReleasedWhenClosed = false

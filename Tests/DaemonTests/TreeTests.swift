@@ -294,14 +294,16 @@ func aTaskMergedAtOnceIsMerged(onGitHub: String, made: String, state: TreeTask.S
     var tree = TaskTree(repoId: "r", words: "A dial")
     for id in ["dial", "night"] { try tree.add(.init(id: id, title: id, words: "Build it.", done: "It shows.")) }
     let night = try #require(tree["night"])
-    #expect(tree.prompt(for: night).contains("It is done when: It shows.\n\nThis is one part of: A dial"))
+    #expect(
+        tree.prompt(for: night).contains(
+            "The user wrote: “A dial”\n\n<kelp-told>\nIt is done when: It shows.\n\nThis is one part of"))
     for (text, holds) in [
         ("Dark blue or black?", ["night"]), ("Which font?", ["dial"]), ("Seconds too?", []), ("A sound?", [])
     ] as [(String, [String])] { try tree.ask(text, choices: [], holds: holds) }
     for (question, words) in [(1, "Black"), (2, "Thin"), (3, "No")] { try tree.answer(question, words) }
     let told = tree.prompt(for: night)
     #expect(told.contains("The user was asked “Dark blue or black?” and answered: Black\n"))
-    #expect(told.contains("The user was asked “Seconds too?” and answered: No\n"))
+    #expect(told.contains("The user was asked “Seconds too?” and answered: No\n\n"))
     #expect(!told.contains("Which font?") && !told.contains("A sound?"))
 }
 

@@ -183,12 +183,16 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: Close Chat over a finished chat's field, which closes it with its workspace (`WorkspaceActions.archive`).
     // +1: the database card gives its link its place itself, and an override is `package` as its class is.
     // +3: how often the user gave each agent something to hear (`AppModel.given`), which takes its chat to the end.
+    // +1: whether a closed tab can still come back (`Workbench.areClosed`): its banner's Undo goes once it can't.
+    // +1: a question in the language its chat is read in (`AppModel.asks`), which rows and cards quote.
+    // +2: what a chat says where no Markdown is drawn (`Session.says`, `plain`): the strip, a tab's tip, a row.
+    // +2: what a request that fails says, and when it is sent again (`Failing.words`, `next`): the strip and the chat.
     // +2: what a chat's message takes of a drag (`toAMessage`), and pasted words without their signs for pictures.
     // +2: a step of ⌘Z that isn't typing (`onUndo`, a file taken off a message), and words put after those typed.
     // +6: the keys go to what asked for them before it was there, unless someone types elsewhere by then (`LateKeys`),
     // a file goes to its line without them, and a click on the prompt's grey words is one in its text.
     // +1: how a page looks, small, which a chat shows by a link to it (`Workbench.preview`).
-    #expect(declared == 797, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 803, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -744,6 +748,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             6, "a picture sent, shown, or one from a chat, for Quick Look, copied, or saved where the user picked"
         ),
         "Builtins/Agents/Chat/ChatBlock.swift": (2, "a picture an answer names, shown: its date, and an SVG's bytes"),
+        "Builtins/Agents/Chat/ChatWords.swift": (1, "whether a project has git, before a name is looked for in it"),
         "Builtins/Agents/Overview/DraftStage.swift": (1, "a draft's picture, from the copy kelpd keeps in Kelp's home"),
         "Builtins/Browser/BrowserTab+Navigation.swift": (1, "a local page, shown: it reloads as its folder changes"),
         "Builtins/Browser/BrowserDownloads.swift": (

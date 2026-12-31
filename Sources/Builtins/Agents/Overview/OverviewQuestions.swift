@@ -42,14 +42,17 @@ struct ChatAsks: View {
                 kind == .permission
                 ? Self.permission(session.summary)
                 : (session.summary.isEmpty ? session.statusWords : session.summary, nil)
-            StageWords(words: plan.map(Self.asks) ?? says)
+            let said = AskTold.of(app).said(by: session)
+            StageWords(words: plan.map(Self.asks) ?? said[says] ?? says)
+                .onChange(of: said) { stage.answers.moved = Date() }   // its answers moved
             if let routine {
                 RoutineAsked(ask: routine, named: plan == nil)
             } else if let detail = ask?.what ?? asked {   // its project is over the title
                 StageCode(text: detail)
             }
             if case .choices(let labels) = kind {
-                StageChoices(choices: labels, wide: stage.wide) { answer($0) }.disabled(stage.answers.sent(need))
+                StageChoices(choices: labels, said: said, wide: stage.wide) { answer($0) }
+                    .disabled(stage.answers.sent(need))
             }
         } foot: {
             if kind == .permission {
@@ -245,7 +248,7 @@ struct ChatToMerge: View {
         Task {
             guard let workspace = session.worktreeId,
                 await confirm(
-                    String(localized: "Merge #\(follow.number)?"),
+                    String(localized: "Merge #\(String(follow.number))?"),
                     detail: String(localized: "“\(follow.title)” goes into \(follow.base) as one commit."),
                     action: String(localized: "Merge"))
             else { return }

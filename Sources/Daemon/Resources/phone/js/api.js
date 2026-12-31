@@ -38,14 +38,15 @@ export function agentFrom(raw) {
     asked, {role: "did", text, deeds?} what the agent did, in a line and counted ([{kind, count, names?}]), {role:
     "agent", text} what it said. The page then shows those; without them, `lastReply` alone; with neither,
     `unreadable: true` says Kelp can't read this agent's. `translate` is there when the Mac reads in a language beside
-    English (`to`): {to, on, left?, off?}. With `on` the agent's words come in it, as far as the Mac has translated them
-    (`left`: not all yet), unless Kelp is `closed` there, the Mac lacks the `language` or it `failed` (`off`). */
+    English (`to`): {to, on, left?, off?, told?}. With `on` the agent's words come in it, as far as the Mac has
+    translated them (`left`: not all yet), unless Kelp is `closed` there, the Mac lacks the `language` or it `failed`
+    (`off`). `told` has the words of what it asks, by what they were: an answer goes back as the agent wrote it. */
 
 /** lastReply as DOM nodes. Plain text reads fine through the Markdown parser; swap it here if a format flag arrives. */
 export const replyNodes = text => markdown(text ?? '');
 
-/** Set by the page: what to do when the Mac says this device is not paired. */
-export const on = { unpaired() {} };
+/** Set by the page: what to do when the Mac says this device is not paired, and how to put why it refused. */
+export const on = { unpaired() {}, words: why => why };
 
 // ---- the envelope
 // Everything to the Mac goes as POST /api/call {mac, device, box}. AES-256-GCM seals the pairing call with the
@@ -95,7 +96,7 @@ async function request(phone, method, path, body, signal) {
   } catch {
     throw { status: 0, message: '', reached };
   }
-  if (status >= 400) throw { status: status >= 500 ? 0 : status, message: data?.error ?? '', reached };
+  if (status >= 400) throw { status: status >= 500 ? 0 : status, message: on.words(data?.error ?? ''), reached };
   return data ?? null;
 }
 

@@ -149,6 +149,19 @@ extension OneAtATime {
         }
     }
 
+    /// ↑ brings back the message a task began with as the chat shows it, without what Kelp told the agent.
+    @Test func upBringsBackATaskWithoutItsInstructions() async throws {
+        let model = ChatModel(id: "a", app: BareApp().app), window = field(model, ChatField.Handle())
+        shownWindows.append(window)
+        let text = try #require(window.firstResponder as? NSTextView)
+        let task = TaskBrief(title: "Share a station", words: "As a link.", wrote: "share them")
+        let sent = "/tmp/kelp-1/a.png " + task.message(telling: "kelp tree draft")
+        model.show(.init(turns: [.init(id: "0", role: .user, text: sent)], more: false, known: true))
+        text.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        #expect(try await waitFor { text.string == "Share a station\n\nAs a link.\n\n“share them”" })
+        #expect(model.draft.files == ["/tmp/kelp-1/a.png"])
+    }
+
     /// What isn't sent stays with its chat, and goes with it.
     @Test func unsentWordsStayWithTheirChat() {
         let app = BareApp().app
@@ -662,6 +675,33 @@ extension OneAtATime {
         text.insertText("2", replacementRange: NSRange(location: 0, length: 0))
         text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         #expect(text.string == "2" && model.lastSent == nil && model.isNumber("2"))
+    }
+
+    /// Nor are words that were on their way to the agent as it asked: they would say No to that. They stay in the field,
+    /// or are back in it, and a moment later ↩ sends them.
+    @Test(arguments: [true, false]) func wordsFromBeforeAnswerNothing(asksFirst: Bool) async throws {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [session("a", "codex")]
+        let window = field(model, ChatField.Handle())
+        shownWindows.append(window)
+        let text = try #require(window.firstResponder as? NSTextView)
+        func press() { text.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
+        let isSent = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking {
+            _ = model.sending
+        } onChange: {
+            isSent.withLock { $0 = true }
+        }
+        text.insertText("And the docs", replacementRange: NSRange(location: 0, length: 0))
+        if !asksFirst { press() }
+        (app.sessions[0].status, app.sessions[0].choices) = (.waiting, ["Yes, proceed", "No"])
+        app.sessions[0].summary = "Allow touch?"
+        if asksFirst { press() }
+        #expect(try await waitFor(5) { text.string == "And the docs" && model.draft.text == "And the docs" })
+        #expect(isSent.withLock { !$0 })
+        await model.arm(model.card?.question)
+        press()
+        #expect(try await waitFor(5) { isSent.withLock(\.self) })
     }
 
     /// In a dialog of several questions too. Where several answers can be ticked each number ticks its own.

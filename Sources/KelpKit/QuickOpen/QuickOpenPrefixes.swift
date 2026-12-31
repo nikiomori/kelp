@@ -57,8 +57,8 @@ extension QuickOpen {
         go()
         field.window?.makeFirstResponder(field)
         let title =
-            column.map { String(localized: "Go to Line \(line), Column \($0)") }
-            ?? String(localized: "Go to Line \(line)")
+            column.map { String(localized: "Go to Line \(String(line)), Column \(String($0))") }
+            ?? String(localized: "Go to Line \(String(line))")
         let item = Item(kind: "Line", icon: "arrow.right.to.line", title: title, detail: "", action: go)
         setRows([item], grouped: false)
     }

@@ -17,6 +17,21 @@ import os
     #expect(try s.worktrees().isEmpty)   // cascade
 }
 
+/// Each field of a session is stored but why its request to the model fails, which is over before anyone reads it back.
+@Test func aSessionIsStoredWithoutItsFailingRequest() throws {
+    let s = try Store()
+    var session = Session(
+        cwd: "/", command: "claude", agent: Session.claudeAgent, status: .working,
+        createdAt: Date(timeIntervalSince1970: 0))   // stored to the millisecond
+    (session.title, session.summary, session.plan) = ("Queue", "Reads", SessionPlan([.init("Read it", .now)]))
+    session.failing = .init(why: "Overloaded", times: 3, again: Date())
+    let saved = try s.save(session)
+    #expect(saved.failing == session.failing)   // whoever hears of the change
+    session.failing = nil
+    session.revision = saved.revision
+    #expect(try s.session(session.id) == session)
+}
+
 /// Sessions are looked up by workspace and by who started them, through an index: not every session read on an
 /// agent's call or a workspace's close.
 @Test func sessionsAreFoundByWorkspaceAndParentThroughAnIndex() throws {

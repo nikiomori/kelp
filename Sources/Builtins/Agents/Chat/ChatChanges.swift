@@ -108,8 +108,16 @@ extension ChatModel {
     /// The copy of the files from before `turn`, and where `file` is in it.
     private func kept(_ file: SessionTurn.Turn.File, of turn: Turn) async -> (mark: SessionTurns.Mark, path: String)? {
         let marks = await app.quiet(SessionTurns(id: id)) ?? []
-        guard let mark = marks.first(where: { mark in turn.at.map { mark.at <= $0 } ?? false })   // newest first
-        else { return nil }
+        let sent = turns.filter { $0.role == .user && $0.amid != true }.compactMap(\.at)
+        guard let at = turn.at, let mark = Self.mark(marks, before: at, sent: sent) else { return nil }
         return Paths.relative(fullPath(file.path), to: mark.folder).map { (mark, $0) }
+    }
+
+    /// The newest copy by `at`, or the one that was made as the last message before it came: that one is dated when it
+    /// was finished, which can be after the turn's first step. `marks` are the newest first, `sent` the oldest.
+    nonisolated static func mark(_ marks: [SessionTurns.Mark], before at: Date, sent: [Date]) -> SessionTurns.Mark? {
+        let next = sent.first { $0 > at } ?? .distantFuture
+        let own = sent.last { $0 <= at }.flatMap { ChatEdit.mark(marks.filter { $0.at < next }, at: $0) }
+        return [own, marks.first { $0.at <= at }].compactMap(\.self).max { $0.at < $1.at }
     }
 }

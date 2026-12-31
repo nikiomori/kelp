@@ -105,7 +105,7 @@ public enum ClaudeHistory {
             case "summary": summary = object["summary"] as? String ?? summary
             case "custom-title": custom = object["customTitle"] as? String ?? custom
             case "ai-title": aiTitle = object["aiTitle"] as? String ?? aiTitle
-            case "last-prompt": lastPrompt = (object["lastPrompt"] as? String).flatMap(JSONL.typed) ?? lastPrompt
+            case "last-prompt": lastPrompt = JSONL.promptText(object["lastPrompt"]) ?? lastPrompt
             case "assistant": count += 1
             case "user":
                 count += 1

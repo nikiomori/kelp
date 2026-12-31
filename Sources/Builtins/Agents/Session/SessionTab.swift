@@ -67,7 +67,7 @@ final class SessionTab: SwitchingTab {
     /// of an agent, and a tab that changed is set anew, all of it.
     var toolTip: String? {
         guard let session, session.isTerminal || session.status == .exited else { return nil }
-        return "\(title) — \(session.statusWords)" + (session.summary.isEmpty ? "" : "\n\(session.summary)")
+        return "\(title) — \(session.statusWords)" + (session.says(app.asks).map { "\n\($0)" } ?? "")
     }
     func focus() { pane.focus() }
     func sendSelectionToAgent() -> Bool { pane.sendSelectionToAgent() }
@@ -124,7 +124,9 @@ final class SessionTab: SwitchingTab {
                 : program != nil || session.customCommand != nil
                     ? String(localized: "Closed “\(name)”. It runs on for a minute.")
                     : String(localized: "Closed “\(name)”.")
-        Banner.show(text, action: (String(localized: "Undo"), { app.workbench.undoClose(session: sid) }))
+        Banner.show(
+            text, action: (String(localized: "Undo"), { app.workbench.undoClose(session: sid) }),
+            while: { app.workbench.areClosed([TabURI.session(sid)]) })
         return true
     }
 }

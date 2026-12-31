@@ -45,7 +45,8 @@ struct ChatView: View {
         // Asked before the first "/", which would else wait for it.
         .task { if model.canTune { _ = await model.offers() } }
         .task(id: model.card) { await model.arm(model.card?.question) }
-        .task(id: model.wanted?.id) { await model.readChange() }
+        .task(id: model.said) { await model.armAnew() }
+        .task(id: model.awaited?.id) { await model.readChange() }
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { model.height = $0 }
         .modifier(OpensLinks(model: model, field: field))
     }
@@ -123,7 +124,8 @@ struct ChatView: View {
     /// What the chat shows from top to bottom. The page draws the end of it (`ChatDrawn`).
     private var items: [ChatItem] {
         ChatItem.all(
-            model.stopped.map { model.turns(without: $0) } ?? model.turns, model.answers, open: model.unfolded)
+            model.stopped.map { model.turns(without: $0) } ?? model.turns, model.answers, open: model.unfolded,
+            asks: model.session?.status == .waiting)
     }
 
     private func conversation(_ place: ChatPlacing) -> some View {
@@ -145,7 +147,8 @@ struct ChatView: View {
                             let fold = part.fold
                             ChatPartView(
                                 part: part, model: model, code: model.app.themes.codeInk, place: place,
-                                page: last.map { fold?.has($0) == true } == true ? model.pageNow : nil
+                                page: last.map { fold?.has($0) == true } == true ? model.pageNow : nil,
+                                leaves: part.start == edited
                             ) { turn in
                                 if turn.id == model.editing?.turn, let edit = model.editing {
                                     ChatEditBox(model: model, edit: edit, main: field).id(turn.id).zIndex(1)
@@ -189,7 +192,7 @@ struct ChatView: View {
                     .background { ChatScroll(handle: page, away: away) { showMore(under: $0, $1) } }
                     .id(Self.end)
                 }
-                .defaultScrollAnchor(model.holds || away ? .top : .bottom)
+                .defaultScrollAnchor(model.holds || away || model.isUnfolding ? .top : .bottom)
                 .overlay(alignment: .bottom) {
                     LatestPill(isShown: away) { go(to: nil, slides: false) }
                         .padding(.bottom, Metrics.gapWide).inColumn(of: place, .center)
@@ -244,6 +247,8 @@ struct ChatView: View {
         if changes, !away, !now.isCut, !model.holds, !page.leaves { return page.stays(atEnd: true) }
         // What they read further up stays where it is.
         if changes { page.stays() }
+        // What opens at the end grows bit by bit: at its first step the end is still in sight.
+        if !now.away, model.isUnfolding, now.height > before.height { return }
         if !now.away { return isBack() }
         if !away { model.keepPages() }
         away = true
@@ -351,12 +356,14 @@ private struct ChatEnd: View {
     }
 }
 
-/// Reads the conversation, and again when its file grew or the daemon came back. The chat's view would be drawn again
-/// at each word the agent says if it followed them itself.
+/// Reads the conversation, and again when its file grew or the daemon came back; as the agent comes to rest, also what
+/// can be undone. The chat's view would be drawn again at each word the agent says if it followed them itself.
 private struct ReadsAsItGrows: ViewModifier {
     let model: ChatModel
     @Binding var slow: Bool
     private struct Change: Equatable { var version: String?, connections: Int, isThrough: Bool }
+    /// A turn may begin and end before the page is drawn again: then only `turnAt` tells of it.
+    private struct Rest: Equatable { var connections: Int, isAtWork: Bool?, turnAt: Date? }
 
     func body(content: Content) -> some View {
         content.task(
@@ -368,25 +375,10 @@ private struct ReadsAsItGrows: ViewModifier {
             await whileSlow({ slow = true }, during: { await model.refresh() })
             slow = false
         }
-    }
-}
-
-/// Opens a link in the chat's words. Made once: a new action with each update of the chat's view would be news to every
-/// text in it.
-struct OpensLinks: ViewModifier {
-    let model: ChatModel, field: ChatField.Handle
-
-    func body(content: Content) -> some View {
-        content.environment(
-            \.openURL,
-            OpenURLAction { url in
-                open(url)
-                return .handled
-            })
-    }
-    /// The click gave the keys to the words and selected none of them, so they go back to the field.
-    func open(_ url: URL) {
-        field.written.focus(atEnd: false)
-        model.open(url)
+        .task(
+            id: Rest(
+                connections: model.app.connections, isAtWork: model.session?.status.isAtWork,
+                turnAt: model.session?.turnAt)
+        ) { await model.readTurns() }
     }
 }

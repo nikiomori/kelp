@@ -1,6 +1,7 @@
 import Agents
 import AppKit
 import Core
+import DesignKit
 import KelpKit
 import WorkbenchKit
 
@@ -12,6 +13,8 @@ final class ChatModel {
     typealias Turn = SessionConversation.Turn
     let id: String
     @ObservationIgnored let app: AppModel
+    /// The project's files by their names (`files`), read again once the chat went on.
+    @ObservationIgnored let byName = Kept<String?, Task<[String: String], Never>>()
     private(set) var conversation: SessionConversation.Conversation?
     private(set) var loaded = false
     /// Since when the agent was in the status it had as the conversation was read last.
@@ -33,6 +36,7 @@ final class ChatModel {
     /// The card whose answers take clicks: a new one's do only after a moment, so a click or ↩ meant for something else
     /// can't answer it. `answered`: when one was answered here.
     private(set) var armed: Card?
+    private var armedIn: [String: String] = [:]
     @ObservationIgnored private var answered = Date.distantPast
     /// When the newest tasks came up (`startNewTasks`), nil once the user wrote something since.
     @ObservationIgnored var tasksCame: Date?
@@ -116,10 +120,14 @@ final class ChatModel {
     @ObservationIgnored var thumbnails: [ChatPicture: (image: NSImage, alone: Bool)] = [:]
     /// The pictures in its answers, and when each file was last changed.
     @ObservationIgnored var shown: [URL: (image: NSImage, changed: Date?)] = [:]
+    /// Shows files in Quick Look, the one at the number first.
+    @ObservationIgnored var quickLook: ([URL], Int) -> Void = { PathQuickLook.show($0, at: $1) }
 
     /// Something on the page was opened by hand, so it grows downwards from there: what was clicked stays under the
     /// pointer. Back at its end, the page follows new words again.
     var holds = false
+    /// It opens or shuts right now (`unfolds`).
+    var isUnfolding = false
     /// The user works in a page the agent made (`ListedPages.Sight.live`).
     var isInPage = false
 
@@ -136,6 +144,8 @@ final class ChatModel {
 
     /// The last turn that was over (`isOver`).
     var lastOver: String?
+    /// The turns Kelp has the files from before, newest first, as the last one left them (`readTurns`).
+    var turnsKept: [SessionTurns.Mark] = []
 
     /// The messages shown in another language, by their turn (`ChatTranslation`).
     var translations: [String: ChatTranslation] = [:]
@@ -230,7 +240,7 @@ final class ChatModel {
     }
 
     func show(_ read: SessionConversation.Conversation) {
-        let before = turns.last, opens = conversation == nil && !loaded
+        let before = turns.last, opens = conversation == nil && !loaded, began = begins
         conversation = read.after(conversation, left: left)
         readAt = session?.statusAt
         if !opens { translateNew(after: before) }
@@ -249,7 +259,7 @@ final class ChatModel {
         }
         if sending.isEmpty { sending = read.waiting ?? [] }   // sent before, and its agent stopped before it began
         heard = asked.last?.id
-        ends(opens: opens)
+        ends(opens: opens, began: began)
     }
 
     /// The most the daemon reads at once.
@@ -303,9 +313,10 @@ final class ChatModel {
         return await app.call(SessionNext(id: id, take: text)) == true
     }
 
-    /// Sends a held message at once, so the agent hears it in the middle of its turn.
+    /// Sends a held message at once, amid the agent's turn. It is no answer to what the agent asks by then.
     func sendNow(_ text: String) async {
-        guard !sendsEdit, await takeBack(text), await !deliver(text, command: false) else { return }
+        guard !sendsEdit, await takeBack(text) else { return }
+        if asks == nil, await deliver(text, command: false) { return }
         _ = await app.call(SessionNext(id: id, add: text))   // not taken: the banner says why, and it is held again
     }
 
@@ -345,21 +356,27 @@ final class ChatModel {
     // MARK: Answering
 
     func arm(_ question: String?) async {
-        (armed, moved) = (nil, nil)
+        moved = nil
         sheet = question != nil && asks == .look ? session?.questions.map(ChatSheet.init) : nil
-        guard question != nil else { return }
-        let card = card
-        if await passed(StripCard.armAfter) { armed = card }
+        await armAnew()
+    }
+    /// Answers are taken once the card has stood a moment in the words it is in now: a translation moves them.
+    func armAnew() async {
+        armed = nil
+        guard let card else { return }
+        let said = said
+        if await passed(StripCard.armAfter) { (armed, armedIn) = (card, said) }
     }
     /// Waits, and says whether the wait was let run out.
     func passed(_ wait: Duration) async -> Bool {
         do { try await Task.sleep(for: wait) } catch { return false }
         return true
     }
-    var isArmed: Bool { armed != nil && armed == card }
+    var isArmed: Bool { armed != nil && armed == card && armedIn == said }
 
     func answer(_ action: String) {
-        guard isArmed || action == "deny" && Date().timeIntervalSince(answered) > StripCard.arming else { return }
+        let denies = action == "deny" && armedIn == said && Date().timeIntervalSince(answered) > StripCard.arming
+        guard isArmed || denies else { return }
         give(action)
     }
 
@@ -377,16 +394,6 @@ final class ChatModel {
             guard await app.call(SessionChoose(answer, to: session, whole: session.asksWhole)) != true else { return }
             armed = asked
             if isArmed { showTerminal(false) }   // its menu can't be read, or no hook waits now: the terminal has it
-        }
-    }
-
-    /// Goes on to the next question, or sends all the answers after the last.
-    func nextQuestion() {
-        guard let sheet, isArmed, sheet.isAnswered else { return }
-        guard sheet.isLast, let answers = sheet.answers else { return self.sheet?.forward() ?? () }
-        Task {
-            // No hook waits for them any more: the terminal has the dialog.
-            if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal(false) }
         }
     }
 }

@@ -8,6 +8,10 @@ extension LiveSession.State {
     /// What the program says about itself (OSC 7501 or `kelp report`): its state, a message for its row, how far it got.
     /// `looked` once its subagents were looked at for it.
     mutating func apply(_ report: ProgramStatus.Report, looked: Bool = false) {
+        if let why = report.foundNothingToDo {
+            note(said: why)
+            return apply(.init(state: "done", app: report.app), looked: looked)
+        }
         spoke()
         // Its extension told the whole question (`Hooks.extensionJS`), and tells its end too: anything in the session
         // can say "working", and the agent says it between two dialogs.
@@ -46,13 +50,17 @@ extension LiveSession.State {
                     "tool_input": hook["tool_input"] ?? .null, "cwd": hook["cwd"] ?? .null
                 ])
             }
-        let said = report.state == "error" ? report.msg.map(ProviderError.words) : report.msg
+        compactionOver()
+        if report.compacts { compactSummary = record.summary }
+        let said = report.msg.map(report.state == "error" ? ProviderError.words : StartupQuestion.named)
         let question = asked.map(Hooks.permissionAsk)
         kept.hostAsks = hostAsks(open, after: report, asking: question)
         let isOne = kept.hostAsks.count < 2
         let msg =
-            said ?? failed ?? (isOne ? question : whoAsks(kept.hostAsks.filter { !$0.isEmpty }))
-            ?? ProgramStatus.ask(report.kind)
+            report.compacts
+            ? Session.compactingSummary
+            : said ?? failed ?? (isOne ? question : whoAsks(kept.hostAsks.filter { !$0.isEmpty }))
+                ?? ProgramStatus.ask(report.kind)
         if let msg, !msg.isEmpty { record.summary = msg } else if fresh { record.summary = "" }
         if report.state == "idle", stopsNow { record.summary = "Stopped by you" }
         if let app = report.app { record.reportedBy = app } else if report.state == "clear" { record.reportedBy = nil }
@@ -98,9 +106,10 @@ extension LiveSession.State {
             kept.questionOpen = true
             dialogOver()   // but for what the hook of Codex's question told, just before
             dialog.isSignIn = report.kind == "auth"
+            dialog.next = Date().addingTimeInterval(0.25)   // a hook of the same question comes first, if there is one
             approval = ApprovalSource.report(report, agent: record.agent)
-            record.summary = report.msg ?? ProgramStatus.ask(report.kind) ?? ""
-            (record.choices, record.questions, record.allowsForSession, record.asksWhole) = (nil, nil, nil, nil)
+            (record.summary, record.asksWhole) = report.asks(in: record.currentDir)
+            (record.choices, record.questions, record.allowsForSession) = (nil, nil, nil)
             detector.program(report.state, by: report.app)
             return
         }
@@ -349,7 +358,7 @@ extension LiveSession.State {
             if kelpQuestion == nil { askedWords = before }
         } else if let asked = askedWords {
             askedWords = nil
-            if record.status == .waiting, before == asked { record.summary = "" }
+            if before == asked { record.summary = record.status == .waiting ? "" : rowSays }   // or it wasn't told yet
         }
         if let question = kelpQuestion { record.summary = question }
         return record.summary != before
@@ -386,11 +395,5 @@ extension LiveSession.State {
         } else {
             record.summary = "Stopped by you"
         }
-    }
-
-    /// A sign of life from the agent: a hook, or what it printed.
-    mutating func heard(at now: Date = Date()) {
-        lastHookAt = now
-        lastLifeUp = ProcessInfo.processInfo.systemUptime
     }
 }

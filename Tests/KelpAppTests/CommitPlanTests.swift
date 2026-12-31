@@ -1,13 +1,12 @@
 import Core
 import Foundation
+import TestSupport
 import Testing
 
 @testable import BuiltinGit
 
 @Test func savedCommitInstructionsCanBeEditedAndReset() throws {
-    let suite = UUID().uuidString
-    let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    let defaults = try #require(preferences())
     #expect(CommitPromptPreference.custom(defaults) == nil)
     CommitPromptPreference.save("Write in French.\nKeep it short.", in: defaults)
     #expect(CommitPromptPreference.custom(defaults) == "Write in French.\nKeep it short.")

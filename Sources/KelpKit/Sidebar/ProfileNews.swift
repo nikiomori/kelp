@@ -91,7 +91,7 @@ final class ProfileCard {
         guard let news = ProfileNews.all(app)[id], let profile = app.arrangement.profiles.first(where: { $0.id == id })
         else { return nil }
         let rows = (news.waiting + news.working).map { session in
-            let line = session.askLine(mode: "always", plans: app.extensions.all.plans)
+            let line = session.askLine(mode: "always", plans: app.extensions.all.plans, asks: app.asks)
             return SummaryCardView.Row(
                 session, app, now: [line?.prefix?.0, line?.text].compactMap { $0 }.joined(separator: " "),
                 time: shortAgo(session.statusAt ?? session.createdAt))

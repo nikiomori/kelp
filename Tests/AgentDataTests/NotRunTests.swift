@@ -124,6 +124,10 @@ private let chats: [(agent: String, path: String, lines: [String], why: WorkLog.
         qwen("User did not allow tool call", #""status":"cancelled","executionStatus":"not_started""#), .denied
     ),
     (
+        "Qwen Code, the next", "projects/-p/chats/id.jsonl",
+        qwen("Tool call cancelled by user.", #""status":"cancelled","executionStatus":"not_started""#), .skipped
+    ),
+    (
         "Qwen Code, stopped as it ran", "projects/-p/chats/id.jsonl",
         qwen("Stopped", #""status":"cancelled","executionStatus":"cancelled""#), nil
     ),

@@ -49,7 +49,7 @@ enum PullRequests {
             case "CLOSED": String(localized: "closed")
             default: String(localized: "open")
             }
-        return (label, String(localized: "Pull request #\(number) · \(said) · \(checks)") + "\n" + pr.title)
+        return (label, String(localized: "Pull request #\(String(number)) · \(said) · \(checks)") + "\n" + pr.title)
     }
 
     /// The PRs of a folder of repositories (`RepoKey`), one for each repository with one, in one mark: "#12" for one,
@@ -112,7 +112,7 @@ struct PRLine: View {
         VStack(alignment: .leading, spacing: Metrics.lineGap) {
             HStack(spacing: 6) {
                 SymbolIcon(pr.symbol, size: Metrics.iconSmall).foregroundStyle(color)
-                Text("#\(pr.number)").font(.ui(TextSize.row).monospacedDigit())
+                Text(verbatim: "#\(pr.number)").font(.ui(TextSize.row).monospacedDigit())
                 Text(pr.title).font(.ui(TextSize.row)).lineLimit(1)
             }
             HStack(spacing: Metrics.gap) {

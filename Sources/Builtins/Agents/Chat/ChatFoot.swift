@@ -49,9 +49,12 @@ struct ChatFoot: View {
                 VStack(alignment: .leading, spacing: Metrics.gapWide) { told }
                     .padding(.top, Metrics.inset).padding(.horizontal, Metrics.gap)
             }
-            ChatFieldLine(typed: ChatField.width(of: model.draft.text, or: model.fieldSays)) {
+            ChatFieldLine(
+                says: ChatField.width(of: model.fieldSays) ?? 0, typed: ChatField.width(of: model.draft.text)
+            ) {
                 ChatField(model: model, handle: field, picker: picker, placeholder: model.fieldSays)
                 settings
+                if showsWhen { atRest }
             }
             .padding(.leading, Metrics.chatGap).padding([.vertical, .trailing], Metrics.gap)
         }
@@ -98,19 +101,31 @@ struct ChatFoot: View {
         }
     }
 
-    /// The + and Send, with the chat's settings between them, on two lines in a pane too narrow for one.
+    /// The + and Send, with the chat's settings between them, on two lines in a pane too narrow for one. When a message
+    /// is sent stands in the settings' place where they have one line too, so the first letter changes no height.
     @ViewBuilder private var settings: some View {
-        let when = waits && !model.showsMode ? when : nil
-        if let setup = model.setup, setup != ChatSetup() {
-            let settings = ChatSetupLine(model: model, setup: setup, when: when)
+        if let setup {
+            let settings = ChatSetupLine(model: model, setup: setup)
             ViewThatFits(in: .horizontal) {
+                if showsWhen {
+                    ZStack(alignment: .trailing) {
+                        atRest
+                        line { ChatSetupLine(model: model, setup: setup, when: when) }
+                    }
+                }
                 line { settings }
                 settings.stacked(attach, button)
             }
         } else {
-            line { when }
+            line { if showsWhen { when } }
         }
     }
+    /// As wide as the settings on one line, with nothing to see.
+    private var atRest: some View {
+        line { if let setup { ChatSetupLine(model: model, setup: setup, isMeasure: true) } }.hidden()
+    }
+    /// What the chat runs with. nil until any of it is known.
+    private var setup: ChatSetup? { model.setup == ChatSetup() ? nil : model.setup }
 
     private func line(@ViewBuilder _ settings: () -> some View) -> some View {
         HStack(spacing: Metrics.inset) {
@@ -120,9 +135,9 @@ struct ChatFoot: View {
         }
     }
 
-    /// What is typed waits for the turn's end, unless ⌘↩ sends it.
-    private var waits: Bool {
-        model.holdsMessages && model.asks == nil && !model.draft.isEmpty
+    /// What is typed waits for the turn's end, unless ⌘↩ sends it. ⇧⇥ shows the mode it goes to instead.
+    private var showsWhen: Bool {
+        model.holdsMessages && model.asks == nil && !model.draft.isEmpty && !model.showsMode
     }
     private var when: Text {
         Text(
@@ -194,7 +209,7 @@ struct ChatField: NSViewRepresentable {
         /// Shows the message `by` further back in the field, once its pictures are read. False when there is none.
         func step(_ by: Int, in prompt: StartPrompt, _ model: ChatModel, _ list: ChatPicker) -> Bool {
             let asked = model.prompts, field = prompt.value
-            let sent = asked.map { ChatPicture.sent($0.text, ChatPicture.all($0.steps)).words }
+            let sent = asked.map { TaskBrief.shown(ChatPicture.sent($0.text, ChatPicture.all($0.steps)).words) }
             guard let words = history.step(by, field: field, sent: sent) else { return false }
             let show = { [weak prompt] (files: [String]) in
                 guard let prompt, prompt.value == field else { return }   // something was typed meanwhile
@@ -248,23 +263,25 @@ struct ChatField: NSViewRepresentable {
                 model.startNewTasks()
                 return model.sheet == nil ? model.pick(model.chosen) : model.nextQuestion()
             }
+            guard !model.asksAnew else { return }   // the words stay in the field
             // A "/" alone opens the agent's own list, whose first command would take the ↩.
             if draft.text.trimmingCharacters(in: .whitespacesAndNewlines) == "/" { return }
             let asksHere = draft.files.isEmpty
             if asksHere, model.catches(draft.text) { return }
             let now = handle.now, words = model.misspelt != nil, here = asksHere && model.answersHere(draft.text)
+            let asked = model.card
             let go = { (draft: ChatDraft) in
                 prompt?.value = ""
                 model.draft = ChatDraft()
                 guard !here else { return }
                 model.tasksCame = nil
                 Task {
-                    if let text = await model.written(draft),
+                    if let text = await model.written(draft), model.asks == nil || model.card == asked,
                         await model.send(text, words: words, now: now, pasted: model.pasted(in: text, of: draft))
                     {
                         return
                     }
-                    handle.putBack(draft, model)   // not taken: the banner says why
+                    handle.putBack(draft, model)   // not taken: the banner says why, or the agent asks by now
                 }
             }
             if asksHere { return go(draft) }

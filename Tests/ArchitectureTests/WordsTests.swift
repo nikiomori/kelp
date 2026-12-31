@@ -51,6 +51,20 @@ import Testing
     #expect(texts.filter { $0.contains(wrong) } == [])
 }
 
+/// The number of a pull request, a line, a port or a process is a name, not an amount. In a text that is translated a
+/// number gets a thousands' sign ("http://127.0.0.1:48,790"), unless it goes in as its digits.
+@Test func aNumberThatIsANameKeepsItsDigits() throws {
+    let grouped = try NSRegularExpression(
+        pattern: #"(?:localized:\s*|\b(?:Text|Button|Toggle|Label|help)\(\s*)"(?:"")?[^"]*?"#
+            + #"(?:#|PID |[Ll]ine |Column |(?<=[0-9"]):)\\\((?!String\()"#)
+    let found = sources(appDirs + ["Sources/DesignKit", "Sources/EditorKit"]).flatMap { file in
+        grouped.matches(in: file.text, range: NSRange(file.text.startIndex..., in: file.text)).compactMap {
+            Range($0.range, in: file.text).map { "\(file.path):\(line(of: $0.upperBound, in: file.text))" }
+        }
+    }
+    #expect(found == [], "say \\(String(number))")
+}
+
 /// A literal's words up to its closing quote, each value in it a "\0"; nil when it isn't closed on its line.
 private func phrase(_ text: Substring) -> String? {
     var out = "", rest = text

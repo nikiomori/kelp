@@ -58,7 +58,7 @@ struct TurnView: View, Equatable {
                 .background(
                     Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
             case .agent:
-                let blocks = translation?.blocks ?? ChatMarkdown.blocks(turn.text, open: isOpen)
+                let blocks = translation?.blocks ?? ChatMarkdown.blocks(turn.text, open: isOpen || turn.over == false)
                 let menu = menu(blocks, translation)
                 VStack(alignment: .leading, spacing: Metrics.gapWide) {
                     AnswerText(
@@ -146,25 +146,29 @@ struct PromptBand: View {
     let model: ChatModel
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let (words, extras, comments) = Self.split(text, pictures)
+        let (words, told, extras, comments) = Self.split(text, pictures)
         let pages = extras.map(ChatWebPage.all) ?? []
         VStack(alignment: .leading, spacing: Metrics.inset) {
-            band(words, extras, comments, pages)
+            band(words, told, extras, comments, pages)
             ForEach(pages, id: \.address) {
                 ChatPageLine(page: $0, model: model).padding(.horizontal, Metrics.chatGap)
             }
         }
     }
 
-    private func band(_ words: String, _ extras: String?, _ comments: String?, _ pages: [ChatWebPage]) -> some View {
+    private func band(
+        _ words: String, _ told: String?, _ extras: String?, _ comments: String?, _ pages: [ChatWebPage]
+    ) -> some View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
             let pictures = ChatPicture.split(text, pictures).pictures
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
             let (documents, words) = sentFiles(in: words)
             if !documents.isEmpty {
-                PictureRows { ForEach(documents, id: \.self) { ChatFileTile(path: $0, model: model) } }
+                PictureRows { ForEach(documents, id: \.self) { ChatFileTile(path: $0, row: documents, model: model) } }
             }
-            if !words.isEmpty {
+            if let brief = told == nil || translated != nil ? nil : TaskBrief(words) {
+                ChatTask(brief: brief, needle: needle)
+            } else if !words.isEmpty {
                 let shown = translated.map { String($0.characters) } ?? words
                 ChatPageChip.text(
                     ChatWords.marked(translated ?? ChatWords.typed(words), needle), pages, dark: scheme == .dark
@@ -176,6 +180,7 @@ struct PromptBand: View {
                 .accessibilityLabel([String(localized: "You"), shown].joined(separator: ": "))
                 .accessibilityAddTraits(.isHeader)
             }
+            if let told { ChatTold(words: TaskBrief.told(told), model: model) }
             if let extras, case let rest = ChatExtra.words(in: extras, but: pages), !rest.isEmpty {
                 Label(rest, systemImage: "paperclip")
                     .font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(1).help(extras)
@@ -201,18 +206,20 @@ struct PromptBand: View {
     }
 
     /// The words typed, without what names a picture sent with them, and what else was sent, which the agent reads as
-    /// pages of text: what words of the message stand for (`ChatExtra`), and the review comments (`CommentSend`).
+    /// pages of text: how Kelp wants a task done (`TaskBrief`), what words of the message stand for (`ChatExtra`), and
+    /// the review comments (`CommentSend`).
     static func split(
         _ text: String, _ pictures: [ChatPicture] = []
-    ) -> (words: String, extras: String?, comments: String?) {
+    ) -> (words: String, told: String?, extras: String?, comments: String?) {
         func cut(_ text: String, at heading: String) -> (String, String?) {
             guard let start = text.range(of: heading) else { return (text, nil) }
             let before = text[..<start.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
             return (before, String(text[start.lowerBound...]))
         }
         let (rest, comments) = cut(ChatPicture.split(text, pictures).words, at: CommentSend.heading)
-        let (words, extras) = cut(rest, at: ChatExtra.heading)
-        return (words, extras, comments)
+        let (all, extras) = cut(rest, at: ChatExtra.heading)
+        let (words, told) = cut(all, at: TaskBrief.opens)
+        return (words, told, extras, comments)
     }
 }
 
@@ -243,8 +250,7 @@ private struct RunOfTools: View {
 
     private var line: some View {
         Button {
-            model.holds = true
-            withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
+            model.unfolds { open.toggle() }
         } label: {
             HStack(spacing: Metrics.gap) {
                 Text(verbatim: model.line(of: turn))
@@ -276,15 +282,19 @@ struct AnswerText: View {
     @State private var files: [String: URL] = [:]
 
     var body: some View {
+        let pictures = ChatBlock.pictures(blocks, files)
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                ChatBlock(block: block, files: files, code: code, needle: needle, model: model)
+                ChatBlock(block: block, files: files, code: code, needle: needle, model: model, pictures: pictures)
                     .modifier(FadesIn(over: fadesOver)).id(ChatSpot(turn: turn, block: index))
             }
         }
         .textSelection(.enabled)
         .background { ChatSelection(blocks: blocks, pictures: Set(files.filter { ChatBlock.isPicture($1) }.keys)) }
-        .task(id: blocks) { files = await model.files(blocks) }
+        .task(id: blocks) {
+            let found = await model.files(blocks)
+            if !Task.isCancelled { files = found }   // more was said meanwhile, and is looked up
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

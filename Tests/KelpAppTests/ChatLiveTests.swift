@@ -65,7 +65,7 @@ func aStepInWords(tool: String, detail: String, words: String) { #expect(ChatSte
     ] as [(Int?, TimeInterval?, String, String)])
 func aFailingRequestInWords(times: Int?, wait: TimeInterval?, why: String, next: String) {
     let failing = ConversationEvent.Failing(why: "429", times: times, again: wait.map { start + $0 })
-    #expect(ChatNoteLine.words(failing.note) == why && failing.next(at: start) == next)
+    #expect(ChatNoteLine.words(failing.note) == why && failing.next(at: start, ChatAnswer.took) == next)
 }
 
 @Test @MainActor func onlyAnAgentAtWorkTriesAgain() {

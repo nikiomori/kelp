@@ -166,7 +166,8 @@ private let trust = """
 
           You can stay in auto mode and approve each action yourself.
 
-          enter to stay in auto mode · esc to cancel
+          enter to stay in auto mode · esc to
+          cancel
         """
     var claude = asker("asker", dialog, reports: blocked(AgentMenu.claudesReport, kind: "none"), ends: "never")
     claude.hooks = .settingsFlag("--settings")
@@ -196,7 +197,7 @@ private let trust = """
     defer { a.w.d.stop() }
     try #require(try await waitFor(15) { try await a.row()?.choices == ["Yes, I trust this folder", "No, exit"] })
     let row = try #require(try await a.row())
-    #expect(row.status == .waiting && row.summary == "Do you trust the contents of this project?")
+    #expect(row.status == .waiting && row.summary == StartupQuestion.trust)
     let chat = try await a.w.c.call(SessionConversation(id: a.id))
     #expect(chat?.asksFirst == true)   // what is sent waits for the answer
     #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Yes, I trust this folder", question: row.summary)))
@@ -207,7 +208,7 @@ private let trust = """
 
 /// Before its first prompt an agent has no turn to end, so its "idle" after the answer is no finished turn.
 @Test func anAnswerBeforeTheFirstPromptFinishesNothing() async throws {
-    let a = try await Asked(asker("asker", trust, reports: blocked("Trust this folder?"), ends: "RET", after: "idle"))
+    let a = try await Asked(asker("asker", trust, reports: blocked("trust this folder"), ends: "RET", after: "idle"))
     defer { a.w.d.stop() }
     try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
     #expect(try await a.row()?.summary == "Trust this folder?")
@@ -587,7 +588,7 @@ func copilotsFormIsAnswered(answer: String, from: Int, to: Int, pressed: String)
     let a = try await Asked(asker("asker", trust, ends: "RET"))
     defer { a.w.d.stop() }
     try #require(try await waitFor(15) { try await a.row()?.choices?.count == 2 })
-    let question = "Do you trust the contents of this project?"
+    let question = StartupQuestion.trust
     #expect(try await a.w.c.call(SessionAnswer(id: a.id, answers: [question: ["hi"]])))
     #expect(try await a.row()?.choices?.count == 2 && a.pressed == nil)
     #expect(try await a.w.c.call(SessionChoose(id: a.id, answer: "Yes, I trust this folder", question: question)))

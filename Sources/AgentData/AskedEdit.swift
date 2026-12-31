@@ -71,8 +71,6 @@ enum AskedEdit {
 
     /// The same with the lines' numbers, as pi has them.
     static func numbered(from old: String, to new: String) -> [String] {
-        let new = new.hasSuffix("\n") ? String(new.dropLast()) : new,
-            old = old.hasSuffix("\n") ? String(old.dropLast()) : old
         let many = [old, new].reduce(0) { $0 + $1.utf8.count { $0 == 10 } } > most
         return old.isEmpty || many ? GrokChat.changed(from: old, to: new) : ChatLines.numbered(from: old, to: new)
     }

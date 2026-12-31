@@ -11,18 +11,18 @@ struct ChatEdit: Equatable {
     static let title = String(
         localized: "Edit (message)", defaultValue: "Edit", comment: "The button by a message the user sent")
     var turn: String, place: Place
-    /// The message's words, and what went with them (the review comments), as it was sent.
+    /// The message's words, and what went with them (the review comments, what Kelp told the agent), as it was sent.
     var draft: ChatDraft, rest: String?
     /// The files that can be put back as they were before the message, and whether they are to be.
     var files: Files?, putsBack = true
     /// What it is being sent as: the agent makes the copy, which takes a moment. Once the chat is back before the
-    /// message, that stands at its end (`ChatModel.sent`).
-    var sends: String?
+    /// message, that stands at its end (`ChatModel.sent`). With `apart` it goes to a new chat, and this one stays.
+    var sends: String?, apart = false
 
     /// `turn` is the one its undo starts from (`SessionTurns.Mark.id`). `why` says why they can't go back, and `state`
     /// how the folder was when they were counted.
     struct Files: Equatable {
-        var turn: String, count: Int, databases = 0
+        var turn: String, paths: [String], databases = 0
         var why: String?, state: String?
     }
 
@@ -64,8 +64,8 @@ extension ChatModel {
             guard let whole = read?.turns.first(where: { $0.id == turn.id }) else { return }
             text = whole.text
         }
-        let (words, extras, comments) = PromptBand.split(text, ChatPicture.all(turn.steps))
-        let rest = [extras, comments].compactMap(\.self).joined(separator: "\n\n")
+        let (words, told, extras, comments) = PromptBand.split(text, ChatPicture.all(turn.steps))
+        let rest = [told, extras, comments].compactMap(\.self).joined(separator: "\n\n")
         let draft = ChatDraft(text: words, files: await files(of: turn))
         guard !sendsEdit else { return }   // another one is on its way, and what follows it leaves the chat
         editing = ChatEdit(turn: turn.id, place: place, draft: draft, rest: rest.isEmpty ? nil : rest)
@@ -112,6 +112,7 @@ extension ChatModel {
             edit.draft == asked.draft, edit.sends == nil
         else { return }
         editing?.sends = edit.draft.text
+        editing?.apart = apart
         defer { if editing?.turn == edit.turn { editing?.sends = nil } }
         guard let text = await written(draft) else { return }
         let prompt = [text, edit.rest].compactMap(\.self).joined(separator: "\n\n")

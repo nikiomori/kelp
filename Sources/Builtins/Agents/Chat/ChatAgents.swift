@@ -92,8 +92,7 @@ struct ChatAgents: View {
         let open = toggled ?? (!folded || work > 0)
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             Button {
-                model.holds = true
-                withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { toggled = !open }
+                model.unfolds { toggled = !open }
             } label: {
                 HStack(spacing: Metrics.gapWide) {
                     Text(verbatim: Self.words(helpers.count, work: work)).lineLimit(1)

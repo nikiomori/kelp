@@ -41,9 +41,12 @@ public struct ToldAsk: Codable, Equatable, Sendable {
         names = said.map(AgentMenu.flat)
         self.command = run.map(AgentMenu.flat)
         reported = Self.report(of: tool, saying: text).map(Self.oneLine).map {
-            $0.utf16.count > 800 ? "permission prompt" : $0   // it leaves out what is longer
+            $0.utf16.count > 800 ? Self.tooLong : $0
         }
     }
+
+    /// What it reports in place of words longer than that.
+    fileprivate static let tooLong = "permission prompt"
 
     /// Whether `words`, by which an agent reports the dialog on its screen (OSC 7501), are of this question. nil: they
     /// don't say, as of a tool whose words Kelp doesn't know.
@@ -51,35 +54,64 @@ public struct ToldAsk: Codable, Equatable, Sendable {
     public func isNamed(by words: String) -> Bool? {
         let said = Self.oneLine(words)
         if isForm { return pages.contains { said.hasPrefix(Self.oneLine("answer: " + $0.question)) } }
-        // In a tool's name its server's has "_" for whatever isn't a letter, a digit, "_" or "-".
-        let tool = said.wholeMatch(of: /approve (.+) - (.+) \(MCP\)/).map {
+        return reported.map { $0 == Self.tool(reported: said) ?? said }
+    }
+    /// The tool of an MCP server that `words` name. It has "_" for whatever in the server's name isn't a letter, a
+    /// digit, "_" or "-".
+    private static func tool(reported words: String) -> String? {
+        words.wholeMatch(of: /approve (.+) - (.+) \(MCP\)/).map {
             "mcp__\($0.1.replacing(/[^A-Za-z0-9_-]/, with: "_"))__\($0.2)"
         }
-        return reported.map { $0 == tool ?? said }
     }
     private static func oneLine(_ text: String) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    /// Claude Code's words (2.1.358): the whole call on one line, or the tool alone.
+    /// What Claude Code (2.1.358) calls a tool in its reports, and what of the call it says after that.
+    private static let reports: [(tool: String, name: String, says: String?)] = [
+        ("Bash", "Bash", "command"), ("Read", "Read", "file_path"), ("Edit", "Update", "file_path"),
+        ("MultiEdit", "Update", "file_path"), ("Write", "Write", "file_path"), ("WebFetch", "Fetch", "url"),
+        ("WebSearch", "Web Search", nil), ("NotebookEdit", "Edit Notebook", nil), ("Skill", "Skill", nil),
+        (PlanAsk.tool, "plan", nil)
+    ]
+    /// Its words for a call: the whole of it on one line, or the tool alone.
     private static func report(of tool: String, saying text: (String) -> String?) -> String? {
-        switch tool {
-        case "Bash": text("command").map { "approve Bash: " + $0 }
-        case "Read": text("file_path").map { "approve Read: " + $0 }
-        case "Edit", "MultiEdit": text("file_path").map { "approve Update: " + $0 }
-        case "Write": text("file_path").map { "approve Write: " + $0 }
-        case "WebFetch": text("url").map { "approve Fetch: " + $0 }
-        case "WebSearch": "approve Web Search"
-        case "NotebookEdit": "approve Edit Notebook"
-        case "Skill": "approve Skill"
-        case PlanAsk.tool: "approve plan"
-        case _ where tool.hasPrefix("mcp__"): tool
-        default: nil
-        }
+        if tool.hasPrefix("mcp__") { return tool }
+        guard let report = reports.first(where: { $0.tool == tool }) else { return nil }
+        guard let says = report.says else { return "approve " + report.name }
+        return text(says).map { "approve \(report.name): \($0)" }
+    }
+    /// The call that `words` report, as a hook tells one. nil for any others.
+    fileprivate static func call(reported words: String, in cwd: String) -> JSONValue? {
+        let said = words.wholeMatch(of: /approve ([^:]+)(?:: (.+))?/)
+        let name = said.map { String($0.1) }, about = said?.2.map { String($0) }
+        let known = reports.first { $0.name == name && ($0.says == nil) == (about == nil) }
+        guard let tool = tool(reported: words) ?? known?.tool else { return nil }
+        let input = known?.says.flatMap { says in about.map { [says: JSONValue.string($0)] } } ?? [:]
+        return .object([
+            "notification_type": "permission_request", "tool_name": .string(tool), "tool_input": .object(input),
+            "cwd": .string(cwd)
+        ])
+    }
+}
+
+extension ProgramStatus.Report {
+    /// The question of a dialog that no hook tells, as a hook's would read, and all of a command that this cuts. What
+    /// isn't known to be a permission stays in the agent's words.
+    public func asks(in cwd: String) -> (summary: String, whole: String?) {
+        let msg = msg == ToldAsk.tooLong ? nil : msg, call = msg.flatMap { ToldAsk.call(reported: $0, in: cwd) }
+        let words = call.map(Hooks.permissionAsk) ?? msg.map(StartupQuestion.named)
+        return (words ?? ProgramStatus.ask(kind) ?? "", call.flatMap(Hooks.asksWhole))
     }
 }
 
 extension AgentMenu {
+    /// The words of `screen`, without frames and a scroll bar.
+    static func words(on screen: String) -> String {
+        screen.split(separator: "\n", omittingEmptySubsequences: false).map { Row(String($0)).words }
+            .joined(separator: "\n")
+    }
+
     /// What Qwen Code asks after the last page of its questions, under the answers given.
     fileprivate static let sends = "Ready to submit your answers?"
     static func flat(_ text: String) -> String { text.filter { !$0.isWhitespace } }
@@ -166,11 +198,12 @@ extension AgentMenu {
 }
 
 extension AgentMenu.Option {
-    /// Codex and Muse say an answer's key after it: "Yes, proceed (y)".
+    /// Codex and Muse say an answer's key after it: "Yes, proceed (y)". Codex names a command between backticks in one.
     var withoutItsKey: Self {
         guard let found = label.wholeMatch(of: /(.+) \((esc|[a-z])\)/) else { return self }
         var option = self
-        (option.label, option.key) = (String(found.1), found.2 == "esc" ? "\u{1B}" : String(found.2))
+        option.label = String(found.1).replacing("`", with: "")
+        option.key = found.2 == "esc" ? "\u{1B}" : String(found.2)
         return option
     }
 }

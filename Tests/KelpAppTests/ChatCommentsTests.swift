@@ -46,7 +46,7 @@ private func comment(_ file: String, in workspace: String = "w", author: String?
         ("(Recommended) first", "(Recommended) first", false), ("Theme file", "Theme file", false)
     ])
 @MainActor func anAnswerSaysItIsRecommendedApart(label: String, words: String, recommended: Bool) {
-    #expect(AnswerRow.split(label) == (words, recommended))
+    #expect(AskWords.split(label) == (words, recommended))
 }
 
 extension AppOfItsOwn {

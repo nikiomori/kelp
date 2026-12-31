@@ -11,6 +11,8 @@ struct ChatSetupLine: View {
     let model: ChatModel, setup: ChatSetup
     /// When a message typed now is sent. It stands in the place of the mode and the model.
     var when: Text?
+    /// Nobody sees it, it is there for its width: the menus are their words alone.
+    var isMeasure = false
 
     var body: some View {
         HStack(spacing: Metrics.inset) {
@@ -66,7 +68,7 @@ struct ChatSetupLine: View {
         _ title: String, _ second: String?, _ what: String, key: String? = nil, opens: Bool = false,
         sections: @escaping (SessionOffers.Offers) -> [ChoiceMenu.Section]
     ) -> some View {
-        if model.canTune {
+        if model.canTune, !isMeasure {
             ChoiceMenu(
                 title: title, second: second, what: what, sections: { sections(await model.offers()) },
                 wanted: opens ? model.menu?.rawValue : nil, taken: { model.menu = nil }

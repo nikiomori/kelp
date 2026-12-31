@@ -6,20 +6,6 @@ import Foundation
 /// files, ran 1 command"). It reads the files of Claude Code, Codex, pi and oh-my-pi, and those
 /// `ChatLines` rewrites.
 public enum ConversationTurns {
-    // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
-    private static let patchFile = HeldRegex(/(?m)^(?:\[([^\r\n]+)#[0-9A-F]{4}\]|@@:open[ \t]+([^\r\n]+?))[ \t]*\r?$/)
-    static let scriptFile = HeldRegex(/\*\*\* (?:Update|Add|Delete) File: ([^\\\n"]+)/)
-
-    /// The files a patch names, each once: "*** Update File: a.swift", or an oh-my-pi's "[a.swift#1A2B]" or
-    /// "@@:open a.swift", by the model it runs.
-    static func files(ofPatch patch: String) -> [String] {
-        let named =
-            patch.hasPrefix("*** Begin Patch")
-            ? patch.matches(of: scriptFile.regex).map { String($0.1) }
-            : patch.matches(of: patchFile.regex).compactMap { ($0.1 ?? $0.2).map(String.init) }
-        return named.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
-    }
-
     public struct Turn: Equatable, Sendable {
         public enum Role: String, Sendable { case user, did, agent }
         public var role: Role, text: String
@@ -27,8 +13,11 @@ public enum ConversationTurns {
         public var at: String?
         /// No turn begins with it: it was sent while the agent worked, or is a command Claude Code answers itself.
         public var amid = false
-        /// The calls of a run of tools, where they were asked for, and what its line counts.
-        public var steps: [SessionConversation.Step]?, deeds: [ChatDeed]?
+        /// The calls of a run of tools, where they were asked for, and what its line counts. While the agent asks for
+        /// the last of them, that one hasn't run (`askingDeeds`).
+        public var steps: [SessionConversation.Step]?, deeds: [ChatDeed]?, askingDeeds: [ChatDeed]?
+        /// What the line says where no tools ran.
+        public var note: ChatNotice?
         public init(role: Role, text: String, at: String? = nil, steps: [SessionConversation.Step]? = nil) {
             self.role = role
             self.text = text
@@ -48,15 +37,17 @@ public enum ConversationTurns {
     /// host).
     public static func last(inTail data: Data, limit: Int = 256 << 10, steps: Bool = false) -> [Turn] {
         var reader = Reader()
+        let calls = steps ? calls(in: data) : [:]
+        reader.waiting = Set(calls.lazy.filter { $1.done == nil }.map(\.key))
         for line in JSONL.lines(data) { if let entry = JSONL.object(line) { reader.read(entry) } }
         reader.endRun()
         for (index, source) in reader.sources.enumerated() where source.amid { reader.turns[index].amid = true }
         if steps {
-            let calls = calls(in: data)
             for (index, source) in reader.sources.enumerated() where reader.turns[index].role == .did {
                 let made = source.calls.compactMap { calls[$0] }.map(step)
                 reader.turns[index].steps = made.isEmpty ? nil : made
-                reader.turns[index].deeds = source.deeds
+                (reader.turns[index].deeds, reader.turns[index].askingDeeds) = (source.deeds, source.askingDeeds)
+                reader.turns[index].note = source.note
             }
         }
         return fitting(reader.turns.filter { !$0.text.isEmpty }, limit: limit)

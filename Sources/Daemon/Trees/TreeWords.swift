@@ -1,4 +1,5 @@
 import Core
+import Foundation
 
 // What kelpd tells the agents of a goal, in words.
 
@@ -58,24 +59,18 @@ extension TaskTree {
             question.said.map { "The user was asked “\(question.text)” and answered: \($0)\n" }
         }
         let others = tasks.count { $0.state != .dropped } > 1
-        let part =
-            others
-            ? """
-            This is one part of: \(words)
-            Other agents work on the other parts at the same time, in folders of their own, so change only what this \
-            part needs.
-            """ : "The user wrote: \(words)"
-        let approved =
-            task.approved.map { "\n\(task.built($0, onHost: onHost))\n" } ?? task.changes.map { "\n\($0)\n" } ?? ""
-        return """
-            \(task.words)
-
-            It is done when: \(task.done)
-            \(TreeTask.told(told))\(answers.joined())\(approved)
-            \(part)
-
-            \(task.isDrawn ? TreeTask.draws : task.lands == .main ? TreeTask.goesIn : TreeTask.opens)
+        let part = """
+            This is one part of what the user wrote. Other agents work on the other parts at the same time, in \
+            folders of their own, so change only what this part needs.
             """
+        let how = [
+            "It is done when: \(task.done)", TreeTask.told(told) + answers.joined(),
+            task.approved.map { task.built($0, onHost: onHost) } ?? task.changes, others ? part : nil,
+            task.isDrawn ? TreeTask.draws : task.lands == .main ? TreeTask.goesIn : TreeTask.opens
+        ]
+        return TaskBrief(title: task.title, words: task.words, wrote: words).message(
+            telling: how.compactMap { $0?.trimmingCharacters(in: .newlines) }.filter { !$0.isEmpty }
+                .joined(separator: "\n\n"))
     }
 }
 

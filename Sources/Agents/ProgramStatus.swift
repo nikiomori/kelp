@@ -185,3 +185,15 @@ public enum ProgramStatus {
         return bare + String(repeating: "=", count: (4 - bare.count % 4) % 4)
     }
 }
+
+/// Pi's reports of its /compact, known by their words alone.
+extension ProgramStatus.Report {
+    public var compacts: Bool { state == "working" && msg == "Compacting context" }
+    /// Why there was nothing to do. Pi reports it as an error, and it is none.
+    public var foundNothingToDo: String? {
+        guard state == "error" else { return nil }
+        return ["Nothing to compact (session too small)", "Already compacted"].first {
+            msg == "Compaction failed: " + $0
+        }
+    }
+}

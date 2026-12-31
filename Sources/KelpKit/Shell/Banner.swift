@@ -23,11 +23,13 @@ package enum Banner {
     /// known time (an Undo the daemon keeps for a minute). With `stays`, it stays until it is answered or closed, for
     /// what waits on the user's choice whenever they come back (agents to continue). `gone` runs once the banner leaves
     /// with its button unpressed (its time, its ✕, Dismiss Banner, newer banners), or at once when no window can show
-    /// it: what waits for an Undo goes ahead then. With `until`, it leaves once that is over (a copy it waits on).
+    /// it: what waits for an Undo goes ahead then. With `until`, it leaves once that is over (a copy it waits on), and
+    /// with `while`, once that stops being so (what its Undo brings back came another way).
     package static func show(
         _ text: String, style: Style = .info, action: (title: String, run: @MainActor () -> Void)? = nil,
         title: String? = nil, subtitle: String? = nil, icon: NSImage? = nil, lasts: TimeInterval? = nil,
-        stays: Bool = false, gone: (@MainActor () -> Void)? = nil, until: (@MainActor () async -> Void)? = nil
+        stays: Bool = false, gone: (@MainActor () -> Void)? = nil, until: (@MainActor () async -> Void)? = nil,
+        while holds: (@MainActor () -> Bool)? = nil
     ) {
         guard let window, let stack = stack(in: window) else {
             gone?()
@@ -59,6 +61,8 @@ package enum Banner {
                 if card?.leaving == false { card?.dismiss() }
             }
         }
+        guard let holds else { return }
+        track(owner: card, now: false, holds) { [weak card] in if !$0, card?.leaving == false { card?.dismiss() } }
     }
 
     /// Shows a card with content of its own (agents to update, with a button each) where banners sit. It stays until it

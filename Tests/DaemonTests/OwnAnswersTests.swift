@@ -103,6 +103,74 @@ func theQuestionOnTheScreenHasTheAgentsAnswers(at: Int, keys: String, then next:
     #expect(try await chat.row()?.asksWhole == command)
 }
 
+/// A question is told once, whole: its words from its hook, its answers from its menu. Whichever comes first, the hook
+/// or the report, waits for the rest, and the notice six seconds on changes nothing. So is the next one, once the first
+/// was answered in the terminal.
+@Test(arguments: [true, false]) func aQuestionIsToldOnceWithItsAnswers(hookFirst: Bool) async throws {
+    let commands = ["touch a.txt", "touch b.txt"], names = commands.map { "approve Bash: " + $0 }
+    let chat = try await AskingChat(
+        agent: Session.claudeAgent,
+        screens: ["ready"] + zip(commands, names).flatMap { [claudesReport($1), dialog($0, at: 0)] })
+    defer { chat.w.d.stop() }
+    chat.live.state.withLock { $0.kept.ownTurn = .runs }
+    /// Its hooks come, and no report for longer than a busy Mac takes.
+    func hooks() async throws {
+        for (at, command) in commands.enumerated() { try await chat.asks(command, at: Double(at + 2)) }
+        chat.live.state.withLock { $0.namesNextBy = .distantFuture }
+    }
+    if hookFirst { try await hooks() }
+    for (at, name) in names.enumerated() {
+        chat.live.write(Data("\r".utf8))
+        try await waitFor { chat.live.state.withLock { $0.kept.named?.words == name } }
+        chat.live.state.withLock { $0.dialog.since = .distantFuture }   // and no menu
+        if at == 0, !hookFirst { try await hooks() }
+        #expect(chat.asked.count == at)
+        chat.live.write(Data("\r".utf8))
+        try #require(try await waitFor(15) { chat.asked.count > at })
+        let notice = JSONValue.obj(["notification_type": "permission_prompt", "message": "Claude needs your permission"]
+        )
+        _ = try await chat.w.c.call(
+            SessionHook(
+                id: chat.id, event: "waiting", notification: notice, hookName: "Notification", at: Double(at + 8)))
+        chat.live.tick()
+    }
+    #expect(chat.asked == commands.map { (["waiting", "Allow \($0)?"] + own).joined(separator: " | ") })
+}
+
+/// One whose menu can't be read is told all the same after a moment, with Kelp's answers. What agents in the background
+/// ask has none on the screen.
+@Test func aQuestionWithoutItsMenuIsToldAfterAMoment() async throws {
+    let chat = try await AskingChat(
+        agent: Session.claudeAgent, screens: ["ready", claudesReport("approve Bash: touch a.txt")])
+    defer { chat.w.d.stop() }
+    chat.live.state.withLock { $0.kept.ownTurn = .runs }
+    try await chat.asks("touch a.txt", at: 2)
+    try await chat.asks("touch s.txt", at: 3, by: "helper")
+    chat.live.write(Data("\r".utf8))
+    try #require(try await waitFor(10) { chat.asked == ["waiting | Allow touch a.txt?"] })
+    #expect(try await chat.choose("allow", "Allow touch a.txt?"))
+    try #require(try await waitFor(10) { chat.asked.count > 1 })
+    #expect(chat.asked == ["waiting | Allow touch a.txt?", "waiting | Allow touch s.txt?"])
+}
+
+/// Until it is told the row says what it said before, also as another tool of the same message starts, and nothing of a
+/// question that was over by then.
+@Test(arguments: ["Aa", "aA", "a"]) func theWordsOfAQuestionComeWithIt(steps: String) {
+    var heard = HeardAsks(holds: true)
+    for step in steps { #expect(heard.hears(step) == "-") }
+    #expect(!heard.s.record.summary.isEmpty && heard.s.row.summary.isEmpty && heard.s.row.status == .working)
+    if heard.s.asksOne {
+        _ = heard.hears("k")
+        #expect(heard.s.record.summary.isEmpty && heard.s.row.status == .working)
+    }
+    // The next one has a moment of its own, and its hook one to come first.
+    for step in "wBb" { #expect(heard.hears(step) == "-") }
+    #expect(heard.s.row.summary.isEmpty)
+    let now = Date()
+    for step in "wd" { _ = heard.hears(step) }
+    #expect(heard.s.dialog.next.timeIntervalSince(now) >= 0.25)
+}
+
 /// A command that no card can show whole is answered in the terminal alone. Claude Code reports a long one without it.
 @Test func aCommandThatCantBeShownWholeHasNoAnswers() async throws {
     let chat = try await AskingChat(screens: ["ready", dialog("touch a.txt", at: 0, reported: "permission prompt")])
@@ -129,6 +197,7 @@ func denyEndsTheTurnAsTheMenusNoDoes(wordsFollow: Bool, told: String) async thro
     _ = try await chat.w.c.call(SessionNext(id: chat.id, add: "Then the docs"))
     try await chat.asks("touch a.txt", at: 2)
     try await chat.asks("touch b.txt", at: 3)
+    try #require(try await waitFor(10) { try await chat.row()?.status == .waiting })
     let card = try #require(try await chat.row())
     #expect(try await chat.choose("deny", on: card, wordsFollow: wordsFollow))
     guard !wordsFollow else {

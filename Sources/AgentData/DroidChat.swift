@@ -82,10 +82,7 @@ public enum DroidChat {
             let told = edit == nil ? nil : block["model_content"] as? String
             content = [ChatLines.text(told ?? words.replacing(ending.regex, with: ""))]
         }
-        if diff.isEmpty, !failed, let created {
-            let lines = created.hasSuffix("\n") ? String(created.dropLast()) : created
-            diff = GrokChat.changed(from: "", to: lines)
-        }
+        if diff.isEmpty, !failed, let created { diff = GrokChat.changed(from: "", to: created) }
         return ChatLines.result(id, content, diff: diff, failed: failed)
     }
 
