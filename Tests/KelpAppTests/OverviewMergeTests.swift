@@ -30,7 +30,7 @@ import Testing
     ]
     for at in 0..<3 {
         tasks[at].check?.joint = 150
-        tasks[at].check?.ends = now.addingTimeInterval(110)
+        tasks[at].check?.ends = Date().addingTimeInterval(110)   // `now` may be an hour ago
     }
     tasks[3].check?.after = 142
     tasks[1].approved = TreeDraftOK(
