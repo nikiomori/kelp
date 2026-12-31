@@ -3,58 +3,100 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The frame of whatever is on the stage: whose it is and where it stands among the questions, the thing itself, and
-/// what can be done about it at the foot. In a wide page it has a side to itself. In a narrow one `below`, the lists,
-/// follow it as the page scrolls, and its foot stays in sight until they come.
+/// The frame of a page that stands in the list's place: what it is and the way back, the thing itself, and what can be
+/// done about it at the foot, which stays in sight.
 struct StageFrame<Head: View, Content: View, Foot: View>: View {
-    let below: AnyView?
     @ViewBuilder let head: () -> Head
     @ViewBuilder let content: () -> Content
     @ViewBuilder let foot: () -> Foot
 
     var body: some View {
-        if let below {
+        VStack(alignment: .leading, spacing: 0) {
+            head().inColumn().padding(.top, Metrics.inset)
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionFooters) {
-                    Section {
-                        top
-                        page
-                    } footer: {
-                        bottom.background(Color(nsColor: .cardGround))
-                    }
-                    below
-                }
+                VStack(alignment: .leading, spacing: Metrics.inset) { content() }
+                    .frame(maxWidth: .infinity, alignment: .leading).inColumn()
+                    .padding(.top, Metrics.gapWide).padding(.bottom, Metrics.pageTop)
             }
-        } else {
-            VStack(alignment: .leading, spacing: 0) {
-                top
-                ScrollView { page }
-                bottom
-            }
-        }
-    }
-
-    private var top: some View {
-        head().padding(.horizontal, Metrics.pageInset).padding(.top, Metrics.inset)
-    }
-    private var page: some View {
-        VStack(alignment: .leading, spacing: Metrics.inset) { content() }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Metrics.pageInset).padding(.top, Metrics.gapWide).padding(.bottom, Metrics.pageTop)
-    }
-    @ViewBuilder private var bottom: some View {
-        if Foot.self != EmptyView.self {
-            VStack(spacing: 0) {
+            if Foot.self != EmptyView.self {
                 Divider()
-                FootLayout { foot() }.frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(.horizontal, Metrics.pageInset).padding(.vertical, Metrics.gapWide)
+                FootLayout { foot() }.frame(maxWidth: .infinity, alignment: .trailing).inColumn()
+                    .padding(.vertical, Metrics.gapWide)
             }
         }
     }
 }
 
-/// The stage's foot: the field and the buttons in a row, or one under another where they don't fit, always at the
-/// right. As one layout does both, a button that comes or goes leaves the field its keyboard.
+/// Something that waits for the user, open in the list: whose it is, its name and where it stands, the ways to its chat
+/// and out of it, the question, and the answers.
+struct NeedCard<Content: View, Foot: View>: View {
+    let app: AppModel, agent: String?, title: String, words: String
+    /// Other ways on, before the one to its chat.
+    var more: [(words: String, go: () -> Void)] = []
+    var chat: (() -> Void)?
+    let notNow: () -> Void
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let foot: () -> Foot
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.inset) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Metrics.gapWide) {
+                    logo
+                    name.fixedSize()
+                    place.fixedSize()
+                    Spacer(minLength: Metrics.gapWide)
+                    ways
+                }
+                VStack(alignment: .leading, spacing: Metrics.gapTight) {
+                    HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
+                        logo
+                        name.fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack(spacing: Metrics.gapWide) {
+                        place.lineLimit(1)
+                        Spacer(minLength: Metrics.gapWide)
+                        ways
+                    }
+                }
+            }
+            content()
+            if Foot.self != EmptyView.self {
+                FootLayout { foot() }.frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .padding(Metrics.chatGap).frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusXL, style: .continuous))
+    }
+
+    @ViewBuilder private var logo: some View { if let agent { AgentLogo(app: app, agent: agent) } }
+    private var name: some View {
+        Text(verbatim: title).font(.ui(TextSize.heading, weight: .semibold)).textSelection(.enabled)
+            .accessibilityAddTraits(.isHeader)
+    }
+    private var place: some View {
+        Text(verbatim: words).font(.ui(TextSize.body)).foregroundStyle(.secondary)
+    }
+    private var ways: some View { NeedWays(more: more, chat: chat, notNow: notNow) }
+}
+
+/// The ways out of a card: other ones first, then to its chat, then for later.
+struct NeedWays: View {
+    var more: [(words: String, go: () -> Void)] = []
+    let chat: (() -> Void)?, notNow: () -> Void
+    var body: some View {
+        HStack(spacing: Metrics.chatGap) {
+            ForEach(more, id: \.words) { way in Button(way.words, action: way.go) }
+            if let chat { Button("Chat", action: chat) }
+            Button("Not Now", action: notNow)
+        }
+        .buttonStyle(PointerButtonStyle()).font(.ui(TextSize.body)).foregroundStyle(.secondary).fixedSize()
+    }
+}
+
+/// What can be done about something: the field and the buttons in a row, or one under another where they don't fit,
+/// always at the right. As one layout does both, a button that comes or goes leaves the field its keyboard.
 struct FootLayout: Layout {
     private var gap: CGFloat { Metrics.gapWide }
 
@@ -84,9 +126,11 @@ struct FootLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let (sizes, inRow) = plan(bounds.width, subviews)
         var at = CGPoint(x: bounds.minX, y: bounds.minY)
+        let line = min(bounds.height, Metrics.rowMenu)   // the buttons stay by the field's last line
         for (part, size) in zip(subviews, sizes) {
             if inRow {
-                part.place(at: CGPoint(x: at.x, y: bounds.midY), anchor: .leading, proposal: .init(size))
+                let middle = bounds.maxY - max(size.height, line) / 2
+                part.place(at: CGPoint(x: at.x, y: middle), anchor: .leading, proposal: .init(size))
                 at.x += size.width + gap
             } else {
                 part.place(at: CGPoint(x: bounds.maxX, y: at.y), anchor: .topTrailing, proposal: .init(size))
@@ -96,7 +140,7 @@ struct FootLayout: Layout {
     }
 }
 
-/// The stage's first line: the agent's logo, what this is, and at the right the ways out of it.
+/// A page's first line: the agent's logo, what this is, and at the right the ways out of it.
 struct StageHead: View {
     let app: AppModel
     var agent: String?
@@ -105,11 +149,8 @@ struct StageHead: View {
     var more: [(words: String, go: () -> Void)] = []
     /// Opens the chat it is about.
     var chat: (() -> Void)?
-    var notNow: (() -> Void)?
-    /// Where the question stands among the others, from 0, and what goes to another one.
-    var at: (index: Int, count: Int, go: (Int) -> Void)?
-    /// Leaves a page that is no question.
-    var back: (words: String, go: () -> Void)?
+    /// Goes back to the list.
+    let back: () -> Void
 
     var body: some View {
         HStack(spacing: Metrics.gapWide) {
@@ -119,37 +160,16 @@ struct StageHead: View {
             Group {
                 ForEach(more, id: \.words) { way in Button(way.words, action: way.go) }
                 if let chat { Button("Chat", action: chat) }
-                if let notNow { Button("Not Now", action: notNow) }
-                if let back { Button(back.words, action: back.go) }
+                Button("Close", action: back)
             }
             .buttonStyle(PointerButtonStyle()).fixedSize()
-            if let at, at.count > 1 { steps(at) }
         }
         .font(.ui(TextSize.body)).foregroundStyle(.secondary)
         .frame(minHeight: TextSize.of(Metrics.control))
     }
-
-    private func steps(_ at: (index: Int, count: Int, go: (Int) -> Void)) -> some View {
-        HStack(spacing: Metrics.iconGap) {
-            Button {
-                at.go((at.index + at.count - 1) % at.count)
-            } label: {
-                Image(systemName: "chevron.left")
-            }
-            .buttonStyle(IconButtonStyle(String(localized: "Previous"), size: .row))
-            Text("\(at.index + 1) of \(at.count)").monospacedDigit()
-            Button {
-                at.go((at.index + 1) % at.count)
-            } label: {
-                Image(systemName: "chevron.right")
-            }
-            .buttonStyle(IconButtonStyle(String(localized: "Next"), size: .row))
-        }
-        .fixedSize()
-    }
 }
 
-/// The name of what is on the stage.
+/// The name of what a page is about.
 struct StageTitle: View {
     let words: String
     var body: some View {
@@ -158,13 +178,13 @@ struct StageTitle: View {
     }
 }
 
-/// A line of the stage in full: what is said about the thing under its name.
+/// A line in full: what is said about something under its name.
 struct StageWords: View {
     private static let widest: CGFloat = 760   // a longer line is hard to read
     let words: String
     var quiet = false
     var body: some View {
-        Text(verbatim: words).font(.ui(TextSize.body)).foregroundStyle(quiet ? .secondary : .primary)
+        Text(verbatim: words).font(.ui(TextSize.reading)).foregroundStyle(quiet ? .secondary : .primary)
             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: TextSize.of(Self.widest), alignment: .leading)
     }
@@ -178,24 +198,6 @@ struct StageCode: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gapWide)
             .frame(maxWidth: .infinity, alignment: .leading).groupCard()
-    }
-}
-
-/// The field at the stage's foot, which ↩ sends.
-struct StageField: View {
-    /// What it needs beside the buttons, however long the words in it are.
-    private static let narrowest: CGFloat = 160
-    let hint: String
-    @Binding var words: String
-    let send: () -> Void
-    /// Hears when the user goes into the field and out of it.
-    var typing: (Bool) -> Void = { _ in }
-    @FocusState private var isFocused: Bool
-    var body: some View {
-        TextField(hint, text: $words).textFieldStyle(.plain).labelsHidden().font(.ui(TextSize.body)).onSubmit(send)
-            .focused($isFocused).onChange(of: isFocused) { typing(isFocused) }.onDisappear { typing(false) }
-            .padding(.horizontal, Metrics.inset).frame(height: TextSize.of(Metrics.rowMenu))
-            .frame(minWidth: Self.narrowest, idealWidth: Self.narrowest, maxWidth: .infinity).groupCard().fieldBox()
     }
 }
 
@@ -288,14 +290,5 @@ struct StageChoices: View {
             .onHover { hovered = $0 }
             .accessibilityElement(children: .combine).accessibilityAddTraits(picked ? .isSelected : [])
         }
-    }
-}
-
-extension View {
-    /// The outline of a field, and of what stands in a field's place.
-    func fieldBox() -> some View {
-        overlay(
-            RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
-                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: Metrics.hairline).allowsHitTesting(false))
     }
 }

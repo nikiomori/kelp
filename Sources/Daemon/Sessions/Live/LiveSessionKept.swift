@@ -80,6 +80,8 @@ extension LiveSession {
         /// The messages typed into the agent since a turn of it last ended. Until its conversation has them, only the
         /// running agent does (`State.owed`). Limit: what was typed in the terminal isn't there.
         var unheard: [OwedInput] = []
+        /// What the user showed in Agents Overview's chat, for the goal made of it.
+        var shownPictures = ShownPictures()
 
         init() {}
 
@@ -117,6 +119,8 @@ extension LiveSession {
             permissions = try container.decodeIfPresent([Permission].self, forKey: .permissions) ?? kept.permissions
             ownWords = try container.decodeIfPresent([OwnWords].self, forKey: .ownWords) ?? kept.ownWords
             unheard = try container.decodeIfPresent([OwedInput].self, forKey: .unheard) ?? kept.unheard
+            shownPictures =
+                try container.decodeIfPresent(ShownPictures.self, forKey: .shownPictures) ?? kept.shownPictures
         }
 
         /// An older kelpd only counted the open questions, by who asked. The row has the words of the last.

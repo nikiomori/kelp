@@ -149,5 +149,8 @@ extension Store {
         migrator.registerMigration("session.waited") { db in   // `Session.waited`
             try db.alter(table: "session") { t in t.add(column: "waited", .double) }
         }
+        migrator.registerMigration("taskTree.files") { db in   // `TaskTree.files`
+            try db.alter(table: "taskTree") { t in t.add(column: "files", .text) }
+        }
     }
 }

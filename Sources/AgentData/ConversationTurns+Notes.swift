@@ -84,7 +84,7 @@ extension ConversationTurns {
             guard peer["handback"] as? Bool != true, let body = peer["body"] as? String else { return [] }
             return message(body, from: peer["name"] as? String).map { [($0, nil)] } ?? []
         }
-        let text = JSONL.texts(content).joined(separator: "\n")
+        let text = JSONL.afterPictures(JSONL.texts(content).joined(separator: "\n"))
         if let told = text.firstMatch(of: fromKelp.regex) {
             return message(String(told.2), from: String(told.1)).map { [($0, nil)] } ?? []
         }

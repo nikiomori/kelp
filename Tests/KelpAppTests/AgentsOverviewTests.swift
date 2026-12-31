@@ -168,8 +168,8 @@ private let dayChats = [
     let now = desk()
     // The longest wait first.
     #expect(now.needs.map(\.id) == ["s4", "s0", "s1", "ov"])   // "s4" stands at its plan's limit
-    #expect(now.needs.map(NeedRow.verb) == ["Limit", "Answer", "Allow", "Answer"])
-    #expect(now.singles.map(\.id) == ["s2", "s3"] && now.atWork == 2)
+    #expect(now.needs.map(NeedRow.verb) == ["At its limit", "Asks you", "Asks you", "Asks you"])
+    #expect(now.works.map(\.id) == ["s2", "s3"])
     #expect(Set(now.finished.map(\.id)) == Set((5...10).map { "s\($0)" }))
     let all = now.needs.map(\.id) + (now.singles + now.finished).map(\.id)
     #expect(Set(all).count == all.count)
@@ -203,8 +203,8 @@ private let dayChats = [
     }
 }
 
-/// The page keeps inside the room it has, beside an open conversation too: the lists, and the head and the foot of
-/// everything that can be on the stage.
+/// The page keeps inside the room it has, beside an open conversation too: the list with each question open in it, and
+/// what can stand in its place.
 @MainActor @Test(arguments: [824, 565, 300] as [CGFloat])
 func thePageKeepsInsideTheTab(width: CGFloat) {
     let (app, model) = madeUpDay()
@@ -215,7 +215,7 @@ func thePageKeepsInsideTheTab(width: CGFloat) {
     app.sessions[5].status = .done
     app.sessions[5].follow = PRFollow(number: 211, title: "Badges", url: "u", base: "main", project: "web-app")
     app.sessions[5].follow?.state = .review
-    var pages = [lists(app, model), lists(goals, theirs)]
+    var pages = [on(.desk, nil, app, model), on(.desk, nil, goals, theirs)]
     for (app, model) in [(app, model), (goals, theirs)] {
         let needs = OverviewDesk(model.cards, app: app, since: model.today).needs
         #expect(needs.count >= 3)
@@ -230,7 +230,7 @@ func thePageKeepsInsideTheTab(width: CGFloat) {
     }
 }
 
-/// The stage in a narrow page, without the lists that scroll with it there.
+/// A narrow page.
 @MainActor private func on(
     _ page: OverviewPlace.Page, _ need: OverviewNeed?, _ app: AppModel, _ model: OverviewModel
 ) -> NSHostingController<AnyView> {
@@ -238,20 +238,12 @@ func thePageKeepsInsideTheTab(width: CGFloat) {
         app: app, model: model, place: OverviewPlace(page), answers: OverviewAnswers(),
         desk: OverviewDesk(model.cards, app: app, since: model.today), costs: model.costs(with: model.cards),
         wide: false)
-    return NSHostingController(rootView: AnyView(OverviewStage(stage: stage, need: need)))
+    return NSHostingController(rootView: AnyView(OverviewStage(stage: stage, field: nil, need: need)))
 }
 
-/// The lists beside the stage, or under it.
-@MainActor private func lists(_ app: AppModel, _ model: OverviewModel) -> NSHostingController<AnyView> {
-    let stage = Stage(
-        app: app, model: model, place: OverviewPlace(), answers: OverviewAnswers(),
-        desk: OverviewDesk(model.cards, app: app, since: model.today), costs: nil, wide: false)
-    return NSHostingController(rootView: AnyView(OverviewLists(stage: stage, field: nil, shown: nil)))
-}
-
-/// More finished chats than two rows hold fold behind a line that says how many; one not looked at yet is never folded
+/// More finished chats than six fold behind a line that says how many; one not looked at yet is never folded
 /// away.
-@MainActor @Test func finishedChatsFoldPastTwoRows() {
+@MainActor @Test func finishedChatsFoldPastSix() {
     let (app, model) = madeUpDay()
     let made = model.cards[0]
     func height(_ count: Int, unread: Int = 0) -> CGFloat {
@@ -265,12 +257,12 @@ func thePageKeepsInsideTheTab(width: CGFloat) {
         let chats = VStack(spacing: 0) { FinishedChats(cards: cards, app: app) }
         return NSHostingView(rootView: chats.frame(width: 300)).fittingSize.height
     }
-    let row = height(6) - height(3)
-    #expect(row > 0 && height(1) == height(3) && height(4) == height(6))
+    let row = height(6) - height(5)
+    #expect(row > 0 && height(6) == 6 * row)
     #expect(height(7) == height(6) + row)   // one more is shown rather than folded
     let line = height(8) - height(6)
     #expect(line > 0 && line < row && height(20) == height(8))
-    #expect(height(20, unread: 9) == height(8) + row)
+    #expect(height(20, unread: 9) == height(8) + 3 * row)
 }
 
 /// Past midnight the day is read anew, and until then yesterday's history isn't shown under today's labels. A read again
@@ -355,35 +347,11 @@ func onlyAChatsStatusReadsThePageAgain(agent: String, readsAgain: Bool) {
     #expect((model.stamp != before) == readsAgain)
 }
 
-/// With nothing to do the page says so in the middle of the stage, not pinned under its top.
-@MainActor @Test func anEmptyStageSaysSoInItsMiddle() throws {
-    let app = AppModel(builtins: [])
-    let model = OverviewModel(app: app)
-    let size = NSSize(width: 800, height: 600)
-    let stage = Stage(
-        app: app, model: model, place: OverviewPlace(), answers: OverviewAnswers(),
-        desk: OverviewDesk([], app: app, since: model.today), costs: nil, wide: true)
-    let view = NSHostingView(rootView: OverviewStage(stage: stage, need: nil).frame(width: 800, height: 600))
-    view.frame = NSRect(origin: .zero, size: size)
-    let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: true)   // never shown
-    window.contentView = view
-    var inked: [Int] = [], scale: CGFloat = 1
-    let end = Date().addingTimeInterval(10)
-    while inked.isEmpty, Date() < end {   // SwiftUI draws it once the run loop rests, later with other tests at work
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-        view.layoutSubtreeIfNeeded()
-        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: rep)
-        scale = CGFloat(rep.pixelsHigh) / size.height
-        let columns = Int(CGFloat(rep.pixelsWide) * 0.3)..<Int(CGFloat(rep.pixelsWide) * 0.7)
-        inked = (0..<rep.pixelsHigh).filter { y in
-            columns.contains { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.3 }
-        }
-    }
-    let top = try #require(inked.first), bottom = try #require(inked.last)
-    let middle = CGFloat(top + bottom) / 2 / scale
-    #expect((size.height * 0.35...size.height * 0.6).contains(middle), "the empty state's middle is at \(middle)")
-}
+/// The heading over what waits says how many, and that nothing does.
+@Test(arguments: [
+    (0, "Nothing is waiting for you"), (3, "3 things are waiting for you")
+])
+func theHeadingSaysWhatWaits(count: Int, says: String) { #expect(OverviewList.heading(count) == says) }
 
 extension OneAtATime {
     /// An answer goes to its chat once, with the question it was for. A click as the stage changes answers nothing, and

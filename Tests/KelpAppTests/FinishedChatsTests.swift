@@ -74,8 +74,7 @@ func aPutAwayChatIsDoneToday(listed: Bool, elsewhere: String?) throws {
     group.archived = true
     if listed { app.worktrees.append(group) }
     let card = try #require(row())
-    #expect(FinishedChat.line(card, back: false) == "\(elsewhere ?? "harbour-api"), \(LimitStop.clock(at))")
-    #expect(FinishedChat.line(card, back: true) == "Bring Back")
+    #expect(card.project == elsewhere ?? "harbour-api" && card.since == at)
     app.sessions[i].landed = Date(timeIntervalSinceNow: -3 * 86400)
     #expect(row() == nil)   // that was another day
 }

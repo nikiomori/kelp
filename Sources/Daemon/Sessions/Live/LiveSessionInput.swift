@@ -266,7 +266,9 @@ extension LiveSession {
             locked.kept.boxEmpty = true
             locked.expectHook(after: text)
             switch from {
-            case .user: locked.kept.turnRights.userSent()
+            case .user:
+                locked.kept.turnRights.userSent()
+                if locked.record.role == .overview { locked.kept.shownPictures.sent(text) }
             case .report: locked.kept.turnRights.reportSent()
             case .goOn: locked.kept.turnRights.continued()
             case .command: break

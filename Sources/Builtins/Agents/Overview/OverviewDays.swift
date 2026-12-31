@@ -10,7 +10,7 @@ struct OverviewDays: View {
     private var isToday: Bool { stage.place.page == .today }
 
     var body: some View {
-        StageFrame(below: stage.below) {
+        StageFrame {
             let way = StageHead(app: stage.app, words: "", back: stage.back)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Metrics.gapWide) {

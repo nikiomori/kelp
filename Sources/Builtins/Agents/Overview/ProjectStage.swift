@@ -15,7 +15,7 @@ struct ProjectStage: View {
     private var page: ProjectPage.Result? { stage.place.known[project.id] }
 
     var body: some View {
-        StageFrame(below: stage.below) {
+        StageFrame {
             head
         } content: {
             let written = ProjectNotes(page?.text ?? "").sections.filter { !$0.lines.isEmpty }
@@ -57,7 +57,7 @@ struct ProjectStage: View {
             Spacer(minLength: Metrics.gapWide)
             Group {
                 if let changed = page?.changed { Text(verbatim: Self.changed(changed)) }
-                Button(stage.back.words, action: stage.back.go).buttonStyle(PointerButtonStyle())
+                Button("Close", action: stage.back).buttonStyle(PointerButtonStyle())
             }
             .font(.ui(TextSize.body)).foregroundStyle(.secondary).fixedSize()
         }

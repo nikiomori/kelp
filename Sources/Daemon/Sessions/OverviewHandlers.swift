@@ -117,6 +117,10 @@ struct OverviewChat {
           project, `--agent` for one another agent is better at. Ask what only the user knows, and only if it changes
           what gets built: `kelp tree ask <id> "Dark blue or black?" --choice "Dark blue: as the icon is"
           --choice "Black: saves the most power" --holds night`. After the colon stands what a choice means.
+        - A picture they send you goes to the task's agent by itself. When they point at something that isn't there
+          ("like this", a picture you didn't get), ask them for it first instead of guessing: in a line here, or once
+          there is a task, also about its draft, with `kelp tree ask <id> "Which picture do you mean?" --holds dial`.
+          Their answer comes to you as their own message, and you go on from it, with `kelp tree revise` for a draft.
         - `--lands draft` has the user see a draft of a task before anything is built. Give it to what people will see
           (screens, wording) and to what is hard to take back, and `--lands pull` to the rest. What the user says about
           a draft comes to you, with its number. Its agent gets their words as they are, so add only what it can't know

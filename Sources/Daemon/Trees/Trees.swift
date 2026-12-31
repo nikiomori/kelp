@@ -238,17 +238,27 @@ final class Trees: Sendable {
 
     /// Gives the agent news of a tree. The tree itself keeps where everything stands, so news that doesn't arrive is
     /// lost and nothing else.
-    func tell(_ news: String, of tree: TaskTree) {
-        let words = ChildReports.block(from: "Task tree \(tree.id.prefix(8))", status: "news", news)
+    func tell(_ news: String, of tree: TaskTree, _ pictures: [String]? = nil) {
+        let block = ChildReports.block(from: "Task tree \(tree.id.prefix(8))", status: "news", news)
+        let words = Self.first(pictures, block)
         Log.session.attempt("telling Agents Overview of \(tree.id)") { try hands.wake(words) }
     }
 
-    /// Gives the agent the user's answer to a question of its, or that Kelp may not connect to a server.
+    /// Gives the agent the user's answer to a question of its as their own message, so it may act on it. While that
+    /// can't be sent (it asks something itself), the answer comes as news, as does a no to connecting to a server.
     func tellAnswer(_ question: Int, of tree: TaskTree) {
-        guard let question = tree.questions.first(where: { $0.id == question }),
-            question.connects == nil || question.answer != TaskTree.connect
-        else { return }
-        tell("The user answered “\(question.text)”: \(question.answer ?? "")", of: tree)
+        guard let question = tree.questions.first(where: { $0.id == question }), let said = question.said else {
+            return
+        }
+        if question.connects == nil {
+            let held = question.holds.isEmpty ? "" : "\(question.holds.map { "“\($0)”" }.joined(separator: ", ")) in "
+            let about = "This answers “\(question.text)”, about \(held)the task tree \(tree.id.prefix(8))."
+            do { return try hands.ask(Self.first(question.files, "\(said)\n\n\(about)")) } catch {
+                Log.session.notice("sending the answer about \(tree.id): \(error)")
+            }
+        }
+        guard question.connects == nil || said != TaskTree.connect else { return }
+        tell("The user answered “\(question.text)”: \(said)", of: tree, question.files)
     }
 
     func project(_ id: String) -> Repo? { forges.store.look("the project \(id)", { try $0.repo(id) }) }

@@ -65,6 +65,9 @@ private func draft(_ words: String = "Where should it be?") -> TreeDraft {
     #expect(NeedRow.verb(try #require(desk().needs.first)) == "Draft 2")
     changeGoal(app, "share") { $0.tasks[0].talk = [.init(who: .user, words: "Larger", draft: 2)] }
     #expect(desk().needs.isEmpty && !app.waitsWithDraft(chat))
+    // Until the manager passed it on it is with them, and not gone from the page.
+    let passing = try #require(desk().works.first { $0.task != nil })
+    #expect(passing.id == "share/share" && passing.isPassedOn && passing.does([]) == "With the manager")
 }
 
 /// What is only to look at: the draft's own pictures, after one of the draft before it, by which it can be compared.

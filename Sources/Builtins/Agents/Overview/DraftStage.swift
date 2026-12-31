@@ -21,14 +21,11 @@ struct DraftAsks: View {
     private var isNewest: Bool { shown.number == newest.number }
 
     var body: some View {
-        let chat = app.chat(of: task), draft = shown
-        StageFrame(below: stage.below) {
-            StageHead(
-                app: app, agent: chat?.agent ?? task.agent, words: head(chat), more: ways,
-                chat: GoalWork.open(task, app),
-                notNow: { stage.putOff(need) }, at: stage.at(need))
-        } content: {
-            StageTitle(words: task.title)
+        let draft = shown
+        NeedCard(
+            app: app, agent: task.agent(in: app), title: task.title, words: head, more: ways,
+            chat: GoalWork.open(task, app), notNow: { stage.putOff(need) }
+        ) {
             if draft.number > 1 {
                 DraftTalk(stage: stage, task: task, upTo: draft.number)
             } else {
@@ -47,7 +44,7 @@ struct DraftAsks: View {
                     .disabled(!isNewest)
             }
         } foot: {
-            StageField(hint: String(localized: "What should be different?"), words: chosen.words, send: say)
+            StageField(hint: String(localized: "What should be different?"), said: chosen.said, send: say)
             OtherButton(String(localized: "Not Needed"), act: drop).disabled(stage.answers.sent(need))
             MainButton(String(localized: "OK, Build It"), act: build)
                 .disabled(stage.answers.sent(need) || !isNewest || !isBlank)   // words typed ask for something else
@@ -55,11 +52,8 @@ struct DraftAsks: View {
         .onChange(of: newest.number) { earlier = nil }
     }
 
-    private func head(_ chat: Session?) -> String {
-        let project = app.repo(tree.project(of: task))?.name ?? ""
-        guard shown.number == 1 else { return String(localized: "\(project), draft \(shown.number)") }
-        let agent = app.catalog.name(chat?.agent ?? task.agent ?? app.settings[SettingKeys.defaultAgent])
-        return String(localized: "\(project), \(agent) drew a draft")
+    private var head: String {
+        String(localized: "\(app.repo(tree.project(of: task))?.name ?? ""), draft \(shown.number)")
     }
     /// The page of this draft, and the draft before it or back to the newest.
     private var ways: [(words: String, go: () -> Void)] {
@@ -83,7 +77,7 @@ struct DraftAsks: View {
         draft.parts.map { .init(name: $0.name, isOn: $0.isOn != chosen.wrappedValue.out.contains(key(draft, $0.name))) }
     }
     private func key(_ draft: TreeDraft, _ part: String) -> String { "\(draft.number) \(part)" }
-    private var isBlank: Bool { chosen.wrappedValue.words.allSatisfy(\.isWhitespace) }
+    private var isBlank: Bool { chosen.wrappedValue.said.isBlank }
 
     /// The pictures that are there to look at, not to choose from: the draft's own, after the first one of the draft
     /// before it.
@@ -112,12 +106,13 @@ struct DraftAsks: View {
 
     private func say() {
         let (app, tree, task, place, id) = (app, tree, task, stage.place, need.id)
-        let words = chosen.wrappedValue.words
+        let said = chosen.wrappedValue.said
         guard !isBlank else { return }
         answer {
-            place.drafts[id]?.words = ""
-            if await app.call(TreeSay(id: tree.id, words: words, task: task.id)) != nil { return true }
-            place.drafts[id, default: .init()].words = words   // it can be sent again
+            place.drafts[id]?.said = Said()
+            let say = TreeSay(id: tree.id, words: said.words, task: task.id, files: said.given)
+            if await app.call(say) != nil { return true }
+            place.drafts[id, default: .init()].said.putBack(said)   // it can be sent again
             return false
         }
     }
@@ -143,16 +138,20 @@ private struct DraftTalk: View {
     let stage: Stage, task: TreeTask, upTo: Int
 
     private struct Line: Identifiable {
-        var id: Int, who: TreeTalk.Who?, words: String, at: Date
+        var id: Int, who: TreeTalk.Who?, words: String, files: [String] = [], at: Date
     }
     /// The user's and the manager's words, and what each draft after the first says of itself.
     private var lines: [Line] {
-        let talk = (task.talk ?? []).filter { $0.draft < upTo }.map { ($0.who as TreeTalk.Who?, $0.words, $0.at) }
-        let drawn = (task.drafts ?? []).filter { (2...upTo).contains($0.number) }.map {
-            (nil as TreeTalk.Who?, $0.words, $0.made)
+        let talk = (task.talk ?? []).filter { $0.draft < upTo }.map {
+            Line(id: 0, who: $0.who, words: $0.words, files: $0.files ?? [], at: $0.at)
         }
-        return (talk + drawn).sorted { $0.2 < $1.2 }.enumerated().map {
-            Line(id: $0, who: $1.0, words: $1.1, at: $1.2)
+        let drawn = (task.drafts ?? []).filter { (2...upTo).contains($0.number) }.map {
+            Line(id: 0, who: nil, words: $0.words, at: $0.made)
+        }
+        return (talk + drawn).sorted { $0.at < $1.at }.enumerated().map { at, line in
+            var line = line
+            line.id = at
+            return line
         }
     }
 
@@ -161,8 +160,12 @@ private struct DraftTalk: View {
             ForEach(lines) { line in
                 GridRow {
                     who(line.who).gridColumnAlignment(.trailing)
-                    Text(verbatim: line.words).font(.ui(TextSize.body)).textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: Metrics.gap) {
+                        Text(verbatim: line.words).font(.ui(TextSize.body)).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                        SaidPictures(files: line.files)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     Text(verbatim: LimitStop.clock(line.at)).font(.ui(TextSize.row).monospacedDigit())
                         .foregroundStyle(.tertiary)
                 }
@@ -194,8 +197,8 @@ private struct DraftOptions: View {
             repeating: GridItem(.flexible(), spacing: Metrics.gapWide, alignment: .top),
             count: wide ? min(max(options.count, 2), 3) : 1)
         LazyVGrid(columns: columns, alignment: .leading, spacing: Metrics.gapWide) {
-            ForEach(Array(options.enumerated()), id: \.offset) { at, option in
-                OptionCard(letter: StageChoices.letter(at), option: option, picked: option.name == picked) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                OptionCard(option: option, picked: option.name == picked) {
                     pick(option.name)
                 }
             }
@@ -203,18 +206,14 @@ private struct DraftOptions: View {
     }
 
     private struct OptionCard: View {
-        let letter: String, option: TreeDraft.Option, picked: Bool, pick: () -> Void
+        let option: TreeDraft.Option, picked: Bool, pick: () -> Void
         @State private var hovered = false
         var body: some View {
             Button(action: pick) {
                 VStack(alignment: .leading, spacing: Metrics.gapWide) {
                     if let path = option.picture { DraftPicture(path: path).frame(maxWidth: .infinity) }
                     VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                        HStack(alignment: .firstTextBaseline, spacing: Metrics.gap) {
-                            Text(verbatim: letter).foregroundStyle(.tertiary).accessibilityHidden(true)
-                            Text(verbatim: option.name).fontWeight(.medium)
-                        }
-                        .font(.ui(TextSize.body))
+                        Text(verbatim: option.name).font(.ui(TextSize.body, weight: .medium))
                         if let why = option.why {
                             Text(verbatim: why).font(.ui(TextSize.row)).foregroundStyle(.secondary)
                         }
@@ -269,17 +268,23 @@ private struct DraftEdge: View {
 /// A picture an agent made, whole, from the copy Kelp keeps.
 struct DraftPicture: View {
     let path: String
+    /// The room it fills as far as its shape lets it. Without one it takes what there is.
+    var room: CGSize?
     @State private var image: NSImage?
     @State private var isMissing = false
     var body: some View {
         Group {
-            if let image {
+            if let image, let room {
+                let scale = min(room.width / image.size.width, room.height / image.size.height, 1)
+                Image(nsImage: image).resizable()
+                    .frame(width: image.size.width * scale, height: image.size.height * scale)
+            } else if let image {
                 Image(nsImage: image).resizable().scaledToFit()
                     .frame(maxWidth: image.size.width, maxHeight: min(image.size.height, Metrics.chatPicture))
             } else if isMissing {
                 Text("No picture").font(.ui(TextSize.row)).foregroundStyle(.secondary)
             } else {
-                Color.clear.frame(height: Metrics.chatPictureRow)
+                Color.clear.frame(width: room?.width, height: room?.height ?? Metrics.chatPictureRow)
             }
         }
         .accessibilityHidden(true)

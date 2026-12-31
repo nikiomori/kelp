@@ -10,6 +10,9 @@ struct NewTasks: View {
     let app: AppModel, tree: TaskTree
     /// Whether ↩ starts them: only the newest, where several wait.
     var isLast = true
+    /// In the page's list it is as wide as that, with the ways to the manager's chat and out of it.
+    var inList = false
+    var chat: (() -> Void)?, notNow: (() -> Void)?
     /// Follows a choice that went through.
     var then: () -> Void = {}
     /// When it came up, so that a click meant for what stood there before starts nothing.
@@ -18,12 +21,16 @@ struct NewTasks: View {
     private var tasks: [TreeTask] { tree.tasks.filter { $0.state != .dropped } }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Metrics.radiusLG, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: inList ? Metrics.radiusXL : Metrics.radiusLG, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
                 Text(verbatim: tree.state == .later ? tree.name : Self.title(tree))
                     .font(.ui(TextSize.heading, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Text(verbatim: Self.places(tree, app)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                if let notNow {
+                    Spacer(minLength: Metrics.gapWide)
+                    NeedWays(chat: chat, notNow: notNow)
+                }
             }
             .lineLimit(1).padding(.horizontal, Metrics.inset).padding(.top, Metrics.inset)
             .padding(.bottom, Metrics.gap)
@@ -49,12 +56,14 @@ struct NewTasks: View {
         }
         .background(Color(nsColor: .fillRest), in: shape)
         .overlay {   // kept for later they wait for nobody
-            shape.strokeBorder(
-                tree.state == .later ? Color(nsColor: .separatorColor) : .needsYou, lineWidth: Metrics.stroke
-            )
-            .allowsHitTesting(false)
+            if !inList {
+                shape.strokeBorder(
+                    tree.state == .later ? Color(nsColor: .separatorColor) : .needsYou, lineWidth: Metrics.stroke
+                )
+                .allowsHitTesting(false)
+            }
         }
-        .frame(maxWidth: TextSize.of(Self.widest), alignment: .leading)
+        .frame(maxWidth: inList ? .infinity : TextSize.of(Self.widest), alignment: .leading)
         .onChange(of: tree.revision) { since = Date() }
     }
 

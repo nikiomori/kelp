@@ -12,7 +12,7 @@ struct MergeStage: View {
 
     var body: some View {
         let lines = stage.desk.lines, count = lines.reduce(0) { $0 + $1.now.count + $1.next.count }
-        StageFrame(below: stage.below) {
+        StageFrame {
             StageHead(
                 app: app, agent: stage.managerAgent, words: String(localized: "Merges, looked after by the manager"),
                 back: stage.back)

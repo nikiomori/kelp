@@ -76,11 +76,15 @@ import Testing
         "<system-reminder>one</system-reminder>\n<local-command-stdout>two</local-command-stdout>",
         "<turn_aborted>user interrupted the turn</turn_aborted>", "[Request interrupted by user]",
         "<kelp from=\"reviewer abc12345\" status=\"done\">review</kelp>",
+        "[Image #1] [Image #2] <kelp from=\"Task tree abc12345\" status=\"news\">this one</kelp>",
+        #"/tmp/a\ b/sea.png "/tmp/c d.png" <kelp from="Task tree abc12345" status="news">this one</kelp>"#,
         "<task-notification>done</task-notification>\nRead the output file to retrieve the result: /tmp/log",
         "<command-name>/clear</command-name>\n<command-args></command-args>"
     ] {
         #expect(JSONL.typed(service) == nil)
     }
+    let quoted = "Why does it say <kelp from=\"x\">?"
+    #expect(JSONL.typed(quoted) == quoted && JSONL.typed("[Image #1] " + quoted) == "[Image #1] " + quoted)
     #expect(JSONL.typed("<kelp-aside>Be brief.</kelp-aside>\n\n> four\n\nWhy?") == "> four\n\nWhy?")
     #expect(JSONL.typed("<pasted_content id=\"ab12\">\nfix this\n</pasted_content>") == "fix this")
     // What was pasted between the user's words stands where it was, with no more space round it.

@@ -15,6 +15,13 @@ import WorkbenchKit
 
 private let overview = "overview:"
 
+extension OverviewField {
+    /// Whether it has the keyboard.
+    fileprivate var isTyping: Bool {
+        (prompt.window?.firstResponder as? NSView)?.isDescendant(of: prompt) == true
+    }
+}
+
 /// What a change of the page starts comes on the next turn of the main queue (`track`), and may start one more.
 @MainActor private func settle() async {
     for _ in 0..<3 { await withCheckedContinuation { turned in DispatchQueue.main.async { turned.resume() } } }
@@ -69,7 +76,7 @@ extension OneAtATime {
         #expect(
             try await waitFor(3) {
                 t.main.window?.contentView?.layoutSubtreeIfNeeded()
-                return (tab.field.window != nil) == field
+                return (tab.field.prompt.window != nil) == field
             })
         #expect(!t.wb.closes(screen: overview))
         t.wb.close(screen: overview)
@@ -194,14 +201,14 @@ extension OneAtATime {
         goal.asked = Date()
         talk.app.land(TreesEvent(trees: [goal]))
         tab.place.show(.goal(goal.id))
-        func field() -> NSTextField? {
+        func field() -> StartPrompt? {
             window.contentView?.layoutSubtreeIfNeeded()
-            return tab.view.allSubviews(of: NSTextField.self).first { $0.placeholderString == "Anything to add?" }
+            return tab.view.allSubviews(of: StartPrompt.self).first { $0.placeholder == "Anything to add?" }
         }
         #expect(try await waitFor(3) { field() != nil })
         #expect(
             try await waitFor(3) {
-                window.makeFirstResponder(field())
+                field()?.focus()
                 return tab.place.isTyping
             })
         func plan(_ id: String) throws {
@@ -219,10 +226,10 @@ extension OneAtATime {
         #expect(try await waitFor(3) { tab.place.page == .desk && tab.place.chosen == goal.id })
     }
 
-    /// In a narrow page the lists come after the stage and are drawn anew with it. Someone typing under "What needs
+    /// Someone typing under "What needs
     /// doing?" goes on where they were as another question comes up, and ↩ stays theirs.
     @Test(arguments: [900, 1440] as [CGFloat])
-    func typingGoesOnAsTheStageChanges(width: CGFloat) async throws {
+    func typingGoesOnAsAnotherQuestionComesUp(width: CGFloat) async throws {
         let talk = Talk()
         talk.main.window?.setContentSize(NSSize(width: width, height: 900))
         func asks(_ id: String, _ status: AgentStatus) {
@@ -237,7 +244,7 @@ extension OneAtATime {
         func shown(_ id: String) async throws -> Bool {
             try await waitFor(3) {
                 window.contentView?.layoutSubtreeIfNeeded()
-                return tab.place.chosen == id && tab.field.window != nil
+                return tab.place.chosen == id && tab.field.prompt.window != nil
             }
         }
         #expect(try await waitFor(3) { tab.place.chosen != nil })
@@ -342,7 +349,7 @@ extension OneAtATime {
         #expect(try await waitFor(3) { tab.place.chosen == "ov" && count() == "1" })
         #expect(t.pane == nil && t.wb.chatOnPage == nil)
         tab.field.text = "and the docs?"
-        tab.send(tab.field.text)
+        tab.send(Said(words: tab.field.text))
         #expect(try await waitFor(3) { t.pane != nil && tab.place.page == .chat })
         #expect(tab.field.text == "and the docs?")
         let pane = try #require(t.pane?.session.pane)
