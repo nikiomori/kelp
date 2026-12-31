@@ -33,7 +33,7 @@ jobs:
     # Drafts keep lint; macOS jobs wait until the pull request is ready (ready_for_review starts this workflow again).
     if: github.event.pull_request.draft != true
     name: ${{ matrix.name }}
-    timeout-minutes: 60
+    timeout-minutes: 90   # 45 as a rule; a run that WebKit cut off starts again (scripts/test-bundles.sh)
     strategy:
       matrix:
         include:

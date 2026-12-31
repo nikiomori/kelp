@@ -9,6 +9,8 @@
 # Up to three tests that failed in a run are run once more, by themselves: a busy runner stalls now and then, and a whole
 # job again costs half an hour and another wait for a Mac. One that passes then is told as flaky, in a warning on the pull
 # request. A run that crashed, hung or broke in more places fails at once, and so does every one with SANITIZE (nightly).
+# One crash is WebKit's own: rarely, as a page closes, it ends the program that shows it. A run that this cut off starts
+# again from its first test, once and right away, and a warning says so.
 # SANITIZE=thread: the bundles were built with --sanitize=thread. KELP_TEST_HELPER: a stand-in for the helper, in tests.
 # Limit: the helper is SwiftPM's own, not an interface; if it moves, go back to `swift test`.
 here=$(dirname "$0")
@@ -50,6 +52,31 @@ start() {
     "$here/whole-run.sh" perl "$here/within.pl" "${LIMIT:-600}" env "${libraries[@]}" "$own" \
         --test-bundle-path "$bundle" --build-system swiftbuild "$bundle" --testing-library swift-testing "${@:3}" 2>&1
 }
+# Runs a bundle as `start` does, its output to its log, and once more when WebKit cut it off.
+whole() {
+    local log=$logs/$1 status
+    start "$@" > "$log"
+    status=$?
+    cutOff "$log" "$status" || return "$status"
+    sed -i '' 's/^::error::/cut off: /' "$log"
+    { echo "Once more, from its first test: $2"; start "$1-whole" "${@:2}"; } >> "$log"
+    status=$?
+    local crash="a crash in WebKit as a page closed (IPC::Connection::dispatcher) cut a run of $2 off"
+    if [ "$status" = 0 ]; then
+        echo "::warning title=A run started twice::$crash; its second one passed" >> "$log"
+    else
+        echo "::error::$crash; its second one failed" >> "$log"
+    fi
+    return "$status"
+}
+# Whether the run with log $1 and exit status $2 ended by that crash (scripts/crash-report.py), with no test failed before.
+cutOff() {
+    [ -z "$SANITIZE" ] && [ "$2" = 137 ] && ! grep -q '✘' "$1" && awk '
+        /^  thread [0-9]+/ { crashed = / crashed$/ }
+        crashed && / IPC::Connection::dispatcher\(\)/ { closing = 1 }
+        crashed && / IPC::StreamConnectionWorkQueue::processStreams\(\)/ { queue = 1 }
+        END { exit !(closing && queue) }' "$1"
+}
 # Whether the tests that failed in run $1 pass by themselves.
 again() {
     local log=$logs/$1 names count name
@@ -71,7 +98,7 @@ again() {
 pids=()
 for run in "${runs[@]}"; do
     read -ra words <<< "$run"
-    start "${#pids[@]}" "${words[@]}" > "$logs/${#pids[@]}" &
+    whole "${#pids[@]}" "${words[@]}" &
     pids+=($!)
 done
 broken=() failed=()
