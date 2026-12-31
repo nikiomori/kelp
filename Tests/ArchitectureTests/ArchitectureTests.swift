@@ -183,7 +183,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: Close Chat over a finished chat's field, which closes it with its workspace (`WorkspaceActions.archive`).
     // +1: the database card gives its link its place itself, and an override is `package` as its class is.
     // +3: how often the user gave each agent something to hear (`AppModel.given`), which takes its chat to the end.
-    #expect(declared == 786, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +1: how a page looks, small, which a chat shows by a link to it (`Workbench.preview`).
+    #expect(declared == 787, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
