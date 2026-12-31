@@ -383,6 +383,40 @@
         }
       }
     },
+    "A new chat starts with your message.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein neuer Chat beginnt mit Ihrer Nachricht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un chat nuevo empieza con tu mensaje."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいチャットがあなたのメッセージから始まります。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый чат начнётся с вашего сообщения."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新聊天会从你的消息开始。"
+          }
+        }
+      }
+    },
     "Address or search": {
       "localizations": {
         "ru": {
@@ -1106,6 +1140,108 @@
         }
       }
     },
+    "Send in a New Chat": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In neuem Chat senden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar en un chat nuevo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいチャットで送信"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить в новом чате"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在新聊天中发送"
+          }
+        }
+      }
+    },
+    "Shorten and Send Again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kürzen und erneut senden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resumir y reenviar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "短縮して再送信"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сократить и отправить снова"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精简后重新发送"
+          }
+        }
+      }
+    },
+    "Shortening keeps a summary of it. Then your message goes again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vom Chat bleibt eine Zusammenfassung. Danach wird Ihre Nachricht erneut gesendet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Del chat se conserva un resumen. Después tu mensaje se envía de nuevo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャットの要約が残り、そのあとメッセージがもう一度送信されます。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вместо чата останется его краткий пересказ. Затем ваше сообщение уйдёт снова."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会保留聊天的摘要，然后重新发送你的消息。"
+          }
+        }
+      }
+    },
     "The manager checks it": {
       "localizations": {
         "ru": {
@@ -1406,6 +1542,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 个拉取请求正在合并途中"
+          }
+        }
+      }
+    },
+    "This chat has grown longer than %@ can read.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Chat ist länger geworden, als %@ lesen kann."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este chat ya es más largo de lo que %@ puede leer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このチャットは%@が読める長さを超えました。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чат стал длиннее, чем может прочитать %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此聊天已超出 %@ 能读取的长度。"
           }
         }
       }

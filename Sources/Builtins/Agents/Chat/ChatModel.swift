@@ -111,6 +111,8 @@ final class ChatModel {
     /// The step it was at as it began to write, in words (`doing`).
     @ObservationIgnored var stepOver: String?
     var working: Bool { session?.status == .working }
+    /// The last message goes again (`goOn`).
+    var goesOn = false
 
     /// Where the pages were drawn (`drawnPages`) when the user scrolled up from the chat's end. They stay there too
     /// until the user is back: one that goes takes away its room, and the words under it would move as they are read.

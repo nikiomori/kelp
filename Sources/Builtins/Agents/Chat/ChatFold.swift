@@ -247,9 +247,15 @@ struct ChatStopped: View {
     let model: ChatModel, reason: String, session: Session
 
     var body: some View {
+        let way = model.wayOn(after: reason)
         WordsRow {
             VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                Text(verbatim: reason).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: way == nil ? reason : model.grownTooLong)
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                if let way {
+                    Text(verbatim: way.about).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let next = LimitStop.rowLine(session) {
                     Text(verbatim: next.word + " " + next.text).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                 }
@@ -259,6 +265,9 @@ struct ChatStopped: View {
                 Button(String(localized: "Show Terminal")) { model.showTerminal(true) }.fixedSize()
             } else if session.agent == Session.claudeAgent, Self.wantsLogin(reason) {
                 Button(String(localized: "Sign In in Terminal")) { Task { await model.send("/login") } }.fixedSize()
+            } else if let way {
+                Button(way.title) { Task { await model.goOn(way) } }.buttonStyle(.borderedProminent)
+                    .fixedSize().disabled(model.goesOn)
             } else if !model.neverSent {   // the message held over the field has Send Now
                 Button(String(localized: "Try Again")) { Task { await model.send("continue") } }.fixedSize()
             }

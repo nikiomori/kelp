@@ -56,19 +56,24 @@ extension ChatModel {
         canAskAside ? ChatEdit.places(turns, answers, more: conversation?.more == true) : [:]
     }
 
-    func edit(_ turn: Turn, at place: ChatEdit.Place) async {
+    /// The message as it was typed, and what went with it. nil when it can't be read; the banner says why.
+    func typed(_ turn: Turn) async -> (draft: ChatDraft, rest: String?)? {
         var text = turn.text
         // The chat holds only the start of a long message (`ConversationTurns.fitting`): the rest is read first.
         if text.hasSuffix("…") {
             let read = await app.call(SessionConversation(id: id, limit: Self.longest)) ?? nil
-            guard let whole = read?.turns.first(where: { $0.id == turn.id }) else { return }
+            guard let whole = read?.turns.first(where: { $0.id == turn.id }) else { return nil }
             text = whole.text
         }
         let (words, extras, comments) = PromptBand.split(text, ChatPicture.all(turn.steps))
         let rest = [extras, comments].compactMap(\.self).joined(separator: "\n\n")
-        let draft = ChatDraft(text: words, files: await files(of: turn))
+        return (ChatDraft(text: words, files: await files(of: turn)), rest.isEmpty ? nil : rest)
+    }
+
+    func edit(_ turn: Turn, at place: ChatEdit.Place) async {
+        guard let (draft, rest) = await typed(turn) else { return }
         guard !sendsEdit else { return }   // another one is on its way, and what follows it leaves the chat
-        editing = ChatEdit(turn: turn.id, place: place, draft: draft, rest: rest.isEmpty ? nil : rest)
+        editing = ChatEdit(turn: turn.id, place: place, draft: draft, rest: rest)
         let files = await filesToPutBack(since: turn)
         if editing?.turn == turn.id { editing?.files = files }
     }

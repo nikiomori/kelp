@@ -13,6 +13,16 @@ public enum ProviderError {
         return (printed[..<start] + message).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Whether `reason` says that the conversation has more in it than the model reads, in the words of the providers
+    /// and of the agents that say it their own way.
+    public static func isTooLong(_ reason: String) -> Bool {
+        let reason = reason.lowercased()
+        return [
+            "prompt is too long", "prompt length", "input is too long", "context length", "context_length",
+            "context window", "context limit", "input token count", "input tokens exceed"
+        ].contains(where: reason.contains)
+    }
+
     private static func message(in text: Substring) -> String? {
         // The whole of it, or its first line: oh-my-pi prints the provider's own answer once more on the next.
         let ends = [text.lastIndex(of: "}"), text.prefix { $0 != "\n" }.lastIndex(of: "}")].compactMap { $0 }
