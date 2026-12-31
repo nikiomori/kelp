@@ -5,7 +5,7 @@ import KelpKit
 import SwiftUI
 
 /// The menu of the manager's logo at the page's foot: where Agents Overview can be talked to, who answers, and what
-/// they should know.
+/// they should know, and what looks after the tasks beside them.
 @MainActor
 enum OverviewMenu {
     /// The choices of `SettingKeys.overviewTalk`, in order, with their names.
@@ -17,7 +17,7 @@ enum OverviewMenu {
     }
 
     /// Who answers and the notes are asked about only while it can be talked to, as in Settings.
-    static func make(_ app: AppModel) -> NSMenu {
+    static func make(_ app: AppModel, show: @escaping @MainActor (OverviewPlace.Page) -> Void = { _ in }) -> NSMenu {
         let menu = NSMenu(), talk = app.settings[SettingKeys.overviewTalk]
         menu.addItem(.sectionHeader(title: String(localized: "Talk to Agents Overview")))
         for (value, name) in talks {
@@ -26,7 +26,16 @@ enum OverviewMenu {
         menu.addItem(.separator())
         if talk != "off" {
             addAnswers(menu, app)
+            if !app.repos.isEmpty {
+                let projects = NSMenu()
+                for repo in app.repos {
+                    projects.add(repo.name) { show(.project(repo.id)) }.show(
+                        ProjectIcon.image(for: repo.path, app: app))
+                }
+                menu.add(String(localized: "What It Knows About"), submenu: projects)
+            }
         }
+        menu.add(String(localized: "Helpers")) { show(.helpers) }
         menu.add(String(localized: "Settings…")) {
             app.extensions.run(
                 "workbench.openSettings",
@@ -70,9 +79,13 @@ enum OverviewMenu {
     /// The logo of who answers, which opens the menu.
     struct Button: NSViewRepresentable {
         let app: AppModel
+        /// Puts a page the menu names on the stage.
+        let show: @MainActor (OverviewPlace.Page) -> Void
         func makeNSView(context: Context) -> IconButton {
             let more = IconButton(nil, tip: String(localized: "More Actions")) {}
-            more.onClick = { [weak more, app] in more?.popUpMenuBelow(OverviewMenu.make(app)) }
+            more.onClick = { [weak more, app, show] in
+                more?.popUpMenuBelow(OverviewMenu.make(app, show: show))
+            }
             return more
         }
         func updateNSView(_ view: IconButton, context: Context) {

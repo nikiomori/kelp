@@ -65,13 +65,13 @@ extension BrowserTab {
             // First something small to answer: WebKit closes a page that says nothing within 50 ms, and one that is out
             // of sight takes longer to wake.
             web.evaluateJavaScript("0", in: nil, in: Self.world) { [weak self] _ in self?.tryToClose() }
-            leaving.clock.after(asked.hangs ? 0 : 3) { [weak self] in self?.hangs() }
+            leaving.clock.after(asked.hangs ? 0 : 3) { [weak self] in self?.saysNothing() }
         }
     }
 
     /// The page says nothing, and can't be asked whether what was typed on it is saved. The user is asked, unless the
     /// tab has gone meanwhile.
-    private func hangs() {
+    private func saysNothing() {
         let leaving = asked.leaving
         guard !holds.typed.isEmpty, !leaving.agreed else { return _ = leaving.answer(true) }
         guard leaving.quietly == nil else { return _ = leaving.answer(false) }
@@ -146,11 +146,29 @@ extension BrowserTab {
             question: question, detail: String(localized: "What you changed on it may not be saved."),
             action: String(localized: "Leave"), cancel: String(localized: "Stay"))
         (leaving.asks, leaving.asked) = (true, true)
-        // One out of sight, behind another tab or as an agent has it, asks on the main window.
-        let window = [park == nil ? web.window : nil, app.workbench.mainWindow].compactMap(\.self).first(
-            where: \.isVisible)
         defer { leaving.asks = false }
-        return await runSheet(alert, on: window) == .alertFirstButtonReturn
+        return await runSheet(alert, on: asksOn) == .alertFirstButtonReturn
+    }
+    /// One out of sight, behind another tab or as an agent has it, asks on the main window.
+    private var asksOn: NSWindow? {
+        [park == nil ? web.window : nil, app.workbench.mainWindow].compactMap(\.self).first(where: \.isVisible)
+    }
+
+    /// Whether a form is sent once more, as Reload and Back do with the page that answers it.
+    /// Limit: a part of a page that answers a form of its own sends it again without a word.
+    func sendsAgain() async -> Bool {
+        if agent || agentAnswers {
+            noteDialog("the page answers a form → the form was sent again")
+            return true
+        }
+        if isShut { return false }   // what is open in a locked space isn't told
+        let alert = NSAlert(
+            question: String(localized: "Send the form again?"),
+            detail: String(
+                localized:
+                    "This page is the answer to a form you sent. Sending it again can repeat an order or a payment."),
+            action: String(localized: "Send Again"), cancel: String(localized: "Cancel"))
+        return await runSheet(alert, on: asksOn) == .alertFirstButtonReturn
     }
 }
 

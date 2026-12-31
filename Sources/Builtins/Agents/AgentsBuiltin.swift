@@ -25,12 +25,12 @@ extension Builtins {
         // A chat that asks is answered where the user is. The card is made the first time it's needed.
         app.workbench.answerHere = { session, place in app.part { AnswerHere(app) }.open(session, at: place) }
         app.asks = { AskTold.of(app).line($0) }
-        app.workbench.takeDrop = { chat, dropped in
+        app.workbench.takeDrop = { chat, dropped, told in
             // A paused agent's pane, made for this, would wake it.
             let pane = SessionTab.of(chat, in: app, makes: app.session(chat)?.status != .paused)?.pane
             // A terminal with no agent on its line (paused, its host gone) would lose it.
             guard let pane, pane.chat != nil || pane.attached else { return false }
-            return pane.take(dropped)
+            return pane.take(dropped, told: told)
         }
         app.workbench.openDocument = { chat in Task { await ChatDocument.open(chat, in: app) } }
         return Contributions(

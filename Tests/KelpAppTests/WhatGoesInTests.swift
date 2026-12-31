@@ -6,6 +6,7 @@ import SwiftUI
 import TestSupport
 import Testing
 import UniformTypeIdentifiers
+import os
 
 @testable import BuiltinAgents
 @testable import KelpApp
@@ -14,8 +15,8 @@ import UniformTypeIdentifiers
 /// What a person drags or copies into a chat, as the program it comes from puts it on the pasteboard.
 enum GivenFrom: String, CaseIterable, Sendable {
     case finder, finderSeveral, finderFolder, screenshot, tiffAlone, thumbnail, chromeDrag, chromeCopy, chromeLink
-    case safariDrag, safariCopy, safariCopyOld, kelpsPicture, photos, notes, notesPicture, notesTwo, webWords, cells
-    case words, link, pdf
+    case safariDrag, safariCopy, safariCopyOld, kelpsPicture, photos, notes, notesPicture, notesTwo, noteFolder
+    case webWords, cells, words, link, pdf
 
     /// Puts it on `pb`, with files of its own in `folder`.
     @MainActor func fill(_ pb: NSPasteboard, in folder: URL) throws {
@@ -78,6 +79,13 @@ enum GivenFrom: String, CaseIterable, Sendable {
         case .notesTwo:   // of one name
             let two = try rich("", "", [png, picture(.png, width: 60)])
             pb.writeObjects([item([(.rtfd, two), (.string, Data("\u{FFFC}\u{FFFC}".utf8))])])
+        case .noteFolder:   // TextEdit takes one
+            let held = NSTextAttachment()
+            held.fileWrapper = FileWrapper(directoryWithFileWrappers: ["a.txt": .init(regularFileWithContents: png)])
+            held.fileWrapper?.preferredFilename = "Assets"
+            let words = NSAttributedString(attachment: held)
+            let data = try #require(words.rtfd(from: NSRange(location: 0, length: words.length)))
+            pb.writeObjects([item([(.rtfd, data), (.string, Data("\u{FFFC}".utf8))])])
         case .webWords:   // with the page's small pictures in it, which nobody means
             pb.writeObjects([
                 item([(.rtfd, try rich("Before ", " after", [png])), (.string, Data("Before  after".utf8))])
@@ -131,6 +139,7 @@ private final class Promised: NSObject, NSFilePromiseProviderDelegate {
         (.safariCopyOld, "tiff 120×80", "tiff 120×80"), (.kelpsPicture, "png 120×80", "png 120×80"),
         (.photos, "heic 120×80", "nothing"), (.notes, "png 120×80, “Before after”", "png 120×80, “Before after”"),
         (.notesPicture, "png 120×80", "png 120×80"), (.notesTwo, "png 120×80, png 60×80", "png 120×80, png 60×80"),
+        (.noteFolder, "folder", "folder"),
         (.webWords, "“Before  after”", "“Before  after”"),
         (.cells, "“name\tsize\na.png\t40”", "“name\tsize\na.png\t40”"),
         (.words, "“Look at the queue”", "“Look at the queue”"),
@@ -303,18 +312,65 @@ extension OneAtATime {
         let draft = ChatDraft(text: "Look", files: [here, gone])
         model.draft = draft
         handle.send()
-        #expect(try await waitFor { model.missing(model.draft.files)?.contains("gone.txt") == true })
+        #expect(try await waitFor { model.missing(model.draft)?.contains("gone.txt") == true })
         #expect(model.draft == draft && text.string == "Look")
         handle.send()
         // There is no daemon to take it, so what was sent is in the field again.
         #expect(try await waitFor { model.draft == ChatDraft(text: "Look", files: [here]) && text.string == "Look" })
-        #expect(model.missing(draft.files) == nil)
+        #expect(model.missing(draft) == nil)
 
         let alone = ChatDraft(files: [gone])
-        for _ in 0..<2 { #expect(await model.withoutGone(alone) == nil && model.missing(alone.files) != nil) }
+        for _ in 0..<2 {
+            #expect(await model.withoutGone(alone) == nil && model.missing(alone) == "Can’t find gone.txt.")
+        }
         model.gone = []
         model.editing = ChatEdit(turn: "u", place: .start, draft: draft, rest: nil)
+        // Once it counts as sent the field below has the keys, and the next ↩ with them.
+        let sent = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking {
+            _ = model.editing
+        } onChange: {
+            sent.withLock { $0 = true }
+        }
         await model.sendEdited()
-        #expect(model.editing?.sends == nil && model.missing(draft.files) != nil)
+        #expect(model.missing(draft) != nil && !sent.withLock { $0 })
+    }
+
+    /// A photo comes from Photos long after it was dropped: it goes in the message, is told only then, and who types
+    /// elsewhere meanwhile types on there.
+    @Test func aPhotoThatComesLateLeavesTheKeys() async throws {
+        let app = BareApp().app, folder = tmp(), pb = NSPasteboard.withUniqueName(), receive = PaneView.receive
+        let chat = Session(id: "s1", cwd: folder.path, command: "claude", agent: "claude", status: .idle)
+        app.upsert(chat)
+        var come: (@MainActor (URL?) -> Void)?, told: [Bool] = []
+        PaneView.receive = { come = $2 }
+        defer {
+            PaneView.receive = receive
+            pb.releaseGlobally()
+        }
+        let pane = PaneView(session: chat, app: app), other = NSTextView(), both = NSStackView(views: [pane, other])
+        pane.showChat(true)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 400), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        both.distribution = .fillEqually
+        window.contentView = both
+        shownWindows.append(window)
+        both.layoutSubtreeIfNeeded()
+        let surface = try #require(pane.chat)
+        #expect(try await waitFor { surface.field.prompt?.window != nil })
+        window.makeFirstResponder(other)
+        try GivenFrom.photos.fill(pb, in: folder)
+        let isTaken = pane.take(pb, told: { told.append($0) })
+        #expect(isTaken && told.isEmpty)
+        #expect(surface.field.hasKeys)   // the drop itself takes them, as any does
+        window.makeFirstResponder(other)
+        let photo = try #require(come)
+        photo(folder.appendingPathComponent("IMG_1.HEIC"))
+        #expect(surface.model.draft.files.map { ($0 as NSString).lastPathComponent } == ["IMG_1.HEIC"])
+        #expect(window.firstResponder === other && told == [true])
+        photo(nil)
+        #expect(told == [true, false])
     }
 }

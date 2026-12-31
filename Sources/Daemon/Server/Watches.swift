@@ -287,7 +287,8 @@ extension WatchStart: Handled {
         case .phone, .shares: "The phones, their pairing link and the shared chats are the user's."
         case .bots: "The OpenBot bots are the user's."
         case .git, .ports, .activity, .ci, .pr, .context, .limits, .commands, .subagents, .conversation, .edits, .file,
-            .files, .host, .hostDetail, .machines, .machineDetail, .artifacts, .prs, .issues, .work, .tasks:
+            .files, .host, .hostDetail, .machines, .machineDetail, .artifacts, .prs, .issues, .work, .tasks,
+            .agentPlaces:
             nil
         }
     }

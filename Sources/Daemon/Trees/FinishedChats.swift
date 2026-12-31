@@ -4,10 +4,10 @@ import GRDB
 import GitKit
 
 extension Trees {
-    /// Ends a task that was just merged by `pr`: its workspace is put away with its chat, unless the user stepped in or
-    /// something there isn't over. Either way the chat is marked as finished, by which Agents Overview and the chat
-    /// itself say so.
-    func finish(_ task: TreeTask, _ pr: GitHub.PullRequest) {
+    /// Ends a task that was just merged, by `pr` unless it went in by itself: its workspace is put away with its chat,
+    /// unless the user stepped in or something there isn't over. Either way the chat is marked as finished, by which
+    /// Agents Overview and the chat itself say so.
+    func finish(_ task: TreeTask, _ pr: GitHub.PullRequest? = nil) {
         guard let id = task.worktreeId, let chat = task.chat.flatMap(chat), chat.status != .exited,
             chat.worktreeId == id
         else { return }

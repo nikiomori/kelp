@@ -38,8 +38,8 @@ extension BrowserTab {
     /// user hid isn't there for an agent: it hears the same words as when there is none.
     func login(_ args: JSONValue) async throws -> JSONValue {
         let place = try signInPlace(args)
-        let known = try await place.passwords.entries() + LoginSources.lent(place.passwords, app)
-        let here = known.filter { $0.login.origin == place.origin }, accounts = here.filter { $0.rule == .use }
+        let here = try await LoginSources.known(at: place.origin, place.passwords, app)
+        let accounts = here.filter { $0.rule == .use }
         // The page may have gone to another site while the user was asked.
         let answer = args["allowed"].flatMap { $0["origin"]?.string == place.origin ? $0 : nil }
         if let answer, let signedIn = try await signIn(allowedBy: answer, at: place, known: here) {
@@ -57,33 +57,47 @@ extension BrowserTab {
         if let wanted {
             throw RPCError.invalidParams("No account \(wanted) for \(place.site): kelp browser login lists them.")
         }
-        let rows = accounts.map { entry in
-            let user = ["user": JSONValue.string(entry.login.username)]
-            return JSONValue.object(entry.purpose.map { user.merging(["for": .string($0)]) { $1 } } ?? user)
+        return listing(accounts.map { ($0.login.username, $0.purpose) }, at: place, known: here)
+    }
+
+    /// The accounts the agent may use, by name and what they are for.
+    func listing(
+        _ named: [(user: String, purpose: String?)], at place: SignInPlace, known: [BrowserPasswords.Entry]
+    ) -> JSONValue {
+        let rows = named.map { one in
+            let user = ["user": JSONValue.string(one.user)]
+            return JSONValue.object(one.purpose.map { user.merging(["for": .string($0)]) { $1 } } ?? user)
         }
         var listed: [String: JSONValue] = ["site": .string(place.site), "accounts": .array(rows)]
-        if !rows.isEmpty { listed["others"] = others(at: place.origin, in: here, offered: false) }
+        if !rows.isEmpty { listed["others"] = others(at: place.origin, in: known, offered: false) }
         return .object(listed)
     }
 
     /// Where the user has logins for the site that the agent may ask for, so that it knows to: in Kelp, whose
     /// `entries` of the site wait for an answer, or in a password manager. `offered`: also one that isn't connected.
     private func others(at origin: String, in entries: [BrowserPasswords.Entry], offered: Bool) -> JSONValue? {
-        let kelp = entries.contains { $0.login.origin == origin && $0.manager == nil && $0.rule == .ask }
+        let kelp = entries.contains { $0.manager == nil && $0.rule == .ask }
         let managers = offered || !LoginSources.connected(app).isEmpty ? LoginSources.names(at: origin, app) : []
         let names = (kelp ? ["Kelp"] : []) + managers
         return names.isEmpty ? nil : .string(names.joined(separator: " or "))
     }
 
-    /// Signs the agent's page in with a password it doesn't see, and the code of a two-step login (`code`), which it
-    /// doesn't see either.
+    /// Signs the agent's page in with a password it doesn't see.
     func signIn(
-        _ login: BrowserPasswords.Login, _ password: String, code: OneTimeCode? = nil, at place: SignInPlace
+        _ login: BrowserPasswords.Login, _ password: String, at place: SignInPlace
     ) async throws -> JSONValue {
         try await shut(at: place, password) {
-            try await $0.signIn(as: login.username, code: code)
+            try await $0.signIn(as: login.username)
         } then: {
             try await place.passwords.used(login, by: place.chat)
+        }
+    }
+    /// The same with a login of `manager`, and the code of its two-step login, which the agent doesn't see either.
+    func signIn(_ found: FoundLogin, of manager: any LoginSource, at place: SignInPlace) async throws -> JSONValue {
+        try await shut(at: place, found.password) {
+            try await $0.signIn(as: found.login.username, code: found.code)
+        } then: {
+            try await place.passwords.used(found.listed, by: place.chat, in: manager.name)
         }
     }
 
@@ -105,10 +119,10 @@ extension BrowserTab {
         // The same words whether the user hid that password or not.
         let taken = RPCError.refused("Kelp can't keep a new password for \(login.username) there: choose another name.")
         let bitwarden = Bitwarden.keeper(at: place.origin, app)
-        var known = try await place.passwords.logins(for: place.origin)
-        known += try await LoginSources.lent(place.passwords, app).map(\.login)
-        known += await bitwarden?.known(at: place.origin).map(\.login) ?? []
-        guard !known.contains(login) else { throw taken }
+        let known =
+            try await LoginSources.known(at: place.origin, place.passwords, app).map(\.login)
+            + (await bitwarden?.known(at: place.origin).map(\.login) ?? [])
+        guard !known.contains(where: { $0.username == login.username }) else { throw taken }
         let password = BrowserPasswords.strong(), typed = form["typed"] as? [[String: Any]] ?? []
         return try await shut(at: place, password) { page in
             // Kept before it is sent: nobody else knows it, should the site take it and Kelp quit.
@@ -179,7 +193,7 @@ extension BrowserTab {
             var form: [String: JSONValue] = ["kind": .string(kind)]
             if kind == "signIn" {
                 let passwords = BrowserPasswords(store: PasswordBook.store(of: args["workspace"]?.string, app))
-                let here = try await passwords.entries().filter { $0.login.origin == origin }
+                let here = try await LoginSources.known(at: origin, passwords, app)
                 let usable = here.count { $0.rule == .use }
                 form["accounts"] = .int(usable)
                 if usable == 0 { form["others"] = others(at: origin, in: here, offered: true) }

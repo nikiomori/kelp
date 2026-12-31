@@ -17,8 +17,8 @@ struct ChatSurface {
     }
     func attach(_ paths: [String]) {
         if taker === field { model.draft.add(paths) } else { model.editing?.draft.add(paths) }
-        taker.focus()
     }
+    func focusTaker() { taker.focus() }
 }
 
 /// The chat's view in its pane. A click in it puts the keys in the field, as a click on a terminal does, unless what was

@@ -18,7 +18,7 @@ struct DiskUsage: Sendable {
         "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".gradle", ".dart_tool", "Pods"
     ]
     /// The machine whose disk the project is on, or nil when it is on this Mac.
-    func host(of repo: Repo) -> RemoteHost? { workspaces.remotes.of(repo.path) }
+    func host(of repo: Repo) -> RemoteHost? { repo.host(workspaces.remotes) }
 
     /// Parts smaller than this, such as a stray .DS_Store, aren't listed. Their bytes still count in the files.
     static let smallest = 1 << 20
@@ -276,4 +276,9 @@ extension DiskUsage {
         guard let held = roots.first(where: { Paths.inside($0, path) }) else { return nil }
         return Paths.inside(path, held) ? "It is a worktree." : "A worktree is inside it."
     }
+}
+
+extension Repo {
+    /// The machine the project is on, or nil for this Mac.
+    func host(_ remotes: Remotes) -> RemoteHost? { remotes.of(path) }
 }

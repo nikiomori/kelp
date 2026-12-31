@@ -12,8 +12,9 @@ extension Workspaces {
     /// that exist only there, unless the merged pull request carries them. A landed group that still has chats is
     /// archived with them, so nothing of theirs is lost. A landed group without chats is removed, which moves its
     /// folder to the Trash and deletes its branch.
-    /// Limit: a remote project's groups aren't looked at, and a branch merged while its agent worked goes only at the
-    /// next change of the project's branches, the next read of its pull request, or Kelp's next start.
+    /// Limit: a remote project's groups are looked at only when a goal's task there is `finished`, and a branch merged
+    /// while its agent worked goes only at the next change of the project's branches, the next read of its pull
+    /// request, or Kelp's next start.
     /// A group whose chat the user wrote in or has open stays (`isHeld`). `finished` says that the pull request `pr` of
     /// a goal's task is merged. The workspace then counts as landed whatever the base shows here, as long as every
     /// commit there was pushed (`isPushed`).
@@ -27,7 +28,7 @@ extension Workspaces {
         Log.store.attempt("tidying a branch group") {
             guard let workspace = try store.worktree(id), !workspace.archived,
                 let repo = try store.repo(workspace.repoId),
-                !isMain(workspace, repo), remotes.of(repo.path) == nil,
+                !isMain(workspace, repo), finished ? remotes.connected(repo.path) : remotes.of(repo.path) == nil,
                 FileManager.default.fileExists(atPath: workspace.path)
             else { return }
             // Returns the sessions still in the group, or nil when one of them works or asks. It is called again once

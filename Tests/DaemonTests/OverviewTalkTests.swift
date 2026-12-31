@@ -153,16 +153,21 @@ private func rig() async throws -> Rig {
     #expect(try await says("working") == false)
 }
 
-/// Whoever answers runs `kelp` unasked and nothing else, and has no tool that edits files or plans by itself.
+/// Whoever answers runs `kelp` unasked and nothing else, and has no tool that edits files or plans by itself. Claude
+/// Code also opens the pictures its tasks showed.
 @Test(arguments: [
-    ("claude", ["--allowedTools=Bash(kelp:*)"], ["Edit", "Write", "NotebookEdit", "CronCreate"]),
+    (
+        "claude", ["--allowedTools=Bash(kelp:*),Read(//home/.kelp/drafts/**)"],
+        ["Edit", "Write", "NotebookEdit", "CronCreate"]
+    ),
     (
         "grok", ["--permission-mode default", "--allow Bash(kelp *)", "--deny Edit"],
         ["write", "search_replace", "scheduler_create"]
     )
 ])
 func overviewsAgentEditsNoFiles(id: String, asks: [String], without: [String]) throws {
-    let flags = OverviewChat.flags(try #require(AgentManifest.presets.first { $0.id == id }))
+    let kelp = OverviewChat(root: URL(fileURLWithPath: "/home/.kelp"))
+    let flags = kelp.flags(try #require(AgentManifest.presets.first { $0.id == id }))
     let line = flags.joined(separator: " ")
     for part in asks { #expect(line.contains(part)) }
     let tools = try #require(flags.last).split(separator: "=").last?.split(separator: ",").map(String.init) ?? []

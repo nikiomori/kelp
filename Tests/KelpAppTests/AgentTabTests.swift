@@ -134,7 +134,7 @@ extension OneAtATime {
             let tab = try #require(rig.bench.loadedTabs("a")?.first { $0.uri == TabURI.session("s2") })
             rig.halves.main.editors.area("a")?.contents[tab.id] = nil   // as after Kelp opened
             rig.halves.app.sessions[1].status = .paused
-            #expect(rig.bench.takeDrop?("s2", board) == false)
+            #expect(rig.bench.takeDrop?("s2", board, { _ in }) == false)
             #expect(rig.bench.content(tab, in: "a", makes: false) == nil)
         }
 
@@ -157,7 +157,8 @@ extension OneAtATime {
             let rig = try await Rig(status: status)
             defer { rig.halves.end() }
             var got: [String] = []
-            rig.bench.takeDrop = { chat, board in
+            rig.bench.takeDrop = { chat, board, told in
+                told(true)
                 got.append(chat + " " + (board.string(forType: .string) ?? ""))
                 return true
             }
