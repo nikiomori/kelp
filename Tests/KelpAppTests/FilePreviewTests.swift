@@ -155,15 +155,18 @@ extension AppOfItsOwn {
         #expect(try await waitFor { picture.following?.shown is PicturePreview })
     }
 
-    /// A file focused while it is still read has the keys once it shows, so ⌘C and the arrows work at once.
-    @Test func aPreviewTakesTheKeysOnceItShows() async throws {
+    /// A file focused while it is still read has the keys once it shows, so ⌘C and the arrows work at once. Who types
+    /// elsewhere by then keeps them.
+    @Test(arguments: [false, true]) func aPreviewTakesTheKeysOnceItShows(elsewhere: Bool) async throws {
         let rig = try await AppRig(files: [:])
         defer { rig.done() }
-        let tab = try await opened("a.pdf", try document(pages: 1), in: rig)
+        let tab = try await opened("a.pdf", try document(pages: 1), in: rig), field = NSTextView()
+        tab.view.addSubview(field)
         tab.focus()
+        if elsewhere { tab.view.window?.makeFirstResponder(field) }
         #expect(try await waitFor { tab.following?.shown is LinkedPDFView })
         let shown = try #require(tab.following?.shown)
-        #expect(shown.window != nil && shown.window?.firstResponder === shown)
+        #expect(shown.window != nil && shown.window?.firstResponder === (elsewhere ? field : shown))
     }
 
     /// A PDF made again from its source stays on its page, at its place and zoom; one half written changes nothing.

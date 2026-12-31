@@ -29,7 +29,7 @@ extension EditorArea {
             return
         }
         let growing = !hidesPanes
-        layout.focused = group.id
+        layout.focus(pane: group.id)
         var move = zoomMove(of: group.id, growing: growing)
         if app.workbench.isTight(workspaceId) {   // one pane is the start there, and all of them are asked for
             (layout.allBesidePage, zoomed) = (growing ? nil : true, nil)

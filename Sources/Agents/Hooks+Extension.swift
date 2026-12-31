@@ -15,7 +15,11 @@ extension Hooks {
         export default (pi) => {
           let count = 0;
           const own = (ctx) => ctx?.agent?.kind !== "sub";
-          pi.on("agent_start", (_, ctx) => { if (own(ctx)) run("saying", { hook_event_name: "UserPromptSubmit" }); });
+          // /new goes on in another file, which is there once something was said.
+          pi.on("agent_start", (_, ctx) => {
+            const transcript_path = ctx?.sessionManager?.getSessionFile?.();
+            if (own(ctx)) run("saying", { hook_event_name: "UserPromptSubmit", transcript_path });
+          });
           pi.on("message_start", (_, ctx) => { if (own(ctx)) count++; });
           pi.on("message_update", ({ assistantMessageEvent: piece }, ctx) => {
             if (own(ctx) && piece?.type === "text_delta") say(`${count} ${piece.contentIndex}`, piece.delta);

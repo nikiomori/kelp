@@ -5,7 +5,8 @@ import Foundation
 public enum CopilotChat {
     public static let file = "events.jsonl"
 
-    static func messages(_ data: Data) -> Data {
+    /// `url` is the file that `data` is the end of.
+    static func messages(_ data: Data, of url: URL) -> Data {
         var out: [[String: Any]] = [], assets: [String: [String: Any]] = [:], model: String?, effort: String?
         var mode: ChatSetup.Mode?
         var used: Int?, window: Int?, forms: [String: CopilotForm] = [:]
@@ -21,7 +22,8 @@ public enum CopilotChat {
                 // What a skill or a timer says in the person's place names its source.
                 guard ["user", nil].contains(event["source"] as? String), let words = event["content"] as? String
                 else { continue }
-                let content = [ChatLines.text(words)] + pictures(event["attachments"], assets)
+                let sent = ChatLines.text(PastedFiles.words(ofCopilots: words, in: url))
+                let content = [sent] + pictures(event["attachments"], assets)
                 out.append(ChatLines.message(["role": "user", "content": content], at: at, id: entry["id"] as? String))
             case "assistant.message":
                 model = event["model"] as? String ?? model
@@ -44,6 +46,11 @@ public enum CopilotChat {
                     let sent = usage?["inputTokens"] as? Int, let most = usage?["maxPromptTokens"] as? Int
                 else { continue }
                 (used, window) = (sent + (usage?["outputTokens"] as? Int ?? 0), most)
+            case "session.compaction_complete":
+                guard event["success"] as? Bool == true, let summary = event["summaryContent"] else { continue }
+                let (before, after) = (event["preCompactionTokens"], event["postCompactionTokens"])
+                used = after as? Int ?? used
+                out.append(ChatLines.compacted(summary, from: before, to: after, at: at))
             case "session.model_change": effort = event["reasoningEffort"] as? String ?? effort
             case "session.binary_asset":
                 if let id = event["assetId"] as? String { assets[id] = event }
@@ -101,9 +108,10 @@ public enum CopilotChat {
         // A file it only looked at comes as a diff too, one that changes nothing.
         let diff = ChatLines.numbered(diff: detail ?? "", from: "\ndiff --git ")
         let code = ((event["shellExecution"] as? [String: Any])?["exitCode"] as? NSNumber)?.intValue ?? 0
+        let end = words.suffix(200).startIndex..<words.endIndex
         return ChatLines.result(
             id,
-            [ChatLines.text(words.replacing(ending.regex, with: ""))]
+            [ChatLines.text(words.replacing(ending.regex, with: "", subrange: end))]
                 + pictures(result?["binaryResultsForLlm"], assets),
             diff: diff.contains { !$0.hasPrefix(" ") } ? diff : [],
             failed: event["success"] as? Bool == false || code != 0, answers: form?.answers(in: detail) ?? [])
@@ -117,6 +125,7 @@ public enum CopilotChat {
         }
     }
 
-    /// What it adds to a command's output for the model.
+    /// What it adds to the end of a command's output for the model. Looked for at each letter of a long output, it took
+    /// longer than reading all the rest of a chat.
     private static let ending = HeldRegex(/\n?<shellId: [^>\n]*>\s*$/)
 }

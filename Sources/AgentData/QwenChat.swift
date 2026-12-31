@@ -28,8 +28,11 @@ enum QwenChat {
                 used = (entry["usageMetadata"] as? [String: Any])?["totalTokenCount"] as? Int ?? used
                 out.append(ChatLines.message(["role": "assistant", "content": parts.compactMap(block)], at: at))
             case "system" where entry["subtype"] as? String == "chat_compression":
-                let info = (entry["systemPayload"] as? [String: Any])?["info"] as? [String: Any]
-                used = info?["newTokenCount"] as? Int ?? used
+                let payload = entry["systemPayload"] as? [String: Any], info = payload?["info"] as? [String: Any]
+                let (before, after) = (info?["originalTokenCount"], info?["newTokenCount"])
+                used = after as? Int ?? used
+                out.append(
+                    ChatLines.compacted(summary(payload?["compressedHistory"]), from: before, to: after, at: at))
             case "system" where entry["subtype"] as? String == "file_history_snapshot":
                 let snapshots = (entry["systemPayload"] as? [String: Any])?["snapshots"] as? [[String: Any]] ?? []
                 kept.formUnion(snapshots.compactMap { $0["promptId"] as? String })
@@ -49,6 +52,14 @@ enum QwenChat {
         return ChatLines.data(out + ChatLines.setup(model: model, effort: nil, used: used, window: window))
     }
 
+    /// What the model goes on from, without Qwen Code's own words to it. nil when it only let go of old results.
+    private static func summary(_ history: Any?) -> String? {
+        let parts = (history as? [[String: Any]] ?? []).prefix(2).flatMap { $0["parts"] as? [[String: Any]] ?? [] }
+        let texts = parts.lazy.compactMap { ($0["text"] as? String)?.components(separatedBy: goOn) }
+        return texts.first { $0.count > 1 }?.first
+    }
+    private static let goOn = "\n\nResume the prior task using the summary above."
+
     /// The user's words and pictures. After them come the files they name, whole, and a picture pasted at the prompt is
     /// named by the copy Qwen Code made of it.
     private static func asked(_ parts: [[String: Any]]) -> [[String: Any]] {
@@ -67,7 +78,10 @@ enum QwenChat {
         if let call = part["functionCall"] as? [String: Any], let id = call["id"] as? String,
             let name = call["name"] as? String
         {
-            return ChatLines.call(id, name, call["args"] as? [String: Any] ?? [:])
+            let sent = call["args"] as? [String: Any] ?? [:]
+            // Its helpers and other tools it rarely needs are called through one of its everyday ones.
+            let meant = name == "tool_call" ? sent["name"] as? String : nil
+            return ChatLines.call(id, meant ?? name, meant == nil ? sent : sent["arguments"] as? [String: Any] ?? [:])
         }
         return picture(part)
     }

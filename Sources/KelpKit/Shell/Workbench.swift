@@ -179,8 +179,9 @@ package final class Workbench {
     /// the card stands, and says whether it took the chat.
     @ObservationIgnored package var answerHere: ((Session, AnswerPlace) -> Bool)?
     /// Puts what is dropped for a chat in its message without sending it (the Agents built-in's pane). False when it
-    /// couldn't.
-    @ObservationIgnored package var takeDrop: ((_ chat: String, NSPasteboard) -> Bool)?
+    /// can't. `told` hears whether it is in, which a photo still on its way or a copy to a host is only later.
+    @ObservationIgnored package var takeDrop:
+        ((_ chat: String, NSPasteboard, _ told: @escaping @MainActor (Bool) -> Void) -> Bool)?
     /// Opens all that was said in a chat as a document beside it (the Agents built-in's).
     @ObservationIgnored package var openDocument: ((_ chat: String) -> Void)?
     /// The window before the user, or nil with another app in front: tests say.

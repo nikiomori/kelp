@@ -151,6 +151,11 @@ extension OneAtATime {
         let both = Turn(id: "u", role: .user, text: "[Image #1] \(own) Look", at: .now, steps: turn.steps)
         await model.edit(both, at: .start)
         #expect(model.editing?.draft == ChatDraft(text: "Look", files: [own]))
+        // Of more than its agent takes, all are there again.
+        let more = Turn(
+            id: "u", role: .user, text: "[Image #1]  \(own) \(own) \(own) Look", at: .now, steps: turn.steps)
+        await model.edit(more, at: .start)
+        #expect(model.editing?.draft == ChatDraft(text: "Look", files: [own, own, own]))
     }
 
     /// ⎋ in the message's own field, or in the one under the chat, leaves it as it was. Once it is on its way neither
@@ -167,7 +172,7 @@ extension OneAtATime {
         window.isReleasedWhenClosed = false
         let view = NSHostingView(
             rootView: VStack {
-                ChatEditBox(model: model, edit: edit)
+                ChatEditBox(model: model, edit: edit, main: ChatField.Handle())
                 ChatFoot(model: model, field: ChatField.Handle())
             })
         window.contentView = view
@@ -356,7 +361,8 @@ extension OneAtATime {
         let edit = ChatEdit(turn: "u", place: .start, draft: ChatDraft(text: "Ask twice"), rest: nil, sends: sends)
         model.editing = edit
         var isThere = false
-        let view = NSHostingView(rootView: ChatEditBox(model: model, edit: edit).onAppear { isThere = true })
+        let box = ChatEditBox(model: model, edit: edit, main: ChatField.Handle())
+        let view = NSHostingView(rootView: box.onAppear { isThere = true })
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 500, height: 300), styleMask: .titled, backing: .buffered,
             defer: false)

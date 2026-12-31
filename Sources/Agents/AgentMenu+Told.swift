@@ -134,7 +134,7 @@ extension AgentMenu {
     /// The page of a form that is on the screen. One with several answers to tick has no answers here: it is the
     /// terminal's.
     private static func page(
-        _ pages: [SessionQuestion], _ found: (menu: AgentMenu, above: String)?, on screen: String
+        _ pages: [SessionQuestion], _ found: Found?, on screen: String
     ) -> AgentMenu? {
         if let found, found.menu.question == sends {
             var last = found.menu   // over it the answers given, each in its row

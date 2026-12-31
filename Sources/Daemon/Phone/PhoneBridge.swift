@@ -372,7 +372,8 @@ extension PhoneBridge {
             } ?? session.agent ?? ""
         return PhoneAgent.from(
             session, name: name, project: repo?.name ?? "", projectId: repo?.id,
-            workspace: worktree?.displayName ?? "")
+            workspace: worktree?.displayName ?? "",
+            takesMessages: live[session.id]?.state.withLock(\.isUsers) == true)
     }
 
     /// Handles a saved change to a session. The phones hear of an agent that looks different now, or that is gone.

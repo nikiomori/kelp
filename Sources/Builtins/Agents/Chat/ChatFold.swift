@@ -241,7 +241,7 @@ struct ChatStopped: View {
             }
         } end: {
             if session.status == .exited {   // the bar under the chat has Restart
-                Button(String(localized: "Show Terminal")) { model.showTerminal() }.fixedSize()
+                Button(String(localized: "Show Terminal")) { model.showTerminal(true) }.fixedSize()
             } else if session.agent == Session.claudeAgent, Self.wantsLogin(reason) {
                 Button(String(localized: "Sign In in Terminal")) { Task { await model.send("/login") } }.fixedSize()
             } else if !model.neverSent {   // the message held over the field has Send Now

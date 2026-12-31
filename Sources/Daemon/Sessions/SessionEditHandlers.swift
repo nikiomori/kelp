@@ -8,7 +8,7 @@ extension SessionMove: Handled {
         guard let to = try sessions.store.worktree(worktreeId), !to.archived else {
             throw RPCError.noWorkspace(worktreeId)
         }
-        try sessions.wakeLocks.withLock(id) {
+        let left = try sessions.wakeLocks.withLock(id) { () -> Worktree in
             guard
                 let session = try sessions.existing(id)?.snapshot
                     ?? sessions.store.sessions().first(where: { $0.id == id })
@@ -25,8 +25,24 @@ extension SessionMove: Handled {
             // screen. Sent in its turn, not from here: a save that read the record just before the move would
             // otherwise be heard after it, and put the session back on its old screen until the next one.
             if let ls = sessions.existing(id) { ls.waitInOrder() }
+            return from
         }
+        try Self.unname(left, in: sessions)
         return Done()
+    }
+
+    /// A group with a chat's name is a new group again once no chat is left in it: the name went with the chat, and two
+    /// rows would have it.
+    private static func unname(_ group: Worktree, in sessions: Sessions) throws {
+        let store = sessions.store
+        let chats = try store.sessions().filter { $0.isAgent && $0.parent == nil && $0.status != .exited }
+        let groups = try store.worktrees(repo: group.repoId).map(\.id)
+        guard !group.note.isEmpty, !chats.contains(where: { $0.worktreeId == group.id }),
+            chats.contains(where: { $0.title == group.note && groups.contains($0.worktreeId ?? "") })
+        else { return }
+        let free = try store.freeName(in: group.repoId)
+        try store.update(Worktree.self, group.id) { if $0.note == group.note { $0.note = free } }
+        sessions.notify(ChangedEvent.worktree)
     }
 }
 

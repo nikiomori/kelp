@@ -86,7 +86,9 @@ extension SessionConversation.Conversation {
     /// Read again as more is said, it lacks the oldest turns, which no longer fit (`ConversationTurns.fitting`). They
     /// stay: gone from over the page, they would move what the user reads there.
     /// Limit: a thousand of them, as each line the agent says goes through all.
-    func after(_ before: Self?) -> Self {
+    /// None are there while its last turn is still the one that was `left` with /new.
+    func after(_ before: Self?, left: String?) -> Self {
+        if let left, turns.last?.id == left { return .init(turns: [], more: false, known: true, setup: setup) }
         guard let before, let first = turns.first?.id,
             let gone = before.turns.firstIndex(where: { $0.id == first }), gone > 0
         else { return self }

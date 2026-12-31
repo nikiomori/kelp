@@ -2056,7 +2056,7 @@ function renderAgent() {
     set($(id), question && words || '');
   }
   renderChoices(question ? a : null, off);
-  text.placeholder = question && !a.ask.elsewhere ? (a.ask.choices || sheet ? S.orType : S.answer) : overview ? S.askOrStart : a?.agentName ? S.messageTo(a.agentName) : S.message;
+  text.placeholder = question && !a.ask.elsewhere && !a.ask.takesMessages ? (a.ask.choices || sheet ? S.orType : S.answer) : overview ? S.askOrStart : a?.agentName ? S.messageTo(a.agentName) : S.message;
   renderLive(working ? a : null);
   renderNext(ended ? null : a);
   const { count = 0, added: plus, removed: minus } = open.changes ?? {};

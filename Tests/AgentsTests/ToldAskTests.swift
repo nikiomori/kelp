@@ -514,8 +514,8 @@ func onceIsWhatAllowStandsFor(_ labels: [String], allow: String?, deny: String?)
 ])
 func aNoIsToldByItsWords(_ label: String, isNo: Bool) { #expect(AgentMenu.isNo(label) == isNo) }
 
-/// ↩ takes the first answer, or the one that the agent's own form marks as it opens, but never a yes for more than this
-/// time, which two of Grok's dialogs have first.
+/// ↩ takes the first answer, or the one that the agent's own form marks as it opens, or none, but never a yes for more
+/// than this time, which two of Grok's dialogs have first.
 @Test(
     arguments: [
         (
@@ -529,7 +529,7 @@ func aNoIsToldByItsWords(_ label: String, isNo: Bool) { #expect(AgentMenu.isNo(l
         (["Yes", "Yes, and don't ask again for `git tag` in this repo (/p)", codexNo], nil, "Yes"),
         (["Allow", "Allow git for Session", "Deny"], nil, "Allow"),
         (["Ask again after a minute", "Run the tests", "Yes"], nil, "Ask again after a minute"),   // a question of its own
-        (["Yes", "No"], 1, "No"), (["Yes", "No"], 0, "Yes"), (["Yes", "No"], 2, "Yes"),
+        (["Yes", "No"], 1, "No"), (["Yes", "No"], 0, "Yes"), (["Yes", "No"], -1, nil),
         (["Yes", "Always allow: git tag"], 1, "Yes")
     ] as [([String], Int?, String?)])
 func returnIsNeverALastingYes(_ labels: [String], marked: Int?, taken: String?) {

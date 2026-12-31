@@ -10,23 +10,32 @@ extension NSMenu {
             return submenu.leaves().map { ($0.item, [item] + $0.path) }
         }
     }
+}
 
-    /// Gives the key `event` to the next enabled item that has it after command `id`, for a command with nothing to do
-    /// here (⌘S is Save in a tab that saves and Show Sidebar elsewhere, and the menu bar gives a key only to the first
-    /// item that has it). Returns false when there is no key or no such item.
-    @MainActor package func passOn(_ event: NSEvent?, from id: String) -> Bool {
-        guard let event, event.type == .keyDown,
-            let item = leaves().map(\.item).first(where: {
-                $0.identifier?.rawValue != id && $0.answers(event)
-                    && (($0.target as? NSMenuItemValidation)?.validateMenuItem($0) ?? $0.isEnabled)
-            }),
-            let action = item.action
-        else { return false }
-        return NSApp.sendAction(action, to: item.target, from: item)
+/// The menu bar. A key may stand on several items, where it means something else in each place (⌘S is Save in a tab
+/// that saves and Show Sidebar elsewhere): the first that can run has it. NSMenu gives it to the first of all, which
+/// then does nothing.
+final class MenuBar: NSMenu {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        nonisolated(unsafe) let bar = self, event = event   // AppKit asks on the main thread
+        let ran = MainActor.assumeIsolated { () -> Bool in
+            let having = bar.leaves().map(\.item).filter { $0.answers(event) }
+            guard having.count > 1,
+                let first = having.first(where: {
+                    $0.menu?.update()
+                    return $0.takesKeys && $0.isEnabled
+                }), let action = first.action
+            else { return false }
+            return NSApp.sendAction(action, to: first.target, from: first)
+        }
+        return ran || super.performKeyEquivalent(with: event)
     }
 }
 
 extension NSMenuItem {
+    /// A hidden item gives its key away, unless it is there for the key alone.
+    var takesKeys: Bool { !isHidden || allowsKeyEquivalentWhenHidden }
+
     /// Whether this item's shortcut is the key `event` was pressed with. An upper-case key equivalent holds shift.
     func answers(_ event: NSEvent) -> Bool {
         let key = keyEquivalent, shift: NSEvent.ModifierFlags = key != key.lowercased() ? .shift : []

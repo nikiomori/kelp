@@ -28,8 +28,8 @@ package protocol TabContent: AnyObject {
     var language: LanguageSpec? { get }
     /// The command that runs it ("run") or its test at the cursor ("test"); nil when there is none.
     func command(_ name: String) async -> String?
-    /// Shows that line (for a link to a file that's already open at another line).
-    func goTo(line: Int)
+    /// Shows that line (for a link to a file that's already open at another line), and takes the keys with `focus`.
+    func goTo(line: Int, focus: Bool)
     /// Types what is selected into an agent's prompt without sending it (Send to Agent, ⌥⌘↩). Returns false when the
     /// tab has nothing selected to hand over.
     func sendSelectionToAgent() -> Bool
@@ -154,7 +154,8 @@ extension TabContent {
     package var fileURL: URL? { nil }
     package var language: LanguageSpec? { nil }
     package func command(_ name: String) async -> String? { nil }
-    package func goTo(line: Int) {}
+    package func goTo(line: Int, focus: Bool) {}
+    package func goTo(line: Int) { goTo(line: line, focus: true) }
     package func sendSelectionToAgent() -> Bool { false }
     package func zoomContent(by step: Double?) -> Bool { false }
 }

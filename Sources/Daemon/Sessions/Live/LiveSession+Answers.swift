@@ -94,9 +94,14 @@ extension LiveSession {
 
     /// Gives the question read off the screen the user's own words: in its row for them, or as a prompt after its "No"
     /// to a permission. Before the first prompt they wait for the answer when there is no such row. Returns false when
-    /// it takes none. A picture with them goes to the agent's field, so not into such a row.
+    /// it takes none. A picture with them goes to the agent's field, so not into such a row. What it asks before it
+    /// does what a command says takes none either: they are a message, which waits.
     func say(_ words: String, to question: String) throws -> Bool {
         let (shown, starts, asked) = state.withLock { ($0.dialog.menu, !$0.typedYet, $0.record) }
+        if state.withLock(\.asksForCommand) {
+            try submit(words, enter: true)
+            return true
+        }
         let isPlan = state.withLock { $0.dialog.before == .done }   // its turn is over: nothing is denied
         guard let shown else { return false }
         let isPlain = words.unicodeScalars.count <= shown.ownLimit && SentPictures(words).files.isEmpty

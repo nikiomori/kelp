@@ -31,9 +31,7 @@ struct PiLines {
         ask(task)
     }
 
-    mutating func compacted(_ summary: String) {
-        all.append(["type": "compaction", "timestamp": ChatLines.stamp(at), "summary": summary])
-    }
+    mutating func compacted(_ summary: String) { all.append(ChatLines.compacted(summary, at: at)) }
 
     mutating func setup(model: String?, effort: String?) { all += ChatLines.setup(model: model, effort: effort) }
 
