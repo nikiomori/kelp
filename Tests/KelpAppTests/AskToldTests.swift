@@ -135,6 +135,14 @@ extension OneAtATime {
                 #expect(after.contains(said), "\(after)")
             }
             #expect(!after.contains("Which layout") && !after.contains("in columns"))
+            // The answers moved as their words changed: a click on its way then answers nothing.
+            await model.arm(model.card?.question)
+            #expect(model.isArmed)
+            ChatModel.translate("a", false, in: app)
+            #expect(!model.isArmed)
+            await model.armAnew()
+            #expect(model.isArmed)
+            ChatModel.translate("a", true, in: app)
 
             let question = SessionQuestion(
                 question: "Which font?", options: [.init(label: "A thin one", about: "Is light")])
@@ -143,6 +151,30 @@ extension OneAtATime {
             let sheet = words(
                 QuestionsCard(model: model, sheet: ChatSheet([question]), said: told.said(by: app.sessions[0])))
             #expect(["WHICH FONT?", "A THIN ONE", "IS LIGHT"].allSatisfy(sheet.contains), "\(sheet)")
+        }
+
+        /// Agents Overview's answers move as their words change, too.
+        @Test func anAnswerOnTheStageWaitsForItsNewWords() async throws {
+            let (app, told, _) = rig([asks("a")])
+            ChatModel.translate("a", true, in: app)
+            let model = OverviewModel(app: app), answers = OverviewAnswers()
+            let stage = Stage(
+                app: app, model: model, place: OverviewPlace(), answers: answers,
+                desk: OverviewDesk(model.cards, app: app, since: model.today), costs: nil, wide: false)
+            let page = NSHostingView(
+                rootView: ChatAsks(stage: stage, need: .chat(app.sessions[0]), session: app.sessions[0]))
+            let window = NSWindow(
+                contentRect: .init(x: 0, y: 0, width: 500, height: 500), styleMask: [.borderless], backing: .buffered,
+                defer: true)
+            window.contentView = page
+            page.layoutSubtreeIfNeeded()
+            answers.moved = .distantPast
+            for asks in app.sessions[0].askWords { try await told.made(asks) }
+            #expect(
+                try await waitFor {
+                    page.layoutSubtreeIfNeeded()
+                    return !answers.stands()
+                })
         }
 
         /// So does the line that stays in the chat once it is answered.
@@ -162,7 +194,8 @@ extension OneAtATime {
         /// The strip's card changes its words while it is up. The agent gets its own answer, as it wrote it.
         @Test func theStripsCardAnswersInTheAgentsWords() async throws {
             _ = NSApplication.shared
-            let (app, told, _) = rig([asks("a")])
+            let (app, told, _) = rig([asks("a")]), translator = told.translator
+            told.translator = nil   // its words come once the answers take clicks
             ChatModel.translate("a", true, in: app)
             var sent: [String] = []
             let choose = StripCard.choose
@@ -174,12 +207,15 @@ extension OneAtATime {
             let card = StripCard(app.sessions[0], app: app, fullScreen: false, heads: { NSView() }) { _ in }
             let buttons = { card.content?.allSubviews(of: CardButton.self) ?? [] }
             #expect(buttons().contains { $0.title == "Grid (Recommended)" })
+            #expect(try await waitFor { buttons().allSatisfy(\.isEnabled) })
+            told.translator = translator
             for asks in app.sessions[0].askWords { try await told.made(asks) }
             #expect(try await waitFor { buttons().contains { $0.title == "GRID (Recommended)" } })
             #expect(
                 card.content?.allSubviews(of: NSTextField.self).map(\.stringValue)
                     .contains("WHICH LAYOUT SHOULD THE PAGE HAVE?") == true)
             let grid = try #require(buttons().first { $0.title == "GRID (Recommended)" })
+            #expect(!grid.isEnabled)   // it may have moved under the pointer
             #expect(
                 try await waitFor {
                     if sent.isEmpty { click(grid) }

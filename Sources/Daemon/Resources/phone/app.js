@@ -867,10 +867,12 @@ addEventListener('offline', () => { if (paired || reaching) lost(new TypeError('
 
 // ---- answers
 
-/** A question that came just now takes neither a tap nor words, which were on their way to what stood there before. */
+/** A question that came just now, or whose words did (a translation moves its answers), takes neither a tap nor words,
+    which were on their way to what stood there before. */
 function noteAsks() {
   for (const { id, ask } of agents.values()) {
-    const what = ask ? ask.id ?? ask.text : null, was = came.get(id);
+    const says = (_, value) => typeof value === 'string' && id === open?.id ? told(value) : value;
+    const what = ask ? JSON.stringify(ask, says) : null, was = came.get(id);
     if (was?.what !== what) came.set(id, { what, at: was ? performance.now() : -Infinity });
   }
 }

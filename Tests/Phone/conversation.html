@@ -488,6 +488,10 @@ async function run() {
   const said = [...document.querySelectorAll('#a-choices button')], mark = ru ? 'Рекомендуется' : 'Recommended';
   check(document.getElementById('a-question').textContent === 'Где его хранить?' && said.map(b => b.textContent).join() === `1Redis${mark}Быстро читать,2В памяти`,
     `A question should come in the reader's language (${document.getElementById('a-question').textContent} ${said.map(b => b.textContent).join()})`);
+  const given = chosen.length;
+  said[1].click();
+  check(chosen.length === given, 'A tap as its words change was meant for what stood there before');
+  advance(1);
   said[1].click();
   check(chosen.at(-1).answer === 'In memory' && chosen.at(-1).question === live.question, 'Its answer should go back in the words of the agent');
   chosen.at(-1).resolve({ ok: false });

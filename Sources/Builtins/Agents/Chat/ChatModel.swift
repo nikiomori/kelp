@@ -36,6 +36,7 @@ final class ChatModel {
     /// The card whose answers take clicks: a new one's do only after a moment, so a click or ↩ meant for something else
     /// can't answer it. `answered`: when one was answered here.
     private(set) var armed: Card?
+    private var armedIn: [String: String] = [:]
     @ObservationIgnored private var answered = Date.distantPast
     /// When the newest tasks came up (`startNewTasks`), nil once the user wrote something since.
     @ObservationIgnored var tasksCame: Date?
@@ -355,21 +356,27 @@ final class ChatModel {
     // MARK: Answering
 
     func arm(_ question: String?) async {
-        (armed, moved) = (nil, nil)
+        moved = nil
         sheet = question != nil && asks == .look ? session?.questions.map(ChatSheet.init) : nil
-        guard question != nil else { return }
-        let card = card
-        if await passed(StripCard.armAfter) { armed = card }
+        await armAnew()
+    }
+    /// Answers are taken once the card has stood a moment in the words it is in now: a translation moves them.
+    func armAnew() async {
+        armed = nil
+        guard let card else { return }
+        let said = said
+        if await passed(StripCard.armAfter) { (armed, armedIn) = (card, said) }
     }
     /// Waits, and says whether the wait was let run out.
     func passed(_ wait: Duration) async -> Bool {
         do { try await Task.sleep(for: wait) } catch { return false }
         return true
     }
-    var isArmed: Bool { armed != nil && armed == card }
+    var isArmed: Bool { armed != nil && armed == card && armedIn == said }
 
     func answer(_ action: String) {
-        guard isArmed || action == "deny" && Date().timeIntervalSince(answered) > StripCard.arming else { return }
+        let denies = action == "deny" && armedIn == said && Date().timeIntervalSince(answered) > StripCard.arming
+        guard isArmed || denies else { return }
         give(action)
     }
 

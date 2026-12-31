@@ -219,6 +219,9 @@ private let screenArea = NSRect(x: 0, y: 0, width: 2000, height: 1200)
     var chat = session("a", .working)
     (chat.title, chat.step) = ("Fix the login race", .init(.running, "npm test"))
     #expect(SummaryCard.does(chat) == "Working")
+    chat.summary = "Reads **all** of `main`"
+    #expect(SummaryCard.does(chat) == "Reads all of main")
+    chat.summary = ""
     chat.failing = .init(why: "Rate limited", times: 3, again: Date() + 30)
     let words = "Request failed 3 times: Rate limited"
     #expect(chat.askLine(mode: "always")?.text == words && chat.askLine(mode: "needsYou") == nil)
@@ -282,6 +285,10 @@ func aLineShowsNoMarkdown(status: AgentStatus, summary: String, says: String, an
     #expect(String(s.characters) == "Plan ready: Kelp plan as is")
     #expect(s.runs.compactMap(\.link) == [URL(string: "https://claude.ai/artifact/x")])
     #expect(String(CardView.linked("a [b").characters) == "a [b")
+    // What it asks to run stands there letter for letter.
+    let app = AppModel(), says = "Allow `git log *.md` of [it](a)?"
+    #expect(String(CardView.says(session("a", .waiting, summary: says), app).characters) == says)
+    #expect(String(CardView.says(session("a", .done, summary: "Read `it`"), app).characters) == "Read it")
     #expect(String(CardView.linked("Took 5~10 min, not 20~30").characters) == "Took 5~10 min, not 20~30")
 }
 

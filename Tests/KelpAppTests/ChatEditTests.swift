@@ -53,7 +53,7 @@ private func turns(_ kinds: String) -> [Turn] {
         ("uauda", false, ["u0": "start", "u2": "u0"]),
         ("ua", true, [:]),   // the start isn't read yet
         ("uaudu", false, ["u0": "start", "u2": "u0"]),   // typed while it worked
-        ("uudau", false, ["u0": "start", "u4": "u0 u1"]),
+        ("uudau", false, ["u0": "start", "u4": "u1"]),   // its agent was killed before it did anything
         ("usuau", false, ["u0": "start", "u2": "u0", "u4": "u2"]),   // stopped while it answered
         ("uauxuau", false, ["u0": "start", "u2": "u0", "u4": "u2", "u6": "u4"]),   // stopped at work
         ("uauxau", false, ["u0": "start", "u2": "u0", "u5": "u2"]),   // stopped at work, then woken

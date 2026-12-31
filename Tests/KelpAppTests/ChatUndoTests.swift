@@ -47,6 +47,37 @@ func undoTakesBackAllSinceTheMessage(kept: [SessionTurns.Mark], undone: String?)
     #expect(answer.undoes(kept)?.id == undone)
 }
 
+private func turn(_ id: String, _ role: SessionConversation.Role, _ second: Double, ended: Double? = nil)
+    -> ChatModel.Turn
+{
+    var turn = ChatModel.Turn(id: id, role: role, text: id, at: Date(timeIntervalSince1970: second))
+    turn.ended = ended.map(Date.init(timeIntervalSince1970:))
+    return turn
+}
+
+/// A turn before it that failed, or whose agent was killed, has no end of its own. It stays, with what the user did by
+/// hand after it. A snapshot is dated a moment before its message, or after.
+@Test(
+    arguments: [
+        ([turn("a", .user, 10), turn("work", .did, 12)], 10.1),
+        ([turn("a", .user, 10), turn("said", .agent, 12, ended: 40), turn("work", .did, 41)], 9.9),
+        ([turn("a", .user, 10), turn("work", .did, 12), turn("b", .user, 50)], 50.2),   // killed before it did anything
+        ([turn("a", .user, 10)], 10.3), ([], nil)
+    ] as [([ChatModel.Turn], Double?)], [99.8, 100.2])
+func undoLeavesATurnThatFailedBefore(failed: ([ChatModel.Turn], copy: Double?), copy: Double) throws {
+    let turns = failed.0 + [turn("next", .user, 100), turn("done", .did, 101), turn("answer", .agent, 105, ended: 110)]
+    let answer = try #require(ChatAnswer.all(turns, working: false)["answer"])
+    let kept = [kept("next", copy, "b", "c")] + (failed.copy.map { [kept("failed", $0, "a", "b")] } ?? [])
+    #expect(answer.undoes(kept)?.id == "next")
+}
+
+/// Messages that went at once are one turn, whose copy is from before the first.
+@Test func messagesSentAtOnceAreUndoneTogether() throws {
+    let turns = [turn("a", .user, 100), turn("b", .user, 100.4), turn("answer", .agent, 105, ended: 110)]
+    let answer = try #require(ChatAnswer.all(turns, working: false)["answer"])
+    #expect(answer.undoes([kept("both", 100.1, "a", "b")])?.id == "both")
+}
+
 /// A turn that was at work as the turns were read isn't said to have changed something before its end is read too.
 @MainActor @Test func whatATurnChangedIsntGuessed() {
     let model = ChatModel(id: "a", app: BareApp().app)

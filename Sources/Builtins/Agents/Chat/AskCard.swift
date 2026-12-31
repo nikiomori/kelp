@@ -45,8 +45,7 @@ struct AskCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// What the agent says, in the language the chat is read in.
-    private var said: [String: String] { AskTold.of(model.app).said(by: session) }
+    private var said: [String: String] { model.said }
     private func title(_ text: String) -> some View { AskTitle(text: text) }
     private func look(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(title, action: action)
@@ -260,6 +259,8 @@ extension ChatModel {
     /// What its card is set up for. An agent may ask first and say what it offers a moment later (oh-my-pi), and ask
     /// the next in the same words (`id`).
     struct Card: Equatable { let question: String, questions: [SessionQuestion]?, choices: [String]?, id: String? }
+    /// The card's words in the language the chat is read in, by what they were.
+    var said: [String: String] { session.map(AskTold.of(app).said) ?? [:] }
     var card: Card? {
         asks == nil
             ? nil
