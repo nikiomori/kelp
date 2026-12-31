@@ -105,24 +105,25 @@ final class ChatGlance: NSResponder {
     }
 }
 
-/// What a link's window shows, and the line under it.
+/// What a link's window shows, and the line under it. `unopened`: a page nobody asked for, by its whole address alone.
 enum ChatLook {
-    case page(NSView, String), file(PreviewModel, String)
-    var address: String {
-        switch self {
-        case .page(_, let address), .file(_, let address): address
-        }
-    }
+    case page(NSView, String), file(PreviewModel, String), unopened(String)
 }
 
 extension ChatModel {
+    /// Whether a page is asked for before anybody clicked or read its address. An agent wrote that, maybe tricked by
+    /// what it read: what follows a "?" or stands before an "@" can carry something out of the project, or work once.
+    /// Limit: a path can carry it too, but every page has one.
+    static func opensUnasked(_ url: URL) -> Bool { url.query() == nil && url.user() == nil }
+
     /// What there is to see of a link. nil for one that opens another app or a chat, for a file that isn't there, and
     /// on a host for what is there: seeing it would copy the file here or forward a port.
     func look(at url: URL) async -> ChatLook? {
         guard let session else { return nil }
         let cwd = session.currentDir
         if ["http", "https"].contains(url.scheme?.lowercased()) {
-            if TerminalPaths.host(cwd) != nil, ["localhost", "127.0.0.1"].contains(url.host()) { return nil }
+            if TerminalPaths.host(cwd) != nil, BrowserWords.isLoopback(host: url.host()) { return nil }
+            guard Self.opensUnasked(url) else { return .unopened(url.absoluteString) }
             let ground = app.themes.terminalBackground
             return app.workbench.preview(page: url, size: ChatGlance.page, ground: ground).map {
                 .page($0, ChatWebPage.short(url.absoluteString))
@@ -148,20 +149,26 @@ extension ChatModel {
 
 struct ChatGlanceCard: View {
     private static let side: CGFloat = 10   // the address, in from the window's edges
+    private static let most = 20   // lines of an address that stands alone
     let look: ChatLook, ground: NSColor
 
     var body: some View {
+        switch look {
+        case .page(let view, let address): window(Held(view: view), over: address)
+        case .file(let file, let address): window(ChatGlanceFile(file: file), over: address)
+        case .unopened(let address):
+            Text(verbatim: address).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                .lineLimit(Self.most).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
+                .padding(Self.side).frame(width: ChatGlance.page.width, alignment: .leading)
+        }
+    }
+
+    private func window(_ content: some View, over address: String) -> some View {
         VStack(spacing: 0) {
-            Group {
-                switch look {
-                case .page(let view, _): Held(view: view)
-                case .file(let file, _): ChatGlanceFile(file: file)
-                }
-            }
-            .frame(width: ChatGlance.page.width, height: ChatGlance.page.height, alignment: .topLeading)
-            .background(Color(nsColor: ground)).clipped()
+            content.frame(width: ChatGlance.page.width, height: ChatGlance.page.height, alignment: .topLeading)
+                .background(Color(nsColor: ground)).clipped()
             Divider()
-            Text(verbatim: look.address).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+            Text(verbatim: address).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.middle)
                 .padding(.horizontal, Self.side)
                 .frame(width: ChatGlance.page.width, height: TextSize.of(Metrics.statusBar), alignment: .leading)
