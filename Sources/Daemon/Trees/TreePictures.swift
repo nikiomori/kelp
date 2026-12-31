@@ -7,7 +7,8 @@ import Foundation
 /// The pictures the user sent Agents Overview's agent in its chat, for the goal it makes of their wish. They may answer
 /// a question of its before it begins one, so pictures no goal has yet wait for up to an hour. A goal that has them
 /// shares them with another of the same message.
-/// Limit: a pause of that chat between the wish and the goal loses them.
+/// Limit: a pause of that chat between the wish and the goal loses them. A picture that led to no goal goes to the next
+/// one begun within the hour, in whichever project, since only the manager knows what it was about.
 struct ShownPictures: Codable {
     static let most: TimeInterval = 3600
     private var files: [String] = [], at = Date.distantPast, isTaken = false

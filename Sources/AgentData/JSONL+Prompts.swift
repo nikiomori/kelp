@@ -113,11 +113,17 @@ extension JSONL {
         "kelp-aside"   // how a question asked beside a chat is to be answered (`SessionAside`)
     ]
 
+    /// The pictures that go with what Kelp tells an agent: as marks where the agent took them in, else as paths.
+    private static let picturesOfKelp = HeldRegex(
+        /(?S)^\s*(?:\[Image #?\d+\]\s*|@?(?:"\/[^"\n]+"|\/(?:\\.|[^\\\s])+)\s+)+(?=<kelp from=")/)
+    /// `text` from Kelp's own message on, where only pictures stand before one.
+    static func afterPictures(_ text: String) -> String { text.replacing(picturesOfKelp.regex, with: "") }
+
     /// Skips leading transcript wrappers. User text can follow a wrapper in the same block or start with markup itself.
     /// A paste is what the person sent: its `<pasted_content>` wrapper goes and its text stays.
     static func typed(_ raw: String) -> String? {
         let unwrapped = raw.replacing(Self.pastedTag.regex, with: "")
-        var text = unwrapped.trimmingCharacters(in: .whitespacesAndNewlines)[...]
+        var text = afterPictures(unwrapped).trimmingCharacters(in: .whitespacesAndNewlines)[...]
         while let tag = text.prefixMatch(of: Self.openingTag.regex),
             generatedTags.contains(tag.1) || text.hasPrefix("<kelp from=\"")
         {
