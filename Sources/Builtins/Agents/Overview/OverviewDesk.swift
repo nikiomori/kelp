@@ -49,8 +49,9 @@ struct OverviewDesk {
             Set(shown.flatMap(\.tasks).filter(such).compactMap { app.chat(of: $0)?.id })
         }
         let atTasks = chats(\.isAtWork), tasks = chats { $0.state != .dropped }
-        // One that drew a draft hasn't finished: it is under Needs You, or the manager is at the user's words.
-        let drawn = Set(trees.flatMap(\.tasks).filter { $0.state == .drafted }.compactMap { app.chat(of: $0)?.id })
+        // One that drew a draft or got stuck hasn't finished: it is among the needs, or the manager is at it.
+        let drawn = Set(
+            trees.flatMap(\.tasks).filter { [.drafted, .stuck].contains($0.state) }.compactMap { app.chat(of: $0)?.id })
         let rest = cards.filter {
             ![.waiting, .error].contains($0.session.shownStatus) && !drawn.contains($0.session.id)
         }
@@ -65,14 +66,15 @@ struct OverviewDesk {
         self.singles = singles
         let passed = trees.filter { !$0.state.isOver }.flatMap { tree in
             tree.tasks.filter { task in
-                task.state == .drafted && !tree.asksDraft(task, in: manager, now: now)
-                    && tree.question(holding: task) == nil
+                task.state == .stuck && tree.isPlanned(in: manager, now: now)
+                    || task.state == .drafted && !tree.asksDraft(task, in: manager, now: now)
+                        && tree.question(holding: task) == nil
             }.map {
                 OverviewWork(session: app.chat(of: $0), tree: tree, task: $0, isPassedOn: true)
             }
         }
         passedOn = Set(passed.map(\.id))
-        self.works =
+        let atWork =
             singles.map { card in
                 let at = trees.lazy.filter { $0.isList && !$0.state.isOver }.compactMap { tree in
                     tree.tasks.first { !$0.state.isOver && app.chat(of: $0)?.id == card.session.id }.map { (tree, $0) }
@@ -84,6 +86,10 @@ struct OverviewDesk {
                     OverviewWork(tree: tree, task: $0)
                 }
             }
+        // In the order they began, so a row keeps its place while its agent goes from one thing to the next.
+        self.works = atWork.sorted {
+            ($0.session?.createdAt ?? .distantFuture) < ($1.session?.createdAt ?? .distantFuture)
+        }
         // Not looked at yet first, then the latest. A chat that only stood by today, neither working nor with news,
         // isn't one that finished. A task's chat that was put away has no row elsewhere, so it is here to bring back.
         finished = rest.filter {

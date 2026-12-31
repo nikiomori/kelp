@@ -85,6 +85,25 @@ func whatComesNextForATask(state: TreeTask.State, managed: Bool, ahead: [String]
     #expect(steps.filter { $0.mark == .ahead }.map(\.words) == ahead)
 }
 
+/// A task that got stuck hasn't finished: the manager is at it first, and then it asks the user.
+@MainActor @Test(arguments: [true, false]) func aStuckTaskIsNeverDone(managers: Bool) throws {
+    let (app, model) = madeUpGoals()
+    var task = madeTask("typo", "Fix the typo", state: .stuck)
+    (task.chat, task.agent, task.note, task.allowed) = ("jump", "codex", "Its chat is gone.", true)
+    var tree = madeTree("one", "One", .running, [task])
+    (tree.asked, tree.changed) = (managers ? Date() : ago(20), ago(10))
+    app.land(TreesEvent(trees: app.trees + [tree]))
+    let made = stage(app, model), desk = made.desk
+    #expect(!desk.finished.contains { $0.session.id == "jump" })
+    #expect((tree.asks(in: app.workbench.overviewChat) == .stuck(1)) == !managers)
+    let work = desk.works.first { $0.id == "one/typo" }
+    #expect((work != nil) == managers)
+    guard let work else { return }
+    #expect(work.does([]) == "With the manager")
+    let steps = TaskStep.way(task, in: tree, work: work, stage: made)
+    #expect(steps.map(\.words) == ["Stuck", "With the manager"] && steps.map(\.mark) == [.done, .runs])
+}
+
 /// The manager's line says what it did last in words, and what it is at while it works or waits.
 @MainActor @Test func theManagersLineSaysWhatItDidLast() throws {
     let (app, model) = try withWords(passedOn: true)
@@ -123,6 +142,18 @@ func whatComesNextForATask(state: TreeTask.State, managed: Bool, ahead: [String]
     #expect(NeedRow.name(need) == "Share a station" && NeedRow.verb(need) == "Asks you")
     let page = words(app, model, place)
     for part in ["Which picture did you mean?", "Your answer", "Send"] { #expect(page.contains(part), "\(part)") }
+}
+
+/// A row under Working keeps its place while its agent goes from one thing to the next.
+@MainActor @Test func theRowsAtWorkKeepTheirPlaces() throws {
+    let (app, model) = madeUpGoals()
+    let names = try #require(app.sessions.firstIndex { $0.id == "empty" })
+    changeGoal(app, "stations") { $0.tasks[1].chat = nil }
+    app.sessions[names].createdAt = ago(500)
+    func rows() -> [String] { stage(app, model).desk.works.map(\.id) }
+    #expect(rows() == ["empty", "names"])
+    app.sessions[names].statusAt = Date()
+    #expect(rows() == ["empty", "names"])
 }
 
 /// Pictures pasted into a field go with the words and leave it with them. What isn't sent comes back whole.

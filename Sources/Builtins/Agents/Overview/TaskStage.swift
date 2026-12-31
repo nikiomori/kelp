@@ -79,7 +79,7 @@ struct TaskStep: Equatable {
                 : TaskStep(words: String(localized: "The manager passed it on to \(agent)"), at: talk.at)
         }
         let draws = String(localized: "\(agent) draws draft \(number + 1)"), looks = String(localized: "You look at it")
-        if work.isPassedOn {
+        if work.isPassedOn, task.state == .drafted {
             return talk + [
                 TaskStep(mark: .runs, words: String(localized: "The manager reads it"), since: work.since),
                 TaskStep(mark: .ahead, words: draws), TaskStep(mark: .ahead, words: looks)
@@ -91,6 +91,10 @@ struct TaskStep: Equatable {
             ]
         }
         var steps = all(task, agent: agent, lines: stage.desk.lines)
+        if work.isPassedOn {
+            steps[steps.count - 1].mark = .done
+            return steps + [TaskStep(mark: .runs, words: String(localized: "With the manager"), since: work.since)]
+        }
         if task.state == .planned { steps.append(.init(mark: .ahead, words: String(localized: "\(agent) builds it"))) }
         if steps.last?.mark == .runs { steps[steps.count - 1].since = work.since }
         if task.state != .merging {

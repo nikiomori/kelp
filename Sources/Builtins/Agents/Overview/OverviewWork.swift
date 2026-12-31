@@ -8,7 +8,7 @@ struct OverviewWork: Identifiable {
     var session: Session?, tree: TaskTree?, task: TreeTask?
     /// The chat's project, where it is at no task.
     var place = ""
-    /// Whether the manager has what the user said about its draft and hasn't passed it on yet.
+    /// Whether the manager is at it: at what the user said about its draft, or at why it is stuck.
     var isPassedOn = false
     var id: String { task.flatMap { task in tree.map { "\($0.id)/\(task.id)" } } ?? session?.id ?? "" }
 
@@ -19,7 +19,7 @@ struct OverviewWork: Identifiable {
 
     /// Since when it does what it does now.
     var since: Date? {
-        if isPassedOn { return task?.talk?.last?.at }
+        if isPassedOn, task?.state == .drafted { return task?.talk?.last?.at }
         if session?.continueAt != nil { return nil }
         return session?.since
     }
