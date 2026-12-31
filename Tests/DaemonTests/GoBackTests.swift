@@ -92,12 +92,12 @@ private struct Fixture {
 func aChatGoesBackOverWhatItsUserLetsEnd(told: [String]?, helped: Bool, goes: Bool) async throws {
     let f = try await Fixture()
     defer { f.d.stop() }
-    _ = try await f.c.call(SessionHook(id: f.chat.id, event: "done", hookName: "Stop"))
+    let live = try #require(f.d.sessions.existing(f.chat.id))
+    let shell = JSONValue.object(["type": "shell", "id": "s", "command": "npm run dev"])
+    _ = live.stop(
+        [shell] + (helped ? [.object(["type": "subagent"])] : []), goal: nil, serving: ["npm run dev"], asks: helped)
     #expect(try await waitFor { try await f.row()?.status == .done })
-    f.d.sessions.existing(f.chat.id)?.state.withLock {
-        $0.record.background = ["npm run dev"]
-        if helped { $0.record.subagents = ["h": "Reads the tests"] }
-    }
+    #expect(live.snapshot.background == ["npm run dev"])
     let back = SessionGoBack(id: f.chat.id, after: "a0", answers: 1, files: 0, ends: told)
     if goes {
         #expect(try await f.c.call(back))

@@ -18,6 +18,8 @@ extension LiveSession {
         /// The last Stop asked the user something while work it would have been held for went on (`stop(asks:)`): the
         /// row is done, but a pause would end that work.
         var askedAtWork = false
+        /// Agents it started are in that work, which the record of a chat that is done no longer names.
+        var leftAgents = false
         /// The user cut short the turn that the last Stop ended, so it isn't done either once what it was held for is.
         var cut = false
         /// The questions its hooks told that aren't over, which of them the row asks, and what its report calls the
@@ -87,6 +89,7 @@ extension LiveSession {
             holding = try container.decodeIfPresent(Bool.self, forKey: .holding) ?? kept.holding
             parked = try container.decodeIfPresent(Bool.self, forKey: .parked) ?? kept.parked
             askedAtWork = try container.decodeIfPresent(Bool.self, forKey: .askedAtWork) ?? kept.askedAtWork
+            leftAgents = try container.decodeIfPresent(Bool.self, forKey: .leftAgents) ?? kept.leftAgents
             cut = try container.decodeIfPresent(Bool.self, forKey: .cut) ?? kept.cut
             open = try container.decodeIfPresent([OpenAsk].self, forKey: .open) ?? Self.counted(from: decoder)
             front = try container.decodeIfPresent(UUID.self, forKey: .front) ?? (open.count == 1 ? open[0].id : nil)

@@ -158,6 +158,7 @@ extension LiveSession {
             case .command, .working: st.kept.askedAtWork = asks
             case .goal, .done: st.kept.askedAtWork = false   // a goal's check goes on by itself, with no answer
             }
+            st.kept.leftAgents = asks && verdict == .working
             // A subagent that goes on still asks what it asked.
             _ = st.over(allOf: st.kept.asking.keys.filter { verdict == .done || !st.isAtWork($0) })
             let asked = st.kept.open
