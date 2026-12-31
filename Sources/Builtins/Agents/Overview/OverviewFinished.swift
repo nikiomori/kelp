@@ -3,21 +3,19 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The chats that finished today, three side by side, those not looked at yet in bold. The rest are behind a line.
+/// The chats that finished today, those not looked at yet in bold. The rest are behind a line.
 struct FinishedChats: View {
-    static let across = 3, fold = 6
+    static let fold = 6
     let cards: [OverviewCard], app: AppModel
     @State private var unfolded = false
 
     var body: some View {
         let most = FoldLine.shown(cards.count, most: max(Self.fold, cards.count { $0.session.isNews }))
-        let columns = Array(repeating: GridItem(.flexible(), spacing: Metrics.gap), count: Self.across)
-        LazyVGrid(columns: columns, alignment: .leading, spacing: Metrics.gapTight) {
-            ForEach(unfolded ? cards : Array(cards.prefix(most))) { FinishedChat(card: $0, app: app) }
-        }
+        ForEach(unfolded ? cards : Array(cards.prefix(most))) { FinishedChat(card: $0, app: app) }
         if cards.count > most {
             FoldLine(
-                rest: unfolded ? 0 : cards.count - most, indent: Metrics.gap, height: TextSize.of(Metrics.row)
+                rest: unfolded ? 0 : cards.count - most, indent: Metrics.chatGap,
+                height: TextSize.of(Metrics.rowSection)
             ) {
                 unfolded.toggle()
             }
@@ -25,8 +23,8 @@ struct FinishedChats: View {
     }
 }
 
-/// A chat that finished: its name, and its project with when it was. Its last words and what it changed are in its
-/// tooltip. One that was put away with its workspace says under the pointer that a click brings it back.
+/// A chat that finished, and when. Its last words and what it changed are in its tooltip. One that was put away with
+/// its workspace says under the pointer that a click brings it back.
 struct FinishedChat: View {
     let card: OverviewCard, app: AppModel
     @State private var hovered = false
@@ -34,19 +32,14 @@ struct FinishedChat: View {
 
     var body: some View {
         let away = OverviewDesk.isPutAway(s, app)
-        Button {
+        RowButton {
             Task { await OverviewDesk.open(s, app) }
         } label: {
-            VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                Text(verbatim: name).font(.ui(TextSize.row, weight: s.isNews ? .news : .medium))
-                Text(verbatim: Self.line(card, back: away && hovered)).font(.ui(TextSize.caption).monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            .lineLimit(1).padding(.leading, Metrics.gap).padding(.vertical, Metrics.gapTight)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle()).accessibilityElement(children: .combine)
+            OverviewRow(
+                app: app, agent: s.agent, name: name, weight: s.isNews ? .semibold : .regular, project: card.project,
+                does: away && hovered ? String(localized: "Bring Back") : "", time: LimitStop.clock(card.since))
         }
-        .buttonStyle(PointerButtonStyle(flush: true)).onHover { hovered = $0 }
+        .onHover { hovered = $0 }
         .accessibilityHint(away ? String(localized: "Bring Back") : "")
         .help([name, Self.changed(card), Self.says(card)].filter { !$0.isEmpty }.joined(separator: "\n"))
         .contextMenu {
@@ -57,10 +50,6 @@ struct FinishedChat: View {
     }
 
     private var name: String { s.role == .overview ? String(localized: "Agents Overview") : s.displayTitle }
-    /// The second line: what a click does, for one to bring `back`.
-    static func line(_ card: OverviewCard, back: Bool) -> String {
-        back ? String(localized: "Bring Back") : "\(card.project), \(LimitStop.clock(card.since))"
-    }
 
     /// Whether it can be told to see its pull request through: open on GitHub, no draft, and no other chat's already.
     static func follows(_ card: OverviewCard, _ chats: [Session]) -> Bool {

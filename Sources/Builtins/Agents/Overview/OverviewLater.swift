@@ -5,18 +5,15 @@ import SwiftUI
 
 /// Tasks the user keeps for later: a click shows them, to start them.
 struct KeptRow: View {
-    let tree: TaskTree, project: String, app: AppModel, selected: Bool, show: () -> Void
+    let stage: Stage, tree: TaskTree
 
     var body: some View {
-        StageRow(selected: selected, filled: true, show: show) {
-            HStack(spacing: Metrics.gapWide) {
-                Text(verbatim: tree.name).font(.ui(TextSize.row, weight: .medium))
-                Spacer(minLength: 0)
-                Text(verbatim: project).font(.ui(TextSize.caption)).foregroundStyle(.secondary).fixedSize()
-            }
-            .lineLimit(1)
+        RowButton {
+            stage.place.show(.goal(tree.id))
+        } label: {
+            OverviewRow(app: stage.app, agent: stage.managerAgent, name: tree.name, project: stage.project(tree))
         }
-        .contextMenu { StopGoal(tree: tree, app: app) }
+        .contextMenu { StopGoal(tree: tree, app: stage.app) }
     }
 }
 
@@ -29,25 +26,13 @@ struct LaterRow: View {
     private var on: Bool { app.settings[SettingKeys.overviewTalk] != "off" }
 
     var body: some View {
-        Button {
+        RowButton {
             app.extensions.run("routines.edit", ["id": .string(routine.id)])
         } label: {
-            HStack(spacing: Metrics.gapWide) {
-                Text(verbatim: routine.name).font(.ui(TextSize.row, weight: .medium))
-                Spacer(minLength: 0)
-                HStack(spacing: Metrics.gapTight) {
-                    AgentLogo(app: app, agent: agent)
-                    Text(verbatim: on ? Self.next(routine) : routine.schedule())
-                        .font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
-                }
-                .fixedSize()
-            }
-            .lineLimit(1)
-            .padding(.horizontal, Metrics.gap).frame(minHeight: TextSize.of(Metrics.rowSection))
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .combine)
+            OverviewRow(
+                app: app, agent: agent, name: routine.name, project: Self.place(routine, app),
+                time: on ? Self.next(routine) : routine.schedule())
         }
-        .buttonStyle(PointerButtonStyle(flush: true))
         .help([Self.place(routine, app), Self.when(routine, on: on)].joined(separator: "\n"))
         .contextMenu {
             Button(String(localized: "Run Now")) { Task { await app.call(RoutineRun(id: routine.id)) } }

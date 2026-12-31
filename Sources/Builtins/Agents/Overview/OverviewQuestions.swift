@@ -5,6 +5,27 @@ import KelpKit
 import SwiftUI
 import WorkbenchKit
 
+/// What waits for the user, open in its place in the list.
+struct NeedStage: View {
+    let stage: Stage, need: OverviewNeed
+    var body: some View {
+        switch need {
+        case .goal(let tree, _) where need.isNewTasks:
+            NewTasks(
+                app: stage.app, tree: tree, inList: true, chat: stage.openManager, notNow: { stage.putOff(need) })
+        case .goal(let tree, let ask): GoalAsks(stage: stage, need: need, tree: tree, ask: ask)
+        case .draft(let tree, let task): DraftAsks(stage: stage, need: need, tree: tree, task: task)
+        case .chat(let chat) where chat.stoppedAtLimit: ChatAtLimit(stage: stage, need: need, session: chat)
+        case .chat(let chat):
+            if chat.followAsks, let follow = chat.follow {
+                ChatToMerge(stage: stage, need: need, session: chat, follow: follow)
+            } else {
+                ChatAsks(stage: stage, need: need, session: chat)
+            }
+        }
+    }
+}
+
 /// A chat that asks or failed: the whole question, and its answers at the foot. A question only the terminal can
 /// answer, and a failure, have the way to their chat instead.
 struct ChatAsks: View {
@@ -16,10 +37,7 @@ struct ChatAsks: View {
         let ask = OverviewAsk(session.summary), routine = RoutineAsk(session.summary)
         // What Overview wants to come back to: its times stand in the question.
         let plan = session.role == .overview ? routine : nil
-        StageFrame(below: stage.below) {
-            QuestionHead(stage: stage, need: need, session: session, words: head(ask?.project ?? plan?.place))
-        } content: {
-            StageTitle(words: session.role == .overview ? app.catalog.name(session.agent) : session.displayTitle)
+        ChatCard(stage: stage, need: need, session: session, words: head(ask?.project ?? plan?.place)) {
             let (says, asked) =
                 kind == .permission
                 ? Self.permission(session.summary)
@@ -36,8 +54,10 @@ struct ChatAsks: View {
         } foot: {
             if kind == .permission {
                 Group { permission }.disabled(stage.answers.sent(need))
-            } else if let open = QuestionHead.open(session, app) {
-                MainButton(String(localized: "Open Chat")) { if stage.answers.stands() { open() } }
+            } else {
+                MainButton(String(localized: "Open Chat")) {
+                    if stage.answers.stands() { app.workbench.focus(session: session.id) }
+                }
             }
         }
     }
@@ -81,17 +101,19 @@ struct ChatAsks: View {
     }
 }
 
-/// The head over a chat's question. Not Now leaves the question for later, unless `notNow` says otherwise.
-struct QuestionHead: View {
+/// The card of a chat's question. Not Now leaves the question for later, unless `notNow` says otherwise.
+struct ChatCard<Content: View, Foot: View>: View {
     let stage: Stage, need: OverviewNeed, session: Session, words: String
     var notNow: (() -> Void)?
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let foot: () -> Foot
     var body: some View {
-        StageHead(
-            app: stage.app, agent: session.agent, words: words, chat: Self.open(session, stage.app),
-            notNow: notNow ?? { stage.putOff(need) }, at: stage.at(need))
-    }
-    static func open(_ session: Session, _ app: AppModel) -> (() -> Void)? {
-        { app.workbench.focus(session: session.id) }
+        let app = stage.app
+        NeedCard(
+            app: app, agent: session.agent,
+            title: session.role == .overview ? app.catalog.name(session.agent) : session.displayTitle, words: words,
+            chat: { [id = session.id] in app.workbench.focus(session: id) },
+            notNow: notNow ?? { stage.putOff(need) }, content: content, foot: foot)
     }
 }
 
@@ -103,13 +125,11 @@ struct ChatAtLimit: View {
 
     var body: some View {
         let name = stage.app.catalog.name(session.agent)
-        StageFrame(below: stage.below) {
-            QuestionHead(
-                stage: stage, need: need, session: session,
-                words: [stage.model.project(of: session.id), String(localized: "\(name) is at its limit")]
-                    .compactMap { $0 }.joined(separator: ", "))
-        } content: {
-            StageTitle(words: session.displayTitle)
+        ChatCard(
+            stage: stage, need: need, session: session,
+            words: [stage.model.project(of: session.id), String(localized: "\(name) is at its limit")]
+                .compactMap { $0 }.joined(separator: ", ")
+        ) {
             StageWords(words: LimitStop.sentence(name, session))
         } foot: {
             Group { buttons }.disabled(stage.answers.sent(need))
@@ -145,12 +165,9 @@ struct ChatToMerge: View {
     private var app: AppModel { stage.app }
 
     var body: some View {
-        StageFrame(below: stage.below) {
-            QuestionHead(
-                stage: stage, need: need, session: session, words: "\(follow.project), \(state)",
-                notNow: notNow)
-        } content: {
-            StageTitle(words: session.displayTitle)
+        ChatCard(
+            stage: stage, need: need, session: session, words: "\(follow.project), \(state)", notNow: notNow
+        ) {
             StageWords(words: Self.line(follow, files: files))
             if follow.state != .ready { StageWords(words: session.followWords ?? "") }
             if !session.summary.isEmpty { StageWords(words: session.summary) }

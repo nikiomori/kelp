@@ -7,7 +7,7 @@ import SwiftUI
 struct GoalWork: View {
     let stage: Stage, tree: TaskTree
     private var app: AppModel { stage.app }
-    private var words: Binding<String> { stage.place.draft(tree.id).words }
+    private var said: Binding<Said> { stage.place.draft(tree.id).said }
 
     var body: some View {
         if tree.state == .done {
@@ -30,7 +30,7 @@ struct GoalWork: View {
     private var planning: some View {
         // Whole while the user writes something here, the plan is the next question and waits for them.
         let isWhole = own != nil, project = stage.project(tree)
-        return StageFrame(below: stage.below) {
+        return StageFrame {
             head(
                 isWhole
                     ? String(localized: "\(project), planned by \(stage.manager), the manager")
@@ -47,7 +47,7 @@ struct GoalWork: View {
             }
         } foot: {
             StageField(
-                hint: String(localized: "Anything to add?"), words: words, send: send,
+                hint: String(localized: "Anything to add?"), said: said, send: send,
                 typing: { [place = stage.place] in place.isTyping = $0 })
             OtherButton(String(localized: "Stop")) { [app = stage.app, answers = stage.answers, tree] in
                 guard answers.stands() else { return }   // it came up under a click on Plan Again
@@ -60,7 +60,7 @@ struct GoalWork: View {
     // MARK: Kept for later
 
     private var kept: some View {
-        StageFrame(below: stage.below) {
+        StageFrame {
             head(String(localized: "Later"))
         } content: {
             NewTasks(app: app, tree: tree) { [place = stage.place] in place.back() }
@@ -71,7 +71,7 @@ struct GoalWork: View {
     // MARK: At work
 
     private var atWork: some View {
-        StageFrame(below: stage.below) {
+        StageFrame {
             head(String(localized: "\(stage.project(tree)), \(stage.manager) manages it"))
         } content: {
             StageTitle(words: tree.name)
@@ -82,7 +82,7 @@ struct GoalWork: View {
                 click: { Self.open($0, app) },
                 hint: { _ in String(localized: "Click a task to open its chat.") })
         } foot: {
-            StageField(hint: String(localized: "Add something, or change it"), words: words, send: send)
+            StageField(hint: String(localized: "Add something, or change it"), said: said, send: send)
             Button("Send", action: send).controlSize(.large).fixedSize().disabled(isBlank)
             next
         }
@@ -108,7 +108,7 @@ struct GoalWork: View {
     // MARK: Finished
 
     private var finished: some View {
-        StageFrame(below: stage.below) {
+        StageFrame {
             head(Self.finished(stage.project(tree), at: tree.changed ?? tree.made, since: stage.model.today))
         } content: {
             StageTitle(words: tree.name)
@@ -125,7 +125,7 @@ struct GoalWork: View {
             }
         } foot: {
             StageField(
-                hint: String(localized: "Something’s missing? It becomes a task"), words: words, send: goOn)
+                hint: String(localized: "Something’s missing? It becomes a task"), said: said, send: goOn)
             Button("Send", action: goOn).controlSize(.large).fixedSize().disabled(isBlank)
             next
         }
@@ -151,18 +151,19 @@ struct GoalWork: View {
         }
     }
 
-    private var isBlank: Bool { words.wrappedValue.allSatisfy(\.isWhitespace) }
+    private var isBlank: Bool { said.wrappedValue.isBlank }
     private func send() {
         guard !isBlank else { return }
-        Task { [stage, tree, words = stage.take(tree)] in _ = await stage.say(words, about: tree) }
+        Task { [stage, tree, said = stage.take(tree)] in _ = await stage.say(said, about: tree) }
     }
     /// Begins a new goal that goes on from this one, which is over.
     private func goOn() {
         guard !isBlank else { return }
-        Task { [stage, tree, words = stage.take(tree)] in
-            let new = TreeNew(repoId: tree.repoId, words: words, after: tree.id), app = stage.app
+        Task { [stage, tree, said = stage.take(tree)] in
+            let new = TreeNew(repoId: tree.repoId, words: said.words, after: tree.id, files: said.given)
+            let app = stage.app
             let steps = stage.place.steps
-            guard let goal = await app.call(new) else { return stage.giveBack(words, tree) }
+            guard let goal = await app.call(new) else { return stage.giveBack(said, tree) }
             if stage.place.steps == steps { stage.place.show(.goal(goal.id)) }   // or they went elsewhere meanwhile
         }
     }
@@ -179,7 +180,7 @@ extension TreeDrawing.Look {
         case .drafted: self.init(words: String(localized: "Its draft is ready for you"), edge: .needsYou)
         case .working where chat.map { [.waiting, .error].contains($0.shownStatus) } == true:
             self.init(words: String(localized: "Needs you") + number, edge: .needsYou)
-        case .working: self.init(words: Self.does(chat), edge: Color(nsColor: .textBlue))
+        case .working: self.init(words: OverviewWork.does(chat), edge: Color(nsColor: .textBlue))
         case .stuck:
             self.init(words: String(localized: "Stuck") + (task.note.map { ": " + $0 } ?? ""), edge: .textRed)
         case .planned:
@@ -196,12 +197,6 @@ extension TreeDrawing.Look {
         return after.count == 1
             ? String(localized: "After “\(first.title)”")
             : String(localized: "After “\(first.title)” and \(after.count - 1) others")
-    }
-
-    /// What a chat at work does now, in a few words.
-    @MainActor static func does(_ chat: Session?) -> String {
-        guard let chat else { return String(localized: "Starting…") }
-        return chat.followLine ?? chat.planWords ?? chat.running ?? chat.stepWords ?? String(localized: "Working")
     }
 }
 

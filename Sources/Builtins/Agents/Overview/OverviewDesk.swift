@@ -3,16 +3,19 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// What the lists beside the stage show, each chat and goal in one place.
+/// What the list shows, each chat and goal in one place.
 @MainActor
 struct OverviewDesk {
     /// What waits for the user, the longest wait first.
     let needs: [OverviewNeed]
-    /// The goals at work or being planned, and the chats at work that are at no goal's task.
+    /// The goals at work or being planned, and the chats at work that are at no goal's task. A task that builds on
+    /// nothing stands by itself, so its chat is among those.
     let goals: [TaskTree], singles: [OverviewCard]
-    /// Tasks said OK to that no agent has begun yet, by name. Those that build on nothing stand by themselves, so their
-    /// chats are among the `singles`.
-    let next: [TreeTask]
+    /// What is at work beside the goals: those chats, the tasks said OK to that no agent has begun yet, and those whose
+    /// draft the manager has the user's words about.
+    let works: [OverviewWork]
+    /// Those last ones, by goal and task.
+    private let passedOn: Set<String>
     /// The goals the user keeps for later.
     let kept: [TaskTree]
     /// The goals whose last task was merged today, and the chats that finished today.
@@ -29,8 +32,8 @@ struct OverviewDesk {
         let planned = Set(trees.filter { $0.isPlanned(in: manager, now: now) }.map(\.id))
         self.planned = planned
         kept = trees.filter { $0.state == .later }
-        next = trees.filter { $0.isList && !$0.state.isOver }.flatMap(\.tasks).filter {
-            $0.allowed && ($0.state == .planned || $0.state == .working && $0.chat == nil)
+        func waitsForItsTurn(_ task: TreeTask) -> Bool {
+            task.allowed && (task.state == .planned || task.state == .working && task.chat == nil)
         }
         // One that waits for the user and has nobody at work stands under Needs You alone.
         goals = trees.filter { tree in
@@ -58,7 +61,26 @@ struct OverviewDesk {
         func works(_ s: Session) -> Bool {
             s.shownStatus == .working || s.limitHit != nil && s.continueAt != nil || s.followed || alone.contains(s.id)
         }
-        singles = rest.filter { works($0.session) && !atTasks.contains($0.session.id) }
+        let singles = rest.filter { works($0.session) && !atTasks.contains($0.session.id) }
+        self.singles = singles
+        let passed = trees.filter { !$0.state.isOver }.flatMap { tree in
+            tree.tasks.filter { $0.state == .drafted && !tree.asksDraft($0, in: manager, now: now) }.map {
+                OverviewWork(session: app.chat(of: $0), tree: tree, task: $0, isPassedOn: true)
+            }
+        }
+        passedOn = Set(passed.map(\.id))
+        self.works =
+            singles.map { card in
+                let at = trees.lazy.filter { $0.isList && !$0.state.isOver }.compactMap { tree in
+                    tree.tasks.first { !$0.state.isOver && app.chat(of: $0)?.id == card.session.id }.map { (tree, $0) }
+                }.first
+                return OverviewWork(session: card.session, tree: at?.0, task: at?.1, place: card.project)
+            } + passed.filter { $0.tree?.isList == true }
+            + trees.filter { $0.isList && !$0.state.isOver }.flatMap { tree in
+                tree.tasks.filter(waitsForItsTurn).map {
+                    OverviewWork(tree: tree, task: $0)
+                }
+            }
         // Not looked at yet first, then the latest. A chat that only stood by today, neither working nor with news,
         // isn't one that finished. A task's chat that was put away has no row elsewhere, so it is here to bring back.
         finished = rest.filter {
@@ -69,9 +91,14 @@ struct OverviewDesk {
         }
     }
 
-    /// How many agents are at work, one planning a goal too.
-    var atWork: Int {
-        singles.count + next.count + planned.count + goals.reduce(0) { $0 + $1.tasks.count(where: \.isAtWork) }
+    /// The tasks of a goal that somebody is at.
+    func works(of tree: TaskTree, _ app: AppModel) -> [OverviewWork] {
+        guard !tree.state.isOver else { return [] }
+        return tree.tasks.map { task in
+            OverviewWork(
+                session: app.chat(of: task), tree: tree, task: task,
+                isPassedOn: passedOn.contains("\(tree.id)/\(task.id)"))
+        }.filter { $0.isPassedOn || $0.task?.isAtWork == true }
     }
 
     /// Whether a finished chat of a goal's task was put away with its workspace.
@@ -86,24 +113,24 @@ struct OverviewDesk {
     }
 }
 
-/// The answers given on the stage.
+/// The answers given in the list.
 @MainActor @Observable
 final class OverviewAnswers {
-    /// When the stage last changed its question. A click right after was meant for the one before, so it answers
+    /// When another question last came up. A click right after was meant for the one before, so it answers
     /// nothing, as on the strip's card (`StripCard.arming`).
     @ObservationIgnored var moved = Date()
-    /// The questions answered, which stay under Needs You until their agent moves on.
+    /// The questions answered, which aren't in the list while their agent hasn't moved on.
     private var answered: Set<String> = []
 
     func sent(_ need: OverviewNeed) -> Bool { answered.contains(need.question) }
     /// Forgets the answers whose question is gone: asked again in the same words, it can be answered again.
     func keep(_ needs: [OverviewNeed]) { answered.formIntersection(needs.map(\.question)) }
-    /// Whether what is on the stage has stood there long enough to be what a click is for.
+    /// Whether what is open has stood there long enough to be what a click is for.
     func stands(_ now: Date = Date()) -> Bool { now.timeIntervalSince(moved) >= StripCard.arming }
 
     /// Does what the user chose, once, and says whether it began. One that couldn't be done can be answered again, and
     /// a chat then opens (it was answered in its terminal, or asks something else by now). `confirmed` is an answer the
-    /// user was asked about on a sheet, whatever came on the stage under it.
+    /// user was asked about on a sheet, whatever came up under it.
     @discardableResult
     func act(
         _ need: OverviewNeed, app: AppModel, confirmed: Bool = false, now: Date = Date(),

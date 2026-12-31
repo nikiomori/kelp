@@ -4,9 +4,9 @@ import DesignKit
 import KelpKit
 import WorkbenchKit
 
-/// The "overview:" screen. What needs doing is typed over its lists or in the chat with the agent that manages the
-/// goals, which goes on the page's stage when the user asks for it. Closed, the chat goes on, and what it asks comes up
-/// on the stage by itself.
+/// The "overview:" screen. What needs doing is typed over its list or in the chat with the agent that manages the
+/// goals, which takes the list's place when the user asks for it. Closed, the chat goes on, and what it asks comes up
+/// in the list by itself.
 @MainActor
 final class OverviewTab: TabContent {
     let uri: String
@@ -16,7 +16,7 @@ final class OverviewTab: TabContent {
     private let app: AppModel
     let field = OverviewField(), place = OverviewPlace()
     private let page: OverviewPageHost
-    /// The chat on the stage, while it is there.
+    /// The manager's chat, while it is shown.
     var pane: ManagerPane? { place.pane?.window == nil ? nil : place.pane }
 
     init(uri: String, app: AppModel) {
@@ -40,7 +40,7 @@ final class OverviewTab: TabContent {
         } changed: { [weak self] agent in
             self?.answers(agent)
         }
-        // What the user went to on the stage takes the keyboard, so ↩ and Esc are for it.
+        // What the user went to takes the keyboard, so ↩ and Esc are for it.
         track(owner: self) { [place] in
             place.steps
         } changed: { [page] _ in
@@ -51,8 +51,7 @@ final class OverviewTab: TabContent {
     /// Whether it's talked to from the Mac too, and not only from a phone.
     static func talksHere(_ app: AppModel) -> Bool { app.settings[SettingKeys.overviewTalk] == "everywhere" }
 
-    /// The keyboard goes to the chat while it is on the stage, to the question there, or to the field when there is
-    /// none.
+    /// The keyboard goes to the chat while it is shown, to what waits for the user, or to the field when nothing does.
     func focus() {
         // Asked for again right after it was left, the chat was never seen to be gone.
         if app.workbench.chatOnPage != nil, place.page != .chat { place.show(.chat) }
@@ -66,7 +65,7 @@ final class OverviewTab: TabContent {
         }
     }
 
-    /// The chat goes from the stage once another agent is picked to answer; one at work or with a question open is
+    /// The chat goes from the page once another agent is picked to answer; one at work or with a question open is
     /// finished first.
     private func answers(_ agent: String) {
         guard let chat = app.workbench.chatOnPage.flatMap(app.session), chat.agent != agent,
@@ -75,18 +74,19 @@ final class OverviewTab: TabContent {
         app.workbench.chatOnPage = nil
     }
 
-    /// Gives the manager what's typed, and shows the chat with it. The words stay in the field until it has them, so a
-    /// refusal loses nothing. While it asks something itself its chat opens instead, because the words would answer
-    /// its question.
-    func send(_ words: String) {
+    /// Gives the manager what's typed, and shows the chat with it. What is refused goes back into the field. While it
+    /// asks something itself its chat opens instead, because the words would answer its question.
+    func send(_ said: Said) {
         guard !field.sending else { return }
         if let chat = app.workbench.overviewChat, chat.status == .waiting { return open(chat) }
         field.sending = true
+        field.take()
+        let agent = app.workbench.overviewChat?.agent ?? app.settings[SettingKeys.overviewAgent]
+        let text = ChatDraft(text: said.words, files: said.files).message(to: agent)
         Task { [field, app, place, steps = place.steps] in
             defer { field.sending = false }
-            guard let chat = await app.call(OverviewSend(text: words)) else { return }
+            guard let chat = await app.call(OverviewSend(text: text)) else { return field.putBack(said) }
             app.upsert(chat)
-            field.text = ""
             if place.steps == steps { open(chat) }   // or they went elsewhere meanwhile
         }
     }

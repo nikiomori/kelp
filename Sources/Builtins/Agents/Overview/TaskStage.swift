@@ -13,7 +13,7 @@ struct TaskStage: View {
     private var agent: String { task.agent(in: app) }
 
     var body: some View {
-        StageFrame(below: stage.below) {
+        StageFrame {
             StageHead(
                 app: app, agent: agent, words: head, more: ways, chat: GoalWork.open(task, app), back: stage.back)
         } content: {
@@ -50,16 +50,61 @@ struct TaskStage: View {
 
 /// One step of a task's way.
 struct TaskStep: Equatable {
-    enum Mark { case done, runs, asks }
+    enum Mark { case done, runs, asks, ahead }
     var mark = Mark.done
     var words: String
     var more: String?
+    /// The pictures that came with it.
+    var files: [String] = []
     var at: Date?
+    /// When it began, for one that goes on.
+    var since: Date?
 
     /// Every step so far, the one it is at last.
     @MainActor static func all(_ task: TreeTask, agent: String, lines: [MergeLine]) -> [TaskStep] {
         [approved(task), built(task, agent), shown(task, agent), checked(task), now(task, agent, lines)]
             .compactMap(\.self)
+    }
+
+    /// The steps as the list shows them under a task: what was said about its last draft, those there were since, and
+    /// what comes next.
+    @MainActor static func way(_ task: TreeTask, in tree: TaskTree, work: OverviewWork, stage: Stage) -> [TaskStep] {
+        let agent = stage.app.catalog.name(task.agent(in: stage.app)), number = task.draft?.number ?? 0
+        let said = task.isDrawn ? (task.talk ?? []).filter { $0.draft == number } : []
+        let talk = said.map { talk in
+            talk.who == .user
+                ? TaskStep(
+                    words: String(localized: "You looked at draft \(number)"),
+                    more: talk.words.isEmpty ? nil : "“\(talk.words)”", files: talk.files ?? [], at: talk.at)
+                : TaskStep(words: String(localized: "The manager passed it on to \(agent)"), at: talk.at)
+        }
+        let draws = String(localized: "\(agent) draws draft \(number + 1)"), looks = String(localized: "You look at it")
+        if work.isPassedOn {
+            return talk + [
+                TaskStep(mark: .runs, words: String(localized: "The manager reads it"), since: work.since),
+                TaskStep(mark: .ahead, words: draws), TaskStep(mark: .ahead, words: looks)
+            ]
+        }
+        if task.isDrawn, task.state == .working {
+            return talk + [
+                TaskStep(mark: .runs, words: draws, since: work.since), TaskStep(mark: .ahead, words: looks)
+            ]
+        }
+        var steps = all(task, agent: agent, lines: stage.desk.lines)
+        if task.state == .planned { steps.append(.init(mark: .ahead, words: String(localized: "\(agent) builds it"))) }
+        if steps.last?.mark == .runs { steps[steps.count - 1].since = work.since }
+        if task.state != .merging {
+            let byItself = task.lands == .main || stage.app.settings[SettingKeys.overviewMerges]
+            steps.append(
+                .init(
+                    mark: .ahead,
+                    words: task.lands == .main
+                        ? String(localized: "It goes into main")
+                        : byItself
+                            ? String(localized: "The manager checks and merges it") : String(localized: "You merge it")
+                ))
+        }
+        return steps
     }
 
     private static func approved(_ task: TreeTask) -> TaskStep? {
@@ -126,8 +171,10 @@ struct TaskStep: Equatable {
 }
 
 /// The steps under one another, a line from each mark to the next.
-private struct TaskSteps: View {
+struct TaskSteps: View {
     let steps: [TaskStep]
+    /// What a click on the step that goes on shows.
+    var now: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -141,22 +188,31 @@ private struct TaskSteps: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                        Text(verbatim: step.words).font(.ui(TextSize.body, weight: .semibold))
+                        if step.mark == .runs, let now {
+                            Button(action: now) { words(step) }.buttonStyle(PointerButtonStyle(flush: true))
+                                .help(String(localized: "Open Chat"))
+                        } else {
+                            words(step)
+                        }
                         if let more = step.more, !more.isEmpty {
                             Text(verbatim: more).font(.ui(TextSize.row)).foregroundStyle(.secondary)
                         }
+                        SaidPictures(files: step.files)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.bottom, Metrics.inset)
-                    if let at = step.at {
-                        Text(verbatim: LimitStop.clock(at)).font(.ui(TextSize.row).monospacedDigit())
-                            .foregroundStyle(.tertiary)
+                    if let time = step.since.map({ OverviewRow.span($0) }) ?? step.at.map({ LimitStop.clock($0) }) {
+                        Text(verbatim: time).font(.ui(TextSize.row).monospacedDigit()).foregroundStyle(.tertiary)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
             }
         }
+    }
+
+    private func words(_ step: TaskStep) -> some View {
+        Text(verbatim: step.words).font(.ui(TextSize.body, weight: .semibold))
     }
 
     @ViewBuilder private func mark(_ mark: TaskStep.Mark) -> some View {
@@ -165,8 +221,9 @@ private struct TaskSteps: View {
             Image(systemName: "checkmark.circle.fill").font(.ui(TextSize.body)).foregroundStyle(Color.textGreen)
                 .accessibilityHidden(true)
         case .runs: SpinnerView(mini: true, color: .textBlue)
-        case .asks:
-            Image(systemName: "circle").font(.ui(TextSize.body)).foregroundStyle(Color.needsYou)
+        case .asks, .ahead:
+            Image(systemName: "circle").font(.ui(TextSize.body))
+                .foregroundStyle(mark == .asks ? Color.needsYou : Color(nsColor: .tertiaryLabelColor))
                 .accessibilityHidden(true)
         }
     }

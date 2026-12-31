@@ -47,7 +47,7 @@ import Testing
         (self.rig, self.main, self.tab) = (rig, main, tab)
     }
 
-    /// A goal that the manager has split into three tasks, with a question, and whose plan is on the stage.
+    /// A goal that the manager has split into three tasks, with a question, and whose plan is open.
     func planned() async throws -> TaskTree {
         let client = rig.client
         let id = try await client.call(TreeNew(repoId: rig.project.id, words: "The best tide chart is a dial")).id
@@ -91,10 +91,7 @@ import Testing
 
     /// Types `words` in the field that hints `hint`, and returns what edits it.
     func type(_ words: String, in hint: String) throws -> NSTextView {
-        func fields(_ view: NSView) -> [NSTextField] {
-            (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields)
-        }
-        main.window?.makeFirstResponder(try #require(fields(tab.view).first { $0.placeholderString == hint }))
+        try #require(tab.view.allSubviews(of: StartPrompt.self).first { $0.placeholder == hint }).focus()
         let editor = try #require(main.window?.firstResponder as? NSTextView)
         editor.insertText(words, replacementRange: editor.selectedRange())
         return editor
@@ -113,15 +110,16 @@ import Testing
 }
 
 extension OneAtATime {
-    /// What is typed under "What needs doing?" goes to the manager, and its chat comes on the stage. The tasks it makes
-    /// of it stand at the end of that chat, where one click keeps them for later, and another there starts them all.
+    /// What is typed under "What needs doing?" goes to the manager, and its chat takes the list's place. The tasks it
+    /// makes of it stand at the end of that chat, where one click keeps them for later, and another there starts them
+    /// all.
     @Test func whatIsTypedComesBackAsTasks() async throws {
         let rig = try await AppRig()
         defer { rig.done() }
         let page = try await GoalPage(rig, manager: Session.claudeAgent), tab = page.tab
         try await waitFor {
             page.main.window?.contentView?.layoutSubtreeIfNeeded()
-            return tab.field.window != nil
+            return tab.field.prompt.window != nil
         }
         tab.field.focus()
         let editor = try #require(page.main.window?.firstResponder as? NSTextView),
@@ -156,8 +154,7 @@ extension OneAtATime {
         #expect(try rig.daemon.store.tree(id)?.tasks.allSatisfy(\.allowed) == true)
         #expect(try await waitFor { tab.place.page == .desk })   // it is no goal, so it has no page
 
-        // Under Needs You the chat is on the stage by itself, and ↩ starts what stands there: while the page has the
-        // keyboard, and from the chat's empty field.
+        // ↩ starts what stands there: in the page's list, and from the chat's empty field.
         for (name, inField) in [("One", false), ("Another", true)] {
             if inField { rig.app.workbench.focus(session: manager.id) }
             let more = try await client.call(TreeBegin(repoId: rig.project.id, title: name, words: "A typo")).id
@@ -183,7 +180,7 @@ extension OneAtATime {
         let page = try await GoalPage(rig, manager: Session.claudeAgent), client = rig.client
         try await waitFor {
             page.main.window?.contentView?.layoutSubtreeIfNeeded()
-            return page.tab.field.window != nil
+            return page.tab.field.prompt.window != nil
         }
         page.tab.field.focus()
         let first = try #require(page.main.window?.firstResponder as? NSTextView)
@@ -288,7 +285,7 @@ extension OneAtATime {
             #expect(try await waitFor(10) { page.needs == [need] && page.find(words) != nil })
         }
         try await show("Where should it be?")
-        #expect(page.find("drew a draft") != nil && page.find("Not Needed") != nil)
+        #expect(page.find("draft 1") != nil && page.find("Not Needed") != nil)
 
         let editor = try page.type("Beside the name", in: "What should be different?")
         #expect(
@@ -326,7 +323,7 @@ extension OneAtATime {
     }
 
     /// One OK does all of it: the task clicked out goes, the answer picked is given, and the rest may start. The goal
-    /// is then on the stage at work, and waits for the user no more.
+    /// is then shown at work, and waits for the user no more.
     @Test func startGivesTheOKForWhatIsLeftIn() async throws {
         let rig = try await AppRig()
         defer { rig.done() }
@@ -349,7 +346,7 @@ extension OneAtATime {
     }
 
     /// Plan Again puts Stop under the pointer, so a click right after it was for Plan Again. Later Stop stops the goal,
-    /// and the stage goes on to what waits.
+    /// and the page goes on to what waits.
     @Test func stopIsNotPressedByTheClickBefore() async throws {
         let rig = try await AppRig()
         defer { rig.done() }
@@ -378,14 +375,20 @@ extension OneAtATime {
         let rig = try await AppRig()
         defer { rig.done() }
         let page = try await GoalPage(rig), tab = page.tab
-        tab.send("The best tide chart is a dial")
+        let dial = try madePicture("dial", bar: 40)
+        tab.send(Said(words: "The best tide chart is a dial", files: [dial]))
         tab.place.show(.today)
         #expect(try await waitFor(10) { rig.app.workbench.overviewChat != nil && !tab.field.sending })
+        let manager = try #require(rig.app.workbench.overviewChat).id
+        #expect(   // the picture goes along
+            try await waitFor(10) {
+                try await rig.client.call(SessionRead(id: manager)).contains((dial as NSString).lastPathComponent)
+            })
         #expect(tab.place.page == .today)
     }
 
     /// The manager rewrites a task after the user read the plan, and the page hasn't heard of it when they press Start.
-    /// The daemon refuses that OK: nothing may start, and the goal is on the stage again, still under Needs You.
+    /// The daemon refuses that OK: nothing may start, and the goal is asked about again.
     @Test func anOKForAnOlderPlanIsRefused() async throws {
         let rig = try await AppRig()
         defer { rig.done() }

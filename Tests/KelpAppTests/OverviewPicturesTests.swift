@@ -68,7 +68,7 @@ func thePageInPictures() async throws {
     }
     try await shoot("plan")
     try await shoot("plan-narrow", width: 700, height: 1500)
-    place.drafts["harbour"] = .init(words: "", out: ["heights"], picked: [1: app.trees[0].questions[0].choices[1]])
+    place.drafts["harbour"] = .init(out: ["heights"], picked: [1: app.trees[0].questions[0].choices[1]])
     try await shoot("plan-typed", typed: "What is the wind doing in tide?")
     for id in ["ask", "merge", "night"] {
         try show(id)

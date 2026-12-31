@@ -47,18 +47,3 @@ extension TreeTask {
         return isNext ? String(localized: "Merges next") : String(localized: "Merging")
     }
 }
-
-extension Stage {
-    /// How far the merge of a chat's task is, and what a click on its row shows: the line it stands in, or the task's
-    /// own page while the manager looks at it. Nil for a chat with no such task.
-    func merge(_ chat: Session?) -> AtWorkRow.Merge? {
-        guard let chat else { return nil }
-        for tree in app.trees {
-            for task in tree.tasks where task.state == .merging && app.chat(of: task)?.id == chat.id {
-                let page = task.isInLine ? OverviewPlace.Page.merges : .task(tree.id, task.id)
-                return (task.merging(in: desk.lines), { [place] in place.show(page) })
-            }
-        }
-        return nil
-    }
-}

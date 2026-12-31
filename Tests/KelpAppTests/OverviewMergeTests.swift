@@ -78,18 +78,15 @@ private func ago(_ minutes: Double) -> Date { now.addingTimeInterval(-minutes * 
     let line = try #require(made.desk.lines.first)
     #expect(line.now.map(\.task.number) == [139, 141, 142] && line.next.map(\.task.number) == [138])
     #expect(line.holds(line.next[0]) == 142)
-    #expect(made.merge(app.session("c-share"))?.words == "Merging")
-    #expect(made.merge(app.session("c-night"))?.words == "Merges next")
-    #expect(made.merge(app.session("names")) == nil && made.desk.atWork == 5)
-    made.merge(app.session("c-share"))?.show()
-    #expect(place.page == .merges)
-
-    // Not looked at yet, it has no place in the line, and a click shows how far it is.
+    func does(_ task: String) -> String? {
+        let desk = stage(app, model, place).desk
+        return desk.works.first { $0.task?.id == task }?.does(desk.lines)
+    }
+    #expect(does("share") == "Merging" && does("night") == "Merges next" && made.desk.works.count == 5)
+    // Not looked at yet, it has no place in the line.
     changeGoal(app, "four") { $0.tasks[1].check = TreeCheck(head: "141141") }
-    let now = stage(app, model, place)
-    #expect(now.merge(app.session("c-share"))?.words == "The manager checks it")
-    now.merge(app.session("c-share"))?.show()
-    #expect(place.page == .task("four", "share"))
+    #expect(does("share") == "The manager checks it")
+    place.show(.task("four", "share"))
     place.leave(["four"])
     #expect(place.page == .desk)
 }
@@ -168,7 +165,7 @@ private func ago(_ minutes: Double) -> Date { now.addingTimeInterval(-minutes * 
     let merges = words(.merges)
     for part in [
         "4 pull requests are on their way", "Testing together", "#139", "#141", "#142", "#138", "Same file as #142",
-        "1 merged today", "“Rename stations” is still being written", "#138 waits, it changes the same file as #142"
+        "1 merged today", "“Rename stations” is still being written"
     ] { #expect(merges.contains(part), "\(part)") }
     let task = words(.task("four", "share"))
     for part in [

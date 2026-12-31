@@ -12,7 +12,7 @@ struct OverviewHelpers: View {
     private var app: AppModel { stage.app }
 
     var body: some View {
-        StageFrame(below: stage.below) {
+        StageFrame {
             StageHead(
                 app: app, agent: stage.managerAgent, words: String(localized: "Manager"), chat: stage.openManager,
                 back: stage.back)

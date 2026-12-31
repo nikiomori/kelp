@@ -4,18 +4,19 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The "overview:" screen (Window › Agents Overview), which belongs to no project. One thing at a time is on its
-/// stage: the question that waits longest for the user, or a goal, or the day. Beside it the lists say what else needs
-/// them, who is at work, what comes later and what is done (`OverviewLists`), and under both stands the agent that
-/// manages the goals (`OverviewStrip`). In a narrow page the lists follow the stage, and the chat has it to itself.
+/// The "overview:" screen (Window › Agents Overview), which belongs to no project: one list. At its top is the field
+/// for what needs doing, and under it what the manager did last. Then comes what waits for the user, the first of it
+/// open, who is at work, what comes later and what is done (`OverviewList`). A goal, the merges, the day and the chat
+/// with the manager take the page's place, with a way back.
 struct OverviewView: View {
-    static let wide: CGFloat = 860
+    /// The widest the list and the pages in its place run, and the least that has room for things side by side.
+    static let column: CGFloat = 740, wide: CGFloat = 600
     let app: AppModel
     /// Where what needs doing is typed, while it can be used here (`OverviewTab.talksHere`).
     let field: OverviewField?
     @State private var model: OverviewModel
     @State private var answers = OverviewAnswers()
-    /// What is on the stage.
+    /// What it shows.
     let place: OverviewPlace
 
     /// Whether the tab reads the history and turns from the daemon; a picture of a made-up day doesn't.
@@ -50,70 +51,43 @@ struct OverviewView: View {
     }
 
     private func page(wide: Bool) -> some View {
-        // What Overview told by itself is news here, unless its chat is open beside the page.
+        // What Overview told by itself is news here, unless its chat is open in the page's place.
         let told = model.told(beside: app.workbench.chatOnPage).map { [$0] } ?? []
         let cards = model.cards, desk = OverviewDesk(cards + told, app: app, since: model.today)
         let at = place.stop(in: desk.needs, done: answers.sent), need = at.map { desk.needs[$0] }
-        let shown: String? =
-            switch place.page {
-            case .desk: need?.id
-            case .chat: desk.needs.first(where: \.isNewTasks)?.id
-            case .goal(let id): id
-            case .task, .merges, .today, .week, .helpers, .project: nil
-            }
-        var stage = Stage(
+        let stage = Stage(
             app: app, model: model, place: place, answers: answers, desk: desk, costs: model.costs(with: cards),
             wide: wide)
-        let lists = OverviewLists(stage: stage, field: field, shown: shown)
-            .animation(
-                Motion.reduced ? nil : .easeOut(duration: Motion.appear),
-                value: desk.needs.map(\.id) + (desk.goals + desk.ended).map(\.id)
-                    + (desk.singles + desk.finished).map(\.id))
-        if !wide {
-            stage.below = AnyView(
-                VStack(spacing: 0) {
-                    Divider()
-                    lists
-                })
-        }
-        return VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                OverviewStage(stage: stage, need: need)
-                if wide {
-                    Divider()
-                    ScrollView { lists }.frame(width: TextSize.of(OverviewLists.column))
-                }
+        return OverviewStage(stage: stage, field: field, need: need)
+            .onChange(of: need?.question) { answers.moved = Date() }
+            .onChange(of: place.page) { answers.moved = Date() }
+            .onChange(of: [need?.id, at.map(String.init)], initial: true) {
+                if let need, let at { place.hold(need, at: at) }
             }
-            .frame(maxHeight: .infinity, alignment: .top)
-            Divider()
-            OverviewStrip(stage: stage)
-        }
-        .onChange(of: need?.question) { answers.moved = Date() }
-        .onChange(of: place.page) { answers.moved = Date() }
-        .onChange(of: [need?.id, at.map(String.init)], initial: true) {
-            if let need, let at { place.hold(need, at: at) }
-        }
-        .onChange(of: desk.needs.map(\.question)) {
-            answers.keep(desk.needs)
-            place.arrive(desk.needs, done: answers.sent)
-        }
-        .onChange(of: app.trees.filter { $0.state != .stopped }.map(\.id)) { old, now in
-            place.leave(Set(old).subtracting(now))
-        }
+            .onChange(of: desk.needs.map(\.question)) {
+                answers.keep(desk.needs)
+                place.arrive(desk.needs, done: answers.sent)
+            }
+            .onChange(of: app.trees.filter { $0.state != .stopped }.map(\.id)) { old, now in
+                place.leave(Set(old).subtracting(now))
+            }
     }
 }
 
-/// What is on the stage now.
+/// The list, or what stands in its place now.
 struct OverviewStage: View {
-    let stage: Stage, need: OverviewNeed?
+    let stage: Stage, field: OverviewField?
+    /// What waits for the user and is open in the list.
+    let need: OverviewNeed?
 
     var body: some View {
         switch stage.place.page {
+        case .desk: list
         case .goal(let id):
             if let tree = stage.app.trees.first(where: { $0.id == id && $0.state != .stopped }) {
                 GoalWork(stage: stage, tree: tree).id(id)
             } else {
-                question   // it is gone: stopped, or over for two weeks
+                list   // it is gone: stopped, or over for two weeks
             }
         case .task(let id, let task):
             if let tree = stage.app.trees.first(where: { $0.id == id && $0.state != .stopped }), let task = tree[task],
@@ -121,7 +95,7 @@ struct OverviewStage: View {
             {
                 TaskStage(stage: stage, tree: tree, task: task).id("\(id)/\(task.id)")
             } else {
-                question
+                list
             }
         case .merges: MergeStage(stage: stage)
         case .today, .week: OverviewDays(stage: stage)
@@ -130,67 +104,26 @@ struct OverviewStage: View {
             if let project = stage.app.repo(id) {
                 ProjectStage(stage: stage, project: project).id(id)
             } else {
-                question   // it left Kelp
+                list   // it left Kelp
             }
         case .chat:
             if let manager = stage.app.workbench.overviewChat {
                 ManagerChat(stage: stage, chat: manager)
             } else {
-                question
-            }
-        case .desk:
-            // New tasks stand in the chat they came from.
-            if let need, need.isNewTasks, let manager = stage.app.workbench.overviewChat, ChatViews.draws(manager) {
-                ManagerChat(stage: stage, chat: manager)
-            } else {
-                question
+                list
             }
         }
     }
 
-    @ViewBuilder private var question: some View {
-        if let need {
-            Group {
-                switch need {
-                case .goal(let tree, let ask): GoalAsks(stage: stage, need: need, tree: tree, ask: ask)
-                case .draft(let tree, let task): DraftAsks(stage: stage, need: need, tree: tree, task: task)
-                case .chat(let chat) where chat.stoppedAtLimit: ChatAtLimit(stage: stage, need: need, session: chat)
-                case .chat(let chat):
-                    if chat.followAsks, let follow = chat.follow {
-                        ChatToMerge(stage: stage, need: need, session: chat, follow: follow)
-                    } else {
-                        ChatAsks(stage: stage, need: need, session: chat)
-                    }
-                }
-            }
-            .id(need.id)   // another question begins at its top, with nothing typed for the last one
-        } else {
-            quiet
-        }
+    private var list: some View {
+        ScrollView { OverviewList(stage: stage, field: field, open: need?.id).inColumn() }
     }
+}
 
-    /// Nothing waits: that is said, and who is at work.
-    @ViewBuilder private var quiet: some View {
-        let title =
-            stage.desk.needs.isEmpty
-            ? String(localized: "Nothing Is Waiting for You") : String(localized: "Nothing Else Is Waiting for You")
-        if let below = stage.below {
-            ScrollView {
-                VStack(spacing: 0) {
-                    EmptyState(title, symbol: "rectangle.3.group", lifted: false) { Text(verbatim: work) }
-                        .padding(.vertical, Metrics.emptyLift)
-                    below
-                }
-            }
-        } else {
-            EmptyState(title, symbol: "rectangle.3.group") { Text(verbatim: work) }
-        }
-    }
-    private var work: String {
-        if !stage.desk.needs.isEmpty { return String(localized: "What you left for later stays under Needs You.") }
-        let count = stage.desk.atWork
-        return count > 0
-            ? String(localized: "\(count) agents are at work. What needs you comes up here by itself.")
-            : String(localized: "No agent is at work either.")
+extension View {
+    /// In the page's column, in its middle.
+    func inColumn() -> some View {
+        frame(maxWidth: TextSize.of(OverviewView.column), alignment: .leading)
+            .padding(.horizontal, Metrics.pageInset).frame(maxWidth: .infinity)
     }
 }

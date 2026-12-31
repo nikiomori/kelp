@@ -5,11 +5,11 @@ import KelpKit
 import Observation
 import SwiftUI
 
-/// What the page shows on its stage, and what the user has begun to answer there.
+/// What the page shows, and what the user has begun to answer there.
 @MainActor @Observable
 final class OverviewPlace {
     enum Page: Hashable {
-        /// The question of the moment (`stop`).
+        /// The list, where one thing that waits for the user is open (`stop`).
         case desk
         /// The chat with the agent that manages the goals.
         case chat
@@ -27,25 +27,31 @@ final class OverviewPlace {
     /// What was typed and picked for a goal, or typed about a project, and isn't sent yet, so going to another question
     /// loses nothing.
     struct Draft: Equatable {
-        var words = ""
+        var said = Said()
+        var words: String {
+            get { said.words }
+            set { said.words = newValue }
+        }
         /// The tasks to leave out, and the answers by question.
         var out: Set<String> = [], picked: [Int: String] = [:]
     }
     var drafts: [String: Draft] = [:]
     /// The pages about the projects as they were read last, so one is there at once when it's opened again.
     var known: [String: ProjectPage.Result] = [:]
+    /// The tasks at work whose steps are open, by `OverviewWork.id`.
+    var unfolded: Set<String> = []
     private(set) var page: Page
-    /// The question on the stage, and which it was in the list, so the one that takes its place comes next.
+    /// The question that is open, and which it was in the list, so the one that takes its place comes next.
     private(set) var chosen: String?
     @ObservationIgnored private var at = 0
     private var putOff: Set<String> = []
-    /// Counts the times the user went to something on the stage, which takes the keyboard then. What comes up there by
+    /// Counts the times the user went to something here, which takes the keyboard then. What comes up by
     /// itself doesn't: someone may be typing.
     private(set) var steps = 0
     /// Whether the user is in the field of a goal's page, with words there or not yet.
     @ObservationIgnored var isTyping = false
 
-    /// The manager's chat while it is on the stage, and whether it takes the keyboard as it comes there.
+    /// The manager's chat while it is shown, and whether it takes the keyboard as it comes there.
     @ObservationIgnored weak var pane: ManagerPane?
     @ObservationIgnored var wantsChat = false
 
@@ -64,7 +70,7 @@ final class OverviewPlace {
         putOff.remove(need.question)
     }
     func went() { steps += 1 }
-    /// Goes back to the question. False where the stage shows it already.
+    /// Goes back to the list. False where that is shown already.
     @discardableResult func back() -> Bool {
         guard page != .desk else { return false }
         show(.desk)
@@ -84,13 +90,13 @@ final class OverviewPlace {
     /// about to, the page stays, or their ↩ would start the plan unseen.
     func arrive(_ needs: [OverviewNeed], done: (OverviewNeed) -> Bool) {
         for case .goal(let tree, .plan) in needs where page == .goal(tree.id) {
-            let need = OverviewNeed.goal(tree, .plan), words = drafts[tree.id]?.words ?? ""
-            if !done(need), !isTyping, words.allSatisfy(\.isWhitespace) { put(need) }
+            let need = OverviewNeed.goal(tree, .plan), said = drafts[tree.id]?.said ?? Said()
+            if !done(need), !isTyping, said.isBlank { put(need) }
         }
     }
 
-    /// Which of `needs` is on the stage: the one chosen, or the next that is neither put off nor answered (`done`).
-    /// With none it's nil, and the stage says so.
+    /// Which of `needs` is open: the one chosen, or the next that is neither put off nor answered (`done`).
+    /// With none it's nil.
     func stop(in needs: [OverviewNeed], done: (OverviewNeed) -> Bool) -> Int? {
         if let chosen, let at = needs.firstIndex(where: { $0.id == chosen }), !isPast(needs[at], done) { return at }
         let open = needs.indices.filter { !isPast(needs[$0], done) }
@@ -99,7 +105,7 @@ final class OverviewPlace {
     private func isPast(_ need: OverviewNeed, _ done: (OverviewNeed) -> Bool) -> Bool {
         putOff.contains(need.question) || done(need)
     }
-    /// Keeps the question on the stage while others come before it in the list.
+    /// Keeps the question open while others come before it in the list.
     func hold(_ need: OverviewNeed, at index: Int) {
         if chosen != need.id { chosen = need.id }
         at = index
@@ -109,7 +115,7 @@ final class OverviewPlace {
 }
 
 /// Agents Overview's page as a view that fills the room it's given and asks for none. While it has the keyboard, ↩
-/// gives the stage's main answer and Esc goes back to the question.
+/// gives the main answer of what is open and Esc goes back to the list.
 final class OverviewPageHost: NSHostingView<AnyView> {
     private let place: OverviewPlace
     private var wantsFocus = false
@@ -129,7 +135,7 @@ final class OverviewPageHost: NSHostingView<AnyView> {
         wantsFocus = window == nil
         window?.makeFirstResponder(self)
     }
-    /// Takes the keyboard for what the user went to on the stage, unless a field has it, on the page or elsewhere.
+    /// Takes the keyboard for what the user went to, unless a field has it, on the page or elsewhere.
     func follow() {
         layoutSubtreeIfNeeded()   // a field typed in goes with its question, and its keyboard then goes to nothing
         guard let first = window?.firstResponder, (first as? NSTextView)?.isEditable != true,
@@ -149,7 +155,7 @@ final class OverviewPageHost: NSHostingView<AnyView> {
         super.keyDown(with: event)
     }
     /// In a field ↩ is the field's, and in the chat beside the page it is that chat's. Held down it answers nothing.
-    /// While the manager's chat is on the stage it starts the new tasks by that field's rule.
+    /// While the manager's chat is there it starts the new tasks by that field's rule.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.isReturn, event.isARepeat || window?.firstResponder !== self { return false }
         if event.isReturn, let pane = place.pane, pane.window != nil, let chat = pane.session.pane.chat?.model,
@@ -192,4 +198,17 @@ struct FoldLine: View {
     /// How many of `count` rows to show folded to `most`. One row more than fits is shown rather than folded: the line
     /// would take its place.
     static func shown(_ count: Int, most: Int) -> Int { count == most + 1 ? count : min(count, most) }
+}
+
+/// What the user says: words, and pictures by their files on this Mac.
+struct Said: Equatable {
+    var words = "", files: [String] = []
+    var isBlank: Bool { files.isEmpty && words.allSatisfy(\.isWhitespace) }
+    /// The pictures as a call takes them.
+    var given: [String]? { files.isEmpty ? nil : files }
+    /// Puts back what didn't arrive, before what was said since.
+    mutating func putBack(_ said: Said) {
+        words = [said.words, words].filter { !$0.isEmpty }.joined(separator: " ")
+        files = said.files + files
+    }
 }

@@ -4,7 +4,7 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The menu of the manager's logo at the page's foot: where Agents Overview can be talked to, who answers, and what
+/// The menu of the manager's logo: where Agents Overview can be talked to, who answers, and what
 /// they should know, and what looks after the tasks beside them.
 @MainActor
 enum OverviewMenu {
@@ -79,7 +79,7 @@ enum OverviewMenu {
     /// The logo of who answers, which opens the menu.
     struct Button: NSViewRepresentable {
         let app: AppModel
-        /// Puts a page the menu names on the stage.
+        /// Shows a page the menu names.
         let show: @MainActor (OverviewPlace.Page) -> Void
         func makeNSView(context: Context) -> IconButton {
             let more = IconButton(nil, tip: String(localized: "More Actions")) {}
@@ -97,7 +97,7 @@ enum OverviewMenu {
 }
 
 /// In the field's place while Agents Overview can't be talked to: what it would do, and the two ways to turn it on. ✕
-/// puts it away for good; the menu at the page's foot and Settings keep the choice.
+/// puts it away for good; the menu of the manager's logo and Settings keep the choice.
 struct OverviewOffer: View {
     let app: AppModel
     /// Turned on here, the field takes this one's place and the keyboard.
@@ -126,7 +126,7 @@ struct OverviewOffer: View {
             }
         }
         .padding(.leading, Metrics.inset).padding(.trailing, Metrics.gap).padding(.vertical, Metrics.gapWide)
-        .fieldBox()
+        .groupCard()
     }
 
     private var words: some View {

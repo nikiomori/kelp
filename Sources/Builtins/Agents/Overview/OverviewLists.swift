@@ -3,78 +3,85 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The lists beside the stage: what needs the user, who is at work, what comes later and what is done. A click on a
-/// question or a goal puts it on the stage, one on a chat opens it.
-struct OverviewLists: View {
-    static let column: CGFloat = 326
+/// Everything of the day under one another. What waits for the user opens in its place, and so do the steps of a task
+/// at work; a goal and a chat open in the page's place.
+struct OverviewList: View {
     let stage: Stage, field: OverviewField?
-    /// The one shown on the stage, by id.
-    let shown: String?
+    /// What waits for the user and is open, by id.
+    let open: String?
     private var app: AppModel { stage.app }
     private var desk: OverviewDesk { stage.desk }
+    /// What was answered is its agent's again, and comes up under Working once that moves on.
+    private var needs: [OverviewNeed] { desk.needs.filter { !stage.answers.sent($0) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.blockGap) {
-            if let field, OverviewTab.talksHere(app) {
-                NewGoal(field: field)
-            } else if OverviewOffer.shows(app) {
-                OverviewOffer(app: app) { field?.focus() }
+            VStack(alignment: .leading, spacing: Metrics.gapWide) {
+                if let field, OverviewTab.talksHere(app) {
+                    NewGoal(field: field)
+                } else if OverviewOffer.shows(app) {
+                    OverviewOffer(app: app) { field?.focus() }
+                }
+                OverviewManager(stage: stage)
             }
             if let failed = stage.model.failed {
                 FailureLine(failed) { [model = stage.model] in Task { await model.load(since: model.today) } }
             }
-            if !desk.needs.isEmpty { needs }
-            if desk.atWork > 0 || !desk.goals.isEmpty { working }
+            waiting.padding(.top, Metrics.inset)
+            if !desk.works.isEmpty || !desk.goals.isEmpty { working }
             if !stage.model.later.isEmpty || !desk.kept.isEmpty { later }
-            done
+            if !desk.ended.isEmpty || !desk.finished.isEmpty { done }
         }
-        .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.inset)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, Metrics.emptyLift)
+        .animation(Motion.reduced ? nil : .easeOut(duration: Motion.appear), value: shown)
     }
 
-    private var needs: some View {
-        section(String(localized: "Needs You"), desk.needs.count, ink: .textOrange) {
-            ForEach(desk.needs) { need in
-                NeedRow(need: need, app: app, selected: need.id == shown) { [place = stage.place] in place.show(need) }
-                    .disabled(stage.answers.sent(need))
+    /// What moves the rows when it changes.
+    private var shown: [String] {
+        [open ?? ""] + needs.map(\.id) + desk.works.map(\.id) + (desk.goals + desk.kept + desk.ended).map(\.id)
+            + desk.finished.map(\.id) + stage.place.unfolded.sorted()
+    }
+
+    private var waiting: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: Self.heading(needs.count)).font(.ui(TextSize.title, weight: .semibold))
+                .foregroundStyle(needs.isEmpty ? Color.primary : .textOrange)
+                .accessibilityAddTraits(.isHeader).padding(.horizontal, Metrics.chatGap)
+                .padding(.bottom, needs.isEmpty ? 0 : Metrics.gapWide)
+            ForEach(needs) { need in
+                if need.id == open {
+                    NeedStage(stage: stage, need: need).id(need.id).padding(.vertical, Metrics.gapTight)
+                        .transition(.opacity)
+                } else {
+                    NeedRow(stage: stage, need: need).transition(.opacity)
+                }
             }
         }
     }
+    static func heading(_ count: Int) -> String {
+        count == 0
+            ? String(localized: "Nothing is waiting for you")
+            : String(localized: "\(count) things are waiting for you")
+    }
 
     private var working: some View {
-        section(String(localized: "Working"), desk.atWork) {
-            HStack(spacing: Metrics.gapWide) {
-                if !desk.goals.isEmpty {   // the bars of their tasks
+        section(String(localized: "Working")) {
+            if !desk.goals.isEmpty {   // the bars of their tasks
+                HStack(spacing: Metrics.gapWide) {
                     key(.textGreen, String(localized: "merged"))
                     key(.needsYou, String(localized: "yours"))
                     key(Color(nsColor: .textBlue), String(localized: "at work"))
                 }
+                .font(.ui(TextSize.caption)).lineLimit(1)
             }
-            .font(.ui(TextSize.caption)).foregroundStyle(.secondary).lineLimit(1)
         } rows: {
-            ForEach(desk.goals) { goal($0) }
-            if !desk.singles.isEmpty || !desk.next.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !desk.goals.isEmpty {
-                        HStack {
-                            Text("Single tasks").font(.ui(TextSize.row, weight: .semibold))
-                            Spacer(minLength: Metrics.gapWide)
-                            Text(verbatim: "\(desk.singles.count + desk.next.count)").foregroundStyle(.secondary)
-                        }
-                        .font(.ui(TextSize.caption).monospacedDigit())
-                        .padding(.horizontal, Metrics.gap).frame(minHeight: TextSize.of(Metrics.row))
-                    }
-                    ForEach(desk.singles) { card in
-                        AtWorkRow(
-                            name: card.session.displayTitle, session: card.session, app: app,
-                            merge: stage.merge(card.session)
-                        )
-                    }
-                    ForEach(desk.next) {
-                        AtWorkRow(name: $0.title, session: nil, app: app, waits: $0.state == .planned)
-                    }
+            ForEach(desk.goals) { tree in
+                GoalRow(stage: stage, tree: tree)
+                ForEach(desk.works(of: tree, app)) {
+                    AtWorkRow(stage: stage, work: $0).padding(.leading, Metrics.iconMenu)
                 }
             }
+            ForEach(desk.works) { AtWorkRow(stage: stage, work: $0) }
         }
     }
 
@@ -86,102 +93,144 @@ struct OverviewLists: View {
         }
     }
 
-    private func goal(_ tree: TaskTree) -> some View {
-        GoalRow(
-            tree: tree, app: app, planned: desk.planned.contains(tree.id), selected: tree.id == shown,
-            merge: { stage.merge(app.chat(of: $0)) }
-        ) { [place = stage.place] in place.show(.goal(tree.id)) }
-    }
-
     private var later: some View {
-        section(String(localized: "Later"), stage.model.later.count + desk.kept.count) {
-            ForEach(desk.kept) { tree in
-                KeptRow(tree: tree, project: stage.project(tree), app: app, selected: tree.id == shown) {
-                    [place = stage.place] in place.show(.goal(tree.id))
-                }
-            }
+        section(String(localized: "Later")) {
+        } rows: {
+            ForEach(desk.kept) { KeptRow(stage: stage, tree: $0) }
             ForEach(stage.model.later) { LaterRow(routine: $0, app: app, agent: stage.managerAgent) }
         }
     }
 
     private var done: some View {
-        section(String(localized: "Done Today"), desk.ended.count + desk.finished.count) {
-            Button("The day") { [place = stage.place] in place.show(.today) }
-                .buttonStyle(PointerButtonStyle()).font(.ui(TextSize.caption, weight: .medium))
-                .foregroundStyle(.secondary)
+        section(String(localized: "Done Today")) {
+            Button("The day") { [place = stage.place] in place.show(.today) }.buttonStyle(PointerButtonStyle())
         } rows: {
-            ForEach(desk.ended) { goal($0) }
+            ForEach(desk.ended) { GoalRow(stage: stage, tree: $0) }
             FinishedChats(cards: desk.finished, app: app)
         }
     }
 
     private func section(
-        _ title: String, _ count: Int, ink: Color = .primary, @ViewBuilder _ end: () -> some View = { EmptyView() },
-        @ViewBuilder rows: () -> some View
+        _ title: String, @ViewBuilder _ end: () -> some View, @ViewBuilder rows: () -> some View
     ) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.gapTight) {
-            HStack(spacing: Metrics.gapTight) {
-                Text(title).font(.ui(TextSize.body, weight: .semibold)).foregroundStyle(ink)
-                    .accessibilityAddTraits(.isHeader)
-                if count > 0 { CountCapsuleView(count) }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Metrics.gapWide) {
+                Text(title).font(.ui(TextSize.body, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: Metrics.gapWide)
-                end()
+                end().font(.ui(TextSize.body, weight: .medium))
             }
-            .padding(.leading, Metrics.gap)
-            VStack(alignment: .leading, spacing: Metrics.iconGap) { rows() }
+            .foregroundStyle(.secondary).padding(.horizontal, Metrics.chatGap).padding(.bottom, Metrics.lineGap)
+            rows()
         }
     }
 }
 
-/// A place in the lists that goes on the stage: lit under the pointer, and with an orange line round it while it is
-/// there.
-struct StageRow<Content: View>: View {
-    let selected: Bool
-    /// Whether it is filled too while it is on the stage.
-    var filled = false
-    let show: () -> Void
-    @ViewBuilder let content: () -> Content
-    @State private var hovered = false
+/// A row of the list: whose it is, its name in full, its project, and at the right what happens and since when. Where
+/// that is too much for one line, all but the name goes under it.
+struct OverviewRow: View {
+    let app: AppModel, agent: String?, name: String
+    var weight: NSFont.Weight = .medium
+    let project: String
+    var does = "", color = Color.secondary
+    var time = ""
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
-        Button(action: show) {
-            content().padding(.horizontal, Metrics.gap).padding(.vertical, Metrics.gapTight)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .buttonStyle(
-            ChoiceCardStyle(
-                ground: selected && filled ? Color(nsColor: .fillSelected) : .clear, hovered: hovered && !selected)
-        )
-        .overlay {
-            if selected { shape.strokeBorder(Color.needsYou, lineWidth: Metrics.stroke).allowsHitTesting(false) }
-        }
-        .onHover { hovered = $0 }
-        .accessibilityElement(children: .combine).accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-/// Something that needs the user: what to do about it, how long it has waited, and its name.
-struct NeedRow: View {
-    let need: OverviewNeed, app: AppModel, selected: Bool, show: () -> Void
-
-    var body: some View {
-        StageRow(selected: selected, filled: true, show: show) {
-            VStack(alignment: .leading, spacing: Metrics.lineGap) {
-                HStack {
-                    Text(verbatim: Self.verb(need)).font(.ui(TextSize.caption, weight: .semibold))
-                        .foregroundStyle(failed ? Color.textRed : .textOrange)
-                    Spacer(minLength: Metrics.gapWide)
-                    Text(shortAgo(need.since)).font(.ui(TextSize.caption).monospacedDigit())
-                        .foregroundStyle(.secondary)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Metrics.gapWide) {
+                logo
+                title.fixedSize()
+                place.fixedSize()
+                Spacer(minLength: Metrics.gapWide)
+                end
+            }
+            HStack(alignment: .top, spacing: Metrics.gapWide) {
+                logo.padding(.top, Metrics.lineGap)
+                VStack(alignment: .leading, spacing: Metrics.lineGap) {
+                    title.lineLimit(2)
+                    HStack(spacing: Metrics.gapWide) {
+                        place.lineLimit(1)
+                        Spacer(minLength: 0)
+                        end.layoutPriority(1)
+                    }
                 }
-                Text(verbatim: Self.name(need)).font(.ui(TextSize.body, weight: .medium))
             }
-            .lineLimit(1)
+            .padding(.vertical, Metrics.gap)
         }
-        .contextMenu { if case .goal(let tree, _) = need { StopGoal(tree: tree, app: app) } }
+        .padding(.horizontal, Metrics.chatGap).frame(minHeight: TextSize.of(Metrics.rowCard))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 
+    @ViewBuilder private var logo: some View { if let agent { AgentLogo(app: app, agent: agent) } }
+    private var title: some View {
+        Text(verbatim: name).font(.ui(TextSize.reading, weight: weight)).multilineTextAlignment(.leading)
+    }
+    private var place: some View {
+        Text(verbatim: project).font(.ui(TextSize.body)).foregroundStyle(.secondary)
+    }
+    private var end: some View {
+        HStack(spacing: Metrics.inset) {
+            if !does.isEmpty { Text(verbatim: does).foregroundStyle(color) }
+            if !time.isEmpty {
+                Text(verbatim: time).monospacedDigit().foregroundStyle(.secondary)
+                    .frame(minWidth: TextSize.of(Metrics.barTwoLine), alignment: .trailing)
+            }
+        }
+        .font(.ui(TextSize.body)).lineLimit(1)
+    }
+
+    /// How long something has gone on: "6 min", "2 hr", in Kelp's language.
+    static func span(_ since: Date, now: Date = Date()) -> String {
+        let seconds = now.timeIntervalSince(since)
+        guard seconds >= 60 else { return String(localized: "now") }
+        let units: Set<Duration.UnitsFormatStyle.Unit> =
+            seconds < 3600 ? [.minutes] : seconds < 86400 ? [.hours] : [.days]
+        return Duration.seconds(seconds).formatted(
+            .units(allowed: units, width: .abbreviated, fractionalPart: .hide(rounded: .down))
+                .locale(Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")))
+    }
+}
+
+/// A row that does something: lit under the pointer.
+struct RowButton<Label: View>: View {
+    let act: () -> Void
+    @ViewBuilder let label: () -> Label
+    @State private var hovered = false
+    var body: some View {
+        Button(action: act, label: label).buttonStyle(ChoiceCardStyle(ground: .clear, hovered: hovered))
+            .onHover { hovered = $0 }
+    }
+}
+
+/// Something else that waits for the user. A click opens it in its place.
+struct NeedRow: View {
+    let stage: Stage, need: OverviewNeed
+
+    var body: some View {
+        RowButton {
+            stage.place.show(need)
+        } label: {
+            OverviewRow(
+                app: stage.app, agent: agent, name: Self.name(need), project: project, does: Self.verb(need),
+                color: failed ? .textRed : .textOrange, time: OverviewRow.span(need.since))
+        }
+        .contextMenu { if case .goal(let tree, _) = need { StopGoal(tree: tree, app: stage.app) } }
+    }
+
+    private var agent: String? {
+        switch need {
+        case .goal: stage.managerAgent
+        case .draft(_, let task): task.agent(in: stage.app)
+        case .chat(let chat): chat.agent
+        }
+    }
+    private var project: String {
+        switch need {
+        case .goal(let tree, _): stage.project(tree)
+        case .draft(let tree, let task): stage.app.repo(tree.project(of: task))?.name ?? ""
+        case .chat(let chat): stage.model.project(of: chat.id) ?? ""
+        }
+    }
     private var failed: Bool {
         if case .chat(let chat) = need { return chat.shownStatus == .error }
         return false
@@ -189,77 +238,62 @@ struct NeedRow: View {
     static func name(_ need: OverviewNeed) -> String {
         switch need {
         case .goal(let tree, _) where need.isNewTasks: NewTasks.title(tree)
+        case .goal(let tree, .answer): tree.onlyQuestion.flatMap(tree.about)?.title ?? tree.name
         case .goal(let tree, _): tree.name
         case .draft(_, let task): task.title
         case .chat(let chat): chat.role == .overview ? String(localized: "Agents Overview") : chat.displayTitle
         }
     }
-    /// What the user does about it: "Plan", "Allow", "Merge".
+    /// How it stands: "Ready to merge", "Draft 2".
     static func verb(_ need: OverviewNeed) -> String {
         switch need {
         case .goal where need.isNewTasks: String(localized: "New")
         case .goal(_, .plan): String(localized: "Plan")
         case .goal(_, .changed(let count)): String(localized: "Plan, \(count) changed")
-        case .goal(_, .answer): String(localized: "Answer")
+        case .goal(_, .answer): String(localized: "Asks you")
         case .goal(_, .stuck): String(localized: "Stuck")
         case .draft(_, let task) where (task.draft?.number ?? 1) > 1:
             String(localized: "Draft \(task.draft?.number ?? 1)")
         case .draft: String(localized: "Draft")
-        case .chat(let chat) where chat.stoppedAtLimit: String(localized: "Limit")
-        case .chat(let chat) where chat.followAsks && chat.follow?.state == .ready: String(localized: "Merge")
-        case .chat(let chat) where chat.followAsks: String(localized: "Pull request")
+        case .chat(let chat) where chat.stoppedAtLimit: String(localized: "At its limit")
+        case .chat(let chat) where chat.followAsks && chat.follow?.state == .ready:
+            String(localized: "Ready to merge")
+        case .chat(let chat) where chat.followAsks: String(localized: "Can’t be merged yet")
         case .chat(let chat) where chat.shownStatus == .error: String(localized: "Failed")
-        case .chat(let chat) where StripCardKind.of(chat) == .permission: StripModel.allow(chat.summary)
-        case .chat: String(localized: "Answer")
+        case .chat: String(localized: "Asks you")
         }
     }
 }
 
-/// A goal: how far it is, a bar for each of its tasks, and those at work now.
+/// A goal: how far it is, and a bar for each of its tasks. A click opens it in the page's place.
 struct GoalRow: View {
-    let tree: TaskTree, app: AppModel
-    /// Whether its agent is still at its tasks.
-    let planned: Bool
-    let selected: Bool
-    var merge: (TreeTask) -> AtWorkRow.Merge? = { _ in nil }
-    let show: () -> Void
+    let stage: Stage, tree: TaskTree
     private var tasks: [TreeTask] { tree.tasks.filter { $0.state != .dropped } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            StageRow(selected: false, show: show) {
-                VStack(alignment: .leading, spacing: Metrics.gapTight) {
-                    HStack {
-                        Text(verbatim: tree.name).font(.ui(TextSize.body, weight: .medium))
-                        Spacer(minLength: Metrics.gapWide)
-                        Text(verbatim: far).font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
-                    }
-                    .lineLimit(1)
-                    if !tasks.isEmpty, tree.state != .draft { bars }
-                }
-            }
-            if !tree.state.isOver {
-                ForEach(tasks.filter(\.isAtWork)) { task in
-                    AtWorkRow(name: task.title, session: app.chat(of: task), app: app, merge: merge(task))
+        RowButton {
+            stage.place.show(.goal(tree.id))
+        } label: {
+            VStack(spacing: 0) {
+                OverviewRow(
+                    app: stage.app, agent: stage.managerAgent, name: tree.name,
+                    weight: tree.state == .done ? .regular : .medium, project: stage.project(tree),
+                    does: tree.state == .done ? "" : far,
+                    time: tree.state == .done ? LimitStop.clock(tree.changed ?? tree.made) : "")
+                if !tasks.isEmpty, tree.state != .draft, !tree.state.isOver {
+                    bars.padding(.horizontal, Metrics.chatGap).padding(.bottom, Metrics.gapWide)
                 }
             }
         }
-        .overlay {
-            if selected {
-                RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
-                    .strokeBorder(Color.needsYou, lineWidth: Metrics.stroke).allowsHitTesting(false)
-            }
-        }
-        .contextMenu { if !tree.state.isOver { StopGoal(tree: tree, app: app) } }
+        .contextMenu { if !tree.state.isOver { StopGoal(tree: tree, app: stage.app) } }
     }
 
     private var far: String {
-        if tree.state == .done { return String(localized: "Done") }
-        if planned { return String(localized: "Planning…") }
+        if stage.desk.planned.contains(tree.id) { return String(localized: "Planning…") }
         return String(localized: "\(tasks.count { $0.state == .merged }) of \(tasks.count)")
     }
 
-    /// The colours the drawing on the stage has, what is merged first.
+    /// The colours the drawing on the goal's page has, what is merged first.
     private var bars: some View {
         HStack(spacing: Metrics.lineGap) {
             ForEach(Array(Self.colors(tasks).enumerated()), id: \.offset) { _, color in
@@ -275,58 +309,5 @@ struct GoalRow: View {
             (.planned, Color(nsColor: .tertiaryLabelColor))
         ]
         return order.flatMap { state, color in Array(repeating: color, count: tasks.count { $0.state == state }) }
-    }
-}
-
-/// A chat at work: its name, and what it does now in blue, or in orange that it needs the user. A click opens it, and a
-/// right-click ends its following or its waiting for a limit.
-struct AtWorkRow: View {
-    typealias Merge = (words: String, show: () -> Void)
-    let name: String, session: Session?, app: AppModel
-    /// Whether it is a task that waits for its turn.
-    var waits = false
-    /// Where its pull request is with the manager. A click shows that then, not the chat.
-    var merge: Merge?
-
-    var body: some View {
-        Button {
-            if let merge, !asks { merge.show() } else if let session { app.workbench.focus(session: session.id) }
-        } label: {
-            HStack(spacing: Metrics.gapWide) {
-                Text(verbatim: name).font(.ui(TextSize.row)).layoutPriority(1)
-                HStack(spacing: Metrics.gapTight) {
-                    if let agent = session?.agent { AgentLogo(app: app, agent: agent) }
-                    Text(verbatim: does).font(.ui(TextSize.row))
-                        .foregroundStyle(asks ? Color.textOrange : Color(nsColor: .textBlue))
-                }
-                Spacer(minLength: 0)
-            }
-            .lineLimit(1).padding(.horizontal, Metrics.gap).frame(minHeight: TextSize.of(Metrics.row))
-            .contentShape(Rectangle()).accessibilityElement(children: .combine)
-        }
-        .buttonStyle(PointerButtonStyle(flush: true)).disabled(session == nil)
-        .contextMenu {
-            if let session, session.followed {
-                Button(String(localized: "Stop Following")) {
-                    Task { await app.call(SessionFollow(id: session.id, on: false)) }
-                }
-            }
-            if let session, session.continueAt != nil {
-                Button(String(localized: "Cancel")) {
-                    Task { await app.call(SessionContinueAt(id: session.id, at: nil)) }
-                }
-            }
-        }
-    }
-
-    private var asks: Bool { session.map { [.waiting, .error].contains($0.shownStatus) } == true }
-    private var does: String {
-        if asks { return String(localized: "Needs you") }
-        if let merge { return merge.words }
-        if waits { return String(localized: "Starts next") }
-        if let session, let at = LimitStop.continues(session) {
-            return String(localized: "Continues at \(LimitStop.clock(at))")
-        }
-        return TreeDrawing.Look.does(session)
     }
 }
