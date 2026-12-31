@@ -103,7 +103,7 @@ extension TreeSay {
         var number = 0
         let (tree, kept) = try trees.keeping(files, in: id) { number = try $0.say(words, $1, aboutDraftOf: task) }
         do {
-            let about = "This is about draft \(number) of “\(task)”, a task of the tree \(id.prefix(8))."
+            let about = TreeAbout.draft(number, task: task).line(id)
             try trees.hands.ask(Trees.first(kept, "\(Trees.said(words, kept))\n\n\(about)"))
             return tree
         } catch {   // it never got there, so the draft still waits

@@ -4,9 +4,8 @@ import DesignKit
 import KelpKit
 import WorkbenchKit
 
-/// The "overview:" screen. What needs doing is typed over its list or in the chat with the agent that manages the
-/// goals, which takes the list's place when the user asks for it. Closed, the chat goes on, and what it asks comes up
-/// in the list by itself.
+/// The "overview:" screen: the list, and beside it the conversation that is open, with one field to write in. The
+/// manager's own chat takes its place when the user asks for it.
 @MainActor
 final class OverviewTab: TabContent {
     let uri: String
@@ -23,7 +22,14 @@ final class OverviewTab: TabContent {
         self.uri = uri
         self.app = app
         page = OverviewPageHost(OverviewView(app: app, place: place, field: field), place: place)
-        field.onSend = { [weak self] in self?.send($0) }
+        field.onSend = { [place, field] in
+            place.send(app, on: field.page)
+            // Typed and sent in one go, nothing else tells it.
+            field.said = place.drafts[field.page.key]?.said ?? Said()
+        }
+        field.onChange = { [place, field] in place.keep(field.said, on: field.page) }
+        field.onBlank = { [page] in page.answer() }
+        field.onClick = { [place] in place.stay() }
         // The chat is asked for from everywhere (`Workbench.chatOnPage`), and left by going to something else here.
         track(owner: self) { [app] in
             app.workbench.chatOnPage
@@ -43,8 +49,8 @@ final class OverviewTab: TabContent {
         // What the user went to takes the keyboard, so ↩ and Esc are for it.
         track(owner: self) { [place] in
             place.steps
-        } changed: { [page] _ in
-            page.follow()
+        } changed: { [weak self] _ in
+            self?.follow()
         }
     }
 
@@ -53,18 +59,29 @@ final class OverviewTab: TabContent {
     /// Whether it's talked to from the Mac too, and not only from a phone.
     static func talksHere(_ app: AppModel) -> Bool { app.settings[SettingKeys.overviewTalk] == "everywhere" }
 
-    /// The keyboard goes to the chat while it is shown, to what waits for the user, or to the field when nothing does.
+    /// The keyboard goes to the chat while it is shown, or else to the field.
     func focus() {
         // Asked for again right after it was left, the chat was never seen to be gone.
         if app.workbench.chatOnPage != nil, place.page != .chat { place.show(.chat) }
         if place.page == .chat {
             place.wantsChat = true
             pane?.takeFocus()
-        } else if Self.talksHere(app), OverviewNeed.all(app).isEmpty {
-            field.focus()
         } else {
-            page.focus()
+            place.rest()
+            if canType { field.focus() } else { page.focus() }
         }
+    }
+    /// Whether what is open has the field, or will once it is drawn.
+    private var canType: Bool {
+        let open = place.page == .desk ? place.now(OverviewNeed.all(app), app) : place.page
+        return open.isTalk && (open != .manager || Self.talksHere(app))
+    }
+    /// What the user went to takes the keyboard: its field, or the page where it has none.
+    private func follow() {
+        guard canType, let first = page.window?.firstResponder, (first as? NSTextView)?.isEditable != true,
+            first === page.window || (first as? NSView)?.isDescendant(of: page) == true
+        else { return page.follow() }
+        field.focus()
     }
 
     /// The chat goes from the page once another agent is picked to answer; one at work or with a question open is
@@ -74,27 +91,5 @@ final class OverviewTab: TabContent {
             ![.working, .waiting].contains(chat.status)
         else { return }
         app.workbench.chatOnPage = nil
-    }
-
-    /// Gives the manager what's typed, and shows the chat with it. What is refused goes back into the field. While it
-    /// asks something itself its chat opens instead, because the words would answer its question.
-    func send(_ said: Said) {
-        guard !field.sending else { return }
-        if let chat = app.workbench.overviewChat, chat.status == .waiting { return open(chat) }
-        field.sending = true
-        field.take()
-        let agent = app.workbench.overviewChat?.agent ?? app.settings[SettingKeys.overviewAgent]
-        let text = ChatDraft(text: said.words, files: said.files).message(to: agent)
-        Task { [field, app, place, steps = place.steps] in
-            defer { field.sending = false }
-            guard let chat = await app.call(OverviewSend(text: text)) else { return field.putBack(said) }
-            app.upsert(chat)
-            if place.steps == steps { open(chat) }   // or they went elsewhere meanwhile
-        }
-    }
-
-    private func open(_ chat: Session) {
-        place.wantsChat = true
-        app.workbench.chatOnPage = chat.id
     }
 }

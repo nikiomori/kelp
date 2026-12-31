@@ -64,12 +64,6 @@ import Testing
 private let now = Date()
 private func ago(_ minutes: Double) -> Date { now.addingTimeInterval(-minutes * 60) }
 
-@MainActor private func stage(_ app: AppModel, _ model: OverviewModel, _ place: OverviewPlace = .init()) -> Stage {
-    Stage(
-        app: app, model: model, place: place, answers: OverviewAnswers(),
-        desk: OverviewDesk(model.cards, app: app, since: model.today), costs: nil, wide: true)
-}
-
 /// What the manager found right is no question for the user: it is at work, by where it stands in the line.
 @MainActor @Test func aMergeOfTheManagersIsAtWork() throws {
     let (app, model) = withMerges(), place = OverviewPlace(), made = stage(app, model, place)
@@ -121,46 +115,13 @@ private func ago(_ minutes: Double) -> Date { now.addingTimeInterval(-minutes * 
     #expect(MergeStage.idle(merged: merged, works: works.map { madeTask("r", "Rename", state: $0) }) == says)
 }
 
-/// The last step of a task's way is what goes on with it now.
-@Test(
-    arguments: [
-        (.merging, true, "Merging with 2 others", "One test run for all 3, about 2 minutes left", .runs),
-        (.merging, false, "The manager checks it", nil, .runs), (.merged, true, "Merged", nil, .done),
-        (.ready, true, "You merge it", nil, .asks), (.stuck, true, "Stuck", "No network", .asks),
-        (.working, false, "The manager sent it back", "Claude is changing it", .runs)
-    ] as [(TreeTask.State, Bool, String, String?, TaskStep.Mark)])
-@MainActor func whatGoesOnWithATask(
-    state: TreeTask.State, checked: Bool, words: String, more: String?, mark: TaskStep.Mark
-) throws {
-    let (app, _) = withMerges()
-    changeGoal(app, "four") { tree in
-        (tree.tasks[1].state, tree.tasks[1].note) = (state, state == .stuck ? "No network" : nil)
-        if !checked { tree.tasks[1].check = TreeCheck(head: "141141") }
-        if state == .working { tree.tasks[1].check?.back = ago(1) }
-    }
-    let task = try #require(app.trees.first?["share"])
-    let steps = TaskStep.all(task, agent: "Claude", lines: MergeLine.all(app)), last = try #require(steps.last)
-    #expect(last.words == words && last.more == more && last.mark == mark)
-    #expect(steps.dropLast().allSatisfy { $0.mark == .done })
-}
-
-/// The one that waits says for which.
-@MainActor @Test func theNextOneSaysWhatItWaitsFor() throws {
-    let (app, _) = withMerges(), task = try #require(app.trees.first?["night"])
-    let last = TaskStep.all(task, agent: "Codex", lines: MergeLine.all(app)).last
-    #expect(last == TaskStep(mark: .runs, words: "Merges next", more: "Same file as #142"))
-}
-
-/// Each page says all of it: who goes in with whom, and what became of a task from the draft on.
+/// The line of merges says who goes in with whom, and a task's conversation what became of it from the OK on.
 @MainActor @Test func theMergesAndATasksWayAreTold() throws {
     let (app, model) = withMerges(proof: TreeProof(before: "/b.png", after: "/a.png", video: "/v.mp4"))
     let place = OverviewPlace()
     func words(_ page: OverviewPlace.Page) -> String {
         place.show(page)
-        let view = NSHostingView(
-            rootView: OverviewView(app: app, model: model, place: place).frame(width: 1200, height: 900))
-        view.layoutSubtreeIfNeeded()
-        return spoken(in: view).compactMap(\.spokenWords).joined(separator: "\n")
+        return pageWords(app, model, place, width: 1300)
     }
     let merges = words(.merges)
     for part in [
@@ -169,10 +130,9 @@ private func ago(_ minutes: Double) -> Date { now.addingTimeInterval(-minutes * 
     ] { #expect(merges.contains(part), "\(part)") }
     let task = words(.task("four", "share"))
     for part in [
-        "tide, pull request #141", "Open the Pull Request", "You approved draft 2",
-        "Beside the name, Also as a picture", "Claude Code built it", "6 files, +212 −18",
-        "Pictures and a video are in", "All 3 points of the draft are there, all 5 checks passed",
-        "Merging with 2 others", "Before", "After", "Video"
+        "tide, #141", "Open Pull Request", "to Claude Code", "OK, build it: Beside the name, Also as a picture",
+        "Done.", "All 3 points of the draft are there, all 5 checks passed", "Merging", "Before", "After", "Video",
+        "Message Claude Code"
     ] { #expect(task.contains(part), "\(part)") }
 }
 

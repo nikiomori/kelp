@@ -355,7 +355,7 @@ private struct ChatEnd: View {
         }
         let new = model.newTasks
         ForEach(new) { tree in
-            NewTasks(app: model.app, tree: tree, isLast: tree.id == new.last?.id)
+            ChatNewTasks(app: model.app, tree: tree, isLast: tree.id == new.last?.id)
                 .padding(.horizontal, Metrics.chatGap)
         }
         .onChange(of: new.last.map { "\($0.id) \($0.revision)" }, initial: true) { model.tasksCame = Date() }

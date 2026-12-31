@@ -79,7 +79,7 @@ struct OverviewDesk {
                 let at = trees.lazy.filter { $0.isList && !$0.state.isOver }.compactMap { tree in
                     tree.tasks.first { !$0.state.isOver && app.chat(of: $0)?.id == card.session.id }.map { (tree, $0) }
                 }.first
-                return OverviewWork(session: card.session, tree: at?.0, task: at?.1, place: card.project)
+                return OverviewWork(session: card.session, tree: at?.0, task: at?.1)
             } + passed.filter { $0.tree?.isList == true }
             + trees.filter { $0.isList && !$0.state.isOver }.flatMap { tree in
                 tree.tasks.filter(waitsForItsTurn).map {
@@ -100,15 +100,8 @@ struct OverviewDesk {
         }
     }
 
-    /// The tasks of a goal that somebody is at.
-    func works(of tree: TaskTree, _ app: AppModel) -> [OverviewWork] {
-        guard !tree.state.isOver else { return [] }
-        return tree.tasks.map { task in
-            OverviewWork(
-                session: app.chat(of: task), tree: tree, task: task,
-                isPassedOn: passedOn.contains("\(tree.id)/\(task.id)"))
-        }.filter { $0.isPassedOn || $0.task?.isAtWork == true }
-    }
+    /// Whether the manager is at `task`: at what the user said about its draft, or at why it is stuck.
+    func isPassedOn(_ task: TreeTask, in tree: TaskTree) -> Bool { passedOn.contains("\(tree.id)/\(task.id)") }
 
     /// Whether a finished chat of a goal's task was put away with its workspace.
     static func isPutAway(_ chat: Session, _ app: AppModel) -> Bool {

@@ -14,7 +14,8 @@ struct OverviewHelpers: View {
     var body: some View {
         StageFrame {
             StageHead(
-                app: app, agent: stage.managerAgent, words: String(localized: "Manager"), chat: stage.openManager,
+                app: app, agent: stage.managerAgent, words: String(localized: "Manager"),
+                chat: { [place = stage.place] in place.show(.manager) },
                 back: stage.back)
         } content: {
             section(String(localized: "Helpers")) {

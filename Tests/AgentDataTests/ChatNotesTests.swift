@@ -90,12 +90,16 @@ func workInTheBackgroundIsANote(summary: String, status: String?, note: ChatNoti
     // The id is for the agent.
     for from in ["Log in E5FE0FE1", "Log in"] {
         let kelp = user("<kelp from=\"\(from)\" status=\"done\">\nIt works.\n</kelp>")
-        #expect(try notes([kelp]) == [ChatNotice(.message, "It works.", from: "Log in")])
+        var note = ChatNotice(.message, "It works.", from: "Log in")
+        note.fromId = from == "Log in" ? nil : "E5FE0FE1"
+        #expect(try notes([kelp]) == [note])
     }
     // Pictures that go with it stand before it: as marks in Claude Code's file, as paths in others'.
     for pictures in ["[Image #1] ", "/tmp/sea.png ", #"@"/tmp/a b.png" /tmp/c\ d.png "#] {
         let kelp = user(pictures + "<kelp from=\"Task tree E5FE0FE1\" status=\"news\">\nThis one.\n</kelp>")
-        #expect(try notes([kelp]) == [ChatNotice(.message, "This one.", from: "Task tree")], "\(pictures)")
+        var note = ChatNotice(.message, "This one.", from: "Task tree")
+        note.fromId = "E5FE0FE1"
+        #expect(try notes([kelp]) == [note], "\(pictures)")
     }
 }
 

@@ -7,8 +7,9 @@ import WorkbenchKit
 /// An agent's logo in a line of text.
 struct AgentLogo: View {
     let app: AppModel, agent: String
+    var side = Metrics.markMenu
     var body: some View {
-        let side = TextSize.of(Metrics.markMenu)
+        let side = TextSize.of(side)
         if let icon = app.catalog.icon(agent, size: side) {
             Image(nsImage: icon).resizable().scaledToFit().frame(width: side, height: side).accessibilityHidden(true)
         }

@@ -3,18 +3,18 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The chats that finished today, those not looked at yet in bold. The rest are behind a line.
+/// The chats that finished today, those not looked at yet first. The rest are behind a line.
 struct FinishedChats: View {
     static let fold = 6
-    let cards: [OverviewCard], app: AppModel
+    let cards: [OverviewCard], stage: Stage
     @State private var unfolded = false
 
     var body: some View {
         let most = FoldLine.shown(cards.count, most: max(Self.fold, cards.count { $0.session.isNews }))
-        ForEach(unfolded ? cards : Array(cards.prefix(most))) { FinishedChat(card: $0, app: app) }
+        ForEach(unfolded ? cards : Array(cards.prefix(most))) { FinishedChat(card: $0, stage: stage) }
         if cards.count > most {
             FoldLine(
-                rest: unfolded ? 0 : cards.count - most, indent: Metrics.chatGap,
+                rest: unfolded ? 0 : cards.count - most, indent: OverviewRow.indent,
                 height: TextSize.of(Metrics.rowSection)
             ) {
                 unfolded.toggle()
@@ -23,33 +23,28 @@ struct FinishedChats: View {
     }
 }
 
-/// A chat that finished, and when. Its last words and what it changed are in its tooltip. One that was put away with
-/// its workspace says under the pointer that a click brings it back.
+/// A chat that finished, its last words and when. The words of one not looked at yet are lit, and what it changed is
+/// in its tooltip.
 struct FinishedChat: View {
-    let card: OverviewCard, app: AppModel
-    @State private var hovered = false
+    let card: OverviewCard, stage: Stage
+    private var app: AppModel { stage.app }
     private var s: Session { card.session }
 
     var body: some View {
-        let away = OverviewDesk.isPutAway(s, app)
-        RowButton {
-            Task { await OverviewDesk.open(s, app) }
-        } label: {
-            OverviewRow(
-                app: app, agent: s.agent, name: name, weight: s.isNews ? .semibold : .regular, project: card.project,
-                does: away && hovered ? String(localized: "Bring Back") : "", time: LimitStop.clock(card.since))
-        }
-        .onHover { hovered = $0 }
-        .accessibilityHint(away ? String(localized: "Bring Back") : "")
-        .help([name, Self.changed(card), Self.says(card)].filter { !$0.isEmpty }.joined(separator: "\n"))
+        let page = OverviewPlace.Page(of: s, app)
+        OverviewRow(
+            app: app, agent: s.agent, name: s.role == .overview ? String(localized: "Manager") : s.displayTitle,
+            words: OverviewRow.line(Self.says(card)), color: s.isNews ? .primary : .secondary,
+            time: LimitStop.clock(card.since), isOpen: stage.isOpen(page)
+        ) { [place = stage.place] in place.show(page) }
+        .help([s.displayTitle, Self.changed(card), Self.says(card)].filter { !$0.isEmpty }.joined(separator: "\n"))
         .contextMenu {
+            OpenChat(chat: s, app: app)
             if Self.follows(card, app.sessions) {
                 Button(String(localized: "Follow to Merge")) { Task { await app.call(SessionFollow(id: s.id)) } }
             }
         }
     }
-
-    private var name: String { s.role == .overview ? String(localized: "Agents Overview") : s.displayTitle }
 
     /// Whether it can be told to see its pull request through: open on GitHub, no draft, and no other chat's already.
     static func follows(_ card: OverviewCard, _ chats: [Session]) -> Bool {

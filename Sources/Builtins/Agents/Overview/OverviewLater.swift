@@ -8,11 +8,10 @@ struct KeptRow: View {
     let stage: Stage, tree: TaskTree
 
     var body: some View {
-        RowButton {
-            stage.place.show(.goal(tree.id))
-        } label: {
-            OverviewRow(app: stage.app, agent: stage.managerAgent, name: tree.name, project: stage.project(tree))
-        }
+        OverviewRow(
+            app: stage.app, agent: stage.managerAgent, name: tree.name, words: stage.project(tree),
+            isOpen: stage.isOpen(.goal(tree.id))
+        ) { [place = stage.place] in place.show(.goal(tree.id)) }
         .contextMenu { StopGoal(tree: tree, app: stage.app) }
     }
 }
@@ -26,13 +25,9 @@ struct LaterRow: View {
     private var on: Bool { app.settings[SettingKeys.overviewTalk] != "off" }
 
     var body: some View {
-        RowButton {
-            app.extensions.run("routines.edit", ["id": .string(routine.id)])
-        } label: {
-            OverviewRow(
-                app: app, agent: agent, name: routine.name, project: Self.place(routine, app),
-                time: on ? Self.next(routine) : routine.schedule())
-        }
+        OverviewRow(
+            app: app, agent: agent, name: routine.name, words: on ? Self.next(routine) : routine.schedule()
+        ) { [app, routine] in app.extensions.run("routines.edit", ["id": .string(routine.id)]) }
         .help([Self.place(routine, app), Self.when(routine, on: on)].joined(separator: "\n"))
         .contextMenu {
             Button(String(localized: "Run Now")) { Task { await app.call(RoutineRun(id: routine.id)) } }

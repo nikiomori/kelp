@@ -32,6 +32,8 @@ public struct ChatNotice: Codable, Sendable, Equatable {
     }
     public var kind: Kind
     public var text: String?, from: String?
+    /// The first letters of an id, where `from` has one: a chat's, or a task tree's.
+    public var fromId: String?
     /// What it unfolds to.
     public var more: String?
     public var answer: String?

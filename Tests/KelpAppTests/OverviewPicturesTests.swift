@@ -64,7 +64,7 @@ func thePageInPictures() async throws {
     }
     func show(_ id: String) throws {
         let needs = OverviewNeed.all(app)
-        place.show(try #require(needs.first { $0.id == id }))
+        place.show(try #require(needs.first { $0.id == id }), app)
     }
     try await shoot("plan")
     try await shoot("plan-narrow", width: 700, height: 1500)

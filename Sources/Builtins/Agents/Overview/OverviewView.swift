@@ -4,18 +4,16 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The "overview:" screen (Window › Agents Overview), which belongs to no project: one list. At its top is the field
-/// for what needs doing, and under it what the manager did last. Then comes what waits for the user, the first of it
-/// open, who is at work, what comes later and what is done (`OverviewList`). A goal, the merges, the day and the chat
-/// with the manager take the page's place, with a way back.
+/// The "overview:" screen (Window › Agents Overview), which belongs to no project. At the left is the list of what
+/// waits for the user, who is at work and what is done, and beside it the conversation that is open (`TalkPage`). The
+/// merges, the day and the manager's own chat stand in that one's place. In a narrow window it is one at a time.
 struct OverviewView: View {
-    /// The widest the list and the pages in its place run, and the least that has room for things side by side.
-    static let column: CGFloat = 740, wide: CGFloat = 600
+    /// The widest a page beside the list runs, the least that has room for things side by side, and the least for the
+    /// list beside a conversation.
+    static let column: CGFloat = 740, wide: CGFloat = 460, beside: CGFloat = 720
     let app: AppModel
-    /// Where what needs doing is typed, while it can be used here (`OverviewTab.talksHere`).
     let field: OverviewField?
     @State private var model: OverviewModel
-    @State private var answers = OverviewAnswers()
     /// What it shows.
     let place: OverviewPlace
 
@@ -35,7 +33,7 @@ struct OverviewView: View {
     var body: some View {
         GeometryReader { room in
             // Drawn again as time passes, because the waits get longer and a plan is whole while nothing else changes.
-            TimelineView(.periodic(from: .now, by: 30)) { _ in page(wide: room.size.width >= Self.wide) }
+            TimelineView(.periodic(from: .now, by: 30)) { _ in page(room.size.width) }
         }
         .fontDesign(app.themes.chromeDesign)
         .watchingPlans(app)
@@ -50,73 +48,71 @@ struct OverviewView: View {
         .onDisappear { model.stop() }
     }
 
-    private func page(wide: Bool) -> some View {
-        // What Overview told by itself is news here, unless its chat is open in the page's place.
+    private func page(_ width: CGFloat) -> some View {
+        // What Overview told by itself is news here, unless its chat is open on the page.
         let told = model.told(beside: app.workbench.chatOnPage).map { [$0] } ?? []
         let cards = model.cards, desk = OverviewDesk(cards + told, app: app, since: model.today)
-        let at = place.stop(in: desk.needs, done: answers.sent), need = at.map { desk.needs[$0] }
+        let beside = width >= TextSize.of(Self.beside), left = beside ? TextSize.of(TalkList.width) : 0
         let stage = Stage(
-            app: app, model: model, place: place, answers: answers, desk: desk, costs: model.costs(with: cards),
-            wide: wide)
-        return OverviewStage(stage: stage, field: field, need: need)
-            .onChange(of: need?.question) { answers.moved = Date() }
-            .onChange(of: place.page) { answers.moved = Date() }
-            .onChange(of: [need?.id, at.map(String.init)], initial: true) {
-                if let need, let at { place.hold(need, at: at) }
+            app: app, model: model, place: place, desk: desk, costs: model.costs(with: cards),
+            wide: width - left >= TextSize.of(Self.wide), beside: beside)
+        let now = place.now(desk.needs, app)
+        return HStack(spacing: 0) {
+            if beside {
+                TalkList(stage: stage).frame(width: left)
+                Divider()
             }
-            .onChange(of: desk.needs.map(\.question)) {
-                answers.keep(desk.needs)
-                place.arrive(desk.needs, done: answers.sent)
+            if beside || place.page != .desk {
+                OverviewStage(stage: stage, field: field, page: now)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            } else {
+                TalkList(stage: stage)
             }
-            .onChange(of: app.trees.filter { $0.state != .stopped }.map(\.id)) { old, now in
-                place.leave(Set(old).subtracting(now))
-            }
+        }
+        .onChange(of: now, initial: true) {
+            place.answers.moved = Date()
+            place.hold(now, desk.needs)
+        }
+        .onChange(of: stage.asks(on: now).map(\.question)) { place.answers.moved = Date() }
+        .onChange(of: desk.needs.map(\.question)) {
+            place.answers.keep(desk.needs)
+            place.hold(now, desk.needs)
+        }
+        .onChange(of: app.trees.filter { $0.state != .stopped }.map(\.id) + app.sessions.map(\.id)) { old, now in
+            place.leave(Set(old).subtracting(now))
+        }
     }
 }
 
-/// The list, or what stands in its place now.
+/// What stands beside the list.
 struct OverviewStage: View {
-    let stage: Stage, field: OverviewField?
-    /// What waits for the user and is open in the list.
-    let need: OverviewNeed?
+    let stage: Stage, field: OverviewField?, page: OverviewPlace.Page
 
     var body: some View {
-        switch stage.place.page {
-        case .desk: list
-        case .goal(let id):
-            if let tree = stage.app.trees.first(where: { $0.id == id && $0.state != .stopped }) {
-                GoalWork(stage: stage, tree: tree).id(id)
-            } else {
-                list   // it is gone: stopped, or over for two weeks
-            }
-        case .task(let id, let task):
-            if let tree = stage.app.trees.first(where: { $0.id == id && $0.state != .stopped }), let task = tree[task],
-                task.state != .dropped
-            {
-                TaskStage(stage: stage, tree: tree, task: task).id("\(id)/\(task.id)")
-            } else {
-                list
-            }
+        switch page {
         case .merges: MergeStage(stage: stage)
         case .today, .week: OverviewDays(stage: stage)
         case .helpers: OverviewHelpers(stage: stage)
         case .project(let id):
-            if let project = stage.app.repo(id) {
-                ProjectStage(stage: stage, project: project).id(id)
-            } else {
-                list   // it left Kelp
-            }
+            if let project = stage.app.repo(id) { ProjectStage(stage: stage, project: project).id(id) } else { manager }
         case .chat:
             if let manager = stage.app.workbench.overviewChat {
                 ManagerChat(stage: stage, chat: manager)
             } else {
-                list
+                manager
+            }
+        case .desk, .manager, .goal, .task, .lone:
+            if let subject = TalkSubject(page, stage.app) {
+                TalkPage(stage: stage, page: page, subject: subject, field: field)
+            } else {
+                manager   // it is gone: stopped, over for two weeks, or its project left Kelp
             }
         }
     }
 
-    private var list: some View {
-        ScrollView { OverviewList(stage: stage, field: field, open: need?.id).inColumn() }
+    private var manager: some View {
+        TalkPage(
+            stage: stage, page: .manager, subject: .manager(stage.app.workbench.overviewChat), field: field)
     }
 }
 

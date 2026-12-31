@@ -157,10 +157,7 @@ extension OneAtATime {
         @Test func anAnswerOnTheStageWaitsForItsNewWords() async throws {
             let (app, told, _) = rig([asks("a")])
             ChatModel.translate("a", true, in: app)
-            let model = OverviewModel(app: app), answers = OverviewAnswers()
-            let stage = Stage(
-                app: app, model: model, place: OverviewPlace(), answers: answers,
-                desk: OverviewDesk(model.cards, app: app, since: model.today), costs: nil, wide: false)
+            let stage = stage(app, OverviewModel(app: app)), answers = stage.answers
             let page = NSHostingView(
                 rootView: ChatAsks(stage: stage, need: .chat(app.sessions[0]), session: app.sessions[0]))
             let window = NSWindow(

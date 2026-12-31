@@ -85,7 +85,7 @@ extension Trees {
 
     /// What the user said, for an agent to read: they may have sent pictures alone.
     static func said(_ words: String, _ files: [String]?) -> String {
-        words.allSatisfy(\.isWhitespace) && files?.isEmpty == false ? "(They sent only the picture.)" : words
+        words.allSatisfy(\.isWhitespace) && files?.isEmpty == false ? TreeAbout.onlyPicture : words
     }
 }
 
