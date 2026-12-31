@@ -15,6 +15,8 @@ extension BrowserPlace {
             .filter { !$0.1.isEmpty && known.insert($0.1).inserted }
     }
 
+    func preview(_ url: URL, size: NSSize, ground: NSColor) -> NSView { PagePreview(url, size: size, ground: ground) }
+
     func read(_ address: String) async -> PageText? {
         let open = openPages.first { BrowserTab.shared(URL(string: $0.address)) == address.withoutWords }
         if let open, let tab = live[open.id] {
@@ -38,12 +40,17 @@ final class PageVisit: NSObject, WKNavigationDelegate {
     private let web: WKWebView
     private var arrival: CheckedContinuation<Bool, Never>?
 
-    override init() {
+    /// Such a visitor's browser.
+    static func setup() -> WKWebViewConfiguration {
         let setup = WKWebViewConfiguration.pooled()
         setup.websiteDataStore = .nonPersistent()
         setup.applicationNameForUserAgent = BrowserTab.safariName
         setup.mediaTypesRequiringUserActionForPlayback = .all
-        web = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 800), configuration: setup)
+        return setup
+    }
+
+    override init() {
+        web = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 800), configuration: Self.setup())
         super.init()
         web.navigationDelegate = self
     }

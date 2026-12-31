@@ -17,7 +17,7 @@ struct ChatSelection: NSViewRepresentable {
 /// Behind an answer, as large as it: draws what is selected and copies it.
 final class ChatSelectionView: NSView {
     /// A text, laid out as the field SwiftUI puts over it to select in does.
-    @MainActor private struct Laid {
+    @MainActor struct Laid {
         let field: NSTextField, storage: NSTextStorage, layout = NSLayoutManager(), box: NSTextContainer
         init(_ field: NSTextField) {
             (self.field, storage) = (field, NSTextStorage(attributedString: field.attributedStringValue))
