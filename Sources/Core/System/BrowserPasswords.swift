@@ -8,9 +8,10 @@ import os
 /// password, nor for the list of them.
 /// Limit: the whole item is written again at each change, which is nothing for a few thousand passwords.
 package actor BrowserPasswords {
-    package struct Login: Codable, Hashable, Sendable {
+    package struct Login: Codable, Hashable, Sendable, Identifiable {
         package let origin: String
         package let username: String
+        package var id: Self { self }
 
         package init?(site: String, username: String) {
             let site = site.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -64,62 +65,6 @@ package actor BrowserPasswords {
         origin.range(of: "://").map { String(origin[$0.upperBound...]) } ?? origin
     }
 
-    /// What one Keychain item holds, in the form Kelp 0.28.2 reads: a login's rule is saved as one of the tags that
-    /// version starts with, and none while the user hasn't decided.
-    /// Limit: 0.28.2 knows no password managers. If it saves anything, `lent`, `manager` and `waits` are gone.
-    private struct Vault: Codable {
-        struct Item: Codable {
-            var login: Login, password: String, tags: [String] = []
-            var made: Date?
-            var used: Date?
-            var maker: Chat?, purpose: String?, user: Chat?
-            /// When the user answered Always Allow in an earlier Kelp (`settle`).
-            var allowed: Date?
-            var manager: String?
-            /// The password manager it moves to once that is open.
-            var waits: String?
-
-            /// What agents may do with it; nil until the user says so (`untagged`).
-            var rule: Rule? {
-                get { tags.isEmpty ? nil : Tag.all.first { [$0.name] == tags }?.rule ?? .hidden }
-                set { tags = Tag.names(newValue) }
-            }
-        }
-        struct Tag: Codable {
-            let name: String, rule: Rule
-            /// Those of a new vault in 0.28.2, one for each rule.
-            static let all = [
-                Tag(name: "Work", rule: .ask), Tag(name: "Test accounts", rule: .use),
-                Tag(name: "Private", rule: .hidden)
-            ]
-            static func names(_ rule: Rule?) -> [String] { all.filter { $0.rule == rule }.map(\.name) }
-        }
-        var items: [Item] = [], tags = Tag.all
-        /// What agents may do with a login the user hasn't decided on. Named when passwords had tags.
-        var untagged = Rule.ask
-        /// The sites the user never wants to be asked about saving for. Optional, as a vault from before has none.
-        var never: [String]?
-        /// Where the user signed in, the latest first. Optional for the same reason.
-        var signIns: [SignIn]?
-        /// Logins of the user's password manager that they decided on: the rule and when it was used, with no
-        /// password. Apart from `items`, so nothing fills, exports or counts one as saved here.
-        var lent: [Item]?
-
-        /// Gives each login the rule its tags have in this vault, where an earlier Kelp may have saved the user's own:
-        /// the strictest one's, or the user's Always Allow where none hides it. A tag the vault doesn't know hides the
-        /// login, the safe way to be wrong. One this version saved stays as it is.
-        mutating func settle() {
-            func ruled(_ item: Item) -> Item {
-                var item = item
-                let rule = item.tags.map { name in tags.first { $0.name == name }?.rule ?? .hidden }.max()
-                item.rule = item.allowed != nil && (rule ?? untagged) != .hidden ? .use : rule
-                item.allowed = nil
-                return item
-            }
-            (items, lent, tags) = (items.map(ruled), lent?.map(ruled), Tag.all)
-        }
-    }
-
     package func entries() throws -> [Entry] {
         let vault = try read()
         return Self.listed(vault.items, in: vault)
@@ -131,20 +76,38 @@ package actor BrowserPasswords {
         return Self.listed((vault.lent ?? []).filter { !saved.contains($0.login) }, in: vault)
     }
 
-    /// Notes that the user let agents use `login`, whose password stays in `manager`.
-    package func lend(_ login: Login, from manager: String) throws {
-        try change { vault in
-            var item = vault.lent?.first { $0.login == login } ?? .init(login: login, password: "", made: .now)
-            (item.manager, item.rule) = (manager, .use)
-            vault.lent = (vault.lent ?? []).filter { $0.login != login } + [item]
+    /// Kelp's own logins and those of the user's managers (`theirs`), each with what the user decided on it. A login
+    /// that Kelp has too is Kelp's. A manager that is closed is there with those the user decided on.
+    package func entries(with theirs: [Theirs]) throws -> [Entry] {
+        var vault = try read()
+        if vault.settle(theirs) { try change { _ = $0.settle(theirs) } }
+        var taken = Set(vault.items.map(\.login)), all = vault.items
+        let lent = Dictionary((vault.lent ?? []).map { ($0.login, $0) }) { $1 }
+        for one in theirs {
+            let logins = one.logins ?? lent.values.filter { $0.manager == one.manager }.map(\.login)
+            for login in logins where taken.insert(login).inserted {
+                let kept = lent[login].flatMap { $0.manager == one.manager ? $0 : nil }
+                all.append(kept ?? .init(login: login, password: "", manager: one.manager))
+            }
         }
+        return Self.listed(all, in: vault)
+    }
+
+    /// What the user decided on logins of `manager`: each by the name it is listed under (`listed`), or by the page
+    /// they allowed it on (`here`) until the list has settled that.
+    package func rules(of logins: [(listed: Login, here: Login)], in manager: String) throws -> [Rule] {
+        let vault = try read()
+        let rules = Dictionary(
+            (vault.lent ?? []).filter { $0.manager == manager }.map { ($0.login, $0.rule ?? vault.untaggedElsewhere) }
+        ) { $1 }
+        return logins.map { rules[$0.listed] ?? rules[$0.here] ?? vault.untaggedElsewhere }
     }
 
     private static func listed(_ items: [Vault.Item], in vault: Vault) -> [Entry] {
         items.map { item in
             Entry(
                 login: item.login, made: item.made, used: item.used, maker: item.maker, purpose: item.purpose,
-                user: item.user, rule: item.rule ?? vault.untagged, manager: item.manager, waits: item.waits)
+                user: item.user, rule: vault.rule(of: item), manager: item.manager, waits: item.waits)
         }.sorted { ($0.login.origin, $0.login.username) < ($1.login.origin, $1.login.username) }
     }
 
@@ -181,11 +144,18 @@ package actor BrowserPasswords {
     }
 
     /// Notes that a saved password belongs in the user's `manager` and is here until that takes it; nil: it stays here.
-    package func wait(_ login: Login, for manager: String?) throws { try change(login) { $0.waits = manager } }
+    package func wait(_ login: Login, for manager: String?) throws {
+        try change { $0.change(login) { $0.waits = manager } }
+    }
 
-    /// The passwords that wait for `manager`, and whether an agent made the account.
-    package func waiting(for manager: String) throws -> [(login: Login, password: String, byAgent: Bool)] {
-        try read().items.filter { $0.waits == manager }.map { ($0.login, $0.password, $0.maker != nil) }
+    /// A password that waits for a manager, and whether an agent made the account or it came from a file.
+    package struct Waiting: Sendable { package let login: Login, password: String, byAgent: Bool, imported: Bool }
+
+    package func waiting(for manager: String) throws -> [Waiting] {
+        try read().items.filter { $0.waits == manager }.map {
+            Waiting(
+                login: $0.login, password: $0.password, byAgent: $0.maker != nil, imported: $0.imported == true)
+        }
     }
 
     /// Forgets a password that its manager has now, unless it was changed here since. What agents may do with the login
@@ -211,14 +181,18 @@ package actor BrowserPasswords {
         )
     }
 
-    /// Takes in another manager's passwords, which the user hasn't decided on yet. One that is saved already stays as
-    /// it is. Returns how many came in.
+    /// Takes in another manager's passwords, which the user hasn't decided on yet: to stay, or until `manager` has
+    /// them. One that is saved already stays as it is. Returns how many came in.
     @discardableResult
-    package func add(_ rows: [PasswordFile.Row]) throws -> Int {
+    package func add(_ rows: [PasswordFile.Row], for manager: String? = nil) throws -> Int {
         var added = 0
         try change { vault in
             let saved = Set(vault.items.map(\.login)), new = rows.filter { !saved.contains($0.login) }
-            vault.items += new.map { .init(login: $0.login, password: $0.password, made: .now) }
+            vault.items += new.map {
+                .init(
+                    login: $0.login, password: $0.password, made: .now, waits: manager,
+                    imported: manager.map { _ in true })
+            }
             added = new.count
         }
         return added
@@ -280,8 +254,12 @@ package actor BrowserPasswords {
     func saved() throws -> [(login: Login, password: String)] { try read().items.map { ($0.login, $0.password) } }
 
     /// Notes that the password was filled into a page just now, for the agent of `chat` or for the user.
-    package func used(_ login: Login, by chat: Chat? = nil) throws {
-        try change(login) { ($0.used, $0.user) = (.now, chat) }
+    /// `manager`: where the password is, when that isn't Kelp.
+    package func used(_ login: Login, by chat: Chat? = nil, in manager: String? = nil) throws {
+        try change { vault in
+            manager.map { vault.note(login, in: $0) }
+            vault.change(login) { ($0.used, $0.user) = (.now, chat) }
+        }
     }
 
     package func remove(_ login: Login) throws {
@@ -291,17 +269,15 @@ package actor BrowserPasswords {
         }
     }
 
-    /// Says what agents may do with each of `logins`.
-    package func set(_ rule: Rule, for logins: Set<Login>) throws {
-        func ruled(_ item: Vault.Item) -> Vault.Item {
-            var item = item
-            if logins.contains(item.login) { item.rule = rule }
-            return item
+    /// Says what agents may do with each of `logins`. `managers` has where the password is, for those not in Kelp.
+    package func set(_ rule: Rule, for logins: Set<Login>, in managers: [Login: String] = [:]) throws {
+        try change { vault in
+            for (login, manager) in managers where logins.contains(login) { vault.note(login, in: manager) }
+            for login in logins { vault.change(login) { $0.rule = rule } }
         }
-        try change { ($0.items, $0.lent) = ($0.items.map(ruled), $0.lent?.map(ruled)) }
     }
 
-    /// What agents may do with a login the user hasn't decided on.
+    /// What agents may do with a login the user hasn't decided on. With a manager's they ask at the least.
     package func undecided() throws -> Rule { try read().untagged }
     package func setUndecided(_ rule: Rule) throws { try change { $0.untagged = rule } }
 
@@ -313,16 +289,6 @@ package actor BrowserPasswords {
     private static let turn = OSAllocatedUnfairLock()
     private static let account = "passwords"   // never a login's: those hold a newline
 
-    private func change(_ login: Login, _ body: (inout Vault.Item) -> Void) throws {
-        try change { vault in
-            if let at = vault.items.firstIndex(where: { $0.login == login }) {
-                body(&vault.items[at])
-            } else if var lent = vault.lent, let at = lent.firstIndex(where: { $0.login == login }) {
-                body(&lent[at])
-                vault.lent = lent
-            }
-        }
-    }
     private func change(_ body: (inout Vault) -> Void) throws {
         try Self.turn.withLockUnchecked {
             var vault = try load()
@@ -337,7 +303,7 @@ package actor BrowserPasswords {
     private func load() throws -> Vault {
         let found = try Keychain.find(matching: Keychain.query(service: service, account: Self.account))
         var vault = try found.map { try JSONDecoder().decode(Vault.self, from: Data($0.utf8)) } ?? Vault()
-        vault.settle()
+        vault.rulesFromTags()
         let old = try oldItems()
         guard !old.isEmpty else { return vault }
         // They go into the vault first and are deleted once they are there, so a stop in between loses nothing. One

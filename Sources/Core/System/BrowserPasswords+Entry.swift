@@ -37,6 +37,12 @@ extension BrowserPasswords {
         package var id: Login { login }
     }
 
+    /// The logins of a password manager of the user's, each under one address; nil while it can't say, as it is closed.
+    package struct Theirs: Equatable, Sendable {
+        package let manager: String, logins: [Login]?
+        package init(manager: String, logins: [Login]?) { (self.manager, self.logins) = (manager, logins) }
+    }
+
     /// A password nobody has to remember: 20 characters, three groups of six with a capital and a digit among them, as
     /// Apple's are, which sites' rules accept. Letters and digits that look alike are left out.
     package static func strong() -> String {

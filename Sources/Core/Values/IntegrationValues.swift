@@ -17,6 +17,8 @@ public enum GitHub {
     public struct PullRequest: Codable, Sendable, Equatable {
         public struct Checks: Codable, Sendable, Equatable {
             public var passed = 0, failed = 0, pending = 0
+            /// How long they took together, in seconds, once the last one ended.
+            public var took: TimeInterval?
             public init(passed: Int = 0, failed: Int = 0, pending: Int = 0) {
                 self.passed = passed
                 self.failed = failed

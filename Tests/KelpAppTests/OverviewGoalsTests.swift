@@ -447,6 +447,9 @@ func aChoiceSaysWhatFollows(choice: String, name: String, why: String?) {
     }
     #expect(desk().goals.map(\.id) == ["stations"] && desk().kept.isEmpty)
     #expect(desk().singles.map(\.id) == ["empty"] && desk().next.map(\.id) == ["typo"] && desk().atWork == 3)
+    #expect(desk().finished.map(\.id).contains("alerts"))
+    changeGoal(app, "two") { $0.tasks[0].chat = "alerts" }   // its turn is over, and its pull request not seen yet
+    #expect(desk().singles.map(\.id).contains("alerts") && !desk().finished.map(\.id).contains("alerts"))
 
     changeGoal(app, "two") { tree in
         for (i, chat) in ["alerts", "jump"].enumerated() {

@@ -47,6 +47,8 @@ public enum Paths {
     /// The folder Agents Overview's chat runs in.
     public static var overview: URL { overview(in: root) }
     public static func overview(in root: URL) -> URL { root.appendingPathComponent("overview") }
+    /// The folder with what the agents of Overview's tasks showed: drafts, and pictures of what they built.
+    public static func drafts(in root: URL) -> URL { root.appendingPathComponent("drafts") }
     /// The file that says why kelpd last failed to start. kelpd writes it, it is removed once a kelpd starts, and the
     /// app's banner shows it.
     public static func daemonError(in root: URL) -> URL { root.appendingPathComponent("kelpd.err") }

@@ -92,6 +92,17 @@ struct PasswordList {
     }
 }
 
+/// What stands for a password manager beside its logins; a key for Kelp's own (`name` is nil).
+struct ManagerMark: View {
+    let name: String?
+    var dimmed = false
+    var body: some View {
+        Image(systemName: name.map(LoginSources.symbol) ?? "key").font(.ui(TextSize.row))
+            .foregroundStyle(dimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color(nsColor: .textBlue)))
+            .frame(width: TextSize.of(Metrics.iconSlot))
+    }
+}
+
 struct PasswordsPage: View {
     let app: AppModel, store: UUID?
     private var book: PasswordBook { app.part { PasswordBook() } }
@@ -99,55 +110,51 @@ struct PasswordsPage: View {
     @State private var failed = false
     @State private var retries = 0
     @State private var hovered: BrowserPasswords.Login?
-    @State private var editor: Editor?
-    @State private var importing: PasswordImportSheet.Content?
-    @State private var exporting = false
+    @State private var replacing: BrowserPasswords.Login?
+    @State var adding = AddingPasswords()
+    @State private var unlocking = false
+    /// Whether the managers said what they have, or took too long to wait for: what they have comes when it comes.
+    @State private var settled = false
+    private var bitwarden: Bitwarden { .of(app) }
     private static let listWidth: CGFloat = 320
 
-    enum Editor: Hashable, Identifiable {
-        case add, replace(BrowserPasswords.Login)
-        var id: Self { self }
-        var login: BrowserPasswords.Login? { if case .replace(let login) = self { login } else { nil } }
-    }
+    /// What the list is read again for.
+    private struct Reading: Equatable { let changes: Int, retries: Int, theirs: [BrowserPasswords.Theirs] }
 
     var body: some View {
-        LoadingPage(String(localized: "Reading the passwords…"), until: list != nil || failed) {
+        LoadingPage(String(localized: "Reading the passwords…"), until: list != nil && settled || failed) {
             if let list { filled(list) } else { error }
         }
-        .task(id: [book.changes, retries]) { await read() }
-        .sheet(item: $editor) { editor in
-            PasswordEditor(replacing: editor.login, logins: list?.entries.map(\.login) ?? []) { login, password in
+        .task(id: LoginSources.connected(app).filter(\.isOpen).map(\.name)) {
+            let wait = Task {
+                try await Task.sleep(for: .seconds(1))
+                settled = true
+            }
+            await LoginSources.list(app)
+            wait.cancel()
+            settled = true
+        }
+        .task(id: Reading(changes: book.changes, retries: retries, theirs: LoginSources.theirs(app))) { await read() }
+        .sheet(isPresented: $unlocking) { UnlockCard(manager: bitwarden) { _ in unlocking = false } }
+        .sheet(item: $replacing) { login in
+            PasswordEditor(replacing: login, logins: []) { login, password in
                 try await BrowserPasswords(store: store).save(password, for: login)
-                list?.pick(login)
-                await book.change(store) { _ in }   // the others read again
+                await changed(login)
             }
         }
-        .sheet(item: $importing) { content in
-            PasswordImportSheet(content: content) { rows in
-                var count: Int?
-                await book.change(store) { count = try await $0.add(rows) }
-                return count
-            }
+        .sheet(isPresented: $adding.isOpen) {
+            AddPasswordsSheet(
+                app: app, store: store, logins: list?.entries.map(\.login) ?? [], added: changed, adding: adding)
         }
-        .sheet(isPresented: $exporting) {
-            PasswordExportSheet(count: list?.entries.count ?? 0) { Task { await book.export(store) } }
-        }
+        .onAppear { adding.comeBack() }
     }
 
-    private func additions(_ menu: NSMenu) {
-        menu.add(String(localized: "Add Password…")) { editor = .add }
-        menu.add(String(localized: "Import Passwords…")) { Task { await bringIn() } }
-        menu.addItem(.separator())
-        menu.add(String(localized: "Export Passwords…")) { exporting = true }
-    }
+    private func add() { (adding.step, adding.isOpen) = (.sources, true) }
 
-    private func bringIn() async {
-        guard let url = await PasswordImport.choose() else { return }
-        do {
-            importing = .found(try await PasswordImport.read(url, for: store))
-        } catch let error as PasswordFile.Unreadable {
-            importing = .refused(error)
-        } catch { Banner.show(error.localizedDescription, style: .error) }
+    /// Shows a login that was saved by hand.
+    private func changed(_ login: BrowserPasswords.Login) async {
+        list?.pick(login)
+        await book.change(store) { _ in }   // the others read again
     }
 
     private var error: some View {
@@ -159,12 +166,11 @@ struct PasswordsPage: View {
     }
 
     @ViewBuilder private func filled(_ list: PasswordList) -> some View {
-        if list.entries.isEmpty {
+        if list.entries.isEmpty, !bitwarden.isConnected {
             EmptyState(String(localized: "No Passwords"), symbol: "key") {
                 Text("Sign in to a site in the browser, or add a password here.")
             } actions: {
-                Button("Import Passwords…") { Task { await bringIn() } }
-                Button("Add Password…") { editor = .add }
+                Button("Add Passwords…", action: add)
             }
         } else {
             HStack(spacing: 0) {
@@ -172,8 +178,10 @@ struct PasswordsPage: View {
                 Divider()
                 let current = list.current
                 if let entry = current.first, current.count == 1 {
-                    PasswordDetail(app: app, store: store, entry: entry).id(entry.login)
+                    PasswordDetail(app: app, store: store, entry: entry) { unlocking = true }.id(entry.login)
                         .contextMenu { menu(entry) }
+                } else if list.entries.isEmpty {
+                    EmptyState(String(localized: "No Passwords"), symbol: "key")
                 } else if current.isEmpty {
                     EmptyState(String(localized: "No Matches"), symbol: "magnifyingglass")
                 } else {
@@ -189,12 +197,42 @@ struct PasswordsPage: View {
                 SearchField(
                     String(localized: "Search"),
                     text: Binding(get: { self.list?.needle ?? "" }, set: { self.list?.needle = $0 }))
-                MoreMenu("plus", tip: String(localized: "Add Passwords"), fill: additions)
+                Button(action: add) { Image(systemName: "plus") }
+                    .buttonStyle(IconButtonStyle(String(localized: "Add Passwords")))
             }
             .padding(.horizontal, Metrics.gapWide)
             rows(list)
+            if bitwarden.isConnected { foot.padding(.top, -Metrics.gapWide) }
         }
         .padding(.top, Metrics.gapWide)
+    }
+
+    /// Whether Bitwarden is open, and where a new password goes.
+    private var foot: some View {
+        VStack(spacing: 0) {
+            Divider()
+            VStack(alignment: .leading, spacing: Metrics.gap) {
+                HStack(spacing: Metrics.gap) {
+                    ManagerMark(name: bitwarden.name, dimmed: !bitwarden.isOpen)
+                    if bitwarden.isOpen { Text("Bitwarden is open") } else { Text("Bitwarden is locked") }
+                    Spacer(minLength: Metrics.gap)
+                    if bitwarden.isOpen {
+                        Button(String(localized: "Lock (manager)", defaultValue: "Lock")) { bitwarden.lock() }
+                    } else {
+                        Button("Unlock…") { unlocking = true }
+                    }
+                }
+                if bitwarden.isOpen {
+                    HStack(spacing: Metrics.gap) {
+                        ManagerMark(name: nil, dimmed: true)
+                        Text("New passwords go to Bitwarden")
+                    }
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .font(.ui(TextSize.row)).controlSize(.small).buttonStyle(BarButtonStyle())
+            .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gapWide)
+        }
     }
 
     private func rows(_ list: PasswordList) -> some View {
@@ -244,7 +282,7 @@ struct PasswordsPage: View {
                 }
                 Spacer(minLength: Metrics.gap)
                 if let manager = entry.manager {
-                    Text(verbatim: manager).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                    ManagerMark(name: manager).accessibilityLabel(Text("In \(manager)")).help(Text("In \(manager)"))
                 }
             }
             .padding(.horizontal, Metrics.gapWide)
@@ -263,20 +301,13 @@ struct PasswordsPage: View {
     }
 
     @ViewBuilder private func menu(_ entry: BrowserPasswords.Entry) -> some View {
-        let login = entry.login, lent = entry.manager != nil
+        let login = entry.login
         Button("Copy Username") { copyText(login.username) }
-        if lent {   // its password is the manager's: only what agents were allowed is Kelp's
-            Divider()
-            Button("Remove") { forget(login) }
-        } else {
-            Button("Replace Password…") { editor = .replace(login) }
+        if entry.manager == nil {   // the others are changed in their manager
+            Button("Replace Password…") { replacing = login }
             Divider()
             Button("Remove…") { remove(login) }
         }
-    }
-
-    private func forget(_ login: BrowserPasswords.Login) {
-        Task { await book.change(store) { try await $0.remove(login) } }
     }
 
     private func remove(_ login: BrowserPasswords.Login) {
@@ -295,10 +326,7 @@ struct PasswordsPage: View {
     private func read() async {
         let passwords = BrowserPasswords(store: store)
         do {
-            let lent = try await LoginSources.lent(passwords, app)
-            let entries = try await (passwords.entries() + lent).sorted {
-                ($0.login.origin, $0.login.username) < ($1.login.origin, $1.login.username)
-            }
+            let entries = try await passwords.entries(with: LoginSources.theirs(app))
             guard !Task.isCancelled else { return }
             var next = list ?? PasswordList()
             next.entries = entries

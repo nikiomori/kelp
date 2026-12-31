@@ -10,11 +10,19 @@ extension BrowserTab {
     /// Limit: these aren't public. Without them such a page keeps the keys, and Reload waits for it.
     @objc(_webViewWebProcessDidBecomeUnresponsive:)
     func webViewHangs(_ webView: WKWebView) {
-        asked.hangs = true
+        hangs(true)
+        takePointerBack()
         if asked.going != nil, let url = web.url { _ = leaveHanging(for: url) }
     }
     @objc(_webViewWebProcessDidBecomeResponsive:)
-    func webViewAnswers(_ webView: WKWebView) { asked.hangs = false }
+    func webViewAnswers(_ webView: WKWebView) { hangs(false) }
+    /// The line over the page says it, and goes with it.
+    func hangs(_ now: Bool) {
+        asked.hangs = now
+        stuck.show(now ? [String(localized: "This page isn’t answering")] : [])
+    }
+
+    var isHeard: Bool { failed == nil && webProcess != nil && !asked.hangs }
 
     /// Ends the process of a page that hangs, and goes to `url` in another, or loads the page again there. What was
     /// typed on it goes with it, so the user is asked first, as they are when its tab closes. Returns whether it hung.
@@ -31,7 +39,8 @@ extension BrowserTab {
                 return asked.going = web.load(URLRequest(url: url))
             }
             // It didn't crash: this isn't one of those after which Kelp gives up.
-            (asked.hangs, asked.next, asked.anew, asked.crashes) = (false, url, url == nil ? fromOrigin : nil, [])
+            hangs(false)
+            (asked.next, asked.anew, asked.crashes) = (url, url == nil ? fromOrigin : nil, [])
             kill(pid, SIGKILL)   // `webViewWebContentProcessDidTerminate` goes on
         }
         return true
@@ -42,6 +51,13 @@ extension BrowserTab {
         asked.quit = false
         let kept = reopening, next = asked.next
         (reopening, asked.next) = (nil, nil)
+        // The user knows of one that they opened again themselves.
+        if next == nil, kept == nil, asked.anew == nil, !holds.typed.isEmpty, !agentAnswers {
+            whenShown.run {
+                Banner.show(
+                    String(localized: "This page crashed and was opened again. What you typed on it is gone."))
+            }
+        }
         // As it was, a page that answers a form would send the form once more: a second order, a second payment.
         if let url = next ?? (holds.posted ? page.url : nil) {
             asked.going = web.load(URLRequest(url: url))

@@ -33,11 +33,7 @@ func fail(_ message: String, code: Int32 = 1) -> Never {
 nonisolated(unsafe) var args = Array(CommandLine.arguments.dropFirst())
 func flag(_ name: String) -> String? { args.take(after: name) }
 /// Every value of a flag given more than once (`--env A=1 --env B=2`).
-func all(_ name: String) -> [String] {
-    var values: [String] = []
-    while let value = flag(name) { values.append(value) }
-    return values
-}
+func all(_ name: String) -> [String] { args.takeAll(after: name) }
 /// `NAME=value` pairs as variables. A value may be empty (`ANTHROPIC_API_KEY=`); a pair without `=` stops the command.
 func variables(_ pairs: [String]) -> [String: String] {
     Dictionary(
@@ -50,6 +46,18 @@ func variables(_ pairs: [String]) -> [String: String] {
     ) { $1 }
 }
 func has(_ name: String) -> Bool { args.take(name) }
+
+/// Runs a program in this terminal and returns how it ended, 0 for well. This doesn't use `Process`, because it starts
+/// a process group of its own, which can't read this terminal and isn't stopped with this command.
+func runHere(_ words: [String]) -> Int32 {
+    let argv = words.map { strdup($0) } + [nil]
+    defer { argv.forEach { free($0) } }
+    var pid: pid_t = 0, status: Int32 = 0
+    let failed = posix_spawnp(&pid, words[0], nil, nil, argv, environ)
+    guard failed == 0 else { return failed }
+    while waitpid(pid, &status, 0) == -1 { guard errno == EINTR else { return -1 } }
+    return status
+}
 
 /// Returns the daemon binary beside this binary, wherever it was started from. argv[0] is a bare "kelp" when it came
 /// off the PATH (Homebrew's link), so the path is resolved instead.

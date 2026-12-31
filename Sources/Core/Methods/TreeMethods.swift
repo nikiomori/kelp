@@ -41,12 +41,14 @@ public struct TreeBegin: RPCMethod {
 }
 
 /// Gives a tree's agent the user's words about it: what to add or change. With no words it plans anew what hasn't
-/// started.
+/// started. With a `task` they are about that one's draft.
 public struct TreeSay: RPCMethod {
     public static let name = "tree.say"
     public typealias Result = TaskTree
-    public var id: String, words: String
-    public init(id: String, words: String) { (self.id, self.words) = (id, words) }
+    public var id: String, words: String, task: String?
+    public init(id: String, words: String, task: String? = nil) {
+        (self.id, self.words, self.task) = (id, words, task)
+    }
 }
 
 /// Gives a tree its short name (`TaskTree.title`).
@@ -89,18 +91,20 @@ public struct TreeAnswer: RPCMethod {
 }
 
 /// Adds a task, or rewrites the one of that id while it hasn't started: a field left out stays as it is. Either way it
-/// waits for the user's OK. `repoId` is the project it is in, when that isn't the tree's.
+/// waits for the user's OK. `repoId` is the project it is in, when that isn't the tree's, and `lands` whether the user
+/// sees a draft first.
 public struct TreePut: RPCMethod {
     public static let name = "tree.put"
     public typealias Result = TaskTree
     public var id: String, task: String
     public var title: String?, words: String?, done: String?, needs: [String]?, agent: String?, repoId: String?
+    public var lands: TreeTask.Landing?
     public init(
         id: String, task: String, title: String? = nil, words: String? = nil, done: String? = nil,
-        needs: [String]? = nil, agent: String? = nil, repoId: String? = nil
+        needs: [String]? = nil, agent: String? = nil, repoId: String? = nil, lands: TreeTask.Landing? = nil
     ) {
         (self.id, self.task, self.title, self.words) = (id, task, title, words)
-        (self.done, self.needs, self.agent, self.repoId) = (done, needs, agent, repoId)
+        (self.done, self.needs, self.agent, self.repoId, self.lands) = (done, needs, agent, repoId, lands)
     }
 }
 
@@ -128,4 +132,97 @@ public struct TreeTell: RPCMethod {
     public typealias Result = TaskTree
     public var id: String, words: String
     public init(id: String, words: String) { (self.id, self.words) = (id, words) }
+}
+
+/// How many of the tasks' agents work on this Mac, and on each server that has some, and how many may at once. Sent to
+/// whoever watches `agentPlaces`.
+public struct AgentPlacesEvent: RPCEvent, Equatable {
+    public static let name = "event.agentPlaces"
+    public var places: [AgentPlaces]
+    public init(places: [AgentPlaces]) { self.places = places }
+}
+
+/// Says how the work of a task that hasn't started will land (`TreeTask.lands`): the user's pick beside it.
+public struct TreeLand: RPCMethod {
+    public static let name = "tree.land"
+    public typealias Result = TaskTree
+    public var id: String, task: String, lands: TreeTask.Landing
+    public init(id: String, task: String, lands: TreeTask.Landing) {
+        (self.id, self.task, self.lands) = (id, task, lands)
+    }
+}
+
+/// Shows the user the draft of the task that `session` works on. Kelp keeps copies of its pictures and its page.
+public struct TreeShow: RPCMethod {
+    public static let name = "tree.show"
+    public typealias Result = TaskTree
+    public var session: String, draft: TreeDraft
+    public init(session: String, draft: TreeDraft) { (self.session, self.draft) = (session, draft) }
+}
+
+/// Has a task's agent draw it again, with what the user wants to be different.
+public struct TreeRevise: RPCMethod {
+    public static let name = "tree.revise"
+    public typealias Result = TaskTree
+    public var id: String, task: String, words: String
+    public init(id: String, task: String, words: String) { (self.id, self.task, self.words) = (id, task, words) }
+}
+
+/// The user's OK for draft `draft` of a task: its agent builds that, with the `option` picked and the `parts` that are
+/// on. Refused when there is a newer draft.
+public struct TreeApprove: RPCMethod {
+    public static let name = "tree.approve"
+    public typealias Result = TaskTree
+    public var id: String, task: String, draft: Int, option: String?, parts: [String]
+    public init(id: String, task: String, draft: Int, option: String? = nil, parts: [String] = []) {
+        (self.id, self.task, self.draft, self.option, self.parts) = (id, task, draft, option, parts)
+    }
+}
+
+/// Shows how the work of the task that `session` does looks, before and after. Kelp keeps copies of the files, and the
+/// ones from an earlier call go.
+public struct TreeProve: RPCMethod {
+    public static let name = "tree.prove"
+    public typealias Result = TaskTree
+    public var session: String, proof: TreeProof
+    public init(session: String, proof: TreeProof) { (self.session, self.proof) = (session, proof) }
+}
+
+/// Everything there is to judge a task's pull request by, as text: what was asked for, the draft the user said OK to,
+/// the pull request's own words, and what it changes as of the commit the manager was asked about. A large change comes
+/// in parts, and the text names the next one.
+public struct TreeReview: RPCMethod {
+    public static let name = "tree.review"
+    public typealias Result = String
+    public var id: String, task: String, part: Int?
+    public init(id: String, task: String, part: Int? = nil) { (self.id, self.task, self.part) = (id, task, part) }
+}
+
+/// The manager's word on a task's pull request as of `commit`: `right`, and Kelp merges it, or `words` go to its agent
+/// as what has to change.
+public struct TreeJudge: RPCMethod {
+    public static let name = "tree.judge"
+    public typealias Result = TaskTree
+    public var id: String, task: String, commit: String, right: Bool, words: String
+    public init(id: String, task: String, commit: String, right: Bool, words: String) {
+        (self.id, self.task, self.commit, self.right, self.words) = (id, task, commit, right, words)
+    }
+}
+
+/// Puts the work of the task that `session` does into the project's base branch, for a task that lands there by itself
+/// (`TreeTask.Landing.main`). Each call takes in what the base got since and names the commit to test. The call that
+/// says this one was `tested` pushes it.
+public struct TreeMain: RPCMethod {
+    public static let name = "tree.main"
+    public static var timeout: TimeInterval? { 900 }   // a push runs the project's own hooks
+    public struct Result: Codable, Sendable, Equatable {
+        /// The base branch, and the commit that is in it (`isIn`) or is to be tested. It is nil when `conflicts` has
+        /// the files that both changed, for the chat to resolve.
+        public var base: String, commit: String?, isIn: Bool, conflicts: [String]
+        public init(base: String, commit: String? = nil, isIn: Bool = false, conflicts: [String] = []) {
+            (self.base, self.commit, self.isIn, self.conflicts) = (base, commit, isIn, conflicts)
+        }
+    }
+    public var session: String, tested: String?
+    public init(session: String, tested: String? = nil) { (self.session, self.tested) = (session, tested) }
 }

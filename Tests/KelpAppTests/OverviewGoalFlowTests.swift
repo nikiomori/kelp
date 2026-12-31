@@ -89,6 +89,17 @@ import Testing
         try #require(find(words)).spokenPress()
     }
 
+    /// Types `words` in the field that hints `hint`, and returns what edits it.
+    func type(_ words: String, in hint: String) throws -> NSTextView {
+        func fields(_ view: NSView) -> [NSTextField] {
+            (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields)
+        }
+        main.window?.makeFirstResponder(try #require(fields(tab.view).first { $0.placeholderString == hint }))
+        let editor = try #require(main.window?.firstResponder as? NSTextView)
+        editor.insertText(words, replacementRange: editor.selectedRange())
+        return editor
+    }
+
     /// ↩ as the window gets it, which gives the main button's answer once the question has stood there for a moment.
     func pressReturn(held: Bool = false) throws {
         let window = try #require(main.window)
@@ -226,6 +237,92 @@ extension OneAtATime {
         #expect(try await waitFor(10) { isArmed() })
         try page.pressReturn()
         #expect(try await waitFor { try rig.daemon.store.tree(id)?.state == .running })
+    }
+
+    /// What the manager writes about a project comes up as it is written, and what the user says there is added to it as
+    /// they said it. Edit opens the file itself.
+    @Test func theManagersPageAboutAProjectIsReadAndAddedTo() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let page = try await GoalPage(rig), client = rig.client, id = rig.project.id
+        page.tab.place.show(.project(id))
+        #expect(try await waitFor(10) { page.find("Nothing yet.") != nil })
+        let path = try await client.call(
+            ProjectKnow(repoId: id, what: "The tide page.", places: ["Sources/Card: the station card"])
+        ).path
+        #expect(try await waitFor(10) { page.find("The tide page.") != nil && page.find("Nothing yet.") == nil })
+        #expect(page.find("What it is") != nil && page.find("Sources/Card the station card") != nil)
+        #expect(page.find("How work lands here") == nil)   // nothing is known about that
+
+        let editor = try page.type(
+            "Never change the colours", in: "Tell the manager something about \(rig.project.name)")
+        #expect(
+            try await waitFor {
+                editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+                return ProjectNotes(try await client.call(ProjectPage(repoId: id)).text)[.told]
+                    == ["- Never change the colours"]
+            })
+        #expect(try await waitFor { page.find("From you") != nil && page.find("Never change the colours") != nil })
+        try await page.press("Edit")
+        #expect(try await waitFor(10) { rig.app.workbench.focusedTab?.hasSuffix(path) == true })
+    }
+
+    /// A task that lands with a draft is looked at before it is built. What the user says about it goes to the manager,
+    /// and ↩ on the next draft has that one built, as it is picked there.
+    @Test func aDraftIsChangedAndThenBuilt() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let page = try await GoalPage(rig), client = rig.client, store = rig.daemon.store
+        let id = try await client.call(TreeBegin(repoId: rig.project.id, title: "Share", words: "Share a station")).id
+        let ready = try await client.call(
+            TreePut(id: id, task: "share", title: "Share", words: "Draw it.", done: "It is shared.", lands: .draft))
+        _ = try await client.call(TreeAllow(id: id, revision: ready.revision))
+        func task() throws -> TreeTask { try #require(try store.tree(id)?["share"]) }
+        #expect(try await waitFor(20) { try task().chat != nil })
+        let chat = try #require(try task().chat), need = "\(id)/share"
+        func show(_ words: String) async throws {
+            let draft = TreeDraft(
+                words: words, options: [.init(name: "At the top"), .init(name: "Under the card")],
+                parts: [.init(name: "Also as a picture", isOn: true), .init(name: "Copy the times", isOn: false)])
+            _ = try await client.call(TreeShow(session: chat, draft: draft))
+            #expect(try await waitFor(10) { page.needs == [need] && page.find(words) != nil })
+        }
+        try await show("Where should it be?")
+        #expect(page.find("drew a draft") != nil && page.find("Not Needed") != nil)
+
+        let editor = try page.type("Beside the name", in: "What should be different?")
+        #expect(
+            try await waitFor {
+                editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+                return try task().talk?.last?.words == "Beside the name"
+            })
+        let manager = try #require(try store.overviewSession())
+        #expect(
+            try await waitFor(10) {
+                try await client.call(SessionRead(id: manager.id)).contains("This is about draft 1 of “share”")
+            })
+        #expect(try await waitFor { page.needs.isEmpty })
+
+        _ = try await client.call(TreeRevise(id: id, task: "share", words: "Put it beside the name."))
+        #expect(try task().state == .working)
+        try await show("It is beside the name now")
+        #expect(page.find("draft 2") != nil && page.find("Put it beside the name.") != nil)
+        try await page.press("Under the card")
+        try await page.press("Copy the times")
+        page.tab.focus()
+        #expect(
+            try await waitFor {
+                try page.pressReturn()
+                return try task().approved != nil
+            })
+        let ok = try #require(try task().approved)
+        #expect(ok.draft == 2 && ok.option == "Under the card" && ok.parts.allSatisfy(\.isOn))
+        #expect(try await waitFor { page.needs.isEmpty })
+        #expect(
+            try await waitFor(10) {
+                _ = try await client.call(SessionHook(id: chat, event: "done"))   // it reads on once its turn is over
+                return try await client.call(SessionRead(id: chat)).contains("The user said OK to draft 2")
+            })
     }
 
     /// One OK does all of it: the task clicked out goes, the answer picked is given, and the rest may start. The goal

@@ -35,6 +35,7 @@ extension LiveSession.State {
     /// whole, with the field's mark before it. As they start they may show it for a moment on a screen that is empty.
     /// Limit: not Grok's, which may hide it at rest without the focus too. That wasn't tried.
     mutating func noteField(in count: Int) {
+        awaySince = isAway ? awaySince ?? Date() : nil
         guard !kept.showedField, readsDialogs, hidesCursorOverField, record.agent != "grok", let size,
             ring.suffix(count + 8).range(of: Self.frameEnd) != nil,   // it may be cut in two
             let end = ring.range(of: Self.frameEnd, options: .backwards),

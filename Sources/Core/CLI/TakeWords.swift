@@ -13,4 +13,11 @@ extension [String] {
         defer { removeSubrange(index...index + 1) }
         return self[index + 1]
     }
+
+    /// Returns every value of a flag that may be given more than once, and takes them all out.
+    public mutating func takeAll(after name: String) -> [String] {
+        var values: [String] = []
+        while let value = take(after: name) { values.append(value) }
+        return values
+    }
 }

@@ -46,19 +46,40 @@ final class JointMerges: Sendable {
         do {
             let now = try await forges.offloads.run { try GitHub.candidate(cwd: repo.path, number: joint.number) }
             switch joint.step(now) {
-            case .wait: show(joint, "\(now.pr.checks) \(now.pr.mergeState ?? "")")
+            case .wait:
+                guard now.pr.headRefOid == joint.head, now.pr.checks.failed > 0, now.pr.checks.pending == 0,
+                    try await fellApart(joint, repo, telling: follows.trees)
+                else { return show(joint, "\(now.pr.checks) \(now.pr.mergeState ?? "")") }
             case .merge:
                 try await forges.offloads.run {
                     try GitHub.mergePR(
                         cwd: repo.path, number: joint.number, method: .merge, head: joint.head, deletingBranch: true)
                 }
                 await wentIn(joint, repo, handing: follows)
-            case .closed: forget(joint)
+            case .closed:
+                forget(joint)
+                follows.trees.closed(joint)
             case .merged: await wentIn(joint, repo, handing: follows)
             }
         } catch {   // offline, signed out, a rule of GitHub's: the next look tries again
             Log.rpc.notice("seeing joint #\(joint.number) through: \(error)")
         }
+    }
+
+    /// Closes a joint pull request of the manager's whose checks failed. False for one of the user's own, and while
+    /// checks were only cancelled: GitHub cancels a job that got no machine, and it is started again.
+    /// Limit: when nobody starts them again, it stays open until the user does or closes it.
+    private func fellApart(_ joint: JointMerge, _ repo: Repo, telling trees: Trees) async throws -> Bool {
+        guard !trees.going(joint).isEmpty else { return false }
+        let failed = try await forges.offloads.run {
+            let failed = try GitHub.checks(cwd: repo.path, pr: joint.number).filter { $0.bucket == "fail" }
+            if !failed.isEmpty { try GitHub.closePR(cwd: repo.path, number: joint.number) }
+            return failed.map { "“\($0.name)”" }
+        }
+        guard !failed.isEmpty else { return false }
+        forget(joint)
+        trees.failed(joint, failed)
+        return true
     }
 
     /// Makes the joint pull request of `picks` and saves it, for the ticker to see through.
@@ -182,10 +203,8 @@ final class JointMerges: Sendable {
         forget(joint)
         for part in joint.taken {
             guard let workspace = workspace(of: part, in: repo) else { continue }
-            await forges.moveLinear(workspace, to: .done)
-            await forges.moveJira(workspace, toName: "done", category: "done")
+            await forges.wentIn(workspace)
         }
-        forges.notify(ChangedEvent.worktree)
         for part in joint.leftOut {
             guard let chat = workspace(of: part, in: repo).flatMap(agent) else { continue }
             do { try await follows.start(chat.id) } catch {

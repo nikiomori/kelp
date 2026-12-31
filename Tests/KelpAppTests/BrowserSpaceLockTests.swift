@@ -158,15 +158,17 @@ extension OneAtATime {
             page.web.loadHTMLString(
                 "<title>Radio</title><audio loop src='data:audio/wav;base64,\(silence)'></audio>", baseURL: url)
             #expect(try await waitFor(40) { page.page.title == "Radio" && !page.web.isLoading })
-            func plays() async throws -> Bool {
-                try await page.web.callAsyncJavaScript(
-                    """
-                    const radio = document.querySelector('audio');
-                    radio.play().catch(() => {});
-                    const before = radio.currentTime;
-                    await new Promise(done => setTimeout(done, 300));
-                    return radio.currentTime != before;
-                    """, contentWorld: .page) as? Bool == true
+            func plays() async throws -> Bool {   // as one who presses its button
+                try await BrowserWeb.$actsForUser.withValue(true) {
+                    try await page.web.callAsyncJavaScript(
+                        """
+                        const radio = document.querySelector('audio');
+                        radio.play().catch(() => {});
+                        const before = radio.currentTime;
+                        await new Promise(done => setTimeout(done, 300));
+                        return radio.currentTime != before;
+                        """, contentWorld: .page) as? Bool == true
+                }
             }
             #expect(try await waitFor { try await plays() })
             page.giving.grant = PageGrant(session: "c1", address: url, sites: ["bank.example"])

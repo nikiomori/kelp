@@ -3,9 +3,9 @@
 import AppKit
 import SwiftUI
 
-/// A turning arc: three quarters of a ring in the secondary label colour, a turn every `Motion.spin`, started on the
-/// beat so it turns in step with every other. Under Reduce Motion it stands still. It answers as the system's spinner
-/// does: `startAnimation`, `stopAnimation`, and `isDisplayedWhenStopped`.
+/// A turning arc: three quarters of a ring in the secondary label colour (or `color`), a turn every `Motion.spin`,
+/// started on the beat so it turns in step with every other. Under Reduce Motion it stands still. It answers as the
+/// system's spinner does: `startAnimation`, `stopAnimation`, and `isDisplayedWhenStopped`.
 @MainActor
 public final class Spinner: NSView {
     let ring = CAShapeLayer()
@@ -13,6 +13,7 @@ public final class Spinner: NSView {
     private var turning = false
     /// Whether the arc shows, still, while it doesn't turn. As on the system's spinner, it does.
     public var isDisplayedWhenStopped = true { didSet { update() } }
+    public var color = NSColor.secondaryLabelColor { didSet { update() } }
 
     /// A wait on a page, in a sheet or on a button.
     public static func small() -> Spinner { Spinner(size: Metrics.iconSlot) }
@@ -60,7 +61,7 @@ public final class Spinner: NSView {
             ring.frame = CGRect(x: (bounds.width - size) / 2, y: (bounds.height - size) / 2, width: size, height: size)
             ring.isHidden = !turning && !isDisplayedWhenStopped
             effectiveAppearance.performAsCurrentDrawingAppearance {
-                ring.strokeColor = NSColor.secondaryLabelColor.cgColor
+                ring.strokeColor = color.cgColor
             }
         }
         let on = turning && !Motion.reduced
@@ -84,11 +85,12 @@ public final class Spinner: NSView {
 
 /// The spinner in SwiftUI, turning while it shows.
 public struct SpinnerView: NSViewRepresentable {
-    private let mini: Bool
+    private let mini: Bool, color: NSColor
     /// `mini` for a wait inside a row.
-    public init(mini: Bool = false) { self.mini = mini }
+    public init(mini: Bool = false, color: NSColor = .secondaryLabelColor) { (self.mini, self.color) = (mini, color) }
     public func makeNSView(context: Context) -> Spinner {
         let spinner = mini ? Spinner.mini() : Spinner.small()
+        spinner.color = color
         spinner.startAnimation(nil)
         return spinner
     }

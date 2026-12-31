@@ -10,7 +10,7 @@ import os
 /// A host's `kelp browser`, end to end but for ssh: the sh script that goes to the host (`HostKelp.shim`) talks to
 /// the session's socket here, as the forwarded socket would bring it, and kelpd answers as the agent's session.
 /// The stand-in ssh (`localSSH`) runs what goes to the host on this Mac and logs what goes to the connection (`-O`).
-private struct HostPage {
+struct HostPage {
     let home = tmp(), session: String
     let browser: HostBrowser, remote: RemoteHost
     /// What kelpd was asked, with the page it told (`HostBrowser.page`), and what it answers.
@@ -94,7 +94,7 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
         #expect(run.status == 1 && run.err.hasPrefix("Kelp isn't connected to this host"), "\(run)")
     }
     let other = try await page.kelp(["session", "list"])
-    #expect(other.status == 2 && other.err.contains("only kelp browser and kelp open"))
+    #expect(other.status == 2 && other.err.contains("only kelp browser, kelp open and kelp tree"))
 }
 
 /// The host's localhost is the host's: open forwards its port and tells the page its network (the SOCKS proxy on the
@@ -167,6 +167,13 @@ private let shop: JSONValue = .object(["title": "Shop", "url": "http://localhost
     #expect(HostKelp.parse("/tmp/kelp-1000\nweb/package.json\n")! == ("/tmp/kelp-1000", "web/package.json"))
     #expect(HostKelp.parse("/tmp/kelp-1000\n")! == ("/tmp/kelp-1000", nil))
     #expect(HostKelp.parse("mkdir: no room\n") == nil)
+}
+
+/// Every agent in tmux on a host has `kelp` there, for what a goal's task needs, and a terminal has only `kelp open`.
+@Test(arguments: [("claude", "t", true), ("codex", "t", true), ("codex", nil, false), (Session.shellAgent, "t", false)])
+func whoHasKelpOnAHost(agent: String, tmux: String?, has: Bool) {
+    let manifest = AgentManifest(id: agent, name: agent, command: agent)
+    #expect(HostBrowser.wanted(manifest, tmux: tmux) == has)
 }
 
 /// The agent's command runs with Kelp's socket in its environment, the skill as a plugin folder, and Kelp's `kelp`

@@ -358,7 +358,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         }
         ChatSharing.of(app).follow()
         track(owner: self) { [app] in
-            Values(app.latest(SharedChatsEvent.self)?.chats ?? [], OverviewNeed.all(app).count)
+            Values(app.latest(SharedChatsEvent.self)?.chats ?? [], OverviewNeed.all(app).map(\.id))
         } changed: { [weak self] _ in
             self?.updateRowsSoon()
         }
