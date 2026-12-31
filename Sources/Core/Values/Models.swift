@@ -117,6 +117,7 @@ public struct Session: Codable, Sendable, Equatable, Revised {
             // A Stop that waits for a subagent keeps the session working. When the turn is cut short, no hook says the
             // subagents ended, so they are cleared here.
             if !status.isAtWork { (subagents, subagentTasks, subagentRuns, step) = (nil, nil, nil, nil) }
+            if status != .working { failing = nil }   // it stopped, asks or ended
         }
     }
     /// When `status` last changed ("working for 4m", "done 2h ago"), and when it last went to work, which a question in
@@ -239,6 +240,9 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     /// Set when the session is working but nothing has been heard from it for minutes (no hook, or no output for an
     /// agent without hooks). The sidebar then says "quiet 34m", not a working ring. nil while news keeps coming.
     public var quietSince: Date?
+    /// The working agent's request to the model fails, and it sends it again by itself (`FailingOnScreen`). nil once
+    /// one gets through. It isn't stored.
+    public var failing: ConversationEvent.Failing?
     /// The artifact page the agent works with in this turn (`SessionPage`), from its hooks: Artifacts Overview shows
     /// its face on that page. nil between turns, and while the turn touched no page.
     public var page: SessionPage?
@@ -367,22 +371,6 @@ public struct Session: Codable, Sendable, Equatable, Revised {
         return (1...127).contains(code) || Self.crashSignals.contains(Int32(clamping: code - 128))
     }
     private static let crashSignals = [SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE, SIGTRAP]
-}
-
-extension [Session] {
-    /// Returns the agents that `id` started and that haven't ended, plus the agents those started, all the way down.
-    public func children(of id: String) -> [Session] {
-        filter { $0.parent == id && $0.status != .exited }.flatMap { [$0] + children(of: $0.id) }
-    }
-
-    /// Returns a sentence for a question about ending `ids`, saying that the agents they started end with them. Empty
-    /// when they started none.
-    public func childrenWords(of ids: [String]) -> String {
-        let startedCount = filter {
-            $0.parent.map(ids.contains) == true && $0.status != .exited && !ids.contains($0.id)
-        }.count
-        return startedCount == 0 ? "" : " " + String(localized: "\(startedCount) agents they started end too.")
-    }
 }
 
 extension Worktree {

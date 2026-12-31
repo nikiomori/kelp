@@ -15,7 +15,9 @@ final class EditorScrollView: NSScrollView {
     }
 
     override func tile() {
+        let before = contentView.bounds, numbers = contentView.contentInsets.left
         super.tile()
+        keepLeftEdge(before, numbers)
         for overlay in [sticky, marks] where overlay.superview !== self || subviews.last !== overlay {
             addSubview(overlay, positioned: .above, relativeTo: nil)
         }
@@ -24,6 +26,18 @@ final class EditorScrollView: NSScrollView {
             x: bounds.maxX - width, y: contentView.frame.minY, width: width, height: contentView.frame.height)
         placeSticky()
         (documentView as? EditorTextView)?.fitPage()   // as high as the pane at least
+    }
+
+    /// AppKit lets go of the left edge while the view has no room, and as the line numbers widen. With a line wider
+    /// than the pane it doesn't come back, and the start of every line stays under them. A column asked for before
+    /// there was room comes to the middle if it's out of sight from there, as one asked for later does.
+    private func keepLeftEdge(_ before: NSRect, _ numbers: CGFloat) {
+        let clip = contentView, edge = -clip.contentInsets.left, hadRoom = before.width > numbers
+        var to = clip.bounds
+        guard to.width > -edge, to.minX > edge, before.minX <= -numbers || !hadRoom else { return }
+        to.origin.x = !hadRoom && before.minX > edge + to.width ? before.minX - to.width / 2 : edge
+        clip.scroll(to: clip.constrainBoundsRect(to).origin)
+        reflectScrolledClipView(clip)
     }
 
     func placeSticky() {

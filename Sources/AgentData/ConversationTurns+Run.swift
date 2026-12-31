@@ -103,3 +103,19 @@ extension ConversationTurns {
         }
     }
 }
+
+extension ConversationTurns {
+    // Made once: a literal is parsed again each time its line runs (`HeldRegex`).
+    private static let patchFile = HeldRegex(/(?m)^(?:\[([^\r\n]+)#[0-9A-F]{4}\]|@@:open[ \t]+([^\r\n]+?))[ \t]*\r?$/)
+    static let scriptFile = HeldRegex(/\*\*\* (?:Update|Add|Delete) File: ([^\\\n"]+)/)
+
+    /// The files a patch names, each once: "*** Update File: a.swift", or an oh-my-pi's "[a.swift#1A2B]" or
+    /// "@@:open a.swift", by the model it runs.
+    static func files(ofPatch patch: String) -> [String] {
+        let named =
+            patch.hasPrefix("*** Begin Patch")
+            ? patch.matches(of: scriptFile.regex).map { String($0.1) }
+            : patch.matches(of: patchFile.regex).compactMap { ($0.1 ?? $0.2).map(String.init) }
+        return named.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+}

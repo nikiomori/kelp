@@ -31,6 +31,7 @@ document.head.append(imports);
 
 function check(ok, message) { if (!ok) throw Error(message); }
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+const stood = () => new Promise(resolve => setTimeout(resolve, 650));   // a question takes no answer before
 async function run() {
   localStorage.clear();
   const html = await fetch(phone + 'index.html').then(r => r.text());
@@ -80,6 +81,8 @@ async function run() {
   event({ ...base, status: 'working' });
   event({ ...asks, statusAt: '2026-01-01T00:01:00Z' });
   check(inputs().length === 2 && !inputs().some(input => input.checked), 'The same dialog asked again starts afresh');
+  say('Read the docs');
+  check($('text').value === 'Read the docs' && inputs().length === 2 && !sheet.querySelector('.own'), 'Words on their way as it came stay in the field');
 
   // What waits for the turn's end.
   const works = { ...base, status: 'working', next: ['go on', 'see @/var/x/kelp-0a1b2c3d.jpg'] };
@@ -115,6 +118,9 @@ async function run() {
   await settle();
   event({ ...base, status: 'waiting', ask: { kind: 'permission', text: 'Allow ls?', id: 'q' } });
   say('Not that');
+  check($('text').value === 'Not that' && replies.length === 1, 'Words at once stay in the field here too');
+  await stood();
+  say('Not that');
   await settle();
   check(replies.join() === 'Go on (),Not that (q)', 'Words say which question the page showed, or that it showed none');
 
@@ -132,7 +138,7 @@ async function run() {
   ];
   for (const [what, agent, act, goes] of cases) {
     row(agent);
-    await settle();
+    await (agent.ask ? stood() : settle());
     body.scrollTop = 100;
     body.dispatchEvent(new Event('scroll'));
     const sent = replies.length + moved.length;

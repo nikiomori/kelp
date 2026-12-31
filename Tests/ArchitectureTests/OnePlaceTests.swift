@@ -60,3 +60,10 @@ func count(_ pattern: String, in dirs: [String]) throws -> Int {
     }.map(\.path)
     #expect(spelled == [], "through bytes(_:): \(spelled)")
 }
+
+/// A test's preferences are made by `preferences()` (TestSupport): under names of their own, each run of the tests left
+/// its files in the user's ~/Library/Preferences.
+@Test func testsLeaveNoPreferencesOnTheMac() {
+    let named = sources(["Tests"]).filter { codeOnly($0.text).contains("UserDefaults(suiteName:") }.map(\.path)
+    #expect(named == ["Tests/TestSupport/Isolation.swift"], "through preferences(): \(named)")
+}

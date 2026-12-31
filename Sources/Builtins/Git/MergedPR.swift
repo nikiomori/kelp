@@ -45,7 +45,7 @@ struct MergedPR {
 
     func tell(_ worktree: Worktree) {
         guard let (pr, next) = next(worktree) else { return }
-        let title = String(localized: "PR #\(pr.number) merged")
+        let title = String(localized: "PR #\(String(pr.number)) merged")
         switch next {
         case .switchTo(let base):
             Banner.show(

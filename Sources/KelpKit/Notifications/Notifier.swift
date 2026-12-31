@@ -158,7 +158,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             ss.map { session in
                 (
                     app.worktree(session.worktreeId)?.displayName ?? app.catalog.displayName(session),
-                    session.status == .error, session.summary
+                    session.status == .error, session.says(app.asks) ?? ""
                 )
             })
         let content = UNMutableNotificationContent()
@@ -340,8 +340,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// "I added `mul(a, b)` to `calc.py`. It returns…" → "Added mul(a, b) to calc.py".
     static func firstSentence(_ text: String) -> String {
-        let plain = text.replacingOccurrences(of: "`", with: "").replacingOccurrences(of: "**", with: "")
-        let line = plain.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+        let lines = text.split(whereSeparator: \.isNewline).lazy.map { String($0).withoutMarkdown }
+        let line = lines.first { !$0.isEmpty } ?? text
         // A sentence ends at . ! or ? followed by a space or the end: the dot in "calc.py" doesn't end it.
         let end =
             line.indices.first { index in

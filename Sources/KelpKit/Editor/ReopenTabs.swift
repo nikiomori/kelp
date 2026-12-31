@@ -104,7 +104,8 @@ extension EditorArea {
         guard back.contains(where: { sessions.contains(TabURI.body($0.uri)) }) else { return back }
         Banner.show(
             Self.closedWords(back.reversed().filter { $0.page == nil }.map(\.title)),
-            action: (String(localized: "Undo"), { [app] in app.workbench.undoClose(back) }))
+            action: (String(localized: "Undo"), { [app] in app.workbench.undoClose(back) }),
+            while: { [app] in app.workbench.areClosed(back.map(\.uri)) })
         return back
     }
 
@@ -191,6 +192,9 @@ extension Workbench {
         gone.forEach { closedTabs.remember($0) }
         if gone.count > 1 { _ = closedTabs.together(gone) }
     }
+
+    /// Whether one of the tabs can still be brought back, as a banner's Undo would.
+    package func areClosed(_ uris: [String]) -> Bool { closedTabs.all.contains { uris.contains($0.uri) } }
 
     /// Undo on the banner of a closed session's tab: the tab comes back, wherever it was closed.
     package func undoClose(session sid: String) {

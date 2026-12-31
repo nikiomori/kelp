@@ -64,7 +64,7 @@ extension OneAtATime {
             func box(_ width: CGFloat, files: Int?) -> Drawn {
                 let model = chat()
                 var edit = ChatEdit(turn: "q", place: .start, draft: ChatDraft(text: "Do it"), rest: nil)
-                edit.files = files.map { .init(turn: "q", count: $0) }
+                edit.files = files.map { .init(turn: "q", paths: (0..<$0).map { "\($0).ts" }) }
                 model.editing = edit
                 return Drawn(ChatEditBox(model: model, edit: edit, main: ChatField.Handle()), width)
             }
@@ -130,6 +130,32 @@ extension OneAtATime {
                 + "the others are through"
             #expect(answer(long + " (Recommended)") - answer(long) < 20)
             #expect(answer("Yes (Recommended)") == answer("Yes"))
+        }
+
+        /// How long a turn took never breaks in two. Under the answer it gives way first, then when the answer came, and
+        /// the buttons stay. Over it "Worked for" goes.
+        @Test func aTimeStaysOnOneLine() {
+            let asked = Date(timeIntervalSince1970: 1000), took = ChatAnswer.took(134), model = chat(.idle)
+            let answer = ChatAnswer(ended: asked + 134, began: asked)
+            let acts = ChatActs(text: "Done", answer: answer, model: model, translate: (false, {}))
+            let under = [400, 180, 110].map { Drawn(acts, $0) }
+            #expect(under.map { line in answer.words.count { line.place($0) != nil } } == [2, 1, 0])
+            #expect(under.allSatisfy { $0.place("Copy Answer") != nil })
+            #expect(Set(under.map(\.view.frame.height)).count == 1)
+
+            func turn(_ id: String, _ role: SessionConversation.Role, _ second: Double) -> ChatModel.Turn {
+                .init(id: id, role: role, text: id, at: asked + second)
+            }
+            let turns = [turn("q", .user, 0), turn("d", .did, 1), turn("a", .agent, 100)]
+            let part = ChatPart.all(ChatItem.all(turns, ["a": answer]))[0]
+            let over = [400, 185].map { pane in
+                Drawn(
+                    ChatPartView(part: part, model: model, code: .labelColor, place: ChatPlacing(pane)) { _ in
+                        Color.clear.frame(height: 40)
+                    }, pane)
+            }
+            #expect(over[0].place("Worked for " + took) != nil && over[1].place(took) != nil)
+            #expect(over[0].view.frame.height == over[1].view.frame.height)
         }
 
         /// What an agent does stands under its task where the line is too short for both, and a row stays as tall when

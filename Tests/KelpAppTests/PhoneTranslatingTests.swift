@@ -19,8 +19,11 @@ extension OneAtATime {
         main.showWorkspace(rig.workspace.id)
         let chat = try #require(await app.call(SessionCreate(worktreeId: rig.workspace.id, command: "cat"))).id
         app.upsert(try #require(rig.daemon.sessions.existing(chat)?.snapshot))
-        func ask(on: Bool? = nil, _ texts: [String]? = nil) async throws -> JSONValue {
-            let event = PhoneTranslateEvent(request: UUID().uuidString, session: chat, on: on, texts: texts)
+        func ask(
+            on: Bool? = nil, _ texts: [String]? = nil, asks: [AskWords]? = nil
+        ) async throws -> JSONValue {
+            let event = PhoneTranslateEvent(
+                request: UUID().uuidString, session: chat, on: on, texts: texts, asks: asks)
             let clients = rig.daemon.clients
             return try await clients.reply(to: event.request, from: [0], within: 10) { @Sendable in
                 clients.notify(event)
@@ -54,5 +57,12 @@ extension OneAtATime {
         model.translator = { lines, _ in lines }
         model.known = [russian: [AttributedString(fixed): "Готово."]]
         #expect(ChatTranslation.known(of: chat, in: app) == [AttributedString(fixed): "Готово."])
+
+        // What the chat asks comes back by the words it was asked in, as its card here has it.
+        let told = AskTold.of(app), question = "Which of the two should keep the queue?"
+        told.reads = russian
+        told.translator = { lines, _ in lines.map { AttributedString(String($0.characters).uppercased()) } }
+        let made = try await ask(asks: [AskWords(says: [question], answers: ["In memory"])])["texts"]
+        #expect(made?[question]?.string == question.uppercased() && made?["In memory"]?.string == "IN MEMORY")
     }
 }

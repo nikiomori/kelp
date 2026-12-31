@@ -31,13 +31,16 @@ struct AskedChange: Equatable {
         }
     }
 
+    /// Whether `step` changes files.
+    static func isEdit(_ step: SessionConversation.Step) -> Bool { edits.contains(step.tool.lowercased()) }
+    private static let edits = ["edit", "write", "multiedit", "apply_patch", "applypatch", "create", "write_file"]
+
     /// The edit among `steps` that `question` asks to allow. One that names its files is matched by them. One that
     /// names only some, the tool, or nothing (read off the agent's screen) is about the one call that waits.
     static func step(
         asked question: String, in steps: [SessionConversation.Step], path: (String) -> String
     ) -> SessionConversation.Step? {
         let waiting = steps.filter { $0.waits == true }
-        let edits = ["edit", "write", "multiedit", "apply_patch", "applypatch", "create", "write_file"]
         let verbs = ["deleting", "editing", "writing"]
         let what = question.hasPrefix("Allow ") ? question.dropFirst(6).dropLast() : nil
         let kind = what.map { $0.prefix { $0 != " " }.lowercased() }
@@ -54,7 +57,7 @@ struct AskedChange: Equatable {
             } else {
                 nil as SessionConversation.Step?
             }
-        return found.flatMap { edits.contains($0.tool.lowercased()) ? $0 : nil }
+        return found.flatMap { isEdit($0) ? $0 : nil }
     }
 }
 
@@ -100,6 +103,16 @@ extension ChatModel {
         }
     }
 
+    /// Goes on to the next question, or sends all the answers after the last.
+    func nextQuestion() {
+        guard let sheet, isArmed, sheet.isAnswered else { return }
+        guard sheet.isLast, let answers = sheet.answers else { return self.sheet?.forward() ?? () }
+        Task {
+            // No hook waits for them any more: the terminal has the dialog.
+            if await app.call(SessionAnswer(id: id, answers: answers)) != true { showTerminal(false) }
+        }
+    }
+
     /// The edit the agent waits to be allowed. nil for anything else it asks, and for an agent that writes a call down
     /// only once it is allowed.
     var wanted: SessionConversation.Step? {
@@ -114,13 +127,17 @@ extension ChatModel {
 
     /// The change on the card.
     var asking: AskedChange? { change.flatMap { $0.step == wanted?.id ? $0 : nil } }
+    /// The edit whose lines are read: that one, or one that waits and isn't asked about yet. Its card comes with them.
+    var awaited: SessionConversation.Step? {
+        wanted ?? last?.steps?.first { $0.waits == true && AskedChange.isEdit($0) }
+    }
 
     func readChange() async {
-        guard let wanted, let step = wanted.id, change?.step != step else { return }
+        guard let edit = awaited, let step = edit.id, change?.step != step else { return }
         let lines = (await app.quiet(SessionStepResult(id: id, step: step)) ?? nil)?.lines ?? []
         guard !lines.isEmpty, !Task.isCancelled else { return }
         change = AskedChange(
-            step: step, path: ChatSteps.detail(wanted.detail, in: session?.cwd), lines: AskedChange.lines(lines))
+            step: step, path: ChatSteps.detail(edit.detail, in: session?.cwd), lines: AskedChange.lines(lines))
     }
 
     /// The line of a run of tools: what it did, and what it waits to be allowed. What a command brought up is about

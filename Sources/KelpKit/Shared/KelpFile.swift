@@ -33,7 +33,7 @@ package struct KelpFile {
     private func runsOnPullRequest(_ number: Int, _ info: ScriptsList.Result) async -> Bool {
         guard !Self.snapshot else { return false }
         let alert = NSAlert(
-            question: String(localized: "Run setup on pull request #\(number)?"),
+            question: String(localized: "Run setup on pull request #\(String(number))?"),
             detail: String(
                 localized:
                     "Its code comes from whoever wrote the pull request: what setup installs or builds can run their scripts as you. "

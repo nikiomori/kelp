@@ -12,14 +12,15 @@ extension ChatModel {
     var readsIn: Locale.Language? { translator == nil ? nil : reads }
 
     static func translates(_ id: String, in app: AppModel) -> Bool {
-        let chats = app.uiState[StateKeys.chatTranslated]
-        guard
-            ChatLanguage.translates(
-                id, started: app.session(id)?.createdAt ?? .distantPast, chats: chats,
-                new: app.uiState[StateKeys.chatTranslatesNew])
-        else { return false }
-        if chats?[id]?.bool != true { keep(id, true, in: app) }   // its own from here on, whatever another chat's is
+        guard isTranslated(id, in: app) else { return false }
+        // Its own from here on, whatever another chat's is.
+        if app.uiState[StateKeys.chatTranslated]?[id]?.bool != true { keep(id, true, in: app) }
         return true
+    }
+    static func isTranslated(_ id: String, in app: AppModel) -> Bool {
+        ChatLanguage.translates(
+            id, started: app.session(id)?.createdAt ?? .distantPast, chats: app.uiState[StateKeys.chatTranslated],
+            new: app.uiState[StateKeys.chatTranslatesNew])
     }
 
     /// Keeps the switch for a chat, forgetting chats that are gone.
@@ -38,6 +39,7 @@ extension ChatModel {
         app.uiState[StateKeys.chatTranslatesNew] = .object([
             "on": .bool(on), "since": .double(Date().timeIntervalSince1970)
         ])
+        AskTold.of(app).again()
     }
 
     /// Turns this chat's switch.

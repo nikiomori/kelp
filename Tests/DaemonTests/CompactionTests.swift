@@ -43,6 +43,26 @@ func aSecondCompactionPutsBackTheWordsFromBeforeTheFirst(prompted: Bool, summary
     #expect(s.record.summary == summary)
 }
 
+/// Pi reports its own: the row says so meanwhile, and then again what it did before. With nothing to do, which Pi calls
+/// an error, its chat gets a note. One that failed is an error.
+@Test(arguments: [
+    (nil, AgentStatus.done, false), ("Nothing to compact (session too small)", .done, true),
+    ("Already compacted", .done, true), ("No API key", .error, false)
+])
+func aCompactionWithNothingToDoIsNoError(why: String?, status: AgentStatus, isNoted: Bool) {
+    var s = hooked()
+    let before = "The slot is freed too early", error = why.map { "Compaction failed: " + $0 }
+    s.record.summary = before
+    s.apply(.init(state: "working", msg: "Compacting context", app: "pi"))
+    _ = s.sync()
+    #expect(s.record.compacting && s.record.status == .working)
+    s.apply(.init(state: why == nil ? "done" : "error", msg: error, app: "pi"))
+    _ = s.sync()
+    #expect(s.record.status == status && s.record.summary == (status == .error ? error : before))
+    #expect(s.kept.permissions.map(\.what) == (isNoted ? [why ?? ""] : []))
+    #expect(s.stoppedWords == s.kept.permissions.count)   // so the page reads the chat again
+}
+
 /// Through the hooks: the summary's own thread, which has no type, ends an idle compaction's words; a subagent that ends
 /// doesn't, and a Stop does though the row stays working for its command.
 @Test func aCompactionsWordsGoWithItsThreadOrAHeldStop() async throws {

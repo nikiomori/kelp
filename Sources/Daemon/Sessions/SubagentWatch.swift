@@ -136,7 +136,7 @@ extension LiveSession {
             // Told once more as the last of them ends, it isn't news: the agent may go on by itself in a moment.
             guard report.isEnd, st.record.subagents != nil || st.kept.holding else {
                 st.apply(report, looked: true)
-                emit(st.sync() ?? st.record)
+                emit(st.sync() ?? st.row)
                 return false
             }
             let isNew = !st.kept.holding
@@ -154,7 +154,7 @@ extension LiveSession {
                     st.record.unread = true
                 }
             }
-            emit(st.sync() ?? st.record)
+            emit(st.sync() ?? st.row)
             return true
         }
     }

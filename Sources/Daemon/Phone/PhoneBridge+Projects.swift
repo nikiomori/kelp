@@ -236,7 +236,7 @@ extension PhoneBridge {
         let reply = detail.reply.map { JSONValue.string(String($0.suffix(200_000))) }
         var fields: [String: JSONValue] = ["lastReply": reply ?? .null]
         if !detail.turns.isEmpty {
-            fields["turns"] = .array(Self.shown(detail.turns, in: session.cwd))
+            fields["turns"] = .array(Self.shown(detail.turns, in: session.cwd, asks: session.status == .waiting))
         }
         // Nothing to show: the page says Kelp can't read this agent's conversation, unless it is one Kelp reads and
         // there is nothing in it yet.
@@ -253,9 +253,12 @@ extension PhoneBridge {
     /// The turns as the page reads them, each run of tools with its steps: the tool, and what it was given on one line,
     /// a file by its path in the project (`folder`).
     /// Limit: 64 KB of steps, the newest runs' first, so a long conversation still fits the relay's megabyte. An older
-    /// run has its line alone.
-    static func shown(_ turns: [ConversationTurns.Turn], in folder: String, room: Int = 64 << 10) -> [JSONValue] {
-        var left = room
+    /// run has its line alone. While the agent `asks`, the call it asks for hasn't run.
+    static func shown(
+        _ turns: [ConversationTurns.Turn], in folder: String, room: Int = 64 << 10, asks: Bool = false
+    ) -> [JSONValue] {
+        var left = room, turns = turns
+        if asks, let last = turns.indices.last, let deeds = turns[last].askingDeeds { turns[last].deeds = deeds }
         return turns.reversed().map { turn -> JSONValue in
             guard case .object(var fields) = turn.shown, let steps = turn.steps, left > 0 else { return turn.shown }
             let lines = steps.map { step -> JSONValue in

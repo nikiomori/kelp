@@ -6,7 +6,7 @@ const SHELL = 'kelp-shell';
 self.addEventListener('install', event => {
   self.skipWaiting();
   event.waitUntil(caches.open(SHELL).then(cache => cache.addAll([
-    '/', '/app.css', '/app.js', '/js/api.js', '/js/links.js', '/js/seal.js', '/js/md.js', '/icons/marks.svg',
+    '/', '/app.css', '/app.js', '/js/api.js', '/js/links.js', '/js/russian.js', '/js/seal.js', '/js/md.js', '/icons/marks.svg',
     '/icons/192.png', '/manifest.webmanifest',
   ])).catch(() => {}));
 });
@@ -28,6 +28,13 @@ self.addEventListener('fetch', event => {
   }, () => caches.match(key).then(hit => hit ?? Response.error())));
 });
 
+// The Mac writes a notification in English: "Claude Code needs you". Where it is one stays as it is.
+// Limit: a routine whose name ends in the same words is read as an agent's news.
+const NEWS = { 'needs you': 'ждёт вас', 'hit its limit': 'упёрся в лимит', 'ran into an error': 'столкнулся с ошибкой', finished: 'закончил' };
+const russian = /^ru\b/i.test(navigator.language ?? '');
+const titled = title => (russian
+  ? title.replace(/ (needs you|hit its limit|ran into an error|finished)$/, (_, news) => ' ' + NEWS[news]) : title);
+
 self.addEventListener('push', event => {
   // Every push shows a notification, even one that can't be read: Safari takes the subscription away from a page
   // that receives pushes silently.
@@ -35,8 +42,8 @@ self.addEventListener('push', event => {
   try { data = event.data.json() ?? {}; } catch {}
   const agent = typeof data.agent === 'string' ? data.agent : '';
   event.waitUntil(Promise.all([
-    self.registration.showNotification(typeof data.title === 'string' ? data.title : 'Kelp', {
-      body: typeof data.body === 'string' ? data.body : 'An agent needs you.',
+    self.registration.showNotification(typeof data.title === 'string' ? titled(data.title) : 'Kelp', {
+      body: typeof data.body === 'string' ? data.body : russian ? 'Агенту нужны вы.' : 'An agent needs you.',
       icon: '/icons/192.png',   // iOS draws the app's own; others need one
       tag: agent || 'kelp',   // one per agent: a new one replaces the old
       data: { agent },

@@ -167,13 +167,21 @@ struct PictureFace: View {
             }
             .onDrag { ready.flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider() }
             .onTapGesture(perform: open)
-            .contextMenu {
-                Button(String(localized: "Copy Picture")) { with { await Self.copy($0) } }
-                Button(String(localized: "Save As…")) { with { await Self.save($0) } }
-                Button(String(localized: "Open in Preview")) { with { Self.preview($0) } }
-            }
+            .contextMenu { PictureMenu(file: file) }
             .help(shows).accessibilityLabel(shows)
             .accessibilityAddTraits(.isButton).accessibilityAction(.default, open)
+    }
+}
+
+/// What a right click on a picture offers.
+struct PictureMenu: View {
+    /// The whole picture as a file, once it is there.
+    let file: () async -> URL?
+
+    var body: some View {
+        Button(String(localized: "Copy Picture")) { with { await Self.copy($0) } }
+        Button(String(localized: "Save As…")) { with { await Self.save($0) } }
+        Button(String(localized: "Open in Preview")) { with { Self.preview($0) } }
     }
 
     private func with(_ act: @escaping @MainActor (URL) async -> Void) {

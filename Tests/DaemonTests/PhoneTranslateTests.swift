@@ -30,7 +30,10 @@ private func window(
     let window = try client(root)
     window.onNotification = { name, sent in
         guard name == PhoneTranslateEvent.name, let request = sent["request"]?.string else { return }
-        let session = sent["session"]?.string ?? "", texts = sent["texts"]?.array?.compactMap(\.string) ?? []
+        func words(_ from: JSONValue, _ key: String) -> [String] { from[key]?.array?.compactMap(\.string) ?? [] }
+        let session = sent["session"]?.string ?? ""
+        let asks = (sent["asks"]?.array ?? []).flatMap { words($0, "says") + words($0, "answers") }
+        let texts = words(sent, "texts") + asks
         if let on = sent["on"]?.bool {
             window.notify(StateSet(key: StateKeys.chatTranslated, value: .object([session: .bool(on)])))
         }
@@ -100,6 +103,33 @@ private let turns = [
     #expect(read["turns"]?.array?.map { $0["text"]?.string } == ["Why?", "THE LOOP."])
     let again = await bridge.conversationFields(of: chat, seen: print)
     #expect(again == ["conversation": .string(print), "same": true, "translate": on])
+}
+
+/// What the agent asks comes beside the turns, by what its words were, so that an answer goes back as it was written:
+/// all of it at once. The line an answered question leaves in the chat is in the reader's language too.
+@Test func aPhoneReadsAQuestionInItsReadersLanguage() async throws {
+    let f = try await PairedChat()
+    defer { f.w.d.stop() }
+    let bridge = f.w.d.sessions.phone
+    var session = try #require(f.w.d.sessions.existing(f.id)?.snapshot)
+    (session.status, session.summary) = (.waiting, "Which layout?")
+    (session.choices, session.choiceNotes) = (["Grid (Recommended)", "List"], ["In columns", ""])
+    var note = ChatNotice(.answered, "Which font?", more: "Thin: Light\nThick")
+    note.answer = "Thin"
+    var answered = ConversationTurns.Turn(role: .did, text: note.words)
+    answered.note = note
+    await bridge.read(in: ["ru"])
+    let kelp = try await window(f.w.root)
+    defer { kelp.close() }
+    #expect(try await f.post("translate", .object(["on": true])).status == 204)
+    let first = await bridge.words(of: [answered], in: session)
+    #expect(first.0 == [note.words] && first.1 == .object(["to": "ru", "on": true, "left": true]))
+    let told: JSONValue = .object([
+        "Which layout?": "WHICH LAYOUT?", "In columns": "IN COLUMNS", "Grid": "GRID", "List": "LIST"
+    ])
+    let whole: JSONValue = .object(["to": "ru", "on": true, "told": told])
+    #expect(
+        try await waitFor { await bridge.words(of: [answered], in: session) == ([note.words.uppercased()], whole) })
 }
 
 /// Of a message that is being written a paragraph is translated once it is whole. The finished message has those, and

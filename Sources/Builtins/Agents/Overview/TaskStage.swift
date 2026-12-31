@@ -34,7 +34,7 @@ struct TaskStage: View {
 
     private var head: String {
         let project = app.repo(tree.project(of: task))?.name ?? ""
-        return task.number.map { String(localized: "\(project), pull request #\($0)") } ?? project
+        return task.number.map { String(localized: "\(project), pull request #\(String($0))") } ?? project
     }
     private var ways: [(words: String, go: () -> Void)] {
         guard let number = task.number else { return [] }
@@ -111,7 +111,7 @@ struct TaskStep: Equatable {
         case .merging:
             let line = lines.first { $0.now.contains { $0.task.id == task.id && $0.task.number == task.number } }
             guard let line, line.isTogether, line.now.count > 1 else {
-                let after = task.check?.after.map { String(localized: "Same file as #\($0)") }
+                let after = task.check?.after.map { String(localized: "Same file as #\(String($0))") }
                 let isNext = task.isInLine && line == nil
                 return TaskStep(mark: .runs, words: task.merging(in: lines), more: isNext ? after : nil)
             }

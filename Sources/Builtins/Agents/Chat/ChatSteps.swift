@@ -78,7 +78,8 @@ struct ChatStepRow: View {
         .task(id: open) {
             guard open, !read, let id = step.id else { return }
             result = await app.quiet(SessionStepResult(id: model.id, step: id)) ?? nil
-            read = !Task.isCancelled
+            // It grows once more, after its command.
+            if !Task.isCancelled { (read, model.holds) = (true, true) }
         }
     }
     private var app: AppModel { model.app }

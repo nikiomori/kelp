@@ -15,6 +15,37 @@ private final class KeyWindow: NSWindow {
 }
 
 extension OneAtATime {
+    /// A file's name alone opens it, at its line, when no other file in the project has that name. A file made since is
+    /// found once the chat went on. An agent that works in a copy of the project means the file there.
+    @Test func aNameAloneOpensTheOnlyFileThatHasIt() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        func make(_ file: String, in folder: String) throws {
+            let url = URL(fileURLWithPath: folder + "/" + file)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try "a\n".write(to: url, atomically: true, encoding: .utf8)
+        }
+        for file in ["Sources/Queue.swift", "one/index.ts", "two/index.ts"] { try make(file, in: rig.repo) }
+        var session = Session(id: "a", worktreeId: rig.workspace.id, cwd: rig.repo, command: "claude", agent: "claude")
+        rig.app.sessions = [session]
+        let model = ChatModel(id: "a", app: rig.app)
+        func opens() async -> [String: String] {
+            await model.files(ChatMarkdown.blocks("`Queue.swift:3` `index.ts` `Gone.swift` `Made.swift`")).mapValues {
+                $0.path + "#" + ($0.fragment ?? "")
+            }
+        }
+        #expect(await opens() == ["Queue.swift:3": rig.repo + "/Sources/Queue.swift#L3"])
+        try make("Tests/Made.swift", in: rig.repo)
+        model.show(.init(turns: [.init(id: "q", role: .user, text: "Go")], more: false, known: true))
+        #expect(await opens().keys.sorted() == ["Made.swift", "Queue.swift:3"])
+        let copy = rig.root.path + "/copy"
+        try make("Sources/Queue.swift", in: copy)
+        session.workDir = copy
+        rig.app.sessions = [session]
+        #expect(await opens()["Queue.swift:3"] == copy + "/Sources/Queue.swift#L3")
+    }
+
     /// Copy Link on a chat, pasted into another, lets that one read it. The same text put on the clipboard by anything
     /// else gives nothing. ⌘-click on the link shows the chat, and its name while ⌘ is held.
     @Test func aChatsLinkPastedIntoAnotherGivesItThatChat() async throws {

@@ -69,6 +69,18 @@ func aQuestionWithNoHookIsReadFromTheReport(kind: String, line: String) {
     }
 }
 
+/// Behind a gateway Claude Code asks with no hook, and its report is all there is of the question: it reads as every
+/// permission does. Its trust question has the one name too.
+@Test(arguments: [
+    ("approve Bash: Scripts/test.sh", "Allow Scripts/test.sh?"), ("trust this folder", "Trust this folder?")
+])
+func aQuestionWithNoHookReadsLikeOneWithIt(words: String, line: String) {
+    var s = hooked()
+    s.hook(.working)
+    s.reports("state=blocked:kind=permission:app=claude:msg=" + Data(words.utf8).base64EncodedString())
+    #expect(s.record.status == .waiting && s.record.summary == line)
+}
+
 /// A dialog before the first prompt is a record of its own: it asks, is no subagent, and leaves the row as it was. Another
 /// record's news doesn't end it, and one Kelp answers itself calls nobody.
 @Test func aDialogAtStartAsks() {

@@ -91,6 +91,17 @@ private func read(
     #expect(all.map(\.report) == reports)
 }
 
+/// An agent's end wakes Grok with words that it hides. What it says then has a time and buttons of its own.
+@Test func whatGrokSaysOnceItIsWokenIsAnAnswerOfItsOwn() throws {
+    let over: [String: Any] = ["sessionUpdate": "turn_completed", "stop_reason": "end_turn"]
+    let woke = said("user_message_chunk", "The agent is done").merging(["_meta": ["hideFromScrollback": true]]) { $1 }
+    let chat = try read([
+        said("user_message_chunk", "Send one"), said("agent_message_chunk", "It's at work."), over, woke,
+        said("agent_message_chunk", "It's done."), over
+    ])
+    #expect(chat.turns.map(\.text) == ["Send one", "It's at work.", "It's done."])
+}
+
 @Test func groksListIsItsPlan() throws {
     func step(_ words: String, _ status: String, isDropped: Bool = false) -> [String: Any] {
         ["content": words, "status": status].merging(isDropped ? ["_meta": ["cancelled": true]] : [:]) { $1 }

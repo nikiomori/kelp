@@ -73,7 +73,7 @@ extension LiveSession {
                 }
             }
             if [.working, .waiting].contains(st.detector.status) { st.record.goal = goal }
-            emit(st.sync() ?? (st.record == before ? nil : st.record))
+            emit(st.sync() ?? (st.record == before ? nil : st.row))
         }
     }
 }

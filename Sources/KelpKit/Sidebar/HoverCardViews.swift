@@ -57,7 +57,8 @@ struct CardView: View {
                             .font(
                                 .ui(TextSize.row)
                             ).lineLimit(1)
-                        Text(agent.statusWords).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                        StateWords(agent: agent, app: model.app) { Text($0) }
+                            .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
                         Spacer(minLength: Metrics.gapWide)
                         Text(shortAgo(agent.since)).font(
                             .ui(TextSize.caption).monospacedDigit()
@@ -66,9 +67,13 @@ struct CardView: View {
                     }
                     if !agent.summary.isEmpty {
                         // A question is read here without switching to the agent, so it gets room to the end.
-                        Text(Self.linked(agent.summary)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                        Text(Self.says(agent, model.app)).font(.ui(TextSize.row))
+                            .foregroundStyle(.secondary)
                             .lineLimit(agent.status == .waiting ? 12 : 3)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let failing = agent.failing {
+                        Text(failing.words).font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(3)
                     }
                     if let goal = agent.goal {
                         Text("Goal: \(goal)").font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(3)
@@ -112,6 +117,12 @@ struct CardView: View {
             CardPages(model: model)
             MuteLine(model: model)
         }
+    }
+
+    /// What the agent says. What it asks to be allowed stays as it would run.
+    static func says(_ agent: Session, _ app: AppModel) -> AttributedString {
+        let words = app.asks(agent) ?? agent.summary
+        return agent.asksToRun ? AttributedString(words) : linked(words)
     }
 
     /// An agent's summary often ends with a Markdown link ("Plan ready: [Plan](https://…)"). This makes the link's

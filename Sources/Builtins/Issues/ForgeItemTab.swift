@@ -72,7 +72,7 @@ final class ForgeItemTab: KelpKit.TabContent {   // not SwiftUI's
     func reload() {
         // An item not shown yet is read from its forge, which takes more than a moment: its wait shows at once. Read
         // again over its page, it says nothing for the first second.
-        let wait = String(localized: "Reading #\(number)…")
+        let wait = String(localized: "Reading #\(String(number))…")
         var slow: Task<Void, Never>?
         if prView == nil, issueView == nil {
             loading.show(wait)
@@ -127,7 +127,8 @@ final class ForgeItemTab: KelpKit.TabContent {   // not SwiftUI's
         web.isHidden = true
         let open = ClosureButton(title: String(localized: "Open in Browser")) { [weak self] in self?.openInBrowser() }
         let again = ClosureButton(title: String(localized: "Try Again")) { [weak self] in self?.reload() }
-        empty.showError(String(localized: "Couldn’t Read #\(number)"), text: error ?? "", buttons: [again, open])
+        empty.showError(
+            String(localized: "Couldn’t Read #\(String(number))"), text: error ?? "", buttons: [again, open])
         showBar()
     }
 

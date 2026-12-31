@@ -64,6 +64,8 @@ package final class AppModel {
     @ObservationIgnored private(set) package lazy var uiState = UIState(app: self)
     @ObservationIgnored package let reviewComments = ReviewComments()
     @ObservationIgnored package let given = Given()
+    /// What a waiting chat asks in the language it is read in, which a built-in says. nil where its summary is that.
+    @ObservationIgnored package var asks: (Session) -> String? = { _ in nil }
     /// The rest of what the app is made of, each made when first used.
     @ObservationIgnored private(set) package lazy var themes = ThemeManager(app: self)
     @ObservationIgnored private(set) package lazy var availability = AgentAvailability(app: self)

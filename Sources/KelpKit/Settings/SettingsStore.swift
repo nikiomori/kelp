@@ -37,7 +37,8 @@ package final class SettingsStore {
         guard let line = problem.line else {
             return String(localized: "settings.json has an error. Kelp keeps your last good settings.")
         }
-        return String(localized: "settings.json has an error on line \(line). Kelp keeps your last good settings.")
+        return String(
+            localized: "settings.json has an error on line \(String(line)). Kelp keeps your last good settings.")
     }
     static func unreadable(_ shortcut: String) -> String {
         String(localized: "\(shortcut) isn’t a shortcut Kelp can read.")

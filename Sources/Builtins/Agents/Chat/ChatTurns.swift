@@ -58,7 +58,7 @@ struct TurnView: View, Equatable {
                 .background(
                     Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
             case .agent:
-                let blocks = translation?.blocks ?? ChatMarkdown.blocks(turn.text, open: isOpen)
+                let blocks = translation?.blocks ?? ChatMarkdown.blocks(turn.text, open: isOpen || turn.over == false)
                 let menu = menu(blocks, translation)
                 VStack(alignment: .leading, spacing: Metrics.gapWide) {
                     AnswerText(
@@ -164,7 +164,7 @@ struct PromptBand: View {
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
             let (documents, words) = sentFiles(in: words)
             if !documents.isEmpty {
-                PictureRows { ForEach(documents, id: \.self) { ChatFileTile(path: $0, model: model) } }
+                PictureRows { ForEach(documents, id: \.self) { ChatFileTile(path: $0, row: documents, model: model) } }
             }
             if let brief = told == nil || translated != nil ? nil : TaskBrief(words) {
                 ChatTask(brief: brief, needle: needle)
@@ -250,8 +250,7 @@ private struct RunOfTools: View {
 
     private var line: some View {
         Button {
-            model.holds = true
-            withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
+            model.unfolds { open.toggle() }
         } label: {
             HStack(spacing: Metrics.gap) {
                 Text(verbatim: model.line(of: turn))
@@ -283,15 +282,19 @@ struct AnswerText: View {
     @State private var files: [String: URL] = [:]
 
     var body: some View {
+        let pictures = ChatBlock.pictures(blocks, files)
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                ChatBlock(block: block, files: files, code: code, needle: needle, model: model)
+                ChatBlock(block: block, files: files, code: code, needle: needle, model: model, pictures: pictures)
                     .modifier(FadesIn(over: fadesOver)).id(ChatSpot(turn: turn, block: index))
             }
         }
         .textSelection(.enabled)
         .background { ChatSelection(blocks: blocks, pictures: Set(files.filter { ChatBlock.isPicture($1) }.keys)) }
-        .task(id: blocks) { files = await model.files(blocks) }
+        .task(id: blocks) {
+            let found = await model.files(blocks)
+            if !Task.isCancelled { files = found }   // more was said meanwhile, and is looked up
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

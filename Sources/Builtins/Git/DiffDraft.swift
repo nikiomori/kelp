@@ -90,7 +90,7 @@ extension DiffViewController {
                 file: file, start: first, end: last, quote: lines.map(\.text).joined(separator: "\n"),
                 side: removed ? "old" : nil),
             hint: String(
-                localized: "Comment for the agent on \(file):\(first)\(first == last ? "" : "-\(last)")"))
+                localized: "Comment for the agent on \(file):\(String(first))\(first == last ? "" : "-\(last)")"))
     }
 
     /// Puts `newDraft`'s card in place of the one open, ready to type in.

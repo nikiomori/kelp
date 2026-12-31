@@ -106,8 +106,8 @@ func json(_ text: String) throws -> JSONValue {
                  "projectId":"P","workspace":"fix/sync-retry","status":"waiting","statusAt":"2027-01-15T08:00:00.250Z","unread":true,
                  "summary":"Allow Bash: swift test --filter SyncTests?",
                  "ask":{"kind":"permission","text":"Allow Bash: swift test --filter SyncTests?","id":"915D0701-9BDA-45E6-9F04-FF5DB37F3508"},
-                 "running":"swift build","progress":37,"limit":null,"continueAt":null,"plan":null,"role":null,"origin":null,
-                 "next":["Then the docs","And the news"],"held":1}
+                 "running":"swift build","progress":37,"limit":null,"continueAt":null,"failing":null,"plan":null,"role":null,
+                 "origin":null,"next":["Then the docs","And the news"],"held":1}
                 """#)))
     // A question cut short is answered where it shows whole, and one that asks no permission by text.
     s.summary = "Allow Bash: swift test --filter…?"

@@ -473,6 +473,7 @@ button.icon:active:not(:disabled) { background-color: var(--fill); }
 /* What it runs or does now, and for how long. */
 #a-run { display: flex; align-items: baseline; gap: 0.5rem; font-size: 0.9375rem; }
 #a-run .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#a-run.fails .name { white-space: pre-line; }   /* why, and when it is sent again under it */
 #a-live-time { flex: none; color: var(--sec); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
 /* Copy, on a code block. */
 .code { position: relative; }

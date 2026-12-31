@@ -157,8 +157,7 @@ struct ChatPageLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
             Button {
-                model.holds = true
-                withAnimation(.easeOut(duration: Motion.duration(Motion.fast))) { open.toggle() }
+                model.unfolds { open.toggle() }
             } label: {
                 HStack(spacing: Metrics.gapWide) {
                     Image(systemName: "globe").font(.symbol(Metrics.iconSmall)).frame(width: Metrics.iconSlot)

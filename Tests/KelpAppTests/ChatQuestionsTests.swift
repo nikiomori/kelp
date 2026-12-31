@@ -134,6 +134,27 @@ extension OneAtATime {
         #expect(try ink(.working) < working * 0.98)
     }
 
+    /// Send Now says what becomes of the work. Most agents read the message at their next step, three break off an answer
+    /// they are writing for it, and one at rest gets it at once, as one does of which nobody knows how it takes one.
+    @Test(arguments: [
+        ("claude", AgentStatus.working, "The agent reads it at its next step, without stopping"),
+        ("codex", .working, "The agent reads it at its next step, and breaks off an answer it is writing"),
+        ("fx", .working, "The agent reads it at its next step, and breaks off an answer it is writing"),
+        ("hermes", .working, "The agent reads it at its next step, and breaks off an answer it is writing"),
+        ("codex", .idle, "The agent gets it now"), ("droid", .working, "The agent gets it now"),
+        ("claude", .waiting, "Claude Code waits for your answer first")
+    ])
+    func sendNowSaysWhatItDoes(agent: String, status: AgentStatus, says: String) throws {
+        let app = BareApp().app, model = ChatModel(id: "a", app: app)
+        app.sessions = [Session(id: "a", cwd: "/p", command: agent, agent: agent, status: status)]
+        (app.sessions[0].next, app.sessions[0].choices) = (["Fix it"], status == .waiting ? ["Yes", "No"] : nil)
+        let host = NSHostingView(rootView: ChatNext(model: model, field: .init()).frame(width: 400))
+        host.frame.size = host.fittingSize
+        host.layoutSubtreeIfNeeded()
+        let button = try #require(spoken(in: host).first { $0.spokenWords == "Send Now" })
+        #expect(button.value(forKey: "accessibilityHelp") as? String == says)
+    }
+
     /// What is sent to an agent with no account is held over the field, and shows there alone.
     @Test func whatWaitsForASignInShowsOnce() {
         let app = BareApp().app, model = ChatModel(id: "a", app: app)
@@ -195,5 +216,32 @@ extension AppOfItsOwn {
         #expect(await model.send("my own answer"))
         try #require(permissions.waits.withLock { $0[id] == nil })   // else its hook waits for minutes
         #expect(try await hook.value == #"{"One?":"my own answer"}"#)
+    }
+
+    /// A held message that is sent at once is no answer: at a permission that came by then it would say No. It waits on.
+    @Test func sendNowAnswersNothing() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let client = rig.client, id = try await client.call(SessionCreate(cwd: rig.repo, command: "/bin/cat")).id
+        _ = try await client.call(SessionNext(id: id, add: "And the docs"))
+        _ = try await client.call(
+            "session.hook",
+            .object([
+                "id": .string(id), "event": "waiting", "hook_event_name": "PermissionRequest",
+                "notification": .object([
+                    "notification_type": "permission_request", "tool_name": "Bash",
+                    "tool_input": .object(["command": "touch a.txt"])
+                ])
+            ]))
+        let hook = Task { try await client.call(SessionPermissionWait(id: id)) }
+        let permissions = rig.daemon.sessions.permissions
+        #expect(try await waitFor { permissions.waits.withLock { $0[id] != nil } })
+        rig.app.sessions = try await client.call(SessionList())
+        let model = ChatModel(id: id, app: rig.app)
+        #expect(model.asks == .permission)
+        await model.sendNow("And the docs")
+        #expect(try await client.call(SessionList()).first?.next == ["And the docs"])
+        #expect(try await client.call(SessionChoose(id: id, answer: "allow")))   // else its hook waits for minutes
+        #expect(try await hook.value == "allow")
     }
 }

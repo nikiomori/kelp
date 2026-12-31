@@ -26,10 +26,9 @@ extension Notifier {
         if chat.status == .done, chat.limitHit == nil, let planned = chat.planned(app) { title = planned.routine.name }
         let body =
             chat.limitHit.flatMap { plans?.banner($0) }
-            ?? (chat.summary.isEmpty
-                ? (chat.status == .waiting
-                    ? String(localized: "Waiting for your answer")
-                    : String(localized: "Ready for review")) : chat.summary)
+            ?? chat.says(app.asks)
+            ?? (chat.status == .waiting
+                ? String(localized: "Waiting for your answer") : String(localized: "Ready for review"))
         return (title, body)
     }
 }

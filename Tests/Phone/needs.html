@@ -77,6 +77,10 @@ async function run() {
   check(ids() === 'middle,newest,later', `A new one comes last: ${ids()}`);
   allow(cards()[0]);
   check(chosen.length === 2 && chosen[1].id === 'middle', 'A moment later the next card takes its answer');
+  chosen[1].resolve({ ok: true });
+  await event(agent('middle', 5, { ask: permission('b2', 'Allow rm -rf dist?') }));
+  allow(cards()[0]);
+  check(ids() === 'middle,newest,later' && chosen.length === 2, 'Nor does that tap answer what the same chat asks next');
 
   // A project whose chats all need you keeps its panels in the list.
   window.panels = [{ id: 'docker/containers', title: 'Containers' }];
