@@ -294,7 +294,8 @@ extension Workbench {
         guard sight == .web, let page, app.extensions.ownScreen(page) != nil else { return nil }
         return page
     }
-    /// The chat whose state the tab at the page's edge shows: the user's agent, or the one Agents Overview talks through.
+    /// The chat whose state the tab at the page's edge shows: the user's agent, or the one Agents Overview talks
+    /// through.
     var chatAtEdge: Session? { screenAtEdge == TabURI.overview ? overviewChat : agentAtEdge }
     /// The user's agent while a page alone in the main window hides its chat: the one used last there.
     var agentAtEdge: Session? {

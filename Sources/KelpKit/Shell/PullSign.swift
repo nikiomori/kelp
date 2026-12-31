@@ -217,7 +217,8 @@ final class PullSign: NSView {
 private func mix(_ a: CGFloat, _ b: CGFloat, _ part: CGFloat) -> CGFloat { a + (b - a) * part }
 
 extension Workbench {
-    /// Whether a page alone in the main window hides the user's agent, or Agents Overview, whose tab stands at its edge.
+    /// Whether a page alone in the main window hides the user's agent, or Agents Overview, whose tab stands at its
+    /// edge.
     package var canGoToAgent: Bool { screenAtEdge != nil || agentAtEdge != nil }
     /// Two fingers pull that tab's logo out by so much. nil: they let go.
     package func pullAgent(by travel: CGFloat?) {

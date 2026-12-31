@@ -1,5 +1,5 @@
-// The way back from a chat, or from Agents Overview, to the page the user was on: two fingers to the left over it, while
-// the chats have the window to themselves.
+// The way back from a chat, or from Agents Overview, to the page the user was on: two fingers to the left over it,
+// while the chats have the window to themselves.
 import AppKit
 import DesignKit
 import WebKit
