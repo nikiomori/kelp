@@ -15,7 +15,7 @@ import Testing
     let address = "https://a.example/docs?x=1"
     let sent = ChatExtra.message(
         "Follow \(address) and #7", [(address, ChatWebPage.block(page)), ("#7", "An issue")])
-    let (words, extras, _) = PromptBand.split(sent)
+    let (words, _, extras, _) = PromptBand.split(sent)
     #expect(words == "Follow \(address) and #7" && !words.contains("Background"))
     let pages = ChatWebPage.all(in: extras ?? "")
     #expect(pages.map(\.address) == [address] && pages.map(\.words) == [5])

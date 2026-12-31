@@ -149,6 +149,19 @@ extension OneAtATime {
         }
     }
 
+    /// ↑ brings back the message a task began with as the chat shows it, without what Kelp told the agent.
+    @Test func upBringsBackATaskWithoutItsInstructions() async throws {
+        let model = ChatModel(id: "a", app: BareApp().app), window = field(model, ChatField.Handle())
+        shownWindows.append(window)
+        let text = try #require(window.firstResponder as? NSTextView)
+        let task = TaskBrief(title: "Share a station", words: "As a link.", wrote: "share them")
+        let sent = "/tmp/kelp-1/a.png " + task.message(telling: "kelp tree draft")
+        model.show(.init(turns: [.init(id: "0", role: .user, text: sent)], more: false, known: true))
+        text.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        #expect(try await waitFor { text.string == "Share a station\n\nAs a link.\n\n“share them”" })
+        #expect(model.draft.files == ["/tmp/kelp-1/a.png"])
+    }
+
     /// What isn't sent stays with its chat, and goes with it.
     @Test func unsentWordsStayWithTheirChat() {
         let app = BareApp().app

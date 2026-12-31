@@ -12889,6 +12889,40 @@
         }
       }
     },
+    "What Kelp told the agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что Kelp сказал агенту"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was Kelp dem Agenten gesagt hat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que Kelp le dijo al agente"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelpがエージェントに伝えたこと"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp 告诉智能体的内容"
+          }
+        }
+      }
+    },
     "What the manager knows about %@": {
       "localizations": {
         "ru": {
