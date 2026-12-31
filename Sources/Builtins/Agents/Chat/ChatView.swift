@@ -339,10 +339,12 @@ private struct ChatEnd: View {
         let saying = model.saying
         let thought = model.thinking.flatMap { $0.seconds == nil ? nil : $0 }
         let place = thought.map { max(0, saying.count - $0.before) }
-        ForEach(Array(saying.enumerated()), id: \.offset) {
-            if let thought, $0 == place { ChatThought(thought, model).padding(.horizontal, Metrics.chatGap) }
-            SayingText(text: $1, model: model, open: $0 == saying.count - 1)
-                .padding(.horizontal, Metrics.chatGap)
+        ForEach(Array(saying.enumerated()), id: \.offset) { index, text in
+            VStack(alignment: .leading, spacing: Metrics.gapWide) {   // as `TurnView` has them once it is read
+                if let thought, index == place { ChatThought(thought, model) }
+                SayingText(text: text, model: model, open: index == saying.count - 1)
+            }
+            .padding(.horizontal, Metrics.chatGap)
         }
         if let thought, place == saying.count { ChatThought(thought, model).padding(.horizontal, Metrics.chatGap) }
         if model.showsWork {
