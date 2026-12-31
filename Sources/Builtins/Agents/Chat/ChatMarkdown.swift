@@ -4,7 +4,7 @@ import Markdown
 
 /// An agent's answer as the chat view lays it out: Foundation parses the Markdown and says which paragraph, list item,
 /// code block or cell each piece of text is in, and this groups the pieces into blocks, top to bottom.
-/// Limit: HTML and formulas show as written, and a picture in a table or a heading shows its description.
+/// Limit: HTML shows as written, and a picture in a table or a heading shows its description.
 enum ChatMarkdown {
     enum Block: Equatable, Sendable {
         /// A paragraph, or a heading of that level.
@@ -60,7 +60,9 @@ enum ChatMarkdown {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
         let parsed: AttributedString
-        do { parsed = try AttributedString(asWritten: text, options: options) } catch {
+        var math = MarkdownMath(sparingNames: true)
+        let plain = math.takeOut(text)
+        do { parsed = try AttributedString(asWritten: plain, options: options) } catch {
             return [.text(AttributedString(text), heading: nil)]   // as it was written
         }
         var reader = Reader()
@@ -69,7 +71,7 @@ enum ChatMarkdown {
             piece.presentationIntent = nil
             reader.add(piece, in: run.presentationIntent?.components ?? [])
         }
-        return reader.blocks.map(\.told)
+        return reader.blocks.map(\.told).map { math.formulas.isEmpty ? $0 : $0.with(math.formulas) }
     }
 
     private struct Reader {

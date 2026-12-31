@@ -246,7 +246,7 @@ struct ChatEditField: NSViewRepresentable {
         return prompt
     }
     func updateNSView(_ prompt: StartPrompt, context: Context) {
-        prompt.size = TextSize.reading * ChatText.shared.scale
+        prompt.size = TextSize.reading * ChatText.scale
     }
 }
 

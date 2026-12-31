@@ -12,7 +12,8 @@ struct SayingText: View {
     var body: some View {
         AnswerText(
             turn: "saying", blocks: model.told(text, open: open), code: Color(nsColor: model.app.themes.codeInk),
-            needle: model.found.needle, model: model, fadesOver: model.app.themes.terminalBackground
+            needle: model.found.needle, model: model, fadesOver: model.app.themes.terminalBackground,
+            isWritten: open
         )
         .onAppear { model.stepOver = model.session?.stepWords }
         .onChange(of: text, initial: true) { model.translateAll() }

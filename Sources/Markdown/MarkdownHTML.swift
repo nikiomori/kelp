@@ -47,27 +47,6 @@ public enum MarkdownHTML {
         })();
         """
 
-    /// Returns the JavaScript that draws the ```mermaid blocks in the page with the bundled mermaid (no network), or
-    /// nil when there are none. It runs beside the page, as `scrollSync` does, and `dark` picks mermaid's dark theme.
-    public static func mermaid(for md: String, dark: Bool) -> String? {
-        guard md.contains("```mermaid") || md.contains("~~~mermaid"), let js = mermaidJS else { return nil }
-        return js + """
-
-            mermaid.initialize({startOnLoad: false, securityLevel: 'strict', theme: '\(dark ? "dark" : "default")'});
-
-            """ + mermaidRun
-    }
-
-    /// Draws the page's mermaid blocks again after the page's body is replaced, with the mermaid script already in the
-    /// page.
-    public static let mermaidRun = """
-        document.querySelectorAll('pre > code.language-mermaid').forEach(c => {
-          const d = document.createElement('div'); d.className = 'mermaid'; d.textContent = c.textContent;
-          c.parentElement.replaceWith(d);
-        });
-        mermaid.run().catch(() => {});   // a broken diagram shows mermaid's own error in its place
-        """
-
     static let mermaidJS = resource("mermaid.min", "js")
 
     /// Returns JavaScript that draws the formulas (`MarkdownMath`'s spans in a rendered `body`) with the bundled KaTeX,

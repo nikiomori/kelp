@@ -9,22 +9,24 @@ extension SettingKeys {
     static let chatFontSize = Setting<Double>("chat.fontSize", TextSize.reading)
 }
 
-/// How much larger than usual the text of every chat is: messages, answers, steps and the field (⌘+, ⌘− and ⌘0 in a
-/// chat). A view that asks for one of its fonts is drawn again when that changes.
+/// How much larger than usual the text of every chat is, as `TextSize.scale` is for the chrome: messages, answers,
+/// steps and the field (⌘+, ⌘− and ⌘0 in a chat).
 @MainActor
-@Observable
-final class ChatText {
-    static let shared = ChatText()
-    private(set) var scale: CGFloat = 1
+enum ChatText {
+    /// Observed, so a view that asks for one of its fonts is drawn again when it changes.
+    @Observable
+    fileprivate final class Look { var scale: CGFloat = 1 }
+    private static let look = Look()
+    static var scale: CGFloat { look.scale }
 
-    static func of(_ points: CGFloat) -> CGFloat { TextSize.of(points * shared.scale) }
+    static func of(_ points: CGFloat) -> CGFloat { TextSize.of(points * scale) }
 
     /// Keeps to the setting, for as long as Kelp runs.
-    func follow(_ app: AppModel) {
-        track(owner: self) {
+    static func follow(_ app: AppModel) {
+        track(owner: look) {
             app.settings[SettingKeys.chatFontSize]
-        } changed: { [weak self] in
-            self?.scale = min(2, max(0.7, $0 / TextSize.reading))
+        } changed: {
+            look.scale = min(2, max(0.7, $0 / TextSize.reading))
         }
     }
 
@@ -38,14 +40,14 @@ final class ChatText {
 /// The chrome's fonts at the size of the chats' text.
 extension NSFont {
     @MainActor static func chat(_ size: CGFloat, weight: Weight = .regular) -> NSFont {
-        .ui(size * ChatText.shared.scale, weight: weight)
+        .ui(size * ChatText.scale, weight: weight)
     }
-    @MainActor static func chatMono(_ size: CGFloat) -> NSFont { .uiMono(size * ChatText.shared.scale) }
+    @MainActor static func chatMono(_ size: CGFloat) -> NSFont { .uiMono(size * ChatText.scale) }
 }
 
 extension Font {
     @MainActor static func chat(_ size: CGFloat, weight: NSFont.Weight = .regular) -> Font {
-        .ui(size * ChatText.shared.scale, weight: weight)
+        .ui(size * ChatText.scale, weight: weight)
     }
-    @MainActor static func chatMono(_ size: CGFloat) -> Font { .uiMono(size * ChatText.shared.scale) }
+    @MainActor static func chatMono(_ size: CGFloat) -> Font { .uiMono(size * ChatText.scale) }
 }

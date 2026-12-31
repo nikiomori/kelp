@@ -13,13 +13,17 @@ public struct PageObject: Hashable, Sendable {
     }
 }
 
-/// A `PageObject` drawn. `links` are where its links are, from its top left.
+/// A `PageObject` drawn. `links` are where its links are, from its top left, and `drop` how far a formula in a line of
+/// words goes under that line.
 public struct PagePicture: Sendable {
-    public var image: NSImage, size: NSSize, links: [(rect: NSRect, address: String)]
-    public init(image: NSImage, size: NSSize, links: [(rect: NSRect, address: String)] = []) {
+    public var image: NSImage, size: NSSize, links: [(rect: NSRect, address: String)], drop: CGFloat
+    public init(
+        image: NSImage, size: NSSize, links: [(rect: NSRect, address: String)] = [], drop: CGFloat = 0
+    ) {
         self.image = image
         self.size = size
         self.links = links
+        self.drop = drop
     }
 }
 

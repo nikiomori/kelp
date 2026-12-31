@@ -62,6 +62,8 @@ struct ChatBlock: View {
             } else {
                 item(mark, depth, .firstTextBaseline) { words(text) }
             }
+        case .code(let text, let language?) where ChatDrawings.draws(language):
+            ChatDrawing(text: text, language: language, needle: needle, model: model)
         case .code(let text, let language): ChatCode(text: text, language: language, needle: needle, model: model)
         case .rule: Divider()
         case .table(let rows): ChatTable(rows: rows, files: files, code: code, needle: needle)
@@ -102,15 +104,48 @@ struct ChatBlock: View {
 struct AnswerWords: View {
     let text: AttributedString, files: [String: URL], code: Color, needle: String
     var size = TextSize.reading, bold = false
+    @Environment(\.drawings) private var drawings
+    @Environment(\.drawnLook) private var look
 
     var body: some View {
+        let formulas = formulas
+        drawn(formulas).lineSpacing(Metrics.readingGap).fixedSize(horizontal: false, vertical: true)
+            .task(id: formulas) { drawings?.want(formulas) }
+    }
+
+    /// The formulas among the words. None while they are looked through for something in one.
+    private var formulas: [ChatDrawings.Key] {
+        guard let look, text.runs.contains(where: { $0[ChatFormula.self] != nil }) else { return [] }
+        return text.runs.compactMap { run in
+            let words = String(text[run.range].characters)
+            let isFound = !needle.isEmpty && words.localizedCaseInsensitiveContains(needle)
+            return run[ChatFormula.self] == nil || isFound ? nil : .init(source: words, look: look)
+        }
+    }
+
+    /// The words with their formulas drawn, each once it is there.
+    private func drawn(_ formulas: [ChatDrawings.Key]) -> Text {
+        let text = inked, font = Font.chat(size, weight: bold ? .semibold : .regular)
+        var out = Text(verbatim: ""), from = text.startIndex, left = formulas[...]
+        for run in text.runs where !left.isEmpty && run[ChatFormula.self] != nil {
+            guard let key = left.first, String(text[run.range].characters) == key.source else { continue }
+            left.removeFirst()
+            guard case .picture(let picture)? = drawings?.made[key] else { continue }
+            out =
+                out + Text(AttributedString(text[from..<run.range.lowerBound]))
+                + Text(Image(nsImage: picture.image)).baselineOffset(-picture.drop)
+            from = run.range.upperBound
+        }
+        return (out + Text(AttributedString(text[from...]))).font(font)
+    }
+
+    private var inked: AttributedString {
         var text = ChatWords.linked(text, files)
         for run in text.runs where run.inlinePresentationIntent?.contains(.code) == true {
             if run.link == nil { text[run.range].foregroundColor = code }
             text[run.range].font = .chatMono(TextSize.row)
         }
-        return Text(ChatWords.marked(text, needle)).font(.chat(size, weight: bold ? .semibold : .regular))
-            .lineSpacing(Metrics.readingGap).fixedSize(horizontal: false, vertical: true)
+        return ChatWords.marked(text, needle)
     }
 }
 

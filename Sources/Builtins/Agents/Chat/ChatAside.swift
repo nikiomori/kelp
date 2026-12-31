@@ -162,7 +162,8 @@ struct ChatAsideCard: View {
                 } else {
                     AnswerText(
                         turn: "aside", blocks: model.told(text, open: said.answer == nil),
-                        code: Color(nsColor: model.app.themes.codeInk), needle: "", model: model, fadesOver: .cardGround
+                        code: Color(nsColor: model.app.themes.codeInk), needle: "", model: model,
+                        fadesOver: .cardGround, isWritten: said.answer == nil
                     )
                 }
             }
@@ -195,7 +196,7 @@ private struct ChatAsideField: NSViewRepresentable {
         return prompt
     }
     func updateNSView(_ prompt: StartPrompt, context: Context) {
-        prompt.size = TextSize.body * ChatText.shared.scale
+        prompt.size = TextSize.body * ChatText.scale
         if prompt.placeholder != placeholder { prompt.placeholder = placeholder }
     }
 }

@@ -196,7 +196,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +9: the field of an empty workspace's page (`StartField`), which the chats' built-in makes: where it is, and the
     // chat it asks for (`StartOrder`).
     // +2: how high a message's field may grow, which its pane says (`StartPrompt.most`), and how large its text is.
-    #expect(declared == 816, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +4: the web page that draws a Markdown page's tables, diagrams and formulas, for the chats' too (`PageDrawer`).
+    #expect(declared == 820, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -504,7 +505,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins/Files/Disk/DiskCleaning.swift": (
             1, "a clean shows for a second however quick it was, and the footer says what it freed for three"
         ),
-        "Builtins/Files/PageDrawer.swift": (
+        "KelpKit/Shared/PageDrawer.swift": (
             1, "the web page that draws tables and pictures goes after a minute without use"
         ),
         "EditorKit/Page/PagePictures.swift": (

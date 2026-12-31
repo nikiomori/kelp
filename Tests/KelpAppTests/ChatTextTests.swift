@@ -32,7 +32,7 @@ extension OneAtATime {
         app.sessions = [Session(id: "a", worktreeId: "w", cwd: "/p", command: "claude", agent: "claude")]
         let words = Array(repeating: "Eight words that are to fill a line.", count: 40).joined(separator: " ")
         model.show(.init(turns: [.init(id: "a", role: .agent, text: words)], more: false, known: true))
-        ChatText.shared.follow(app)
+        ChatText.follow(app)
         let view = NSHostingView(
             rootView: ChatView(model: model, watched: Watched(.conversation, in: app), field: handle))
         let window = NSWindow(

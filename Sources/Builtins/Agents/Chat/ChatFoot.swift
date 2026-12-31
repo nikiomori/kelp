@@ -200,7 +200,7 @@ struct ChatField: NSViewRepresentable {
 
     func updateNSView(_ prompt: StartPrompt, context: Context) {
         if prompt.placeholder != placeholder { prompt.placeholder = placeholder }
-        prompt.size = TextSize.reading * ChatText.shared.scale
+        prompt.size = TextSize.reading * ChatText.scale
         prompt.most = model.height > 0 ? model.most(2) : nil   // half of the pane
     }
 }
