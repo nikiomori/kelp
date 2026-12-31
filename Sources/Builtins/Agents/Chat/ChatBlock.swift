@@ -37,7 +37,7 @@ struct ChatBlock: View {
                     HStack(spacing: Metrics.gap) {
                         Image(systemName: note.symbol).font(.symbol(Metrics.iconPoint))
                             .frame(width: Metrics.iconSlot)
-                        Text(verbatim: note.name).font(.ui(TextSize.reading, weight: .semibold))
+                        Text(verbatim: note.name).font(.chat(TextSize.reading, weight: .semibold))
                     }
                     .foregroundStyle(Color(nsColor: note.color))
                     .accessibilityElement(children: .combine).textSelection(.disabled)
@@ -88,7 +88,7 @@ struct ChatBlock: View {
         case ChatMarkdown.open:
             Image(systemName: "square").font(.symbol(Metrics.iconPoint))
                 .accessibilityLabel(String(localized: "Not Done"))
-        default: Text(verbatim: mark ?? "").font(.ui(TextSize.reading).monospacedDigit())
+        default: Text(verbatim: mark ?? "").font(.chat(TextSize.reading).monospacedDigit())
         }
     }
 
@@ -107,9 +107,9 @@ struct AnswerWords: View {
         var text = ChatWords.linked(text, files)
         for run in text.runs where run.inlinePresentationIntent?.contains(.code) == true {
             if run.link == nil { text[run.range].foregroundColor = code }
-            text[run.range].font = .uiMono(TextSize.row)
+            text[run.range].font = .chatMono(TextSize.row)
         }
-        return Text(ChatWords.marked(text, needle)).font(.ui(size, weight: bold ? .semibold : .regular))
+        return Text(ChatWords.marked(text, needle)).font(.chat(size, weight: bold ? .semibold : .regular))
             .lineSpacing(Metrics.readingGap).fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -154,7 +154,7 @@ private struct AnswerPicture: View {
             if let image = image ?? model.shown[file]?.image, image.size.height > 0 {
                 PictureFace(image: image, shows: shows, alone: true, open: open) { file }
             } else {
-                Text(verbatim: shows).font(.ui(TextSize.reading)).textSelection(.disabled)
+                Text(verbatim: shows).font(.chat(TextSize.reading)).textSelection(.disabled)
             }
         }
         .task(id: file) { image = await model.picture(file) }

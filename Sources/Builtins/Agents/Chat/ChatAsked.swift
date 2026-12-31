@@ -169,7 +169,7 @@ struct AskedLines: View {
                 Spacer(minLength: 0)
                 ChatCounts(added: change.added, removed: change.removed)
             }
-            .font(.uiMono(TextSize.row))
+            .font(.chatMono(TextSize.row))
             VStack(alignment: .leading, spacing: 0) {
                 // The buttons under it stay in sight, however much changes.
                 ScrollView {
@@ -181,7 +181,7 @@ struct AskedLines: View {
                 .frame(maxHeight: model.most(part)).fixedSize(horizontal: false, vertical: true)
                 if !change.whole, change.lines.count > few {
                     Button(String(localized: "Show All (\(change.lines.count) lines)")) { model.change?.whole = true }
-                        .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row))
+                        .buttonStyle(PointerButtonStyle(flush: true)).font(.chat(TextSize.row))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, Metrics.gapWide).padding(.vertical, Metrics.gap)
                 }

@@ -141,14 +141,14 @@ struct ChatEditRow: View {
     var body: some View {
         HStack(spacing: Metrics.gapWide) {
             if let at = turn.at {
-                Text(at, format: .dateTime.hour().minute()).font(.ui(TextSize.row).monospacedDigit())
+                Text(at, format: .dateTime.hour().minute()).font(.chat(TextSize.row).monospacedDigit())
                     .foregroundStyle(.secondary)
             }
             Button {
                 Task { await model.edit(turn, at: place) }
             } label: {
-                Label(ChatEdit.title, systemImage: "pencil").font(.ui(TextSize.row, weight: .medium))
-                    .padding(.horizontal, Metrics.gapWide).frame(height: TextSize.of(Metrics.row))
+                Label(ChatEdit.title, systemImage: "pencil").font(.chat(TextSize.row, weight: .medium))
+                    .padding(.horizontal, Metrics.gapWide).frame(height: ChatText.of(Metrics.row))
                     .background(
                         Color(nsColor: .fillSelected),
                         in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))

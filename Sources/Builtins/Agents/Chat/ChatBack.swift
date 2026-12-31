@@ -141,7 +141,7 @@ struct ChatEditBox: View {
         VStack(alignment: .leading, spacing: Metrics.inset) {
             if !edit.draft.files.isEmpty { ChatFiles(files: model.editedFiles, model: model, field: field) }
             if let missing = model.missing(edit.draft) {
-                Text(verbatim: missing).font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                Text(verbatim: missing).font(.chat(TextSize.body)).foregroundStyle(.secondary)
             }
             ChatEditField(model: model, handle: field, main: main, picker: picker)
             Group {
@@ -190,9 +190,9 @@ struct ChatEditBox: View {
 
     /// "Also stops npm run dev.", with the names as code.
     static func words(stopping names: [String]) -> some View {
-        let mono = Font(NSFont.uiMono(TextSize.row))
+        let mono = Font.chatMono(TextSize.row)
         let list = Text(verbatim: names.formatted(.list(type: .and))).font(mono).foregroundStyle(.primary)
-        return Text("Also stops \(list).").font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(2)
+        return Text("Also stops \(list).").font(.chat(TextSize.row)).foregroundStyle(.secondary).lineLimit(2)
     }
 
     /// Sent here. A new chat says itself that it starts (`AgentActions.ask`).
@@ -200,10 +200,10 @@ struct ChatEditBox: View {
 
     @ViewBuilder private var files: some View {
         if goesBack {
-            Text("Going back…").font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            Text("Going back…").font(.chat(TextSize.row)).foregroundStyle(.secondary)
         } else if let files = edit.files {
             if let why = files.why {
-                Text(ChatEdit.words(files)).font(.ui(TextSize.row)).foregroundStyle(.secondary).help(why)
+                Text(ChatEdit.words(files)).font(.chat(TextSize.row)).foregroundStyle(.secondary).help(why)
             } else {
                 Toggle(
                     ChatEdit.words(files),
@@ -213,7 +213,7 @@ struct ChatEditBox: View {
                         model.editing?.putsBack = $0
                     }
                 )
-                .toggleStyle(.checkbox).font(.ui(TextSize.row))
+                .toggleStyle(.checkbox).font(.chat(TextSize.row))
                 .help(
                     String(localized: "As they were before this message. Your own edits in them since go back too."))
             }
@@ -245,7 +245,9 @@ struct ChatEditField: NSViewRepresentable {
         }
         return prompt
     }
-    func updateNSView(_ prompt: StartPrompt, context: Context) {}
+    func updateNSView(_ prompt: StartPrompt, context: Context) {
+        prompt.size = TextSize.reading * ChatText.shared.scale
+    }
 }
 
 /// Over what leaves the chat once the changed message is sent.
@@ -253,7 +255,7 @@ struct ChatLeaves: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             Divider()
-            Text("Leaves the chat when you send").font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            Text("Leaves the chat when you send").font(.chat(TextSize.row)).foregroundStyle(.secondary)
                 .padding(.horizontal, Metrics.chatGap)
         }
     }
@@ -271,7 +273,7 @@ struct ChatVersionLine: View {
                 Text(verbatim: Self.words(version)).lineLimit(1)
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
             }
-            .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            .font(.chat(TextSize.row)).foregroundStyle(.secondary)
         }
         .buttonStyle(PointerButtonStyle(flush: true)).padding(.horizontal, Metrics.chatGap)
         .help(String(localized: "Opens it in a chat beside this one"))

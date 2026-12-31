@@ -169,7 +169,7 @@ struct PromptBand: View {
                 ChatPageChip.text(
                     ChatWords.marked(translated ?? ChatWords.typed(words), needle), pages, dark: scheme == .dark
                 )
-                .font(.ui(TextSize.reading)).lineSpacing(Metrics.readingGap)
+                .font(.chat(TextSize.reading)).lineSpacing(Metrics.readingGap)
                 .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 .reads(as: shown)
                 // VoiceOver can go from one message of the user's to the next, as ⌥↑ and ⌥↓ do.
@@ -178,11 +178,11 @@ struct PromptBand: View {
             }
             if let extras, case let rest = ChatExtra.words(in: extras, but: pages), !rest.isEmpty {
                 Label(rest, systemImage: "paperclip")
-                    .font(.ui(TextSize.row)).foregroundStyle(.secondary).lineLimit(1).help(extras)
+                    .font(.chat(TextSize.row)).foregroundStyle(.secondary).lineLimit(1).help(extras)
             }
             if let comments {
                 Label(String(localized: "With comments on the changes"), systemImage: "text.bubble")
-                    .font(.ui(TextSize.row)).foregroundStyle(.secondary).help(comments)
+                    .font(.chat(TextSize.row)).foregroundStyle(.secondary).help(comments)
             }
         }
         .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.inset)
@@ -250,7 +250,7 @@ private struct RunOfTools: View {
                 Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
                     .rotationEffect(.degrees(open ? 90 : 0))
             }
-            .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            .font(.chat(TextSize.row)).foregroundStyle(.secondary)
         }
         .buttonStyle(PointerButtonStyle(flush: true))
         .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))

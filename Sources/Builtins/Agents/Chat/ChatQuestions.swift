@@ -127,7 +127,7 @@ struct QuestionsCard: View {
                 }
             }
             if let typed = sheet.typed {
-                Text(verbatim: typed).font(.ui(TextSize.reading)).textSelection(.enabled)
+                Text(verbatim: typed).font(.chat(TextSize.reading)).textSelection(.enabled)
                     .padding(.horizontal, Metrics.gapWide)
             }
             HStack(spacing: Metrics.gapWide) {

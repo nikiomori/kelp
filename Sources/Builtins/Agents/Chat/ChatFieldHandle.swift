@@ -93,6 +93,6 @@ extension ChatField {
     static func width(of text: String) -> CGFloat? {
         guard !text.contains(where: \.isNewline) else { return nil }
         let words = text as NSString
-        return ceil(words.size(withAttributes: [.font: NSFont.ui(TextSize.reading)]).width) + Metrics.gapTight
+        return ceil(words.size(withAttributes: [.font: NSFont.chat(TextSize.reading)]).width) + Metrics.gapTight
     }
 }

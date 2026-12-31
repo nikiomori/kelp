@@ -141,7 +141,7 @@ struct ChatPartView<Words: View>: View {
                     .accessibilityValue(String(localized: "Expanded"))
                     if let hunks = opened.changes[file.path] { ChatDiff(lines: ChatDiff.lines(hunks), path: file.path) }
                 }
-                .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                .font(.chat(TextSize.row)).foregroundStyle(.secondary)
             }
         }
     }
@@ -230,7 +230,7 @@ private struct ChatWorkSide: View {
                 .buttonStyle(PointerButtonStyle(flush: true))
             }
         }
-        .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+        .font(.chat(TextSize.row)).foregroundStyle(.secondary)
     }
 }
 
@@ -262,7 +262,7 @@ private struct ChatWorkLine: View {
             }
             if opened.lists { ChatFileList(files: made.files, turn: made.turn, model: model, opened: opened) }
         }
-        .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+        .font(.chat(TextSize.row)).foregroundStyle(.secondary)
     }
 
     @ViewBuilder private var count: some View {
@@ -321,7 +321,7 @@ struct ChatMade: View {
                 }
                 ChatFileList(files: made.files, turn: turn, model: model, opened: opened)
             }
-            .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            .font(.chat(TextSize.row)).foregroundStyle(.secondary)
             .onChange(of: made.files) { before, files in
                 Task { await opened.follow(before, files, of: turn, model) }
             }

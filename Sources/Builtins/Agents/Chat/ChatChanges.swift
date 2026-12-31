@@ -66,7 +66,7 @@ struct ChatDiff: View {
             ChatDiffLines(lines: whole ? lines : Array(lines.prefix(Self.few)), path: path, wraps: wraps)
             if !whole, lines.count > Self.few {
                 Button(String(localized: "Show All")) { whole = true }
-                    .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                    .buttonStyle(PointerButtonStyle(flush: true)).font(.chat(TextSize.row)).foregroundStyle(.secondary)
                     .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.lineGap)
             }
         }
@@ -103,7 +103,7 @@ struct ChatDiffLines: View {
         let words = inked.words(lines, path)
         return ForEach(Array(zip(lines, words).enumerated()), id: \.offset) { _, row in
             let (line, words) = row
-            Text(ChatWords.marked(words, needle)).font(.uiMono(TextSize.row)).textSelection(.enabled)
+            Text(ChatWords.marked(words, needle)).font(.chatMono(TextSize.row)).textSelection(.enabled)
                 .foregroundStyle(line.line.kind == .context ? .secondary : .primary)
                 .fixedSize(horizontal: !wraps, vertical: true)
                 .padding(.horizontal, inset).padding(.vertical, Metrics.hairline)

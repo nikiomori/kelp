@@ -253,11 +253,12 @@ struct ChatStopped: View {
                 Text(verbatim: way == nil ? reason : model.grownTooLong)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 if let way {
-                    Text(verbatim: way.about).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                    Text(verbatim: way.about).font(.chat(TextSize.caption)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let next = LimitStop.rowLine(session) {
-                    Text(verbatim: next.word + " " + next.text).font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+                    Text(verbatim: next.word + " " + next.text).font(.chat(TextSize.caption)).foregroundStyle(
+                        .secondary)
                 }
             }
         } end: {
@@ -272,7 +273,7 @@ struct ChatStopped: View {
                 Button(String(localized: "Try Again")) { Task { await model.send("continue") } }.fixedSize()
             }
         }
-        .font(.ui(TextSize.body)).padding(Metrics.inset)
+        .font(.chat(TextSize.body)).padding(Metrics.inset)
         .background(
             Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
     }

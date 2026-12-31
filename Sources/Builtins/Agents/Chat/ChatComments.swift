@@ -16,7 +16,7 @@ struct ChatComments: View {
                 Image(systemName: "text.bubble").font(.symbol(Metrics.iconSmall))
                 Text(verbatim: Self.words(model.comments)).lineLimit(1).truncationMode(.middle)
             }
-            .font(.ui(TextSize.row)).padding(.horizontal, Metrics.gapWide).frame(height: Metrics.rowSection)
+            .font(.chat(TextSize.row)).padding(.horizontal, Metrics.gapWide).frame(height: Metrics.rowSection)
             .background(
                 Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusSM, style: .continuous))
         }

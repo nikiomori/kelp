@@ -42,7 +42,7 @@ struct ChatThinking: View {
     }
     private static let rows = 3
     private static var height: CGFloat {
-        let font = NSFont.ui(TextSize.row)
+        let font = NSFont.chat(TextSize.row)
         return CGFloat(rows) * (font.ascender - font.descender + font.leading).rounded(.up)
     }
 
@@ -51,7 +51,7 @@ struct ChatThinking: View {
         Button {
             model.unfolds { open.toggle() }
         } label: {
-            Text(verbatim: model.told(thought: text)).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+            Text(verbatim: model.told(thought: text)).font(.chat(TextSize.row)).foregroundStyle(.secondary)
                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, maxHeight: open ? nil : Self.height, alignment: .bottomLeading)
                 .clipped()

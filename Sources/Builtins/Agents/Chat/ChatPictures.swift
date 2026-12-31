@@ -68,7 +68,7 @@ struct ChatPictures: View {
                     model.holds = true
                     all = true
                 } label: {
-                    Text(verbatim: "+\(pictures.count - Self.shown)").font(.ui(TextSize.body))
+                    Text(verbatim: "+\(pictures.count - Self.shown)").font(.chat(TextSize.body))
                         .foregroundStyle(.secondary)
                         .frame(width: Metrics.chatPictureRow / 2, height: Metrics.chatPictureRow)
                         .background(

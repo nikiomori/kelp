@@ -92,7 +92,19 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
         text.count > 800 || text.count(where: \.isNewline) > 2
     }
 
+    /// The size of its text, at the chrome's normal one.
+    package var size: CGFloat {
+        didSet {
+            guard size != oldValue else { return }
+            let font = NSFont.ui(size)
+            for label in [hint, after] { label.font = font }
+            text.font = font
+            fit()
+        }
+    }
+
     package init(placeholder: String, accessibilityLabel: String, size: CGFloat = TextSize.heading) {
+        self.size = size
         super.init(frame: .zero)
         let font = NSFont.ui(size)
         text.plain(font: font, inset: .zero)

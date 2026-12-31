@@ -78,7 +78,7 @@ struct ChatNext: View {
             }
             .fixedSize()
         }
-        .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.body))
+        .buttonStyle(PointerButtonStyle(flush: true)).font(.chat(TextSize.body))
         .padding(.leading, Metrics.inset).padding(.trailing, Metrics.gap).padding(.vertical, Metrics.gapTight)
         .background(
             Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))

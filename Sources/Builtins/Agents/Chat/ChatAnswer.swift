@@ -109,7 +109,7 @@ struct ChatActs: View {
 
     private func said(_ words: [String]) -> some View {
         HStack(spacing: Metrics.inset) { ForEach(words, id: \.self) { Text(verbatim: $0) } }
-            .font(.ui(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
+            .font(.chat(TextSize.caption).monospacedDigit()).foregroundStyle(.secondary)
             .padding(.trailing, Metrics.gapWide)
     }
 
@@ -194,12 +194,12 @@ struct ChatThought: View {
                     Image(systemName: "chevron.right").font(.symbol(Metrics.iconTiny))
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }
-                .font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                .font(.chat(TextSize.row)).foregroundStyle(.secondary)
             }
             .buttonStyle(PointerButtonStyle(flush: true))
             .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
             if open {
-                ChatSaid(thought.text, model).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                ChatSaid(thought.text, model).font(.chat(TextSize.row)).foregroundStyle(.secondary)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, Metrics.inset)
             }

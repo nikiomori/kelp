@@ -110,12 +110,12 @@ struct ChatLive: View {
 
     private func line(_ words: String, since ran: TimeInterval?, quiet: Date? = nil) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-            Text(words).font(.ui(TextSize.reading)).lineLimit(1).truncationMode(.middle).workingLight()
+            Text(words).font(.chat(TextSize.reading)).lineLimit(1).truncationMode(.middle).workingLight()
             if let ran { ChatTime(seconds: ran) }
             if let quiet {
                 TimelineView(.periodic(from: quiet, by: 60)) {
                     Text("No news for \(ChatAnswer.minutes($0.date.timeIntervalSince(quiet)))")
-                        .font(.ui(TextSize.row).monospacedDigit()).foregroundStyle(Color.textOrange).fixedSize()
+                        .font(.chat(TextSize.row).monospacedDigit()).foregroundStyle(Color.textOrange).fixedSize()
                 }
             }
         }
@@ -160,7 +160,7 @@ extension ConversationEvent.Failing {
 struct ChatTime: View {
     let seconds: TimeInterval
     var body: some View {
-        Text(verbatim: ChatAnswer.took(seconds)).font(.ui(TextSize.row).monospacedDigit()).foregroundStyle(.secondary)
+        Text(verbatim: ChatAnswer.took(seconds)).font(.chat(TextSize.row).monospacedDigit()).foregroundStyle(.secondary)
             .fixedSize()
     }
 }
@@ -172,7 +172,7 @@ private struct ChatPrinting: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(lines.enumerated()), id: \.offset) { Text(verbatim: $1).lineLimit(1).truncationMode(.tail) }
         }
-        .font(.uiMono(TextSize.caption)).foregroundStyle(.secondary)
+        .font(.chatMono(TextSize.caption)).foregroundStyle(.secondary)
         .padding(.horizontal, Metrics.inset).padding(.vertical, Metrics.gapWide)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
@@ -195,9 +195,9 @@ private struct ChatHelperRow: View {
 
     private var content: some View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-            Text(verbatim: work.task).font(.ui(TextSize.row, weight: .medium))
+            Text(verbatim: work.task).font(.chat(TextSize.row, weight: .medium))
                 .lineLimit(1).layoutPriority(1)
-            Text(verbatim: work.words ?? "").font(.ui(TextSize.row)).lineLimit(1).truncationMode(.middle)
+            Text(verbatim: work.words ?? "").font(.chat(TextSize.row)).lineLimit(1).truncationMode(.middle)
                 .foregroundStyle(run.asks == true ? Color.textOrange : .secondary)
             Spacer(minLength: 0)
             TimelineView(.periodic(from: run.started, by: 1)) {

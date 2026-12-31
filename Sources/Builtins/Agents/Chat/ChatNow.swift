@@ -48,7 +48,7 @@ struct ChatNow: View {
                     } end: {
                         chevron.foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, Metrics.inset).frame(height: TextSize.of(Metrics.rowMenu))
+                    .padding(.horizontal, Metrics.inset).frame(height: ChatText.of(Metrics.rowMenu))
                 } else {
                     Button {
                         open.toggle()   // at once: the conversation scrolls to its end by the size this has
@@ -59,7 +59,7 @@ struct ChatNow: View {
                     .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
                 }
             }
-            .font(.ui(TextSize.row))
+            .font(.chat(TextSize.row))
             .background(Color(nsColor: .fillRest), in: shape)
             .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: Metrics.sheetEdge))
         }
@@ -114,7 +114,7 @@ struct ChatNow: View {
             }
             .foregroundStyle(.secondary).fixedSize()
         }
-        .padding(.horizontal, Metrics.inset).frame(height: TextSize.of(Metrics.rowMenu))
+        .padding(.horizontal, Metrics.inset).frame(height: ChatText.of(Metrics.rowMenu))
         .contentShape(Rectangle())
     }
 }
@@ -261,13 +261,13 @@ private struct ChatTeamRow: View {
         let does = Text(verbatim: does(state)).lineLimit(1)
             .foregroundStyle(state.asks ? Color.textOrange : .secondary)
         HStack(alignment: .top, spacing: Metrics.gap) {
-            ChatHelperMark(state: state).frame(width: Metrics.mark, height: TextSize.of(Metrics.iconSlot))
+            ChatHelperMark(state: state).frame(width: Metrics.mark, height: ChatText.of(Metrics.iconSlot))
                 .accessibilityHidden(true)   // the words say it
             // By the task's length alone: what it does changes all the time, and the row would jump with it.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Metrics.gap) {
                     task.fixedSize()
-                    does.frame(idealWidth: TextSize.of(Metrics.wordsRoom), maxWidth: .infinity, alignment: .leading)
+                    does.frame(idealWidth: ChatText.of(Metrics.wordsRoom), maxWidth: .infinity, alignment: .leading)
                 }
                 VStack(alignment: .leading, spacing: Metrics.lineGap) {
                     task

@@ -23,7 +23,7 @@ private struct ChatBlockTools: ViewModifier {
         content.overlay(alignment: .topTrailing) {
             HStack(spacing: Metrics.gapTight) {
                 if let name {
-                    Text(verbatim: name).font(.ui(TextSize.row)).foregroundStyle(.secondary)
+                    Text(verbatim: name).font(.chat(TextSize.row)).foregroundStyle(.secondary)
                         .padding(.leading, Metrics.gapWide).textSelection(.disabled)
                 }
                 if let wraps {

@@ -325,7 +325,7 @@ struct ChatTranslationNote: View {
             Button(String(localized: "Show Original"), action: original).fontWeight(.medium)
                 .buttonStyle(PointerButtonStyle(flush: true))
         }
-        .font(.ui(TextSize.row))
+        .font(.chat(TextSize.row))
     }
 }
 

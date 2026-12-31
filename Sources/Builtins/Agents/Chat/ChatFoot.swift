@@ -23,7 +23,7 @@ struct ChatFoot: View {
             ChatNext(model: model, field: field)
             if model.botSleeps {
                 Text("OpenBot is closed. Writing starts it in the background.")
-                    .font(.ui(TextSize.body)).foregroundStyle(.secondary)
+                    .font(.chat(TextSize.body)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.chatGap)
             }
             ChatFinished(model: model)
@@ -200,6 +200,7 @@ struct ChatField: NSViewRepresentable {
 
     func updateNSView(_ prompt: StartPrompt, context: Context) {
         if prompt.placeholder != placeholder { prompt.placeholder = placeholder }
+        prompt.size = TextSize.reading * ChatText.shared.scale
         prompt.most = model.height > 0 ? model.most(2) : nil   // half of the pane
     }
 }

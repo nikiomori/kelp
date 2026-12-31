@@ -34,7 +34,7 @@ struct ChatWriting: View {
             .padding([.vertical, .trailing], starts ? 0 : Metrics.gap)
         }
     }
-    private static var logo: CGFloat { TextSize.of(Metrics.appIcon) }
+    private static var logo: CGFloat { ChatText.of(Metrics.appIcon) }
 
     /// Whether something stands over the words.
     private var isTold: Bool {
@@ -63,15 +63,15 @@ struct ChatWriting: View {
         }
         if let missing = model.missing(model.draft) {
             Text(verbatim: missing)
-                .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
+                .font(.chat(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
         }
         if let wrong = model.misspelt {
             Text("No command `/\(wrong.name)`. Did you mean `/\(wrong.meant)`? ↩ again sends it as text.")
-                .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
+                .font(.chat(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
         }
         if let reopening = model.reopening {
             Text(verbatim: reopening)
-                .font(.ui(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
+                .font(.chat(TextSize.body)).foregroundStyle(.secondary).padding(.horizontal, Metrics.gapWide)
         }
     }
 
@@ -126,7 +126,7 @@ struct ChatWriting: View {
                 let worked = $0.date.timeIntervalSince(since)
                 if worked.rounded() >= 60 {
                     Text(verbatim: ChatAnswer.minutes(worked))
-                        .font(.ui(TextSize.body).monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                        .font(.chat(TextSize.body).monospacedDigit()).foregroundStyle(.secondary).fixedSize()
                 }
             }
         }
@@ -140,7 +140,7 @@ struct ChatWriting: View {
         Text(
             "↩ after this turn  ⌘↩ now", comment: "Under a message typed while the agent works: when each key sends it"
         )
-        .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
+        .font(.chat(TextSize.caption)).foregroundStyle(.secondary)
     }
 
     private var attach: some View {

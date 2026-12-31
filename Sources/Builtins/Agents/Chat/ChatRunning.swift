@@ -91,7 +91,7 @@ struct ChatCommands: View {
                 } end: {
                 }
                 if open, let printed = command.printed {
-                    Text(verbatim: printed).font(Font(NSFont.uiMono(TextSize.caption)))
+                    Text(verbatim: printed).font(.chatMono(TextSize.caption))
                         .foregroundStyle(.secondary).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(Metrics.gapWide)

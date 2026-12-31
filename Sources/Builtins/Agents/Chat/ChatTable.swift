@@ -12,7 +12,7 @@ struct ChatTable: View {
         ViewThatFits(in: .horizontal) {
             ChatColumns(count: count) { cells(count) }
             ChatSideways {
-                ChatColumns(count: count, most: TextSize.of(Metrics.wordsRoom)) { cells(count) }
+                ChatColumns(count: count, most: ChatText.of(Metrics.wordsRoom)) { cells(count) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, Metrics.gap)
@@ -63,7 +63,8 @@ struct ChatCell: View {
             let intent = run.inlinePresentationIntent ?? [], strong = intent.contains(.stronglyEmphasized)
             let font: NSFont =
                 intent.contains(.code)
-                ? .uiMono(TextSize.row) : .ui(TextSize.reading, weight: strong ? .bold : bold ? .semibold : .regular)
+                ? .chatMono(TextSize.row)
+                : .chat(TextSize.reading, weight: strong ? .bold : bold ? .semibold : .regular)
             styled.append(NSAttributedString(string: String(text[run.range].characters), attributes: [.font: font]))
         }
         let all = styled.string, line = CTLineCreateWithAttributedString(styled)

@@ -40,7 +40,7 @@ struct ChatCode: View {
     }
 
     private var code: some View {
-        Text(ChatWords.marked(inked.text(text, language), needle)).font(.uiMono(TextSize.row))
+        Text(ChatWords.marked(inked.text(text, language), needle)).font(.chatMono(TextSize.row))
             .fixedSize(horizontal: !wraps, vertical: true).padding(Metrics.inset)
     }
 
@@ -48,13 +48,13 @@ struct ChatCode: View {
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             if let path = file.path {
                 HStack(spacing: Metrics.gapWide) {
-                    Text(verbatim: (path as NSString).lastPathComponent).font(.ui(TextSize.row, weight: .medium))
+                    Text(verbatim: (path as NSString).lastPathComponent).font(.chat(TextSize.row, weight: .medium))
                         .help(path)
                     ChatCounts(
                         added: file.lines.count { $0.line.kind == .add },
                         removed: file.lines.count { $0.line.kind == .del }
                     )
-                    .font(.ui(TextSize.row).monospacedDigit())
+                    .font(.chat(TextSize.row).monospacedDigit())
                 }
                 .padding(.horizontal, Metrics.inset)
             }
