@@ -18,7 +18,7 @@ extension SessionStop: AsyncHandled {
             return nil
         }
         let only = session.state.withLock { $0.onlyHelpersWork && $0.record.subagents != nil ? $0.agent.name : nil }
-        if let only { throw RPCError.refused("Only \(only) can stop the agents it started: ask it to.") }
+        if let only { throw RPCError.agentsWork(of: only) }
         return try await session.stop(takes: takes)
     }
 }

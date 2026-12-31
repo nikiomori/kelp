@@ -171,7 +171,7 @@ public enum Hooks {
         import { spawn } from "node:child_process";
         import { readFileSync, writeFileSync } from "node:fs";
         let refused = false;   // the person's no, which ends the turn with an idle like any other
-        const children = new Map(), texts = new Set(), summaries = new Set();
+        const children = new Map(), texts = new Set(), thoughts = new Set(), summaries = new Set();
         \(reporter(skip: "state === last && chat === lastChat"))
         \(asking)
         \(questions)
@@ -231,9 +231,17 @@ public enum Hooks {
                 break;
               case "session.idle": report("done", refused && cutShort); break;
               case "session.error": failed(p.error); break;
-              // A thought's pieces come the same way, so the parts that are words are kept by their id.
-              case "message.part.updated": if (p.part?.type === "text") texts.add(p.part.id); break;
-              case "message.part.delta": if (texts.has(p.partID) && p.field === "text") say(p.partID, p.delta); break;
+              // A thought's pieces come as an answer's do, so the parts of each kind are kept by their id.
+              case "message.part.updated":
+                if (p.part?.type === "text") texts.add(p.part.id);
+                if (p.part?.type === "reasoning") thoughts.add(p.part.id);
+                if (thoughts.has(p.part?.id) && p.part.time?.end) think(p.part.id, "", true);
+                break;
+              case "message.part.delta":
+                if (p.field !== "text") break;
+                if (texts.has(p.partID)) say(p.partID, p.delta);
+                if (thoughts.has(p.partID)) think(p.partID, p.delta);
+                break;
             }
           },
         });
@@ -342,6 +350,10 @@ public enum Hooks {
                 case "permission.replied": case "permission.rejected": case "form.replied": case "form.cancelled":
                   report("working"); break;
                 case "session.text.delta": if (own) say(`${d.assistantMessageID} ${d.ordinal}`, d.delta); break;
+                case "session.reasoning.delta":
+                  if (own) think(`${d.assistantMessageID} ${d.ordinal}`, d.delta); break;
+                case "session.reasoning.ended":
+                  if (own) think(`${d.assistantMessageID} ${d.ordinal}`, "", true); break;
               }
             });
           },

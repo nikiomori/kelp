@@ -120,7 +120,8 @@ private func heardWords() throws -> JSContext {
         function setTimeout(then) { waits.push(then); }
         function spawn(_, args) { return { on: (event, done) => event === "exit" && runs.push(done),
           stdin: { on() {}, end: (json) => { const m = JSON.parse(json);
-            said.push([args[1], m.hook_event_name, m.transcript_path ?? m.message_id, m.index, m.delta].join(" "));
+            said.push([args[1], m.hook_event_name, m.transcript_path ?? m.message_id, m.index, m.delta]
+              .concat(m.over ? "over" : []).join(" "));
           } } }; }
         """)
     return js
@@ -143,23 +144,25 @@ private func heardWords() throws -> JSContext {
         heard.agent_start({}, main);
         heard.agent_start({}, sub); heard.message_start({}, sub); piece("text_delta", "Its", sub);
         heard.message_start({}, main);
-        piece("thinking_delta", "Hm", main); piece("text_delta", "One ", main, 1); piece("text_delta", "two", main, 1);
+        piece("thinking_delta", "Hm", main); piece("thinking_end", undefined, main);
+        piece("text_delta", "One ", main, 1); piece("text_delta", "two", main, 1);
         """)
-    for next in ["runs", "runs", "waits"] { js.evaluateScript("\(next).shift()()") }
+    for next in ["runs", "runs", "runs", "waits", "waits", "runs"] { js.evaluateScript("\(next).shift()()") }
     js.evaluateScript(#"heard.message_start({}, {}); piece("text_delta", "Next", {});"#)   // pi names no agent
-    for next in ["runs", "waits"] { js.evaluateScript("\(next).shift()()") }
+    for next in ["runs", "waits", "waits"] { js.evaluateScript("\(next).shift()()") }
     #expect(js.exception == nil)
     let said = js.evaluateScript("said").toArray() as? [String]
     #expect(
         said == [
-            "saying UserPromptSubmit /main.jsonl  ", "saying MessageDisplay 1 1 0 One ",
+            "saying UserPromptSubmit /main.jsonl  ", "saying ThoughtDisplay 1 0 0 Hm",
+            "saying MessageDisplay 1 1 0 One ", "saying ThoughtDisplay 1 0 1  over",
             "saying MessageDisplay 1 1 1 two", "saying MessageDisplay 2 0 0 Next"
         ])
 }
 
 /// The words of an answer go on to the chat as they come: numbered within their message, and those that come while a
-/// run is on its way together in the next. A thought's, a subagent's and those of another chat stay out, and those of
-/// the summary that the conversation goes on from.
+/// run is on its way together in the next. A thought's go as such. A subagent's and those of another chat stay out,
+/// and those of the summary that the conversation goes on from.
 @Test(arguments: [true, false])
 func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
     let js = try heardWords()
@@ -197,9 +200,16 @@ func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
             """)
     }
     js.evaluateScript(
-        #"thought("a", "t", "Hm"); text("child", "c", "Its"); text("a", "m", "One "); text("a", "m", "two ")"#)
+        #"thought("child", "u", "Its"); thought("a", "t", "Hm")"#)
+    js.evaluateScript(
+        #"text("child", "c", "Its"); text("a", "m", "One "); text("a", "m", "two ")"#
+    )
     js.evaluateScript(#"text("a", "m", "three")"#)
-    #expect(js.evaluateScript("said.join()").toString() == "saying MessageDisplay m 0 0 One ")
+    // Of a thought that isn't over there is no more.
+    for next in ["runs", "waits"] { js.evaluateScript("\(next).shift()()") }
+    #expect(
+        js.evaluateScript("said.splice(0).join()").toString()
+            == "saying ThoughtDisplay t 0 0 Hm,saying MessageDisplay m 0 0 One ")
     js.evaluateScript("runs.shift()()")
     js.evaluateScript("waits.shift()()")
     js.evaluateScript("runs.shift()()")
@@ -207,7 +217,7 @@ func aPluginPassesOnTheWordsOfAnAnswer(openCode2: Bool) throws {
     js.evaluateScript(#"text("a", "n", "Next")"#)
     #expect(js.exception == nil)
     #expect(
-        js.evaluateScript("said.slice(1).join()").toString()
+        js.evaluateScript("said.join()").toString()
             == "saying MessageDisplay m 0 1 two three,saying MessageDisplay n 0 0 Next")
 }
 

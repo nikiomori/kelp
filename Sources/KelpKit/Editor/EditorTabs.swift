@@ -143,14 +143,17 @@ extension EditorArea {
     /// left to type in. In the one pane beside a web page, so does what is `forYou` to see, and an agent's commands
     /// stay behind your chat. So do pages, which have the pages' half (`Workbench.showOpened`).
     @discardableResult
-    func showAside(_ uri: String, split: SplitDirection? = nil, reuse: Bool = true, forYou: Bool = false) -> TabRef? {
+    func showAside(
+        _ uri: String, split: SplitDirection? = nil, beside pane: String? = nil, reuse: Bool = true,
+        forYou: Bool = false
+    ) -> TabRef? {
         let yours = layout.focusedGroup?.selectedTab?.id
         let noted = app.workbench.history
         let onTop =
             forYou && zoomed == nil && app.workbench.hasOnePane(workspaceId) && !app.workbench.isPage(uri)
         staying = onTop ? nil : yours
         defer { staying = nil }
-        let tab = open(uri, split: split, focus: false, reuse: reuse)
+        let tab = open(uri, split: split, focus: false, beside: pane, reuse: reuse)
         if !onTop, let yours, let gid = layout.group(of: yours), layout.groups[gid]?.selected == yours,
             gid != layout.focused
         {

@@ -44,17 +44,23 @@ public struct SessionHook: InternalMethod {
     public struct Words: Codable, Sendable, Equatable {
         /// The message, and which of its pieces this is, from 0.
         public var message: String, index: Int, text: String
-        public init(message: String, index: Int, text: String) {
+        /// They are what the agent thinks, and not of an answer (Kelp's own ThoughtDisplay).
+        public var thought: Thought?
+        public enum Thought: String, Codable, Sendable, CaseIterable { case goesOn, over }
+        public init(message: String, index: Int, text: String, thought: Thought? = nil) {
             self.message = message
             self.index = index
             self.text = text
+            self.thought = thought
         }
         public init?(hook payload: JSONValue) {
-            guard payload["hook_event_name"]?.string == "MessageDisplay", payload["agent_id"]?.string == nil,
+            let hook = payload["hook_event_name"]?.string, thinks = hook == "ThoughtDisplay"
+            guard thinks || hook == "MessageDisplay", payload["agent_id"]?.string == nil,
                 let message = payload["message_id"]?.string
             else { return nil }
             if let index = payload["index"]?.int, let text = payload["delta"]?.string {
-                self.init(message: message, index: index, text: text)
+                let thought: Thought? = !thinks ? nil : payload["over"]?.bool == true ? .over : .goesOn
+                self.init(message: message, index: index, text: text, thought: thought)
             } else if let all = payload["displayed_text"]?.string {   // Qwen Code: all of it so far, each time
                 self.init(message: message, index: 0, text: all)
             } else {

@@ -1,5 +1,6 @@
 import Core
 import Foundation
+import SwiftUI
 import TestSupport
 import Testing
 
@@ -76,4 +77,70 @@ func aFailingRequestInWords(times: Int?, wait: TimeInterval?, why: String, next:
     #expect(model.failing == failing)
     model.app.sessions[0].status = .idle
     #expect(model.failing == nil)
+}
+
+/// A thought shows as it comes, and once it is over until the conversation has it.
+@Test @MainActor func aThoughtShowsUntilTheConversationHasIt() {
+    let model = chat([step("make", waits: false)])
+    var event = ConversationEvent(session: "a", version: "1")
+    event.thinking = .init(text: "The slot has to be freed", since: start)
+    model.app.land(event)
+    #expect(model.thinksNow == event.thinking)
+    // What it runs says more.
+    event.running = .init(since: start)
+    model.app.land(event)
+    #expect(model.thinksNow == nil && model.thinking != nil)
+    event.running = nil
+    event.thinking?.seconds = 24
+    model.app.land(event)
+    #expect(model.thinksNow == nil && model.thinking == event.thinking)
+    // The same thought in an earlier turn isn't this one.
+    var before = ChatModel.Turn(id: "before", role: .agent, text: "Done.", at: start)
+    before.thought = .init(text: "The slot has to be freed", seconds: 2)
+    let asked = ChatModel.Turn(id: "asked", role: .user, text: "Again", at: start)
+    model.show(.init(turns: [before, asked] + model.turns, more: false, known: true))
+    #expect(model.thinking == event.thinking)
+    var words = ChatModel.Turn(id: "words", role: .agent, text: "First the slot.", at: start)
+    words.thought = .init(text: "I look.\n\nThe slot has to be freed", seconds: 24)
+    model.show(.init(turns: model.turns + [words], more: false, known: true))
+    #expect(model.thinking == nil)
+    model.show(.init(turns: [], more: false, known: true))
+    model.app.sessions[0].status = .idle
+    #expect(model.thinking == nil)
+}
+
+/// Its words are there on the window's glass too, where the system's own greys are mixed with what is under them.
+@Test(arguments: [NSAppearance.Name.aqua, .darkAqua]) @MainActor func aThoughtIsSeenOnGlass(
+    _ look: NSAppearance.Name
+) throws {
+    let glass = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 400, height: 100))
+    let view = NSHostingView(rootView: ChatThinking(text: "The slot has to be freed first", model: chat([])))
+    view.frame = glass.bounds
+    let window = NSWindow(contentRect: glass.frame, styleMask: .titled, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.appearance = NSAppearance(named: look)
+    window.contentView = glass
+    glass.addSubview(view)
+    view.layoutSubtreeIfNeeded()
+    let drawn = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    view.cacheDisplay(in: view.bounds, to: drawn)
+    let ink = (0..<drawn.pixelsWide).flatMap { x in
+        (0..<drawn.pixelsHigh).compactMap { drawn.colorAt(x: x, y: $0) }.filter { $0.alphaComponent > 0.3 }
+    }
+    // Full white is what the mixed grey comes to: nothing in light, and no grey in dark.
+    #expect(ink.count > 100)   // on a screen of 1x too, where the words have a quarter of the points
+    #expect(!ink.contains { $0.alphaComponent > 0.9 && $0.brightnessComponent > 0.9 })
+}
+
+/// However long a thought is, it takes three lines while it comes, and fewer only while it has fewer.
+@Test @MainActor func aThoughtTakesThreeLines() {
+    let model = chat([])
+    func height(_ text: String) -> CGFloat {
+        let view = NSHostingView(rootView: ChatThinking(text: text, model: model).frame(width: 400))
+        return view.fittingSize.height
+    }
+    let three = height("One\nTwo\nThree")
+    #expect(height("One") < height("One\nTwo") && height("One\nTwo") < three)
+    #expect(height(String(repeating: "The slot has to be freed first. ", count: 60)) == three)
+    #expect(height((1...40).map { "Line \($0)" }.joined(separator: "\n")) == three)
 }

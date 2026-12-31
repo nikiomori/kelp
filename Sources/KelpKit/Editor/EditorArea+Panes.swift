@@ -26,7 +26,7 @@ extension EditorArea {
     /// Whether a tab's agent runs; nil when it isn't an agent's. One whose connection dropped runs on and keeps its
     /// pane, until its server is known not to answer. What a terminal does to reach it moves no pane: a try has the
     /// record say "idle" and then "lost" again, and a pane that moved would try anew.
-    private func isAwake(_ tab: TabRef) -> Bool? {
+    func isAwake(_ tab: TabRef) -> Bool? {
         guard TabURI.scheme(tab.uri) == "session", let session = app.session(TabURI.body(tab.uri)), session.isAgent
         else { return nil }
         if app.workbench.isUnreachable(session) { return false }

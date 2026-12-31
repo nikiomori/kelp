@@ -191,8 +191,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +2: a step of ⌘Z that isn't typing (`onUndo`, a file taken off a message), and words put after those typed.
     // +6: the keys go to what asked for them before it was there, unless someone types elsewhere by then (`LateKeys`),
     // a file goes to its line without them, and a click on the prompt's grey words is one in its text.
+    // +1: how often a turn was undone or redone (`AppModel.turnsPutBack`), in a diff too: the chat says so.
     // +1: how a page looks, small, which a chat shows by a link to it (`Workbench.preview`).
-    #expect(declared == 803, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    #expect(declared == 804, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

@@ -46,10 +46,11 @@ public struct SessionTurns: RPCMethod {
     /// The start of a turn. `tree` is the folder as it was then (a snapshot in the project's git, which git's cleanup
     /// may remove after two weeks), and `head` is the folder's HEAD then. `endTree` is the folder as the turn left it,
     /// a snapshot too: nil while the turn runs, or when Kelp wasn't running as it ended. `databases` is nil then too,
-    /// and else says whether the turn changed a database, or may have.
+    /// and else says whether the turn changed a database, or may have. `undone` is the turn whose undo put its files
+    /// back, itself or an earlier one, until that is redone.
     public struct Mark: Codable, Sendable, Equatable, Identifiable {
         public var id: String, session: String, tree: String, head: String?, folder: String, prompt: String, at: Date
-        public var endTree: String?, databases: Bool?
+        public var endTree: String?, databases: Bool?, undone: String?
         public init(
             id: String = UUID().uuidString, session: String, tree: String, head: String?, folder: String,
             prompt: String,

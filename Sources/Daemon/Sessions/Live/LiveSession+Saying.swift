@@ -1,3 +1,4 @@
+import AgentData
 import Agents
 import Core
 import Foundation
@@ -43,7 +44,12 @@ extension LiveSession {
 
     func said(_ words: SessionHook.Words) {
         state.withLock { st in
+            if words.thought != nil {
+                st.thinking.add(words, after: st.saying.last?.message)
+                return
+            }
             if !st.saying.contains(where: { $0.message == words.message }) {
+                st.thinking?.ends()
                 // The answer's own words, heard after the turn's end: the message before them gets its own back.
                 let text = words.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if let reply = st.saying.last?.reply, text.isEmpty || reply.contains(text) {
@@ -63,13 +69,56 @@ extension LiveSession {
     }
 
     /// A new prompt: what was said before it is in the file.
-    func saidAll() { state.withLock { $0.saying = [] } }
+    func saidAll() { state.withLock { ($0.saying, $0.thinking) = ([], nil) } }
+
+    /// What it thinks, or thought last if nothing came between.
+    var thinking: ConversationEvent.Thinking? {
+        state.withLock { st in
+            guard let thinking = st.thinking, !thinking.isDone else { return nil }
+            let text = thinking.words.words
+            guard !text.isEmpty else { return nil }
+            let last = st.saying.lastIndex { $0.message == thinking.after }.map { $0 + 1 } ?? 0
+            return .init(
+                text: thinking.told(text), since: thinking.since, seconds: thinking.seconds,
+                before: st.saying.count - last)
+        }
+    }
 
     /// The last messages since the prompt, oldest first.
     var saying: [String] { state.withLock { $0.saying.map { $0.text() } } }
     /// The same of any agent: read off its screen where no hook brings them.
     func words() throws -> [String] {
         DrawnWords.agents.contains(snapshot.agent ?? "") ? try said.texts(of: self) : saying
+    }
+}
+
+extension LiveSession {
+    /// A thought, in the pieces its hooks brought.
+    struct Thinking {
+        var words: Saying, since: Date
+        var seconds: Double?
+        /// The message shown last as it began.
+        let after: String?
+        /// A step came after it, and its file has it by then.
+        var isDone = false
+        /// Of a very long one its end while it comes, and once it is over its start, as its conversation has it.
+        func told(_ text: String) -> String {
+            let most = ConversationTurns.longestThought
+            return String(seconds == nil ? text.suffix(most) : text.prefix(most))
+        }
+
+        mutating func ends(at now: Date = Date()) { seconds = seconds ?? now.timeIntervalSince(since) }
+    }
+}
+
+extension LiveSession.Thinking? {
+    /// A piece that comes once the thought is over belongs to it still, and doesn't open it again.
+    mutating func add(_ words: SessionHook.Words, after: String?, at now: Date = Date()) {
+        if self?.words.message != words.message {
+            self = .init(words: .init(message: words.message), since: now, after: after)
+        }
+        self?.words.add(words, at: now)
+        if words.thought == .over { self?.ends(at: now) }
     }
 }
 

@@ -232,6 +232,18 @@ final class Store: Sendable {
             return mark
         }
     }
+    /// Notes that `turn` was undone, and with it the later ones of its session that weren't, or that it was redone.
+    func note(undone: Bool, _ turn: SessionTurns.Mark) throws {
+        try db.write { database in
+            let own = SessionTurns.Mark.filter(Column("session") == turn.session)
+            if undone {
+                try own.filter(Column("at") >= turn.at && Column("undone") == nil)
+                    .updateAll(database, Column("undone").set(to: turn.id))
+            } else {
+                try own.filter(Column("undone") == turn.id).updateAll(database, Column("undone").set(to: nil))
+            }
+        }
+    }
     /// The last 100 turns any agent began in `folder`, the oldest first.
     func turns(folder: String) throws -> [SessionTurns.Mark] {
         try db.read {

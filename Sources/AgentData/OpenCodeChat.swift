@@ -118,7 +118,8 @@ public enum OpenCodeChat {
                 """
             let parts = """
                 (SELECT json_object('parts', json_group_array(json(data))) FROM
-                 (SELECT data FROM session_part WHERE message_id = m.id ORDER BY ordinal))
+                 (SELECT json_set(data, '$.began', time_created) data FROM session_part
+                  WHERE message_id = m.id ORDER BY ordinal))
                 """
             if !AgentDatabases.query(db, "SELECT type, data, \(parts), id \(rows) ORDER BY seq DESC", row: row) {
                 AgentDatabases.query(db, "SELECT type, data, '', id \(rows) ORDER BY seq DESC", row: row)
@@ -285,7 +286,9 @@ public enum OpenCodeChat {
             let words = block["text"] as? String ?? "", ended = date(block["time"], "completed")
             switch block["type"] as? String {
             case "reasoning":
-                at = ended ?? at
+                // OpenCode 2 says it is over only as its turn ends: what comes after it has begun by then.
+                let next = blocks.dropFirst(index + 1).first.flatMap { date($0, "began") }
+                at = [ended, next].compactMap { $0 }.min() ?? at
                 if !words.isEmpty { say(["type": "thinking", "thinking": words]) }
             case "text":
                 // OpenCode 2 keeps no time with a text, so the last one ends with its message.

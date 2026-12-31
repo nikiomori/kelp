@@ -334,6 +334,20 @@ private let second = Turn(id: "2", role: .agent, text: "Now all of the tests pas
     #expect(ChatMarkdown.source(chat.model.told(text, open: true)) == "**THE QUEUE IS FIXED NOW.**")
 }
 
+/// So is a thought while it comes, as far as it shows.
+@MainActor @Test func aThoughtIsTranslatedAsItComes() async throws {
+    let chat = Reading([first]), text = "The slot has to be freed first. Then the file goes"
+    chat.model.translate(all: true)
+    #expect(try await waitFor(5) { chat.shown(first) != nil && chat.model.translating == nil })
+    #expect(chat.model.told(thought: text) == "")
+    chat.model.thoughtInSight = text
+    chat.model.translateAll()
+    #expect(try await waitFor(5) { chat.model.translating == nil })
+    #expect(chat.model.told(thought: text) == "THE SLOT HAS TO BE FREED FIRST.")
+    chat.model.translate(all: false)
+    #expect(chat.model.told(thought: text) == text)
+}
+
 /// It can't translate: all shows as it was written, and it doesn't ask again and again.
 @MainActor @Test func aSwitchThatCannotTranslateShowsTheOriginals() async throws {
     let chat = Reading([first], fails: CocoaError(.featureUnsupported))

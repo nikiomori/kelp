@@ -2515,6 +2515,10 @@
           "session" : {
             "type" : "string"
           },
+          "thinking" : {
+            "$ref" : "#/components/schemas/ConversationEvent.Thinking",
+            "description" : "What the agent thinks, as it comes. Once it is over it stays until the next, for the file may not hold it yet."
+          },
           "version" : {
             "type" : "string"
           }
@@ -2562,6 +2566,31 @@
         },
         "required" : [
           "since"
+        ],
+        "type" : "object"
+      },
+      "ConversationEvent.Thinking" : {
+        "properties" : {
+          "before" : {
+            "description" : "How many of the messages (`earlier` and `saying`) came after it.",
+            "type" : "integer"
+          },
+          "seconds" : {
+            "description" : "How long it took, once it is over.",
+            "type" : "number"
+          },
+          "since" : {
+            "format" : "seconds-since-2001",
+            "type" : "number"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "before",
+          "since",
+          "text"
         ],
         "type" : "object"
       },
@@ -7539,6 +7568,13 @@
             },
             "type" : "array"
           },
+          "plan" : {
+            "description" : "The plan whose last step was done by the end of this `did` turn. Of two, the later.",
+            "items" : {
+              "$ref" : "#/components/schemas/ChatAims.Phase"
+            },
+            "type" : "array"
+          },
           "printed" : {
             "$ref" : "#/components/schemas/SessionConversation.Turn.Printed",
             "description" : "The agent's turn is what a slash command printed, not words of its own: as it stands, or as Markdown."
@@ -7686,6 +7722,10 @@
           },
           "text" : {
             "type" : "string"
+          },
+          "thought" : {
+            "$ref" : "#/components/schemas/SessionHook.Words.Thought",
+            "description" : "They are what the agent thinks, and not of an answer (Kelp's own ThoughtDisplay)."
           }
         },
         "required" : [
@@ -7694,6 +7734,13 @@
           "text"
         ],
         "type" : "object"
+      },
+      "SessionHook.Words.Thought" : {
+        "enum" : [
+          "goesOn",
+          "over"
+        ],
+        "type" : "string"
       },
       "SessionOffers.Command" : {
         "properties" : {
@@ -8108,7 +8155,7 @@
         "type" : "object"
       },
       "SessionTurns.Mark" : {
-        "description" : "The start of a turn. `tree` is the folder as it was then (a snapshot in the project's git, which git's cleanup may remove after two weeks), and `head` is the folder's HEAD then. `endTree` is the folder as the turn left it, a snapshot too: nil while the turn runs, or when Kelp wasn't running as it ended. `databases` is nil then too, and else says whether the turn changed a database, or may have.",
+        "description" : "The start of a turn. `tree` is the folder as it was then (a snapshot in the project's git, which git's cleanup may remove after two weeks), and `head` is the folder's HEAD then. `endTree` is the folder as the turn left it, a snapshot too: nil while the turn runs, or when Kelp wasn't running as it ended. `databases` is nil then too, and else says whether the turn changed a database, or may have. `undone` is the turn whose undo put its files back, itself or an earlier one, until that is redone.",
         "properties" : {
           "at" : {
             "format" : "seconds-since-2001",
@@ -8136,6 +8183,9 @@
             "type" : "string"
           },
           "tree" : {
+            "type" : "string"
+          },
+          "undone" : {
             "type" : "string"
           }
         },

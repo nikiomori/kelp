@@ -73,6 +73,14 @@ struct ChatLive: View {
                 TimelineView(.periodic(from: .now, by: 1)) { now in
                     line(failing.next(at: now.date, ChatAnswer.took), since: nil)
                 }
+            } else if let thinking = model.thinksNow {
+                VStack(alignment: .leading, spacing: Metrics.gapTight) {
+                    TimelineView(.periodic(from: thinking.since, by: 1)) {
+                        line(String(localized: "Thinking"), since: $0.date.timeIntervalSince(thinking.since))
+                    }
+                    ChatThinking(text: thinking.text, model: model).id(thinking.since)
+                }
+                .onAppear { model.stepOver = model.session?.stepWords }   // the step before it is over
             } else if let since = running?.since ?? model.stepNow?.since {
                 TimelineView(.periodic(from: since, by: 1)) { now in
                     let ran = now.date.timeIntervalSince(since)

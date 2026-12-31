@@ -98,6 +98,7 @@ final class ChatFile: Sendable {
                 event.earlier = said.count > 1 ? said.dropLast() : nil
                 event.drawn = isDrawn && !said.isEmpty ? true : nil
                 event.failing = failing
+                event.thinking = live.thinking
                 return (Watches.line(event), next)
             } catch {   // the daemon is stopping
                 return (nil, nil)

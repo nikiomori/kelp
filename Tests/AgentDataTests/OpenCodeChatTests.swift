@@ -22,12 +22,15 @@ private func openCode(_ messages: [(type: String, data: [String: Any])], parts: 
         INSERT INTO session_message VALUES ('x', 'ses_2', 'user', 1, '{"text":"Another chat"}');
 
         """
-    if parts { sql += "CREATE TABLE session_part (message_id TEXT, ordinal INTEGER, data TEXT);\n" }
+    if parts {
+        sql += "CREATE TABLE session_part (message_id TEXT, ordinal INTEGER, time_created INTEGER, data TEXT);\n"
+    }
     for (index, message) in messages.enumerated() {
         var data = message.data
         if parts, let blocks = data.removeValue(forKey: "content") as? [[String: Any]] {
-            for (ordinal, block) in blocks.enumerated().reversed() {
-                sql += "INSERT INTO session_part VALUES ('m\(index)', \(ordinal), \(try json(block)));\n"
+            for (ordinal, var block) in blocks.enumerated().reversed() {
+                let began = (block.removeValue(forKey: "began") as? Int).map(String.init) ?? "NULL"
+                sql += "INSERT INTO session_part VALUES ('m\(index)', \(ordinal), \(began), \(try json(block)));\n"
             }
         }
         sql +=
@@ -104,6 +107,21 @@ func anOpenCodeChatHasItsSteps(parts: Bool) throws {
     #expect(StepResult.read("d", picture: nil, in: url)?.text == "No such file")
     #expect(StepResult.read("e", picture: nil, in: url) == nil)   // at work
     #expect(try #require(ChatLines.read(url, count: 10)).whole == false)
+}
+
+/// It says a thought is over only as its turn ends: what came after it had begun by then.
+@Test func anOpenCodeThoughtEndsAsTheNextPartBegins() throws {
+    let start = 1_797_947_321_000
+    let content: [[String: Any]] = [
+        ["type": "reasoning", "text": "Look first.", "began": start, "time": ["completed": start + 25_000]],
+        ["type": "text", "text": "Fixed.", "began": start + 17_000]
+    ]
+    let asked: [String: Any] = ["text": "Fix it", "time": ["created": start]]
+    let said: [String: Any] = ["time": ["created": start, "completed": start + 25_000], "content": content]
+    let db = try openCode([("user", asked), ("assistant", said)], parts: true)
+    let chat = try readChat(#require(OpenCodeChat.url("ses_1", in: db)))
+    #expect(chat.turns.compactMap(\.thought?.seconds) == [17])
+    #expect(chat.turns.last?.at == Date(timeIntervalSince1970: Double(start) / 1000 + 25))
 }
 
 /// What it asked stays with what the user answered to each question, in their order.

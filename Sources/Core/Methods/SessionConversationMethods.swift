@@ -98,6 +98,8 @@ public struct SessionConversation: InternalMethod {
         /// The agent ended its turn with these words. Work it left in the background may go on, and wake it. False on
         /// the last of a turn that was stopped, whatever that is.
         public var over: Bool?
+        /// The plan whose last step was done by the end of this `did` turn. Of two, the later.
+        public var plan: [ChatAims.Phase]?
         /// The `did` turn is what the agent's program said about the work, with no steps.
         public var note: ChatNotice?
         public enum Printed: String, Codable, Sendable, CaseIterable { case plain, markdown }
@@ -167,6 +169,21 @@ public struct ConversationEvent: RPCEvent, Equatable {
     public var earlier: [String]?
     /// These words were read off the agent's screen: its conversation may write them a little differently.
     public var drawn: Bool?
+    /// What the agent thinks, as it comes. Once it is over it stays until the next, for the file may not hold it yet.
+    public var thinking: Thinking?
+    public struct Thinking: Codable, Sendable, Equatable {
+        public var text: String, since: Date
+        /// How long it took, once it is over.
+        public var seconds: Double?
+        /// How many of the messages (`earlier` and `saying`) came after it.
+        public var before: Int
+        public init(text: String, since: Date, seconds: Double? = nil, before: Int = 0) {
+            self.text = text
+            self.since = since
+            self.seconds = seconds
+            self.before = before
+        }
+    }
     /// The agent's request to the model fails, and it sends it again by itself.
     public var failing: Failing?
     public struct Failing: Codable, Sendable, Equatable {

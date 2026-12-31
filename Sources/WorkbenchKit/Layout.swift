@@ -51,6 +51,15 @@ public indirect enum LayoutNode: Codable, Equatable, Sendable {
         return vertical && i + 1 < children.count ? children[i + 1].sessions.first : nil
     }
 
+    /// The pane on the left of `id`: the last pane of what is before it in the nearest side-by-side split.
+    public func pane(leftOf id: String) -> String? {
+        guard case .split(let vertical, let children) = self,
+            let i = children.firstIndex(where: { $0.sessions.contains(id) })
+        else { return nil }
+        if let inner = children[i].pane(leftOf: id) { return inner }
+        return vertical && i > 0 ? children[i - 1].sessions.last : nil
+    }
+
     /// The pane that takes the room of `id` once that is gone: the next one in its split, or the one before. Nil when
     /// it is the only one.
     public func pane(inPlaceOf id: String) -> String? {

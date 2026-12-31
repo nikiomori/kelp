@@ -105,6 +105,8 @@ package final class AppModel {
     /// The number of connections made so far. Each new one may be to a new daemon, whose streams (`kelp attach`)
     /// start over.
     private(set) package var connections = 0
+    /// How often a turn was undone or redone here (`TurnUndo`): what is known of the turns is read again.
+    package internal(set) var turnsPutBack = 0
     package var repos: [Repo] = [] { didSet { reposChanged() } }
     /// The paths of project folders that are missing (moved, deleted, or on an unplugged disk). They are looked for off
     /// the main thread when the projects change and when Kelp comes to the front, not by each row on each update.
