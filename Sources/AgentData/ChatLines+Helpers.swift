@@ -7,6 +7,8 @@ extension ChatLines {
     struct Helper {
         /// What the chat's row and the agent's own messages are found by.
         let id: String
+        /// What it is called, if its call doesn't say.
+        var kind: String?
         /// Whether it did what it was asked. nil while it works, also after the call that started it has ended.
         var done: Bool?
         var report: String?
@@ -14,7 +16,7 @@ extension ChatLines {
         fileprivate var status: String { done.map { $0 ? "completed" : "failed" } ?? "running" }
         /// What the call's result says of it.
         var details: [String: Any] {
-            ["progress": [["id": id, "status": status, "report": report].compactMapValues { $0 }]]
+            ["progress": [["id": id, "agent": kind, "status": status, "report": report].compactMapValues { $0 }]]
         }
     }
 

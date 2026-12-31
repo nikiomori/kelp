@@ -679,3 +679,36 @@ enter confirm    esc cancel
   ┃
 
   2/4:select  │  Tab:next option  │  Ctrl+c:cancel
+== grok folder 40
+
+
+Do you trust the contents of this direct
+    /private/tmp/kproj/uploads
+     Yes, proceed                 y
+     No, quit                     n
+
+
+
+                    Grok Build  1.0.121
+== grok folder 52
+
+  main /p/t/kproj/uploads
+
+
+    Do you trust the contents of this directory?
+          /private/tmp/kproj/uploads
+
+Grok Build may run or modify contents in this direct
+               posing security risks.
+
+           Yes, proceed                 y
+           No, quit                     n
+
+
+
+
+
+
+
+
+                               Grok Build  1.0.121

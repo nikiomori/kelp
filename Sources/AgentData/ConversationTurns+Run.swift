@@ -46,11 +46,14 @@ extension ConversationTurns {
                 let files = script.matches(of: ConversationTurns.scriptFile.regex)
                 for file in files { note(String(file.1), in: &edited) }
                 if files.isEmpty, name == "exec", !script.contains("request_user_input(") { commands += 1 }
-            case "bash", "shell", "shell_command", "exec_command", "local_shell": commands += 1
+            case "bash", "shell", "shell_command", "exec_command", "local_shell":
+                let files = WorkLog.patch(inShell: args).map(ConversationTurns.files) ?? []
+                for file in files { note(file, in: &edited) }
+                if files.isEmpty { commands += 1 }
             case "agent", "task": helpers += (args?["tasks"] as? [Any])?.count ?? 1
             case _ where WorkLog.codexStarts.contains(name): helpers += 1
             case "todowrite", "update_plan", "todo", "wait", "taskcreate", "taskupdate", "tasklist", "taskget",
-                "wait_agent", "list_agents", "close_agent", "interrupt_agent":
+                "wait_agent", "list_agents", "close_agent", "interrupt_agent", "get_goal", "create_goal", "update_goal":
                 break
             default: others += 1
             }

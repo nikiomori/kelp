@@ -248,7 +248,10 @@ private struct MuseLog {
     private mutating func came(of id: Any?, _ words: String) {
         let given = JSONL.object(Data(words.utf8))
         out.change(id) { call in
-            call.failed = call.failed || (given?["exit_code"] as? NSNumber)?.intValue ?? 0 != 0
+            // What a command printed comes in an object.
+            call.notRun = words.hasPrefix("tool denied: approval aborted") ? .denied : nil
+            call.failed =
+                call.failed || call.notRun != nil || (given?["exit_code"] as? NSNumber)?.intValue ?? 0 != 0
             call.words = given.map { Self.text($0) ?? words } ?? words
             call.answers = Self.answers(given, to: call.sent["questions"])
             // Its result has the lines only for an edit in one place.

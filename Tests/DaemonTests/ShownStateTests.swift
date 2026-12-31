@@ -64,8 +64,9 @@ private let box = [
 
 /// Told more while it works, Hermes breaks off its answer, and drops a message unread whose turn only begins. So the
 /// second of two waits for the end of the first one's turn, whether both came before it was up or one right after the
-/// other.
-@Test(arguments: [true, false]) func aSecondMessageWaitsForHermes(atStart: Bool) async throws {
+/// other, also while the turn before is held for the agents it sent.
+@Test(arguments: ["as it starts", "at rest", "held"]) func aSecondMessageWaitsForHermes(when: String) async throws {
+    let atStart = when == "as it starts"
     let agent = try await DrawingAgent("hermes"), live = agent.live
     defer { agent.w.d.stop() }
     let waiting = { @Sendable in live.state.withLock { $0.pendingPrompts.map(\.text) } }
@@ -73,6 +74,13 @@ private let box = [
     if atStart { for text in ["one", "two"] { try live.submit(text, enter: true) } }
     try await agent.print(hermes(name, "❯"))
     try #require(try await waitFor(15) { live.state.withLock(\.startedUp) })
+    if when == "held" {
+        try await agent.print(hermes(name, "☤ ❯"))
+        #expect(try await waitFor(10) { live.snapshot.status == .working })
+        _ = live.subagent("a", kind: "", task: nil)
+        try await agent.print(hermes(name, "❯"))
+        #expect(try await waitFor(10) { live.snapshot.answered == true })
+    }
     if !atStart { for text in ["one", "two"] { try live.submit(text, enter: true) } }
     #expect(try await waitFor(10) { told() == ["one"] })
     live.looksTwice()   // and its turn isn't seen yet
@@ -91,11 +99,33 @@ private let box = [
     #expect(try await waitFor(10) { told() == ["two", "three"] })
 }
 
+/// Hermes may go on toward its goal a moment after a turn, and told more then it would end that turn too. So what waits
+/// goes in as soon as it rests, and amid no turn.
+@Test func whatWaitsEndsNoTurnOfHermes() async throws {
+    let agent = try await DrawingAgent("hermes"), live = agent.live
+    defer { agent.w.d.stop() }
+    try await agent.print(hermes(name, "☤ ❯"))
+    #expect(try await waitFor(10) { live.snapshot.status == .working })
+    _ = try await agent.w.c.call(SessionNext(id: agent.id, add: "later"))
+    let isDue = live.state.withLock { st in
+        st.nextDue = st.firstNext   // it rested before, too shortly to be told
+        return st.nextIsDue
+    }
+    live.looksTwice()
+    #expect(!isDue && live.snapshot.next == ["later"])
+    try await agent.print(hermes(name + ["Done."], "❯"))
+    #expect(
+        try await waitFor(10) {
+            live.state.withLock { $0.lastOutputAt = Date() }   // it doesn't rest for long
+            return live.snapshot.next == nil
+        })
+}
+
 extension LiveSession {
-    /// Whether its state is another one after a look at a screen half drawn.
+    /// Whether it is taken to do something else after a look at a screen half drawn.
     fileprivate func tickedToRest() -> Bool {
         readState()
-        return snapshot.status != .working
+        return state.withLock { $0.shown.state?.state != "working" }
     }
 
     /// Two looks at a screen that has been silent for a while, when what waits is typed.

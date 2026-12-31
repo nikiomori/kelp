@@ -32,6 +32,14 @@ extension LiveSession.State {
         let isNew = command.at > record.turnAt ?? .distantPast && Date().timeIntervalSince(command.at) < 10
         return command.asks || !command.isTyped && isNew ? command : nil
     }
+    /// Looks for what Codex asks about the goal of a chat opened again, in the last `count` bytes it printed before its
+    /// first prompt. It is asked, and waited for, as if /goal had made it ask.
+    mutating func noteGoalAsked(in count: Int) {
+        guard !typedYet, readsDialogs, dialog.command == nil,
+            StartupQuestion.asksOfGoal(ring.suffix(count + 200), agent: agent.id)
+        else { return }
+        dialog.command = SentCommand(name: "/goal", at: Date(), isTyped: false)
+    }
     /// Whether the row asks it.
     var asksBack: Bool { dialog.before != nil && dialog.command?.asks == true }
     /// Whether what the row asks came of what the user did: that, or a dialog that they opened (`fieldTakes`).

@@ -201,10 +201,7 @@ extension PhoneBridge {
                 return Reply(
                     status: 200,
                     body: .object(["ok": .bool(try await call(SessionAnswer(id: id, answers: answers)))]))
-            default:
-                var agent = agent(session)
-                agent.merge(await conversationFields(of: session, seen: sent?["seen"]?.string)) { _, value in value }
-                return Reply(status: 200, body: .object(agent))
+            default: return await conversation(of: session, sent, for: device)
             }
         } catch {
             return .failed(403, error.rpcMessage)   // The Mac refused, and the phone shows the Mac's message.

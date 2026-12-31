@@ -126,6 +126,21 @@ private func mode(_ mode: String, _ goal: [String: Any]? = nil) -> [String: Any]
     #expect(try aims([todo("in_progress"), todo("completed")]) == nil)
 }
 
+/// The other agents send the whole list with each call: Kilo Code and OpenCode, Crush, Qwen Code, Droid.
+@Test(arguments: ["todowrite", "todos", "todo_write", "TodoWrite"]) func aListIsAPlanAsItIsSent(tool: String) throws {
+    func sends(_ last: String, _ more: [String: Any] = [:]) -> [String: Any] {
+        let list = [("Read", "completed"), ("Ask", "cancelled"), ("Write", last)].map {
+            ["content": $0.0, "status": $0.1]
+        }
+        let call = ChatLines.call("t", tool, ["todos": list].merging(more) { $1 })
+        return ChatLines.message(["role": "assistant", "content": [ChatLines.text("I go on."), call]], at: start)
+    }
+    #expect(marks(try aims([sends("in_progress")])) == ["✓ Read", "• Write"])
+    #expect(try aims([sends("in_progress"), sends("completed")]) == nil)
+    // Only what changes. The whole is told as it comes of the call.
+    #expect(marks(try aims([sends("in_progress"), sends("completed", ["merge": true])])) == ["✓ Read", "• Write"])
+}
+
 /// Keeping a list isn't work done.
 @Test func aTaskListIsNoStep() throws {
     let line = call("TaskUpdate", ["taskId": "1", "status": "completed"])

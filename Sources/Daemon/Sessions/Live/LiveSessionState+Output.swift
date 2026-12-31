@@ -33,9 +33,15 @@ extension LiveSession.State {
         return probe
     }
 
+    /// What a chunk may change on the row beside its status.
+    var rowSays: (String, Int?, LimitHit?, UUID?, [String: String]?) {
+        (record.summary, record.progress, record.limitHit, record.codexThread, record.subagents)
+    }
+
     /// Notes what Claude Code or Codex reports of its turn. Both say "done" or "error" when one ends by itself, and
     /// only "idle" when a stop or a "No" cut it short, so that needs no look at the screen, which shows the words of an
-    /// older stop again. OpenCode says "idle" after every turn.
+    /// older stop again. OpenCode says "idle" after every turn. Where Codex's hooks said otherwise, its files are asked
+    /// (`followReport`).
     mutating func turnReported(_ state: String) {
         guard [Session.claudeAgent, Session.codexAgent].contains(record.agent) else { return }
         switch state {
@@ -45,6 +51,17 @@ extension LiveSession.State {
         case "idle" where kept.ownTurn == nil: kept.ownTurn = .over   // at its first prompt
         default: break
         }
+        // A turn toward a goal begins with no prompt, though maybe with a tool's hook.
+        turnToldAt = missesTurn || record.agent == Session.codexAgent && kept.ownTurn == .runs ? Date() : nil
+    }
+
+    /// Whether Codex reports that it works while the row rests, or that it rests while the row works.
+    var missesTurn: Bool {
+        guard let turn = kept.ownTurn, record.agent == Session.codexAgent, record.tmux == nil, detector.hooked else {
+            return false
+        }
+        return turn == .runs
+            ? [.idle, .done, .error].contains(detector.status) : detector.status == .working && !kept.holding
     }
 
     /// The answers to what a chunk asks its terminal (`TerminalReplies.answers`). Nothing while one is attached, which
@@ -201,8 +218,14 @@ extension LiveSession.State {
     /// records for other things too: Claude Code for a command in the background, Codex for a dialog at start,
     /// OpenCode for the conversation itself. fx's socket (`herdr`) doesn't tell, so its records do.
     /// A clear takes the records under its id along ("a1/b2" under "a1"), and one with no id takes them all.
-    private mutating func subagentReported(_ report: ProgramStatus.Report) {
-        var running = record.subagents ?? [:], tasks = record.subagentTasks ?? [:]
+    private mutating func subagentReported(_ said: ProgramStatus.Report) {
+        // Muse tells the same way of its own turn after a subagent's end, and of each command that runs, a server too.
+        if agent.id == "muse", let id = said.id, !id.hasPrefix("agent-") { return }
+        var report = said, running = record.subagents ?? [:], tasks = record.subagentTasks ?? [:]
+        // Grok says its agent's id without the dashes, under the number of the chat it is of. Its files have the id.
+        if let id = said.id?.wholeMatch(of: /s\d+\/(\w{8})(\w{4})(\w{4})(\w{4})(\w{12})/) {
+            report.id = [id.1, id.2, id.3, id.4, id.5].joined(separator: "-")
+        }
         if let id = report.id, report.state == "working" || report.state == "blocked" {
             if running[id] == nil, !hooked || agent.hooks == .herdr { running[id] = "" }
             if let title = report.title { tasks[id] = title }
@@ -294,7 +317,7 @@ extension LiveSession.State {
     mutating func newLimits(_ data: Data) -> [LimitScreens.Reading] {
         guard let limitScreen, data.range(of: Data("limit".utf8)) != nil else { return [] }
         let found = LimitScreens.read(limitScreen, screen(1200))
-        if !hooked, let hit = found.first(where: { $0.percent >= 100 }) {
+        if !hooked || limitScreen == .codex, let hit = found.first(where: { $0.percent >= 100 }) {
             limitSeen = (LimitHit(kind: hit.kind, resets: hit.resets), Date())
             settleLimit()
         }
@@ -304,11 +327,12 @@ extension LiveSession.State {
     }
 
     /// Plan-limit words count only when a turn stopped near them; the same words in a file the agent reads, or in a
-    /// test's output, stop nothing. Hooks report a limit themselves (`hitLimit`).
+    /// test's output, stop nothing. Claude Code's hooks report a limit themselves (`hitLimit`). Codex's don't, but it
+    /// reports that its turn failed.
     /// Limit: words printed in the last half minute of a turn that ended for another reason count too.
     mutating func settleLimit() {
-        guard let seen = limitSeen, [.done, .error].contains(record.status), let at = record.statusAt,
-            abs(seen.at.timeIntervalSince(at)) < 30
+        guard let seen = limitSeen, record.status == .error || record.status == .done && !hooked,
+            let at = record.statusAt, abs(seen.at.timeIntervalSince(at)) < 30
         else { return }
         record.limitHit = seen.hit
         limitSeen = nil

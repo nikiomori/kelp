@@ -52,24 +52,48 @@ private var claude: [[String: Any]] {
     #expect(ConversationTurns.last(inTail: try data(claude)).allSatisfy { $0.steps == nil && $0.deeds == nil })
 }
 
-/// Codex's patch names several files, each with its own lines.
-@Test func aCodexPatchCountsEachFilesLines() throws {
+/// Codex's patch names several files, each with its own lines. A model without the tool for it sends it to the shell.
+@Test(arguments: ["apply_patch", "exec_command", "shell"]) func aCodexPatchCountsEachFilesLines(tool: String) throws {
     let patch = "*** Begin Patch\n*** Update File: a.swift\n@@\n+x\n-y\n*** Add File: b.swift\n+1\n+2\n*** End Patch"
+    let sent: [String: Any] =
+        switch tool {
+        case "shell": ["command": ["apply_patch", patch]]
+        case "exec_command": ["cmd": "apply_patch <<'EOF'\n\(patch)\nEOF"]
+        default: ["input": patch]
+        }
+    let args = String(decoding: try JSONSerialization.data(withJSONObject: sent), as: UTF8.self)
     let chat = ConversationTurns.chat(
         inTail: try data([
             [
                 "type": "response_item", "timestamp": at(1),
-                "payload": ["type": "custom_tool_call", "name": "apply_patch", "call_id": "c", "input": patch]
+                "payload": ["type": "function_call", "name": tool, "call_id": "c", "arguments": args]
             ],
             [
                 "type": "response_item", "timestamp": at(2),
-                "payload": ["type": "custom_tool_call_output", "call_id": "c", "output": "Done"]
+                "payload": ["type": "function_call_output", "call_id": "c", "output": "Done"]
             ]
         ]), cut: false)
     #expect(chat.turns.first?.steps == [.init(tool: "apply_patch", detail: "a.swift, b.swift", id: "c")])
+    #expect(chat.turns.first?.text == "Edited a.swift, b.swift")
     #expect(
         chat.turns.first?.files
             == [.init(path: "a.swift", added: 1, removed: 1), .init(path: "b.swift", added: 2, removed: 0)])
+}
+
+/// A patch in the shell is an edit only alone. What else its command does would be told nowhere: it stays a command.
+@Test(arguments: [
+    ("apply_patch <<'EOF'\nPATCH\nEOF", true), ("apply_patch <<EOF\nPATCH\nEOF\n", true),
+    ("apply_patch <<'EOF' && rm -r build\nPATCH\nEOF", false), ("apply_patch <<'EOF'; rm -r build\nPATCH\nEOF", false),
+    ("apply_patch <<'EOF' | tee log\nPATCH\nEOF", false), ("apply_patch <<'EOF'\nPATCH\nEOF\nrm -r build", false),
+    ("apply_patch <<'EOF'\nPATCH\nEOF\nrm -r build\napply_patch <<'EOF'\nPATCH\nEOF", false),
+    ("cd src && apply_patch <<'EOF'\nPATCH\nEOF", false)
+]) func aPatchInTheShellIsAnEditAlone(sent: String, isEdit: Bool) {
+    let patch = "*** Begin Patch\n*** Update File: a.swift\n@@\n-y\n+x\n*** End Patch"
+    let command = sent.replacingOccurrences(of: "PATCH", with: patch), found = isEdit ? patch : nil
+    #expect(WorkLog.patch(inShell: ["cmd": command]) == found)
+    #expect(WorkLog.patch(inShell: ["command": ["bash", "-lc", command]]) == found)
+    #expect(WorkLog.patch(inShell: ["command": ["apply_patch", patch]]) == patch)
+    #expect(WorkLog.patch(inShell: ["command": ["apply_patch", patch + "\nrm -r build"]]) == nil)
 }
 
 /// Codex writes the plan it proposes between tags of its own, which aren't words of the plan.
@@ -98,16 +122,19 @@ private var claude: [[String: Any]] {
     let first: [String: Any] = [
         "type": "message", "role": "assistant", "content": [["type": "output_text", "text": "I look."]]
     ]
-    let chat = ConversationTurns.chat(
-        inTail: try data([
-            item("m", "I look.", 1, [:]), line("response_item", first, 1),
-            call("a", "send_message_to_user_async", 2), item("a", "It is line 14.", 2, ["delivery": "async"]),
-            call("b", "exec_command", 3), call("c", "request_user_input_async", 4),
-            item("c", "How many tries?\n- Three\n- Five", 4, ["delivery": "async"])
-        ]), cut: false)
+    let lines = try data([
+        item("m", "I look.", 1, [:]), line("response_item", first, 1),
+        call("a", "send_message_to_user_async", 2), item("a", "It is line 14.", 2, ["delivery": "async"]),
+        call("b", "exec_command", 3), call("c", "request_user_input_async", 4),
+        item("c", "How many tries?\n- Three\n- Five", 4, ["delivery": "async"])
+    ])
+    let chat = ConversationTurns.chat(inTail: lines, cut: false)
     #expect(
         chat.turns.map(\.text) == ["I look.\n\nIt is line 14.", "Ran 1 command", "How many tries?\n- Three\n- Five"])
     #expect(chat.turns.flatMap { $0.steps ?? [] }.map(\.id) == ["b"])
+    var log = WorkLog()   // which the work map shows
+    log.read(lines)
+    #expect(log.calls.map(\.id) == ["b"])
 }
 
 /// Codex's code mode runs its tools from a script, which holds the command, or the patch with its lines.
@@ -323,6 +350,22 @@ func whetherACodexPlansIsRead(lines: [String], runs: String) throws {
     #expect(chat.turns.map(\.thought?.text) == [nil, "Look first.\n\nFound it.", nil])
     #expect(chat.turns[1].thought?.seconds == 6)
     #expect(chat.turns[2].ended == JSONL.date(at(14)))
+}
+
+/// Codex tells of a thought in an event, the moment before it writes it down. It took the time since what came before.
+@Test func aThoughtOfCodexsIsAsLongAsItTook() throws {
+    func line(_ type: String, _ payload: [String: Any], _ second: Int) -> [String: Any] {
+        ["type": type, "timestamp": at(second), "payload": payload]
+    }
+    let hi: [String: Any] = ["type": "message", "role": "user", "content": [["type": "input_text", "text": "Hi"]]]
+    let call: [String: Any] = ["type": "function_call", "call_id": "c", "name": "exec_command", "arguments": "{}"]
+    let chat = ConversationTurns.chat(
+        inTail: try data([
+            line("response_item", hi, 1), line("event_msg", ["type": "item_completed"], 18),
+            line("response_item", ["type": "reasoning", "summary": [["text": "Look first."]]], 18),
+            line("response_item", call, 19)
+        ]), cut: false)
+    #expect(chat.turns.last?.thought == .init(text: "Look first.", seconds: 17))
 }
 
 /// A prompt's pictures show with it, one sent without words too, and can be asked for.

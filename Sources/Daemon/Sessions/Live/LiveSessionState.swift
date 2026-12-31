@@ -97,10 +97,16 @@ extension LiveSession {
         /// Until when the agent's report may still name the question that comes next (`askNext`).
         var namesNextBy = Date.distantPast
         var approval: ApprovalSource?
+        /// When Codex reported something of its turn that is still to be looked into (`followReport`).
+        var turnToldAt: Date?
+        /// When the goals of Codex's changed that were read last (`followGoal`).
+        var goalsSeen: Date?
         /// What agents it started ask, each until a notice says that its dialog is there (`dialogCame`).
         var noticesDue: [OpenAsk] = []
         /// The /goal set by the prompt that started this turn: its first Stop comes before a check is written.
         var goalAsked: String?
+        /// The message that waited for the turn that ended last, until something is sent (`nextIsDue`).
+        var nextDue: String?
         /// When Esc or ⌃C was pressed while the agent worked. An idle it reports in the seconds after is that stop, not
         /// a finished turn. `refusedAt`: when the user said "No" to one whose turn that ends (`endsAtNo`).
         var stopKeyAt = Date.distantPast, refusedAt = Date.distantPast
@@ -252,6 +258,7 @@ extension LiveSession {
             startedUp && pendingPrompts.isEmpty && reports.isEmpty && steering == nil && !dialogAwaited
                 && (!showsState || logSize == shown.read)
                 && interruptArmed == nil && lineSentUp == nil && record.continueAt == nil && record.quietSince == nil
+                && turnToldAt == nil
                 && kelpQuestions.isEmpty && commandDue == nil && (record.next == nil || !turnEnded) && !answerCame
                 && kept.open.isEmpty && heldKeys == nil && detector.status != .working && detector.status != .waiting
                 && (detector.status == record.status || record.status == .exited) && dialog.entered == nil
@@ -273,7 +280,7 @@ extension LiveSession {
             dropsOwnAnswers()
             record.subagentsAsk(kept.asking.keys)
             let status = kelpQuestion == nil || detector.status == .exited ? detector.status : .waiting
-            var said = wordQuestion()
+            var said = wordQuestion() || shown.unsettled != nil   // the callback settles it (`SubagentWatch`)
             // A status read off the screen is a guess and is marked as one (`Session.guessed`); hooks and the program's
             // own reports aren't. So is one from `releaseStale` ("no sign of life"), because a still screen is all it
             // had, whatever the agent reported before. It follows the source even when the status stays: a hook that
@@ -294,6 +301,8 @@ extension LiveSession {
             }
             // A plan with every step done goes with its turn; one left unfinished stays for the next.
             if status != .working, status != .waiting, record.plan?.finished == true { record.plan = nil }
+            // Any but Claude Code goes on with an open goal at once, so one it rests from is met, paused or gone.
+            if status != .working, status != .waiting, record.agent != Session.claudeAgent { record.goal = nil }
             if status != .working, status != .waiting { kept.turnRights.ended() }
             if [.done, .idle, .error].contains(status) { heard(guessed: guessed == true, before: wasGuess) }
             if status == .done || status == .waiting || status == .exited || status == .error {
@@ -305,6 +314,7 @@ extension LiveSession {
                 (record.limitHit, record.continueAt) = (nil, nil)   // it moved on
             }
             holdNext()
+            if status != .working, status != .waiting { nextDue = turnEnded ? firstNext : nil }
             return record
         }
 

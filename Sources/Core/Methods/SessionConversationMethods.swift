@@ -14,6 +14,8 @@ public struct SessionConversation: InternalMethod {
     public struct Step: Codable, Sendable, Equatable {
         public var tool: String, detail: String
         public var failed: Bool?
+        /// Why one that is `failed` never ran: the user said no to it, or its agent left it out.
+        public var notRun: NotRun?
         /// The call's own id, and how many pictures it showed the agent. nil when it showed none.
         public var id: String?, pictures: Int?
         /// Nothing came of it yet: it runs, or waits to be allowed.
@@ -22,6 +24,7 @@ public struct SessionConversation: InternalMethod {
         public var since: Date?
         /// The agents the call started to do a part of the work.
         public var helpers: [Helper]?
+        public enum NotRun: String, Codable, Sendable, CaseIterable { case denied, skipped }
         public init(
             tool: String, detail: String, failed: Bool? = nil, id: String? = nil, pictures: Int? = nil,
             waits: Bool? = nil

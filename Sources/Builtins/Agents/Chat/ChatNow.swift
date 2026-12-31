@@ -4,12 +4,12 @@ import KelpKit
 import SwiftUI
 
 extension ChatModel {
-    /// The agent's goal and plan: as the conversation's file has them, else the plan its hooks tell.
+    /// The agent's goal and plan, each as the conversation's file has it, else as its hooks tell.
     var aims: ChatAims? {
         guard let session, session.status != .exited else { return nil }
-        if let aims = conversation?.aims { return aims }
-        let plan = session.shownPlan.flatMap { $0.finished ? nil : [ChatAims.Phase(items: $0.items)] } ?? []
-        let goal = session.goal.map { ChatAims.Goal($0) }
+        let read = conversation?.aims, steps = session.shownPlan.flatMap { $0.finished ? nil : $0.items }
+        let plan = read.flatMap { $0.plan.isEmpty ? nil : $0.plan } ?? steps.map { [ChatAims.Phase(items: $0)] } ?? []
+        let goal = read?.goal ?? session.goal.map { ChatAims.Goal($0) }
         return plan.isEmpty && goal == nil ? nil : ChatAims(plan: plan, goal: goal)
     }
 
@@ -101,13 +101,13 @@ extension ChatModel {
 }
 
 /// How long the agent has been after its goal: "42 min". Nothing when that isn't known now.
-private struct ChatGoalTime: View {
+struct ChatGoalTime: View {
     let goal: ChatAims.Goal, runs: Bool
     var body: some View {
         if let paused = goal.paused {
             Text("Paused at \(Self.words(paused))")
         } else if runs, let since = goal.since {
-            TimelineView(.periodic(from: since, by: 60)) {
+            TimelineView(.periodic(from: since, by: 1)) {
                 Text(verbatim: Self.words($0.date.timeIntervalSince(since))).monospacedDigit()
             }
         }
@@ -258,8 +258,7 @@ private struct ChatTeamRow: View {
         switch state {
         case .working: model.does(helper, state) ?? " "   // as tall as words, so the row doesn't grow with the first
         case .done: String(localized: "Done")
-        case .failed: String(localized: "Failed")
-        case .left: String(localized: "Didn’t finish")
+        case .failed, .left: state.words ?? ""
         }
     }
 }

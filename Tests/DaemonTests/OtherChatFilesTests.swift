@@ -33,6 +33,28 @@ import Testing
     #expect(Conversations.grokTailScript(session(["grok", "--", "--resume", id])) == nil)
 }
 
+/// What an agent of Grok's did is in a chat of its own, in the folder of where that one works.
+@Test func anAgentOfGroksIsReadFromItsOwnChat() async throws {
+    let w = try daemon(agents: [AgentManifest(id: "grok", name: "Grok", command: "/bin/cat")])
+    defer { w.d.stop() }
+    let agent = UUID().uuidString.lowercased(), sessions = w.root.appendingPathComponent("sessions")
+    let files = ["%2Fp/\(UUID())", "%2Ftree/\(agent)"].map { sessions.appendingPathComponent($0 + "/updates.jsonl") }
+    for file in files {
+        try Paths.ensure(file.deletingLastPathComponent())
+        let step = """
+            {"method":"session/update","params":{"_meta":{"agentTimestampMs":1797947321000},"update":{\
+            "sessionUpdate":"tool_call","toolCallId":"a","_meta":{"x.ai/tool":{"name":"run_terminal_command"}},\
+            "rawInput":{"command":"\(file == files[0] ? "ls" : "swift test")"}}}}
+
+            """
+        try Data(step.utf8).write(to: file)
+    }
+    let id = try await w.c.call(SessionCreate(cwd: w.root.path, agent: "grok")).id
+    _ = try await w.c.call(SessionHook(id: id, event: "working", transcript: files[0].path))
+    let journal = try await w.c.call(SessionSubagentJournal(id: id, subagent: agent))
+    #expect(journal?.steps.map(\.detail) == ["swift test"])
+}
+
 /// A chat with nothing said in it is looked at every other second: its agent's files aren't listed for that.
 @Test func aChatWithoutAConversationListsNoFiles() {
     let session = Session(cwd: "/no such/p", command: "codex", agent: "codex", argv: ["codex"])
@@ -307,11 +329,11 @@ func anAgentReadsTheLogItIsInNow(
 }
 
 /// Runs `sql` in the database of the Hermes at `home`.
-private func write(_ sql: String, to home: URL) throws {
+private func write(_ sql: String, to home: URL, file: String = "state.db") throws {
     try Paths.ensure(home)
     var handle: OpaquePointer?
     defer { sqlite3_close(handle) }
-    try #require(sqlite3_open(home.appendingPathComponent("state.db").path, &handle) == SQLITE_OK)
+    try #require(sqlite3_open(home.appendingPathComponent(file).path, &handle) == SQLITE_OK)
     try #require(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
 }
 
@@ -368,13 +390,15 @@ private func write(_ sql: String, to home: URL) throws {
     try write(
         """
         CREATE TABLE sessions (id TEXT, source TEXT, parent_session_id TEXT, model TEXT, model_config TEXT,
-            ended_at REAL);
+            title TEXT, started_at REAL, ended_at REAL);
         CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT,
             tool_call_id TEXT, timestamp REAL, finish_reason TEXT, reasoning TEXT, reasoning_content TEXT,
             _compressed_summary INTEGER, active INTEGER DEFAULT 1, compacted INTEGER, display_kind TEXT,
             display_metadata TEXT, display_order INTEGER);
-        INSERT INTO sessions (id, source, parent_session_id, ended_at) VALUES ('mine', 'local', NULL, NULL),
-            ('one', 'subagent', 'mine', NULL), ('two', 'subagent', 'mine', NULL), ('old', 'subagent', 'mine', 7);
+        INSERT INTO sessions (id, source, parent_session_id, started_at, ended_at) VALUES
+            ('mine', 'local', NULL, 1, NULL), ('one', 'subagent', 'mine', 9e9, NULL),
+            ('two', 'subagent', 'mine', 9e9, NULL), ('old', 'subagent', 'mine', 9e9, 7),
+            ('lost', 'subagent', 'mine', 2, NULL);
         INSERT INTO messages (session_id, role, content, tool_calls, timestamp, display_order) VALUES
             ('one', 'assistant', '', '\(read("a.swift"))', 5, 1), ('two', 'assistant', '', '\(read("b.swift"))', 6, 2),
             ('old', 'assistant', '', '\(read("c.swift"))', 7, 3);
@@ -392,4 +416,28 @@ private func write(_ sql: String, to home: URL) throws {
         try await waitFor(20) { try await steps().mapValues(\.step.detail) == ["one": "a.swift", "two": "b.swift"] })
     #expect(try await steps().mapValues(\.touched.timeIntervalSince1970) == ["one": 5, "two": 6])
     #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "old"))?.steps.map(\.detail) == ["c.swift"])
+}
+
+/// An agent that a Crush started is found by the call that sent it: its chat has that in its id.
+@Test func aCrushAgentIsReadFromItsChat() async throws {
+    let (mine, message) = (UUID().uuidString.lowercased(), UUID().uuidString.lowercased())
+    let agent = AgentManifest(
+        id: "crush", name: "Crush", command: "/bin/zsh", args: ["-c", "sleep 60", "--session", mine])
+    let w = try await world(agents: [agent])
+    defer { w.d.stop() }
+    let place = try await firstWorkspace(w)
+    try write(
+        """
+        CREATE TABLE sessions (id TEXT, parent_session_id TEXT, title TEXT);
+        CREATE TABLE messages (session_id TEXT, role TEXT, parts TEXT, model TEXT, created_at INTEGER,
+            is_summary_message INTEGER);
+        INSERT INTO sessions VALUES ('\(mine)', NULL, 'Queue'),
+            ('\(message)$$call_1', '\(mine)', 'Subagent: amy-Look at the tests');
+        INSERT INTO messages VALUES
+            ('\(message)$$call_1', 'assistant', '[{"type":"text","data":{"text":"They pass."}}]', 'glm-5', 5, 0);
+        """, to: URL(fileURLWithPath: place.path).appendingPathComponent(".crush"), file: "crush.db")
+    let id = try await w.c.call(SessionCreate(worktreeId: place.id, agent: "crush")).id
+    let journal = try #require(try await w.c.call(SessionSubagentJournal(id: id, subagent: "call_1")))
+    #expect(journal.kind == "amy" && journal.task == "Look at the tests" && journal.report == "They pass.")
+    #expect(try await w.c.call(SessionSubagentJournal(id: id, subagent: "call_2")) == nil)
 }

@@ -49,7 +49,8 @@ extension LiveSession {
             // The turn that a dialog is over goes on. The one that waits for a program is stopped.
             if isUntold, over?.isProgram != true || !st.isAtWork { return (wayOut, nil) }
             let field = st.agent.givesBack != nil && st.kept.typing.isEmpty ? Stopped.field : nil
-            let look = st.tuning ? nil : queue.map(Stopped.queue) ?? field
+            let asks = st.agent.id == "grok" && st.record.subagents != nil ? Stopped.agents : nil
+            let look = st.tuning ? nil : queue.map(Stopped.queue) ?? field ?? asks
             if look != nil { st.tuning = true }
             // OpenCode's own keys end its turn, and leave the agents it started at work.
             let helpers = st.agent.id == "opencode" && st.record.subagents != nil ? [Hooks.stopsHelpers] : []
@@ -59,8 +60,10 @@ extension LiveSession {
         return look
     }
 
-    /// Where what the agent was stopped over may be.
-    private enum Stopped { case field, queue([String]) }
+    /// Where what the agent was stopped over may be, or that Grok asks whether the agents it started stop too: its turn
+    /// goes on until it is told, and what is typed then is lost.
+    /// Limit: not in tmux, where Grok tells of no agents.
+    private enum Stopped { case field, queue([String]), agents }
 
     private func press(_ key: String) {
         if key == Hooks.stopsHelpers { write(Data(key.utf8)) } else { userInput(Data(key.utf8)) }
@@ -92,6 +95,11 @@ extension LiveSession {
 
     private func takeBack(_ look: Stopped, _ takes: Bool) async throws -> String? {
         defer { state.withLock { $0.tuning = false } }
+        if case .agents = look {
+            // It doesn't ask where its settings say what to do.
+            if try await soon(20, { shown().contains(/1 \([○●]\) Stop running/) }) { write(Data("1".utf8)) }
+            return nil
+        }
         if case .queue(let sent) = look {
             await withCheckedContinuation { pressed in sends.async { pressed.resume() } }
             // Else Crush had just taken them up: the first Esc wasn't for its queue, and the turn is over.
@@ -231,7 +239,7 @@ extension LiveSession.State {
     }
 
     /// Whether the turn is over and only its subagents go on, which no key of the agent's ends. Esc would take Codex
-    /// back into what was said, and Kilo's keys do nothing.
+    /// back into what was said, Kilo's keys do nothing, and Grok's would be on its way to quit it.
     /// Limit: a Stop amid a turn of Codex's leaves them at work too, and the row says so.
     fileprivate var onlyHelpersWork: Bool {
         kept.holding && !waits && ![Session.claudeAgent, "opencode"].contains(agent.id)

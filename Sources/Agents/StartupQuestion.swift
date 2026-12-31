@@ -52,12 +52,22 @@ public enum StartupQuestion {
     /// Those with a prompt all the same. The words stay above it after a sign-in, which starts with a key typed there.
     private static let havePrompt: Set = ["copilot", "pi"]
 
-    /// Whether `printed`, by `agent` as it started, has its words for that. In a wide terminal Codex moves the cursor
-    /// from each of them to the next. Without the first one there is nothing to take the escapes out for.
+    /// Whether `printed`, by `agent` as it started, has its words for that.
     public static func saysSignIn(_ printed: Data, agent: String) -> Bool {
-        guard let words = signIns[agent], printed.range(of: Data(words.prefix { $0 != " " }.utf8)) != nil
-        else { return false }
-        return StatusDetector.stripANSI(String(decoding: printed, as: UTF8.self)).contains(words)
+        signIns[agent].map { says($0, in: printed) } == true
+    }
+
+    /// Whether `agent` asks there whether to go on with the goal of the chat it was opened with. Codex does when that
+    /// was stopped, got stuck or ran into the plan's limit.
+    public static func asksOfGoal(_ printed: Data, agent: String) -> Bool {
+        agent == Session.codexAgent && says("Resume paused goal?", in: printed)
+    }
+
+    /// In a wide terminal Codex moves the cursor from each word to the next. Without the first one there is nothing to
+    /// take the escapes out for.
+    private static func says(_ words: String, in printed: Data) -> Bool {
+        printed.range(of: Data(words.prefix { $0 != " " }.utf8)) != nil
+            && StatusDetector.stripANSI(String(decoding: printed, as: UTF8.self)).contains(words)
     }
 
     /// The sign-in `agent` waits for on its drawn `screen`, as a question with no answers but its terminal's. `typed`:

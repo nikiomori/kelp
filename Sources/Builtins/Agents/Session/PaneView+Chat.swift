@@ -25,7 +25,7 @@ struct ChatSurface {
 /// clicked takes them itself (the field, text being selected).
 final class ChatHost: NSHostingView<ChatView> {
     private var drag: ChatDrag?
-    private var pointed: String?   // the selected words a right-click is on
+    private var words: String?, link: URL?   // what a right-click is on: selected words, or a link
     private var keys: Any?
     private var glance: ChatGlance?
 
@@ -78,8 +78,21 @@ final class ChatHost: NSHostingView<ChatView> {
     override var acceptsFirstResponder: Bool { hasEnded || super.acceptsFirstResponder }
     private var hasEnded: Bool { rootView.model.session?.status == .exited }
 
-    func menu(for words: String) -> NSMenu { rootView.model.menu(for: words, rootView.field) }
-    override func menu(for event: NSEvent) -> NSMenu? { pointed.map { menu(for: $0) } ?? super.menu(for: event) }
+    /// The message's menu, under what can be done with the selected words or the link that is clicked.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event), model = rootView.model
+        guard let own = words.map({ model.menu(for: $0, rootView.field) }) ?? link.map({ model.menu(for: $0) }) else {
+            return menu
+        }
+        guard let menu, let first = menu.items.first else { return own }
+        if first.title == own.items.first?.title { menu.removeItem(first) }   // Copy is of the words then
+        if !menu.items.isEmpty { menu.insertItem(.separator(), at: 0) }
+        for item in own.items.reversed() {
+            own.removeItem(item)
+            menu.insertItem(item, at: 0)
+        }
+        return menu
+    }
 
     /// What is selected of the text `view` is, under a right-click at `point` in the window. `hitTest` asks this, so
     /// nothing here may look for the view at that point, as `characterIndexForInsertion` does: it went on for ever.
@@ -92,29 +105,31 @@ final class ChatHost: NSHostingView<ChatView> {
         return (editor.string as NSString).substring(with: range)
     }
 
-    /// A right-click on words opens the message's menu, and on selected ones theirs. SwiftUI's selectable text would
-    /// take it and open its own.
+    /// A right-click on words opens the message's menu. SwiftUI's selectable text would take it and open the Mac's.
     override func hitTest(_ point: NSPoint) -> NSView? {
-        pointed = nil
+        (words, link) = (nil, nil)
         guard let hit = super.hitTest(point), let event = Builtins.currentEvent() else { return super.hitTest(point) }
         if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) { glance?.card.close() }
         press(on: hit, event)
         guard event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control)
         else { return hit }
         let place = event.locationInWindow
-        if let area = window?.firstResponder as? ChatSelectionView, area.isSelected(at: place) { return area }
-        pointed = Self.selected(in: hit, at: place)
-        if pointed != nil { return self }
-        guard !(hit is NSText),
-            // The one way it says what is selected: to the Services menu.
-            let text = hit.validRequestor(forSendType: .string, returnType: nil) as? NSServicesMenuRequestor,
-            text === hit
-        else { return hit }
-        let board = NSPasteboard.withUniqueName()
-        defer { board.releaseGlobally() }
-        if text.writeSelection?(to: board, types: [.string]) == true {
-            pointed = board.string(forType: .string).flatMap { $0.isEmpty ? nil : $0 }
-            return pointed == nil ? hit : self
+        if let area = window?.firstResponder as? ChatSelectionView, area.isSelected(at: place) {
+            words = area.text
+        } else if let field = ChatSelectionView.field(of: hit) {
+            words = Self.selected(in: hit, at: place)
+            link = words == nil ? ChatSelectionView.link(in: field, at: place) : nil
+        } else {
+            guard !(hit is NSText),
+                // The one way it says what is selected: to the Services menu.
+                let text = hit.validRequestor(forSendType: .string, returnType: nil) as? NSServicesMenuRequestor,
+                text === hit
+            else { return hit }
+            let board = NSPasteboard.withUniqueName()
+            defer { board.releaseGlobally() }
+            if text.writeSelection?(to: board, types: [.string]) == true {
+                words = board.string(forType: .string).flatMap { $0.isEmpty ? nil : $0 }
+            }
         }
         return menu(for: event) == nil ? hit : self   // words with no menu of the chat's keep their own
     }

@@ -9,7 +9,8 @@ extension ConversationTurns {
     private static let call = HeldRegex(/<tool-use-id>([^<]+)<\/tool-use-id>/)
     private static let event = HeldRegex(/(?s)<event>(.*?)<\/event>/)
     private static let quoted = HeldRegex(/(?s)"(.*)"/)
-    private static let fromKelp = HeldRegex(/(?s)^\s*<kelp from="([^"]*)"[^>]*>(.*?)<\/kelp>/)
+    /// Its name, without the id under which the agent finds that chat.
+    private static let fromKelp = HeldRegex(/(?s)^\s*<kelp from="([^"]*?)(?: [0-9A-Fa-f]{8})?"[^>]*>(.*?)<\/kelp>/)
     /// The most of a note's rest kept.
     private static let longest = 20_000
 

@@ -196,6 +196,7 @@ extension SessionFork: Handled {
         launch.kelpProfile = old.kelpProfile
         if let cols, let rows, cols > 0, rows > 0 { (launch.cols, launch.rows) = (UInt16(cols), UInt16(rows)) }
         let copied = try sessions.spawn(cwd: old.cwd, manifest: manifest, worktreeId: old.worktreeId, launch)
+        if fromStart != true { try sessions.store.keep(sessions.store.stoppedWords(of: id), for: copied.id) }
         sessions.existing(copied.id)?.begun(with: prompt, draft: false, byUser: true)
         return copied
     }

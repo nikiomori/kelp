@@ -52,9 +52,12 @@ private func woke(_ session: String, _ state: String, _ report: String) -> Row {
 
 @Test func anOpenCodeChatNamesItsAgents() throws {
     let calls = [sends("a", "Look at the tests", to: "ses_a"), sends("b", "Look at the retries", to: "ses_c")]
-    let sent: [Row] = [
-        ("user", ["text": "Send two"]), ("assistant", ["content": calls]),
-        ("assistant", ["content": [["type": "text", "text": "Both are at work."]]])
+    func says(_ text: String) -> Row {
+        ("assistant", ["content": [["type": "text", "text": text]], "finish": "stop"])
+    }
+    let sent = [
+        ("user", ["text": "Send two"]), ("assistant", ["content": calls, "finish": "tool-calls"]),
+        says("Both are at work.")
     ]
     func read(_ more: [Row]) throws -> SessionConversation.Conversation {
         try readChat(#require(OpenCodeChat.url("ses_1", in: openCode(sent + more))))
@@ -65,16 +68,15 @@ private func woke(_ session: String, _ state: String, _ report: String) -> Row {
     #expect(begun.allSatisfy { $0.ended == nil && $0.report == nil })
 
     let chat = try read([
-        woke("ses_c", "completed", "# Retries\n\nThey are **fine**."),
-        ("assistant", ["content": [["type": "text", "text": "One is back."]]]),
+        woke("ses_c", "completed", "# Retries\n\nThey are **fine**."), says("One is back."),
         woke("ses_a", "cancelled", "Subagent cancelled"), ("synthetic", ["text": "The date changed"])
     ])
     let over = helpers(chat)
     #expect(over.map(\.report) == ["Subagent cancelled", "They are **fine**."] && over.map(\.failed) == [true, nil])
     #expect(over.map(\.ended) == [5, 3].map { Date(timeIntervalSince1970: Double(at($0)) / 1000) })
-    // What woke it is no message of the person's.
-    #expect(chat.turns.map(\.role) == [.user, .did, .agent])
-    #expect(chat.turns.last?.text == "Both are at work.\n\nOne is back.")
+    // What woke it is no message of the person's, and what it says to it no part of its answer.
+    #expect(chat.turns.map(\.role) == [.user, .did, .agent, .agent])
+    #expect(chat.turns.suffix(2).map(\.text) == ["Both are at work.", "One is back."])
 }
 
 /// Kilo waits for the agents it starts, unless they were started or put in the background.

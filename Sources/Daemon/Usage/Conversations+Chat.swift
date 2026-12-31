@@ -21,7 +21,11 @@ extension Conversations {
         func read(_ file: URL?) -> SessionConversation.Conversation? {
             guard let file, let chat = chats.chat(in: file, limit: limit, page: pages.page) else { return nil }
             guard session.agent == Session.codexAgent else { return chat }
-            return SubagentTranscript.codexEnds(chat, parent: file, atWork: Set((session.subagents ?? [:]).keys))
+            var whole = SubagentTranscript.codexEnds(chat, parent: file, atWork: Set((session.subagents ?? [:]).keys))
+            if let goal = CodexGoal.open(in: file)?.aim {
+                whole.aims = ChatAims(plan: chat.aims?.plan ?? [], goal: goal)
+            }
+            return whole
         }
         let chat = read(chatFile(of: session, live: live))
         guard chat?.turns.isEmpty != false, hasOneBefore(session, live) else { return chat }
@@ -101,7 +105,7 @@ final class ChatFile: Sendable {
         }
     }
 
-    private func version(of live: LiveSession) -> String {
+    func version(of live: LiveSession) -> String {
         let session = live.snapshot
         if let remote = conversations.host(of: session) { return conversations.remoteVersion(of: live, on: remote) }
         // One opened again may ask before it goes on, with a file from before.
@@ -120,7 +124,10 @@ final class ChatFile: Sendable {
 
     static func version(of file: URL) -> String {
         // A database's newest rows are in its WAL, which is written over from its start.
-        let beside = file.pathExtension == "db" ? file.path + "-wal" : ChatLines.planMode(beside: file)?.path
+        let beside =
+            file.pathExtension == "db"
+            ? file.path + "-wal"
+            : ChatLines.planMode(beside: file)?.path ?? CodexGoal.database(beside: file).map { $0.path + "-wal" }
         let parts = [file.path] + [beside].compactMap(\.self)
         let sizes = parts.compactMap { path -> String? in
             var info = stat()
@@ -153,8 +160,10 @@ extension Conversations {
             return nil
         }
         return switch session.agent {
-        case let agent where Self.keepsHelpers.contains(agent): SubagentTranscript.helperFile(parent: parent, id: id)
+        case let agent where Self.keepsHelpers.contains(agent) || agent == "grok":
+            SubagentTranscript.helperFile(parent: parent, id: id)
         case "opencode", "kilo": OpenCodeChat.helper(id, of: parent)
+        case "crush": CrushChat.helper(id, of: parent)
         case Session.codexAgent: SubagentTranscript.codexFile(parent: parent, id: id)
         default: SubagentTranscript.file(parent: parent, id: id)
         }
@@ -173,7 +182,8 @@ extension Conversations {
         guard Self.keepsHelpers.contains(session.agent), let parent = chatFile(of: session, live: live) else {
             return [:]
         }
-        return SubagentTranscript.helperFiles(parent: parent, since: Date(timeIntervalSinceNow: -1800))
+        let since = session.agent == "hermes" ? Self.began(session) : Date(timeIntervalSinceNow: -1800)
+        return SubagentTranscript.helperFiles(parent: parent, since: since)
     }
     private static let keepsHelpers: Set<String?> = ["omp", "muse", "fx", "hermes"]
 }

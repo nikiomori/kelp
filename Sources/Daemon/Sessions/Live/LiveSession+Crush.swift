@@ -14,12 +14,14 @@ extension LiveSession.State {
         guard record.agent == "crush" else { return false }
         if dialog.before != nil { return true }
         guard !waits else { return false }
-        return [.idle, .done, .error].contains(record.status)
-            || dialog.answered == nil && (!pendingPrompts.isEmpty || dialog.program != nil)
+        return isOver || dialog.answered == nil && (!pendingPrompts.isEmpty || dialog.program != nil)
     }
 
+    /// Whether its turn is over, also one that is held for the agents it sent.
+    private var isOver: Bool { [.idle, .done, .error].contains(record.status) || kept.holding }
+
     /// Whether its turn isn't over, though what only its screen shows may have put that aside.
-    var isAtWork: Bool { (dialog.before ?? record.status) == .working }
+    var isAtWork: Bool { (dialog.before ?? record.status) == .working && !kept.holding }
 
     /// Whether to look for that on its screen: its cursor is away, words wait, a program runs, or what went in last may
     /// have opened a dialog, which is drawn by now. One that the user opens in the terminal is theirs.
@@ -36,8 +38,8 @@ extension LiveSession.State {
         guard record.agent == "crush", !waits, !letGo, steering == nil, !tuning, inputsInFlight == 0,
             kept.typing.isEmpty, !kept.draftWaiting, Date().timeIntervalSince(lastInputAt ?? .distantPast) > 2
         else { return false }
-        let hasNext = turnEnded && (record.next?.count ?? 0) > (record.nextHeld ?? 0)
-        let rests = [.idle, .done, .error].contains(record.status) && (kept.boxEmpty || !typedYet)
+        let hasNext = turnEnded && firstNext != nil
+        let rests = isOver && (kept.boxEmpty || !typedYet)
         return (!pendingPrompts.isEmpty || rests && (hasNext || !reports.isEmpty)) && isAway
     }
 
@@ -45,6 +47,7 @@ extension LiveSession.State {
     /// title once, and only a word of that again as it hands the program over: its screen is looked at from then on.
     mutating func noteDrawn(_ count: Int) {
         noteSignIn(in: count)
+        noteGoalAsked(in: count)
         noteField(in: count)
         guard record.agent == "crush" else { return }
         let drawn = ring.suffix(count + 200)

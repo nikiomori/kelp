@@ -105,7 +105,8 @@ public enum StepResult {
     private static func patchText(_ payload: [String: Any]) -> String? {
         let raw = payload["arguments"] ?? payload["input"]
         let args = (raw as? String).flatMap { JSONL.object(Data($0.utf8)) }
-        let text = args?["input"] as? String ?? args?["patch"] as? String ?? raw as? String
+        let text =
+            args?["input"] as? String ?? args?["patch"] as? String ?? WorkLog.patch(inShell: args) ?? raw as? String
         return text?.hasPrefix("*** Begin Patch") == true ? text : nil
     }
 

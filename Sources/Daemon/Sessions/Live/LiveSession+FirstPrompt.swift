@@ -66,7 +66,7 @@ extension LiveSession.State {
             rests || quiet && age > 2 && (startedUp || !lacksModels(size)) || now.timeIntervalSince(drewAt) > 25
         else { return false }
         startedUp = true
-        return !beginsTurn && !(showsState && record.status == .working)
+        return !beginsTurn && !(showsState && turnRuns)
     }
     /// Whether its screen says it has no models. OpenCode and Kilo draw that until they have read which there are, for
     /// seconds on a busy Mac, and answer a message with their list of providers, which takes what is typed next. Qwen

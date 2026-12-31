@@ -17,7 +17,7 @@ struct LeftOpen { let name: String, since: Date, overEmpty: Bool, atWork: Bool }
 extension LiveSession.State {
     /// A line sent with Return.
     mutating func sent(_ text: String, isTyped: Bool = false) {
-        (lastSent, lastSentAt) = (text, Date())
+        (lastSent, lastSentAt, nextDue) = (text, Date(), nil)
         if let command = SentCommand(text, at: lastSentAt, isTyped: isTyped) { dialog.command = command }
         if inTurn { turnSent.append(text) }
     }

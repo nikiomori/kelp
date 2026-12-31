@@ -248,7 +248,8 @@ public enum PiHistory {
         grokFolder(id: id, root: root)?.appendingPathComponent("updates.jsonl")
     }
 
-    /// The updates written to last of Grok's conversations in `cwd`, if that was since `since`.
+    /// The updates written to last of Grok's conversations in `cwd`, if that was since `since`. Its agents keep theirs
+    /// among them, which are nobody's to talk in.
     public static func newestGrok(cwd: String, since: Date, root: URL) -> URL? {
         let allowed = CharacterSet.alphanumerics.union(.init(charactersIn: "-._~"))
         guard let name = (Paths.real(cwd) ?? cwd).addingPercentEncoding(withAllowedCharacters: allowed) else {
@@ -258,7 +259,8 @@ public enum PiHistory {
             $0.appendingPathComponent("updates.jsonl")
         }
         return files.compactMap { file in FileManager.default.modified(file.path).map { (file, $0) } }
-            .filter { $0.1 >= since }.max { $0.1 < $1.1 }?.0
+            .filter { $0.1 >= since }.sorted { $0.1 > $1.1 }
+            .first { UsageFormat.grok.start($0.0)["skip"] == nil }?.0
     }
 
     private static func grokFolder(id: String, root: URL) -> URL? {

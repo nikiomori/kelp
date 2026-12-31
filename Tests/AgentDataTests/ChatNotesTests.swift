@@ -87,8 +87,11 @@ func workInTheBackgroundIsANote(summary: String, status: String?, note: ChatNoti
     #expect(try notes([user("x", ["isMeta": true, "origin": peer])]) == [expected])
     // The report of an agent this one started is in that agent's row.
     #expect(try notes([user("x", ["isMeta": true, "origin": peer.merging(["handback": true]) { $1 }])]).isEmpty)
-    let kelp = user("<kelp from=\"Login\" status=\"done\">\nIt works.\n</kelp>")
-    #expect(try notes([kelp]) == [ChatNotice(.message, "It works.", from: "Login")])
+    // The id is for the agent.
+    for from in ["Log in E5FE0FE1", "Log in"] {
+        let kelp = user("<kelp from=\"\(from)\" status=\"done\">\nIt works.\n</kelp>")
+        #expect(try notes([kelp]) == [ChatNotice(.message, "It works.", from: "Log in")])
+    }
 }
 
 @Test func aCompactionSaysHowMuchIsLeft() throws {

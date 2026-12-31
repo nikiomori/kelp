@@ -3,11 +3,17 @@ import EditorKit
 import KelpKit
 import SwiftUI
 
+extension EnvironmentValues {
+    /// The menu of the message that a block of code is in: it goes on under the code's own.
+    @Entry var messageMenu: AnyView?
+}
+
 /// A block of code in the editor's colours. Pointing at it shows its language and a button that copies it.
 struct ChatCode: View {
     let text: String
     var language: String?
     let needle: String, model: ChatModel
+    @Environment(\.messageMenu) private var messageMenu
     @State private var pointed = false
     @State private var inked = Inked()
 
@@ -37,7 +43,10 @@ struct ChatCode: View {
             .padding(Metrics.gap).opacity(pointed ? 1 : 0)
         }
         .onHover { pointed = $0 }
-        .contextMenu { Button(String(localized: "Copy Code")) { copyText(text) } }
+        .contextMenu {
+            Button(String(localized: "Copy Code")) { copyText(text) }
+            messageMenu
+        }
     }
 
     /// The coloured text, kept while the block is drawn again (the pointer comes, find marks a word), so it's parsed

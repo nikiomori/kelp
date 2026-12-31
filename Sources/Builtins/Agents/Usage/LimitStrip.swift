@@ -43,12 +43,15 @@ extension LimitStop {
     }
 
     /// Asks the daemon to type "continue" a minute after the reset, because a turn that goes on by itself has started
-    /// by then. When the reset has passed, it sends "continue" now. Returns whether the daemon took it.
+    /// by then, or now when the reset has passed. A paused agent is woken by a message instead. Returns whether the
+    /// daemon took it.
     @MainActor static func continueLater(_ session: Session, _ app: AppModel) async -> Bool {
         guard let reset = session.limitHit?.resetAt else { return false }
-        return reset <= Date()
-            ? await app.call(SessionSend(id: session.id, text: "continue", enter: true)) != nil
-            : await app.call(SessionContinueAt(id: session.id, at: reset.addingTimeInterval(60))) != nil
+        guard reset <= Date() else {
+            return await app.call(SessionContinueAt(id: session.id, at: reset.addingTimeInterval(60))) != nil
+        }
+        if await app.quiet(SessionContinueAt(id: session.id, at: Date())) != nil { return true }
+        return await app.call(SessionSend(id: session.id, text: "continue", enter: true)) != nil
     }
 
     /// What a stopped chat's row says: "Codex hit its 5-hour limit. It resets at 3:41 PM, in 2h 10m."

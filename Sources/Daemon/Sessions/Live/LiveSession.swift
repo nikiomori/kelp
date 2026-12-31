@@ -201,7 +201,7 @@ final class LiveSession: Sendable {
         }
         (st.logSize, st.turnDrawn) = (st.logSize + chunk.count, st.turnDrawn + chunk.count)
         st.noteDrawn(chunk.count)
-        let said = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread)
+        let said = st.rowSays
         var heard = Heard(probe: st.readReports(text, chunk), topic: st.readTopic(text, chunk))
         let marked = readShell(text, chunk, &st), told = st.readNotifications(text, chunk)
         if let keys = st.releaseHeld() { write(keys) }   // under the lock: keys typed next go after them
@@ -222,8 +222,7 @@ final class LiveSession: Sendable {
         heard.id = st.record.id
         heard.trimLog = st.logSize > Self.logLimit
         let changed = st.sync()
-        let now = (st.record.summary, st.record.progress, st.record.limitHit, st.record.codexThread)
-        emit(changed ?? (said != now || marked || told ? st.record : nil))
+        emit(changed ?? (said != st.rowSays || marked || told ? st.record : nil))
         return heard
     }
 
@@ -293,6 +292,7 @@ final class LiveSession: Sendable {
         steer()
         readScreen()
         endCutTurn()
+        followCodex()
         state.withLock { st in
             st.detector.tick()
             st.releaseStale()
@@ -302,7 +302,7 @@ final class LiveSession: Sendable {
                 if st.lastHookAt > arm.at {
                     st.interruptArmed = nil
                 } else if st.kept.ownTurn.map({ $0 == .cut }) ?? Self.printedStopped(arm.seen) {
-                    st.stoppedByUser()
+                    st.saysStopped()
                 } else if Date().timeIntervalSince(arm.at) > 10 {
                     st.interruptArmed = nil
                 }
@@ -326,7 +326,7 @@ final class LiveSession: Sendable {
                 st.pendingPrompts.removeFirst()
                 type(prompt.text, enter: !prompt.draft, paste: prompt.paste, &st)   // queued here, under the lock: nothing sent meanwhile gets ahead
             }
-            if quiet, settled { typeNext(&st) }
+            if quiet && settled || st.nextIsDue { typeNext(&st) }
             if quiet, settled, !st.letGo, st.takesReport() {
                 // For a program that takes no pastes, the report goes on one line, because each of its newlines would
                 // submit a part.

@@ -47,10 +47,23 @@ extension LiveSession.State {
         record.nextHeld = record.next?.count
     }
 
+    /// The first message that goes in at the turn's end, those left to the user aside.
+    var firstNext: String? { record.next?.dropFirst(record.nextHeld ?? 0).first }
+
+    /// Whether that message waited for the end of a turn after which the agent goes on by itself: with its goal, or
+    /// woken by what it started. It may never rest for long in between, so the message goes in amid what it does now,
+    /// or, to Hermes, whose turn that would end, before it goes on. One that was added since waits for the next end,
+    /// and so does one that something else was sent before.
+    /// Limit: Hermes first asks its model whether the goal is met. If that takes less than half a second, it isn't seen
+    /// to rest, and the message waits for the next end.
+    var nextIsDue: Bool {
+        nextDue != nil && nextDue == firstNext && (showsState ? turnEnded : record.status == .working && !turnEnded)
+    }
+
     /// Whether the first held message can be typed now, at an empty prompt, with the turn of the last one sent begun.
     /// It is for the agent as it was chosen by then, so an agent about to be opened again gets it after.
     func takesNext() -> Bool {
-        (record.next?.count ?? 0) > (record.nextHeld ?? 0) && turnEnded && pendingPrompts.isEmpty && lineSentUp == nil
+        firstNext != nil && (turnEnded || nextIsDue) && pendingPrompts.isEmpty && lineSentUp == nil
             && record.due == nil
             && (kept.boxEmpty || !typedYet) && readyForText(submits: true)
     }
