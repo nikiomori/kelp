@@ -102,6 +102,37 @@ import Testing
     }
 }
 
+/// What an address can carry out of the project isn't sent by a pointer that rests: the address shows, all of it.
+@MainActor
+@Test(arguments: [
+    ("https://a.example/docs", true), ("https://a.example/docs#part", true), ("https://a.example/?d=key", false),
+    ("https://a.example/docs?", false), ("https://key@a.example/", false), ("http://localhost:3000/a?once=1", false)
+])
+func aLinkThatCarriesSomethingIsntOpened(link: String, opens: Bool) async throws {
+    let model = Rig().model, url = try #require(URL(string: link))
+    switch await model.look(at: url) {
+    case .page: #expect(opens)
+    case .unopened(let address): #expect(!opens && address == link)
+    default: Issue.record("nothing shows")
+    }
+}
+
+/// On a server's project `localhost` is the server, by any of its names.
+@MainActor @Test func aServersOwnPagesDontShow() async throws {
+    let folder = URL(fileURLWithPath: Paths.root.path).appendingPathComponent("remote/box/app-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try JSONEncoder().encode(RemoteHost(host: "box", path: "/srv/app"))
+        .write(to: folder.appendingPathComponent(RemoteHost.marker))
+    let model = Rig(cwd: folder.path).model
+    for host in ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"] {
+        let url = try #require(URL(string: "http://\(host):3000/"))
+        #expect(await model.look(at: url) == nil, "\(host)")
+    }
+    let page = try #require(URL(string: Rig.page))
+    #expect(await model.look(at: page) != nil)
+}
+
 /// Every line keeps its place, empty ones too, and a line far longer than the window is cut.
 @MainActor @Test func aFilesLinesInColour() {
     let lines = ["func a() {", "", "    return\r", "}", String(repeating: "x", count: 9000)]
