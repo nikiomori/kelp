@@ -4,6 +4,7 @@ import Foundation
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 private let fake = AgentManifest(id: "fake", name: "Fake", command: "/bin/zsh", args: ["-c", "cat"])
 

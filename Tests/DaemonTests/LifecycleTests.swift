@@ -7,6 +7,7 @@ import Testing
 import os
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 private func status(_ c: RPCClient, _ id: String) async throws -> AgentStatus? {
     try await c.call("session.list", as: [Session].self).first { $0.id == id }?.status

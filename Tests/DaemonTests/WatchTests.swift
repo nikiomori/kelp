@@ -7,6 +7,7 @@ import Testing
 import os
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// Every notification a client heard, in order.
 private final class Heard: Sendable {

@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// Hermes over its field, which is `sign` and what is typed. Its cursor is there again once all of it is drawn.
 private func hermes(_ rows: [String], _ sign: String) -> String {

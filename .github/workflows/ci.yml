@@ -146,7 +146,7 @@ jobs:
           path: .build
           key: ${{ steps.image.outputs.kind }}${{ github.sha }}
   # What a pull request's files can't change isn't built for it, and leaves its macOS runner (of five) to other runs. Of
-  # the last 90 merged ones, 56 couldn't change what DaemonTests build or read, 50 what the packages' own tests do, 46
+  # the last 90 merged ones, 56 couldn't change what the daemon's tests read, 50 what the packages' own tests do, 46
   # neither. Any other file, or a list that can't be read, runs them; a push always does (main's caches too).
   changes:
     if: github.event.pull_request.draft != true
@@ -171,7 +171,7 @@ jobs:
           }
           app='KelpKit|KelpApp|Builtins|DesignKit|EditorKit'
           packages='AgentData|Agents|Core|GitKit|Integrations|KelpCLI|KelpGuest|KelpVM|LSPKit|TerminalKit|WorkbenchKit'
-          needs daemon DaemonTests "$app|TerminalKit|WorkbenchKit|Markdown|KelpVM|KelpGuest"
+          needs daemon Daemon "$app|TerminalKit|WorkbenchKit|Markdown|KelpVM|KelpGuest"
           needs packages "($packages)Tests" "$app|Daemon|kelpd|KelpResume|Markdown"
   # The daemon's tests and the packages' own, on one runner: each runner costs 1.5-4 min of cache and build before its
   # first test. Only the half a pull request can change runs.
@@ -189,7 +189,9 @@ jobs:
             cache: units
             slow: 4
             targets: >-
-              DaemonTests kelp kelpd KelpResume AgentDataTests AgentsTests CoreTests GitKitTests IntegrationsTests
+              DaemonTests DaemonCodeTests DaemonDatabasesTests DaemonPhoneTests DaemonScreensTests DaemonSessionsTests
+              DaemonUsageTests DaemonWorkTests kelp kelpd KelpResume
+              AgentDataTests AgentsTests CoreTests GitKitTests IntegrationsTests
               KelpCLITests KelpGuestTests KelpVMTests LSPKitTests TerminalKitTests WorkbenchKitTests
             # The daemon's PTY tests run the three programs, and tmux (Kelp's tmux terminals, a pane's caller: those tests
             # skip without it), which installs while the build runs.
@@ -202,12 +204,17 @@ jobs:
             # ours anyway.
             test: |
               if ${{ needs.changes.outputs.daemon }}; then
-                SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=4 scripts/test-bundles.sh DaemonTests/2 || failed=1
+                # A module after another, each as two halves at once with four tests at once in each.
+                for bundle in $TARGETS; do
+                  case $bundle in
+                    Daemon*) SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=4 scripts/test-bundles.sh $bundle/2 || failed=1 ;;
+                  esac
+                done
               fi
               if ${{ needs.changes.outputs.packages }}; then
                 for bundle in $TARGETS; do
                   case $bundle in
-                    DaemonTests) ;;
+                    Daemon*) ;;
                     *Tests) LIMIT=200 scripts/test-bundles.sh $bundle || failed=1 ;;
                   esac
                 done

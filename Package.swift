@@ -186,9 +186,41 @@ let package = Package(
         .testTarget(name: "KelpGuestTests", dependencies: ["KelpGuest"]),   // its socket's requests and answers
         .testTarget(name: "AgentsTests", dependencies: ["Agents", "TestSupport"], exclude: ["Screens"]),
         .testTarget(name: "AgentDataTests", dependencies: ["AgentData", "TestSupport"]),
+        // What the daemon's tests share: a daemon of a test's own with a project, a chat that asks. Built only with tests.
+        .target(
+            name: "DaemonTestKit", dependencies: ["Daemon", "AgentData", "Agents", "Core", "GitKit", "TestSupport"],
+            path: "Tests/DaemonTestKit"),
+        // The daemon's tests by subject: a change to it compiles again only those that are built. DaemonTests holds its
+        // socket, rules, store and methods.
         .testTarget(
             name: "DaemonTests",
-            dependencies: ["Daemon", "Agents", "TestSupport", .product(name: "NIOCore", package: "swift-nio")]),
+            dependencies: ["Daemon", "DaemonTestKit", "AgentData", "Agents", "Core", "GitKit", "TestSupport"]),
+        .testTarget(
+            name: "DaemonCodeTests",
+            dependencies: ["Daemon", "DaemonTestKit", "AgentData", "Agents", "Core", "GitKit", "LSPKit", "TestSupport"]),
+        .testTarget(
+            name: "DaemonDatabasesTests",
+            dependencies: [
+                "Daemon", "DaemonTestKit", "AgentData", "Agents", "Core", "GitKit", "TestSupport",
+                .product(name: "NIOCore", package: "swift-nio")
+            ]),
+        .testTarget(
+            name: "DaemonPhoneTests",
+            dependencies: ["Daemon", "DaemonTestKit", "AgentData", "Agents", "Core", "GitKit", "TestSupport"]),
+        .testTarget(
+            name: "DaemonScreensTests",
+            dependencies: ["Daemon", "DaemonTestKit", "AgentData", "Agents", "Core", "GitKit", "TestSupport"]),
+        .testTarget(
+            name: "DaemonSessionsTests",
+            dependencies: ["Daemon", "DaemonTestKit", "AgentData", "Agents", "Core", "GitKit", "TestSupport"]),
+        .testTarget(
+            name: "DaemonUsageTests",
+            dependencies: ["Daemon", "DaemonTestKit", "AgentData", "Agents", "Core", "GitKit", "TestSupport"]),
+        .testTarget(
+            name: "DaemonWorkTests",
+            dependencies: [
+                "Daemon", "DaemonTestKit", "AgentData", "Agents", "Core", "GitKit", "Integrations", "TestSupport"
+            ]),
         .testTarget(name: "LSPKitTests", dependencies: ["LSPKit", "TestSupport"]),
         .testTarget(name: "IntegrationsTests", dependencies: ["Integrations", "TestSupport"]),
         .testTarget(name: "MarkdownTests", dependencies: ["Markdown"]),
@@ -285,10 +317,11 @@ let package = Package(
 // `swift test` builds and runs just them. A new declaration in Core compiles again every file that imports it: 1,487 s of
 // processor time with all the tests, 120 s with CoreTests alone.
 if let named = Context.environment["KELP_BUILD"], !named.isEmpty {
-    // What a test module needs and doesn't import: the programs that DaemonTests and an `AppRig` start; for MarkdownTests a target that uses our
+    // What a test module needs and doesn't import: the programs that the daemon's tests and an `AppRig` start; for MarkdownTests a target that uses our
     // Markdown, as without one SwiftPM takes it and swift-markdown's for one name.
     let alsoNeeds = [
-        "DaemonTests": ["kelp", "kelpd", "KelpResume"], "AppTestKit": ["kelp", "kelpd"], "MarkdownTests": ["EditorKit"]
+        "DaemonTestKit": ["kelp", "kelpd", "KelpResume"], "AppTestKit": ["kelp", "kelpd"],
+        "MarkdownTests": ["EditorKit"]
     ]
     var kept: Set<String> = [], next = named.split(separator: " ").map(String.init)
     while let name = next.popLast() {

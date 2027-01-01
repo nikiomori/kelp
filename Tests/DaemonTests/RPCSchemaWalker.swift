@@ -1,6 +1,8 @@
 import Core
 import Foundation
 
+@testable import DaemonTestKit
+
 /// Reads what a Codable type's JSON looks like by decoding one from a fake decoder that notes every key it's asked for,
 /// so the schema can't drift from the types. An enum says its cases through CaseIterable; one that doesn't is a failure,
 /// named in `failures`, not a hole in the schema.

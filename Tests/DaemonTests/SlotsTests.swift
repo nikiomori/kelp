@@ -4,6 +4,7 @@ import Testing
 import os
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// Quick work has a cap of its own: past it, more waits for a turn instead of each starting a thread. So has what the
 /// user waits on (a client looping on attach), apart from slow work's and quick work's: half of the quick cap.

@@ -4,6 +4,7 @@ import Foundation
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 // The agent rules' table (`whoMayDoWhat`), for a question a hook raised: who may type into it, and what ends it.
 

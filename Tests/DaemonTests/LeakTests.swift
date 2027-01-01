@@ -4,6 +4,7 @@ import Testing
 import os
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 // What a usage probe and a database call leave behind once they end: no process, no terminal, no connection.
 

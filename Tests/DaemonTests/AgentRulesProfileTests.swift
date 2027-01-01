@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 // The agent rules' table (`whoMayDoWhat`), for how a session starts: under the agent's own account, not the user's
 // others, and with no page that opens by itself as the user.

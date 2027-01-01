@@ -3,6 +3,7 @@ import Testing
 
 @testable import Core
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// A tab `kelp open` makes is the asking session's: the daemon names it from the caller it knows, and names none for a
 /// caller that has no session of its own.
