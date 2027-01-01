@@ -12,7 +12,7 @@ import WorkbenchKit
 
 @MainActor private func browser() throws -> (AppModel, MainWindowController, BrowserPlace) {
     _ = testHome
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     app.extensions.reload()
     let main = MainWindowController(app: app)
     app.repos = [Repo(id: "r1", name: "Atlas", path: "/tmp/atlas")]

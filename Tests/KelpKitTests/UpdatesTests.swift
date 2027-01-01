@@ -64,7 +64,7 @@ import Testing
 
 /// An installer that fails after the click takes the offer back and says why, and the next quit asks as usual.
 @MainActor @Test func aFailedInstallTakesTheOfferBack() async throws {
-    let u = try updates(), app = AppModel(builtins: Builtins.all)
+    let u = try updates(), app = AppModel(builtins: Builtins.tested)
     var told: [Updates.Answer] = []
     u.tell = { told.append($0) }
     u.arrived(.init(version: "9.9.0", notes: nil)) {}
