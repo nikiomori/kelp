@@ -47,7 +47,7 @@ struct TranslationEngine: Sendable {
                     preferredStrategy: strategy)
                 for one in words {
                     var parts: [Part] = []
-                    for sentence in Self.sentences(one.parts) {
+                    for sentence in Self.sentences(one.parts, in: from) {
                         parts += try await Self.translate(sentence, from, to) {
                             let done = try await session.translate($0)
                             return done.attributedTargetText ?? AttributedString(done.targetText)
@@ -94,7 +94,7 @@ struct TranslationEngine: Sendable {
         }
         let text = try await model(join(sentence))
         var came = split(text, as: sentence)
-        if came == nil {   // a link got lost: what it says by itself is somewhere in there
+        if came == nil {   // a link got lost, at times all of them: what it says by itself is somewhere in there
             var alone: [Int: String] = [:]
             let marked = Set(text.runs.compactMap { number($0.link) })
             for part in sentence where part.held && part.hasWords && !marked.contains(part.index) {
@@ -102,11 +102,13 @@ struct TranslationEngine: Sendable {
                 alone[part.index] = String(try await model(said).characters)
             }
             came = split(text, as: sentence, alone: alone)
+            if came == nil {   // or with all else marked too, what stands where it was is known
+                came = split(try await model(join(sentence, all: true)), as: sentence, all: true)
+            }
+            // A link on the words beside its own is better than a sentence in pieces.
+            came = came ?? split(text, as: sentence, alone: alone, guess: true)
         }
-        if came == nil {   // or with all else marked too, what stands where it was is known
-            came = split(try await model(join(sentence, all: true)), as: sentence, all: true)
-        }
-        if came == nil {   // part by part it reads worse, but every link is there
+        if came == nil {   // code got lost: part by part it reads worse, but all of it is there
             var parts: [Part] = []
             for part in sentence {
                 let text = part.hasWords ? String(try await model(AttributedString(part.text)).characters) : part.text
@@ -117,14 +119,16 @@ struct TranslationEngine: Sendable {
         return spaced(cased(came ?? [], as: said, to), as: whole)
     }
 
-    private static func place(_ part: Part, _ text: String) -> Part {
+    static func place(_ part: Part, _ text: String) -> Part {
         Part(index: part.held ? part.index : Part.plain, text: text, held: part.held, fixed: part.fixed)
     }
     private static func asItWas(_ sentence: [Part]) -> [Part] { sentence.map { place($0, $0.text) } }
 
     /// Whether a text is in the language already, as a quote or a comment may be.
     static func isIn(_ language: String, _ text: String, _ from: String) -> Bool {
-        guard text.count >= 20 else { return false }
+        // With words of two scripts it is in neither: a Latin name or two would make a Russian sentence English.
+        let latin = text.count { $0.isLetter && $0.unicodeScalars.allSatisfy { $0.value < 0x250 } }
+        guard text.count >= 20, latin == 0 || latin == text.count(where: \.isLetter) else { return false }
         let recognizer = NLLanguageRecognizer()
         recognizer.languageConstraints = [from, language].map { NLLanguage(PageTranslation.base($0)) }
         recognizer.processString(text)
@@ -187,160 +191,12 @@ struct TranslationEngine: Sendable {
         return ([Part(text: lead)] + parts + [Part(text: tail)]).filter { $0.held || !$0.text.isEmpty }
     }
 
-    // MARK: its links
-
-    /// The parts as one text, its links marked with their number, which the translation keeps on the words they became.
-    static func join(_ sentence: [Part], all: Bool = false) -> AttributedString {
-        sentence.reduce(into: AttributedString()) { whole, part in
-            var text = AttributedString(part.text)
-            if all || part.held { text.link = URL(string: "kelp:\(part.index)") }
-            whole += text
-        }
-    }
-
-    private static func number(_ link: URL?) -> Int? {
-        link?.absoluteString.split(separator: ":").last.flatMap { Int($0) }
-    }
-
-    /// The parts in the translation's order, or nil when one that is held isn't found. `alone`: what those that have no
-    /// mark say by themselves. `all`: each part was marked.
-    static func split(
-        _ text: AttributedString, as sentence: [Part], alone: [Int: String] = [:], all: Bool = false
-    ) -> [Part]? {
-        let letters = Array(text.characters)
-        var marks: [Int: [Range<Int>]] = [:], at = 0
-        for run in text.runs {
-            let end = at + text.characters[run.range].count
-            if let index = number(run.link) { marks[index, default: []].append(at..<end) }
-            at = end
-        }
-        var owner = [Int?](repeating: nil, count: letters.count)
-        let held = sentence.filter(\.held)
-        for part in held.filter(\.fixed) + held.filter({ !$0.fixed }) {   // what stays as it is can be found for sure
-            let marked = whole(marks[part.index] ?? [])
-            let place =
-                part.fixed
-                ? find(
-                    Array(part.text), in: letters, near: marked?.lowerBound ?? expected(part, sentence, letters), owner)
-                    ?? marked.map { mark in
-                        let from = mark.first { !letters[$0].isWhitespace } ?? mark.lowerBound
-                        return from..<max(from + 1, (mark.last { !letters[$0].isWhitespace } ?? from) + 1)
-                    }
-                : marked.map { words($0, letters, part.text) }
-                    ?? alone[part.index].flatMap { like($0, in: letters, owner) }
-                    ?? (all ? lost(part, sentence, marks, letters) : nil)
-            // Another in its midst leaves it the larger half.
-            let free = (place ?? 0..<0).split { owner[$0] != nil }.max { $0.count < $1.count }
-            guard let free, !free.isEmpty else { return nil }
-            for index in free { owner[index] = part.index }
-        }
-        return pieces(letters, owner, held)
-    }
-
-    private static func pieces(_ letters: [Character], _ owner: [Int?], _ held: [Part]) -> [Part]? {
-        var parts: [Part] = [], told = Set<Int>(), at = 0
-        while at < letters.count {
-            let end = owner[at...].firstIndex { $0 != owner[at] } ?? letters.count, text = String(letters[at..<end])
-            if let part = held.first(where: { $0.index == owner[at] }) {
-                guard told.insert(part.index).inserted else { return nil }
-                parts.append(place(part, part.fixed ? part.text : text))
-            } else {
-                parts.append(Part(text: text))
-            }
-            at = end
-        }
-        return parts
-    }
-
-    /// A link's marks as one. Words that came between them are the link's too, unless they are more than it.
-    private static func whole(_ marks: [Range<Int>]) -> Range<Int>? {
-        guard let first = marks.first, let last = marks.last else { return nil }
-        let all = first.lowerBound..<last.upperBound, marked = marks.reduce(0) { $0 + $1.count }
-        return all.count <= marked * 2 ? all : marks.max { $0.count < $1.count }
-    }
-
-    /// The mark over whole words: it can be some letters off, or have the space and the full stop after them.
-    private static func words(_ mark: Range<Int>, _ letters: [Character], _ was: String) -> Range<Int> {
-        func isWord(_ index: Int) -> Bool {
-            letters.indices.contains(index) && (letters[index].isLetter || letters[index].isNumber)
-        }
-        let said = was.trimmingCharacters(in: .whitespacesAndNewlines)
-        func isEdge(_ index: Int, _ edge: Character?) -> Bool {
-            !isWord(index) && letters[index] != edge
-        }
-        var start = mark.lowerBound, end = mark.upperBound
-        while start < end, isEdge(start, said.first) { start += 1 }
-        while end > start, isEdge(end - 1, said.last) { end -= 1 }
-        guard start < end else { return mark }
-        while isWord(start), isWord(start - 1) { start -= 1 }
-        while isWord(end - 1), isWord(end) { end += 1 }
-        return start..<end
-    }
-
-    /// About where a part is, if the translation goes as the page does.
-    private static func expected(_ part: Part, _ sentence: [Part], _ letters: [Character]) -> Int {
-        let before = sentence.prefix { $0.index != part.index }.reduce(0) { $0 + $1.text.count }
-        return before * letters.count / max(1, sentence.reduce(0) { $0 + $1.text.count })
-    }
-
-    /// Where a text is, the nearest to `mark` of its places.
-    private static func find(
-        _ text: [Character], in letters: [Character], near mark: Int, _ owner: [Int?]
-    ) -> Range<Int>? {
-        guard !text.isEmpty, text.count <= letters.count else { return nil }
-        return (0...(letters.count - text.count)).filter {
-            letters[$0..<($0 + text.count)].elementsEqual(text)
-                && owner[$0..<($0 + text.count)].allSatisfy { $0 == nil }
-        }.min { abs($0 - mark) < abs($1 - mark) }.map { $0..<($0 + text.count) }
-    }
-
-    /// Where the words of `said` are, which may have other endings there.
-    private static func like(_ said: String, in letters: [Character], _ owner: [Int?]) -> Range<Int>? {
-        func isWord(_ letter: Character) -> Bool { letter.isLetter || letter.isNumber }
-        let sought = said.lowercased().split { !isWord($0) }.map(Array.init)
-        let there = letters.indices.split { !isWord(letters[$0]) }
-        guard !sought.isEmpty, sought.count <= there.count else { return nil }
-        for at in 0...(there.count - sought.count) {
-            let some = there[at..<(at + sought.count)]
-            let fits = zip(some, sought).allSatisfy { place, word in
-                let same = zip(letters[place.startIndex..<place.endIndex], word).prefix {
-                    $0.lowercased() == String($1)
-                }
-                return Double(same.count) >= 0.7 * Double(max(place.count, word.count))
-            }
-            if fits, let first = some.first, let last = some.last,
-                owner[first.startIndex..<last.endIndex].allSatisfy({ $0 == nil })
-            {
-                return first.startIndex..<last.endIndex
-            }
-        }
-        return nil
-    }
-
-    /// A link that has no mark: as many words as it had, at the end of the part before it.
-    private static func lost(
-        _ part: Part, _ sentence: [Part], _ marks: [Int: [Range<Int>]], _ letters: [Character]
-    ) -> Range<Int>? {
-        guard let at = sentence.firstIndex(where: { $0.index == part.index }), at > 0, !sentence[at - 1].held,
-            let before = whole(marks[sentence[at - 1].index] ?? []).map({ words($0, letters, "a") })
-        else { return nil }
-        var start = before.upperBound, left = part.text.split(separator: " ").count
-        while start > before.lowerBound {
-            if letters[start - 1].isWhitespace {
-                left -= 1
-                if left == 0 { break }
-            }
-            start -= 1
-        }
-        return start > before.lowerBound ? start..<before.upperBound : nil
-    }
-
     // MARK: sentences
 
     /// Cuts a text into sentences, across its parts: a whole text loses links. What stands between the entries of a
     /// list, and a footnote's number after a full stop, are by themselves. Two links with no space between are two
     /// entries.
-    static func sentences(_ parts: [Part]) -> [[Part]] {
+    static func sentences(_ parts: [Part], in language: String) -> [[Part]] {
         var runs: [[Part]] = [[]], alone = false
         for part in parts {
             let before = runs.last?.last?.text.last { !$0.isWhitespace && !")]»”\"'".contains($0) }
@@ -356,12 +212,13 @@ struct TranslationEngine: Sendable {
             if alone || wasAlone || touches { runs.append([]) }
             runs[runs.count - 1].append(part)
         }
-        return runs.flatMap(cut)
+        return runs.flatMap { cut($0, language) }
     }
 
-    private static func cut(_ parts: [Part]) -> [[Part]] {
+    private static func cut(_ parts: [Part], _ language: String) -> [[Part]] {
         let all = parts.map(\.text).joined(), tokenizer = NLTokenizer(unit: .sentence)
         tokenizer.string = all
+        tokenizer.setLanguage(NLLanguage(PageTranslation.base(language)))   // it knows its "e.g." and "лат."
         var ends = tokenizer.tokens(for: all.startIndex..<all.endIndex).map {
             all.distance(from: all.startIndex, to: $0.upperBound)
         }

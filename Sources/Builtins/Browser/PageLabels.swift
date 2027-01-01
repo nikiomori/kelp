@@ -1,7 +1,7 @@
 import Foundation
 
 /// The words sites have on their buttons that macOS, which doesn't see the button, takes for others: Close is "near" to
-/// it, and Home a house. Limit: from English, into the languages Kelp speaks.
+/// it, and Home a house. Limit: mostly from English, into the languages Kelp speaks.
 enum PageLabels {
     private static let languages = ["ru", "de", "es", "ja", "zh"]
     private static let table = """
@@ -51,9 +51,18 @@ enum PageLabels {
         for word in cells[0].components(separatedBy: ", ") { all[word] = Array(cells.dropFirst()) }
     }
 
+    /// Into English only these few come out wrong.
+    private static let english = [
+        "все": "All", "главная": "Home", "ответить": "Reply", "odpowiedz": "Reply", "dalej": "Next",
+        "strona główna": "Home"
+    ]
+
     /// A button's words in the other language, in small letters or capitals as they are on the page.
     static func label(_ words: String, _ from: String, _ to: String) -> String? {
         let language = Locale.Language(identifier: to)
+        if PageTranslation.base(to) == "en", let all = english[words.lowercased()] {
+            return words == words.lowercased() ? all.lowercased() : all
+        }
         guard PageTranslation.base(from) == "en", language.script != .hanTraditional,
             let place = languages.firstIndex(of: PageTranslation.base(to)), let all = labels[words.lowercased()]
         else { return nil }

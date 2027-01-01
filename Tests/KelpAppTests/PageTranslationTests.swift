@@ -90,16 +90,27 @@ private struct Told: Sendable {
     Told("Like a [xylem] and", ["Как ксилеме и", "Ксилема"], "Как [ксилеме] и"),
     Told(
         "Roots (called [holdfast]) hold.",
-        ["Корни (называемые удержанием) держат.", "Держаться", "<0:Корни (называемые удержанием><2:) держат.>"],
-        "Корни (называемые [удержанием]) держат."
+        ["Корни (называемые удержанием) крепят.", "Держаться", "<0:Корни (называемые удержанием><2:) крепят.>"],
+        "Корни (называемые [удержанием]) крепят."
     ),
-    Told("so [it] goes", ["вот", "Оно", "вот", "Так", "Оно", "Идет"], "так [оно] идет"),
+    // None has a mark, as happens from Russian: most of its words, and the words nearest to where it was.
+    Told(
+        "[Ламинария японская] растёт у [берегов].",
+        [
+            "Japanese kelp grows along the coast.", "Japanese laminaria", "Shores",
+            "Japanese kelp grows along the coast."
+        ],
+        "[Japanese kelp] grows along the [coast]."
+    ),
+    // Code that is gone.
+    Told("so {it} goes", ["вот", "вот", "Так", "Идет"], "так {it} идет"),
     Told(" and more ", ["И еще"], " и еще "), Told("PDF and more", ["pdf и еще"], "pdf и еще")
 ])
 private func aSentenceKeepsItsLinksAndCode(_ told: Told) async throws {
     let page = told.page, shown = told.shown
     var left = told.model
-    let told = try await TranslationEngine.translate(parts(page), "en", "ru") { _ in marked(left.removeFirst()) }
+    let (from, to) = page.contains(/[а-я]/) ? ("ru", "en") : ("en", "ru")
+    let told = try await TranslationEngine.translate(parts(page), from, to) { _ in marked(left.removeFirst()) }
     #expect(written(told) == shown)
     #expect(left.isEmpty)
     #expect(Set(told.filter(\.held).map(\.index)) == Set(parts(page).filter(\.held).map(\.index)))
@@ -118,6 +129,21 @@ func aWordAloneIsAButtons(page: String, shown: String, asked: [String]) async th
         return AttributedString("Сброс.")
     }
     #expect(written(told) == shown && heard == asked)
+}
+
+/// A Russian sentence with names in Latin letters isn't English yet.
+@Test(arguments: [
+    ("The harbour is quiet at this hour.", "en", "ru", true), ("Гавань в этот час тиха и пуста.", "en", "ru", false),
+    ("латинское: Oceanus Sarmaticus (Сарматский океан), Sarmaticum mare", "en", "ru", false),
+    ("Port jest o tej porze cichy i pusty.", "en", "pl", false), ("Hi there", "en", "ru", false)
+])
+func whatIsInTheLanguageAlreadyIsTold(text: String, to: String, from: String, already: Bool) {
+    #expect(TranslationEngine.isIn(to, text, from) == already)
+}
+
+@Test(arguments: [("Все", "ru", "All"), ("Главная", "ru", "Home"), ("Dalej", "pl", "Next"), ("Close", "en", nil)])
+func aButtonHasItsEnglishWord(word: String, from: String, shown: String?) {
+    #expect(PageLabels.label(word, from, "en-US") == shown)
 }
 
 /// A person's name in a link to them stays; the same word in another link is a word.
@@ -140,7 +166,7 @@ func aLinkToAPersonKeepsTheName(named: Bool, shown: String) async throws {
     ("See [Dr. No. It is old] now.", ["See [Dr. No. It is old] now."])
 ])
 func aTextIsTranslatedByItsSentences(page: String, cut: [String]) {
-    let found = TranslationEngine.sentences(page.contains("{[") ? footnoted(page) : parts(page))
+    let found = TranslationEngine.sentences(page.contains("{[") ? footnoted(page) : parts(page), in: "en")
     #expect(found.map(written) == cut)
 }
 private func footnoted(_ page: String) -> [Part] {
@@ -156,6 +182,12 @@ private func footnoted(_ page: String) -> [Part] {
 ])
 func aPagesLanguageIsThatOfItsWords(said: String, text: String, language: String?) {
     #expect(PageTranslation.language(said: said, text: text) == language)
+}
+
+/// A tab goes on translating, but not into what the user would rather read as it is.
+@Test(arguments: [("pl", "pl", true), ("de", "pl", true), ("ru", "pl", false), ("ru-RU", "ru", true)])
+func aTabGoesOnTranslating(language: String, last: String, goesOn: Bool) {
+    #expect(PageTranslation.goesOn(to: language, after: last, ["en-US", "ru-US"]) == goesOn)
 }
 
 @MainActor @Test func aPageIsTranslatedInItsPlaceAndBack() async throws {
@@ -177,7 +209,7 @@ func aPagesLanguageIsThatOfItsWords(said: String, text: String, language: String
         try await tab.web.evaluateJavaScript("document.getElementById('\(id)')?.innerHTML ?? ''") as? String ?? ""
     }
     #expect(try await waitFor(40) { translation.language == "fr" })   // WebKit starts a page in 10–30 s on a busy Mac
-    guard translation.offers else { return main.window?.orderOut(nil) ?? () }   // a Mac that speaks French
+    #expect(translation.offers)   // also on a Mac that speaks French
     translation.toggle()
     #expect(try await waitFor { try await read("a").hasSuffix("SURFACE. <a href=\"/x\">UN LIEN</a> ICI") })
     #expect(try await read("c") == "du code")
@@ -204,7 +236,8 @@ func aPagesLanguageIsThatOfItsWords(said: String, text: String, language: String
             await each(.init(id: one.id, parts: told.parts.reversed()))
         }
     }
-    let was = "un <a href=\"/x\">deux</a> trois <code>quatre()</code> cinq <b>six</b><s> </s><i class=\"n\">[<u>7</u>]</i> huit"
+    let was =
+        "un <a href=\"/x\">deux</a> trois <code>quatre()</code> cinq <b>six</b><s> </s><i class=\"n\">[<u>7</u>]</i> huit"
     let text = "Les baleines sont des mammifères marins qui respirent de l’air et remontent souvent à la surface."
     tab.web.loadHTMLString(
         "<html lang=fr><body><p>\(text)</p><p id=a>\(was)</p></body></html>", baseURL: URL(string: "https://a.example"))
@@ -212,7 +245,7 @@ func aPagesLanguageIsThatOfItsWords(said: String, text: String, language: String
         try await tab.web.evaluateJavaScript("document.getElementById('a')?.innerHTML ?? ''") as? String ?? ""
     }
     #expect(try await waitFor(40) { translation.language == "fr" })
-    guard translation.offers else { return }   // a Mac that speaks French
+    #expect(translation.offers)
     translation.toggle()
     let shown =
         " HUIT<i class=\"n\">[<u>7</u>]</i> <b>SIX</b> CINQ <code>quatre()</code> TROIS <s></s><a href=\"/x\">DEUX</a>UN "

@@ -26,6 +26,8 @@ final class PageTranslation: NSObject, WKScriptMessageHandler {
     @ObservationIgnored var engine = TranslationEngine.system
     @ObservationIgnored private weak var tab: BrowserTab?
     let button = IconButton(.symbol("character.bubble"), tip: "", target: nil, action: nil)
+    /// The language the tab's pages were translated from last.
+    @ObservationIgnored private var last: String?
     /// What waits to be translated, what came near the screen last at its start.
     @ObservationIgnored private var waiting: [TranslationEngine.Words] = []
     @ObservationIgnored private var working: Task<Void, Never>?
@@ -53,10 +55,11 @@ final class PageTranslation: NSObject, WKScriptMessageHandler {
         let chosen = tab?.app.settings[SettingKeys.translateInto] ?? "auto"
         return chosen == "auto" ? Locale.preferredLanguages.first ?? "en" : chosen
     }
-    /// Whether the page is in a language the user hasn't on their Mac's list.
+    /// Whether the page is in another language than it would be translated into, one the user reads too: a page in
+    /// Russian may be for someone who doesn't.
     var offers: Bool {
         guard engine != nil, let language else { return false }
-        return !([target] + Locale.preferredLanguages).map(Self.base).contains(Self.base(language))
+        return Self.base(language) != Self.base(target)
     }
     var name: String {
         on ? String(localized: "Show Original") : String(localized: "Translate into \(Self.name(target))")
@@ -87,7 +90,12 @@ final class PageTranslation: NSObject, WKScriptMessageHandler {
         guard let said = read as? [String], said.count == 2, web.url == url else { return }
         language = Self.language(said: said[0], text: said[1])
         let always = tab?.app.settings[SettingKeys.translateAlways] ?? []
-        if offers, on || language.map({ always.contains(Self.base($0)) }) == true { await begin() } else { on = false }
+        let goesOn = on && language.map { Self.goesOn(to: $0, after: last) } == true
+        if offers, goesOn || language.map({ always.contains(Self.base($0)) }) == true {
+            await begin()
+        } else {
+            on = false
+        }
     }
 
     func toggle() {
@@ -119,7 +127,7 @@ final class PageTranslation: NSObject, WKScriptMessageHandler {
             let words = String(localized: "macOS can’t translate \(Self.name(language)) into \(Self.name(target))")
             return Banner.show(words)
         }
-        on = true
+        (on, last) = (true, language)
         await tell(Self.script)
         await tell("kelpWords.start(into)", ["into": target])
     }
@@ -191,6 +199,13 @@ final class PageTranslation: NSObject, WKScriptMessageHandler {
 
     // MARK: languages
 
+    /// Whether a tab that shows its pages translated does so with the next one: not with one in another language the
+    /// user reads.
+    nonisolated static func goesOn(
+        to language: String, after last: String?, _ mine: [String] = Locale.preferredLanguages
+    ) -> Bool {
+        last.map(base) == base(language) || !mine.map(base).contains(base(language))
+    }
     nonisolated static func base(_ language: String) -> String {
         String(language.lowercased().prefix { $0 != "-" && $0 != "_" })
     }
