@@ -125,7 +125,9 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   Groups of tabs split right/down; drag tabs between groups or onto an edge to split.
   The model (`WorkspaceLayout`, `TabURI`) is in WorkbenchKit, a library with tests and no AppKit, like VS Code's `common/`.
   WorkbenchKit holds the shell's model and what two built-ins share; a built-in's own pure logic sits in its folder
-  (`DiffRows` in Git, `FileSync` in Files), tested in KelpAppTests.
+  (`DiffRows` in Git, `FileSync` in Files), tested beside it. Each module's tests
+  are `<Module>Tests` (`BuiltinGitTests`), built with that feature and the shell alone; what needs several features at
+  once is in KelpAppTests. What they share is AppTestKit, which knows no feature (`featuresTestsNameNoOtherFeature`).
 - **Browser ownership**: a `kelp browser` page belongs to the chat kelpd says sent the command; its tab keeps that
   owner in its URI (`agentweb:?session=…&url=…`), so it is found again after a restart. It stands in no pane
   (`WorkspaceLayout.small`): a small live picture over its chat, until the user opens it, on a card over the chats

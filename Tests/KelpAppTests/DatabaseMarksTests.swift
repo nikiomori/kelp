@@ -3,6 +3,7 @@ import Core
 import DesignKit
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinDatabases
 @testable import KelpKit

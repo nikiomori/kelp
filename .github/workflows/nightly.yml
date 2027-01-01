@@ -23,7 +23,7 @@ jobs:
       matrix:
         include:
           - cache: release
-            targets: ''   # empty KELP_BUILD: the whole package, as `make release`
+            targets: KelpApp kelp kelpd KelpResume KelpVM KelpGuest   # as scripts/bundle.sh
             # What `make release` compiles: code a debug build leaves out (#if DEBUG) or puts in only there is checked too.
             # No dSYMs, as bundle.sh: dsymutil warns of every CodeEditLanguages object (its debug map is its maker's Mac).
             # Not optimized: what this checks is that the code compiles. Still whole-module, as -c release builds: with

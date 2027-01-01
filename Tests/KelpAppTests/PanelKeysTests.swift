@@ -1,8 +1,8 @@
 import AppKit
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpApp
 @testable import KelpKit
 
 /// Notes which item ran, and says whether an item is enabled.
@@ -52,7 +52,7 @@ struct PanelKeysTests {
         _ = NSApplication.shared
         let before = NSApp.mainMenu
         defer { NSApp.mainMenu = before }
-        let delegate = AppDelegate(builtins: Builtins.all)
+        let delegate = AppDelegate(builtins: Builtins.tested)
         delegate.app.extensions.reload()
         delegate.buildMenu()
         let items = try #require(NSApp.mainMenu).leaves().map(\.item).filter(\.takesKeys)

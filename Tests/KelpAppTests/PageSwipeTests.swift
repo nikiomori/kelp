@@ -6,9 +6,10 @@ import Testing
 import WebKit
 import WorkbenchKit
 
+@testable import AppTestKit
+@testable import BrowserTestKit
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
-@testable import KelpApp
 @testable import KelpKit
 
 // Two fingers to the left over a chat that has the window to itself: the way back to the page.

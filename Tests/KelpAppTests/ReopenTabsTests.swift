@@ -5,6 +5,7 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinFiles
 @testable import Daemon
 @testable import EditorKit

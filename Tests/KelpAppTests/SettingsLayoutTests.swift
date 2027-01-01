@@ -5,17 +5,17 @@ import SwiftUI
 import TestSupport
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinFiles
 @testable import EditorKit
-@testable import KelpApp
 @testable import KelpKit
 
 /// A model with every built-in's settings, for Settings' screens drawn in a window.
 @MainActor private func settingsModel() -> AppModel {
     _ = testHome
     _ = NSApplication.shared
-    let m = AppModel(builtins: Builtins.all)
+    let m = AppModel(builtins: Builtins.tested)
     m.extensions.reload()
     return m
 }

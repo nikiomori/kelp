@@ -3,6 +3,7 @@ import Core
 import SwiftUI
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinFiles
 @testable import BuiltinIssues
 @testable import DesignKit

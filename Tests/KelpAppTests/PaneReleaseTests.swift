@@ -6,15 +6,15 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpApp
 @testable import KelpKit
 
 /// An agent's terminal offers Send Selection to Agent, with its key, as a shell's does, so one agent's error goes to
 /// another; with nothing selected there is no item and ⌥⌘↩ has nothing to send.
 @MainActor @Test func anAgentsTerminalSendsItsSelectionToAnotherAgent() {
     _ = testHome
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     app.extensions.reload()
     for (id, agent) in [("a", "codex"), ("s", Session.shellAgent)] {
         let pane = PaneView(session: Session(id: id, cwd: "/", command: agent, agent: agent, status: .idle), app: app)
@@ -72,7 +72,7 @@ import WorkbenchKit
 ])
 func anAgentsPaneQuotesASelectionInReply(agent: String, titles: [String]) {
     _ = testHome
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     app.extensions.reload()
     let s = Session(id: "q-" + agent, cwd: "/", command: agent, agent: agent, status: .idle)
     app.upsert(s)
@@ -102,7 +102,7 @@ func quoteInReplyQuotesEachLine(selection: String, typed: String) {
     _ = testHome
     #expect(PaneView.offScreenWait(hibernateMinutes: 0) == PaneView.releaseAfter)
     #expect(PaneView.offScreenWait(hibernateMinutes: 1) == min(60, PaneView.releaseAfter))
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     let s = Session(id: "s1", cwd: "/", command: "claude", agent: "claude", status: .idle)
     app.upsert(s)
     app.connected = true
@@ -126,7 +126,7 @@ func quoteInReplyQuotesEachLine(selection: String, typed: String) {
 /// hidden. A paused one woke for the terminal that is there. All in one main-actor turn, as above.
 @MainActor @Test func aTerminalFollowsItsAgentOpenedAgain() throws {
     _ = testHome
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     var s = Session(id: "s4", cwd: "/", command: "codex", agent: "codex", status: .done, pid: 1)
     app.upsert(s)
     app.connected = true
@@ -166,7 +166,7 @@ func quoteInReplyQuotesEachLine(selection: String, typed: String) {
 /// printed back above the ended bar, not an empty area.
 @MainActor @Test func anEndedPaneShownAgainShowsItsLastScreen() throws {
     _ = testHome
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     let s = Session(id: "s3", cwd: "/", command: "make test", agent: Session.shellAgent, status: .idle)
     app.upsert(s)
     app.connected = true
@@ -192,7 +192,7 @@ func quoteInReplyQuotesEachLine(selection: String, typed: String) {
 /// made only once something is dragged there. It goes when the drag leaves.
 @MainActor @Test func aDragOverAnAgentsPaneShowsWhereItLands() async throws {
     _ = testHome
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     let s = Session(id: "s2", cwd: "/", command: "claude", agent: "claude", status: .idle)
     app.upsert(s)
     let pane = PaneView(session: s, app: app)
@@ -249,7 +249,7 @@ func aWordIsALinkWhenItsAWebAddress(word: String, link: String?) {
     let dir = tmp()
     try FileManager.default.createDirectory(at: dir.appendingPathComponent("src"), withIntermediateDirectories: true)
     try "".write(to: dir.appendingPathComponent("src/session.ts"), atomically: true, encoding: .utf8)
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     let s = Session(id: "t1", cwd: dir.path, command: "zsh", agent: Session.shellAgent, status: .idle)
     app.upsert(s)
     let pane = PaneView(session: s, app: app)
@@ -268,7 +268,7 @@ func aWordIsALinkWhenItsAWebAddress(word: String, link: String?) {
 /// has none, so the click goes up to its pane's.
 @MainActor @Test func theRightClickKnobOnATerminalGetsItsPanesMenu() throws {
     _ = testHome
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
     let s = Session(id: "knob", cwd: "/", command: "zsh", agent: Session.shellAgent, status: .idle)
@@ -299,7 +299,7 @@ func aWordIsALinkWhenItsAWebAddress(word: String, link: String?) {
     defer { try? FileManager.default.removeItem(at: remote) }
     try JSONEncoder().encode(RemoteHost(host: "box", path: "/srv/app"))
         .write(to: remote.appendingPathComponent(RemoteHost.marker))
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     app.extensions.reload()
     #expect(app.extensions.command("terminal.quickLook")?.enabled?() == false)
     #expect(app.extensions.all.commands.filter { $0.key == "cmd+y" }.map(\.id) == ["terminal.quickLook"])
@@ -380,7 +380,7 @@ func spaceClosesQuickLook(key: String, down: Bool, closes: Bool) throws {
 /// palette's Reset Terminal is off.
 @MainActor @Test func aTerminalsMenuCanResetIt() throws {
     _ = testHome
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     app.extensions.reload()
     #expect(app.extensions.command("terminal.reset")?.enabled?() == false)
     let window = NSWindow(

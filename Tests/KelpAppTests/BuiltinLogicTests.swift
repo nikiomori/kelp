@@ -7,13 +7,13 @@ import Testing
 import WorkbenchKit
 import os
 
+@testable import AppTestKit
 @testable import BuiltinActivity
 @testable import BuiltinBrowser
 @testable import BuiltinFiles
 @testable import BuiltinIssues
 @testable import BuiltinMachines
 @testable import BuiltinServers
-@testable import KelpApp
 @testable import KelpKit
 
 /// The built-ins' small decisions, without a window: how they word and sort what they show.
@@ -82,13 +82,18 @@ private func issue(_ number: Int, to assignees: [String] = []) -> GitHub.Issue {
 }
 
 /// Open issues come in two parts, yours first; a single part, or no one signed in, needs no heading.
-@MainActor @Test(arguments: [
-    ([issue(1), issue(2, to: ["me"]), issue(3, to: ["bo", "me"])], "me", ["Assigned to You", "Others"], [[2, 3], [1]]),
-    ([issue(1), issue(2, to: ["bo"])], "me", [nil], [[1, 2]]),
-    ([issue(1, to: ["me"])], "me", [nil], [[1]]),
-    ([issue(1, to: ["me"]), issue(2)], nil, [nil], [[1, 2]]),
-    ([], "me", [], [])
-] as [([GitHub.Issue], String?, [String?], [[Int]])])
+@MainActor
+@Test(
+    arguments: [
+        (
+            [issue(1), issue(2, to: ["me"]), issue(3, to: ["bo", "me"])], "me", ["Assigned to You", "Others"],
+            [[2, 3], [1]]
+        ),
+        ([issue(1), issue(2, to: ["bo"])], "me", [nil], [[1, 2]]),
+        ([issue(1, to: ["me"])], "me", [nil], [[1]]),
+        ([issue(1, to: ["me"]), issue(2)], nil, [nil], [[1, 2]]),
+        ([], "me", [], [])
+    ] as [([GitHub.Issue], String?, [String?], [[Int]])])
 func issuesAssignedToYouComeFirst(issues: [GitHub.Issue], viewer: String?, titles: [String?], numbers: [[Int]]) {
     let parts = ForgeRows.issueSections(issues, viewer: viewer)
     #expect(parts.map(\.0) == titles)
@@ -237,8 +242,8 @@ func issuesAssignedToYouComeFirst(issues: [GitHub.Issue], viewer: String?, title
 
 /// Each panel and the Tasks tab has an icon of its own, so the inspector's row of icons tells them apart.
 @MainActor @Test func everyPanelHasItsOwnIcon() {
-    let app = AppModel(builtins: Builtins.all)
-    let all = Builtins.all.map { $0.contribute(app) }
+    let app = AppModel(builtins: Builtins.tested)
+    let all = Builtins.tested.map { $0.contribute(app) }
     let icons =
         all.flatMap { $0.panels.map(\.icon) } + all.flatMap(\.editors).filter { $0.id == "tasks.open" }.map(\.icon)
     #expect(icons.count > 5)

@@ -9,13 +9,13 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinActivity
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpApp
 @testable import KelpKit
 
 @MainActor private func buttons(in v: NSView) -> [NSButton] {

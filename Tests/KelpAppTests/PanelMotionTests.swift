@@ -3,12 +3,12 @@ import Core
 import DesignKit
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinDatabases
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinTasks
-@testable import KelpApp
 @testable import KelpKit
 
 // How the inspector panels' parts answer the pointer and keep their room.
@@ -71,7 +71,7 @@ extension AppOfItsOwn {
 /// for less, takes it from its own share or the rest, never from the filter's row or the summary.
 @MainActor @Test(arguments: [2000, 0] as [CGFloat])
 func theSkillsFilterAndSummaryKeepTheirRoom(listWants: CGFloat) throws {
-    let panel = AddonsPanel(app: AppModel(builtins: Builtins.all))
+    let panel = AddonsPanel(app: AppModel(builtins: Builtins.tested))
     let window = inWindow(panel)
     defer { offScreen(window) }
     let filter = try #require(all(NSSearchField.self, in: panel.view).first)
@@ -136,7 +136,7 @@ func theSkillsFilterAndSummaryKeepTheirRoom(listWants: CGFloat) throws {
 /// "No Databases": Databases put its empty state over its filter's bar, and its wait under it.
 @MainActor @Test(arguments: ["databases", "artifacts"])
 func aPanelsWaitAndEmptyStateStandInOnePlace(panel: String) throws {
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     let vc: NSViewController = panel == "databases" ? DatabasesPanel(app: app) : ArtifactsPanel(app: app)
     let window = inWindow(vc)
     defer { offScreen(window) }

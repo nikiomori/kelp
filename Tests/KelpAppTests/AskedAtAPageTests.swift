@@ -6,9 +6,9 @@ import Testing
 import WebKit
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
-@testable import KelpApp
 @testable import KelpKit
 
 // While the user is at a web page: a chat that asks shows its question beside its icon, and finished work is counted at

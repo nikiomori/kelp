@@ -201,14 +201,85 @@ let package = Package(
         .testTarget(name: "TerminalKitTests", dependencies: ["TerminalKit", "TestSupport"]),
         .testTarget(name: "KelpCLITests", dependencies: ["kelp", "Core"]),   // the CLI's parsing and what it prints
         .testTarget(name: "ArchitectureTests", swiftSettings: [.unsafeFlags(["-O"])]),   // reads the sources: the rules in docs/architecture.md
+        // What the app's tests share: an app and a daemon of a test's own, a window, a hand. Built only with tests.
+        .target(
+            name: "AppTestKit",
+            dependencies: [
+                "KelpKit", "DesignKit", "EditorKit", "WorkbenchKit", "Core", "GitKit", "Daemon", "TestSupport"
+            ],
+            path: "Tests/AppTestKit"),
+        .target(
+            name: "BrowserTestKit",
+            dependencies: [
+                "AppTestKit", "BuiltinBrowser", "KelpKit", "DesignKit", "WorkbenchKit", "Core", "TestSupport"
+            ],
+            path: "Tests/BrowserTestKit"),
+        // A feature's tests, with the shell and that feature: KELP_BUILD=BuiltinBrowserTests builds no other feature.
+        .testTarget(
+            name: "KelpKitTests",
+            dependencies: [
+                "KelpKit", "AppTestKit", "Agents", "Core", "DesignKit", "EditorKit", "GitKit", "Markdown",
+                "WorkbenchKit", "TestSupport"
+            ]),
+        .testTarget(
+            name: "BuiltinAgentsTests",
+            dependencies: [
+                "BuiltinAgents", "AppTestKit", "AgentData", "Agents", "Core", "Daemon", "DesignKit", "EditorKit",
+                "KelpDockTile", "KelpKit", "TerminalKit", "WorkbenchKit", "TestSupport"
+            ]),
+        .testTarget(
+            name: "BuiltinBotsTests",
+            dependencies: ["BuiltinBots", "AppTestKit", "Core", "DesignKit", "KelpKit", "TestSupport"]),
+        .testTarget(
+            name: "BuiltinBrowserTests",
+            dependencies: [
+                "BuiltinBrowser", "AppTestKit", "BrowserTestKit", "Agents", "Core", "Daemon", "DesignKit", "KelpKit",
+                "WorkbenchKit", "TestSupport"
+            ]),
+        .testTarget(
+            name: "BuiltinDatabasesTests",
+            dependencies: ["BuiltinDatabases", "AppTestKit", "Core", "DesignKit", "KelpKit", "TestSupport"]),
+        .testTarget(
+            name: "BuiltinFilesTests",
+            dependencies: [
+                "BuiltinFiles", "AppTestKit", "Core", "Daemon", "DesignKit", "EditorKit", "KelpKit", "Markdown",
+                "WorkbenchKit", "TestSupport"
+            ]),
+        .testTarget(
+            name: "BuiltinGitTests",
+            dependencies: [
+                "BuiltinGit", "AppTestKit", "Agents", "Core", "Daemon", "DesignKit", "GitKit", "KelpKit",
+                "WorkbenchKit", "TestSupport"
+            ]),
+        .testTarget(
+            name: "BuiltinIssuesTests",
+            dependencies: ["BuiltinIssues", "AppTestKit", "Core", "DesignKit", "KelpKit", "TestSupport"]),
+        .testTarget(
+            name: "BuiltinMachinesTests",
+            dependencies: ["BuiltinMachines", "AppTestKit", "Core", "KelpKit", "TestSupport"]),
+        .testTarget(
+            name: "BuiltinRoutinesTests", dependencies: ["BuiltinRoutines", "AppTestKit", "Core", "TestSupport"]),
+        .testTarget(
+            name: "BuiltinRunTests",
+            dependencies: ["BuiltinRun", "AppTestKit", "Core", "DesignKit", "KelpKit", "WorkbenchKit", "TestSupport"]),
+        .testTarget(
+            name: "BuiltinServersTests",
+            dependencies: [
+                "BuiltinServers", "AppTestKit", "Core", "DesignKit", "KelpKit", "WorkbenchKit", "TestSupport"
+            ]),
+        .testTarget(
+            name: "BuiltinTasksTests",
+            dependencies: ["BuiltinTasks", "AppTestKit", "Core", "DesignKit", "EditorKit", "KelpKit", "TestSupport"]),
+        .testTarget(
+            name: "BuiltinWorkTests", dependencies: ["BuiltinWork", "AppTestKit", "Core", "DesignKit", "TestSupport"]),
+        // What needs several features at once, or Kelp whole.
         .testTarget(
             name: "KelpAppTests",
             dependencies: [
-                "KelpApp", "KelpKit", "KelpDockTile", "BuiltinAgents", "BuiltinFiles", "BuiltinGit", "BuiltinBrowser",
-                "BuiltinIssues",
-                "BuiltinActivity", "BuiltinBots", "BuiltinRoutines", "BuiltinRun", "BuiltinMachines", "BuiltinServers",
-                "BuiltinDatabases", "BuiltinWork", "BuiltinTasks", "Core", "Daemon", "GitKit", "WorkbenchKit",
-                "TestSupport"
+                "KelpApp", "AppTestKit", "BrowserTestKit", "Agents", "BuiltinActivity", "BuiltinAgents", "BuiltinBots",
+                "BuiltinBrowser", "BuiltinDatabases", "BuiltinFiles", "BuiltinGit", "BuiltinIssues", "BuiltinMachines",
+                "BuiltinRoutines", "BuiltinRun", "BuiltinServers", "BuiltinTasks", "BuiltinWork", "Core", "Daemon",
+                "DesignKit", "EditorKit", "GitKit", "KelpKit", "WorkbenchKit", "TestSupport"
             ]),
         .binaryTarget(name: "GhosttyKit", path: "Vendor/GhosttyKit.xcframework"),
         .binaryTarget(name: "GhosttyVt", path: "Vendor/GhosttyVt.xcframework"),
@@ -220,9 +291,11 @@ let package = Package(
 // `swift test` builds and runs just them. A new declaration in Core compiles again every file that imports it: 1,487 s of
 // processor time with all the tests, 120 s with CoreTests alone.
 if let named = Context.environment["KELP_BUILD"], !named.isEmpty {
-    // What a test module needs and doesn't import: the programs DaemonTests start; for MarkdownTests a target that uses our
+    // What a test module needs and doesn't import: the programs that DaemonTests and an `AppRig` start; for MarkdownTests a target that uses our
     // Markdown, as without one SwiftPM takes it and swift-markdown's for one name.
-    let alsoNeeds = ["DaemonTests": ["kelp", "kelpd", "KelpResume"], "MarkdownTests": ["EditorKit"]]
+    let alsoNeeds = [
+        "DaemonTests": ["kelp", "kelpd", "KelpResume"], "AppTestKit": ["kelp", "kelpd"], "MarkdownTests": ["EditorKit"]
+    ]
     var kept: Set<String> = [], next = named.split(separator: " ").map(String.init)
     while let name = next.popLast() {
         guard let target = package.targets.first(where: { $0.name == name }) else {

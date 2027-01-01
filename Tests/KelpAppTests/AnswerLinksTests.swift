@@ -6,9 +6,10 @@ import Testing
 import WebKit
 import WorkbenchKit
 
+@testable import AppTestKit
+@testable import BrowserTestKit
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
-@testable import KelpApp
 @testable import KelpKit
 
 // A web link in a chat's answer: beside the chat, at the words it leads to.

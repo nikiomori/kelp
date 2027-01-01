@@ -5,6 +5,7 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinActivity
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
@@ -12,7 +13,6 @@ import WorkbenchKit
 @testable import BuiltinGit
 @testable import BuiltinIssues
 @testable import EditorKit
-@testable import KelpApp
 @testable import KelpKit
 
 /// What typing, saving and the language server's copy of the text cost the main thread in a file near the editable

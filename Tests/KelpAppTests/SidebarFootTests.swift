@@ -5,6 +5,7 @@ import SwiftUI
 import TestSupport
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinMachines
 @testable import KelpKit

@@ -6,8 +6,8 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpApp
 @testable import KelpKit
 
 /// A tab with nothing in it, which stands in for a chat's terminal.
@@ -148,7 +148,7 @@ extension OneAtATime {
         _ = NSApplication.shared
         let before = NSApp.mainMenu
         defer { NSApp.mainMenu = before }
-        let delegate = AppDelegate(builtins: Builtins.all)
+        let delegate = AppDelegate(builtins: Builtins.tested)
         delegate.app.extensions.reload()
         delegate.buildMenu()
         let view = try #require(NSApp.mainMenu?.item(withTitle: "View")?.submenu)
@@ -167,7 +167,7 @@ extension OneAtATime {
         _ = NSApplication.shared
         let before = NSApp.mainMenu
         defer { NSApp.mainMenu = before }
-        let delegate = AppDelegate(builtins: Builtins.all), app = delegate.app
+        let delegate = AppDelegate(builtins: Builtins.tested), app = delegate.app
         app.extensions.reload()
         delegate.buildMenu()
         var items: [String: NSMenuItem] = [:]
@@ -281,7 +281,7 @@ extension OneAtATime {
         _ = NSApplication.shared
         let before = NSApp.mainMenu
         defer { NSApp.mainMenu = before }
-        let delegate = AppDelegate(builtins: Builtins.all), app = delegate.app
+        let delegate = AppDelegate(builtins: Builtins.tested), app = delegate.app
         app.extensions.reload()
         delegate.buildMenu()
         let view = try #require(NSApp.mainMenu?.item(withTitle: "View")?.submenu)
@@ -307,7 +307,7 @@ extension OneAtATime {
         _ = NSApplication.shared
         let before = NSApp.mainMenu
         defer { NSApp.mainMenu = before }
-        let delegate = AppDelegate(builtins: Builtins.all), app = delegate.app
+        let delegate = AppDelegate(builtins: Builtins.tested), app = delegate.app
         app.extensions.reload()
         delegate.buildMenu()
         let edit = try #require(NSApp.mainMenu?.item(withTitle: "Edit")?.submenu)
@@ -337,7 +337,7 @@ extension OneAtATime {
         let chats = Builtin("test.chats", "Chats", "", icon: "doc") { _ in
             Contributions(tabs: [TabProvider(schemes: ["session"]) { EmptyTab($0) }])
         }
-        let app = AppModel(builtins: [chats] + Builtins.all)
+        let app = AppModel(builtins: [chats] + Builtins.tested)
         app.extensions.reload()
         let onChat = ["agents.rename", "agents.markUnread", "agents.restart", "agents.fork", "agents.copyContext"]
         let onGroup = ["workspace.renameGroup", "workspace.archiveGroup"]
@@ -389,7 +389,7 @@ extension OneAtATime {
         let chats = Builtin("test.chats", "Chats", "", icon: "doc") { _ in   // first, so no terminal is made
             Contributions(tabs: [TabProvider(schemes: ["session"]) { EmptyTab($0) }])
         }
-        let delegate = AppDelegate(builtins: [chats] + Builtins.all), app = delegate.app
+        let delegate = AppDelegate(builtins: [chats] + Builtins.tested), app = delegate.app
         app.extensions.reload()
         delegate.buildMenu()
         let item = try #require(
@@ -429,7 +429,7 @@ extension OneAtATime {
         _ = NSApplication.shared
         let before = NSApp.mainMenu
         defer { NSApp.mainMenu = before }
-        let delegate = AppDelegate(builtins: Builtins.all), app = delegate.app
+        let delegate = AppDelegate(builtins: Builtins.tested), app = delegate.app
         app.extensions.reload()
         delegate.buildMenu()   // the palette's commands are the menu bar's
         let palette = QuickOpen(app: app)
@@ -470,7 +470,7 @@ extension OneAtATime {
                 ) { panel }
             ])
         }
-        let delegate = AppDelegate(builtins: Builtins.all + [lists]), app = delegate.app
+        let delegate = AppDelegate(builtins: Builtins.tested + [lists]), app = delegate.app
         app.extensions.reload()
         func numbered() throws -> [String] {
             delegate.buildMenu()
@@ -529,7 +529,7 @@ extension OneAtATime {
     /// an agent's chat went to work from another state.
     @Test func shiftCmdUGoesBackToTheAgentLastPromptedWhenNoneNeedsYou() {
         _ = testHome
-        let delegate = AppDelegate(builtins: Builtins.all), app = delegate.app, bench = app.workbench
+        let delegate = AppDelegate(builtins: Builtins.tested), app = delegate.app, bench = app.workbench
         app.repos = [Repo(id: "r", name: "web-shop", path: "/web-shop")]
         app.worktrees = [Worktree(id: "w", repoId: "r", branch: "main", path: "/web-shop")]
         func chat(_ id: String, _ status: AgentStatus, agent: String = "claude") -> Session {

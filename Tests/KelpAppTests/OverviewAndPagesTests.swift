@@ -6,9 +6,10 @@ import Testing
 import WebKit
 import WorkbenchKit
 
+@testable import AppTestKit
+@testable import BrowserTestKit
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
-@testable import KelpApp
 @testable import KelpKit
 
 // From Agents Overview to a page and back to it, by each way that goes from a project's chat and back.

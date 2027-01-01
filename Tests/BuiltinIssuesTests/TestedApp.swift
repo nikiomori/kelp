@@ -1,0 +1,14 @@
+import Foundation
+import Testing
+
+@testable import AppTestKit
+@testable import BuiltinIssues
+@testable import KelpKit
+
+/// The shell and issues and pull requests.
+@objc(TestedApp) private final class TestedApp: NSObject, TestedFeatures {
+    static let builtins = [Builtins.workbench, Builtins.appearance, Builtins.issues]
+}
+
+/// Tests whose views are handed an app of their own (each `AppRig` makes one): they run alongside the rest.
+@MainActor struct AppOfItsOwn {}

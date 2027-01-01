@@ -4,7 +4,7 @@ import DesignKit
 import TestSupport
 import Testing
 
-@testable import KelpApp
+@testable import AppTestKit
 @testable import KelpKit
 
 // The chats' list over a page: where the window is too narrow for both, and when it goes again.

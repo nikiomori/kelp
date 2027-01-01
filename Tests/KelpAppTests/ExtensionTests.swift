@@ -5,13 +5,13 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinActivity
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpApp
 @testable import KelpKit
 
 private func folder(_ files: [String: String]) throws -> URL {
@@ -24,7 +24,7 @@ private func folder(_ files: [String: String]) throws -> URL {
 
 @MainActor @Test func templatesTakeFieldsAndQuoteThem() {
     let item = JSONValue.object(["name": .string("it's"), "n": .int(3), "pr": .object(["id": .int(7)])])
-    let actions = ExtActions(AppModel(builtins: Builtins.all))
+    let actions = ExtActions(AppModel(builtins: Builtins.tested))
     #expect(actions.expand("echo ${name}", item: item, quote: false) == "echo it's")
     #expect(actions.expand("echo ${name}", item: item, quote: true) == #"export KELP_V1='it'\''s'; echo "${KELP_V1}""#)   // a variable, not text
     // Exported: a shell the command starts reads it as data too.
@@ -97,7 +97,7 @@ private func folder(_ files: [String: String]) throws -> URL {
 
 /// Off by default is the built-in's to say (Activity), not a list the shell keeps of them.
 @MainActor @Test func disabledListFallsBackToTheDefaultOnlyWhenUnset() {
-    let reg = AppModel(builtins: Builtins.all).extensions
+    let reg = AppModel(builtins: Builtins.tested).extensions
     #expect(reg.disabled(nil) == ["kelp.activity"])
     #expect(reg.disabled(SettingKeys.disabledExtensions.read(.array([.string("a"), .int(1)]))) == ["a"])
     #expect(reg.disabled([]).isEmpty)   // an explicit empty list switches everything on
@@ -108,7 +108,7 @@ private func folder(_ files: [String: String]) throws -> URL {
         "extension.json":
             #"{"id":"t.one","name":"One","contributes":{"commands":[{"title":"Hi","terminal":"echo hi"}],"panels":[{"id":"p","title":"P","web":"p.html"}]}}"#
     ])
-    let (info, c) = DeclarativeExtension.load(d, app: AppModel(builtins: Builtins.all))
+    let (info, c) = DeclarativeExtension.load(d, app: AppModel(builtins: Builtins.tested))
     #expect(info.id == "t.one" && info.error == nil && info.unavailable == nil)
     #expect(c.commands.map(\.title) == ["Hi"])
     #expect(c.panels.map(\.id) == ["t.one.p"])
@@ -118,7 +118,7 @@ extension OneAtATime {
     /// settings.json is followed, not pushed: a built-in switched off there (by the CLI, by hand) is unloaded, and the skill
     /// it gave agents goes with it; switched on again, both come back.
     @Test func aBuiltInSwitchedOffInSettingsTakesItsSkillAlong() async throws {
-        let m = AppModel(builtins: Builtins.all)
+        let m = AppModel(builtins: Builtins.tested)
         m.extensions.reload()
         let vm = Paths.agentSkills.appendingPathComponent("kelp-vm/skills/kelp-vm/SKILL.md").path
         #expect(try await waitFor { FileManager.default.fileExists(atPath: vm) })
@@ -137,7 +137,7 @@ extension OneAtATime {
         "extension.json":
             #"{"id":"t.kinds","name":"Kinds","contributes":{"settings":[{"key":"t.a","title":"A","type":"theme"},{"key":"t.b","title":"B","type":"enum","look":"wheel","options":["x"]}]}}"#
     ])
-    let (info, c) = DeclarativeExtension.load(d, app: AppModel(builtins: Builtins.all))
+    let (info, c) = DeclarativeExtension.load(d, app: AppModel(builtins: Builtins.tested))
     let rows = c.settings.flatMap(\.specs)
     #expect(rows.map(\.type) == [.unknown("theme"), .enum] && rows.last?.look == .unknown("wheel"))
     #expect(info.error?.contains("“t.a”") == true && info.error?.contains("text field") == true)
@@ -145,7 +145,7 @@ extension OneAtATime {
 
 @MainActor @Test func aBrokenManifestIsReportedNotThrown() throws {
     let d = try folder(["extension.json": #"{"name":"no id"}"#])
-    let (info, c) = DeclarativeExtension.load(d, app: AppModel(builtins: Builtins.all))
+    let (info, c) = DeclarativeExtension.load(d, app: AppModel(builtins: Builtins.tested))
     #expect(info.error != nil)
     #expect(info.id == d.lastPathComponent)   // still listed, so it can be fixed or removed
     #expect(c.commands.isEmpty && c.panels.isEmpty)
@@ -157,11 +157,11 @@ extension OneAtATime {
             #"{"id":"t.req","name":"R","requires":["kelp-no-such-tool"],"contributes":{"commands":[{"title":"X","run":"x"}]}}"#
     ])
     let (info, c) = DeclarativeExtension.load(
-        d, tools: ["kelp-no-such-tool": false], app: AppModel(builtins: Builtins.all))
+        d, tools: ["kelp-no-such-tool": false], app: AppModel(builtins: Builtins.tested))
     #expect(info.unavailable?.contains("kelp-no-such-tool") == true)
     #expect(c.commands.isEmpty)
     // Until the daemon has said (it may still be reading the login shell's PATH), a tool counts as there.
-    #expect(DeclarativeExtension.load(d, app: AppModel(builtins: Builtins.all)).info.unavailable == nil)
+    #expect(DeclarativeExtension.load(d, app: AppModel(builtins: Builtins.tested)).info.unavailable == nil)
 }
 
 @MainActor @Test func aVSCodePackageIsReadForItsIconThemes() throws {
@@ -169,7 +169,7 @@ extension OneAtATime {
         "package.json":
             #"{"name":"icons","publisher":"me","displayName":"Icons","contributes":{"iconThemes":[{"id":"i","label":"I","path":"./i.json"}]}}"#
     ])
-    let (info, c) = DeclarativeExtension.load(d, app: AppModel(builtins: Builtins.all))
+    let (info, c) = DeclarativeExtension.load(d, app: AppModel(builtins: Builtins.tested))
     #expect(info.id == "me.icons" && info.name == "Icons")
     #expect(c.iconThemes.map(\.id) == ["i"])
 }
@@ -195,7 +195,7 @@ extension OneAtATime {
     @Test func aTabsMenuHasWhatItsProviderAdds() throws {
         _ = testHome
         _ = NSApplication.shared   // reload applies the theme to NSApp
-        let app = AppModel(builtins: Builtins.all)
+        let app = AppModel(builtins: Builtins.tested)
         app.extensions.reload()
         let area = EditorArea(app: app, workspaceId: "menu-test")
         let agent = area.layout.add("session:s1"), page = area.layout.add(TabURI.file("/tmp/a.html")),
@@ -232,7 +232,7 @@ extension OneAtATime {
 /// nested shapes are in WorkbenchKitTests.aValueInANestedShellStaysData).
 @MainActor @Test func aValueInANestedShellStaysData() {
     let item = JSONValue.object(["title": .string("x$(echo PWNED)")])
-    let actions = ExtActions(AppModel(builtins: Builtins.all))
+    let actions = ExtActions(AppModel(builtins: Builtins.tested))
     let sh = Process(), out = Pipe()
     sh.executableURL = URL(fileURLWithPath: "/bin/zsh")
     sh.arguments = ["-c", actions.expand(#"sh -c 'printf %s "$KELP_title"'"#, item: item, quote: true)]
@@ -253,7 +253,7 @@ extension OneAtATime {
         init(_ uri: String) { self.uri = uri }
         func focus() {}
     }
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     app.extensions.reload()   // the session tabs' provider says they may be let go of
     let area = EditorArea(app: app, workspaceId: "release-test")
     let file = area.layout.add(TabURI.file("/tmp/a.txt"))
@@ -274,7 +274,7 @@ extension OneAtATime {
 /// A tab not built yet (in the background since launch) looks as its provider says, whichever built-in's it is: a
 /// machine's, a server's, a subagent's and an untitled file's too, not a puzzle piece and its raw URI.
 @MainActor @Test func unbuiltTabsLookAsTheirProvidersSay() {
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     app.extensions.reload()
     let area = EditorArea(app: app, workspaceId: "placeholder-test")
     let looks = [
@@ -346,7 +346,7 @@ extension OneAtATime {
 @MainActor @Test func theCommandsAgentsMayRunExist() {
     _ = testHome
     _ = NSApplication.shared
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     app.extensions.reload()
     let have = Set(app.extensions.all.commands.map(\.id))
     #expect(UICommand.forAgents.subtracting(have).subtracting(["window.shot", "extensions.reload"]) == [])

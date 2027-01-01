@@ -165,7 +165,9 @@ private struct Drawing {
     #expect(task.state == .planned && task.chat == nil && tree.startable == [task])
     #expect(r.told.withLock { $0 }.isEmpty)
     let prompt = tree.prompt(for: task)
-    #expect(prompt.contains("The user said OK to draft 1, “At the top”.") && prompt.contains("open the pull request as a draft"))
+    #expect(
+        prompt.contains("The user said OK to draft 1, “At the top”.")
+            && prompt.contains("open the pull request as a draft"))
     #expect(!prompt.contains("change no code yet"))
 }
 
@@ -191,7 +193,9 @@ func aTurnFromBeforeTheAnswerSaysNothing(status: AgentStatus, handed after: Doub
     var tree = TaskTree(repoId: "r", words: "Share")
     try tree.add(.init(id: "share", title: "Share", words: "Draw it.", done: "It is shared."))
     let task = try #require(tree["share"])
-    #expect(tree.prompt(for: task).contains("open the pull request as a draft") && !tree.prompt(for: task).contains("tree draft"))
+    #expect(
+        tree.prompt(for: task).contains("open the pull request as a draft")
+            && !tree.prompt(for: task).contains("tree draft"))
     try tree.land("share", .draft)
     let drawn = try #require(tree["share"])
     #expect(tree.prompt(for: drawn).contains("change no code yet"))

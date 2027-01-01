@@ -5,9 +5,9 @@ import SwiftUI
 import TestSupport
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinIssues
-@testable import KelpApp
 @testable import KelpKit
 
 @MainActor @Test func aPickerListsAValueFromOutsideItsChoices() {
@@ -57,7 +57,7 @@ func aLinkLightsTheRowItOpened(reduced: Bool, key: String, lit: String?) {
 @MainActor private func allSections() -> (AppModel, [SettingsSection]) {
     _ = testHome
     _ = NSApplication.shared
-    let m = AppModel(builtins: Builtins.all)
+    let m = AppModel(builtins: Builtins.tested)
     m.extensions.reload()
     return (m, m.extensions.all.settings.sorted { $0.order < $1.order })
 }
@@ -208,7 +208,7 @@ func oneIsSaidInTheSingular(locale: String, key: String, one: String, three: Str
 @MainActor @Test func aRowWaitsForItsParent() {
     _ = testHome
     _ = NSApplication.shared   // the theme applies to NSApp
-    let m = AppModel(builtins: Builtins.all)
+    let m = AppModel(builtins: Builtins.tested)
     m.extensions.reload()
     let s = m.settings
     #expect(s.meets(nil))
@@ -280,8 +280,8 @@ func oneIsSaidInTheSingular(locale: String, key: String, one: String, three: Str
         for match in text.matches(of: declaration) { declared.insert(String(match.1)) }
     }
     #expect(declared.count > 80, "\(declared.count): the declarations weren't found")
-    let app = AppModel(builtins: Builtins.all)
-    let rows = Set(Builtins.all.flatMap { $0.contribute(app).settings.flatMap(\.specs).map(\.key) })
+    let app = AppModel(builtins: Builtins.tested)
+    let rows = Set(Builtins.tested.flatMap { $0.contribute(app).settings.flatMap(\.specs).map(\.key) })
     #expect(declared.subtracting(rows).subtracting(noRow.keys).sorted() == [], "a setting with no row")
     #expect(Set(noRow.keys).intersection(rows).sorted() == [], "a row now: take it off the list")
 }

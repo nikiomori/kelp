@@ -36,6 +36,8 @@ stamp=$(cat scripts/build-ghostty.sh scripts/ghostty-patches/*.patch(N) | shasum
 # So is what it hears and speaks with.
 stamp=$(cat scripts/build-voice.sh scripts/voice/**/*(.) | shasum | cut -c1-40)
 [ "$(cat Vendor/KelpVoice.xcframework/kelp-stamp 2>/dev/null)" = "$stamp" ] || scripts/build-voice.sh
+# The programs in the bundle and no more: what the tests share (AppTestKit) reads modules as only a debug build lets it.
+export KELP_BUILD="KelpApp kelp kelpd KelpResume KelpVM KelpGuest"
 # SWIFT_FLAGS: more for swift build (CI: --build-system swiftbuild).
 swift build -c "$CONFIG" "${ARCHS[@]}" "${DEBUG_INFO[@]}" ${=SWIFT_FLAGS:-}
 BIN=$(swift build -c "$CONFIG" "${ARCHS[@]}" "${DEBUG_INFO[@]}" ${=SWIFT_FLAGS:-} --show-bin-path)
