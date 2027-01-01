@@ -191803,36 +191803,36 @@
         }
       }
     },
-    "A page in a language you don’t use has a button for it. macOS translates on this Mac.": {
+    "A page in another language has a button for it. macOS translates on this Mac.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "На странице на чужом языке появляется кнопка перевода. Переводит сама macOS, на этом Mac."
+            "value": "На странице на другом языке появляется кнопка перевода. Переводит сама macOS, на этом Mac."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Seite in einer fremden Sprache hat dafür eine Taste. macOS übersetzt auf diesem Mac."
+            "value": "Eine Seite in einer anderen Sprache hat dafür eine Taste. macOS übersetzt auf diesem Mac."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una página en un idioma que no usas tiene un botón para ello. macOS traduce en este Mac."
+            "value": "Una página en otro idioma tiene un botón para ello. macOS traduce en este Mac."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "使っていない言語のページには翻訳ボタンが出ます。翻訳はこのMac上でmacOSが行います。"
+            "value": "別の言語のページには翻訳ボタンが出ます。翻訳はこのMac上でmacOSが行います。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用外语的页面会显示翻译按钮。翻译由 macOS 在这台 Mac 上完成。"
+            "value": "其他语言的页面会显示翻译按钮。翻译由 macOS 在这台 Mac 上完成。"
           }
         }
       }
