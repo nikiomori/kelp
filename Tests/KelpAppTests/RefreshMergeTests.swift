@@ -2,13 +2,13 @@ import Core
 import Foundation
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinActivity
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpApp
 @testable import KelpKit
 
 /// A session list that was on its way while an event about a session came doesn't take that session back: the event
@@ -56,7 +56,7 @@ import Testing
 /// a restart is replacing, whose tab the new session takes when the restart comes back.
 @MainActor
 @Test func aRemovedSessionLeavesTheListUnlessARestartReplacesIt() {
-    let m = AppModel(builtins: Builtins.all)
+    let m = AppModel(builtins: Builtins.tested)
     let gone = Session(worktreeId: "w", cwd: "/tmp", command: "zsh", agent: "shell")
     let restarted = Session(worktreeId: "w", cwd: "/tmp", command: "claude", agent: "claude")
     m.upsert(gone)
@@ -72,7 +72,7 @@ import Testing
 /// A reply that an event overtook, or a list read before a change, is an older copy: the newer one (by revision) stays.
 @MainActor
 @Test func anOlderCopyOfASessionIsDropped() {
-    let m = AppModel(builtins: Builtins.all)
+    let m = AppModel(builtins: Builtins.tested)
     var s = Session(worktreeId: "w", cwd: "/tmp", command: "claude", agent: "claude")
     s.status = .done
     s.revision = 3

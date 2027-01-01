@@ -6,8 +6,8 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinServers
-@testable import KelpApp
 @testable import KelpKit
 
 /// This Mac's projects under its heading: one with a chat (Atlas), one with nothing under it (Beta); then a folded

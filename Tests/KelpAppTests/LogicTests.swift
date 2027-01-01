@@ -5,6 +5,7 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinActivity
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
@@ -15,7 +16,6 @@ import WorkbenchKit
 @testable import BuiltinRun
 @testable import Core
 @testable import DesignKit
-@testable import KelpApp
 @testable import KelpKit
 
 private func session(_ status: AgentStatus, unread: Bool = false, agent: String? = "claude", summary: String = "")
@@ -40,7 +40,7 @@ private func session(_ status: AgentStatus, unread: Bool = false, agent: String?
 /// A layout change still waiting out the save's pause is saved when the app quits, not lost with it.
 @MainActor @Test func aLayoutChangedJustBeforeQuittingIsSaved() {
     let id = "quit-\(UUID().uuidString.prefix(6))", key = "layout/\(id)"
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     let area = EditorArea(app: app, workspaceId: id)
     area.layout.add("file:///tmp/quit.txt")
     #expect(app.uiState[key] == nil)   // waiting
@@ -109,7 +109,7 @@ private func session(_ status: AgentStatus, unread: Bool = false, agent: String?
 @MainActor @Test func aGreaterThanSignTurnsOpenQuicklyIntoCommandsAndBackspaceTurnsItBack() {
     _ = testHome
     _ = NSApplication.shared
-    let q = QuickOpen(app: AppModel(builtins: Builtins.all))
+    let q = QuickOpen(app: AppModel(builtins: Builtins.tested))
     q.build()
     q.field.stringValue = ">new"
     q.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
@@ -699,7 +699,7 @@ extension OneAtATime {
 /// open the folder, then stays on the branch chip for its minute; a failure shows wherever it is.
 @MainActor @Test func aPassedCIWaitsInTheSidebarUntilItsFolderIsOnScreen() async throws {
     _ = testHome
-    let m = AppModel(builtins: Builtins.all)
+    let m = AppModel(builtins: Builtins.tested)
     m.repos = [Repo(id: "r1", name: "Atlas", path: "/tmp/kelp-ci-atlas")]
     m.worktrees = [
         Worktree(id: "w1", repoId: "r1", branch: "main", path: "/tmp/kelp-ci-atlas"),

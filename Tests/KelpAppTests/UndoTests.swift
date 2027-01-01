@@ -5,6 +5,7 @@ import TestSupport
 import Testing
 import WebKit
 
+@testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinGit
 @testable import KelpKit
@@ -34,7 +35,7 @@ enum WhereTyped: CaseIterable { case startPage, message, changedMessage, commitM
 @MainActor @Test(arguments: WhereTyped.allCases)
 func whatIsTypedIsTakenBackInItsFieldAlone(place: WhereTyped) async throws {
     _ = testHome
-    let known = KnownPages(["claude"]), app = AppModel(builtins: [Builtins.agents])
+    let known = KnownAgents(["claude"]), app = AppModel(builtins: [Builtins.agents])
     let model = ChatModel(id: "s", app: app)
     app.extensions.reload()
     #expect(app.catalog.installed.contains { $0.id == "claude" })   // read here; the start page's field is for it

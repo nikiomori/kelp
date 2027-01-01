@@ -6,6 +6,7 @@ import TestSupport
 import Testing
 import WebKit
 
+@testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinFiles
 @testable import KelpKit
@@ -194,15 +195,6 @@ private struct Shown: View {
     let open: () -> Void
     @State private var sight = ListedPages.Sight.empty
     var body: some View { PageInChat(item: item, rests: rests, app: app, open: open, sight: $sight).frame(width: 300) }
-}
-
-@MainActor func press(_ code: UInt16, _ letter: String, on view: NSView) throws {
-    let key = try #require(
-        NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-            windowNumber: view.window?.windowNumber ?? 0, context: nil, characters: letter,
-            charactersIgnoringModifiers: letter, isARepeat: false, keyCode: code))
-    view.keyDown(with: key)
 }
 
 /// A window for `view` that nobody sees.

@@ -4,7 +4,7 @@ import Foundation
 import TestSupport
 import Testing
 
-@testable import KelpApp
+@testable import AppTestKit
 @testable import KelpKit
 
 extension AppOfItsOwn {

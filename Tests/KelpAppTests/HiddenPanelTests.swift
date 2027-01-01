@@ -5,11 +5,11 @@ import Foundation
 import TestSupport
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinActivity
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpApp
 @testable import KelpKit
 
 /// A panel swapped out of the inspector, or under a collapsed one, rebuilds nothing on each change: what came meanwhile

@@ -17,18 +17,22 @@ private func ended(
 
 /// Only a terminal that Kelp's going down ended while a command ran gets Run Again: the program's own way back when it
 /// said one while that command ran, or else the line. Never one that runs as someone else.
-@Test(arguments: [
-    (ended("npm run dev"), RunAgain.line("npm run dev")),
-    (ended("npm run dev", cut: false), nil),
-    (ended("npm run dev", status: .idle), nil),
-    (ended("npm run dev", agent: Session.claudeAgent), nil),
-    (ended("sudo rm -rf build"), nil),
-    (ended("FOO=1 /usr/bin/sudo make install"), nil),
-    (ended("doas ls"), nil),
-    (ended("nvim", resume: ["nvim", "-S", "/s"]), .argv(ResumeCommand(argv: ["nvim", "-S", "/s"], pid: 9, at: started + 5))),
-    (ended("nvim", resume: ["nvim", "-S", "/s"], at: started - 5), .line("nvim")),   // said while another command ran
-    (ended("x", resume: ["/usr/bin/sudo", "x"]), nil)
-] as [(Session, RunAgain?)])
+@Test(
+    arguments: [
+        (ended("npm run dev"), RunAgain.line("npm run dev")),
+        (ended("npm run dev", cut: false), nil),
+        (ended("npm run dev", status: .idle), nil),
+        (ended("npm run dev", agent: Session.claudeAgent), nil),
+        (ended("sudo rm -rf build"), nil),
+        (ended("FOO=1 /usr/bin/sudo make install"), nil),
+        (ended("doas ls"), nil),
+        (
+            ended("nvim", resume: ["nvim", "-S", "/s"]),
+            .argv(ResumeCommand(argv: ["nvim", "-S", "/s"], pid: 9, at: started + 5))
+        ),
+        (ended("nvim", resume: ["nvim", "-S", "/s"], at: started - 5), .line("nvim")),   // said while another command ran
+        (ended("x", resume: ["/usr/bin/sudo", "x"]), nil)
+    ] as [(Session, RunAgain?)])
 func whatRunsAgain(session: Session, again: RunAgain?) {
     #expect(session.runAgain == again)
 }

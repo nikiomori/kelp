@@ -4,8 +4,8 @@ import DesignKit
 import TestSupport
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinRun
-@testable import KelpApp
 @testable import KelpKit
 
 // The window's bar over the chats' half, beside a page.

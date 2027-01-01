@@ -6,6 +6,7 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import KelpKit
 
 /// An agent's news (a few a second while it works) redraws what shows it, not everything that reads the sessions.

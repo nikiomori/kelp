@@ -34,7 +34,7 @@ import Testing
         ("terminal", ["send", "ab12", "npm", "test", "--", "--watch"], nil),
         ("terminal", ["send", "--splt", "ab12", "hi"], .unknown("--splt")),   // before the text, a flag is read
         ("terminal", ["send", "ab12", "--help"], .help),
-    ("terminal", ["send", "ab12", "say", "--help"], nil),
+        ("terminal", ["send", "ab12", "say", "--help"], nil),
         ("report", ["working", "fixing", "the", "--verbose", "flag"], nil),
         ("commit", ["fix", "--verbose", "parsing"], nil),
         ("commit", ["--amend", "fix"], .unknown("--amend")),

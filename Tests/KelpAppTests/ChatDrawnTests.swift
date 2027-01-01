@@ -5,9 +5,9 @@ import SwiftUI
 import TestSupport
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinFiles
-@testable import KelpApp
 @testable import KelpKit
 
 // How much of a long chat is drawn.
@@ -682,7 +682,7 @@ private let wrapped = "The queue was stuck: a file that had failed went back to 
     /// Moves two fingers on a trackpad, and the page with them.
     func drag(_ up: Int32, _ phase: NSEvent.Phase) async throws {
         let page = scroll.contentView, before = page.bounds.minY
-        scroll.scrollWheel(with: try KelpAppTests.wheel(phase, 0, up: up))
+        scroll.scrollWheel(with: try AppTestKit.wheel(phase, 0, up: up))
         #expect(try await waitFor(5) { page.bounds.minY == before - CGFloat(up) })
     }
 
@@ -693,7 +693,7 @@ private let wrapped = "The queue was stuck: a file that had failed went back to 
         for (step, phase) in ([.began, .changed, .changed, .changed, .changed, .ended] as [NSEvent.Phase]).enumerated()
         {
             let time = began + UInt64(step) * 16_000_000
-            scroll.scrollWheel(with: try KelpAppTests.wheel(phase, 0, up: phase == .ended ? 0 : 112, time: time))
+            scroll.scrollWheel(with: try AppTestKit.wheel(phase, 0, up: phase == .ended ? 0 : 112, time: time))
         }
         #expect(try await waitFor(60) { now.toEnd != before })
         try await rest()

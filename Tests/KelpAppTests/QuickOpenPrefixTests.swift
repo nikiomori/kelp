@@ -5,7 +5,7 @@ import TestSupport
 import Testing
 import os
 
-@testable import KelpApp
+@testable import AppTestKit
 @testable import KelpKit
 
 @MainActor @Test func theFirstCharacterSaysWhatQuickOpenLists() {
@@ -254,7 +254,7 @@ private final class Forwarder: Sendable {
 func thePaletteKnowsEverydayWords(query: String, finds title: String) {
     _ = testHome
     _ = NSApplication.shared
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     app.extensions.reload()
     let items = app.extensions.all.commands.map {
         QuickOpen.Match(title: $0.title, command: true, keywords: $0.keywords)

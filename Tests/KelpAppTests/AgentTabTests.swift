@@ -5,8 +5,8 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpApp
 @testable import KelpKit
 
 // The user's agent at the edge of a page that is alone in the window.

@@ -9,9 +9,9 @@ import Testing
 import UniformTypeIdentifiers
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinFiles
-@testable import KelpApp
 @testable import KelpKit
 
 /// What the Mac can show is shown, and what may be text is tried as text first: a private key isn't a Keynote, a
@@ -98,7 +98,7 @@ private func document(pages: Int) throws -> Data {
     let file = tmp().appendingPathExtension("png")
     defer { try? FileManager.default.removeItem(at: file) }
     try Data([0x89, 0, 1]).write(to: file)
-    let model = PreviewModel(path: file.path, line: nil, cwd: "/", app: AppModel(builtins: Builtins.all))
+    let model = PreviewModel(path: file.path, line: nil, cwd: "/", app: AppModel(builtins: Builtins.tested))
     await model.load(worktree: nil)
     #expect(model.image == nil && model.lines.map(\.text) == ["Binary file"])
 }

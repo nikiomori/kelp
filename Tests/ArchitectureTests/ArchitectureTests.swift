@@ -56,6 +56,27 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(found.map(\.path) == [])
 }
 
+/// A feature's tests are built with the shell and that feature alone, so a change to the browser doesn't build chats, files
+/// and Git before its tests can run. One import of another brings them all back, and the build doesn't always say so: it
+/// takes a module an earlier build left on disk. A test of several features is KelpAppTests'.
+@Test func featuresTestsNameNoOtherFeature() throws {
+    let features = try FileManager.default.contentsOfDirectory(
+        atPath: root.appendingPathComponent("Sources/Builtins").path
+    ).filter { !$0.hasPrefix(".") }
+    var mayName: [String: Set<String>] = ["AppTestKit": [], "KelpKitTests": []]
+    for feature in features { mayName["Builtin\(feature)Tests"] = ["Builtin\(feature)"] }
+    mayName["BrowserTestKit"] = ["BuiltinBrowser"]
+    mayName["BuiltinBrowserTests"] = ["BuiltinBrowser", "BrowserTestKit"]
+    var found = 0
+    for file in sources(["Tests"]) {
+        guard let may = mayName[String(file.path.split(separator: "/")[1])] else { continue }
+        found += 1
+        let named = codeOnly(file.text).matches(of: #/\bimport\s+(Builtin\w+|KelpApp|BrowserTestKit)\b/#)
+        #expect(Set(named.map { String($0.1) }).subtracting(may) == [], "\(file.path)")
+    }
+    #expect(found > 300)   // the scan finds them
+}
+
 /// A built-in is a module of its own (`Sources/Builtins/<Feature>`): it reaches the shell only through what KelpKit
 /// declares `package` (tabs, panels, commands, `app.workbench`…, never the window, the sidebar or the inspector), and
 /// the shell can't name it. The compiler holds that once the targets are wired so: the shell and every built-in depend

@@ -4,9 +4,9 @@ import DesignKit
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpApp
 @testable import KelpKit
 
 /// Every text colour a view's labels draw in, its own and its subviews'.
@@ -45,7 +45,7 @@ import WorkbenchKit
 
 /// A review comment's row says a sent or resolved state in words, and draws no emoji or bracketed raw value.
 @MainActor @Test func aReviewCommentSaysItsStateInWords() {
-    let vc = DiffViewController(app: AppModel(builtins: Builtins.all))
+    let vc = DiffViewController(app: AppModel(builtins: Builtins.tested))
     _ = vc.view
     let rows: [(state: DiffComment.State, word: String?)] = [(.open, nil), (.sent, "sent"), (.resolved, "resolved")]
     for row in rows {
@@ -61,7 +61,7 @@ import WorkbenchKit
 /// A diff with no files says "No Changes" where the diff stands, and one git couldn't read says why there, with Try
 /// Again; the bar shows its files only when there are some ("0 files +0 −0" said nothing).
 @MainActor @Test func anEmptyOrFailedDiffSaysSoWhereTheDiffStands() {
-    let vc = DiffViewController(app: AppModel(builtins: Builtins.all))
+    let vc = DiffViewController(app: AppModel(builtins: Builtins.tested))
     _ = vc.view
     vc.showState(error: "fatal: not a git repository")
     #expect(vc.empty.showing && vc.filesPop.isHidden && vc.counts.isHidden)
@@ -88,7 +88,7 @@ import WorkbenchKit
     )
 ])
 func aCommitsMenuListsItsActionsInOrder(commit: String, items: String) throws {
-    let vc = SourceControlController(app: AppModel(builtins: Builtins.all))
+    let vc = SourceControlController(app: AppModel(builtins: Builtins.tested))
     func c(_ hash: String, _ parents: [String]) -> GraphCommit {
         GraphCommit(
             hash: hash, parents: parents, author: "", date: 0, subject: hash, refs: [], lane: 0, top: [], bottom: [])
@@ -112,7 +112,7 @@ func aCommitsMenuListsItsActionsInOrder(commit: String, items: String) throws {
     let uri = TabURI.diff("w", file: "a.swift", source: .turn, session: "s1", turn: "m1")
     let items = URLComponents(string: uri)?.queryItems ?? []
     #expect(items.first { $0.name == "turn" }?.value == "m1" && items.first { $0.name == "session" }?.value == "s1")
-    let vc = DiffViewController(app: AppModel(builtins: Builtins.all))
+    let vc = DiffViewController(app: AppModel(builtins: Builtins.tested))
     _ = vc.view
     vc.showFile("a.swift", source: .turn, commit: nil, turn: (session: "s1", id: "m1"))
     let asked = vc.diffRequest()

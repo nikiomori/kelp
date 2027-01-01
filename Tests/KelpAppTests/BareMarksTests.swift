@@ -3,6 +3,7 @@ import Core
 import DesignKit
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinDatabases
 @testable import BuiltinIssues
 @testable import BuiltinWork

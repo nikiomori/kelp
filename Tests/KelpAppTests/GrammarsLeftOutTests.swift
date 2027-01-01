@@ -4,6 +4,7 @@ import SwiftTreeSitter
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import EditorKit

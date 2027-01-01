@@ -5,10 +5,10 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinBrowser
 @testable import BuiltinFiles
 @testable import BuiltinIssues
-@testable import KelpApp
 @testable import KelpKit
 
 // A click on a chat shows the chat, and a click on a tab its page: one that has the window hands it over, and side by
