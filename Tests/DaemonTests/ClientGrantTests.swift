@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 // Background clients over the socket (`client.*`): what is kept of a token, whose calls a connection's are once it
 // signed in, and what a token taken back leaves. What a client may do is in AgentRulesClientTests.

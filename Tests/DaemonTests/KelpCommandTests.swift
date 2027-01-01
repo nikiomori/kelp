@@ -5,6 +5,7 @@ import TestSupport
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 // `kelp`'s commands run as an agent or the user types them, against this daemon: each flag reaches the field it names,
 // and what the command prints and exits with is what the daemon answered.

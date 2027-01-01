@@ -415,7 +415,8 @@ else a `NotificationCenter` name.
   (`Subprocess`). A call waits for its reply as long as its method says (`RPCMethod.timeout`: 330 s, just past that;
   `repo.clone` waits for good, its Cancel stops it), so a reply that never comes fails the call instead of hanging it.
   Language-server requests time out.
-- **Checked by** DaemonTests, which run against a real daemon with real PTYs and git, also under Thread Sanitizer nightly on main (and on `workflow_dispatch`).
+- **Checked by** its tests, a module for each subject (`DaemonSessionsTests`, `DaemonPhoneTests`…; `DaemonTests` holds its
+  socket, rules, store and methods; they share `DaemonTestKit`), which run against a real daemon with real PTYs and git, also under Thread Sanitizer nightly on main (and on `workflow_dispatch`).
 
 ## Speed budgets
 CI holds two times on every pull request and push to main (`scripts/ui-smoke.sh`, its "UI smoke" step): the first

@@ -5,6 +5,7 @@ import GitKit
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 // Regressions the independent reviews found: each test failed on the code before its fix (see the commit that added it).
 

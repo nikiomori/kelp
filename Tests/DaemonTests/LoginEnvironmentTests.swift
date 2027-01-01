@@ -4,6 +4,7 @@ import Testing
 
 @testable import Core
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// An agent started here gets what the login shell exports, under its own variables; a terminal's shell reads the
 /// profile itself, so it gets none of it.

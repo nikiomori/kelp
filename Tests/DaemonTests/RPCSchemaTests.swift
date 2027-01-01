@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// rpc.json is what `kelp schema` shows and other clients are generated from. New methods and fields go in with
 /// `KELP_WRITE_SCHEMA=1 swift test --filter rpcSchema`, which also refreshes the descriptions; a field that went or changed

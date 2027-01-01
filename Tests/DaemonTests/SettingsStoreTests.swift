@@ -4,6 +4,7 @@ import Testing
 import os
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 private func home() throws -> URL {
     let d = tmp().appendingPathComponent("ks-\(UUID().uuidString.prefix(8))")

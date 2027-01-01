@@ -4,6 +4,7 @@ import Foundation
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// How fast a session passes output on: 100 MB of coloured lines from an agent (the status detector, ring, log and
 /// reports all see every chunk), timed until the session has ended. Opt-in, it takes seconds: KELP_BENCH=1 swift test

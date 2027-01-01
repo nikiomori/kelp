@@ -5,6 +5,7 @@ import Testing
 import os
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// `calls` written to the daemon in one write, as one connection sends them back to back; every line read (events
 /// included) until each has its reply and nothing more comes for half a second, at most 10 s.

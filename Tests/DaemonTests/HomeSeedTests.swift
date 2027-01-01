@@ -7,6 +7,7 @@ import TestSupport
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 private func write(_ text: String, _ url: URL) throws {
     try Paths.ensure(url.deletingLastPathComponent())

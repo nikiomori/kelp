@@ -3,6 +3,7 @@ import Testing
 
 @testable import Core
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// The events' params are wire contract, as their names and the methods' are (`rpcSchemaOnlyGrows`): an older app and
 /// people's scripts read them as they always were.

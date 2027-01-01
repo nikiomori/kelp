@@ -4,6 +4,7 @@ import IOKit.pwr_mgt
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// With no session running the ticker's round does nothing per session (no tick, pause or restart pass), but the Mac's
 /// keep-awake is still applied: an assertion the last agent left is let go. It slows to a round every 5 s, and the first

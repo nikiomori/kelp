@@ -4,6 +4,7 @@ import Testing
 import os
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// One reply bigger than 16 MiB (a monorepo's file list) reaches a client that reads it; it used to hang that client up.
 @Test func aHugeReplyReachesAClientThatReads() async throws {

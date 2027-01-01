@@ -2,6 +2,7 @@ import Core
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 // The agent rules' table (`whoMayDoWhat`), for the chats that work on a goal's tasks.
 
