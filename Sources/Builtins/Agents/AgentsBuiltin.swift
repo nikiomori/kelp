@@ -184,10 +184,10 @@ extension CommandsEvent: Pushed {
     return [
         .front(
             id: "chat.dictate", title: "Dictate", key: "opt+cmd+v",
-            target: { Voice.of(app).canListen ? talking() : nil }
+            target: talking
         ) { $0.voice.toggle($0) },
-        .front(id: "chat.readAloud", title: "Read Replies Aloud", target: talking) {
-            $0.voice.read($0, !$0.voice.reads($0))
+        .front(id: "chat.call", title: "Talk to the Agent", key: "shift+opt+cmd+v", target: talking) {
+            $0.voice.toggleCall($0)
         },
         .front(id: "chat.previousMessage", title: "Previous Message", key: "opt+up", target: marked) { $0.goes = -1 },
         .front(id: "chat.nextMessage", title: "Next Message", key: "opt+down", target: marked) { $0.goes = 1 },

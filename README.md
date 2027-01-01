@@ -75,9 +75,12 @@ Prefer a chat? The switch at the right end of the tab bar shows a Claude Code or
 running underneath. **Fork After** in a chat's menu starts a new chat from an earlier turn, and **Copy Link** lets
 another chat's agent read this one.
 
-You can talk to it, too: the microphone beside Send (<kbd>⌥⌘V</kbd>) writes what you say as you say it, on your Mac and
-without an account (macOS 26 or later). Turn on **Read Replies Aloud** and it's a conversation: a pause sends your
-words, the reply is read to you, and the microphone is on again. What an agent asks permission for still takes a click.
+You can talk to it, too. The microphone beside Send (<kbd>⌥⌘V</kbd>) writes what you say as you say it. The button next
+to it (<kbd>⌥⇧⌘V</kbd>) calls the agent: you talk, it answers aloud in a second or so, gets the work done in its chat,
+tells you what came of it, and lets you interrupt. Hearing and speaking happen on your Mac, without an account, with
+small open models Kelp downloads the first time (35 MB to listen, 160 MB more to speak). In a call with Claude Code, a
+small Claude model on your plan does the talking while the agent works; any other agent hears your words as they are
+and has the start of its answers read. What an agent asks permission for still takes a click.
 
 <img src="docs/screenshots/two-agents.png" alt="Two agents side by side in one workspace, one shown as its terminal and one as a chat; every workspace's agents in the sidebar" />
 
@@ -361,6 +364,7 @@ grows from release to release ([docs/rpc.md](docs/rpc.md)).
 
 ```sh
 scripts/build-ghostty.sh  # once: libghostty into Vendor/ (downloads zig 0.17 into a cache)
+scripts/build-voice.sh    # once: what Kelp hears and speaks with, into Vendor/ (downloads Rust into a cache)
 swift build               # everything
 swift test                # all tests
 .build/debug/KelpApp      # starts kelpd next to it if needed; keeps its data in ~/.kelp-dev

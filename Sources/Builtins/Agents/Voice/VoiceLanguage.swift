@@ -1,8 +1,8 @@
 import Carbon
 import Foundation
 
-/// The language the microphone listens in: the keyboard's, as the Mac's own dictation has it, or the one chosen in the
-/// button's menu.
+/// The language the microphone listens in, and calls are held in: the keyboard's, as the Mac's own dictation has it, or
+/// the one chosen in the button's menu.
 enum VoiceLanguage {
     private static let key = "voice.language"
     /// nil follows the keyboard.
@@ -18,6 +18,9 @@ enum VoiceLanguage {
     }
 
     @MainActor static var now: Locale { pick(chosen: chosen, keyboard: keyboard, mine: Locale.preferredLanguages) }
+
+    /// As the models have it.
+    @MainActor static var code: String { now.language.languageCode?.identifier ?? "en" }
 
     /// The keyboard says only "en": how the user has the language, if it is one of theirs, says which English.
     static func pick(chosen: String?, keyboard: String?, mine: [String]) -> Locale {

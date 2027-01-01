@@ -27,6 +27,11 @@ struct ChatFoot: View {
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.chatGap)
             }
             ChatFinished(model: model)
+            if let call = model.voice.call, model.voice.calls(model) {
+                let shape = RoundedRectangle(cornerRadius: Metrics.radiusXL, style: .continuous)
+                CallPill(call: call).background(Color(nsColor: .fillRest), in: shape)
+                    .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: Metrics.sheetEdge))
+            }
             box
                 .overlay(alignment: .top) {
                     // Its foot over the field's top. The guide is read off the outermost view, so not off the `if`'s.
@@ -111,7 +116,7 @@ struct ChatField: NSViewRepresentable {
             model.showsMode = false
             if text.trimmingCharacters(in: .whitespacesAndNewlines) != model.misspelt?.text { model.misspelt = nil }
             guard let prompt else { return }
-            if !prompt.isHearing { model.voice.changed(model, text) }
+            if !prompt.isHearing { model.voice.typed(model) }
             prompt.tail = model.hint(after: text)
             picker.typed(text, caret: prompt.caret)
         }

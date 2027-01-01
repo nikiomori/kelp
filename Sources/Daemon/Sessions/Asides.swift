@@ -18,12 +18,15 @@ final class Asides: Sendable {
     private let state = OSAllocatedUnfairLock(initialState: State())
     private let live: SessionTable, setup: SessionSetup, clients: Clients, offloads: Slots
     static let timeLimit: TimeInterval = 300
+    /// Those who speak for the agents in spoken calls: beside the chats' work too.
+    let speakers: Speakers
 
     init(live: SessionTable, setup: SessionSetup, clients: Clients, offloads: Slots) {
         self.live = live
         self.setup = setup
         self.clients = clients
         self.offloads = offloads
+        speakers = Speakers(setup: setup, clients: clients)
     }
 
     /// Whether `conversation` answered a question about the chat `id`, since kelpd started.

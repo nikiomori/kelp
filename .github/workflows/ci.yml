@@ -90,6 +90,15 @@ jobs:
       - if: steps.ghostty.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with: { path: "Vendor/GhosttyKit.xcframework\nVendor/GhosttyVt.xcframework", key: "ghostty-${{ hashFiles('scripts/build-ghostty.sh', 'scripts/ghostty-patches/**') }}" }
+      # What Kelp hears and speaks with (KelpVoice): ~5 min in Rust, once per build-voice.sh, which pins both commits.
+      - id: voice
+        uses: actions/cache/restore@v6
+        with: { path: Vendor/KelpVoice.xcframework, key: "voice-${{ hashFiles('scripts/build-voice.sh', 'scripts/voice/**') }}" }
+      - if: steps.voice.outputs.cache-hit != 'true'
+        run: scripts/build-voice.sh
+      - if: steps.voice.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with: { path: Vendor/KelpVoice.xcframework, key: "voice-${{ hashFiles('scripts/build-voice.sh', 'scripts/voice/**') }}" }
       # The runner's image is in the key: GitHub rolls a new one out over days, and a build cached on the other rebuilt
       # most of the package (13 s on the same image, 199 s on the other, from one cache). The other image's is a fallback.
       - id: image

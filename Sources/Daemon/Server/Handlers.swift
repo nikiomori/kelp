@@ -119,6 +119,7 @@ extension VMService: DaemonService { static func of(_ daemon: Daemon) -> VMServi
 extension VMAsking: DaemonService {
     static func of(_ d: Daemon) -> VMAsking { .init(vms: d.vms, asks: d.sessions.asks, offloads: d.offloads) }
 }
+extension Speakers: DaemonService { static func of(_ d: Daemon) -> Speakers { d.sessions.asides.speakers } }
 extension Asides: DaemonService { static func of(_ d: Daemon) -> Asides { d.sessions.asides } }
 extension PRFollows: DaemonService { static func of(_ daemon: Daemon) -> PRFollows { daemon.follows } }
 extension ForgeAsking: DaemonService { static func of(_ d: Daemon) -> Self { .init(d.forges, d.sessions.asks) } }
@@ -141,9 +142,7 @@ extension BrowserRelay: DaemonService {
     static func of(_ d: Daemon) -> BrowserRelay { .init(ui: .of(d), asks: d.sessions.asks, settings: .of(d)) }
 }
 extension ForgeWork: DaemonService {
-    static func of(_ daemon: Daemon) -> ForgeWork {
-        ForgeWork(forges: daemon.forges, workspaces: daemon.workspaces, offloads: daemon.offloads)
-    }
+    static func of(_ d: Daemon) -> Self { .init(forges: d.forges, workspaces: d.workspaces, offloads: d.offloads) }
 }
 extension Shutdown: DaemonService {
     static func of(_ daemon: Daemon) -> Shutdown {

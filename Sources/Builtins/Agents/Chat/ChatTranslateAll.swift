@@ -206,7 +206,7 @@ extension ChatModel {
         turn.role == .agent && turn.printed == nil && settled[turn.id] != turn.text
     }
 
-    func readingPair(_ blocks: [ChatMarkdown.Block]) -> ChatTranslation.Pair? {
+    private func readingPair(_ blocks: [ChatMarkdown.Block]) -> ChatTranslation.Pair? {
         guard let to = readsIn,
             let from = ChatTranslation.language(blocks, Locale.preferredLanguages + [to.minimalIdentifier]),
             from.languageCode != to.languageCode, !unread.contains(from)

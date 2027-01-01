@@ -40,6 +40,8 @@ final class ChatHost: NSHostingView<ChatView> {
         if window == nil {
             glance?.leave()
             rootView.model.voice.left(rootView.model)
+        } else {
+            rootView.model.voice.came(rootView.model)
         }
         if let keys { NSEvent.removeMonitor(keys) }
         keys = window.flatMap { _ in

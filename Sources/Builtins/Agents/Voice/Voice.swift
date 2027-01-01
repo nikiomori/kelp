@@ -2,134 +2,149 @@ import Core
 import DesignKit
 import Foundation
 import KelpKit
+import SpeechKit
 import os
 
-/// Talking with agents. What is said into the microphone is written in a chat's field as it comes, and a chat can have
-/// its agent's replies read aloud. Then it is a conversation: a pause sends what was said, and once the reply was read
-/// the microphone is on again. All of it happens on this Mac. One chat has the microphone at a time, and one the voice.
-/// Limit: the microphone is off while a reply is read, or it would hear that. Its button, or ⎋, ends the reading.
+/// Talking with agents. What is said into the microphone is written in a chat's field as it comes, and in a call
+/// (`Call`) agent and user speak with each other. It is heard, and spoken, on this Mac. One chat at a time has the
+/// microphone.
 @MainActor
 @Observable
 final class Voice {
     static func of(_ app: AppModel) -> Voice { app.part { Voice(app) } }
 
-    enum Ear: Equatable { case starting, downloading, listening }
-    /// What the microphone does, and for which chat. nil while it is off.
-    private(set) var ear: Ear? { didSet { CallWatch.isOurs = ear != nil } }
+    enum Ear: Equatable { case starting, downloading(Double), listening }
+    /// What the microphone does for a chat's field, and for which chat's. nil while it is off.
+    private(set) var ear: Ear? { didSet { noteOurs() } }
     private(set) var hearing: String?
     /// The language it listens in.
-    private(set) var language: Locale.Language?
-    /// The chat whose replies are read aloud, and whether one is read now.
-    private(set) var aloud: String?
-    private(set) var isSpeaking = false
+    private(set) var language: String?
+    private(set) var call: Call? { didSet { noteOurs() } }
+    /// The chat of the call isn't on screen.
+    private(set) var isAway = false
 
     @ObservationIgnored private let app: AppModel
-    /// The chats of `hearing` and `aloud`, which go with their tabs.
+    /// The chat of `hearing`, which goes with its tab.
     @ObservationIgnored private weak var heard: ChatModel?
-    @ObservationIgnored private weak var voiced: ChatModel?
     @ObservationIgnored private var listening: Listening?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var waiting: Task<Void, Never>?
-    /// The pause came: what was heard goes to the agent once the last of it is written.
-    @ObservationIgnored private var sends = false
-    /// The last message was spoken, in answer to which the microphone comes on again, and what was asked before it.
-    @ObservationIgnored private var talked: (Bool, after: String?) = (false, nil)
-    @ObservationIgnored private var spoken = SpokenTurn()
-    @ObservationIgnored private var asked: String?
-    @ObservationIgnored private var queue: [AttributedString] = []
-    @ObservationIgnored private let watched: Watched
+    @ObservationIgnored private lazy var pill = CallPillPlace(self)
 
-    /// How long nobody speaks before the words are sent, and before the microphone goes off with none to send.
-    @ObservationIgnored var pause = Duration.seconds(2)
+    /// How long nobody speaks before the microphone goes off.
     @ObservationIgnored var silence = Duration.seconds(30)
-    /// The Mac's own recognizer and voices. nil where it has no recognizer that works without a server.
-    @ObservationIgnored var open: (@MainActor (Locale) -> Listening)? = Listening.mac
-    @ObservationIgnored var mouth: any Speaking = Mouth()
-
-    init(_ app: AppModel) {
-        self.app = app
-        watched = Watched(.conversation, in: app)
-        track(owner: self) { [weak self] in
-            self?.news
-        } changed: { [weak self] in
-            if let news = $0 { self?.take(news) }
-        }
-        // A chat on screen reads its conversation itself.
-        track(owner: self) { [weak self] in
-            self?.change
-        } changed: { [weak self] in
-            guard $0 != nil, let model = self?.voiced, model.field?.isOnScreen != true else { return }
-            Task { await model.follow() }
-        }
+    /// The Mac's microphone, and who speaks for an agent in a call. Tests have stand-ins.
+    @ObservationIgnored var open: @MainActor (_ language: String, _ names: String, _ speaks: Bool) -> Listening = {
+        Listening.on($0, names: $1, speaks: $2)
     }
+    @ObservationIgnored lazy var speaker: Call.Speaker = Call.speaker(app)
 
-    var canListen: Bool { open != nil }
+    init(_ app: AppModel) { self.app = app }
+
+    private func noteOurs() { CallWatch.isOurs = ear != nil || call != nil }
     func hears(_ model: ChatModel) -> Bool { hearing == model.id }
-    func reads(_ model: ChatModel) -> Bool { aloud == model.id }
+    func calls(_ model: ChatModel) -> Bool { call?.model.id == model.id }
 
-    // MARK: Listening
+    // MARK: Dictating
 
-    /// Turns the microphone on for a chat, or off: what was said stays in the field.
+    /// Turns the microphone on for a chat's field, or off: what was said stays there.
     func toggle(_ model: ChatModel) {
         guard hears(model) else { return listen(to: model) }
         if ear == .listening { listening?.finish() } else { stop() }
     }
 
     func listen(to model: ChatModel) {
-        guard let open, model.field?.isOnScreen == true else { return }
+        guard model.field?.isOnScreen == true else { return }
         stop()
-        hush()
-        let locale = VoiceLanguage.now
-        (heard, hearing, ear, language, sends) = (model, model.id, .starting, locale.language, false)
-        talked = (false, nil)
-        let listening = open(locale)
-        self.listening = listening
+        call?.end()
+        let code = VoiceLanguage.code, listening = open(code, model.namesToHear, false)
+        (heard, hearing, ear, language, self.listening) = (model, model.id, .starting, code, listening)
         task = Task { [weak self] in
             do {
                 for try await one in listening.words { self?.take(one) }
-                if !Task.isCancelled { self?.ended() }
+                if !Task.isCancelled { self?.stop() }
             } catch {
-                if !Task.isCancelled { self?.failed(error) }
+                guard !Task.isCancelled else { return }
+                self?.stop()
+                Self.tell(error)
             }
         }
     }
 
     private func take(_ one: Listening.Word) {
         switch one {
-        case .downloading: ear = .downloading
+        case .downloading(let part): ear = .downloading(part)
         case .ready:
             ear = .listening
-            wait(silence)
+            wait()
         case .said(let text, let isFinal):
             heard?.field?.prompt?.hear(text, isFinal: isFinal)
-            guard !sends else { return }
-            wait(talks ? pause : silence)
+            wait()
+        case .pause, .heard, .spoke: break
         }
     }
-    /// A pause sends what is in the field. What the agent asks is answered by hand: a word misheard would allow it.
-    private var talks: Bool { heard.map { reads($0) && $0.asks == nil && !$0.draft.isEmpty } == true }
-
-    private func wait(_ time: Duration) {
+    private func wait() {
         waiting?.cancel()
-        waiting = Task { [weak self, weak heard] in
-            guard await heard?.passed(time) == true, let self else { return }
-            sends = talks
-            listening?.finish()
+        waiting = Task { [weak self, weak heard, silence] in
+            if await heard?.passed(silence) == true { self?.listening?.finish() }
         }
     }
 
-    /// The microphone is off and all that was said is in the field.
-    private func ended() {
-        let model = heard, goes = sends && talks
-        stop()
-        guard goes, let model else { return speak() }
-        talked = (true, model.turnNow.asked)
-        model.field?.send()
+    /// Turns the microphone off at once.
+    private func stop() {
+        waiting?.cancel()
+        task?.cancel()
+        (heard, hearing, ear, language, listening, task, waiting) = (nil, nil, nil, nil, nil, nil, nil)
     }
 
-    private func failed(_ error: any Error) {
+    /// The field's text changed, and not by what was heard: it was typed in, or its message went.
+    func typed(_ model: ChatModel) { if hears(model) { stop() } }
+
+    /// A chat's view left the window: nobody would see that the microphone is on. A call goes on, and its pill shows
+    /// over what came instead.
+    func left(_ model: ChatModel) {
+        if heard === model { stop() }
+        if calls(model) { isAway = true }
+    }
+    func came(_ model: ChatModel) { if calls(model) { isAway = false } }
+    /// The chat is shown as its terminal, or its tab was made anew.
+    func moves(_ id: String, to model: ChatModel?) {
+        if hearing == id, heard !== model { stop() }
+        if let call, call.model.id == id { isAway = model == nil }
+    }
+
+    /// ⎋: turns the microphone off, or has the call be silent. False when ⎋ has something else to do as well.
+    func quiets(_ model: ChatModel) -> Bool {
+        if hears(model) {
+            toggle(model)
+            return true
+        }
+        guard calls(model), let call, call.isSpeaking else { return false }
+        call.hush()
+        return true
+    }
+
+    // MARK: Calling
+
+    /// Calls the chat's agent, or hangs up.
+    func toggleCall(_ model: ChatModel) {
+        if calls(model) { return call?.end() ?? () }
+        guard model.session != nil, model.beginning == nil else { return }
         stop()
-        speak()
+        call?.end()
+        let code = VoiceLanguage.code
+        guard SpeechModel.voice(code) != nil else { return Self.tell(VoiceTrouble.noVoice(code)) }
+        let call = Call(model, open(code, model.namesToHear, true), in: code, speaker: speaker) {
+            [weak self] ended, error in
+            if self?.call === ended { self?.call = nil }
+            if let error { Self.tell(error) }
+        }
+        (self.call, isAway) = (call, model.field?.isOnScreen != true)
+        _ = pill
+        call.start()
+    }
+
+    private static func tell(_ error: any Error) {
         guard let trouble = error as? VoiceTrouble else {
             Logger.kelp("voice").error("listening: \(error)")
             let why = AppModel.message(error)
@@ -142,136 +157,15 @@ final class Voice {
             trouble.words, style: .error,
             action: (String(localized: "Open System Settings"), { PreviewLinks.openOutside(settings) }))
     }
-
-    /// Turns the microphone off at once.
-    private func stop() {
-        waiting?.cancel()
-        task?.cancel()
-        (heard, hearing, ear, listening, task, waiting) = (nil, nil, nil, nil, nil, nil)
-    }
-
-    /// The field's text changed, and not by what was heard: it was typed in, or its message went.
-    func changed(_ model: ChatModel, _ text: String) {
-        if hears(model) {
-            stop()
-            talked = (text.isEmpty && reads(model), model.turnNow.asked)
-            speak()
-        } else if reads(model), !text.isEmpty {
-            talked = (false, nil)
-        }
-    }
-
-    /// A chat's view left the window: nobody would see that the microphone is on.
-    func left(_ model: ChatModel) {
-        guard hears(model), heard === model else { return }
-        stop()
-        speak()
-    }
-
-    // MARK: Reading aloud
-
-    /// Reads a chat's replies aloud from here on, or no more.
-    func read(_ model: ChatModel, _ on: Bool) {
-        guard on != reads(model) else { return }
-        hush()
-        talked = (false, nil)
-        (voiced, aloud, watched.key) = on ? (model, model.id, model.id) : (nil, nil, nil)
-        guard on else { return }
-        _ = spoken.new(model)   // what is there already was read by the user
-        asked = model.question
-    }
-    /// The chat is shown as its terminal, or its tab was made anew.
-    func moves(_ id: String, to model: ChatModel?) {
-        if hearing == id, heard !== model { stop() }
-        guard aloud == id else { return }
-        if let model { voiced = model } else { voiced.map { read($0, false) } }
-    }
-
-    /// ⎋: turns the microphone off, or ends the reading. False when ⎋ has something else to do as well.
-    func quiets(_ model: ChatModel) -> Bool {
-        if hears(model) {
-            toggle(model)
-            return true
-        }
-        guard reads(model), isSpeaking else { return false }
-        hush()
-        talked = (false, nil)
-        return !model.working
-    }
-
-    /// What a chat's reply is followed by, and what its conversation is read again for.
-    private struct News: Equatable {
-        var turn: [ChatModel.Turn], saying: [String], works: Bool, isOver: Bool, sent: [String], question: String?
-    }
-    private var news: News? {
-        guard aloud != nil, let model = voiced else { return nil }
-        return News(
-            turn: model.turnNow.said, saying: model.saying, works: model.working, isOver: model.isOver,
-            sent: model.sent, question: model.question)
-    }
-    private var change: Values<String?, Int, Bool>? {
-        guard let aloud, let model = voiced else { return nil }
-        return Values(app.latest(ConversationEvent.self, aloud)?.version, app.connections, model.isThrough)
-    }
-
-    private func take(_ news: News) {
-        guard let model = voiced else { return }
-        queue += spoken.new(model)
-        if news.question != asked {
-            asked = news.question
-            if let question = news.question { queue.append(AttributedString(question)) }
-        }
-        speak()
-    }
-
-    /// Reads what waits, one sentence after another, and then listens if the user was talking.
-    private func speak() {
-        guard ear == nil, !isSpeaking else { return }
-        guard !queue.isEmpty else { return answered() }
-        isSpeaking = true
-        Task {
-            while let next = queue.first, ear == nil, let model = voiced {
-                queue.removeFirst()
-                await mouth.say(SpokenTurn.words(await model.told(next)))
-            }
-            isSpeaking = false
-            if ear == nil, voiced != nil { speak() }
-        }
-    }
-    private func hush() {
-        queue = []
-        mouth.stop()
-    }
-
-    private func answered() {
-        guard talked.0, let model = voiced, model.isOver, !model.working, model.sent.isEmpty, model.asks == nil,
-            model.turnNow.asked != talked.after
-        else { return }
-        listen(to: model)
-    }
 }
 
 extension ChatModel {
     var voice: Voice { Voice.of(app) }
 
-    /// What the agent asks, to be read aloud. Of a permission it says only that: a command is no use to the ear.
-    var question: String? {
-        guard let asks, asks != .reply, let session else { return nil }
-        let name = app.catalog.name(session.agent)
-        // One with answers of its own is asked as a choice.
-        if asks == .permission || session.asksPermission || session.asksWhole != nil {
-            return String(localized: "\(name) needs your permission.")
-        }
-        let question = AskTold.of(app).line(session) ?? session.summary
-        return question.isEmpty ? String(localized: "\(name) asks something.") : question
-    }
-
-    /// A sentence in the language the chat is read in.
-    fileprivate func told(_ line: AttributedString) async -> AttributedString {
-        guard translates, !stuck, let translator, let pair = readingPair([.text(line, heading: nil)]) else {
-            return line
-        }
-        if let told = known[pair.to]?[line] { return told }
-        do { return try await ChatTranslation.learn([line], pair, by: translator)[line] ?? line } catch { return line }
+    /// What the chat is about, so that its names are understood: the project, its branch, and the last messages, where
+    /// the words are that come up again.
+    var namesToHear: String {
+        let said = turns.suffix(4).map { String($0.text.prefix(1500)) }
+        return ([app.projectName(session?.worktreeId) ?? "", session?.title ?? ""] + said).joined(separator: " ")
     }
 }

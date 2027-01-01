@@ -33,6 +33,9 @@ if [ "$CH" != dev ] && [ -d "/Volumes/$NAME" ]; then echo "Eject the $NAME disk 
 # Built again when scripts/build-ghostty.sh or a patch of Ghostty's changed since (its kelp-stamp says from what).
 stamp=$(cat scripts/build-ghostty.sh scripts/ghostty-patches/*.patch(N) | shasum | cut -c1-40)
 [ "$(cat Vendor/GhosttyKit.xcframework/kelp-stamp 2>/dev/null)" = "$stamp" ] || scripts/build-ghostty.sh
+# So is what it hears and speaks with.
+stamp=$(cat scripts/build-voice.sh scripts/voice/**/*(.) | shasum | cut -c1-40)
+[ "$(cat Vendor/KelpVoice.xcframework/kelp-stamp 2>/dev/null)" = "$stamp" ] || scripts/build-voice.sh
 # SWIFT_FLAGS: more for swift build (CI: --build-system swiftbuild).
 swift build -c "$CONFIG" "${ARCHS[@]}" "${DEBUG_INFO[@]}" ${=SWIFT_FLAGS:-}
 BIN=$(swift build -c "$CONFIG" "${ARCHS[@]}" "${DEBUG_INFO[@]}" ${=SWIFT_FLAGS:-} --show-bin-path)
@@ -108,7 +111,7 @@ for b in "$BIN"/*.bundle(N); do cp -R "$b" "$APP/Contents/Resources/"; done
 scripts/strings.sh install "$APP/Contents/Resources"   # English, Russian, German, Spanish, Japanese, Chinese
 # The About panel shows Credits.html: the licenses of the code shipped inside, which they ask every copy to carry.
 { print '<pre style="font: 10px Menlo; white-space: pre-wrap">'
-  for d in Vendor/GhosttyKit.xcframework Sources/KelpKit/Resources/AgentLogos .build/checkouts/${^${(f)"$(sed -nE 's|.*"location" : ".*/([^/]+)".*|\1|p' Package.resolved)"}%.git}; do
+  for d in Vendor/GhosttyKit.xcframework Vendor/KelpVoice.xcframework Sources/KelpKit/Resources/AgentLogos .build/checkouts/${^${(f)"$(sed -nE 's|.*"location" : ".*/([^/]+)".*|\1|p' Package.resolved)"}%.git}; do
     for f in $d/LICENSE*(N[1]); do print "<b>${d:t:r}</b>"; sed 's/&/\&amp;/g; s/</\&lt;/g' "$f"; print; done
   done; print '</pre>'; } > "$APP/Contents/Resources/Credits.html"
 if [ -n "${SIGN_ID:-}" ]; then

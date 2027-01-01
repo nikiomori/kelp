@@ -1,0 +1,23 @@
+# What Kelp hears and speaks with, as one static library (scripts/build-voice.sh): TinyASR, Telegram's speech recognizer,
+# and Pokka, a neural voice. Both Apache-2.0. The models aren't in it: Kelp downloads them when they are first needed.
+[package]
+name = "kelp-voice"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "kelpvoice"
+crate-type = ["staticlib"]
+
+[dependencies]
+# Beside this crate's copy in the build's cache: scripts/build-voice.sh takes their sources there, at commits it pins. As git
+# dependencies cargo would take TinyASR's whole history, 2 GB of models.
+tinyasr = { path = "../tinyasr", features = ["c-api"] }
+pokka-core = { path = "../pokka/rust/pokka-core" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"

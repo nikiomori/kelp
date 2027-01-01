@@ -28,7 +28,10 @@ import Testing
             "a regex only matched once made: the program it compiles on first use is stored atomically",
         "Sources/Builtins/Files/FileNode.swift: FileNode":
             "a tree built off the main actor (`FileNode.update`) and handed over whole: read and changed on main only",
-        "Sources/Builtins/Agents/Voice/Listening.swift: Microphone": "`queue`: the engine starts and stops there only"
+        "Sources/SpeechKit/Ears.swift: Ears": "the recognizer's library, called on its own `queue` only",
+        "Sources/SpeechKit/Mouth.swift: Mouth": "the voice's library, called on its own `queue` only",
+        "Sources/SpeechKit/SoundLine.swift: SoundLine": "the audio engine and all that changes: `queue`'s alone",
+        "Sources/SpeechKit/SpeechModel.swift: Watch": "a closure that is Sendable, and nothing that changes"
     ]
     // Up to the declaration's brace, so a conformance wrapped onto a line of its own counts too.
     let declaration = try NSRegularExpression(
@@ -63,7 +66,7 @@ import Testing
         "Sources/KelpKit/App/MenuLeaves.swift: bar": "the menu itself, asked for its keys on the main thread",
         "Sources/KelpKit/App/Updates.swift: install":
             "Sparkle's block, called on the main thread where it was handed over",
-        "Sources/Builtins/Agents/Voice/Listening.swift: left":
+        "Sources/SpeechKit/SoundLine.swift: left":
             "one piece of sound, which the converter asks for at once and on the thread that called it"
     ]
     let unsafe = named(

@@ -60,6 +60,14 @@ jobs:
       - if: steps.ghostty.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with: { path: "Vendor/GhosttyKit.xcframework\nVendor/GhosttyVt.xcframework", key: "ghostty-${{ hashFiles('scripts/build-ghostty.sh', 'scripts/ghostty-patches/**') }}" }
+      - id: voice
+        uses: actions/cache/restore@v6
+        with: { path: Vendor/KelpVoice.xcframework, key: "voice-${{ hashFiles('scripts/build-voice.sh', 'scripts/voice/**') }}" }
+      - if: steps.voice.outputs.cache-hit != 'true'
+        run: scripts/build-voice.sh
+      - if: steps.voice.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with: { path: Vendor/KelpVoice.xcframework, key: "voice-${{ hashFiles('scripts/build-voice.sh', 'scripts/voice/**') }}" }
       - id: image
         run: echo "kind=build-$XCODE-${{ matrix.cache }}-$ImageVersion-" >> "$GITHUB_OUTPUT"
       - id: restore
