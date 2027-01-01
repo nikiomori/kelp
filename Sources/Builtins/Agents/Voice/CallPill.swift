@@ -125,17 +125,22 @@ final class CallPillPlace {
         guard let voice, let call = voice.call, voice.isAway,
             let content = (window?.isVisible == true ? window : NSApp.mainWindow)?.contentView
         else { return }
-        let app = call.model.app, id = call.model.id
-        let card = FloatingCard(
-            NSHostingView(
-                rootView: CallPill(call: call) { app.workbench.focus(session: id) }.frame(width: Metrics.pageNarrow)),
-            radius: Metrics.radiusXL)
+        card = Self.put(call, in: content)
+    }
+
+    static func put(_ call: Call, in content: NSView) -> NSView {
+        let pill = NSHostingView(
+            rootView: CallPill(call: call) { [app = call.model.app, id = call.model.id] in
+                app.workbench.focus(session: id)
+            }
+            .frame(width: Metrics.pageNarrow))
+        let card = FloatingCard(pill, radius: Metrics.radiusXL)
         card.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(card)
         NSLayoutConstraint.activate([
             card.centerXAnchor.constraint(equalTo: content.centerXAnchor),
             card.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -Metrics.sheetInset)
         ])
-        self.card = card
+        return card
     }
 }

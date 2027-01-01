@@ -27,7 +27,7 @@ final class Call {
     private(set) var hearing = ""
     /// How loud it is, the user or Kelp, as the pill draws it: the last few moments, newest last.
     private(set) var loudness = [Float](repeating: 0, count: Call.moments)
-    static let moments = 24
+    static let moments = 14
     /// What was said waits for an answer.
     var isThinking: Bool { asking?.said != nil }
 
@@ -76,7 +76,7 @@ final class Call {
         /// After the recognizer says that they are through: its last words may come a moment later.
         var paused = Duration.milliseconds(60)
         /// After the last word, when the recognizer doesn't say that they are through.
-        var through = Duration.seconds(2)
+        var through = Duration.milliseconds(1500)
         /// After a thought was left open.
         var open = Duration.seconds(6)
         /// Of silence while the agent works, before the next word about it: the last one again and again.
