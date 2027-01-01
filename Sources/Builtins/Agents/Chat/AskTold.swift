@@ -81,7 +81,7 @@ final class AskTold {
     }
 
     /// The question as a row has it, on one line. nil where that is what the agent wrote.
-    func line(_ session: Session) -> String? { said(by: session)[session.summary].map(Hooks.asked) }
+    func line(_ session: Session) -> String? { said(by: session)[session.summary].map(AskLine.short) }
 
     /// `answer` as `said` has it.
     static func answer(_ answer: String, _ said: [String: String]) -> String {

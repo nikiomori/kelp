@@ -1,7 +1,7 @@
 import Foundation
 
 /// What an agent is doing with a task, worked out from its chats (never stored): the most urgent of them.
-public enum TaskWork: Int, Comparable, Sendable {
+public enum TaskWork: Int, Sendable {
     /// No chat, or none that's on.
     case none
     /// Its chats are done or stopped: the work waits for the person's look.
@@ -13,8 +13,6 @@ public enum TaskWork: Int, Comparable, Sendable {
     /// A chat asks the person something.
     case asks
 
-    public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
-
     /// The work of a task whose chats are `chats` (missing ones are gone and count for nothing).
     public static func of(_ chats: [Session]) -> TaskWork {
         chats.map { chat -> TaskWork in
@@ -24,8 +22,11 @@ public enum TaskWork: Int, Comparable, Sendable {
             case .working, .paused: .working
             case .done, .idle, .exited: .review
             }
-        }.max() ?? .none
+        }.max { $0.rawValue < $1.rawValue } ?? .none
     }
+
+    /// The chat that matters most: one that asks, then fails, then works.
+    public static func lead(of chats: [Session]) -> Session? { chats.max { of([$0]).rawValue < of([$1]).rawValue } }
 }
 
 /// One task as the lists show it: the line, its page and project, and the work of its chats.
@@ -156,13 +157,6 @@ public enum TaskViews {
     /// The tags in use on open lines, most used first.
     public static func tags(_ rows: [TaskRow]) -> [String] {
         rows.filter { $0.task.state == .open }.flatMap(\.tags).byCount()
-    }
-}
-
-extension Sequence<String> {
-    /// Each value once, the most frequent first, then by name: a list's projects, kinds or tags.
-    public func byCount() -> [String] {
-        Dictionary(map { ($0, 1) }, uniquingKeysWith: +).sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
     }
 }
 

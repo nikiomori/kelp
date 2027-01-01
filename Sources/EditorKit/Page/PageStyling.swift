@@ -1,4 +1,5 @@
 import AppKit
+import CoreBasics
 import DesignKit
 import Markdown
 
@@ -220,13 +221,6 @@ extension EditorTextView {
 
     /// The editor this is the text of.
     var editor: CodeEditor? { delegate as? CodeEditor }
-}
-
-extension [NSRange] {
-    fileprivate func reduceUnion() -> NSRange? {
-        guard let first else { return nil }
-        return dropFirst().reduce(first, NSUnionRange)
-    }
 }
 
 extension CodeEditor {

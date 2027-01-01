@@ -1,4 +1,5 @@
 import AppKit
+import CoreBasics
 import Markdown
 
 /// A Markdown text shown as a page (`CodeEditor.showsPage`): which of its characters aren't shown, and which stand for
@@ -311,16 +312,11 @@ extension EditorTextView {
             return
         }
         let look = storage.attributes(at: characters.location, effectiveRange: nil)
-        baseline.pointee -= look[.pageLift] as? CGFloat ?? 0
+        baseline.pointee -= look[PageKey.pageLift] as? CGFloat ?? 0
         // The caret is as high as the used part of a line: as its words, not as the line.
         let caret = min((look[.font] as? NSFont).map(PageLook.caret) ?? .infinity, used.pointee.height)
         used.pointee.origin.y += ((used.pointee.height - caret) / 2).rounded()
         used.pointee.size.height = caret
     }
     // swiftlint:enable function_parameter_count
-}
-
-extension NSAttributedString.Key {
-    /// How far a row's words stand over the bottom of their line, for the text to be in its middle.
-    static let pageLift = NSAttributedString.Key("kelpPageLift")
 }

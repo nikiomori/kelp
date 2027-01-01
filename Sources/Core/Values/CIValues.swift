@@ -113,9 +113,10 @@ public enum CIRuns {
 
     /// A branch's CI state as one mark, ordered from least to most pressing. When two sources disagree (the branch's
     /// runs and its PR's checks), the greater state wins.
-    public enum State: Int, Sendable, Comparable {
+    public enum State: Int, Sendable {
         case passed, running, waiting, failed
-        public static func < (lhs: State, rhs: State) -> Bool { lhs.rawValue < rhs.rawValue }
+        /// The most pressing of them.
+        public static func worst(of states: [State]) -> State? { states.max { $0.rawValue < $1.rawValue } }
     }
     /// Returns the state to show, judged from the newest run of each workflow. It is failed if any run failed.
     /// Otherwise it is waiting if a run waits for someone's approval (`Run.waits`). Otherwise it is running if a run

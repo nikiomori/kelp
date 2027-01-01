@@ -50,7 +50,7 @@ enum ApprovalSource: Sendable, Equatable {
         default: return nil
         }
         let question = Hooks.permissionAsk(payload)
-        guard Hooks.shownWhole(question), ApprovalMenu.isComplete(question) else { return nil }
+        guard AskLine.isWhole(question), ApprovalMenu.isComplete(question) else { return nil }
         return .tool(question: question, command: command)
     }
 }

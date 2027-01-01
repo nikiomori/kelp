@@ -86,3 +86,34 @@ extension JSONEncoder {
         return encoder
     }
 }
+
+extension JSONValue {
+    public static func obj(_ kv: KeyValuePairs<String, JSONValue>) -> JSONValue {
+        var fields: [String: JSONValue] = [:]
+        for (key, value) in kv { fields[key] = value }
+        return .object(fields)
+    }
+}
+extension JSONValue: ExpressibleByStringLiteral {
+    public init(stringLiteral value: String) { self = .string(value) }
+}
+extension JSONValue: ExpressibleByIntegerLiteral {
+    public init(integerLiteral value: Int) { self = .int(value) }
+}
+extension JSONValue: ExpressibleByBooleanLiteral {
+    public init(booleanLiteral value: Bool) { self = .bool(value) }
+}
+
+extension JSONValue {
+    /// The value as text: a string as it is, a whole number without ".0", null as nothing, anything else as JSON.
+    public var shown: String {
+        switch self {
+        case .string(let text): text
+        case .int(let number): String(number)
+        case .double(let number): String(format: number == number.rounded() ? "%.0f" : "%g", number)
+        case .bool(let flag): flag ? "true" : "false"
+        case .null: ""
+        default: (try? String(data: JSONEncoder().encode(self), encoding: .utf8)) ?? ""
+        }
+    }
+}

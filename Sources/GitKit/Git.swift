@@ -375,9 +375,3 @@ enum RepoFilters {
         }
     }
 }
-
-extension String {
-    /// The entries of git's `-z` output, split at each NUL byte. Byte by byte: a split by Character weighs every
-    /// grapheme, and was 7× slower on a status of 8,500 untracked files.
-    func nulFields() -> [Substring] { utf8.split(separator: 0).map { Substring($0) } }
-}

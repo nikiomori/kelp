@@ -1,4 +1,5 @@
 import AppKit
+import CoreBasics
 import DesignKit
 
 /// ⌘F in a code editor, floating at its top right. It matches as you type and shows the count and every match. ↩ / ⇧↩

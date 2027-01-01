@@ -1,3 +1,4 @@
+import CoreBasics
 import Foundation
 
 extension PageMap {
@@ -69,24 +70,4 @@ extension PageMap.Row {
 
 extension PageMap.Span {
     func moved(_ by: Int) -> Self { .init(range: range.moved(by), inner: inner.moved(by), style: style) }
-}
-
-extension Character {
-    /// Whether it ends a line of Markdown: "\n", or Windows' "\r\n", which is one character here. `isNewline` is more:
-    /// a form feed or U+2028, which stand inside a line.
-    var endsLine: Bool { self == "\n" || self == "\r\n" }
-}
-
-extension NSString {
-    /// A part of it, as a String of Swift's own: one over a text view's text gives its characters one by one, and a key
-    /// asks for every table's.
-    fileprivate func copied(_ range: NSRange) -> String {
-        var units = [unichar](repeating: 0, count: range.length)
-        getCharacters(&units, range: range)
-        return String(decoding: units, as: UTF16.self)
-    }
-}
-
-extension NSRange {
-    func moved(_ by: Int) -> NSRange { NSRange(location: location + by, length: length) }
 }

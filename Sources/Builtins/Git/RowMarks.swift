@@ -99,10 +99,10 @@ extension RowMarks {
     func state(_ id: String) -> CIRuns.State? {
         // A folder of repositories (`RepoKey`) has the most pressing of theirs.
         if let repos = app.latest(GitEvent.self, id)?.repos {
-            return repos.compactMap { state(RepoKey.of(id, $0)) }.max()
+            return .worst(of: repos.compactMap { state(RepoKey.of(id, $0)) })
         }
         let ci = app.latest(CIEvent.self, id)?.result.flatMap { CIRuns.state($0.runs) }
-        return [ci, app.latest(PREvent.self, id)?.pr.flatMap { CIRuns.state($0.checks) }].compactMap { $0 }.max()
+        return .worst(of: [ci, app.latest(PREvent.self, id)?.pr.flatMap { CIRuns.state($0.checks) }].compactMap { $0 })
     }
     /// The mark beside a folder in the sidebar (and the ⌃Tab switcher), showing a pass only while the folder hasn't
     /// been on screen.

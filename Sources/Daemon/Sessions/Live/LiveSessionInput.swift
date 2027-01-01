@@ -62,7 +62,7 @@ extension LiveSession.State {
     /// nothing typed and unsent, because the Enter would send their half line. A resting agent about to be opened again
     /// (`ChatReopening`) doesn't get it: it's for the one that comes. What waited for an answer goes in first.
     func readyForText(submits: Bool, closes: Bool = false) -> Bool {
-        let opensAgain = record.due != nil && [.done, .idle, .error].contains(record.status)
+        let opensAgain = AgentTuning.due(record) != nil && [.done, .idle, .error].contains(record.status)
         return !kept.draftWaiting && !(submits && (opensAgain || !kept.typing.isEmpty)) && !answerCame
             && (atPrompt || closes && leftOpen != nil)
     }

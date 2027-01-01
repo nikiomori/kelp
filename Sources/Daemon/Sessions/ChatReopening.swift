@@ -20,11 +20,11 @@ struct ChatReopening {
         return try await openAtRest(change.id)
     }
 
-    /// Opens the chat again with what is due (`Session.due`) as soon as it rests, under the same id: its tab, its name
-    /// and what is typed for it meanwhile stay. False when the agent didn't come up with it; it is back as it was then.
-    /// When opening it would lose something, it stays as it is, and the error says what.
+    /// Opens the chat again with what is due (`AgentTuning.due`) as soon as it rests, under the same id: its tab, its
+    /// name and what is typed for it meanwhile stay. False when the agent didn't come up with it; it is back as it was
+    /// then. When opening it would lose something, it stays as it is, and the error says what.
     func openAtRest(_ id: String) async throws -> Bool {
-        while let ls = try await running(id), let due = ls.snapshot.due {
+        while let ls = try await running(id), let due = AgentTuning.due(ls.snapshot) {
             if ls.state.withLock({ $0.rests && $0.heardAll }) {
                 do { return try await sessions.offloads.run { try reopen(ls, due) } } catch is Busy {} catch {
                     try await sessions.offloads.run {
@@ -47,7 +47,7 @@ struct ChatReopening {
     /// Goes on waiting for a chat taken over from the kelpd this one replaced.
     func waitAgain(_ ls: LiveSession) {
         let session = ls.snapshot
-        guard session.due != nil else { return }
+        guard AgentTuning.due(session) != nil else { return }
         _ = Task {
             do { _ = try await openAtRest(session.id) } catch {
                 Log.session.error("\(session.id, privacy: .public) wasn't opened again: \(error.rpcMessage)")
@@ -73,7 +73,7 @@ struct ChatReopening {
             asked.newer = try AgentsModels(agent: tuning.rawValue, worktreeId: old.worktreeId)
                 .newer(than: model, sessions.setup)
         }
-        guard ls.snapshot.due == due else { throw Busy() }   // more was chosen meanwhile, and goes with it
+        guard AgentTuning.due(ls.snapshot) == due else { throw Busy() }   // more was chosen meanwhile, and goes with it
         if leaves { try leavePlan(ls, tuning) }
         return try startAgain(
             ls, tuning.argv(old.argv, conversation: conversation, asked),

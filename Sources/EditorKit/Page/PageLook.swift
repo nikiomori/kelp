@@ -122,7 +122,7 @@ struct PageLook: Equatable {
         let lift = max(0, ((height - (font.ascender - font.descender)) / 2).rounded())
         let isQuiet = row.quote > 0 || row.kind == .source || row.kind == .heading(6)
         var look: [NSAttributedString.Key: Any] = [
-            .font: font, .foregroundColor: isQuiet ? muted : text, .paragraphStyle: style, .pageLift: lift
+            .font: font, .foregroundColor: isQuiet ? muted : text, .paragraphStyle: style, PageKey.pageLift: lift
         ]
         if case .heading = row.kind { look[.kern] = -0.01 * font.pointSize }
         return look

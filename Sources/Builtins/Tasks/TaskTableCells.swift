@@ -101,8 +101,7 @@ private final class TaskAgentCell: NSView {
 
     func show(_ app: AppModel, _ row: TaskRow) {
         let chats = (row.task.chats ?? []).compactMap(app.session)
-        // The chat that matters most: one that asks, then fails, then works; the newest otherwise.
-        let chat = chats.max { TaskWork.of([$0]) < TaskWork.of([$1]) } ?? chats.last
+        let chat = TaskWork.lead(of: chats)
         stack.isHidden = chat == nil
         mark.show(chat, fades: id == row.id)
         id = row.id

@@ -38,7 +38,7 @@ final class WrappingContainer: NSTextContainer {
         }
         if isWritten, let storage = layoutManager?.textStorage, index < storage.length {
             // A line its author broke stays whole while there's room; a longer one wraps at the page's column.
-            guard let width = storage.attribute(.writtenWidth, at: index, effectiveRange: nil) as? CGFloat,
+            guard let width = storage.attribute(PageKey.writtenWidth, at: index, effectiveRange: nil) as? CGFloat,
                 width > size.width
             else { return rect }
             rect.size.width = min(rect.width, PageLook.column - rect.minX)

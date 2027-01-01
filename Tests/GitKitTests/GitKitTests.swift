@@ -401,7 +401,7 @@ func fuzzy(_ path: String, _ query: String) -> Int? {
             + "1 .M N... 100644 100644 100644 a b edited.swift\0"
             + "u UU N... 100644 100644 100644 100644 a b c conflict.swift\0"
             + "? new.swift\0")
-    let g = parsed.grouped
+    let g = ChangeGroups(parsed)
     #expect(g.merge.map(\.path) == ["conflict.swift"])
     #expect(g.staged.map(\.path) == ["both.swift", "staged.swift"])
     #expect(g.changes.map(\.path) == ["both.swift", "edited.swift", "new.swift"])   // a file edited on both sides is in both lists

@@ -563,7 +563,7 @@ func returnIsNeverALastingYes(_ labels: [String], marked: Int?, taken: String?) 
     let question = "Which " + String(repeating: "long ", count: 40) + "way?"
     let told = "Какой " + String(repeating: "длинный ", count: 40) + "путь?"
     var session = Session(cwd: "/p", command: "claude", agent: "claude", status: .waiting)
-    (session.questions, session.summary) = ([.init(question: question, options: [])], Hooks.asked(question))
+    (session.questions, session.summary) = ([.init(question: question, options: [])], AskLine.short(question))
     let said = session.asks(in: [question: told])
     #expect(said == [question: told, session.summary: String(told.prefix(125)) + "…"])
     #expect(session.asks(in: [:]).isEmpty)

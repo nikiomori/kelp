@@ -246,20 +246,3 @@ private struct Envelope: DecodableWithConfiguration {
 private struct Params: Decodable { var params: JSONValue? }
 /// A reply's result as the caller's type, decoded from the line in one pass.
 private struct ResultOf<R: Decodable>: Decodable { let result: R }
-
-extension JSONValue {
-    public static func obj(_ kv: KeyValuePairs<String, JSONValue>) -> JSONValue {
-        var fields: [String: JSONValue] = [:]
-        for (key, value) in kv { fields[key] = value }
-        return .object(fields)
-    }
-}
-extension JSONValue: ExpressibleByStringLiteral {
-    public init(stringLiteral value: String) { self = .string(value) }
-}
-extension JSONValue: ExpressibleByIntegerLiteral {
-    public init(integerLiteral value: Int) { self = .int(value) }
-}
-extension JSONValue: ExpressibleByBooleanLiteral {
-    public init(booleanLiteral value: Bool) { self = .bool(value) }
-}

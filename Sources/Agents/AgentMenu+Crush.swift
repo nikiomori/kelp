@@ -5,9 +5,6 @@ import Foundation
 // also takes a letter, wherever the cursor is.
 
 extension AgentMenu {
-    /// What Crush reports of every permission, which its dialog says better.
-    public static let crushsReport = "Permission required"
-
     static func crush(_ screen: String) -> AgentMenu? {
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false)
         return permission(rows) ?? newFolder(rows)
@@ -129,7 +126,7 @@ extension AgentMenu {
         var menu = AgentMenu(options: [])
         (menu.isForm, menu.isAway) = (true, hint.contains("tab answer"))
         if let one {
-            menu.question = Hooks.asked(one.question.question)
+            menu.question = AskLine.short(one.question.question)
             menu.words = [one.question.question, one.about].filter { !$0.isEmpty && $0 != menu.question }
             menu.options = one.question.options.map { Option(label: $0.label, note: $0.about) }
         }

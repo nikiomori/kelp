@@ -209,7 +209,7 @@ extension SessionChoose: Handled {
             return true
         }
         // A question cut short (a long or many-line command) is answered where it shows whole: in the agent's dialog.
-        if unseen || question.map(Hooks.shownWhole) == false && whole == nil { return false }
+        if unseen || question.map(AskLine.isWhole) == false && whole == nil { return false }
         // oh-my-pi has no "no" to its plan but Esc, which closes its review: the agent waits for what the user says.
         if answer == "deny", ls.snapshot.agent == "omp", ls.snapshot.summary == PlanAsk.question,
             question == nil || question == PlanAsk.question

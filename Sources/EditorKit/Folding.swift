@@ -1,4 +1,5 @@
 import AppKit
+import CoreBasics
 import DesignKit
 
 /// Folding by indentation, as VS Code does for most languages. A line whose next lines go in further can hide them

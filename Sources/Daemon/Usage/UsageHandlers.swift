@@ -68,8 +68,7 @@ extension UsageAgents: Handled {
         }
         .sorted { ($0.day, $0.agent) < ($1.day, $1.agent) }
         let agents = Dictionary(grouping: rows, by: \.agent).map { id, rs in
-            // a group is never empty
-            let tokens = rs.dropFirst().reduce(rs[0].row.tally.tokens) { $0 + $1.row.tally.tokens }
+            let tokens = TokenCounts.sum(rs.lazy.map(\.row.tally.tokens))
             let costs = rs.compactMap { AgentUsage.costs($0.row.model, $0.row.tally.tokens, $0.row.tally.cost) }
             return Agent(
                 id: id, cost: rs.reduce(0) { $0 + $1.row.tally.cost }, tokens: tokens.total, input: tokens.input,

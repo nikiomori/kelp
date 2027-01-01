@@ -1,3 +1,4 @@
+import CoreBasics
 import Foundation
 
 /// Reading a text again after an edit: a key on a long page reads the blocks around it, not the page.
@@ -14,7 +15,7 @@ extension PageMap {
     /// those two still reads as it did, so does all that follows it. Nil when that can't be told.
     func patched(_ text: NSString, _ edited: NSRange, _ delta: Int, written: Bool) -> PageMap? {
         guard !isTied, let last = rows.last, NSMaxRange(last.range) + delta == text.length else { return nil }
-        let past = NSMaxRange(edited), below = rows.firstIndex(past: { $0.range.location + delta >= past })
+        let past = NSMaxRange(edited), below = rows.partitionPoint({ $0.range.location + delta < past })
         let over = (0...row(at: edited.location)).reversed().lazy.compactMap { index in
             start(index, in: text).flatMap { NSMaxRange($0) < edited.location ? (row: index, at: $0.location) : nil }
         }.first
@@ -59,12 +60,12 @@ extension PageMap {
             map.rows += rows[(under.row + 1)...].map { $0.moved(delta) }
         }
         map.spans =
-            spans[..<spans.firstIndex(past: { $0.range.location >= from })]
+            spans[..<spans.partitionPoint({ $0.range.location < from })]
             + read.spans.map { $0.moved(from) }.prefix { $0.range.location < until }
-            + spans[spans.firstIndex(past: { $0.range.location >= after })...].map { $0.moved(delta) }
+            + spans[spans.partitionPoint({ $0.range.location < after })...].map { $0.moved(delta) }
         map.joins =
             joins.prefix { $0 < from } + read.joins.map { $0 + from }.prefix { $0 < until }
-            + joins[joins.firstIndex(past: { $0 >= after })...].map { $0 + delta }
+            + joins[joins.partitionPoint({ $0 < after })...].map { $0 + delta }
         map.hidden = NSRange.joined(
             hidden.cut(0, from) + read.hidden.map { $0.moved(from) }.cut(from, until)
                 + hidden.cut(after, .max).map { $0.moved(delta) })
@@ -105,20 +106,5 @@ extension PageMap {
             return line
         }
         return nil
-    }
-}
-
-extension NSRange {
-    /// This range with another start.
-    fileprivate func from(_ start: Int) -> NSRange { NSRange(location: start, length: NSMaxRange(self) - start) }
-}
-
-extension [NSRange] {
-    /// The parts of these ranges between two places.
-    fileprivate func cut(_ from: Int, _ to: Int) -> [NSRange] {
-        compactMap { range in
-            let start = Swift.max(range.location, from), end = Swift.min(NSMaxRange(range), to)
-            return start < end ? NSRange(location: start, length: end - start) : nil
-        }
     }
 }

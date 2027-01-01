@@ -18,7 +18,7 @@ public final class UsageIndex: Sendable {
         public var turns: Int?
 
         mutating func add(_ entry: UsageEntry, cost: Double) {
-            tokens += entry.tokens
+            tokens.add(entry.tokens)
             self.cost += cost
             calls = (calls ?? 0) + 1
             if entry.endsTurn { turns = (turns ?? 0) + 1 }
@@ -148,7 +148,7 @@ public final class UsageIndex: Sendable {
         guard let blockStart = start, now < blockStart + ClaudeUsage.blockLength else { return nil }
         return ClaudeUsage.Block(
             start: blockStart, end: blockStart + ClaudeUsage.blockLength,
-            tokens: inBlock.reduce(TokenCounts()) { $0 + $1.tally.tokens },
+            tokens: .sum(inBlock.lazy.map(\.tally.tokens)),
             estimatedCostUSD: inBlock.reduce(0) { $0 + $1.tally.cost }, models: Set(inBlock.map(\.model)).sorted())
     }
 
@@ -226,7 +226,7 @@ public final class UsageIndex: Sendable {
         let first = day(from), last = day(to)
         let in_ = rows.filter { $0.day >= first && $0.day <= last }
         return ClaudeUsage.Block(
-            start: from, end: to, tokens: in_.reduce(TokenCounts()) { $0 + $1.tally.tokens },
+            start: from, end: to, tokens: .sum(in_.lazy.map(\.tally.tokens)),
             estimatedCostUSD: in_.reduce(0) { $0 + $1.tally.cost }, models: Set(in_.map(\.model)).sorted())
     }
 

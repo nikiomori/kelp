@@ -92,8 +92,7 @@ final class TaskCell: NSView, Hoverable {
         if task.state == .cancelled { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         name.attributedStringValue = NSAttributedString(string: task.title, attributes: attributes)
         line.stringValue = place
-        // The chat that matters most: one that asks, then fails, then works; the newest otherwise.
-        let chat = chats.max { TaskWork.of([$0]) < TaskWork.of([$1]) } ?? chats.last
+        let chat = TaskWork.lead(of: chats)
         face.image = chat.flatMap { app.catalog.icon($0.agent, size: Metrics.iconSmall) }
         face.isHidden = face.image == nil
         mark.show(chat, fades: id == row.id)   // a board's card takes another task as it stands

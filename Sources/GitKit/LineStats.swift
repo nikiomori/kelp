@@ -14,7 +14,7 @@ extension Git {
     public static func lineStats(
         _ cwd: String, of changes: [FileChange], sections: Bool, remotes: Remotes
     ) throws -> (all: LineStats, staged: LineStats?, unstaged: LineStats?) {
-        let tracked = changes.filter { !$0.untracked }, groups = changes.grouped
+        let tracked = changes.filter { !$0.untracked }, groups = ChangeGroups(changes)
         // The new files are those the status listed, unless it listed only the first `FileChange.limit`.
         let untracked = changes.count < FileChange.limit ? changes.filter(\.untracked).map(\.path) : nil
         let files = tracked.isEmpty && untracked != nil ? [] : try sinceHead(cwd, remotes)

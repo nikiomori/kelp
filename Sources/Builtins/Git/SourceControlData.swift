@@ -117,7 +117,7 @@ extension SourceControlController {
         showError(nil)
         updateHeader()
         updateCommitButton()
-        showStats(event, ch.grouped)
+        showStats(event, ChangeGroups(ch))
         followWatches()
         if pushed { app.watchAgain(.ci, event.worktree) }
         if graphStale || commits.isEmpty { Task { await loadGraph() } } else if changed { rebuildChanges() }

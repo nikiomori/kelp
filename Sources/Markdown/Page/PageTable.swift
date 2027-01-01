@@ -1,3 +1,4 @@
+import CoreBasics
 import Foundation
 
 /// A Markdown table as its lines and cells, to be typed in on a page. Everything is where it is in the text.
@@ -148,9 +149,9 @@ extension PageMap {
                 continue
             }
             let words = NSRange(location: start, length: cell.words.length)
-            let span = read.spans.firstIndex(past: { $0.range.location >= start })
+            let span = read.spans.partitionPoint({ $0.range.location < start })
             spans += read.spans[span...].prefix { $0.range.location < NSMaxRange(words) }.map { $0.moved(by) }
-            let mark = read.hidden.firstIndex(past: { NSMaxRange($0) > start })
+            let mark = read.hidden.partitionPoint({ NSMaxRange($0) <= start })
             map.hidden += read.hidden[mark...].prefix { $0.location < NSMaxRange(words) }.map { $0.moved(by) }
         }
         map.hidden += table.marks(around: cells.map(\.words), in: string)

@@ -73,7 +73,8 @@ package struct WorkspaceActions {
             (work.isAny
                 ? work.words.joined(separator: " ")
                 : String(localized: "The checkout and branch \(worktree.branch) are removed. Running agents stop."))
-            + app.sessions.childrenWords(of: app.sessions.filter { $0.worktreeId == worktree.id }.map(\.id))
+            + Session.childrenWords(
+                of: app.sessions.filter { $0.worktreeId == worktree.id }.map(\.id), in: app.sessions)
             + (copies.isEmpty ? "" : " " + String(localized: "Its database copy \(copies) goes too."))
         alert.addButton(
             withTitle: work.isAny

@@ -311,8 +311,10 @@ The app talks to the daemon only through JSON-RPC. IDE actions requested by agen
 Core is what the app and the daemon say to each other, and everything imports it: a declaration added there compiles all of
 Kelp again. What few files use is in a part of it, a module of its own (`CoreDatabases`, `CorePhone`, `CoreUsage`,
 `CorePasswords`, `CoreMachines`), and compiles only those files. So a part doesn't extend a type from outside itself, nor
-declare an operator: either would tie it to every file that uses that type or operator
-(`partsOfCoreReachOnlyThoseWhoUseThem`). The list of all events stands above them, in `CoreEvents`.
+declare an operator: either would tie it to every file that uses that type or operator. The same goes for everyone's types
+(String, Data, Array, Session) in the other shared modules: Core itself, Agents, AgentData, GitKit, Markdown, EditorKit
+(`sharedModulesReachOnlyThoseWhoUseThem`). What those types need stands below Core, in `CoreBasics`, which Core brings with
+it and which hardly ever changes. The list of all events stands above the parts, in `CoreEvents`.
 
 The daemon's API is written down in `Sources/Core/Resources/rpc.json` (OpenRPC, shown by `kelp schema`). It's read from the
 types and their comments by `Tests/DaemonTests/RPCSchemaTests.swift`, which fails when a method or field goes or changes

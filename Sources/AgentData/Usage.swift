@@ -10,12 +10,15 @@ public struct TokenCounts: Codable, Sendable, Equatable {
         self.cacheRead = cacheRead
     }
     public var total: Int { input + output + cacheWrite + cacheRead }
-    public static func + (lhs: Self, rhs: Self) -> Self {
-        Self(
-            input: lhs.input + rhs.input, output: lhs.output + rhs.output,
-            cacheWrite: lhs.cacheWrite + rhs.cacheWrite, cacheRead: lhs.cacheRead + rhs.cacheRead)
+    /// Not a `+=`: that would compile every file with one again after any change to AgentData (CoreBasics).
+    public mutating func add(_ more: Self) {
+        input += more.input
+        output += more.output
+        cacheWrite += more.cacheWrite
+        cacheRead += more.cacheRead
     }
-    public static func += (lhs: inout Self, rhs: Self) { lhs = lhs + rhs }
+    /// All of them together.
+    public static func sum(_ all: some Sequence<Self>) -> Self { all.reduce(into: Self()) { $0.add($1) } }
 }
 
 /// USD per million tokens.
@@ -119,7 +122,7 @@ public enum ClaudeUsage {
         for call in found.reversed() {
             if let id = call.id, !seen.insert(id).inserted { continue }
             calls += 1
-            tokens += call.tokens
+            tokens.add(call.tokens)
             cost += call.cost ?? 0
         }
         return (calls, tokens, cost)

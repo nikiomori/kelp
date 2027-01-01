@@ -125,7 +125,7 @@ extension AgentMenu {
         if ask.isForm { return page(ask.pages, found, on: screen) }
         guard var menu = found?.menu else { return nil }
         (menu.question, menu.words) = (ask.question, ask.note.map { [$0] } ?? [])
-        (menu.command, menu.isCut) = (ask.whole, ask.whole == nil && !Hooks.shownWhole(ask.question))
+        (menu.command, menu.isCut) = (ask.whole, ask.whole == nil && !AskLine.isWhole(ask.question))
         menu.options = menu.options.map(\.withoutItsKey)
         return menu
     }
@@ -178,7 +178,7 @@ extension AgentMenu {
         let shown = pages.compactMap { page in said([flat(page.question)], in: above).map { (page, $0.0) } }
         guard let page = shown.max(by: { $0.1 < $1.1 })?.0 else { return nil }
         var menu = found?.menu ?? AgentMenu(options: [])
-        let asked = Hooks.asked(page.question)   // cut, as a row has it
+        let asked = AskLine.short(page.question)   // cut, as a row has it
         (menu.question, menu.words) = (asked, asked == page.question ? [] : [page.question])
         (menu.command, menu.isCut) = (nil, false)
         // On the screen an answer and what it means may run together.

@@ -497,7 +497,7 @@ final class Flag: @unchecked Sendable {   // the bool under lock
         s.parent = parent
         return s
     }
-    #expect([one("a", nil), one("b", "a"), one("c", "b")].children(of: "a").map(\.id) == ["b", "c"])
+    #expect(Session.children(of: "a", in: [one("a", nil), one("b", "a"), one("c", "b")]).map(\.id) == ["b", "c"])
 }
 
 /// A failed run is told by its exit code, not by the words of its summary (which an agent's or a rewording changes):
