@@ -5,9 +5,9 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinBrowser
 @testable import BuiltinFiles
-@testable import KelpApp
 @testable import KelpKit
 
 // What comes in sight, and who has the keys, when something is opened, closed or left with a web page beside the chats.

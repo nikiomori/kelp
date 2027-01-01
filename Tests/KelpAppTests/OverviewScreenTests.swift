@@ -5,7 +5,7 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
-@testable import KelpApp
+@testable import AppTestKit
 @testable import KelpKit
 
 /// Agents Overview is a screen of its own: one for every project, with a row over them while it's open.
@@ -21,7 +21,7 @@ private let title = String(localized: "Agents Overview")
 
     init(tabs: [String: String] = [:]) {
         _ = testHome
-        app = AppModel(builtins: Builtins.all)
+        app = AppModel(builtins: Builtins.tested)
         // Overview's row hidden, so it's there only while the screen is open; the panel, whatever another test left.
         app.settings.apply([SettingKeys.inspectorAutoHide.key: false, SettingKeys.overviewRow.key: false])
         app.extensions.reload()

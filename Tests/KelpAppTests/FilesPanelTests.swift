@@ -4,13 +4,13 @@ import Foundation
 import TestSupport
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinActivity
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpApp
 @testable import KelpKit
 
 /// Files moved in the Files panel (by the daemon, `files.move`) come back with ⌘Z and go again with ⇧⌘Z: an agent's

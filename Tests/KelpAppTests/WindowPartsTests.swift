@@ -4,12 +4,12 @@ import DesignKit
 import TestSupport
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinActivity
 @testable import BuiltinDatabases
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpApp
 @testable import KelpKit
 
 // The window's small parts as they stand: the title bar, the tab strip, the inspector's icons and its panels' bars and

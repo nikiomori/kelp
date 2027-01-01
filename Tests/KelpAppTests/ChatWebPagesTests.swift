@@ -4,6 +4,7 @@ import DesignKit
 import Foundation
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
 @testable import KelpKit
@@ -39,6 +40,21 @@ import Testing
 ])
 func aPastedLinkIsAPage(pasted: String, word: String?) {
     #expect(ChatWebPage.address(pasted).map(ChatWebPage.short) == word)
+}
+
+/// With a browser to read its page, a link that is pasted is a mention of it; without one it is words (`WhatGoesInTests`).
+@MainActor @Test func aPastedLinkIsAMentionWithABrowser() throws {
+    _ = testHome
+    _ = NSApplication.shared
+    let app = AppModel(builtins: Builtins.tested), board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    app.extensions.reload()
+    let session = Session(id: "gift", cwd: "/tmp", command: "claude", agent: "claude", status: .idle)
+    app.upsert(session)
+    let pane = PaneView(session: session, app: app)
+    pane.showChat(true)
+    board.setString("https://shop.example/cat.jpg", forType: .string)
+    #expect(try #require(pane.chat?.model).page(pasted: board)?.word == "@shop.example/cat.jpg")
 }
 
 /// The draft keeps which page a word is, for when Kelp starts again.

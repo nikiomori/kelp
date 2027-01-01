@@ -5,13 +5,13 @@ import Foundation
 import TestSupport
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinActivity
 @testable import BuiltinDatabases
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
 @testable import BuiltinTasks
-@testable import KelpApp
 @testable import KelpKit
 
 /// An inspector list's rows stand on the panel's grid: they start where the header's first item does, a row's trailing

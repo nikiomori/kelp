@@ -5,6 +5,7 @@ import Foundation
 import TestSupport
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinTasks
 @testable import EditorKit
 @testable import KelpKit

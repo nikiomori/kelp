@@ -5,6 +5,7 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinActivity
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
@@ -12,7 +13,6 @@ import WorkbenchKit
 @testable import BuiltinGit
 @testable import BuiltinIssues
 @testable import EditorKit
-@testable import KelpApp
 @testable import KelpKit
 
 /// Windows the tabs sit in for a test: kept, as a view only holds its window weakly.
@@ -551,15 +551,6 @@ extension AppOfItsOwn {
         let item = TabStrip.Item(id: tabs[0].id, title: "error.log", icon: nil, toolTip: nil)
         #expect(EditorArea.disambiguated([item], tabs).first?.folder == "devbox")
         #expect(await opened(try file("x\n"), in: rig).editor?.textView.isEditable == true)
-    }
-}
-
-/// The words of the banners standing in the app's windows.
-@MainActor func bannerWords() -> [String] {
-    func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
-    let views = NSApp.windows.compactMap { $0.contentView?.superview ?? $0.contentView }.flatMap(all)
-    return views.filter { String(describing: type(of: $0)) == "BannerCard" }.flatMap {
-        all($0).compactMap { ($0 as? NSTextField)?.stringValue }
     }
 }
 

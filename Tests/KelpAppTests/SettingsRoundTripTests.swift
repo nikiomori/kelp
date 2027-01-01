@@ -6,13 +6,13 @@ import Foundation
 import TestSupport
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinActivity
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpApp
 @testable import KelpKit
 
 /// Settings as the app and everything else share them: a change made in the app lands in settings.json through the
@@ -29,7 +29,7 @@ extension OneAtATime {
         defer { d.stop() }
         let app = try RPCClient(socket: root.appendingPathComponent("kelp.sock").path)
         let cli = try RPCClient(socket: root.appendingPathComponent("kelp.sock").path)
-        let m = AppModel(builtins: Builtins.all), s = m.settings
+        let m = AppModel(builtins: Builtins.tested), s = m.settings
         m.daemon.use(app)
         m.listen(app)
         await s.load()
@@ -50,7 +50,7 @@ extension OneAtATime {
     @Test func aMarkdownTabOpensInTheModeTheSettingNames() {
         _ = testHome
         _ = NSApplication.shared
-        let m = AppModel(builtins: Builtins.all), s = m.settings
+        let m = AppModel(builtins: Builtins.tested), s = m.settings
         m.extensions.reload()
         let url = URL(fileURLWithPath: "/tmp/test.md"), editor = CodeEditor(text: "# Preview", url: url)
         func opened() -> String {
@@ -68,7 +68,7 @@ extension OneAtATime {
     /// A stepper held sends 14 then 15: the daemon's answer to 14 arriving after 15 was shown doesn't put 14 back.
     @Test func anOlderSettingsEchoDoesntUndoANewerChange() async throws {
         _ = NSApplication.shared   // the theme applies to NSApp
-        let m = AppModel(builtins: Builtins.all), s = m.settings   // no daemon: its set fails later, on a task of its own: what matters is what's shown meanwhile
+        let m = AppModel(builtins: Builtins.tested), s = m.settings   // no daemon: its set fails later, on a task of its own: what matters is what's shown meanwhile
         s.set("terminal.fontSize", .int(15))
         s.received(s.values.merging(["terminal.fontSize": .int(14)]) { $1 })   // the echo of the set before it
         #expect(s.values["terminal.fontSize"] == .int(15))

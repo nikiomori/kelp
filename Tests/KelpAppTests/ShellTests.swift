@@ -6,13 +6,13 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinActivity
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpApp
 @testable import KelpKit
 
 /// A project's icon is looked for off the main thread: its initial shows at once, the icon once it's found.
@@ -22,7 +22,7 @@ import WorkbenchKit
     let svg =
         #"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="10" fill="red"/></svg>"#
     try svg.write(toFile: dir + "/public/favicon.svg", atomically: true, encoding: .utf8)
-    let view = NSImageView(), app = AppModel(builtins: Builtins.all)
+    let view = NSImageView(), app = AppModel(builtins: Builtins.tested)
     ProjectIcon.show(dir, in: view, app: app)
     let initial = try #require(view.image)
     #expect(try await waitFor { view.image !== initial })
@@ -49,7 +49,7 @@ import WorkbenchKit
 
 /// A tab's look is compared with its last on every session's change: a new image each time never equals it.
 @MainActor @Test func anAgentsIconIsTheSameImageUntilItsSourceChanges() {
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     let id = "some-agent-without-an-icon"
     let letter = app.catalog.icon(id)
     #expect(letter != nil && letter === app.catalog.icon(id))
@@ -203,7 +203,7 @@ private func contrast(_ a: String, _ b: String) -> Double {
 
 /// A theme Kelp no longer has, still in someone's settings.json, shows the one that took its place, not Ghostty's.
 @MainActor @Test func aRemovedThemeShowsItsReplacement() {
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     for (old, new) in [("kelp.neon", "kelp.dark"), ("kelp.aurora", "kelp.dark"), ("kelp.paper", "kelp.paper")] {
         app.settings.apply([SettingKeys.theme.key: .string(old)])
         #expect(app.themes.shown?.id == new, "\(old)")
@@ -223,7 +223,7 @@ private func contrast(_ a: String, _ b: String) -> Double {
         ([SettingKeys.darkTheme.key: "gone"], true, "kelp.dark")
     ] as [([String: String], Bool, String)])
 func matchSystemShowsTheThemePickedForEachMode(picked: [String: String], dark: Bool, shows: String) {
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     app.settings.apply(picked.mapValues(JSONValue.string))
     #expect(app.themes.matched(dark: dark) == shows)
     #expect(app.themes.fitting(dark: dark).allSatisfy { $0.appearance != (dark ? "light" : "dark") })
@@ -238,7 +238,7 @@ func matchSystemShowsTheThemePickedForEachMode(picked: [String: String], dark: B
 
 /// Restart from the sidebar: the new agent takes its old tab in its own workspace, which isn't the one on screen.
 @MainActor @Test func aRestartedAgentKeepsItsTabInItsOwnWorkspace() {
-    let app = AppModel(builtins: Builtins.all), host = EditorHost(app: app)
+    let app = AppModel(builtins: Builtins.tested), host = EditorHost(app: app)
     var l = WorkspaceLayout()
     let old = l.add("session:old")
     l.add("file:///x")
@@ -253,7 +253,7 @@ func matchSystemShowsTheThemePickedForEachMode(picked: [String: String], dark: B
 /// The shell follows what a tab shows through observed state, not a callback the tab calls: an untitled file that
 /// gets text shows its dot.
 @MainActor @Test func aTabsLookIsObserved() async throws {
-    let tab = UntitledTab(uri: "untitled:1", app: AppModel(builtins: Builtins.all))
+    let tab = UntitledTab(uri: "untitled:1", app: AppModel(builtins: Builtins.tested))
     var looks: [TabLook] = []
     track(owner: tab, now: false) {
         TabLook(tab)
@@ -323,7 +323,7 @@ func matchSystemShowsTheThemePickedForEachMode(picked: [String: String], dark: B
 /// or paused one, nor another workspace's.
 @MainActor @Test func sideBySideCountsTheAgentsThatWouldTile() {
     _ = testHome
-    let m = AppModel(builtins: Builtins.all)
+    let m = AppModel(builtins: Builtins.tested)
     func s(_ w: String, _ agent: String, _ status: AgentStatus = .working) -> Session {
         Session(worktreeId: w, cwd: "/", command: agent, agent: agent, status: status, title: agent)
     }
@@ -371,7 +371,7 @@ func matchSystemShowsTheThemePickedForEachMode(picked: [String: String], dark: B
 /// A terminal is always there to start: a default set to it holds before Kelp has checked which agents are installed
 /// (on a new Mac that list is empty, and New Agent fell back to an agent that may not be there at all).
 @MainActor @Test func aTerminalDefaultHoldsBeforeAgentsAreChecked() {
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     app.settings.apply([SettingKeys.defaultAgent.key: .string(Session.shellAgent)])
     #expect(app.catalog.defaultAgent == Session.shellAgent)
 }
@@ -379,7 +379,7 @@ func matchSystemShowsTheThemePickedForEachMode(picked: [String: String], dark: B
 /// New Agent starts the agent the setting names while it is installed (a terminal always is), and else the first agent
 /// installed: whichever agents this Mac has.
 @MainActor @Test func theDefaultAgentIsTheSettingsWhileInstalled() {
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     for id in app.catalog.all.map(\.id) + [Session.shellAgent, "not-an-agent"] {
         app.settings.apply([SettingKeys.defaultAgent.key: .string(id)])
         let installed = app.catalog.installed.map(\.id)

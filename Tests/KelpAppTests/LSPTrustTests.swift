@@ -5,6 +5,7 @@ import Testing
 import WorkbenchKit
 import os
 
+@testable import AppTestKit
 @testable import BuiltinActivity
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
@@ -12,7 +13,6 @@ import os
 @testable import BuiltinGit
 @testable import BuiltinIssues
 @testable import Daemon
-@testable import KelpApp
 @testable import KelpKit
 
 /// Language servers run a project's own code (build scripts, Package.swift, its node_modules' TypeScript): none starts
@@ -22,7 +22,7 @@ extension OneAtATime {
         _ = testHome
         _ = NSApplication.shared   // the question is a banner in the window
         let root = "/tmp/cloned-\(UUID().uuidString.prefix(6))"
-        let app = AppModel(builtins: Builtins.all), lsp = LSPManager.of(app)
+        let app = AppModel(builtins: Builtins.tested), lsp = LSPManager.of(app)
         var started = 0
         #expect(!lsp.whenTrusted(root) { started += 1 })   // asks; nothing starts
         #expect(!lsp.whenTrusted(root) { started += 1 })   // a second tab of it waits too (asked once)

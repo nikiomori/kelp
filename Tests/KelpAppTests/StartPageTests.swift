@@ -4,6 +4,7 @@ import DesignKit
 import SwiftUI
 import Testing
 
+@testable import AppTestKit
 @testable import KelpKit
 
 /// A part of the start page that hides (Templates once the last is deleted, the plan warning, Run) leaves its picture

@@ -2,6 +2,7 @@ import AppKit
 import TestSupport
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinBrowser
 @testable import BuiltinIssues
 @testable import Core

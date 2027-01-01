@@ -5,6 +5,8 @@ import Foundation
 import TestSupport
 import Testing
 
+@testable import AppTestKit
+@testable import BrowserTestKit
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
 @testable import KelpKit

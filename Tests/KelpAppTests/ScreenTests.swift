@@ -6,13 +6,13 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
 @testable import BuiltinActivity
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpApp
 @testable import KelpKit
 
 /// What a window would show, without showing one: the real controllers, filled from the model, laid out in a window that
@@ -25,42 +25,8 @@ import WorkbenchKit
     return out
 }
 
-@MainActor private func outline(in v: NSView) -> NSOutlineView? {
-    if let o = v as? NSOutlineView { return o }
-    for s in v.subviews { if let o = outline(in: s) { return o } }
-    return nil
-}
-
 @MainActor private func rows(of o: NSOutlineView) -> [[String]] {
     (0..<o.numberOfRows).map { r in (o.view(atColumn: 0, row: r, makeIfNecessary: true)).map(texts) ?? [] }
-}
-
-@MainActor func withSidebar(
-    repos: [Repo], worktrees: [Worktree], sessions: [Session], settings: [String: JSONValue] = [:],
-    _ check: @MainActor (SidebarController, NSOutlineView) throws -> Void
-) throws {
-    let (vc, o, window) = try makeSidebar(repos: repos, worktrees: worktrees, sessions: sessions, settings: settings)
-    try withExtendedLifetime(window) { try check(vc, o) }
-}
-
-/// A sidebar in a window that is never shown, for a test that awaits what the sidebar does on a later turn. The window
-/// has to be kept for as long as the sidebar is used.
-@MainActor func makeSidebar(
-    repos: [Repo], worktrees: [Worktree], sessions: [Session], settings: [String: JSONValue] = [:]
-) throws -> (SidebarController, NSOutlineView, NSWindow) {
-    _ = testHome
-    let m = AppModel(builtins: Builtins.all)
-    if !settings.isEmpty { m.settings.apply(settings) }
-    m.repos = repos
-    m.worktrees = worktrees
-    m.sessions = sessions
-    let vc = SidebarController(app: m)
-    let window = PointerWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 280, height: 600), styleMask: [.titled], backing: .buffered, defer: true)   // never shown
-    window.contentViewController = vc
-    vc.view.frame = NSRect(x: 0, y: 0, width: 280, height: 600)
-    vc.view.layoutSubtreeIfNeeded()
-    return (vc, try #require(outline(in: vc.view)), window)
 }
 
 private let project = Repo(id: "r1", name: "Atlas", path: "/tmp/kelp-screen-atlas")
@@ -565,7 +531,7 @@ extension OneAtATime {
         _ = testHome
         Motion.pinned = true
         defer { Motion.pinned = nil }
-        let app = AppModel(builtins: Builtins.all), main = MainWindowController(app: app)
+        let app = AppModel(builtins: Builtins.tested), main = MainWindowController(app: app)
         #expect(app.workbench.window === main)   // what acts on the window (open, show, focus) reaches it through the workbench
         // The split's view: over the theme's backdrop, under the bar and the floaters.
         let split = try #require(main.window?.contentView?.subviews.first { !($0 is Backdrop) })
@@ -582,7 +548,7 @@ extension OneAtATime {
 /// No open pull requests: the panel starts empty, its list hidden, and an Issues list comes later. It used to get no height.
 @MainActor @Test func aListAfterAnEmptyStartTakesThePanel() throws {
     _ = testHome
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     let vc = TasksViewController(app: app, watch: PRWatch(app: app))
     let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 250, height: 800), styleMask: [.titled], backing: .buffered, defer: true)   // never shown
@@ -600,7 +566,7 @@ extension OneAtATime {
 /// back with no height, the details below it taking the whole panel.
 @MainActor @Test func theListComesBackAfterThePanelWasSqueezed() throws {
     _ = testHome
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     let vc = TasksViewController(app: app, watch: PRWatch(app: app))
     let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 250, height: 800), styleMask: [.titled], backing: .buffered, defer: true)   // never shown
@@ -712,7 +678,7 @@ extension OneAtATime {
 /// shell) brings its workspace back rather than doing nothing.
 @MainActor @Test func whatAddsATabBringsTheWorkspaceBackFromAPage() {
     _ = testHome
-    let wb = AppModel(builtins: Builtins.all).workbench
+    let wb = AppModel(builtins: Builtins.tested).workbench
     wb.workspaceId = "w"
     wb.page = TabURI.server("host")
     #expect(wb.editor == nil)

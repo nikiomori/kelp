@@ -3,10 +3,10 @@ import Core
 import DesignKit
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinDatabases
 @testable import BuiltinGit
 @testable import BuiltinTasks
-@testable import KelpApp
 @testable import KelpKit
 
 @MainActor private func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }

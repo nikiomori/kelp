@@ -3,9 +3,9 @@ import Core
 import DesignKit
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinBots
-@testable import KelpApp
 @testable import KelpKit
 
 // The user's OpenBot bots in the window: their faces, their chats and jobs, and what "@" does with them.

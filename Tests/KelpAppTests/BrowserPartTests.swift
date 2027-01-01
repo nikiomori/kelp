@@ -6,6 +6,8 @@ import Testing
 import WebKit
 import WorkbenchKit
 
+@testable import AppTestKit
+@testable import BrowserTestKit
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
 @testable import KelpKit

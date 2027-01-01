@@ -3,6 +3,7 @@ import Core
 import Foundation
 import Testing
 
+@testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinFiles
 @testable import BuiltinTasks

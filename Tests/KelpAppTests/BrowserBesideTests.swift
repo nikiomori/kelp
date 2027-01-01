@@ -6,9 +6,10 @@ import TestSupport
 import Testing
 import WorkbenchKit
 
+@testable import AppTestKit
+@testable import BrowserTestKit
 @testable import BuiltinBrowser
 @testable import BuiltinFiles
-@testable import KelpApp
 @testable import KelpKit
 
 // What stands beside a page in the browser: the chat it's asked about, or a note of the tab's own, and the bar over it.
@@ -16,7 +17,7 @@ import WorkbenchKit
 /// The browser in a window never put on screen, with two empty tabs (the second in front) and two chats.
 @MainActor private func browser() throws -> (AppModel, MainWindowController, BrowserPlace, [String]) {
     _ = testHome
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     app.extensions.reload()
     let main = MainWindowController(app: app)
     app.repos = [Repo(id: "r1", name: "Atlas", path: "/tmp/atlas")]
@@ -165,7 +166,7 @@ func aNoteIsNamedAfterItsPage(title: String, file: String) throws {
 /// There is no Save to think of in a note, whatever Auto Save is set to.
 @MainActor @Test func aNoteSavesItself() {
     _ = testHome
-    let app = AppModel(builtins: Builtins.all)
+    let app = AppModel(builtins: Builtins.tested)
     let note = URL(fileURLWithPath: Paths.notes.path + "/Whale.md")
     #expect(FileTab(uri: TabURI.file(note.path), app: app).autosave)
     let text = MarkdownTab(editor: CodeEditor(text: "# Whale", url: note), url: note, app: app)
