@@ -1,5 +1,6 @@
 import AgentData
 import Core
+import CoreDatabases
 import Foundation
 
 /// A chat with an agent as it lies on this Mac.

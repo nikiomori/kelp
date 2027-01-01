@@ -1,5 +1,6 @@
 import AgentData
 import Core
+import CoreUsage
 import Foundation
 
 // The Usage tab's chats: what each conversation used over the span, and since its agent's plan week began.

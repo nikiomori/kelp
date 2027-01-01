@@ -6,15 +6,15 @@ public enum Keychain {
     /// "dev.krill" is from when the app was called Krill, and it is kept so saved keys stay readable.
     /// `KELP_KEYCHAIN_SERVICE` names another service, so tests never touch the real keys. It is read at each call, so
     /// nothing caches the first answer.
-    static var service: String { ProcessInfo.processInfo.environment["KELP_KEYCHAIN_SERVICE"] ?? "dev.krill" }
+    package static var service: String { ProcessInfo.processInfo.environment["KELP_KEYCHAIN_SERVICE"] ?? "dev.krill" }
 
-    static func query(service: String, account: String? = nil) -> [String: Any] {
+    package static func query(service: String, account: String? = nil) -> [String: Any] {
         var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
         if let account { query[kSecAttrAccount as String] = account }
         return query
     }
 
-    static func error(_ status: OSStatus) -> NSError {
+    package static func error(_ status: OSStatus) -> NSError {
         NSError(
             domain: NSOSStatusErrorDomain, code: Int(status),
             userInfo: [
@@ -30,7 +30,9 @@ public enum Keychain {
             value, matching: query(service: service, account: account), accessible: kSecAttrAccessibleAfterFirstUnlock)
     }
 
-    static func write(_ value: String, matching query: [String: Any], accessible: CFString, label: String? = nil)
+    package static func write(
+        _ value: String, matching query: [String: Any], accessible: CFString, label: String? = nil
+    )
         throws
     {
         var fields: [String: Any] = [
@@ -55,7 +57,7 @@ public enum Keychain {
     public static func find(_ account: String) throws -> String? {
         try find(matching: query(service: service, account: account))
     }
-    static func find(matching query: [String: Any]) throws -> String? {
+    package static func find(matching query: [String: Any]) throws -> String? {
         do { return try read(matching: query) } catch let error as NSError where error.code == Int(errSecItemNotFound) {
             return nil
         }
@@ -67,7 +69,7 @@ public enum Keychain {
         try read(matching: query(service: service, account: account))
     }
 
-    static func read(matching item: [String: Any]) throws -> String {
+    package static func read(matching item: [String: Any]) throws -> String {
         var query = item
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne

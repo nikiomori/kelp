@@ -1,5 +1,6 @@
 // The browser stores a profile or a space of the browser has to itself: cookies, storage and saved passwords.
 import Core
+import CorePasswords
 import WebKit
 import os
 

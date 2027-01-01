@@ -1,4 +1,5 @@
 import Core
+import CoreMachines
 import Foundation
 
 /// Picks up the machines kelpd was making when it quit or was upgraded, so the next kelpd makes them again.

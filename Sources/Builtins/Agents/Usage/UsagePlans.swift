@@ -1,6 +1,7 @@
 // The Plans section of the Usage tab: every limit now, on one chart through its window, with when each runs out at the
 // pace it is filling.
 import Core
+import CoreUsage
 import DesignKit
 import KelpKit
 import SwiftUI

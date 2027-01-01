@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 /// A database found in a project's files, with the password those files give it (never sent to a client).

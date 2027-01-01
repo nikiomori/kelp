@@ -5,6 +5,7 @@ import Testing
 import os
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 @Test func storeRoundTrip() throws {
     let s = try Store()

@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 /// Reads SQL as text: how it splits into statements, and what kind the first one is. Quotes ('…', "…", `…`,

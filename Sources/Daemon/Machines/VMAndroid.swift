@@ -1,4 +1,5 @@
 import Core
+import CoreMachines
 import Foundation
 
 /// Makes an Android machine, which is what `VMService.create` does with the android image. The machine gets an AVD of

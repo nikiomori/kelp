@@ -1,4 +1,5 @@
 import Core
+import CoreUsage
 import Foundation
 
 /// A project's year as a calendar draws it: weeks from left to right, each from Monday down, the newest week last. A

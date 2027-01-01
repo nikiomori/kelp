@@ -1,3 +1,4 @@
+import CoreEvents
 import Foundation
 import Security
 import TestSupport

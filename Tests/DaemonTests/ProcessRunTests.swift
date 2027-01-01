@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// The daemon runs the app's programs: output and exit code, stdin, the home and `kelp` on PATH, a time limit that stops
 /// it, a program that can't start; an extension's command only while that extension is installed and on.

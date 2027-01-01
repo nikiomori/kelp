@@ -1,4 +1,5 @@
 import Core
+import CoreUsage
 import Foundation
 
 /// Which of an agent's plan limits get a bar in the sidebar's foot. By default each length of window (up to a day, up

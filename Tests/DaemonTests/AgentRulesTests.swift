@@ -1,8 +1,10 @@
 import Core
+import CoreDatabases
 import Foundation
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 // What an agent's program may do (`Daemon.allow`): each test is a session whose script talks to the socket as an agent's
 // program would, marked an agent's.

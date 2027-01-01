@@ -4,6 +4,7 @@ import Foundation
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// The 0.5 s ticker passes over a session at rest (started up, idle, nothing waiting to be typed or timed): only one
 /// with something to do is ticked.

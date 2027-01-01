@@ -1,11 +1,12 @@
 import AppKit
 import Core
+import CoreMachines
 import DesignKit
 import KelpKit
 import UniformTypeIdentifiers
 import WorkbenchKit
 
-/// Kelp's virtual machines (Core/VM/VMs.swift), as the sidebar's Machines block and a machine's tab ("vm:<name>") see
+/// Kelp's virtual machines (VMs.swift), as the sidebar's Machines block and a machine's tab ("vm:<name>") see
 /// them.
 @MainActor
 enum Machines {

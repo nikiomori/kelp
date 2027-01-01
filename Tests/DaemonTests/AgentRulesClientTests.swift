@@ -1,8 +1,10 @@
 import Core
+import CorePhone
 import Foundation
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 // The agent rules' table (`whoMayDoWhat`), for a background client (`Caller.client`): an agent with no session, whom the
 // user let into some projects.

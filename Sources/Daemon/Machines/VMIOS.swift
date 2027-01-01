@@ -1,4 +1,5 @@
 import Core
+import CoreMachines
 import Foundation
 
 /// Makes an iOS machine, which is what `VMService.create` does with the ios image. The machine is a simulator of the

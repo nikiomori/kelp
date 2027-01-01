@@ -1,4 +1,5 @@
 import Core
+import CoreMachines
 import Foundation
 
 /// Runs an Android machine. The machine is the SDK's emulator (Hypervisor.framework, running an arm64 image at full

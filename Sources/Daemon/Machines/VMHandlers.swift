@@ -1,4 +1,5 @@
 import Core
+import CoreMachines
 import Foundation
 
 // The vm.* RPCs. VMService answers each of them.

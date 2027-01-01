@@ -8,6 +8,7 @@ import WebKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
 @testable import Core
+@testable import CorePasswords
 @testable import KelpKit
 
 private typealias Login = BrowserPasswords.Login

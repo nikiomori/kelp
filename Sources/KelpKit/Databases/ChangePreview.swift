@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import CoreDatabases
 import DesignKit
 
 /// A preview of the first rows a database change touches, shown in the card that asks the user to allow the change.

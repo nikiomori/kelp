@@ -5,6 +5,7 @@ import GitKit
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// A daemon with one repo and one workspace cut from it, set up the way the app does.
 private struct Rig {

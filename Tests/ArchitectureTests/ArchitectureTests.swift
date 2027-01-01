@@ -293,8 +293,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             l.count > 120 && longString.firstMatch(in: String(l), range: NSRange(l.startIndex..., in: l)) == nil
         }
     }.count
-    #expect(over120 <= 338, "lines over 120: \(over120)")
-    #expect(over120 >= 338, "fewer now (\(over120)): lower the ceiling")
+    #expect(over120 <= 337, "lines over 120: \(over120)")
+    #expect(over120 >= 337, "fewer now (\(over120)): lower the ceiling")
 }
 
 /// A setting is declared once, its default with it (`SettingKeys`), and read by that declaration: a key spelled out
@@ -357,7 +357,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(found == [])
     // A new Core helper that starts a program: add what the app could call to the pattern above.
     let starters = Set(
-        try matches(starter + #"|\bSubprocess\.run\("#, in: ["Sources/Core"]).map {
+        try matches(starter + #"|\bSubprocess\.run\("#, in: coreDirs).map {
             String($0.split(separator: ":")[0])
         })
     let core = ["System/Subprocess", "System/LoginPath", "Extensions/ExtensionFiles"].map { "Sources/Core/\($0).swift" }
@@ -682,7 +682,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 /// a cleanup or a store change, which say what failed with `Log.attempt` instead. Each module's count is a ceiling.
 @Test func failuresAreNotSwallowed() throws {
     let ceilings = [
-        "Daemon": 37, "KelpKit": 36, "Core": 31, "GitKit": 13, "AgentData": 4, "Agents": 13, "kelp": 10,
+        "Daemon": 37, "KelpKit": 36, "Core": 31, "CoreDatabases": 0, "CoreEvents": 0, "CoreMachines": 0,
+        "CorePasswords": 0, "CorePhone": 0, "CoreUsage": 0, "GitKit": 13, "AgentData": 4, "Agents": 13, "kelp": 10,
         "Builtins": 9,
         "Integrations": 7, "LSPKit": 2, "Markdown": 4, "TerminalKit": 3, "KelpVM": 9, "KelpGuest": 4, "EditorKit": 2,
         "KelpResume": 0, "KelpDockTile": 0,
@@ -736,7 +737,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     wrong += try matches(#"\b(?:static (?:var|let)|let) fence\b|\bvar fence\b(?!: Fence \{)"#, in: ["Sources/Daemon"])
     wrong += try matches(#"\bstatic (?:var|let) (?:inOrder|quick)\b(?!: Bool \{)"#, in: ["Sources/Daemon"])
     wrong += try matches(
-        #"\bstatic (?:var|let) timeout\b(?!: TimeInterval\? \{)"#, in: ["Sources/Core", "Sources/Daemon"])
+        #"\bstatic (?:var|let) timeout\b(?!: TimeInterval\? \{)"#, in: coreDirs + ["Sources/Daemon"])
     #expect(wrong.isEmpty, "spelled unlike their requirements: \(wrong)")
 }
 

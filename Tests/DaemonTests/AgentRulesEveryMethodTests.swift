@@ -1,8 +1,11 @@
 import Core
+import CoreMachines
+import CoreUsage
 import Foundation
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 // The agent rules' table (`whoMayDoWhat`) for every method agents may call that the other tables don't name: taking
 // one off `AgentRules.methods`, moving a read to what acts, or dropping a method's own rule fails its row.

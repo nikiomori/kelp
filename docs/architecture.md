@@ -331,6 +331,12 @@ they are, and the start of each answer is read.
 The app talks to the daemon only through JSON-RPC. IDE actions requested by agents go
 `kelp` → daemon `ui.*` → `event.ui` to the app. The app publishes what it shows with
 `ui.publish` so agents can ask (`ui.state`).
+Core is what the app and the daemon say to each other, and everything imports it: a declaration added there compiles all of
+Kelp again. What few files use is in a part of it, a module of its own (`CoreDatabases`, `CorePhone`, `CoreUsage`,
+`CorePasswords`, `CoreMachines`), and compiles only those files. So a part doesn't extend a type from outside itself, nor
+declare an operator: either would tie it to every file that uses that type or operator
+(`partsOfCoreReachOnlyThoseWhoUseThem`). The list of all events stands above them, in `CoreEvents`.
+
 The daemon's API is written down in `Sources/Core/Resources/rpc.json` (OpenRPC, shown by `kelp schema`). It's read from the
 types and their comments by `Tests/DaemonTests/RPCSchemaTests.swift`, which fails when a method or field goes or changes
 type; new ones go in with `KELP_WRITE_SCHEMA=1 swift test --filter rpcSchema`. An `InternalMethod` is for Kelp's own window
@@ -398,8 +404,8 @@ else a `NotificationCenter` name.
   reaches only what that service holds; each service's projection from the daemon is in one place (`DaemonService`).
   A service that needs only part of `Sessions` keeps that part (`WorkspaceSessions`, `AgentAsks`, the live table:
   `Sessions/SessionParts.swift`); one that keeps all of `Sessions` answers for it, and its handlers count as Sessions'
-  (`DaemonShapeTests`). A new method in a family that exists takes three files and a test: its type in Core
-  (`*Methods.swift`), its handler beside its service, in its family's list there (its `fence`, and `agents` if an
+  (`DaemonShapeTests`). A new method in a family that exists takes three files and a test: its type in Core or the part of
+  it its family is in (`*Methods.swift`), its handler beside its service, in its family's list there (its `fence`, and `agents` if an
   agent's program may call it), rpc.json (written by the schema test), and a test that calls it
   (`everyMethodIsCalledByATest`). A new family also adds its list to `Daemon.methods` (Handlers.swift).
   Its home (`Daemon(root:)`) is all the daemon takes from outside: its paths, which project folders are remote ones
@@ -438,7 +444,8 @@ else a `NotificationCenter` name.
   (`Subprocess`). A call waits for its reply as long as its method says (`RPCMethod.timeout`: 330 s, just past that;
   `repo.clone` waits for good, its Cancel stops it), so a reply that never comes fails the call instead of hanging it.
   Language-server requests time out.
-- **Checked by** DaemonTests, which run against a real daemon with real PTYs and git, also under Thread Sanitizer nightly on main (and on `workflow_dispatch`).
+- **Checked by** its tests, a module for each subject (`DaemonSessionsTests`, `DaemonPhoneTests`…; `DaemonTests` holds its
+  socket, rules, store and methods; they share `DaemonTestKit`), which run against a real daemon with real PTYs and git, also under Thread Sanitizer nightly on main (and on `workflow_dispatch`).
 
 ## Speed budgets
 CI holds two times on every pull request and push to main (`scripts/ui-smoke.sh`, its "UI smoke" step): the first

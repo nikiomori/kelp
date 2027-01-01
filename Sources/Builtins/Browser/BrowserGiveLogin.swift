@@ -1,5 +1,6 @@
 // Whether a page the user gave to a chat has their login with it, for the strip, the chat's row and the page's tab.
 import Core
+import CorePasswords
 import KelpKit
 import WebKit
 

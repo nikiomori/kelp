@@ -1,9 +1,10 @@
 import Core
+import CoreMachines
 import Foundation
 import GitKit
 import os
 
-/// Kelp's virtual machines (Core/VM/VMs.swift). This service makes them, starts each machine's `kelp-vm` and asks it
+/// Kelp's virtual machines (VMs.swift). This service makes them, starts each machine's `kelp-vm` and asks it
 /// how the machine is. It keeps nothing in memory, because a machine is its folder (with a `creating` file while it is
 /// being made, and `failed` after that went wrong). A machine's own process outlives kelpd, because it is started
 /// through `sh … &` and so isn't kelpd's child. So restarting or upgrading kelpd leaves what runs inside the machine

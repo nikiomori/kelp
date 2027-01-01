@@ -15,6 +15,7 @@ import WorkbenchKit
 @testable import BuiltinRoutines
 @testable import BuiltinRun
 @testable import Core
+@testable import CoreUsage
 @testable import DesignKit
 @testable import KelpKit
 

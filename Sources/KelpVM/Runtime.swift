@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import CoreMachines
 import Virtualization
 
 /// Writes one line to stdout, which kelpd sends to the machine's helper.log.

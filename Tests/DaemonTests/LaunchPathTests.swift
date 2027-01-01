@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// A command in a tab finds the same programs as an agent and the user's terminal do: a login shell of its own would
 /// put the system's folders and Homebrew's first.

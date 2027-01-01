@@ -1,6 +1,7 @@
 // The menu of a database, shared by its panel row and its tab: open, agents, and production's guard.
 import AppKit
 import Core
+import CoreDatabases
 import DesignKit
 import KelpKit
 

@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 /// Runs statements on a DuckDB file through the `duckdb` program (Homebrew's), which prints CSV. NULL is written as

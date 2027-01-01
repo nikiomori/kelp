@@ -1,5 +1,7 @@
 import AppKit
 import Core
+import CorePasswords
+import CorePhone
 import KelpKit
 import WorkbenchKit
 

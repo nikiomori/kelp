@@ -5,6 +5,7 @@ import TestSupport
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// `kelp <args>` left running against this daemon, from a terminal of the user's: what it printed so far. The test ends
 /// it.

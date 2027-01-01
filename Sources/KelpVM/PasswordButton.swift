@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import CoreMachines
 
 /// The Type Password button in the title bar of a macOS machine's window, which is where dialogs that ask for the
 /// password show up (an installer, Privacy & Security). The user never saw the password, and an agent may not type it

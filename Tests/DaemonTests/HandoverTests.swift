@@ -6,6 +6,7 @@ import os
 
 @testable import Agents
 @testable import Daemon
+@testable import DaemonTestKit
 
 private let readAndEcho = "echo before; while read l; do echo got-$l; done"
 

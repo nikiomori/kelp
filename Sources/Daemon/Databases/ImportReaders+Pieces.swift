@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 // Helpers every app's reader uses: engines and SSH in Kelp's terms, the keychain, decryption, reading plists and JSON.

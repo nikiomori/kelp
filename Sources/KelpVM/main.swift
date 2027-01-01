@@ -1,7 +1,8 @@
 import AppKit
 import Core
+import CoreMachines
 
-// kelp-vm <machine folder> runs one of Kelp's virtual machines for kelpd (Core/VM/VMs.swift). It is the only program
+// kelp-vm <machine folder> runs one of Kelp's virtual machines for kelpd (VMs.swift). It is the only program
 // that holds the virtualization entitlement. It keeps running while its machine sleeps, so the next SSH connection
 // wakes the machine.
 //   kelp-vm --latest                    Apple's latest macOS restore image for this Mac, as JSON {url, build, version}

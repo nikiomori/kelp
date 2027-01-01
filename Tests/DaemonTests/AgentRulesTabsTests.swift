@@ -1,8 +1,10 @@
 import Core
+import CoreDatabases
 import Foundation
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 // The agent rules' table (`whoMayDoWhat`), for the tabs an agent opens (`kelp open`): the window opens them as the user.
 

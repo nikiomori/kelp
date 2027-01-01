@@ -96,7 +96,7 @@ jobs:
         with:
           path: .build
           key: ${{ steps.image.outputs.kind }}${{ github.sha }}
-  # DaemonTests under Thread Sanitizer. Limit: a data race shows after merge, on the nightly or a dispatch, not on the
+  # The daemon's tests under Thread Sanitizer. Limit: a data race shows after merge, on the nightly or a dispatch, not on the
   # pull request. `make publish` still wants this green for the commit.
   tsan:
     if: github.ref == 'refs/heads/main'
@@ -108,12 +108,20 @@ jobs:
           - name: Daemon under Thread Sanitizer
             cache: tsan
             slow: 4
-            targets: DaemonTests kelp kelpd KelpResume
+            targets: >-
+              DaemonTests DaemonCodeTests DaemonDatabasesTests DaemonPhoneTests DaemonScreensTests DaemonSessionsTests
+              DaemonUsageTests DaemonWorkTests kelp kelpd KelpResume
             build: |
               (command -v tmux || brew install tmux) & tmux=$!
               swift build --manifest-cache local --disable-index-store --build-tests --sanitize=thread -Xswiftc -driver-batch-size-limit -Xswiftc 1000
               wait $tmux
-            test: SANITIZE=thread LIMIT=1200 scripts/test-bundles.sh DaemonTests
+            test: |
+              for bundle in $TARGETS; do
+                case $bundle in
+                  *Tests) SANITIZE=thread LIMIT=1200 scripts/test-bundles.sh $bundle || failed=1 ;;
+                esac
+              done
+              exit ${failed:-0}
     runs-on: xcode-27
     permissions: { contents: read }
     steps: *steps

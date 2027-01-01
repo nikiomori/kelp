@@ -355,7 +355,7 @@ private func testBundles(
 @Test(
     arguments: [
         ("CoreTests", ["Core", "TestSupport"], ["Daemon", "KelpKit", "KelpAppTests"]),
-        ("DaemonTests", ["Daemon", "kelp", "kelpd", "KelpResume"], ["KelpKit", "KelpAppTests"]),
+        ("DaemonPhoneTests", ["Daemon", "kelp", "kelpd", "KelpResume"], ["KelpKit", "DaemonTests"]),
         ("MarkdownTests", ["Markdown", "EditorKit"], ["Daemon", "KelpKit"]),
         ("BuiltinBrowserTests", ["BuiltinBrowser", "AppTestKit"], ["KelpApp", "BuiltinAgents", "BuiltinFiles"])
     ] as [(String, Set<String>, Set<String>)])

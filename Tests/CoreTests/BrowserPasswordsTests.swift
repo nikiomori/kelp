@@ -4,6 +4,7 @@ import TestSupport
 import Testing
 
 @testable import Core
+@testable import CorePasswords
 
 /// A password is for one exact origin: an https one, or a dev server on this Mac over http, each port its own.
 @Test func browserPasswordsMatchOnlyTheExactHTTPSOrigin() throws {
@@ -168,7 +169,7 @@ func aTagsRuleStaysWithItsLogins(_ tags: [String], _ allowed: Bool, _ rule: Brow
         for undecided in BrowserPasswords.Rule.allCases {   // the first saves the vault this version's way
             try await vault.setUndecided(undecided)
             #expect(try await vault.undecided() == undecided)
-            #expect(try await rules() == [rule ?? undecided, rule ?? max(.ask, undecided)])   // a manager's asks at the least
+            #expect(try await rules() == [rule ?? undecided, rule ?? (undecided == .use ? .ask : undecided)])   // a manager's asks at the least
         }
         #expect(try await vault.password(for: vault.logins()[0]) == "one")
     }

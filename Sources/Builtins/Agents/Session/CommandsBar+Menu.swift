@@ -2,6 +2,7 @@
 // the menus.
 import AppKit
 import Core
+import CoreDatabases
 import DesignKit
 import KelpKit
 

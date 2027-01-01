@@ -5,6 +5,7 @@ import GitKit
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// A stand-in for an agent asking whether to trust the folder: TRUSTED-BY-KELP when Enter answers it, NOT-ANSWERED when
 /// nothing does within 4 s (times `testSlowness`).

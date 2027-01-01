@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 /// Readers for connections kept in the standard plain files (~/.pgpass, ~/.pg_service.conf, ~/.my.cnf) and in exports

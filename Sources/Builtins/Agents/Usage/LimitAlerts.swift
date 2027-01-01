@@ -1,4 +1,5 @@
 import Core
+import CoreUsage
 import Foundation
 
 /// Raises alerts when a plan limit crosses a level: the one set in Settings (usage.alertAt, 80 % by default), or 95 %.

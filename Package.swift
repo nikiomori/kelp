@@ -54,13 +54,24 @@ let package = Package(
                 .copy("Resources/kelp-shell.zsh"), .copy("Resources/kelp-shell.bash"),
                 .copy("Resources/kelp-shell.fish")
             ]),
+        // Parts of Core that few files use. Any change to what Core offers compiles everything above it again; one to a
+        // part, only the files that use it (`partsOfCoreReachOnlyThoseWhoUseThem` keeps it so).
+        .target(name: "CoreMachines", dependencies: ["Core"]),
+        .target(name: "CorePhone", dependencies: ["Core"]),
+        .target(name: "CoreDatabases", dependencies: ["Core"]),
+        .target(name: "CoreUsage", dependencies: ["Core"]),
+        .target(name: "CorePasswords", dependencies: ["Core"]),
+        .target(
+            name: "CoreEvents",
+            dependencies: ["Core", "CoreDatabases", "CoreMachines", "CorePasswords", "CorePhone", "CoreUsage"]),
         .target(name: "GitKit", dependencies: ["Core"]),
-        .target(name: "Agents", dependencies: ["Core"]),
+        .target(name: "Agents", dependencies: ["Core", "CoreUsage"]),
         .target(name: "AgentData", dependencies: ["Core"]),
         .target(
             name: "Daemon",
             dependencies: [
-                "Core", "GitKit", "Agents", "Integrations", "AgentData", "LSPKit",
+                "Core", "CoreDatabases", "CoreMachines", "CorePasswords", "CorePhone", "CoreUsage", "GitKit", "Agents",
+                "Integrations", "AgentData", "LSPKit",
                 .product(name: "GRDB", package: "GRDB.swift"),
                 .product(name: "PostgresNIO", package: "postgres-nio"),
                 .product(name: "MySQLNIO", package: "mysql-nio"),
@@ -72,11 +83,13 @@ let package = Package(
             linkerSettings: [.linkedLibrary("c++")]),   // libghostty-vt's SIMD parts
         .target(name: "TerminalKit", dependencies: ["Core", "GhosttyKit"], linkerSettings: ghosttyLinks),
         .executableTarget(name: "kelpd", dependencies: ["Daemon"]),
-        .executableTarget(name: "kelp", dependencies: ["Core"]),
+        .executableTarget(name: "kelp", dependencies: ["Core", "CoreDatabases", "CoreMachines", "CoreUsage"]),
         // What Run Again types in a terminal to run a program's own way back (Sources/KelpResume), beside kelp.
         .executableTarget(name: "KelpResume"),
         // A virtual machine for agents (Core/VM/VMs.swift): the only program signed with the virtualization entitlement.
-        .executableTarget(name: "KelpVM", dependencies: ["Core"], linkerSettings: [.linkedFramework("Virtualization")]),
+        .executableTarget(
+            name: "KelpVM", dependencies: ["Core", "CoreMachines"], linkerSettings: [.linkedFramework("Virtualization")]
+        ),
         // Inside a macOS machine: its apps' controls for agents, over SSH (Sources/KelpGuest). Copied in as an app.
         .executableTarget(name: "KelpGuest"),
         .target(name: "KelpDockTile"),   // the Dock's plug-in, which scripts/bundle.sh builds as one
@@ -108,7 +121,8 @@ let package = Package(
         .target(
             name: "KelpKit",
             dependencies: [
-                "Core", "DesignKit", "Agents", "TerminalKit", "EditorKit", "Markdown", "WorkbenchKit",
+                "Core", "CoreEvents", "CoreDatabases", "CorePasswords", "CorePhone", "CoreUsage", "DesignKit", "Agents",
+                "TerminalKit", "EditorKit", "Markdown", "WorkbenchKit",
                 .product(name: "Sparkle", package: "Sparkle")
             ],
             resources: [
@@ -122,8 +136,8 @@ let package = Package(
         .target(
             name: "BuiltinAgents",
             dependencies: [
-                "KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "Markdown", "TerminalKit", "WorkbenchKit",
-                "SpeechKit"
+                "KelpKit", "DesignKit", "Core", "CoreDatabases", "CorePhone", "CoreUsage", "Agents", "EditorKit",
+                "Markdown", "TerminalKit", "WorkbenchKit", "SpeechKit"
             ],
             path: "Sources/Builtins/Agents"),
         .target(
@@ -134,7 +148,8 @@ let package = Package(
             name: "BuiltinGit", dependencies: ["KelpKit", "DesignKit", "Core", "Agents", "EditorKit", "WorkbenchKit"],
             path: "Sources/Builtins/Git"),
         .target(
-            name: "BuiltinBrowser", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit"],
+            name: "BuiltinBrowser",
+            dependencies: ["KelpKit", "DesignKit", "Core", "CorePasswords", "CorePhone", "WorkbenchKit"],
             path: "Sources/Builtins/Browser"),
         .target(
             name: "BuiltinIssues",
@@ -150,10 +165,11 @@ let package = Package(
             path: "Sources/Builtins/Servers"),
         .target(name: "BuiltinBots", dependencies: ["KelpKit", "DesignKit", "Core"], path: "Sources/Builtins/Bots"),
         .target(
-            name: "BuiltinMachines", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit"],
+            name: "BuiltinMachines", dependencies: ["KelpKit", "DesignKit", "Core", "CoreMachines", "WorkbenchKit"],
             path: "Sources/Builtins/Machines"),
         .target(
-            name: "BuiltinDatabases", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit", "EditorKit"],
+            name: "BuiltinDatabases",
+            dependencies: ["KelpKit", "DesignKit", "Core", "CoreDatabases", "WorkbenchKit", "EditorKit"],
             path: "Sources/Builtins/Databases"),
         .target(
             name: "BuiltinRun", dependencies: ["KelpKit", "DesignKit", "Core", "WorkbenchKit"],
@@ -184,22 +200,77 @@ let package = Package(
         ),
         .target(name: "TestSupportC", path: "Tests/TestSupportC"),
         .target(name: "TestSupport", dependencies: ["TestSupportC"], path: "Tests/TestSupport"),
-        .testTarget(name: "CoreTests", dependencies: ["Core", "TestSupport"]),
+        .testTarget(
+            name: "CoreTests",
+            dependencies: ["Core", "CoreEvents", "CoreDatabases", "CoreMachines", "CorePasswords", "TestSupport"]),
         .testTarget(name: "GitKitTests", dependencies: ["GitKit", "TestSupport"]),
-        .testTarget(name: "KelpVMTests", dependencies: ["KelpVM", "TestSupport"]),   // kelp-vm's decisions, apart from Virtualization
+        .testTarget(name: "KelpVMTests", dependencies: ["CoreMachines", "KelpVM", "TestSupport"]),   // kelp-vm's decisions, apart from Virtualization
         .testTarget(name: "KelpGuestTests", dependencies: ["KelpGuest"]),   // its socket's requests and answers
         .testTarget(name: "AgentsTests", dependencies: ["Agents", "TestSupport"], exclude: ["Screens"]),
         .testTarget(name: "AgentDataTests", dependencies: ["AgentData", "TestSupport"]),
+        // What the daemon's tests share: a daemon of a test's own with a project, a chat that asks. Built only with tests.
+        .target(
+            name: "DaemonTestKit",
+            dependencies: [
+                "Daemon", "AgentData", "Agents", "Core", "CoreDatabases", "CorePhone", "GitKit", "TestSupport"
+            ],
+            path: "Tests/DaemonTestKit"),
+        // The daemon's tests by subject: a change to it compiles again only those that are built. DaemonTests holds its
+        // socket, rules, store and methods.
         .testTarget(
             name: "DaemonTests",
-            dependencies: ["Daemon", "Agents", "TestSupport", .product(name: "NIOCore", package: "swift-nio")]),
+            dependencies: [
+                "Daemon", "DaemonTestKit", "AgentData", "Agents", "Core", "CoreEvents", "CoreDatabases", "CoreMachines",
+                "CorePhone",
+                "CoreUsage", "GitKit", "TestSupport"
+            ]),
+        .testTarget(
+            name: "DaemonCodeTests",
+            dependencies: [
+                "Daemon", "DaemonTestKit", "AgentData", "Agents", "Core", "CoreEvents", "CoreMachines", "CorePasswords",
+                "GitKit",
+                "LSPKit", "TestSupport"
+            ]),
+        .testTarget(
+            name: "DaemonDatabasesTests",
+            dependencies: [
+                "Daemon", "DaemonTestKit", "AgentData", "Agents", "Core", "CoreDatabases", "GitKit", "TestSupport",
+                .product(name: "NIOCore", package: "swift-nio")
+            ]),
+        .testTarget(
+            name: "DaemonPhoneTests",
+            dependencies: [
+                "Daemon", "DaemonTestKit", "AgentData", "Agents", "Core", "CorePhone", "CoreUsage", "GitKit",
+                "TestSupport"
+            ]),
+        .testTarget(
+            name: "DaemonScreensTests",
+            dependencies: [
+                "Daemon", "DaemonTestKit", "AgentData", "Agents", "Core", "CoreEvents", "GitKit", "TestSupport"
+            ]),
+        .testTarget(
+            name: "DaemonSessionsTests",
+            dependencies: [
+                "Daemon", "DaemonTestKit", "AgentData", "Agents", "Core", "CoreEvents", "GitKit", "TestSupport"
+            ]),
+        .testTarget(
+            name: "DaemonUsageTests",
+            dependencies: [
+                "Daemon", "DaemonTestKit", "AgentData", "Agents", "Core", "CoreUsage", "GitKit", "TestSupport"
+            ]),
+        .testTarget(
+            name: "DaemonWorkTests",
+            dependencies: [
+                "Daemon", "DaemonTestKit", "AgentData", "Agents", "Core", "CoreEvents", "GitKit", "Integrations",
+                "TestSupport"
+            ]),
         .testTarget(name: "LSPKitTests", dependencies: ["LSPKit", "TestSupport"]),
         .testTarget(name: "IntegrationsTests", dependencies: ["Integrations", "TestSupport"]),
         .testTarget(name: "MarkdownTests", dependencies: ["Markdown"]),
         .testTarget(name: "SpeechKitTests", dependencies: ["SpeechKit", "TestSupport"]),
         .testTarget(name: "WorkbenchKitTests", dependencies: ["WorkbenchKit", "Core", "TestSupport"]),
         .testTarget(name: "TerminalKitTests", dependencies: ["TerminalKit", "TestSupport"]),
-        .testTarget(name: "KelpCLITests", dependencies: ["kelp", "Core"]),   // the CLI's parsing and what it prints
+        .testTarget(name: "KelpCLITests", dependencies: ["kelp", "Core", "CoreDatabases"]),   // the CLI's parsing and what it prints
         .testTarget(name: "ArchitectureTests", swiftSettings: [.unsafeFlags(["-O"])]),   // reads the sources: the rules in docs/architecture.md
         // What the app's tests share: an app and a daemon of a test's own, a window, a hand. Built only with tests.
         .target(
@@ -218,13 +289,15 @@ let package = Package(
         .testTarget(
             name: "KelpKitTests",
             dependencies: [
-                "KelpKit", "AppTestKit", "Agents", "Core", "DesignKit", "EditorKit", "GitKit", "Markdown",
+                "KelpKit", "AppTestKit", "Agents", "Core", "CoreDatabases", "CorePhone", "DesignKit", "EditorKit",
+                "GitKit", "Markdown",
                 "WorkbenchKit", "TestSupport"
             ]),
         .testTarget(
             name: "BuiltinAgentsTests",
             dependencies: [
-                "BuiltinAgents", "AppTestKit", "AgentData", "Agents", "Core", "Daemon", "DesignKit", "EditorKit",
+                "BuiltinAgents", "AppTestKit", "AgentData", "Agents", "Core", "CoreDatabases", "CorePhone", "CoreUsage",
+                "Daemon", "DesignKit", "EditorKit",
                 "KelpDockTile", "KelpKit", "TerminalKit", "WorkbenchKit", "TestSupport"
             ]),
         .testTarget(
@@ -233,12 +306,15 @@ let package = Package(
         .testTarget(
             name: "BuiltinBrowserTests",
             dependencies: [
-                "BuiltinBrowser", "AppTestKit", "BrowserTestKit", "Agents", "Core", "Daemon", "DesignKit", "KelpKit",
+                "BuiltinBrowser", "AppTestKit", "BrowserTestKit", "Agents", "Core", "CorePasswords", "CorePhone",
+                "Daemon", "DesignKit", "KelpKit",
                 "WorkbenchKit", "TestSupport"
             ]),
         .testTarget(
             name: "BuiltinDatabasesTests",
-            dependencies: ["BuiltinDatabases", "AppTestKit", "Core", "DesignKit", "KelpKit", "TestSupport"]),
+            dependencies: [
+                "BuiltinDatabases", "AppTestKit", "Core", "CoreDatabases", "DesignKit", "KelpKit", "TestSupport"
+            ]),
         .testTarget(
             name: "BuiltinFilesTests",
             dependencies: [
@@ -278,7 +354,8 @@ let package = Package(
             dependencies: [
                 "KelpApp", "AppTestKit", "BrowserTestKit", "Agents", "BuiltinActivity", "BuiltinAgents", "BuiltinBots",
                 "BuiltinBrowser", "BuiltinDatabases", "BuiltinFiles", "BuiltinGit", "BuiltinIssues", "BuiltinMachines",
-                "BuiltinRoutines", "BuiltinRun", "BuiltinServers", "BuiltinTasks", "BuiltinWork", "Core", "Daemon",
+                "BuiltinRoutines", "BuiltinRun", "BuiltinServers", "BuiltinTasks", "BuiltinWork", "Core", "CoreEvents",
+                "CoreDatabases", "CoreMachines", "CorePasswords", "CorePhone", "CoreUsage", "Daemon",
                 "DesignKit", "EditorKit", "GitKit", "KelpKit", "WorkbenchKit", "TestSupport"
             ]),
         .binaryTarget(name: "GhosttyKit", path: "Vendor/GhosttyKit.xcframework"),
@@ -291,10 +368,11 @@ let package = Package(
 // `swift test` builds and runs just them. A new declaration in Core compiles again every file that imports it: 1,487 s of
 // processor time with all the tests, 120 s with CoreTests alone.
 if let named = Context.environment["KELP_BUILD"], !named.isEmpty {
-    // What a test module needs and doesn't import: the programs that DaemonTests and an `AppRig` start; for MarkdownTests a target that uses our
+    // What a test module needs and doesn't import: the programs that the daemon's tests and an `AppRig` start; for MarkdownTests a target that uses our
     // Markdown, as without one SwiftPM takes it and swift-markdown's for one name.
     let alsoNeeds = [
-        "DaemonTests": ["kelp", "kelpd", "KelpResume"], "AppTestKit": ["kelp", "kelpd"], "MarkdownTests": ["EditorKit"]
+        "DaemonTestKit": ["kelp", "kelpd", "KelpResume"], "AppTestKit": ["kelp", "kelpd"],
+        "MarkdownTests": ["EditorKit"]
     ]
     var kept: Set<String> = [], next = named.split(separator: " ").map(String.init)
     while let name = next.popLast() {

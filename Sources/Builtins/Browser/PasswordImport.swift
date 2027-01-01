@@ -1,4 +1,5 @@
 import Core
+import CorePasswords
 import DesignKit
 import Foundation
 import KelpKit
@@ -20,7 +21,7 @@ struct PasswordImport {
     /// The manager they can go to: Bitwarden, where it is open.
     let manager: String?
     /// What agents may do with the new ones: in Kelp (`stays`), or in the manager, where they ask at the least.
-    func rule(stays: Bool) -> BrowserPasswords.Rule { stays || manager == nil ? rule : max(.ask, rule) }
+    func rule(stays: Bool) -> BrowserPasswords.Rule { stays || manager == nil ? rule : rule.atLeast(.ask) }
 
     /// What is in the file and nowhere in Kelp; nil for nothing.
     var staying: String? { left.isEmpty ? nil : left.joined(separator: ", ") }

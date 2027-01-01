@@ -4,13 +4,7 @@ import IOKit.pwr_mgt
 import Testing
 
 @testable import Daemon
-
-final class EventBox: @unchecked Sendable {
-    private let l = NSLock()
-    private var events: [(String, JSONValue)] = []
-    func add(_ m: String, _ p: JSONValue) { l.withLock { events.append((m, p)) } }
-    func last(_ m: String) -> JSONValue? { l.withLock { events.last { $0.0 == m }?.1 } }
-}
+@testable import DaemonTestKit
 
 @Test func settingsLoadSetAndHandEdit() async throws {
     let root = tmp()

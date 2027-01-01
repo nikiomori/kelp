@@ -1,4 +1,5 @@
 import Core
+import CoreMachines
 import Foundation
 
 /// Reads and drives a machine's screen for `kelp vm screenshot`, `click`, `ui` and the rest (`VMScreen`, `VMUI`),

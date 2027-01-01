@@ -1,7 +1,11 @@
 import Core
+import CoreDatabases
+import CoreMachines
+import CoreUsage
 import Testing
 
 @testable import Daemon
+@testable import DaemonTestKit
 
 /// What an agent's program may call, as the handlers say it (`Answered.agents`), written out whole: a method opened to
 /// agents, or moved from reading to acting, shows here in its diff, where it's looked at as the fence it changes.

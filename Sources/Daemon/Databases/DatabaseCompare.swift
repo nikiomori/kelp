@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 /// Compares a branch's copy with the database it copies (`db.diff`): the tables' columns, and their rows counted in
