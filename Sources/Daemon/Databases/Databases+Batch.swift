@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 // Several statements sent in one call (`kelp db query "a; b"`) run as one change. They are tried together and rolled

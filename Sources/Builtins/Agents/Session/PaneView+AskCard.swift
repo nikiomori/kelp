@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import CoreDatabases
 import DesignKit
 import KelpKit
 
@@ -18,7 +19,7 @@ extension PaneView {
             guard !question.isEmpty else { return card?.show(nil) ?? () }
             Task { [weak self, weak card] in
                 let runs = await app.quiet(DatabaseActivity(worktreeId: worktree))?.runs ?? []
-                let run = runs.asked(by: sessionId)
+                let run = DatabaseRun.asked(runs, by: sessionId)
                 card?.show(run)
                 self?.chat?.model.askedElsewhere = run != nil
             }

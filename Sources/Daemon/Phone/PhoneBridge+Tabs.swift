@@ -1,4 +1,5 @@
 import Core
+import CorePhone
 import Foundation
 
 // The browser's tabs on a phone. Kelp's window keeps them in kelpd, so they show with the window closed. A link the

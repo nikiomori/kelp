@@ -3,6 +3,7 @@ import TestSupport
 import Testing
 
 @testable import Core
+@testable import CorePasswords
 
 private func file(_ text: String) throws -> PasswordFile { try PasswordFile(Data(text.utf8)) }
 private func said(_ file: PasswordFile) -> [String] {

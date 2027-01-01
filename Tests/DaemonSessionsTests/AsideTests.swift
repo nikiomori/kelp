@@ -1,6 +1,7 @@
 import AgentData
 import Agents
 import Core
+import CoreEvents
 import Foundation
 import TestSupport
 import Testing

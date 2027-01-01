@@ -274,28 +274,6 @@ public struct HostEvent: RPCEvent, Equatable {
     public init(stats: HostStats) { self.stats = stats }
 }
 
-public struct MachinesEvent: RPCEvent, Equatable {
-    public static let name = "event.machines"
-    public var machines: [VMInfo]
-    public init(machines: [VMInfo]) { self.machines = machines }
-}
-
-/// What runs in a machine. nil while the machine isn't running.
-public struct MachineEvent: RPCEvent, Equatable {
-    public static let name = "event.machine"
-    public var name: String, detail: VMDetail?
-    public init(name: String, detail: VMDetail?) {
-        self.name = name
-        self.detail = detail
-    }
-}
-
-public struct LimitsEvent: RPCEvent, Equatable {
-    public static let name = "event.limits"
-    public var usage: UsageGet.Result
-    public init(usage: UsageGet.Result) { self.usage = usage }
-}
-
 /// A watched file's current version, as the stamp that `files.read` and `files.write` give (nil when the file is gone,
 /// or isn't a file). Only the stamp is sent, so whoever already holds that version (the app's own save) has nothing to
 /// read. A touch is a new version too. `problems` is what the file's language server says is wrong with it, pushed as

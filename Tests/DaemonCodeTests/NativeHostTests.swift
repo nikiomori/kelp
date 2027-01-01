@@ -1,4 +1,6 @@
 import Core
+import CoreEvents
+import CorePasswords
 import Foundation
 import TestSupport
 import Testing

@@ -7,6 +7,7 @@ import Testing
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
 @testable import Core
+@testable import CorePasswords
 @testable import KelpKit
 
 /// Which of Bitwarden's logins Kelp may type on a page: those saved for its site, over https, that don't want the
@@ -374,7 +375,7 @@ extension OneAtATime {
                 try await page.passwords.setUndecided(rule)
             }
             let answer = try await page.run(.login)
-            switch itself ? rule : max(.ask, rule) {
+            switch itself ? rule : (rule == .use ? .ask : rule) {
             case .use:
                 #expect(answer["page"]?.string?.contains("Hi, ada") == true, "\(answer)")
                 let used = try await page.passwords.entries(with: LoginSources.theirs(page.app)).first {

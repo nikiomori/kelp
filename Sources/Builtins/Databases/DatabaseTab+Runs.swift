@@ -1,6 +1,7 @@
 // A database tab's runs and its agent: the runs it shows, the question an agent's change asks, and the foot.
 import AppKit
 import Core
+import CoreDatabases
 import DesignKit
 import EditorKit
 import KelpKit

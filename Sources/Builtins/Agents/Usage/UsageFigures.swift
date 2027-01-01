@@ -1,4 +1,5 @@
 import Core
+import CoreUsage
 import SwiftUI
 
 /// What the History shows of one read for what is chosen on the page: the split's rows with their names and colours,

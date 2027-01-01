@@ -1,5 +1,6 @@
 // A link sent from the user's phone opens as a tab behind the one in front, without bringing Kelp forward.
 import Core
+import CorePhone
 import DesignKit
 import KelpKit
 

@@ -1,5 +1,6 @@
 import Agents
 import Core
+import CoreMachines
 import Foundation
 import TestSupport
 import Testing

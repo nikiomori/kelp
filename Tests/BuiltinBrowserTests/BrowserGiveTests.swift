@@ -10,6 +10,7 @@ import WorkbenchKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
 @testable import Core
+@testable import CorePasswords
 @testable import KelpKit
 
 extension OneAtATime {

@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// Returns what each piece of work of the last days cost, for Agents Overview: every conversation of the last eight

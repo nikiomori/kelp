@@ -1,6 +1,7 @@
 import AppKit
 import CommonCrypto
 import Core
+import CorePasswords
 import DesignKit
 import KelpKit
 import os

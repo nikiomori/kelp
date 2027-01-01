@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 // Which changes ask even in a chat the user let change databases without asking (`DatabaseAllowAll`).

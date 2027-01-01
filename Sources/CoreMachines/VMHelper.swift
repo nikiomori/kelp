@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 // What passes between the daemon and a machine's kelp-vm: the requests and replies on its ctl.sock, and the folder they

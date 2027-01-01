@@ -1,6 +1,7 @@
 // New passwords go to the connected Bitwarden. Kelp saves each itself first and forgets it once Bitwarden has it, so
 // none is lost while Bitwarden is closed or can't be reached, or should Kelp quit.
 import Core
+import CorePasswords
 import Foundation
 import KelpKit
 import os

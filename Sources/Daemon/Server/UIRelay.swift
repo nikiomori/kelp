@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 /// Agents → app: `kelp open`, `kelp ui` etc. call `ui.*`; the daemon relays them to the app as `event.ui`.

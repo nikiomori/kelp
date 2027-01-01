@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 /// Talks to Appwrite (1.8, TablesDB) over its REST API: a project's database, its tables and rows. The database's host

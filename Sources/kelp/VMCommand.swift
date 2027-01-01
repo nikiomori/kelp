@@ -1,4 +1,5 @@
 import Core
+import CoreMachines
 import Foundation
 
 extension Main {
@@ -12,7 +13,7 @@ extension Main {
               | set <name> [--cpus N] [--memory GB] [--disk GB]   (Linux, macOS; shut down; a disk only grows, Linux's)
         """
 
-    /// `vm <action>` manages Kelp's virtual machines (Core/VM/VMs.swift).
+    /// `vm <action>` manages Kelp's virtual machines (VMs.swift).
     static func vm(_ sub: String?, _ client: RPCClient) async throws {
         switch sub {
         case "list":

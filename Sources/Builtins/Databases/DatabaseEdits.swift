@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 /// The user's changes to a table's rows, and the statements that save them. Each edited row gets an UPDATE and each

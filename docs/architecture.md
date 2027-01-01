@@ -308,6 +308,12 @@ files change.
 The app talks to the daemon only through JSON-RPC. IDE actions requested by agents go
 `kelp` → daemon `ui.*` → `event.ui` to the app. The app publishes what it shows with
 `ui.publish` so agents can ask (`ui.state`).
+Core is what the app and the daemon say to each other, and everything imports it: a declaration added there compiles all of
+Kelp again. What few files use is in a part of it, a module of its own (`CoreDatabases`, `CorePhone`, `CoreUsage`,
+`CorePasswords`, `CoreMachines`), and compiles only those files. So a part doesn't extend a type from outside itself, nor
+declare an operator: either would tie it to every file that uses that type or operator
+(`partsOfCoreReachOnlyThoseWhoUseThem`). The list of all events stands above them, in `CoreEvents`.
+
 The daemon's API is written down in `Sources/Core/Resources/rpc.json` (OpenRPC, shown by `kelp schema`). It's read from the
 types and their comments by `Tests/DaemonTests/RPCSchemaTests.swift`, which fails when a method or field goes or changes
 type; new ones go in with `KELP_WRITE_SCHEMA=1 swift test --filter rpcSchema`. An `InternalMethod` is for Kelp's own window
@@ -375,8 +381,8 @@ else a `NotificationCenter` name.
   reaches only what that service holds; each service's projection from the daemon is in one place (`DaemonService`).
   A service that needs only part of `Sessions` keeps that part (`WorkspaceSessions`, `AgentAsks`, the live table:
   `Sessions/SessionParts.swift`); one that keeps all of `Sessions` answers for it, and its handlers count as Sessions'
-  (`DaemonShapeTests`). A new method in a family that exists takes three files and a test: its type in Core
-  (`*Methods.swift`), its handler beside its service, in its family's list there (its `fence`, and `agents` if an
+  (`DaemonShapeTests`). A new method in a family that exists takes three files and a test: its type in Core or the part of
+  it its family is in (`*Methods.swift`), its handler beside its service, in its family's list there (its `fence`, and `agents` if an
   agent's program may call it), rpc.json (written by the schema test), and a test that calls it
   (`everyMethodIsCalledByATest`). A new family also adds its list to `Daemon.methods` (Handlers.swift).
   Its home (`Daemon(root:)`) is all the daemon takes from outside: its paths, which project folders are remote ones

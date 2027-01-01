@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 // Where each migration tool keeps its migrations in a project, read as the tools themselves name them.

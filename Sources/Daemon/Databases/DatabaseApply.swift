@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 // Saving the edits made in a table tab, all of them in one transaction.

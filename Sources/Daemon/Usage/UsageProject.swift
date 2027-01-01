@@ -1,5 +1,6 @@
 import AgentData
 import Core
+import CoreUsage
 import Foundation
 import GitKit
 

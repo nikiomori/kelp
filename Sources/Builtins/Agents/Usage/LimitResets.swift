@@ -1,4 +1,5 @@
 import Core
+import CoreUsage
 import Foundation
 
 /// Tracks the plan limits that ran out and the sessions they stopped, so those sessions can be told to go on at the

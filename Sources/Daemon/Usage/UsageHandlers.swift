@@ -1,6 +1,8 @@
 import AgentData
 import Agents
 import Core
+import CoreDatabases
+import CoreUsage
 import Foundation
 import os
 
@@ -74,7 +76,7 @@ extension UsageAgents: Handled {
                 output: tokens.output,
                 cacheWrite: tokens.cacheWrite, cacheRead: tokens.cacheRead,
                 models: AgentUsage.groups(rs) { $0.row.model }, projects: AgentUsage.groups(rs) { project($0.row.cwd) },
-                costs: costs.first.map { costs.dropFirst().reduce($0, +) })
+                costs: costs.first.map { costs.dropFirst().reduce($0) { $0.plus($1) } })
         }
         .sorted { ($0.cost, $0.tokens) > ($1.cost, $1.tokens) }
         let chats = usage.chats(span: rows, all: all, weeks: weeks ?? [:], project: project)

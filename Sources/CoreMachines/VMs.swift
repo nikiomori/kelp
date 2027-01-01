@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// A virtual machine that Kelp runs for agents on Apple Virtualization. It has a folder of its own under

@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 // Value types for a project's databases. kelpd finds, runs and keeps them, and the app shows them (the `db.*` methods
@@ -326,10 +327,12 @@ public struct DatabaseRun: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
-extension [DatabaseRun] {
-    /// The change `session`'s row asks about now: the oldest of its runs that asks, since the row asks its questions
+extension DatabaseRun {
+    /// The change `session`'s row asks about now: the oldest of its `runs` that asks, since the row asks its questions
     /// oldest first and runs are listed newest first (`db.activity`). What shows a change to allow shows this one.
-    public func asked(by session: String) -> DatabaseRun? { last { $0.session == session && $0.state == .asks } }
+    public static func asked(_ runs: [DatabaseRun], by session: String) -> DatabaseRun? {
+        runs.last { $0.session == session && $0.state == .asks }
+    }
 }
 
 /// A database's tables, as an agent reads them before it writes a query.

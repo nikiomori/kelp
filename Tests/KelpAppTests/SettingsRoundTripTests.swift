@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import CoreEvents
 import Daemon
 import EditorKit
 import Foundation

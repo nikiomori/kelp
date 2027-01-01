@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// A database's migrations, read from the table its migration tool keeps (Rails' schema_migrations, Prisma's

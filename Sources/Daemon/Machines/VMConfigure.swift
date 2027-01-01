@@ -1,4 +1,5 @@
 import Core
+import CoreMachines
 import Foundation
 
 /// Handles a machine's files (the user's file it is made from, and its exchange folder) and its size, which changes

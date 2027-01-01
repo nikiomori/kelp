@@ -1,5 +1,6 @@
 // How the daemon's readings become the foot's lines: each limit's name, share, reset and window.
 import Core
+import CoreUsage
 import Foundation
 
 extension UsageView {

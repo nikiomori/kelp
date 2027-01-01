@@ -1,6 +1,7 @@
 import AgentData
 import Agents
 import Core
+import CoreDatabases
 import Foundation
 
 extension Conversations {

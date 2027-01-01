@@ -2,6 +2,7 @@
 import AppKit
 import Charts
 import Core
+import CoreUsage
 import DesignKit
 import KelpKit
 import SwiftUI
@@ -46,7 +47,7 @@ extension UsageReportView {
                 String(localized: "\(percent(cached, of: tokens)) from cache"))
             if let first = costs.first {
                 Divider()
-                CostSplit(costs: costs.dropFirst().reduce(first, +)).padding(Metrics.inset)
+                CostSplit(costs: costs.dropFirst().reduce(first) { $0.plus($1) }).padding(Metrics.inset)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)   // across the page, as the chart under it

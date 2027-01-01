@@ -1,6 +1,7 @@
 // A chat shown to others by a link: Share… in its menu asks how long and copies the link, and Stop Sharing ends it.
 import AppKit
 import Core
+import CorePhone
 import DesignKit
 
 extension SharedChatsEvent: Pushed {

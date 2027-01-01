@@ -1,4 +1,7 @@
 import Core
+import CoreDatabases
+import CoreMachines
+import CoreUsage
 import Testing
 
 @testable import Daemon

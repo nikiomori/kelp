@@ -1,4 +1,5 @@
 import Core
+import CoreMachines
 import Foundation
 
 /// A kind of machine that kelp-vm runs: `Runtime` for Linux and macOS, `AndroidRuntime` and `IOSRuntime`. The protocol

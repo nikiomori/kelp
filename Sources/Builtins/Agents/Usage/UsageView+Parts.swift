@@ -1,6 +1,7 @@
 // A plan limit's bar and the details popover under the usage foot.
 import AppKit
 import Core
+import CoreUsage
 import DesignKit
 import KelpKit
 import SwiftUI

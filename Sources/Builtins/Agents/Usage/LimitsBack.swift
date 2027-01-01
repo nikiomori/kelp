@@ -1,4 +1,5 @@
 import Core
+import CoreUsage
 import Foundation
 
 /// Follows each limit's highest reading in its window, so that a limit that passed the alert level can be told back

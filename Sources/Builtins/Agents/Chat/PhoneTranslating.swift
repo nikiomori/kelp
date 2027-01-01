@@ -1,4 +1,5 @@
 import Core
+import CorePhone
 import KelpKit
 
 /// A chat in the reader's language on the phone: kelpd asks the window for it, because macOS translates only for an

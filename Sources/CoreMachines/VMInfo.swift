@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 public struct VMInfo: Codable, Sendable, Equatable, Identifiable {

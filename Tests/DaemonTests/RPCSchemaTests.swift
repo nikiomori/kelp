@@ -1,4 +1,5 @@
 import Core
+import CoreEvents
 import Foundation
 import Testing
 
@@ -12,7 +13,7 @@ import Testing
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()
     let file = root.appendingPathComponent("Sources/Core/Resources/rpc.json")
-    let walker = SchemaWalker(comments: try sourceComments(in: root.appendingPathComponent("Sources/Core")))
+    let walker = SchemaWalker(comments: try sourceComments(under: root.appendingPathComponent("Sources")))
     let now = document(walker)
     let old = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file))
     #expect(walker.failures == [], "a type the schema can't read: an enum needs CaseIterable")
@@ -67,13 +68,17 @@ private func event<E: RPCEvent>(_ e: E.Type, _ w: SchemaWalker) -> JSONValue {
     return .object(o)
 }
 
-/// The `///` comments of Core's types and fields, by "Type.Nested.field". Indentation says what's inside what.
-func sourceComments(in folder: URL) throws -> [String: String] {
+/// The `///` comments of the types and fields of Core and its parts, by "Type.Nested.field". Indentation says what's inside what.
+func sourceComments(under sources: URL) throws -> [String: String] {
     var found: [String: String] = [:]
     let declaration = /(?:(?:public|private|package|final|indirect) )*(struct|enum|class|extension) (\w+)/
     let field = /(?:public )?(?:var|let|case) (\w+)/
-    let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL }
-    for file in files ?? [] where file.pathExtension == "swift" {
+    let core = try FileManager.default.contentsOfDirectory(at: sources, includingPropertiesForKeys: nil)
+        .filter { $0.lastPathComponent.hasPrefix("Core") }
+    let files = core.flatMap {
+        FileManager.default.enumerator(at: $0, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
+    }
+    for file in files where file.pathExtension == "swift" {
         var doc: [String] = [], inside: [(indent: Int, name: String)] = []
         for line in try String(contentsOf: file, encoding: .utf8).split(
             separator: "\n", omittingEmptySubsequences: false)

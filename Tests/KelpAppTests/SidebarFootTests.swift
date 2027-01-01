@@ -1,5 +1,7 @@
 import AppKit
 import Core
+import CoreMachines
+import CoreUsage
 import DesignKit
 import SwiftUI
 import TestSupport

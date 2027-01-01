@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// Reads text pasted into Add Database as a database. The text can be a URL (postgres://, mysql://, jdbc:…, sqlite:,

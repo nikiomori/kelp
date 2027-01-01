@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import CoreMachines
 import KelpKit
 import SwiftUI
 import WorkbenchKit

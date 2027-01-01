@@ -1,4 +1,5 @@
 import Core
+import CoreMachines
 import Foundation
 
 /// Runs an iOS machine. The machine is a simulator of the user's Xcode, named "Kelp <name>" and kept in the default

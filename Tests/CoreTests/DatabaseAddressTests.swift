@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Testing
 
 private func parsed(_ text: String) throws -> DatabaseAddress { try DatabaseAddress.parse(text) }

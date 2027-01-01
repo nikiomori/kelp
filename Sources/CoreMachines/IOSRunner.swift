@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// Kelp's runner for iOS machines: a tiny Xcode project (a host app and a UI-testing bundle) whose files are in

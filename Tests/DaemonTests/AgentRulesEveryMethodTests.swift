@@ -1,4 +1,6 @@
 import Core
+import CoreMachines
+import CoreUsage
 import Foundation
 import Testing
 

@@ -1,5 +1,6 @@
 // The foot's rows that aren't an agent's plan: what OpenCode spent, and OpenRouter's free requests today.
 import Core
+import CoreUsage
 import Foundation
 
 extension UsageView {

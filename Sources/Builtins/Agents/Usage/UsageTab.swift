@@ -1,6 +1,7 @@
 import AppKit
 import Charts
 import Core
+import CoreUsage
 import DesignKit
 import KelpKit
 import SwiftUI

@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import CoreDatabases
 import SwiftUI
 import TestSupport
 import Testing

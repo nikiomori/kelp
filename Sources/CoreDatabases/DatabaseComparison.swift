@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// How a branch's copy of a database differs from the database it copies (`db.diff`), table by table: the columns and

@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// The Android SDK that an Android machine runs from. It is the user's own SDK (Android Studio's), found through
