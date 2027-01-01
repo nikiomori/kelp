@@ -22,13 +22,11 @@ public enum SettingKeys {
     public static let botsInSidebar = Setting("bots.sidebar", true)
     public static let hiddenBots = Setting<[String]>("bots.hidden", [])
     /// Whether the user talks to Agents Overview (`overview.send`): "off", "phone" (only from a paired
-    /// phone) or "everywhere" (a phone, and the field at the top of its page).
+    /// phone) or "everywhere" (a phone, and the field on its page). Writing there turns it to that.
     /// It and the agent that answers are only the user's to set (`SettingsSet.usersOnly`).
     public static let overviewTalk = Setting("overview.talk", "off")
     public static let overviewAgent = Setting("overview.agent", Session.claudeAgent)
-    /// Whether its page still offers to turn the talking on, while it is off, and whether the sidebar has its row while
-    /// it's closed. The offer's ✕ and the row's menu change them, so neither has a row in Settings.
-    public static let overviewOffer = Setting("overview.offer", true)
+    /// Whether the sidebar has its row while it's closed. The row's menu changes it, so it has no row in Settings.
     public static let overviewRow = Setting("overview.row", true)
     /// Whether Kelp decides how many of the tasks' agents run at once, by this Mac's load (`AgentPlaces`). Off, each
     /// starts as soon as nothing else holds it. Its switch is on Agents Overview's page of helpers.

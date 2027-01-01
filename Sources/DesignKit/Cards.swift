@@ -50,20 +50,21 @@ open class ChoiceCard: PointerControl {
 /// it while `hovered` (the card tracks the pointer, for what it shows then too), the pressed grey and a dip while held,
 /// and with Full Keyboard Access a focus ring on its corners. Nothing moves under Reduce Motion.
 public struct ChoiceCardStyle: ButtonStyle {
-    private let ground: Color, hovered: Bool
-    public init(ground: Color, hovered: Bool) {
+    private let ground: Color, hovered: Bool, radius: CGFloat
+    public init(ground: Color, hovered: Bool, radius: CGFloat = Metrics.radiusMD) {
         self.ground = ground
         self.hovered = hovered
+        self.radius = radius
     }
     public func makeBody(configuration: Configuration) -> some View {
-        Card(configuration: configuration, ground: ground, hovered: hovered)
+        Card(configuration: configuration, ground: ground, hovered: hovered, radius: radius)
     }
 
     private struct Card: View {
-        let configuration: Configuration, ground: Color, hovered: Bool
+        let configuration: Configuration, ground: Color, hovered: Bool, radius: CGFloat
         @Environment(\.isFocused) private var focused
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             let pressed = configuration.isPressed
             configuration.label
                 .background {

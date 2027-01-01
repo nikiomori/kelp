@@ -23,7 +23,7 @@ import Testing
     let (app, model) = madeUpGoals()
     app.land(TreesEvent(trees: [tree]))
     let need = try #require(OverviewDesk(model.cards, app: app, since: model.today).needs.first { $0.id == "names" })
-    #expect(NeedRow.asks(need, app) == question.shown)
+    #expect(NeedCard.asks(need, app) == question.shown)
     var draft = OverviewPlace.Draft()
     draft.picked = [question.id: TaskTree.connect]
     #expect(GoalAsks.answers(tree, draft) == [question.id: TaskTree.connect])

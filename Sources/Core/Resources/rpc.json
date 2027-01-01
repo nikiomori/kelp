@@ -5552,6 +5552,112 @@
         ],
         "type" : "object"
       },
+      "OverviewFact" : {
+        "description" : "Something about a project that Kelp sees by itself, without a model.",
+        "properties" : {
+          "kind" : {
+            "$ref" : "#/components/schemas/OverviewFact.Kind"
+          },
+          "pulls" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OverviewFact.Pull"
+            },
+            "type" : "array"
+          },
+          "repoId" : {
+            "type" : "string"
+          },
+          "workflows" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "kind",
+          "pulls",
+          "repoId",
+          "workflows"
+        ],
+        "type" : "object"
+      },
+      "OverviewFact.Kind" : {
+        "enum" : [
+          "fails",
+          "ready"
+        ],
+        "type" : "string"
+      },
+      "OverviewFact.Pull" : {
+        "properties" : {
+          "head" : {
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "integer"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "head",
+          "number",
+          "title"
+        ],
+        "type" : "object"
+      },
+      "OverviewIdea" : {
+        "description" : "Something worth doing that Agents Overview's agent suggests.",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "pulls" : {
+            "description" : "The pull requests to merge, with the commits that were ready.",
+            "items" : {
+              "$ref" : "#/components/schemas/OverviewFact.Pull"
+            },
+            "type" : "array"
+          },
+          "repoId" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "why" : {
+            "type" : "string"
+          },
+          "words" : {
+            "description" : "What becomes the user's words for the new goal once they press Start. nil for pull requests to merge.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "repoId",
+          "title",
+          "why"
+        ],
+        "type" : "object"
+      },
+      "OverviewIdeasEvent" : {
+        "description" : "Every suggestion that waits, sent whenever one comes or goes.",
+        "properties" : {
+          "ideas" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OverviewIdea"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "ideas"
+        ],
+        "type" : "object"
+      },
       "PREvent" : {
         "properties" : {
           "pr" : {
@@ -17614,6 +17720,42 @@
       "x-internal" : true
     },
     {
+      "description" : "What Kelp sees in the projects the user worked on this week, as it was at most a few minutes ago.",
+      "name" : "overview.facts",
+      "paramStructure" : "by-name",
+      "params" : [
+
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "items" : {
+            "$ref" : "#/components/schemas/OverviewFact"
+          },
+          "type" : "array"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "The suggestions that wait for the user.",
+      "name" : "overview.ideas",
+      "paramStructure" : "by-name",
+      "params" : [
+
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "items" : {
+            "$ref" : "#/components/schemas/OverviewIdea"
+          },
+          "type" : "array"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Writes on that page. What the manager found out takes the place of what stood in its part, and `told`, what the user said about the project, is added to what they said before. With nothing to write, the file is made if it isn't there.",
       "name" : "overview.know",
       "paramStructure" : "by-name",
@@ -17733,6 +17875,88 @@
         "name" : "result",
         "schema" : {
           "$ref" : "#/components/schemas/Session"
+        }
+      }
+    },
+    {
+      "description" : "The user's answer to a suggestion. With `yes` its goal begins; pull requests are merged by who asks this.",
+      "name" : "overview.settle",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "yes",
+          "required" : true,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Suggests something to do next: a goal (`words`) or pull requests that are ready to merge (`pulls`). Nothing starts before the user says so. At most three wait at once, and what they left for later is refused for a month.",
+      "name" : "overview.suggest",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "pulls",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "type" : "integer"
+            },
+            "type" : "array"
+          }
+        },
+        {
+          "name" : "repoId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "title",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "why",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "words",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "items" : {
+            "$ref" : "#/components/schemas/OverviewIdea"
+          },
+          "type" : "array"
         }
       }
     },
@@ -24310,6 +24534,13 @@
       "name" : "event.output",
       "params" : {
         "$ref" : "#/components/schemas/OutputEvent"
+      }
+    },
+    {
+      "description" : "Every suggestion that waits, sent whenever one comes or goes.",
+      "name" : "event.overviewIdeas",
+      "params" : {
+        "$ref" : "#/components/schemas/OverviewIdeasEvent"
       }
     },
     {

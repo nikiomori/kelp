@@ -12,7 +12,6 @@ extension OverviewPlace {
         var said = drafts[page.key]?.said ?? Said()
         said.words = said.words.trimmingCharacters(in: .whitespacesAndNewlines)   // as its chat keeps them
         guard page.isTalk, !said.isBlank else { return }
-        stay()
         // Something only the terminal can take the answer to.
         if let chat = asking(page, app), !Self.takesWords(chat) { return app.workbench.focus(session: chat.id) }
         if page == .manager {
@@ -51,7 +50,7 @@ extension OverviewPlace {
                 let new = TreeNew(repoId: tree.repoId, words: said.words, after: tree.id, files: said.given)
                 guard let goal = await app.call(new) else { return false }
                 sent[page.key]?.removeAll { $0.words == said.words }   // they stand on the new one's page
-                if open == page { show(.goal(goal.id)) }   // or they went elsewhere meanwhile
+                if self.page == page { show(.goal(goal.id)) }   // or they went elsewhere meanwhile
                 return true
             }
             if tree.asks(in: app.workbench.overviewChat) == .answer, let question = tree.onlyQuestion {
@@ -70,6 +69,11 @@ extension OverviewPlace {
         default:
             if let chat = app.workbench.overviewChat, chat.status == .waiting {
                 return await Self.give(said, to: chat, app)
+            }
+            // Whoever writes here wants an answer here: that turns the talking on.
+            if app.settings[SettingKeys.overviewTalk] != "everywhere" {
+                let on = SettingsSet(key: SettingKeys.overviewTalk.key, value: .string("everywhere"))
+                guard await app.call(on) != nil else { return false }
             }
             let agent = app.workbench.overviewChat?.agent ?? app.settings[SettingKeys.overviewAgent]
             let text = ChatDraft(text: said.words, files: said.files).message(to: agent)
@@ -141,7 +145,10 @@ extension OverviewPlace.Page {
             guard let task = app.trees.first(where: { $0.id == id })?[task] else { return "" }
             return task.state == .drafted ? different : message(app.chat(of: task))
         case .lone(let id): return message(app.session(id))
-        default: return String(localized: "What needs doing?")
+        default:
+            return app.workbench.overviewChat == nil
+                ? String(localized: "Say what you want, in your own words")
+                : String(localized: "Say what you want, or ask how something is going")
         }
     }
 }

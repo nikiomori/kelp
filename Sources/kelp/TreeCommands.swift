@@ -3,7 +3,7 @@ import Foundation
 
 extension Main {
     /// Runs `tree new|begin|list|show|ok|pause|resume|stop|answer|say|put|drop|ask|tell|name|draft|main|revise` and
-    /// `tree approve|about`.
+    /// `tree approve|about|suggest`.
     static func trees(_ sub: String?, _ client: RPCClient) async throws {
         func next(_ what: String) -> String {
             guard let word = args.first, !word.hasPrefix("-") else { fail("tree \(sub ?? ""): \(what) required") }
@@ -96,6 +96,12 @@ extension Main {
             let words = next(word == "right" ? "what you saw" : "what has to change")
             let judge = TreeJudge(id: id, task: task, commit: commit, right: word == "right", words: words)
             print(try await client.call(judge).asText)
+        case "suggest":
+            guard let repo = flag("--repo"), let why = flag("--why") else { fail("tree suggest: --repo and --why") }
+            let suggest = OverviewSuggest(
+                repoId: repo, title: next("a short title"), why: why, words: flag("--words"),
+                pulls: list("--pull")?.compactMap { Int($0.drop { $0 == "#" }) })
+            for idea in try await client.call(suggest) { print("\(idea.title): \(idea.why)") }
         case "about": try await about(client)
         case "approve":
             let id = try await tree().id, task = next("the task")

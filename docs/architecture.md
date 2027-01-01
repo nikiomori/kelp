@@ -60,7 +60,8 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   down of it (Claude Code's and Codex's transcripts, OpenCode's and Kilo's database: it has no terminal). What a child
   asks is the row's second line, and its result is the parent's to read, so a finished child neither notifies nor needs
   you.
-  Agents Overview can be talked to (`overview.talk`, off until the user turns it on, never by an agent). What is asked
+  Agents Overview can be talked to (`overview.talk`, off until the user writes on its page or turns it on, never by an
+  agent). What is asked
   on its page (`overview.send`) goes to one session for every project, with the role `overview` and a folder of its
   own (`$KELP_HOME/overview`: its guide, and the user's `notes.md`), which opens beside the page as a chat or as its
   terminal. It works through `kelp` alone, and kelpd holds it to `OverviewRules`: it starts agents (three to a message)
@@ -99,8 +100,12 @@ part of the card) is Browser's. The shell gives them places to show up in: the c
   A task's project may be on a server (`TreeServers.swift`): kelpd connects by itself only to one the user had connected
   today, and has them asked about any other (`TreeQuestion.connects`). An agent there whose connection dropped goes on in
   tmux, so its task isn't stuck, and it is attached to again once the server is reached.
-  `event.trees` carries all of them after each change, and
-  Agents Overview's window draws them: a list (`TalkList`) and beside it a conversation (`OverviewStage`), which `Talk`
+  `event.trees` carries all of them after each change. The manager also speaks first (`OverviewNews`): once the user is
+  back after an hour or more and something changed, and when a base branch's checks begin to fail. It is told as it is
+  told a report, so all it may do is tell and suggest (`overview.suggest`, at most three), and the user starts a
+  suggestion or leaves it, which is remembered for a month. What Kelp sees by itself (`overview.facts`: failing checks
+  on the base branch, pull requests that can go in) needs no model, and stands under the page's first field too.
+  Agents Overview's window draws them: a conversation (`OverviewStage`) and the work beside it (`WorkPanel`), which `Talk`
   puts together from what the agents wrote in their own chats, without another model. What Overview is to come back to is a routine of its own (`Routine.Chore.overview`,
   `Routines+Overview.swift`), planned with `kelp routine add` in a turn of the user's and asked about when it repeats.
   At its time the one chat is told it as it is told a report, so it only reads and tells; the run follows that turn, and

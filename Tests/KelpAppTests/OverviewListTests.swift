@@ -45,11 +45,10 @@ private func ago(_ minutes: Double) -> Date { Date().addingTimeInterval(-minutes
     #expect(TaskLook(task, in: tree, made) == (managers ? .init(.works, "With the manager") : .init(.asks, "Stuck")))
 }
 
-/// The manager's row says what waits for the user, and what it is at itself while it works.
-@MainActor @Test func theManagersRowSaysWhatWaits() throws {
+/// The line over a narrow window's conversation says what waits for the user.
+@MainActor @Test func theLineOfWorkSaysWhatWaits() throws {
     let (app, model) = try withADraft([TreeDraft(words: "Where should it be?", options: [])])
-    let at = try #require(app.sessions.firstIndex { $0.role == .overview })
-    func says() -> String { ManagerRow.says(app, stage(app, model).desk.needs).words }
+    func says() -> String? { WorkLine.says(app, stage(app, model).desk.needs) }
     #expect(says() == "Codex has a draft for you.")
     let ask = try #require(madeUpGoals().app.session("ask"))
     app.sessions.append(ask)
@@ -57,14 +56,7 @@ private func ago(_ minutes: Double) -> Date { Date().addingTimeInterval(-minutes
     changeGoal(app, "share") { $0.tasks[0].talk = [.init(who: .user, words: "Larger", draft: 1)] }
     #expect(says() == "Claude Code needs you.")
     app.sessions.removeAll { $0.id == "ask" }
-    #expect(says() == "Nothing is waiting for you.")
-    app.sessions[at].status = .working
-    #expect(says() == "Working")
-    app.sessions[at].status = .idle
-    changeGoal(app, "share") { $0.state = .paused }
-    #expect(says() == "Paused. What runs finishes, nothing new starts.")
-    app.settings.apply([SettingKeys.overviewTalk.key: "off"])
-    #expect(says() == "Off")
+    #expect(says() == nil)
 }
 
 /// What the manager asks about a task has that task's name in the list. In its conversation it is the last message, and
@@ -76,13 +68,14 @@ private func ago(_ minutes: Double) -> Date { Date().addingTimeInterval(-minutes
     }
     let desk = stage(app, model).desk, need = try #require(desk.needs.first)
     #expect(desk.works.allSatisfy { $0.task == nil })   // it waits for the user and nobody else
-    #expect(NeedRow.name(need) == "Share a station" && NeedRow.asks(need, app) == "Which picture did you mean?")
-    #expect(place.now(desk.needs, app) == .goal("share") && OverviewPlace.Page.goal("share").hint(app) == "Your answer")
+    #expect(NeedCard.name(need) == "Share a station" && NeedCard.asks(need, app) == "Which picture did you mean?")
+    place.show(need, app)
+    #expect(place.page == .goal("share") && OverviewPlace.Page.goal("share").hint(app) == "Your answer")
     let page = pageWords(app, model, place)
     #expect(page.contains("Which picture did you mean?") && page.contains("Not Now"))
 }
 
-/// A row under Working keeps its place while its agent goes from one thing to the next.
+/// A card at work keeps its place while its agent goes from one thing to the next.
 @MainActor @Test func theRowsAtWorkKeepTheirPlaces() throws {
     let (app, model) = madeUpGoals()
     let names = try #require(app.sessions.firstIndex { $0.id == "empty" })
@@ -92,6 +85,30 @@ private func ago(_ minutes: Double) -> Date { Date().addingTimeInterval(-minutes
     #expect(rows() == ["empty", "names"])
     app.sessions[names].statusAt = Date()
     #expect(rows() == ["empty", "names"])
+}
+
+/// Of many steps a card shows those around the one that is done now.
+@Test(arguments: [(3, 1, 0..<3), (6, 4, 0..<6), (9, 0, 0..<5), (9, 4, 2..<7), (9, 9, 4..<9)])
+func aCardShowsTheStepsAroundNow(count: Int, done: Int, shown: Range<Int>) {
+    let steps = (0..<count).map { WorkStep(id: "\($0)", mark: $0 < done ? .done : .waits, words: "") }
+    #expect(WorkStep.shown(steps).map(\.id) == shown.map(String.init))
+}
+
+/// Before anything was said there is only the field, with no list and no card about turning something on. Who was
+/// written to before, or is at work, is there.
+@MainActor @Test func thePageBeginsWithAQuestion() {
+    let (app, model) = madeUpGoals(), place = OverviewPlace()
+    app.sessions.removeAll { $0.role == .overview }
+    #expect(pageWords(app, model, place).contains("Needs You"))   // others still wait for the user
+    (app.sessions, model.history) = ([], [:])
+    app.land(TreesEvent(trees: []))
+    app.settings.apply([SettingKeys.overviewTalk.key: "off"])
+    let first = pageWords(app, model, place)
+    #expect(first.contains("What should we do?") && !first.contains("Nothing is at work.") && !first.contains("Pause"))
+    place.sent[""] = [TalkLine(id: "a", who: .user, words: "Show the wind too", at: Date())]
+    let then = pageWords(app, model, place)
+    #expect(then.contains("Show the wind too") && then.contains("Nothing is at work."))
+    #expect(!then.contains("What should we do?"))
 }
 
 /// Pictures pasted into a field go with the words and leave it with them. What isn't sent comes back whole.

@@ -244,6 +244,7 @@ let usage = """
       tree list | show <id> | ok <id> <n> | pause <id> | resume <id> | stop <id> | answer <id> <question> "…"
                                            <n> is the number `show` ends with: an OK covers only what you read
       tree begin "<name>" --words "<what the user wrote>" [--repo id]   a goal it makes tasks for itself
+      tree suggest "<title>" --repo id --why "…" --words "…"|--pull 12,14   something the user may start
       tree put <id> <task> [--title "…"] [--words "…"] [--done "…"] [--needs a,b] [--agent id] [--repo id]
                            [--lands draft|pull|main]   draft: you look at a draft before anything is built;
                                            main: pushed to main once its tests pass, with no pull request

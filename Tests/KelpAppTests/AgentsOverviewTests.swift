@@ -168,7 +168,7 @@ private let dayChats = [
     let now = desk()
     // The longest wait first.
     #expect(now.needs.map(\.id) == ["s4", "s0", "s1", "ov"])   // "s4" stands at its plan's limit
-    #expect(NeedRow.asks(now.needs[0], app) == "At its limit")
+    #expect(NeedCard.asks(now.needs[0], app) == "At its limit")
     #expect(now.works.map(\.id) == ["s2", "s3"])
     #expect(Set(now.finished.map(\.id)) == Set((5...10).map { "s\($0)" }))
     let all = now.needs.map(\.id) + (now.singles + now.finished).map(\.id)
@@ -198,7 +198,7 @@ private let dayChats = [
     #expect(desk().finished.map(\.id).contains("s8"))
 
     model.work = madeUpWork()
-    for page in [OverviewPlace.Page.desk, .today, .week] {
+    for page in [OverviewPlace.Page.manager, .today, .week] {
         try await picture("day-\(page)", OverviewView(app: app, model: model, place: OverviewPlace(page)))
     }
 }
@@ -221,7 +221,7 @@ func thePageKeepsInsideTheTab(width: CGFloat) {
         #expect(needs.count >= 3)
         let asked = needs.map { OverviewPlace.Page($0, app) }, goals = app.trees.map { OverviewPlace.Page.goal($0.id) }
         pages += (asked + goals + [.manager, .today, .week, .helpers]).map { on($0, app, model) }
-        pages.append(NSHostingController(rootView: AnyView(TalkList(stage: narrow(.desk, app, model)))))
+        pages.append(NSHostingController(rootView: AnyView(WorkPanel(stage: narrow(.manager, app, model)))))
     }
     let room = NSSize(width: width, height: 5000)
     for (at, page) in pages.enumerated() {
@@ -256,7 +256,7 @@ func thePageKeepsInsideTheTab(width: CGFloat) {
             card.worked = true
             return card
         }
-        let chats = VStack(spacing: 0) { FinishedChats(cards: cards, stage: narrow(.desk, app, model)) }
+        let chats = VStack(spacing: 0) { FinishedChats(cards: cards, stage: narrow(.manager, app, model)) }
         return NSHostingView(rootView: chats.frame(width: 300)).fittingSize.height
     }
     let row = height(6) - height(5)

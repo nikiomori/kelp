@@ -161,7 +161,7 @@ func madeTree(
     func desk() -> OverviewDesk { OverviewDesk(model.cards, app: app, since: model.today) }
     #expect(desk().needs.map(\.id) == ["harbour", "ask", "merge", "night"])
     #expect(
-        desk().needs.map { NeedRow.asks($0, app) } == [
+        desk().needs.map { NeedCard.asks($0, app) } == [
             "5 tasks. Start them?", "Allow this command? xcrun simctl boot \"iPhone 18\"",
             "Ready to merge. High water stands on the card with its time and how long until then.", "Plan, 2 changed"
         ])
@@ -182,7 +182,7 @@ func madeTree(
     changeGoal(app, "stations") { $0.tasks[1].state = .stuck }
     #expect(!desk().needs.map(\.id).contains("names"))
     let stuck = try #require(desk().needs.first { $0.id == "stations" })
-    #expect(NeedRow.asks(stuck, app) == "Stuck")
+    #expect(NeedCard.asks(stuck, app) == "Stuck")
     // At work on its own once its task is taken out, and done like any other.
     app.sessions[3].status = .working
     changeGoal(app, "stations") { $0.tasks[1].state = .dropped }
@@ -217,68 +217,40 @@ func madeTree(
     #expect(desk().needs.map(\.id) == ["harbour", "ask", "merge"])
 }
 
-/// The conversation that waits for the user stays there while others come and go. Answered or put off, the one after it
-/// comes up, and one put off comes back once it asks something else.
-@MainActor @Test func theNextQuestionComesUpByItself() throws {
+/// The page begins with the manager and stays where the user is, whatever comes to wait for them. Left for later, a
+/// question leaves its conversation for the manager's until the user goes back to it or it asks something else.
+@MainActor @Test func whatWaitsNeverTakesThePage() throws {
     let (app, model) = madeUpGoals(), place = OverviewPlace()
-    var needs: [OverviewNeed] { OverviewDesk(model.cards, app: app, since: model.today).needs }
-    func need(_ id: String) throws -> OverviewNeed { try #require(needs.first { $0.id == id }) }
-    func open() -> OverviewPlace.Page {
-        let now = place.now(needs, app)
-        place.hold(now, needs)
-        return now
+    func need(_ id: String) throws -> OverviewNeed {
+        try #require(stage(app, model, place).desk.needs.first { $0.id == id })
     }
-    #expect(open() == .goal("harbour"))
-    app.sessions[4].status = .waiting   // the newest question goes to the list's end
-    app.sessions[4].statusAt = ago(500)   // and this one, waiting longer, over all of them
-    #expect(needs.first?.id == "empty" && open() == .goal("harbour"))
+    func asked(_ page: OverviewPlace.Page) -> [String] { stage(app, model, place).asks(on: page).map(\.id) }
+    #expect(place.page == .manager && !place.back())
+    place.show(try need("harbour"), app)
+    #expect(place.page == .goal("harbour") && asked(place.page) == ["harbour"])
+    app.sessions[4].status = .waiting
+    app.sessions[4].statusAt = ago(500)   // waits longer than all the others
+    #expect(place.page == .goal("harbour"))
     place.putOff(try need("harbour"))
-    #expect(open() == .lone("ask"))
-    app.sessions[0].status = .working   // answered in its own chat
-    #expect(open() == .lone("merge"))
-    place.putOff(try need("merge"))
-    #expect(open() == .goal("night"))
-    place.putOff(try need("night"))
-    #expect(open() == .lone("empty"))
-    place.putOff(needs[0])
-    #expect(open() == .manager)
-    changeGoal(app, "night") { $0.revision += 1 }
-    #expect(open() == .goal("night"))
-    place.putOff(try need("night"))
-    // Planned again as it was, it is asked about anew. One the user goes to asks again too.
-    changeGoal(app, "harbour") { $0.asked = ago(180.5) }
-    #expect(open() == .goal("harbour"))
+    #expect(place.page == .manager && asked(.goal("harbour")).isEmpty)
+    #expect(try need("harbour").id == "harbour")   // it stays beside the conversation
+    place.show(try need("harbour"), app)
+    #expect(asked(.goal("harbour")) == ["harbour"])
     place.putOff(try need("harbour"))
-    let merge = try need("merge")
-    #expect(place.isPast(merge))
-    place.show(merge, app)
-    #expect(open() == .lone("merge") && !place.isPast(merge))
+    changeGoal(app, "harbour") { $0.asked = ago(180.5) }   // planned again, it is asked about anew
+    #expect(asked(.goal("harbour")) == ["harbour"])
 }
 
-/// Whoever writes on what came up by itself stays there, whatever else comes. Back at the page with nothing typed, what
-/// waits comes up again.
-@MainActor @Test func whoeverWritesStaysThere() throws {
-    let (app, model) = madeUpGoals(), place = OverviewPlace()
-    var needs: [OverviewNeed] { OverviewDesk(model.cards, app: app, since: model.today).needs }
-    place.hold(place.now([], app), [])
-    #expect(place.open == .manager)
-    place.stay()
-    #expect(place.now(needs, app) == .manager)
-    place.drafts[""] = .init(said: Said(words: "Show the wi"))
-    place.rest()
-    #expect(place.now(needs, app) == .manager)
-    place.drafts[""] = .init(said: Said(words: " "))
-    place.rest()
-    #expect(place.now(needs, app) == .goal("harbour"))
-    place.hold(place.now(needs, app), needs)
-    place.stay()
-    #expect(place.page == .goal("harbour"))
-    place.rest()   // that was their own way there
-    #expect(place.page == .goal("harbour") && place.back() && place.page == .desk && !place.back())
-    // The tasks lie over their goal, so the way back is to it first.
-    place.show(.goal("stations"))
-    place.showsTasks = true
+/// Back leaves what lies over a conversation first, then that conversation for the manager's.
+@MainActor @Test func backLeadsToTheManager() {
+    let place = OverviewPlace(.goal("stations"))
+    (place.showsTasks, place.showsWork) = (true, true)
+    #expect(place.back() && !place.showsWork && place.showsTasks)
     #expect(place.back() && !place.showsTasks && place.page == .goal("stations"))
+    #expect(place.back() && place.page == .manager && !place.back())
+    place.showsWork = true
+    place.show(.task("stations", "two"))
+    #expect(!place.showsWork)   // a card was clicked in it
 }
 
 /// The OK takes out what was clicked and answers what was picked, for the tasks as they were read, and nothing that was
@@ -299,7 +271,7 @@ func madeTree(
     place.leave(["harbour"])
     #expect(place.page == .goal("night"))
     place.leave(["harbour", "night"])
-    #expect(place.page == .desk && place.steps == steps)
+    #expect(place.page == .manager && place.steps == steps)
     place.show(.today)
     place.leave(["night"])
     #expect(place.page == .today)
@@ -401,8 +373,8 @@ func aChoiceSaysWhatFollows(choice: String, name: String, why: String?) {
     two.tasks[1].repoId = "site"
     app.land(TreesEvent(trees: app.trees + [two]))
     let need = try #require(desk().needs.first { $0.id == "two" })
-    #expect(need.isNewTasks && NeedRow.name(need) == "2 new tasks")
-    #expect(NeedRow.asks(need, app) == "Share a station, Typo on the pricing page")
+    #expect(need.isNewTasks && NeedCard.name(need) == "2 new tasks")
+    #expect(NeedCard.asks(need, app) == "Share a station, Typo on the pricing page")
     // They stand at the end of the manager's conversation, where they were asked for.
     #expect(stage(app, model).asks(on: .manager).map(\.id) == ["two"])
     changeGoal(app, "two") { $0.questions = [TreeQuestion(id: 1, text: "Which plan?", choices: [], holds: [])] }

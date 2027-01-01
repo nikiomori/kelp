@@ -4,13 +4,14 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The "overview:" screen (Window › Agents Overview), which belongs to no project. At the left is the list of what
-/// waits for the user, who is at work and what is done, and beside it the conversation that is open (`TalkPage`). The
-/// merges, the day and the manager's own chat stand in that one's place. In a narrow window it is one at a time.
+/// The "overview:" screen (Window › Agents Overview), which belongs to no project. In its middle is a conversation, the
+/// manager's or the one the user opened (`TalkPage`), and at the right the work: what waits for the user, what each
+/// agent does and what is done (`WorkPanel`). The merges, the day and the manager's own chat stand where the
+/// conversation does. In a narrow window the work is a line over the conversation.
 struct OverviewView: View {
-    /// The widest a page beside the list runs, the least that has room for things side by side, and the least for the
-    /// list beside a conversation.
-    static let column: CGFloat = 740, wide: CGFloat = 460, beside: CGFloat = 720
+    /// The widest a page beside the work runs, the least that has room for things side by side, and the least for the
+    /// work beside a conversation.
+    static let column: CGFloat = 740, wide: CGFloat = 460, beside: CGFloat = 800
     let app: AppModel
     let field: OverviewField?
     @State private var model: OverviewModel
@@ -52,39 +53,35 @@ struct OverviewView: View {
         // What Overview told by itself is news here, unless its chat is open on the page.
         let told = model.told(beside: app.workbench.chatOnPage).map { [$0] } ?? []
         let cards = model.cards, desk = OverviewDesk(cards + told, app: app, since: model.today)
-        let beside = width >= TextSize.of(Self.beside), left = beside ? TextSize.of(TalkList.width) : 0
+        let beside = width >= TextSize.of(Self.beside), work = beside ? TextSize.of(WorkPanel.width) : 0
         let stage = Stage(
             app: app, model: model, place: place, desk: desk, costs: model.costs(with: cards),
-            wide: width - left >= TextSize.of(Self.wide), beside: beside)
-        let now = place.now(desk.needs, app)
+            wide: width - work >= TextSize.of(Self.wide), beside: beside)
+        let panel = WorkPanel(stage: stage), isFirst = place.page == .manager && TalkPage.isFirst(stage)
         return HStack(spacing: 0) {
-            if beside {
-                TalkList(stage: stage).frame(width: left)
-                Divider()
-            }
-            if beside || place.page != .desk {
-                OverviewStage(stage: stage, field: field, page: now)
+            if beside || !place.showsWork {
+                OverviewStage(stage: stage, field: field, page: place.page)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                // Before anything was said and with nobody at work there is only the field.
+                if beside, !isFirst || !panel.isEmpty { panel.frame(width: work) }
             } else {
-                TalkList(stage: stage)
+                VStack(alignment: .leading, spacing: 0) {
+                    WayBack(back: stage.back).padding(.horizontal, Metrics.pageInset)
+                        .frame(height: TextSize.of(TalkPage.head))
+                    panel
+                }
             }
         }
-        .onChange(of: now, initial: true) {
-            place.answers.moved = Date()
-            place.hold(now, desk.needs)
-        }
-        .onChange(of: stage.asks(on: now).map(\.question)) { place.answers.moved = Date() }
-        .onChange(of: desk.needs.map(\.question)) {
-            place.answers.keep(desk.needs)
-            place.hold(now, desk.needs)
-        }
+        .onChange(of: place.page, initial: true) { place.answers.moved = Date() }
+        .onChange(of: stage.asks(on: place.page).map(\.question)) { place.answers.moved = Date() }
+        .onChange(of: desk.needs.map(\.question)) { place.answers.keep(desk.needs) }
         .onChange(of: app.trees.filter { $0.state != .stopped }.map(\.id) + app.sessions.map(\.id)) { old, now in
             place.leave(Set(old).subtracting(now))
         }
     }
 }
 
-/// What stands beside the list.
+/// What stands beside the work.
 struct OverviewStage: View {
     let stage: Stage, field: OverviewField?, page: OverviewPlace.Page
 
@@ -101,7 +98,7 @@ struct OverviewStage: View {
             } else {
                 manager
             }
-        case .desk, .manager, .goal, .task, .lone:
+        case .manager, .goal, .task, .lone:
             if let subject = TalkSubject(page, stage.app) {
                 TalkPage(stage: stage, page: page, subject: subject, field: field)
             } else {

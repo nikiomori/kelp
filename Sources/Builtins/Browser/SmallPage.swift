@@ -132,15 +132,47 @@ struct SmallPageView: View {
     }
 
     private func take() async {
-        // On its card, or beside the chat, the page is another size than in its picture.
-        guard !isName, let id = first.id, let page = AgentPages.of(pages.app).handle(id), page.view.window == nil,
-            let taken = await page.picture(), !Task.isCancelled
+        if !isName, let id = first.id { await Self.take(id, AgentPages.of(pages.app)) }
+    }
+    /// On its card, or beside the chat, the page is another size than in its picture.
+    static func take(_ id: String, _ all: AgentPages) async {
+        guard let page = all.handle(id), page.view.window == nil, let taken = await page.picture(), !Task.isCancelled
         else { return }
-        let all = AgentPages.of(pages.app)
-        if all.pictures[id] == nil { Self.moving { all.pictures[id] = taken } } else { all.pictures[id] = taken }
+        if all.pictures[id] == nil { moving { all.pictures[id] = taken } } else { all.pictures[id] = taken }
     }
     private static func moving(_ change: () -> Void) {
         withAnimation(Motion.reduced ? nil : .easeOut(duration: Motion.appear), change)
+    }
+}
+
+/// The page a chat used last, as wide as its place (`ShellContributions.chatPicture`). Nothing until it has drawn.
+struct PageFace: View {
+    let id: String, all: AgentPages
+
+    static func of(_ session: String, _ app: AppModel) -> AnyView? {
+        let all = AgentPages.of(app)
+        return last(session, all).map { AnyView(PageFace(id: $0, all: all)) }
+    }
+    /// The page the chat was last seen to use.
+    static func last(_ session: String, _ all: AgentPages) -> String? {
+        all.pages.filter { $0.value.session == session && !$0.value.coming }
+            .max {
+                ($0.value.steps.last?.at ?? .distantPast, $0.key) < ($1.value.steps.last?.at ?? .distantPast, $1.key)
+            }?
+            .key
+    }
+
+    var body: some View {
+        ZStack {
+            if let picture = all.pictures[id] {
+                let high = Metrics.chatPictureRow
+                Image(nsImage: picture.image).resizable().scaledToFill()
+                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: high, maxHeight: high, alignment: .top)
+                    .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
+                    .accessibilityHidden(true)
+            }
+        }
+        .task(id: all.pages[id]?.seen) { await SmallPageView.take(id, all) }
     }
 }
 

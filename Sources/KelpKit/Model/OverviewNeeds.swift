@@ -61,6 +61,8 @@ package enum OverviewNeed: Identifiable, Equatable {
 extension AppModel {
     /// The goals Agents Overview's agent manages, the newest first.
     package var trees: [TaskTree] { latest(TreesEvent.self)?.trees ?? [] }
+    /// What it suggests to do next.
+    package var ideas: [OverviewIdea] { latest(OverviewIdeasEvent.self)?.ideas ?? [] }
 
     /// Whether what `chat` drew waits for the user, as its question would.
     func waitsWithDraft(_ chat: Session) -> Bool {

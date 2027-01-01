@@ -9,11 +9,8 @@ import SwiftUI
 @MainActor @Observable
 final class OverviewPlace {
     enum Page: Hashable {
-        /// Whatever comes up by itself: the first thing that waits for the user, or else the manager. In a narrow
-        /// window it is the list.
-        case desk
-        /// The conversation with the manager, a goal's, a task's by its goal and its own id, and that of a chat at no
-        /// task.
+        /// The conversation with the manager, where the page begins, a goal's, a task's by its goal and its own id, and
+        /// that of a chat at no task.
         case manager
         case goal(String), task(String, String), lone(String)
         /// The manager's own chat, with all it did.
@@ -86,29 +83,25 @@ final class OverviewPlace {
     /// The pages about the projects as they were read last, so one is there at once when it's opened again.
     var known: [String: ProjectPage.Result] = [:]
     private(set) var page: Page
-    /// What stands there now, also where that came up by itself.
-    private(set) var open = Page.manager
     /// The tasks of the goal are shown over its conversation.
     var showsTasks = false
-    /// The question that came up, and which it was in the list, so the one that takes its place comes next.
-    private(set) var chosen: String?
-    @ObservationIgnored private var at = 0
+    /// In a narrow window the work is shown in the conversation's place.
+    var showsWork = false
     private var putOff: Set<String> = []
-    /// Counts the times the user went to something here, which takes the keyboard then. What comes up by
-    /// itself doesn't: someone may be typing.
+    /// Counts the times the user went to something here, which takes the keyboard then.
     private(set) var steps = 0
 
     /// The manager's chat while it is shown, and whether it takes the keyboard as it comes there.
     @ObservationIgnored weak var pane: ManagerPane?
     @ObservationIgnored var wantsChat = false
 
-    init(_ page: Page = .desk, reader: TalkReader = TalkReader()) {
+    init(_ page: Page = .manager, reader: TalkReader = TalkReader()) {
         self.page = page
         self.reader = reader
     }
 
     func show(_ page: Page) {
-        (self.page, showsTasks) = (page, false)
+        (self.page, showsTasks, showsWork) = (page, false, false)
         went()
     }
     func show(_ need: OverviewNeed, _ app: AppModel) {
@@ -116,26 +109,22 @@ final class OverviewPlace {
         show(Page(need, app))
     }
     func went() { steps += 1 }
-    /// Goes back: from the tasks to their goal, and from anything the user went to. False where they went nowhere.
+    /// Goes back: from the work or the tasks to the conversation under them, and from anything else to the manager.
+    /// False where that is what's there.
     @discardableResult func back() -> Bool {
-        if showsTasks {
-            showsTasks = false
+        if showsWork || showsTasks {
+            if showsWork { showsWork = false } else { showsTasks = false }
             return true
         }
-        guard page != .desk else { return false }
-        show(.desk)
+        guard page != .manager else { return false }
+        show(.manager)
         return true
     }
-    /// Keeps what is typed on `page` with it, and the page that came up there while something is.
+    /// Keeps what is typed on `page` with it.
     func keep(_ said: Said, on page: Page) {
         guard said != drafts[page.key]?.said ?? Said() else { return }
         drafts[page.key, default: .init()].said = said
-        if !said.isBlank { stay() }
     }
-    /// Keeps what came up by itself there: the user writes to it, or answered it.
-    func stay() { if page == .desk { page = open } }
-    /// The user comes back to the page. With the manager there and nothing typed, what waits for them comes up.
-    func rest() { if page == .manager, drafts[""]?.said.isBlank != false { page = .desk } }
 
     /// Leaves the page of a goal or a chat that is gone (one of `ids`), and of the goal's task. The user didn't ask
     /// for that, so it takes no keyboard, and what they had begun there is in the field for the manager.
@@ -145,36 +134,18 @@ final class OverviewPlace {
             if !draft.said.isBlank { drafts["", default: .init()].said.putBack(draft.said) }
         }
         switch page {
-        case .goal(let id), .task(let id, _), .lone(let id): if ids.contains(id) { (page, showsTasks) = (.desk, false) }
+        case .goal(let id), .task(let id, _), .lone(let id):
+            if ids.contains(id) { (page, showsTasks) = (.manager, false) }
         default: break
         }
     }
 
-    /// What to show now, with `needs` waiting for the user.
-    func now(_ needs: [OverviewNeed], _ app: AppModel) -> Page {
-        guard page == .desk else { return page }
-        return stop(in: needs).map { Page(needs[$0], app) } ?? .manager
-    }
-    /// Which of `needs` comes up: the one that did before, or the next that is neither put off nor answered. With none
-    /// it's nil.
-    func stop(in needs: [OverviewNeed]) -> Int? {
-        if let chosen, let at = needs.firstIndex(where: { $0.id == chosen }), !isPast(needs[at]) { return at }
-        let open = needs.indices.filter { !isPast(needs[$0]) }
-        return open.first { $0 >= at } ?? open.first
-    }
     /// Whether it was answered, or left for later.
     func isPast(_ need: OverviewNeed) -> Bool { putOff.contains(need.question) || answers.sent(need) }
-    /// Keeps the question there while others come before it in the list.
-    func hold(_ now: Page, _ needs: [OverviewNeed]) {
-        if open != now { open = now }
-        guard page == .desk, let index = stop(in: needs) else { return }
-        if chosen != needs[index].id { chosen = needs[index].id }
-        at = index
-    }
-    /// Leaves a question for later: the next one comes up, and it stays in the list.
+    /// Leaves a question for later: it stays beside the conversation with the manager, which is there again.
     func putOff(_ need: OverviewNeed) {
         putOff.insert(need.question)
-        if page != .manager { (page, showsTasks) = (.desk, false) }   // the manager's own chat goes on under it
+        (page, showsTasks) = (.manager, false)
     }
 }
 

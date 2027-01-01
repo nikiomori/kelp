@@ -82,7 +82,7 @@ private func ago(_ minutes: Double) -> Date { now.addingTimeInterval(-minutes * 
     #expect(does("share") == "The manager checks it")
     place.show(.task("four", "share"))
     place.leave(["four"])
-    #expect(place.page == .desk)
+    #expect(place.page == .manager)
 }
 
 /// With no joint pull request the oldest goes in alone, and the others wait for it.

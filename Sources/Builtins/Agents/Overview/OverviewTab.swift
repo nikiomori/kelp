@@ -4,7 +4,7 @@ import DesignKit
 import KelpKit
 import WorkbenchKit
 
-/// The "overview:" screen: the list, and beside it the conversation that is open, with one field to write in. The
+/// The "overview:" screen: the conversation that is open, with one field to write in, and the work beside it. The
 /// manager's own chat takes its place when the user asks for it.
 @MainActor
 final class OverviewTab: TabContent {
@@ -29,7 +29,6 @@ final class OverviewTab: TabContent {
         }
         field.onChange = { [place, field] in place.keep(field.said, on: field.page) }
         field.onBlank = { [page] in page.answer() }
-        field.onClick = { [place] in place.stay() }
         // The chat is asked for from everywhere (`Workbench.chatOnPage`), and left by going to something else here.
         track(owner: self) { [app] in
             app.workbench.chatOnPage
@@ -56,9 +55,6 @@ final class OverviewTab: TabContent {
 
     func zoomContent(by step: Double?) -> Bool { pane?.session.zoomContent(by: step) == true }
 
-    /// Whether it's talked to from the Mac too, and not only from a phone.
-    static func talksHere(_ app: AppModel) -> Bool { app.settings[SettingKeys.overviewTalk] == "everywhere" }
-
     /// The keyboard goes to the chat while it is shown, or else to the field.
     func focus() {
         // Asked for again right after it was left, the chat was never seen to be gone.
@@ -67,15 +63,11 @@ final class OverviewTab: TabContent {
             place.wantsChat = true
             pane?.takeFocus()
         } else {
-            place.rest()
             if canType { field.focus() } else { page.focus() }
         }
     }
     /// Whether what is open has the field, or will once it is drawn.
-    private var canType: Bool {
-        let open = place.page == .desk ? place.now(OverviewNeed.all(app), app) : place.page
-        return open.isTalk && (open != .manager || Self.talksHere(app))
-    }
+    private var canType: Bool { place.page.isTalk && !place.showsWork }
     /// What the user went to takes the keyboard: its field, or the page where it has none.
     private func follow() {
         guard canType, let first = page.window?.firstResponder, (first as? NSTextView)?.isEditable != true,

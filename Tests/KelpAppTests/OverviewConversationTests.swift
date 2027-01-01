@@ -44,6 +44,7 @@ private func news(_ tree: String, _ text: String, _ minutes: Double) -> Turn {
     (app.sessions[jump].status, app.sessions[jump].statusAt, app.sessions[jump].running) = (
         .working, ago(3), "npm test"
     )
+    app.sessions[jump].summary = ""   // a turn begins without the last one's words
     let brief = TaskBrief(title: "Draw the wind dial", words: "Draw it.", wrote: "Show the wind too")
     return (
         app, model,
@@ -159,7 +160,7 @@ private func said(_ lines: [TalkLine]) -> [String] {
     let page = pageWords(app, model, place)
     for part in [
         "The wind in tide", "tide, 1 of 4 done", "Tasks", "Show the wind too", "to Codex", "Draw the wind dial",
-        "Metres it is.", "Runs the tests", "3 min", "Nothing is waiting for you."
+        "Metres it is.", "Runs the tests", "3 min", "At Work"
     ] { #expect(page.contains(part), "\(part)") }
     #expect(!page.contains("Then, at the same time"))
     place.showsTasks = true
@@ -169,10 +170,28 @@ private func said(_ lines: [TalkLine]) -> [String] {
     }
     // With no room for both it is one at a time.
     let narrow = pageWords(app, model, place, width: 560)
-    #expect(narrow.contains("At the end") && !narrow.contains("Nothing is waiting for you."))
-    place.show(.desk)
-    let list = pageWords(app, model, place, width: 560)
-    #expect(list.contains("Nothing is waiting for you.") && !list.contains("In knots?"))
+    #expect(narrow.contains("At the end") && !narrow.contains("At Work") && narrow.contains("at work"))
+    place.showsWork = true
+    let work = pageWords(app, model, place, width: 560)
+    #expect(work.contains("At Work") && !work.contains("At the end"))
+}
+
+/// A card says what its agent reports, or else what it was seen to do, and its plan's steps. Without either it has the
+/// agent's last words.
+@MainActor @Test func aCardSaysWhatItsAgentDoes() throws {
+    let (app, model) = madeUpGoals(), at = try #require(app.sessions.firstIndex { $0.id == "empty" })
+    let turns = [turn(.user, "Make it clearer", 9), turn(.agent, "I put a **picture** there first.", 8)]
+    let place = OverviewPlace(reader: TalkReader(["empty": turns]))
+    func words() -> String { pageWords(app, model, place) }
+    (app.sessions[at].status, app.sessions[at].running, app.sessions[at].summary) = (.working, "npm test", "")
+    #expect(OverviewWork.does(app.sessions[at]) == "Runs the tests")
+    #expect(words().contains("I put a picture there first."))
+    app.sessions[at].plan = SessionPlan([.init("Read the page", .done), .init("Drawing the picture", .now)])
+    #expect(words().contains("Read the page") && words().contains("Drawing the picture"))
+    #expect(!words().contains("I put a picture there first."))
+    (app.sessions[at].plan, app.sessions[at].summary) = (nil, "Moves the picture up")
+    #expect(OverviewWork.does(app.sessions[at]) == "Moves the picture up" && words().contains("Moves the picture up"))
+    #expect(!words().contains("I put a picture there first."))
 }
 
 /// The user's bubble holds what they said, in the agent's own question too. What Kelp told the agent isn't theirs.
@@ -236,7 +255,7 @@ func whatWasBegunOutlivesItsPage(page: OverviewPlace.Page) {
     place.leave(["two"])
     #expect(place.page == page)
     place.leave(["one"])
-    #expect(place.page == .desk && place.drafts[page.key] == nil && place.drafts[""]?.words == "Beside the name")
+    #expect(place.page == .manager && place.drafts[page.key] == nil && place.drafts[""]?.words == "Beside the name")
 }
 
 /// A question that comes up while the goal's tasks are shown is there to read: the field answers it.
@@ -267,6 +286,22 @@ func theConversationsInPictures() async throws {
     try await shoot("talk-order")
     place.show(.task("windwind-1", "dial"))
     try await shoot("talk-task")
-    place.show(.desk)
-    try await shoot("talk-list-narrow", width: 420)
+    place.show(.manager)
+    try await shoot("talk-manager-narrow", width: 560)
+    app.land(
+        OverviewIdeasEvent(ideas: [
+            .init(
+                repoId: "harbour-api", title: "Make the tests on main pass again",
+                why: "One fails since last night. A name was missed in the rename.", words: "Fix it"),
+            .init(
+                repoId: "tide", title: "Merge two pull requests that are ready",
+                why: "Green since yesterday, and they touch different files.",
+                pulls: [.init(number: 141, title: "A", head: "a"), .init(number: 143, title: "B", head: "b")]),
+            .init(
+                repoId: "tide", title: "Put the winter opening hours on the page",
+                why: "You wrote on Tuesday that they change next Monday.", words: "Put them there")
+        ]))
+    try await shoot("talk-ideas")
+    place.showsWork = true
+    try await shoot("talk-work-narrow", width: 420)
 }

@@ -390,13 +390,14 @@ func aTaskMergedAtOnceIsMerged(onGitHub: String, made: String, state: TreeTask.S
     let changes: [any Answered] = [
         TreePut(id: "t", task: "dial"), TreeDrop(id: "t", task: "dial"), TreeAsk(id: "t", text: "Which?"),
         TreeTell(id: "t", words: "A dial."), TreeName(id: "t", title: "A dial"), TreeReview(id: "t", task: "dial"),
-        TreeJudge(id: "t", task: "dial", commit: "0123456", right: true, words: "It is there")
+        TreeJudge(id: "t", task: "dial", commit: "0123456", right: true, words: "It is there"),
+        OverviewSuggest(repoId: r.repo.id, title: "A dial", why: "It reads faster.", words: "Draw a dial")
     ]
     let theUsers: [any Answered] = [
         TreeNew(repoId: r.repo.id, words: "More"), TreeAllow(id: "t", revision: 1),
         TreeTurn(id: "t", state: .running), TreeAnswer(id: "t", question: 1, words: "Yes"),
         TreeSay(id: "t", words: "Bigger"), TreeLand(id: "t", task: "dial", lands: .pull),
-        TreeApprove(id: "t", task: "dial", draft: 1)
+        TreeApprove(id: "t", task: "dial", draft: 1), OverviewSettle(id: "i", yes: true)
     ]
     let onTheirWord: [any Answered] = [
         TreeBegin(repoId: r.repo.id, title: "Two things", words: "Do both"),

@@ -37,6 +37,11 @@ enum ChatText {
     }
 }
 
+extension EnvironmentValues {
+    /// How much larger the words of an answer are where it is shown than in a chat.
+    @Entry var answerScale: CGFloat = 1
+}
+
 /// The chrome's fonts at the size of the chats' text.
 extension NSFont {
     @MainActor static func chat(_ size: CGFloat, weight: Weight = .regular) -> NSFont {

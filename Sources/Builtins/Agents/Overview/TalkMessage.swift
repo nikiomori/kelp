@@ -37,7 +37,6 @@ struct TalkMessage: View {
 
 /// The logo, the name, and what stands under it. A click on the name opens that agent's whole chat.
 struct TalkFrame<Content: View>: View {
-    static var logo: CGFloat { Metrics.iconMenu }
     let stage: Stage, who: TalkLine.Who
     var beside: String?, chat: String?, time: Date?
     /// Without its logo and name it goes on from the message over it.
@@ -47,9 +46,9 @@ struct TalkFrame<Content: View>: View {
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.chatGap) {
             if hasHead {
-                AgentLogo(app: stage.app, agent: agent, side: Self.logo)
+                AgentLogo(app: stage.app, agent: agent, side: Metrics.talkLogo)
             } else {
-                Color.clear.frame(width: TextSize.of(Self.logo), height: 0)
+                Color.clear.frame(width: TextSize.of(Metrics.talkLogo), height: 0)
             }
             VStack(alignment: .leading, spacing: Metrics.gapTight) {
                 if hasHead { head }
@@ -62,7 +61,7 @@ struct TalkFrame<Content: View>: View {
     private var head: some View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
             Button(action: open) {
-                Text(verbatim: name).font(.ui(TextSize.reading, weight: .semibold)).foregroundStyle(ink)
+                Text(verbatim: name).font(.ui(TextSize.heading, weight: .semibold)).foregroundStyle(ink)
             }
             .buttonStyle(PointerButtonStyle(flush: true)).disabled(session == nil)
             .help(session == nil ? "" : String(localized: "Open Chat"))
@@ -71,10 +70,11 @@ struct TalkFrame<Content: View>: View {
             }
             Spacer(minLength: Metrics.gapWide)
             if let time {
-                Text(verbatim: LimitStop.clock(time)).font(.ui(TextSize.row).monospacedDigit())
+                Text(verbatim: LimitStop.clock(time)).font(.ui(TextSize.body).monospacedDigit())
                     .foregroundStyle(.secondary)
             }
         }
+        .frame(minHeight: TextSize.of(Metrics.talkLogo))   // the name stands in the logo's middle
     }
 
     private var agent: String {
@@ -114,21 +114,21 @@ struct TalkBubble: View {
             if !pictures.isEmpty { ChatPictures(pictures: pictures, model: model) }
             if !words.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.gap) {
-                    Text(ChatWords.typed(words)).font(.ui(TextSize.reading)).lineSpacing(Metrics.readingGap)
+                    Text(ChatWords.typed(words)).font(.chat(TextSize.talk)).lineSpacing(Metrics.readingGap)
                         .lineLimit(isLong && !isWhole ? Self.most : nil).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     if isLong {
                         Button(isWhole ? String(localized: "Show Less") : String(localized: "Show More")) {
                             isWhole.toggle()
                         }
-                        .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.row))
+                        .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.body))
                         .foregroundStyle(.secondary)
                     }
                 }
-                .padding(.horizontal, Metrics.chatGap).padding(.vertical, Metrics.gapWide)
+                .padding(.horizontal, Metrics.pageTop).padding(.vertical, Metrics.radiusLG)
                 .background(
                     Color(nsColor: .fillSelected),
-                    in: RoundedRectangle(cornerRadius: Metrics.chatGap, style: .continuous))
+                    in: RoundedRectangle(cornerRadius: Metrics.radiusTalk, style: .continuous))
             }
         }
         .containerRelative(Self.share).frame(maxWidth: .infinity, alignment: .trailing)
@@ -160,7 +160,9 @@ struct TalkWords: View {
     var body: some View {
         AnswerText(
             turn: "", blocks: ChatMarkdown.blocks(text), code: Color(nsColor: model.app.themes.codeInk), needle: "",
-            model: model)
+            model: model
+        )
+        .environment(\.answerScale, TextSize.talk / TextSize.reading)
     }
 }
 
@@ -180,7 +182,7 @@ struct TalkNow: View {
                 Text(verbatim: OverviewRow.span(since)).monospacedDigit().foregroundStyle(.secondary)
             }
         }
-        .font(.ui(TextSize.reading)).multilineTextAlignment(.leading).contentShape(Rectangle())
+        .font(.chat(TextSize.talk)).multilineTextAlignment(.leading).contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }
