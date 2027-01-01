@@ -22,7 +22,7 @@ final class PageLeaving {
     /// The time WebKit was told to ask the page for the answer awaited now. What an earlier time left on its way says
     /// nothing about this one.
     fileprivate var told: UUID?
-    fileprivate let clock = Debounce()
+    let clock = Debounce()
     /// When the page last heard that it stays.
     fileprivate var stayed = Date.distantPast
 
@@ -75,7 +75,10 @@ extension BrowserTab {
         let leaving = asked.leaving
         guard !holds.typed.isEmpty, !leaving.agreed else { return _ = leaving.answer(true) }
         guard leaving.quietly == nil else { return _ = leaving.answer(false) }
-        Task { leaving.answer(await askUser()) }
+        Task {
+            guard leaving.said != nil else { return }   // the page has said meanwhile that it may go
+            leaving.answer(await askUser())
+        }
     }
 
     /// WebKit closes the page. It also says so when it had no answer within 50 ms, as on a busy Mac: then the page's
