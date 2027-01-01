@@ -43,6 +43,7 @@ struct WorkPanel: View {
                         .frame(height: TextSize.of(TalkPage.head)).padding(.horizontal, Metrics.gapTight)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)   // with one short line too
             .padding(.horizontal, Metrics.pageTop).padding(.bottom, Metrics.pageTop)
             .animation(Motion.reduced ? nil : .easeOut(duration: Motion.appear), value: shown)
         }

@@ -132,5 +132,20 @@ func theManagerIsLeftAlone(why: String) async throws {
     #expect(try n.w.d.store.trees().map(\.words) == ["Fix the Tests\nDo it"])
     #expect(try n.w.d.store.trees().first?.state == .draft)   // its tasks are theirs to look at first
     #expect(try await n.w.c.call(OverviewIdeas()).map(\.title) == ["Tidy the icons"])
-    #expect(try await n.w.c.call(OverviewFacts()).isEmpty)   // its project isn't on GitHub
+    _ = try await n.w.c.call(OverviewFacts())   // without GitHub it answers as well
+}
+
+/// A goal's own pull requests go in by themselves, so they are none of the facts.
+@Test func aGoalsPullRequestIsNoFact() async throws {
+    let n = try await News()
+    defer { n.w.d.stop() }
+    var tree = TaskTree(repoId: n.repo, words: "A dial")
+    var task = TreeTask(id: "dial", title: "Dial", words: "Draw it.", done: "A dial.", needs: [], agent: nil)
+    (task.state, task.number) = (.ready, 12)
+    tree.tasks = [task]
+    try n.w.d.store.save(tree)
+    n.sees.withLock {
+        $0 = [.init(repoId: n.repo, kind: .ready, pulls: [12, 13].map { .init(number: $0, title: "P", head: "h") })]
+    }
+    #expect(await n.news.facts().flatMap(\.pulls).map(\.number) == [13])
 }

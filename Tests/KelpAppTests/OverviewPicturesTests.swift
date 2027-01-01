@@ -110,6 +110,11 @@ func thePageInPictures() async throws {
     }
     place.show(.manager)
     try await shoot("quiet")
+    app.land(TreesEvent(trees: []))
+    let (chats, history) = (app.sessions, model.history)
+    (app.sessions, model.history) = (chats.filter { $0.role == .overview }, [:])
+    try await shoot("empty")
+    (app.sessions, model.history) = (chats, history)
     app.settings.apply([SettingKeys.overviewTalk.key: .string("off")])
     (app.sessions, model.history) = ([], [:])
     app.land(TreesEvent(trees: []))
