@@ -138,6 +138,12 @@ extension OneAtATime {
                 pages.acted(id, "clicks")
             }
             #expect(small.entries.map(\.name) == ["p2", "p1"] && small.entries.allSatisfy { $0.question == nil })
+            // A card about the chat elsewhere has the picture of the one used last.
+            #expect(PageFace.last("s1", pages) == "p2" && PageFace.last("s2", pages) == nil)
+            #expect(app.extensions.all.chatPicture?("s1") != nil && app.extensions.all.chatPicture?("s2") == nil)
+            pages.acted("p1", "clicks")
+            #expect(PageFace.last("s1", pages) == "p1")
+            pages.acted("p2", "clicks")
             pages.change("p1") { $0.holder = .asked("Sign in for me?") }
             #expect(small.entries.map(\.question) == ["Sign in for me?", nil])
             #expect(small.entries.map { $0.words(pointedAt: false) } == ["Sign in for me?", "p2"])

@@ -255,7 +255,6 @@ func oneIsSaidInTheSingular(locale: String, key: String, one: String, three: Str
         "usage.bars.hidden": "the eyes beside the limits in the plan limits' hover card",
         "usage.hiddenAgents": "the Agents checks in the plan limits' right-click menu",
         "usage.openRouterCredits": "OpenRouter's 50 or 1,000 a day in the plan limits' right-click menu",
-        "overview.offer": "the ✕ of the offer on Agents Overview's page",
         "overview.row": "Hide Agents Overview and Keep in Sidebar in its row's right-click menu",
         "overview.load": "Load's switch on Agents Overview's page of helpers",
         "overview.merges": "Merges' switch on Agents Overview's page of helpers",

@@ -5,7 +5,7 @@ import SwiftUI
 
 /// What the manager knows about a project: the page it keeps, so it sends a task to the right place without reading the
 /// code again. The user adds to it in the field, and Edit opens the file itself. It opens from the menu of the
-/// manager's logo.
+/// manager's field.
 struct ProjectStage: View {
     let stage: Stage, project: Repo
     @State private var failed: String?

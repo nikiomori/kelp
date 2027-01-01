@@ -8,7 +8,7 @@ import SwiftUI
 struct Stage {
     let app: AppModel, model: OverviewModel, place: OverviewPlace
     let desk: OverviewDesk, costs: OverviewCosts?
-    /// Whether the conversation has room for things side by side, and whether the list stands beside it.
+    /// Whether the conversation has room for things side by side, and whether the work stands beside it.
     let wide: Bool, beside: Bool
     var answers: OverviewAnswers { place.answers }
 
@@ -24,11 +24,11 @@ struct Stage {
         tree.tasks.compactMap { app.chat(of: $0)?.id }.reduce(0) { $0 + (costs?.dollars(of: $1) ?? 0) }
     }
 
-    /// Goes back to what comes up by itself, or to the list.
+    /// Goes back to the conversation with the manager.
     var back: () -> Void { { [place] in place.back() } }
 
-    /// Whether `page` stands beside the list. In a narrow window the list is alone.
-    func isOpen(_ page: OverviewPlace.Page) -> Bool { beside && place.open == page }
+    /// Whether `page` stands beside the work. In a narrow window that is alone.
+    func isOpen(_ page: OverviewPlace.Page) -> Bool { beside && place.page == page }
 
     /// What waits for the user on `page`, the newest last.
     func asks(on page: OverviewPlace.Page) -> [OverviewNeed] {
@@ -44,11 +44,10 @@ struct Stage {
         }
         place.putOff(need)
     }
-    /// Does what the user chose about `need`, and keeps its conversation there.
+    /// Does what the user chose about `need`.
     @discardableResult
     func answer(_ need: OverviewNeed, _ work: @escaping @MainActor () async -> Bool) -> Bool {
         guard answers.act(need, app: app, work) else { return false }
-        place.stay()
         place.went()
         return true
     }

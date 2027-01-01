@@ -14,9 +14,13 @@ public enum TextSize {
     public internal(set) static var design = NSFontDescriptor.SystemDesign.default
 
     /// The chrome's sizes, named as the design system names them, so code writes `.ui(TextSize.row)`, not a number.
+    /// The question over the one field of an otherwise empty page: 28.
+    public nonisolated static let hero: CGFloat = 28
     /// This one is the one big line of a page (a project's name on its empty workspace, a tab's own title, a meter's
     /// number): 20.
     public nonisolated static let title: CGFloat = 20
+    /// A conversation that has the page to itself, which is read from further away than a chat beside code: 16.
+    public nonisolated static let talk: CGFloat = 16
     /// A card's name, a popover's headline, the field you type what you want into (Quick Open, the start prompt): 15.
     public nonisolated static let heading: CGFloat = 15
     /// Text to read at length, a chat's: 14.

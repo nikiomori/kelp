@@ -30,12 +30,18 @@ final class PRFollows: Sendable {
     let joints: JointMerges
     /// The trees of tasks, whose pull requests are seen through here.
     let trees: Trees
+    /// What Agents Overview's agent tells and suggests by itself.
+    let news: OverviewNews
     /// Renders a prompt of the project's (`RecipeRender`): a workspace, its name and its values.
     private let recipe: @Sendable (String, String, [String: String]) throws -> String
 
     init(_ forges: Forges, _ sessions: Sessions, _ workspaces: Workspaces, joints: JointMerges) {
         (self.forges, self.joints) = (forges, joints)
         trees = Trees(forges, sessions, workspaces)
+        news = OverviewNews(
+            trees,
+            talks: { [weak sessions] in sessions.map { $0.settings[SettingKeys.overviewTalk] != "off" } == true },
+            look: { try OverviewNews.look($0, forges) })
         chats = Chats(
             live: sessions.live, edit: { try sessions.edit($0, $1) }, hand: { sessions.hand($1, to: $0) },
             asks: { sessions.events.phoneHeard($0) })
@@ -46,6 +52,7 @@ final class PRFollows: Sendable {
     func tick(now: Date = Date()) {
         joints.tick(now: now, handing: self)
         trees.tick(now: now, following: self)
+        news.tick(now: now)
         if state.withLock({ $0.ids == nil }) {
             let kept = Log.store.attempt("reading the followed pull requests") {
                 try forges.store.sessions().filter { $0.follow != nil && $0.status != .exited }.map(\.id)

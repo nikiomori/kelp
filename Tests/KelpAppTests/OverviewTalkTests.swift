@@ -65,9 +65,9 @@ extension OverviewField {
 }
 
 extension OneAtATime {
-    /// Its row is there however it can be talked to, open or not; the field only where it can be talked to here.
-    @Test(arguments: [("off", false), ("phone", false), ("everywhere", true)])
-    func overviewHasARowAndWhileItCanBeTalkedToHereAField(talk: String, field: Bool) async throws {
+    /// Its row and its field are there however it can be talked to.
+    @Test(arguments: ["off", "phone", "everywhere"])
+    func overviewHasARowAndAField(talk: String) async throws {
         let t = Talk(talk: talk)
         #expect(try await waitFor(3) { t.rows == ["s:" + overview, "p:r1"] })
         t.wb.open(overview)
@@ -76,7 +76,7 @@ extension OneAtATime {
         #expect(
             try await waitFor(3) {
                 t.main.window?.contentView?.layoutSubtreeIfNeeded()
-                return (tab.field.prompt.window != nil) == field
+                return tab.field.prompt.window != nil
             })
         #expect(!t.wb.closes(screen: overview))
         t.wb.close(screen: overview)
@@ -110,19 +110,8 @@ extension OneAtATime {
         #expect(try await waitFor(3) { t.rows.first == "s:" + overview })
     }
 
-    /// The page offers the talking while it is off, until it's turned on or the offer is put away.
-    @Test func thePageOffersToTalkUntilPutAway() {
-        let app = BareApp().app
-        app.settings.apply([SettingKeys.overviewTalk.key: "off"])
-        #expect(OverviewOffer.shows(app))
-        app.settings.apply([SettingKeys.overviewTalk.key: "phone"])
-        #expect(!OverviewOffer.shows(app))
-        app.settings.apply([SettingKeys.overviewTalk.key: "off", SettingKeys.overviewOffer.key: false])
-        #expect(!OverviewOffer.shows(app))
-    }
-
-    /// The day is a step in from the question: Esc goes back to it. ↩ gives the question's main answer from the empty
-    /// field and from the page, and sends what is typed instead where there is something.
+    /// Esc goes back from anything to the manager. In a question's conversation ↩ gives the question's main answer from
+    /// the empty field and from the page, and sends what is typed instead where there is something.
     @Test func theStageHearsEscAndReturn() async throws {
         let talk = Talk(), was = StripCard.choose
         defer { StripCard.choose = was }
@@ -144,13 +133,15 @@ extension OneAtATime {
                         windowNumber: window.windowNumber, context: nil, characters: key,
                         charactersIgnoringModifiers: key, isARepeat: held, keyCode: code)))
         }
+        tab.place.show(.lone("q"))
         tab.focus()
-        #expect(try await waitFor(3) { tab.field.isTyping && tab.place.open == .lone("q") })
+        #expect(try await waitFor(3) { tab.field.isTyping })
         tab.place.show(.today)
         #expect(try await waitFor(3) { tab.view.allSubviews(of: CapsuleSegments.self).first != nil })
         try press("\u{1b}", 53)
-        #expect(tab.place.page == .desk)
+        #expect(tab.place.page == .manager)
         #expect(try await waitFor(3) { tab.view.allSubviews(of: CapsuleSegments.self).isEmpty })
+        tab.place.show(.lone("q"))
 
         // One held down was for something before, also once the question has stood long enough to answer.
         let back = Date()
@@ -170,12 +161,8 @@ extension OneAtATime {
         let came = Date()
         chat.id = "next"
         talk.app.upsert(chat)
-        tab.place.show(.desk)
-        #expect(
-            try await waitFor(3) {
-                window.contentView?.layoutSubtreeIfNeeded()
-                return tab.place.open == .lone("next")
-            })
+        tab.place.show(.lone("next"))
+        window.contentView?.layoutSubtreeIfNeeded()
         await settle()
         try press("\r", 36)
         let early = Date() < came + StripCard.arming   // not on a Mac too busy to draw it in time
@@ -189,8 +176,8 @@ extension OneAtATime {
         #expect(given.last?.id == "next")
     }
 
-    /// Whoever types stays in the conversation they type in as another question comes up, their letters go on where
-    /// they were, and ↩ stays theirs. With nothing typed the next one comes up.
+    /// Whoever types stays in the conversation they type in as another question comes up, and their letters go on where
+    /// they were.
     @Test(arguments: [1000, 1440] as [CGFloat])
     func typingGoesOnAsAnotherQuestionComesUp(width: CGFloat) async throws {
         let talk = Talk()
@@ -207,15 +194,13 @@ extension OneAtATime {
         func shown(_ page: OverviewPlace.Page) async throws -> Bool {
             try await waitFor(3) {
                 window.contentView?.layoutSubtreeIfNeeded()
-                return tab.place.open == page && tab.field.prompt.window != nil
+                return tab.place.page == page && tab.field.prompt.window != nil
             }
         }
-        #expect(try await waitFor(3) { tab.place.chosen != nil })
-        let first = try #require(tab.place.chosen), next = first == "one" ? "two" : "one"
-        #expect(try await shown(.lone(first)))
-        tab.field.focus()
-        asks(first, .working)
+        let first = "one", next = "two"
+        tab.place.show(.lone(next))
         #expect(try await shown(.lone(next)))
+        tab.field.focus()
         await settle()   // whatever would take the keyboard has done so
         #expect(tab.field.isTyping)
         func type(_ words: String) throws {
@@ -234,7 +219,8 @@ extension OneAtATime {
 
         // What was begun stays with its conversation.
         tab.place.show(.manager)
-        #expect(try await waitFor(3) { tab.field.text.isEmpty && tab.field.hint == "What needs doing?" })
+        #expect(
+            try await waitFor(3) { tab.field.text.isEmpty && tab.field.hint == "Say what you want, in your own words" })
         tab.place.show(.lone(next))
         #expect(try await waitFor(3) { tab.field.text == "Not the wind" })
     }
@@ -249,8 +235,8 @@ extension OneAtATime {
         talk.app.upsert(chat)
         talk.wb.open(overview)
         let tab = try #require(talk.tab), window = try #require(talk.main.window)
+        tab.place.show(.lone("pr"))
         tab.focus()
-        #expect(try await waitFor(3) { tab.place.open == .lone("pr") })
         window.contentView?.layoutSubtreeIfNeeded()
         func pressReturn() throws {
             window.sendEvent(
@@ -278,7 +264,7 @@ extension OneAtATime {
         #expect(on() == ["Off"] && !titles().contains("Answered by") && titles().last == "Settings…")
         let everywhere = try #require(OverviewMenu.make(app).items.first { $0.title == "Everywhere" })
         try #require(everywhere.representedObject as? ClosureTarget).fire()
-        #expect(app.settings[SettingKeys.overviewTalk] == "everywhere" && OverviewTab.talksHere(app))
+        #expect(app.settings[SettingKeys.overviewTalk] == "everywhere")
         #expect(on().first == "Everywhere")
         #expect(titles().contains("Answered by") && titles().contains("What It Should Know…"))
     }
@@ -321,7 +307,7 @@ extension OneAtATime {
         }
         #expect(try await waitFor(3) { t.rows.first == "s:" + overview && count() == "" })
         t.chat(.waiting, asks: "Which branch?")
-        #expect(try await waitFor(3) { tab.place.open == .manager && tab.place.chosen == "ov" && count() == "1" })
+        #expect(try await waitFor(3) { tab.place.page == .manager && count() == "1" })
         #expect(t.pane == nil && t.wb.chatOnPage == nil)
         #expect(
             try await waitFor(3) {
@@ -334,7 +320,7 @@ extension OneAtATime {
         #expect(tab.place.drafts[""]?.words == "and the docs?")
         let pane = try #require(t.pane?.session.pane)
         pane.onClose?(pane)
-        #expect(try await waitFor(3) { t.pane == nil && t.wb.chatOnPage == nil && tab.place.page == .desk })
+        #expect(try await waitFor(3) { t.pane == nil && t.wb.chatOnPage == nil && tab.place.page == .manager })
         t.chat(.idle)
         #expect(try await waitFor(3) { count() == "" })
     }

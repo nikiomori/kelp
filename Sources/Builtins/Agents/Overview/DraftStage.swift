@@ -170,11 +170,17 @@ struct DraftPicture: View {
     let path: String
     /// The room it fills as far as its shape lets it. Without one it takes what there is.
     var room: CGSize?
+    /// Across all of the place, only so much of it from its top is shown.
+    var top: CGFloat?
     @State private var image: NSImage?
     @State private var isMissing = false
     var body: some View {
         Group {
-            if let image, let room {
+            if let image, let top {
+                Image(nsImage: image).resizable().scaledToFill()
+                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: top, maxHeight: top, alignment: .top)
+                    .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusMD, style: .continuous))
+            } else if let image, let room {
                 let scale = min(room.width / image.size.width, room.height / image.size.height, 1)
                 Image(nsImage: image).resizable()
                     .frame(width: image.size.width * scale, height: image.size.height * scale)

@@ -116,6 +116,10 @@ extension TreesEvent: Pushed {   // and so are the goals
     package var key: String { "" }
     package static var forgottenWith: WatchTopic? { nil }
 }
+extension OverviewIdeasEvent: Pushed {   // and what the manager suggests
+    package var key: String { "" }
+    package static var forgottenWith: WatchTopic? { nil }
+}
 extension HostEvent: Pushed {
     package var key: String { stats.host }
     package static var forgottenWith: WatchTopic? { nil }

@@ -39,6 +39,8 @@ final class OverviewModel {
 
     var turns: [String: SessionTurn.Turn] = [:]
     private(set) var failed: String?
+    /// What Kelp sees in the projects by itself, for the page's first time.
+    var facts: [OverviewFact] = []
     /// What the last days' work cost (`UsageTasks`), nil until it is first read, and why the last read failed.
     var work: UsageTasks.Result?
     private(set) var workFailed: String?

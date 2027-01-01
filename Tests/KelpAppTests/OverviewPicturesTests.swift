@@ -108,11 +108,20 @@ func thePageInPictures() async throws {
         app.land(AgentPlacesEvent(places: [now]))
         try await shoot(name)
     }
-    place.show(.desk)
+    place.show(.manager)
     try await shoot("quiet")
     app.settings.apply([SettingKeys.overviewTalk.key: .string("off")])
     (app.sessions, model.history) = ([], [:])
     app.land(TreesEvent(trees: []))
     app.land(RoutinesEvent(routines: [], runs: []))
+    model.facts = [
+        OverviewFact(repoId: "harbour-api", kind: .fails, workflows: ["Tests"]),
+        OverviewFact(
+            repoId: "tide", kind: .ready,
+            pulls: [
+                .init(number: 141, title: "High water on the card", head: "a"),
+                .init(number: 143, title: "Dark icon", head: "b")
+            ])
+    ]
     try await shoot("first")
 }

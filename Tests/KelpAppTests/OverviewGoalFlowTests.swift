@@ -66,8 +66,10 @@ import Testing
         _ = try await client.call(SessionHook(id: manager.id, event: "done"))   // a plan is shown once it is whole
         #expect(
             try await waitFor(10) {
-                needs == [id] && tab.place.chosen == id && rig.app.trees.first?.revision == goal.revision
+                needs == [id] && rig.app.trees.first?.revision == goal.revision
             })
+        tab.place.show(.goal(id))
+        #expect(try await waitFor { find("Not Needed") != nil })
         tab.focus()
         return goal
     }
@@ -334,7 +336,10 @@ extension OneAtATime {
             #expect(try await waitFor(10) { page.needs == [need] && page.find(words) != nil })
         }
         try await show("Where should it be?")
-        #expect(page.find("Not Needed") != nil && page.tab.place.open == .task(id, "share"))
+        #expect(page.tab.place.page == .manager)   // it waits beside the conversation
+        try await page.press("Look at It")
+        #expect(page.tab.place.page == .task(id, "share"))
+        #expect(try await waitFor { page.find("Not Needed") != nil })
 
         let editor = try page.type("Beside the name", in: "What should be different?")
         #expect(
@@ -413,7 +418,7 @@ extension OneAtATime {
                 if page.find("Not Needed") != nil { try await page.press("Not Needed") }
                 return try rig.daemon.store.tree(goal.id)?.state == .stopped
             })
-        #expect(try await waitFor { place.page == .desk && page.needs.isEmpty })
+        #expect(try await waitFor { place.page == .manager && page.needs.isEmpty })
     }
 
     /// What is typed under a plan goes to the manager as words about that goal, and the plan waits for its next one.
@@ -437,17 +442,48 @@ extension OneAtATime {
         #expect(try rig.daemon.store.tree(goal.id)?.state == .draft)
     }
 
-    /// Whoever went elsewhere while their words were on their way stays there.
+    /// What the manager suggests stands under its words. Start makes a goal of it, whose tasks are still the user's to
+    /// look at, and what they leave goes.
+    @Test func aSuggestionIsStartedOrLeft() async throws {
+        let rig = try await AppRig()
+        defer { rig.done() }
+        let page = try await GoalPage(rig), repo = rig.project.id, news = rig.daemon.follows.news
+        func suggest(_ title: String) throws {
+            try news.change {
+                $0.ideas.append(.init(repoId: repo, title: title, why: "It helps.", words: "Draw a dial"))
+            }
+        }
+        let manager = try await rig.client.call(OverviewSend(text: "What is next?"))
+        _ = try await rig.client.call(SessionHook(id: manager.id, event: "done"))
+        try suggest("A dial")
+        #expect(try await waitFor(10) { rig.app.ideas.count == 1 && page.find("Not Now") != nil })
+        try await page.press("Not Now")
+        #expect(try await waitFor(5) { rig.app.ideas.isEmpty && news.kept.left.map(\.title) == ["A dial"] })
+        try suggest("The wind")
+        #expect(try await waitFor(5) { page.find("Start") != nil })
+        try await page.press("Start")
+        #expect(
+            try await waitFor(10) { rig.app.trees.first?.words == "The wind\nDraw a dial" && rig.app.ideas.isEmpty })
+        #expect(rig.app.trees.first?.state == .draft)
+    }
+
+    /// The first words start the manager, which the talking was off for. Whoever went elsewhere while they were on
+    /// their way stays there.
     @Test func wordsThatArriveLateMoveNobody() async throws {
         let rig = try await AppRig()
         defer { rig.done() }
         let page = try await GoalPage(rig), tab = page.tab
         let dial = try madePicture("dial", bar: 40)
-        #expect(try await waitFor(3) { page.find("Nothing is waiting for you.") != nil })
+        _ = try await rig.client.call(SettingsSet(key: SettingKeys.overviewTalk.key, value: "off"))
+        #expect(
+            try await waitFor(3) {
+                page.find("What should we do?") != nil && rig.app.settings[SettingKeys.overviewTalk] == "off"
+            })
         tab.field.said = Said(words: "The best tide chart is a dial", files: [dial])
         tab.field.submit()
         tab.place.show(.today)
         #expect(try await waitFor(10) { rig.app.workbench.overviewChat != nil && !tab.place.sending })
+        #expect(rig.app.settings[SettingKeys.overviewTalk] == "everywhere")
         let manager = try #require(rig.app.workbench.overviewChat).id
         #expect(   // the picture goes along
             try await waitFor(10) {

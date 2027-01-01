@@ -275,6 +275,7 @@ extension Methods {
         TreeList.self, TreeNew.self, TreeAllow.self, TreeTurn.self, TreeAnswer.self, TreePut.self, TreeDrop.self,
         TreeAsk.self, TreeTell.self, TreeSay.self, TreeName.self, TreeBegin.self, SessionKeep.self,
         TreeLand.self, TreeShow.self, TreeRevise.self, TreeApprove.self, TreeMain.self, TreeReview.self,
-        TreeJudge.self, TreeProve.self
+        TreeJudge.self, TreeProve.self, OverviewSuggest.self, OverviewIdeas.self, OverviewSettle.self,
+        OverviewFacts.self
     ]
 }

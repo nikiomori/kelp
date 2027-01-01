@@ -40,7 +40,7 @@ enum TalkSubject {
 /// A conversation: who it is with, everything said, what waits for the user as its last message, and the field to
 /// write in at the foot.
 struct TalkPage: View {
-    static let column: CGFloat = 640, head: CGFloat = 46
+    static let column: CGFloat = 660, head: CGFloat = 54
     private static let most = 60   // messages before the rest is folded
     let stage: Stage, page: OverviewPlace.Page, subject: TalkSubject
     let field: OverviewField?
@@ -48,17 +48,51 @@ struct TalkPage: View {
     private var app: AppModel { stage.app }
     private var place: OverviewPlace { stage.place }
 
+    /// Whether nothing was ever said to the manager, and nothing of its is open.
+    static func isFirst(_ stage: Stage) -> Bool {
+        stage.app.workbench.overviewChat == nil && stage.place.sent[""]?.isEmpty != false
+            && stage.asks(on: .manager).isEmpty
+    }
+
     var body: some View {
+        Group {
+            if case .manager = subject, Self.isFirst(stage) { first } else { conversation }
+        }
+        .background { TalkReads(chats: subject.chats(app) + works, reader: place.reader, app: app) }
+    }
+
+    /// The agents at work beside it whose last words are shown there.
+    private var works: [Session] {
+        stage.beside ? stage.desk.works.compactMap(\.session).filter(OverviewWork.reads) : []
+    }
+
+    /// Before anything was said there is the field alone. Writing there starts the manager.
+    private var first: some View {
+        VStack(spacing: Metrics.blockGap) {
+            Text("What should we do?").font(.ui(TextSize.hero, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            foot
+            FirstFacts(app: app, model: stage.model) { [field, place] in
+                guard let field, !place.sending else { return }
+                field.said.words = $0
+                field.submit()
+            }
+        }
+        .frame(maxWidth: TextSize.of(Self.column)).padding(.horizontal, Metrics.pageInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.bottom, Metrics.emptyLift)
+        .overlay(alignment: .top) { if !stage.beside { WorkLine(stage: stage) } }
+    }
+
+    private var conversation: some View {
         let asks = stage.asks(on: page)
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             TalkHead(stage: stage, subject: subject, need: asks.last)
-            Divider()
+            if !stage.beside { WorkLine(stage: stage) }
             // What waits for the user is in the conversation, so it is never behind the tasks.
             if place.showsTasks, asks.isEmpty, case .goal(let tree) = subject { order(tree) } else { talk(asks) }
             foot.frame(maxWidth: TextSize.of(Self.column)).padding(.horizontal, Metrics.pageInset)
-                .padding(.bottom, Metrics.inset)
+                .padding(.bottom, Metrics.pageInset)
         }
-        .background { TalkReads(chats: subject.chats(app), reader: place.reader, app: app) }
         .onChange(of: page) { isWhole = false }
         .onChange(of: asks.isEmpty) { if !asks.isEmpty { place.showsTasks = false } }
     }
@@ -70,17 +104,16 @@ struct TalkPage: View {
         let earlier = subject.chats(app).map(\.id).filter { place.reader.hasEarlier($0, app) }
         return GeometryReader { room in
             ScrollView {
-                VStack(alignment: .leading, spacing: Metrics.pageTop) {
+                VStack(alignment: .leading, spacing: Metrics.chatWorkGap) {
                     if all.count > lines.count {
                         FoldLine(
                             rest: all.count - lines.count, indent: 0, height: TextSize.of(Metrics.rowSection)
                         ) { isWhole = true }
                     } else if !earlier.isEmpty {
                         Button("Show Earlier") { [place, app] in place.reader.readEarlier(earlier, app) }
-                            .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.caption))
+                            .buttonStyle(PointerButtonStyle(flush: true)).font(.ui(TextSize.body))
                             .foregroundStyle(.secondary)
                     }
-                    if all.isEmpty, asks.isEmpty, nows.isEmpty { empty }
                     ForEach(lines) { TalkMessage(line: $0, stage: stage, tree: tree) }
                     ForEach(nows) { now in
                         TalkFrame(stage: stage, who: now.who, beside: now.beside, chat: now.chat) {
@@ -95,6 +128,13 @@ struct TalkPage: View {
                                 && lines.last?.who == TalkAsk.who(need, app)
                         )
                         .id(need.id).transition(.opacity)
+                    }
+                    if case .manager = subject, !app.ideas.isEmpty, app.workbench.overviewChat?.status.isAtWork != true
+                    {
+                        TalkFrame(stage: stage, who: .manager, hasHead: lines.last?.who != .manager || !asks.isEmpty) {
+                            ManagerIdeas(app: app, ideas: app.ideas)
+                        }
+                        .transition(.opacity)
                     }
                     if let tree, tree.state == .later {
                         kept(tree).environment(\.isMainAsk, isReady(tree.changed ?? tree.made, after: all))
@@ -139,16 +179,6 @@ struct TalkPage: View {
                     guard place.answers.stands() else { return }
                     Task { if await NewTasks.tell(choice, of: tree, app) { place.show(.manager) } }
                 }
-            }
-        }
-    }
-
-    /// Before anything was said.
-    @ViewBuilder private var empty: some View {
-        if case .manager = subject {
-            if OverviewTab.talksHere(app) {
-                Text("Write what needs doing, and it splits it into tasks.").font(.ui(TextSize.reading))
-                    .foregroundStyle(.secondary).frame(maxWidth: .infinity)
             }
         }
     }
@@ -213,11 +243,7 @@ struct TalkPage: View {
     }
 
     @ViewBuilder private var foot: some View {
-        if case .manager = subject, !OverviewTab.talksHere(app) {
-            if OverviewOffer.shows(app) { OverviewOffer(app: app) { field?.focus() } }
-        } else if let field {
-            TalkField(field: field, place: place, page: page, hint: page.hint(app))
-        }
+        if let field { TalkField(app: app, field: field, place: place, page: page, hint: page.hint(app)) }
     }
 }
 
@@ -225,23 +251,34 @@ extension OverviewNeed {
     var isDraft: Bool { if case .draft = self { true } else { false } }
 }
 
-/// The conversation's name, where it is, and the one thing to do about all of it. In a narrow window "‹" goes back to
-/// the list.
+/// The way from another conversation back to the one with the manager.
+struct WayBack: View {
+    let back: () -> Void
+    var body: some View {
+        Button(action: back) {
+            HStack(alignment: .firstTextBaseline, spacing: Metrics.gapTight) {
+                Image(systemName: "chevron.left").font(.symbol(Metrics.iconSmall)).accessibilityHidden(true)
+                Text("Manager")
+            }
+            .font(.ui(TextSize.reading))
+        }
+        .buttonStyle(PointerButtonStyle(flush: true)).fixedSize().help(String(localized: "Back"))
+    }
+}
+
+/// The conversation's name, where it is, and the one thing to do about all of it.
 private struct TalkHead: View {
     let stage: Stage, subject: TalkSubject, need: OverviewNeed?
     private var app: AppModel { stage.app }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Metrics.gapWide) {
-            if !stage.beside {
-                Button(action: stage.back) { Image(systemName: "chevron.left") }
-                    .buttonStyle(IconButtonStyle(String(localized: "Back")))
-            }
-            Text(verbatim: name).font(.ui(TextSize.heading, weight: .semibold)).lineLimit(1)
+            if stage.place.page != .manager { WayBack(back: stage.back).padding(.trailing, Metrics.gapWide) }
+            Text(verbatim: name).font(.ui(TextSize.talk, weight: .semibold)).lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
-            Text(verbatim: about).font(.ui(TextSize.body)).foregroundStyle(.secondary).lineLimit(1)
+            Text(verbatim: about).font(.ui(TextSize.reading)).foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: Metrics.gapWide)
-            way.buttonStyle(PointerButtonStyle()).font(.ui(TextSize.body)).fixedSize()
+            way.buttonStyle(PointerButtonStyle()).font(.ui(TextSize.reading)).fixedSize()
         }
         .padding(.horizontal, Metrics.pageInset).frame(height: TextSize.of(TalkPage.head))
     }
@@ -256,7 +293,8 @@ private struct TalkHead: View {
     }
     private var about: String {
         switch subject {
-        case .manager: ""
+        case .manager:
+            ManagerPause.isPaused(app) ? String(localized: "Paused. What runs finishes, nothing new starts.") : ""
         case .goal(let tree):
             [stage.project(tree), Self.far(tree, dollars: stage.dollars(tree))].compactMap(\.self)
                 .joined(separator: ", ")
@@ -303,13 +341,15 @@ private struct TalkHead: View {
 /// Where the page's words are typed: the same field on every page, so it keeps the keyboard, with what was begun on
 /// each.
 private struct TalkField: View {
-    let field: OverviewField, place: OverviewPlace, page: OverviewPlace.Page, hint: String
+    let app: AppModel, field: OverviewField, place: OverviewPlace, page: OverviewPlace.Page, hint: String
     private var begun: Said { place.drafts[page.key]?.said ?? Said() }
 
     var body: some View {
-        NewGoal(field: field)
-            .onChange(of: page, initial: true) { field.take(begun, on: page) }
-            .onChange(of: hint, initial: true) { field.hint = hint }
-            .onChange(of: begun) { if field.said != begun { field.said = begun } }
+        NewGoal(field: field) {
+            if page == .manager { OverviewMenu.Button(app: app) { [place] in place.show($0) } }
+        }
+        .onChange(of: page, initial: true) { field.take(begun, on: page) }
+        .onChange(of: hint, initial: true) { field.hint = hint }
+        .onChange(of: begun) { if field.said != begun { field.said = begun } }
     }
 }

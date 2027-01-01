@@ -172,44 +172,6 @@ package struct SidebarSection {
     }
 }
 
-/// The sidebar's server cards, supplied by the built-in that knows SSH servers (Servers): the header over the projects
-/// on one host, and what a remote project's hover card adds. Their menus come from the built-in's `rowMenu`. Without
-/// server cards, a remote project is a row like any other.
-package struct ServerCards {
-    /// Makes the header's row. The sidebar brings it up to date as the server's rows and the card's look change.
-    let header: @MainActor (_ host: String, _ row: ServerRow) -> SidebarRow
-    /// The part a remote project's hover card shows under its title; `close` puts the card away.
-    let section: @MainActor (_ host: String, _ close: @escaping () -> Void) -> AnyView
-    /// Tells the built-in which hosts the sidebar lists, each time the sidebar builds its rows.
-    let listed: @MainActor (_ hosts: Set<String>) -> Void
-    package init(
-        header: @escaping @MainActor (String, ServerRow) -> SidebarRow,
-        section: @escaping @MainActor (String, @escaping () -> Void) -> AnyView,
-        listed: @escaping @MainActor (Set<String>) -> Void
-    ) {
-        self.header = header
-        self.section = section
-        self.listed = listed
-    }
-}
-
-/// What a machine's header asks of the sidebar: whether the machine's projects are folded away, a way to fold or open
-/// them, the chats a fold hides that have something going on (most pressing first), and the list's ink (its colour,
-/// which the header takes in its steps, and its font), so the header reads as one of the list's rows.
-package struct ServerRow {
-    package let folded: @MainActor () -> Bool
-    package let fold: @MainActor () -> Void
-    package let held: @MainActor () -> [Session]
-    package let ink: @MainActor () -> (color: NSColor, font: NSFont)
-}
-
-/// A row a built-in makes for the sidebar (a server's header). `update` makes the row show the current state of what it
-/// stands for.
-@MainActor
-package protocol SidebarRow: NSView {
-    func update()
-}
-
 /// Everything one extension adds. Built-ins fill it in Swift; folder extensions fill it from extension.json.
 package struct Contributions {
     /// What a built-in hands over, once. A folder extension's contributions are read from its manifest instead.
@@ -227,6 +189,7 @@ package struct Contributions {
         subagentSteps: [@MainActor (_ session: String, _ subagent: String, _ command: String) -> String?] = [],
         chatLines: [@MainActor (_ session: String) -> [ChatLine]] = [],
         chatCorner: (@MainActor (_ session: String, _ room: CGSize) -> AnyView?)? = nil,
+        chatPicture: (@MainActor (_ session: String) -> AnyView?)? = nil,
         events: [@MainActor (any RPCEvent) -> Bool] = [],
         quickPrefixes: [String: @MainActor (_ typed: String) async -> [QuickItem]] = [:],
         quickSections: [QuickSection] = [], tasks: ListedTasks? = nil, pages: ListedPages? = nil,
@@ -259,6 +222,7 @@ package struct Contributions {
         self.subagentSteps = subagentSteps
         self.chatLines = chatLines
         self.chatCorner = chatCorner
+        self.chatPicture = chatPicture
         self.events = events
         self.quickPrefixes = quickPrefixes
         self.quickSections = quickSections
@@ -325,6 +289,8 @@ package struct Contributions {
     package var chatLines: [@MainActor (_ session: String) -> [ChatLine]] = []
     /// What floats in the corner of a chat with `room` around it, or nil. Read under observation too.
     package var chatCorner: (@MainActor (_ session: String, _ room: CGSize) -> AnyView?)?
+    /// A live picture of the page a chat works in, as wide as its place, for a card about the chat. Nil without a page.
+    package var chatPicture: (@MainActor (_ session: String) -> AnyView?)?
     /// Hears daemon events the shell keeps no record of (a page a session printed, a port another program holds, an
     /// agent's `kelp browser` command) as they come. A handler returns true when it took the event, and the later
     /// handlers aren't asked. When no handler takes an agent's browser command, the agent is told the Browser is off.
@@ -392,6 +358,7 @@ package struct Contributions {
         subagentSteps += contributions.subagentSteps
         chatLines += contributions.chatLines
         chatCorner = chatCorner ?? contributions.chatCorner
+        chatPicture = chatPicture ?? contributions.chatPicture
         events += contributions.events
         quickPrefixes.merge(contributions.quickPrefixes) { first, _ in first }
         quickSections += contributions.quickSections

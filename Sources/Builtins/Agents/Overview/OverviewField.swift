@@ -5,17 +5,20 @@ import KelpKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The field at the foot of a conversation. What is typed goes to whom it is with, with the pictures put there.
-struct NewGoal: View {
+/// The field of a conversation. What is typed goes to whom it is with, with the pictures put there. Under it stand "+",
+/// what `foot` gives, and the button that sends.
+struct NewGoal<Foot: View>: View {
     @Bindable var field: OverviewField
+    @ViewBuilder let foot: () -> Foot
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.gapWide) {
+        VStack(alignment: .leading, spacing: Metrics.inset) {
             SaidPictures(files: field.files) { [field] file in field.files.removeAll { $0 == file } }
-            HStack(alignment: .bottom, spacing: Metrics.gapWide) {
-                AddPictures(files: $field.files) { [field] in field.onClick?() }.frame(height: Metrics.sendButton)
-                Host(field: field).fixedSize(horizontal: false, vertical: true)
-                    .frame(minHeight: Metrics.sendButton)
+            Host(field: field).fixedSize(horizontal: false, vertical: true).padding(.trailing, Metrics.gapTight)
+            HStack(spacing: Metrics.gapWide) {
+                AddPictures(files: $field.files)
+                foot()
+                Spacer(minLength: 0)
                 Button {
                     field.submit()
                 } label: {
@@ -25,12 +28,11 @@ struct NewGoal: View {
                 .accessibilityLabel(String(localized: "Send")).disabled(field.isEmpty)
             }
         }
-        .padding(.leading, Metrics.chatGap).padding([.vertical, .trailing], Metrics.gapWide)
+        .padding(.leading, Metrics.pageTop).padding(.top, Metrics.chatGap).padding([.bottom, .trailing], Metrics.inset)
         .background(
-            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusXL, style: .continuous)
+            Color(nsColor: .fillRest), in: RoundedRectangle(cornerRadius: Metrics.radiusTalk, style: .continuous)
         )
         .onDrop(of: [.fileURL, .image], isTargeted: nil) { [field] _ in
-            field.onClick?()
             // What SwiftUI hands over is read off this board, which still has all of it.
             return Pictures.take(NSPasteboard(name: .drag)) { field.files += $0 }
         }
@@ -47,9 +49,9 @@ struct NewGoal: View {
 private struct RoundSendStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.symbol(Metrics.iconPoint))
+        configuration.label.font(.symbol(Metrics.iconLarge))
             .foregroundStyle(enabled ? Color.white : .secondary)
-            .frame(width: Metrics.sendButton, height: Metrics.sendButton)
+            .frame(width: Metrics.talkSend, height: Metrics.talkSend)
             .background(enabled ? Color.accentColor : Color(nsColor: .fillSelected), in: Circle())
             .contentShape(Circle()).pressDip(configuration.isPressed)
     }
@@ -67,8 +69,6 @@ final class OverviewField {
     @ObservationIgnored private(set) var page = OverviewPlace.Page.manager
     /// ↩ with nothing typed: it gives the answer that the page has ready.
     @ObservationIgnored var onBlank: (() -> Void)?
-    /// The user clicked into it or began to add pictures, to write to whom the page shows.
-    @ObservationIgnored var onClick: (() -> Void)?
     var files: [String] = [] { didSet { onChange?() } }
     private var words = "" { didSet { onChange?() } }
     var isEmpty: Bool { said.isBlank }
@@ -94,21 +94,13 @@ final class OverviewField {
     }
 
     init() {
-        let hint = String(localized: "What needs doing?")
-        prompt = StartPrompt(placeholder: hint, accessibilityLabel: hint, size: TextSize.reading)
+        prompt = StartPrompt(placeholder: "", accessibilityLabel: "", size: TextSize.talk)
         prompt.onChange = { [weak self] in self?.words = $0 }
         prompt.onReturn = { [weak self] _ in
             guard let self, NSApp.currentEvent?.isHeldDown != true else { return }
             if isEmpty { onBlank?() } else { submit() }
         }
-        prompt.onFocus = { [weak self] in
-            if $0, NSApp.currentEvent?.type == .leftMouseDown { self?.onClick?() }
-        }
-        prompt.onPaste = { [weak self] board in
-            let isTaken = Pictures.take(board) { self?.files += $0 }
-            if isTaken { self?.onClick?() }
-            return isTaken
-        }
+        prompt.onPaste = { [weak self] board in Pictures.take(board) { self?.files += $0 } }
         prompt.onWindow = { [weak self] in
             guard let self, wantsFocus else { return }
             focus()
@@ -191,11 +183,8 @@ enum Pictures {
 /// "+" in a field, which asks for pictures.
 private struct AddPictures: View {
     @Binding var files: [String]
-    /// The page is to stay while they are chosen.
-    let begins: () -> Void
     var body: some View {
         Button {
-            begins()
             Task { files += await Pictures.choose() }
         } label: {
             Image(systemName: "plus")

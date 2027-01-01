@@ -10,6 +10,7 @@ struct ChatBlock: View {
     let block: ChatMarkdown.Block, files: [String: URL], code: Color, needle: String, model: ChatModel
     /// All pictures of the answer: Quick Look's arrow keys go through them.
     let pictures: [String]
+    @Environment(\.answerScale) private var scale
 
     var body: some View {
         if case .code = block {
@@ -37,7 +38,7 @@ struct ChatBlock: View {
                     HStack(spacing: Metrics.gap) {
                         Image(systemName: note.symbol).font(.symbol(Metrics.iconPoint))
                             .frame(width: Metrics.iconSlot)
-                        Text(verbatim: note.name).font(.chat(TextSize.reading, weight: .semibold))
+                        Text(verbatim: note.name).font(.chat(TextSize.reading * scale, weight: .semibold))
                     }
                     .foregroundStyle(Color(nsColor: note.color))
                     .accessibilityElement(children: .combine).textSelection(.disabled)
@@ -90,7 +91,7 @@ struct ChatBlock: View {
         case ChatMarkdown.open:
             Image(systemName: "square").font(.symbol(Metrics.iconPoint))
                 .accessibilityLabel(String(localized: "Not Done"))
-        default: Text(verbatim: mark ?? "").font(.chat(TextSize.reading).monospacedDigit())
+        default: Text(verbatim: mark ?? "").font(.chat(TextSize.reading * scale).monospacedDigit())
         }
     }
 
@@ -106,6 +107,7 @@ struct AnswerWords: View {
     var size = TextSize.reading, bold = false
     @Environment(\.drawings) private var drawings
     @Environment(\.drawnLook) private var look
+    @Environment(\.answerScale) private var scale
     @State private var shown: ChatDrawings.Shown?
 
     var body: some View {
@@ -129,7 +131,7 @@ struct AnswerWords: View {
 
     /// The words with their formulas drawn, each once it is there.
     private func drawn(_ formulas: [ChatDrawings.Key]) -> Text {
-        let text = inked, font = Font.chat(size, weight: bold ? .semibold : .regular)
+        let text = inked, font = Font.chat(size * scale, weight: bold ? .semibold : .regular)
         var out = Text(verbatim: ""), from = text.startIndex, left = formulas[...]
         for run in text.runs where !left.isEmpty && run[ChatFormula.self] != nil {
             guard let key = left.first, String(text[run.range].characters) == key.source else { continue }
@@ -147,7 +149,7 @@ struct AnswerWords: View {
         var text = ChatWords.linked(text, files)
         for run in text.runs where run.inlinePresentationIntent?.contains(.code) == true {
             if run.link == nil { text[run.range].foregroundColor = code }
-            text[run.range].font = .chatMono(TextSize.row)
+            text[run.range].font = .chatMono(TextSize.row * scale)
         }
         return ChatWords.marked(text, needle)
     }

@@ -53,6 +53,11 @@ public enum Metrics {
     public static let chatGap: CGFloat = 14
     public static let asideCard: CGFloat = 330   // the card of a question asked beside the chat
     public static let sendButton: CGFloat = 28
+    // A conversation that has the page to itself (`TextSize.talk`): who speaks, its send button, and the corners of its
+    // field and of the user's messages.
+    public static let talkLogo: CGFloat = 26
+    public static let talkSend: CGFloat = 34
+    public static let radiusTalk: CGFloat = 20
     // What was done, beside a chat's words: its width, the space before it, and what stays free after it.
     public static let chatWork: CGFloat = 220
     public static let chatWorkGap: CGFloat = 24

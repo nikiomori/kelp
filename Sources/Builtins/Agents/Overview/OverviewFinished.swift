@@ -23,8 +23,8 @@ struct FinishedChats: View {
     }
 }
 
-/// A chat that finished, its last words and when. The words of one not looked at yet are lit, and what it changed is
-/// in its tooltip.
+/// A chat that finished, and when. The name of one not looked at yet is bold, and what it said and changed is in its
+/// tooltip. What went wrong with one stands under it.
 struct FinishedChat: View {
     let card: OverviewCard, stage: Stage
     private var app: AppModel { stage.app }
@@ -33,9 +33,10 @@ struct FinishedChat: View {
     var body: some View {
         let page = OverviewPlace.Page(of: s, app)
         OverviewRow(
-            app: app, agent: s.agent, name: s.role == .overview ? String(localized: "Manager") : s.displayTitle,
-            words: OverviewRow.line(Self.says(card)), color: s.isNews ? .primary : .secondary,
-            time: LimitStop.clock(card.since), isOpen: stage.isOpen(page)
+            app: app, mark: Self.isTrouble(card) ? .asks : .done,
+            name: s.role == .overview ? String(localized: "Manager") : s.displayTitle,
+            words: Self.isTrouble(card) ? OverviewRow.line(Self.says(card)) : "", time: LimitStop.clock(card.since),
+            isNews: s.isNews, isOpen: stage.isOpen(page)
         ) { [place = stage.place] in place.show(page) }
         .help([s.displayTitle, Self.changed(card), Self.says(card)].filter { !$0.isEmpty }.joined(separator: "\n"))
         .contextMenu {
@@ -51,6 +52,10 @@ struct FinishedChat: View {
         guard let pr = card.pr, pr.state == "OPEN", !pr.isDraft, pr.url.contains("/pull/"), card.session.isAgent
         else { return false }
         return !chats.contains { $0.follow?.url == pr.url && $0.status != .exited }
+    }
+    /// Whether it ended at its plan's limit, or checks of its pull request failed.
+    static func isTrouble(_ card: OverviewCard) -> Bool {
+        card.session.limitHit != nil || card.pr.map { $0.state == "OPEN" && $0.checks.failed > 0 } == true
     }
     /// Its branch, and its pull request or the lines it changed: "tide · night, #12".
     static func changed(_ card: OverviewCard) -> String {

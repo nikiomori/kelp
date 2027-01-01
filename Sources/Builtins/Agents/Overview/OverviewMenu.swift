@@ -4,7 +4,7 @@ import DesignKit
 import KelpKit
 import SwiftUI
 
-/// The menu of the manager's logo: where Agents Overview can be talked to, who answers, and what
+/// The menu of who answers, in the field: where Agents Overview can be talked to, who answers, and what
 /// they should know, and what looks after the tasks beside them.
 @MainActor
 enum OverviewMenu {
@@ -76,86 +76,23 @@ enum OverviewMenu {
         }
     }
 
-    /// The logo of who answers, which opens the menu.
-    struct Button: NSViewRepresentable {
+    /// The name of who answers, in the field of the manager's conversation. It opens the menu.
+    struct Button: View {
         let app: AppModel
         /// Shows a page the menu names.
         let show: @MainActor (OverviewPlace.Page) -> Void
-        func makeNSView(context: Context) -> IconButton {
-            let more = IconButton(nil, tip: String(localized: "More Actions")) {}
-            more.onClick = { [weak more, app, show] in
-                more?.popUpMenuBelow(OverviewMenu.make(app, show: show))
-            }
-            return more
-        }
-        func updateNSView(_ view: IconButton, context: Context) {
-            view.image =
-                app.catalog.icon(app.settings[SettingKeys.overviewAgent], size: TextSize.of(Metrics.iconMenu))
-                ?? .symbol("person.crop.circle")
-        }
-    }
-}
-
-/// In the field's place while Agents Overview can't be talked to: what it would do, and the two ways to turn it on. ✕
-/// puts it away for good; the menu of the manager's logo and Settings keep the choice.
-struct OverviewOffer: View {
-    let app: AppModel
-    /// Turned on here, the field takes this one's place and the keyboard.
-    let onEverywhere: () -> Void
-
-    static func shows(_ app: AppModel) -> Bool {
-        app.settings[SettingKeys.overviewTalk] == "off" && app.settings[SettingKeys.overviewOffer]
-    }
-
-    var body: some View {
-        // In a narrow page the buttons stand under the words.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Metrics.gapWide) {
-                words.fixedSize()
-                Spacer(minLength: 0)
-                buttons
-                close
-            }
-            HStack(alignment: .top, spacing: Metrics.gapWide) {
-                VStack(alignment: .leading, spacing: Metrics.gapWide) {
-                    words.fixedSize(horizontal: false, vertical: true)
-                    buttons
+        var body: some View {
+            MenuButton { [app, show] menu in
+                let made = OverviewMenu.make(app, show: show)
+                for item in made.items {
+                    made.removeItem(item)
+                    menu.addItem(item)
                 }
-                Spacer(minLength: 0)
-                close
+            } label: {
+                Text(verbatim: app.catalog.name(app.settings[SettingKeys.overviewAgent])).font(.ui(TextSize.reading))
+                    .foregroundStyle(.secondary)
             }
+            .buttonStyle(PointerButtonStyle()).help(String(localized: "More Actions"))
         }
-        .padding(.leading, Metrics.inset).padding(.trailing, Metrics.gap).padding(.vertical, Metrics.gapWide)
-        .groupCard()
-    }
-
-    private var words: some View {
-        VStack(alignment: .leading, spacing: Metrics.lineGap) {
-            Text("Talk to Agents Overview").font(.ui(TextSize.body, weight: .semibold))
-            let agent = app.catalog.name(app.settings[SettingKeys.overviewAgent])
-            Text("Ask what’s stuck or start agents in any project. Uses your \(agent) plan.")
-                .font(.ui(TextSize.caption)).foregroundStyle(.secondary)
-        }
-    }
-
-    private var buttons: some View {
-        HStack(spacing: Metrics.gapWide) {
-            Button("On Phone") { app.settings.set(SettingKeys.overviewTalk, "phone") }
-            Button("Everywhere") {
-                app.settings.set(SettingKeys.overviewTalk, "everywhere")
-                onEverywhere()
-            }
-            .buttonStyle(.borderedProminent)
-        }
-        .fixedSize()
-    }
-
-    private var close: some View {
-        Button {
-            app.settings.set(SettingKeys.overviewOffer, false)
-        } label: {
-            Image(systemName: "xmark")
-        }
-        .buttonStyle(IconButtonStyle(String(localized: "Don’t Offer Again")))
     }
 }

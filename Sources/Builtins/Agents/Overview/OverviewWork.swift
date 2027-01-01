@@ -42,7 +42,7 @@ struct OverviewWork: Identifiable {
     /// What a chat at work does now, as someone would say who never saw a command.
     @MainActor static func does(_ chat: Session?) -> String {
         guard let chat else { return String(localized: "Starting…") }
-        if let line = chat.followLine { return line }
+        if let line = chat.followLine ?? report(chat) { return line }
         let doing = chat.running != nil ? .running : chat.step?.doing
         switch doing {
         case .running: return ran(chat.running ?? chat.step?.what ?? "")
@@ -50,6 +50,15 @@ struct OverviewWork: Identifiable {
         case .reading, .searching: return String(localized: "Reads the project")
         case nil: return String(localized: "Working")
         }
+    }
+    /// What it says itself that it does (`kelp report working "…"`): a turn begins without words on its row.
+    @MainActor static func report(_ chat: Session) -> String? {
+        guard chat.status == .working, !chat.answeredAtWork, !chat.summary.isEmpty else { return nil }
+        return OverviewRow.line(chat.plain(chat.summary))
+    }
+    /// Whether only its last words say how far it is: it reports nothing and keeps no plan.
+    @MainActor static func reads(_ chat: Session) -> Bool {
+        chat.shownStatus == .working && !chat.answeredAtWork && report(chat) == nil && chat.plan?.items.isEmpty != false
     }
     /// By the words that aren't quoted, and not by a folder's name.
     static func ran(_ command: String) -> String {

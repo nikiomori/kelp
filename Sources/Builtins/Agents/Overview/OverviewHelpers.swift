@@ -4,7 +4,7 @@ import KelpKit
 import SwiftUI
 
 /// What looks after the tasks beside the manager, by rules and with no agent, and how many agents work on each machine.
-/// It opens from the menu of the manager's logo.
+/// It opens from the menu in the manager's field.
 struct OverviewHelpers: View {
     let stage: Stage
     /// Stops watching when this page goes.

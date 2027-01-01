@@ -53,7 +53,7 @@ private func draft(_ words: String = "Where should it be?") -> TreeDraft {
     func desk() -> OverviewDesk { OverviewDesk(model.cards, app: app, since: model.today) }
     let need = try #require(desk().needs.first)
     #expect(desk().needs.map(\.id) == ["share/share"])
-    #expect(NeedRow.asks(need, app) == "Where should it be?" && NeedRow.name(need) == "Share a station")
+    #expect(NeedCard.asks(need, app) == "Where should it be?" && NeedCard.name(need) == "Share a station")
     #expect(!desk().finished.map(\.id).contains("jump") && !desk().singles.map(\.id).contains("jump"))
     let chat = try #require(app.session("jump")), other = try #require(app.session("alerts"))
     #expect(app.waitsWithDraft(chat) && !app.waitsWithDraft(other))
@@ -62,7 +62,7 @@ private func draft(_ words: String = "Where should it be?") -> TreeDraft {
         tree.tasks[0].drafts?.append(draft("It is beside the name now"))
         tree.tasks[0].drafts?[1].number = 2
     }
-    #expect(NeedRow.asks(try #require(desk().needs.first), app) == "It is beside the name now")
+    #expect(NeedCard.asks(try #require(desk().needs.first), app) == "It is beside the name now")
     changeGoal(app, "share") { $0.tasks[0].talk = [.init(who: .user, words: "Larger", draft: 2)] }
     #expect(desk().needs.isEmpty && !app.waitsWithDraft(chat))
     // Until the manager passed it on it is with them, and not gone from the page.
