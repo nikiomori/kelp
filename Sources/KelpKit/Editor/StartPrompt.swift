@@ -58,6 +58,31 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
     }
     /// Puts `words` where the caret is, in the place of what is selected, as if typed.
     package func type(_ words: String) { replace(text.selectedRange(), with: words) }
+    /// Where the words heard last are, which the next take the place of until they are final.
+    private var heard: NSRange?
+    /// The text changes by what is heard, and not by hand.
+    package private(set) var isHearing = false
+    /// Puts words that are being said where the caret is. ⌘Z takes back the final ones, and knows of no others.
+    package func hear(_ words: String, isFinal: Bool) {
+        isHearing = true
+        defer { isHearing = false }
+        let at = heard ?? NSRange(location: caret, length: 0),
+            before = (text.string as NSString).substring(to: at.location)
+        var words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let last = before.last, !last.isWhitespace, words.first.map(Self.followsSpace) == true {
+            words = " " + words
+        }
+        steps.disableUndoRegistration()
+        replace(at, with: isFinal ? "" : words)
+        steps.enableUndoRegistration()
+        heard = isFinal ? nil : NSRange(location: at.location, length: words.utf16.count)
+        if isFinal, !words.isEmpty { replace(NSRange(location: at.location, length: 0), with: words) }
+    }
+    /// Chinese and Japanese have no spaces between words.
+    private static func followsSpace(_ letter: Character) -> Bool {
+        guard let scalar = letter.unicodeScalars.first else { return false }
+        return !scalar.properties.isIdeographic && !(0x3040...0x30FF).contains(scalar.value) && !letter.isPunctuation
+    }
     /// Grey words after the one line typed: what can follow it.
     package var tail: String {
         get { after.stringValue }
@@ -168,6 +193,10 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
     package func textDidChange(_ notification: Notification) { changed() }
 
     private func changed() {
+        if !isHearing, heard != nil {
+            heard = nil
+            steps.removeAllActions()   // they know nothing of the words heard, so they may be for other places
+        }
         hint.isHidden = !text.string.isEmpty
         onChange?(text.string)
         fit()
@@ -183,7 +212,7 @@ package final class StartPrompt: NSView, NSTextViewDelegate {
 
     package func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString new: String?) -> Bool
     {
-        !(text.string.isEmpty && new.map { onFirst?($0) == true } == true)
+        isHearing || !(text.string.isEmpty && new.map { onFirst?($0) == true } == true)
     }
 
     package func textView(_ view: NSTextView, doCommandBy sel: Selector) -> Bool {

@@ -75,6 +75,10 @@ Prefer a chat? The switch at the right end of the tab bar shows a Claude Code or
 running underneath. **Fork After** in a chat's menu starts a new chat from an earlier turn, and **Copy Link** lets
 another chat's agent read this one.
 
+You can talk to it, too: the microphone beside Send (<kbd>⌥⌘V</kbd>) writes what you say as you say it, on your Mac and
+without an account (macOS 26 or later). Turn on **Read Replies Aloud** and it's a conversation: a pause sends your
+words, the reply is read to you, and the microphone is on again. What an agent asks permission for still takes a click.
+
 <img src="docs/screenshots/two-agents.png" alt="Two agents side by side in one workspace, one shown as its terminal and one as a chat; every workspace's agents in the sidebar" />
 
 ### 2. Get on with your day

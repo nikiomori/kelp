@@ -9,6 +9,8 @@ import Foundation
 final class CallWatch {
     /// Tests turn it off: a call on this Mac while they run would move their strips.
     static var listens = true
+    /// Kelp itself listens (`Voice`), which is no call.
+    static var isOurs = false
     var onChange: ((Bool) -> Void)?
     private(set) var inCall = false
     private var device = AudioObjectID(kAudioObjectUnknown)
@@ -46,7 +48,7 @@ final class CallWatch {
         var on = UInt32(0), size = UInt32(MemoryLayout<UInt32>.size)
         let read =
             device != kAudioObjectUnknown && AudioObjectGetPropertyData(device, &running, 0, nil, &size, &on) == noErr
-        let now = read && on != 0
+        let now = read && on != 0 && !Self.isOurs
         guard now != inCall else { return }
         inCall = now
         onChange?(now)

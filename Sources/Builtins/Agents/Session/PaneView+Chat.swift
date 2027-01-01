@@ -37,7 +37,10 @@ final class ChatHost: NSHostingView<ChatView> {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil { glance?.leave() }
+        if window == nil {
+            glance?.leave()
+            rootView.model.voice.left(rootView.model)
+        }
         if let keys { NSEvent.removeMonitor(keys) }
         keys = window.flatMap { _ in
             NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -183,12 +186,14 @@ extension PaneView {
                 view.trailingAnchor.constraint(equalTo: trailingAnchor),
                 view.bottomAnchor.constraint(equalTo: foot.topAnchor)
             ])
+            model.voice.moves(sessionId, to: model)
             chat = ChatSurface(
                 model: model, field: field, view: view,
                 finder: ChatFinder(model: model, over: view) { [weak field] in field?.focus() })
             if findBar?.isHidden == false { findBar?.close() }   // it looks through the terminal, now under the chat
         } else {
             chat?.model.keepDraft()
+            Voice.of(app).moves(sessionId, to: nil)
             chat?.finder.remove()
             chat?.view.removeFromSuperview()
             chat = nil

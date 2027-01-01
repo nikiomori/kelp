@@ -27,7 +27,8 @@ import Testing
         "Sources/Core/System/HeldRegex.swift: HeldRegex":
             "a regex only matched once made: the program it compiles on first use is stored atomically",
         "Sources/Builtins/Files/FileNode.swift: FileNode":
-            "a tree built off the main actor (`FileNode.update`) and handed over whole: read and changed on main only"
+            "a tree built off the main actor (`FileNode.update`) and handed over whole: read and changed on main only",
+        "Sources/Builtins/Agents/Voice/Listening.swift: Microphone": "`queue`: the engine starts and stops there only"
     ]
     // Up to the declaration's brace, so a conformance wrapped onto a line of its own counts too.
     let declaration = try NSRegularExpression(
@@ -61,7 +62,9 @@ import Testing
             "NSCache is thread-safe; the forms it hands out aren't changed",
         "Sources/KelpKit/App/MenuLeaves.swift: bar": "the menu itself, asked for its keys on the main thread",
         "Sources/KelpKit/App/Updates.swift: install":
-            "Sparkle's block, called on the main thread where it was handed over"
+            "Sparkle's block, called on the main thread where it was handed over",
+        "Sources/Builtins/Agents/Voice/Listening.swift: left":
+            "one piece of sound, which the converter asks for at once and on the thread that called it"
     ]
     let unsafe = named(
         try NSRegularExpression(
@@ -270,8 +273,9 @@ import Testing
     // +4: the panel that was open beside the chats, and that the one beside a page was closed.
     // −3: the visited pages are read and written in one place.
     // +2: whether long lines of code wrap in the chats, for a block of code and for changed lines.
-    #expect(app.count <= 108, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
-    #expect(app.count >= 108, "\(app.count) now: lower this")
+    // +2: the language the microphone listens in, as the Mac's own dictation has it.
+    #expect(app.count <= 110, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
+    #expect(app.count >= 110, "\(app.count) now: lower this")
     #expect(all.count == app.count, "defaults under the app: \(all.filter { !app.contains($0) })")
 }
 

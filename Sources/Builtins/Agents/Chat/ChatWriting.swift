@@ -117,7 +117,10 @@ struct ChatWriting: View {
     /// Beside the button that would end the turn stands how long it goes on.
     @ViewBuilder private var end: some View {
         if stops { time }
-        button
+        HStack(spacing: Metrics.iconGap) {
+            VoiceButtons(model: model, voice: model.voice)
+            button
+        }
     }
     /// After the first minute, without the time the agent waited for an answer.
     @ViewBuilder private var time: some View {
