@@ -16,133 +16,6 @@ extension SettingKeys {
     static let translateAlways = Setting("browser.translateAlways", [String]())
 }
 
-/// What translates. Tests have one of their own.
-struct TranslationEngine: Sendable {
-    /// `slow`: it can, and the Mac could download models that are quicker.
-    enum State: Sendable { case ready, slow, toDownload, unknown }
-    /// A sentence or more, in the pieces its links and bold words cut it into.
-    struct Words: Sendable, Equatable {
-        let id: Int, parts: [String]
-    }
-    var state: @Sendable (_ from: String, _ to: String) async -> State
-    /// Tells each translation as it comes, with as many parts as its words had.
-    var run:
-        @Sendable (_ words: [Words], _ from: String, _ to: String, _ each: @MainActor (Words) -> Void) async throws ->
-            Void
-
-    /// macOS's own. Limit: before 26.4 it takes no links in a sentence, so there is none there.
-    static var system: TranslationEngine? {
-        guard #available(macOS 26.4, *) else { return nil }
-        return TranslationEngine(
-            state: { from, to in
-                let (state, _) = await Self.strategy(from, to)
-                return state
-            },
-            run: { words, from, to, each in
-                let (_, strategy) = await Self.strategy(from, to)
-                let session = TranslationSession(
-                    installedSource: .init(identifier: from), target: .init(identifier: to),
-                    preferredStrategy: strategy)
-                for one in words {
-                    var parts = Array(repeating: "", count: one.parts.count)
-                    for sentence in Self.sentences(one.parts) {
-                        for (index, text) in try await Self.translate(sentence, session) { parts[index] += text }
-                    }
-                    await each(Words(id: one.id, parts: parts))
-                }
-            })
-    }
-
-    /// The quick models if the Mac has them, else the careful ones.
-    @available(macOS 26.4, *)
-    private static func strategy(_ from: String, _ to: String) async -> (State, TranslationSession.Strategy) {
-        let from = Locale.Language(identifier: from), to = Locale.Language(identifier: to)
-        let quick = await LanguageAvailability(preferredStrategy: .lowLatency).status(from: from, to: to)
-        if quick == .installed { return (.ready, .lowLatency) }
-        if await LanguageAvailability(preferredStrategy: .highFidelity).status(from: from, to: to) == .installed {
-            return (quick == .supported ? .slow : .ready, .highFidelity)
-        }
-        return (quick == .supported ? .toDownload : .unknown, .lowLatency)
-    }
-
-    /// A sentence's parts, each with its place among those of its words.
-    typealias Sentence = [(index: Int, text: String)]
-
-    @available(macOS 26.4, *)
-    private static func translate(_ sentence: Sentence, _ session: TranslationSession) async throws -> Sentence {
-        guard sentence.contains(where: { $0.text.contains(where: \.isLetter) }) else { return sentence }
-        let done = try await session.translate(join(sentence))
-        if let whole = split(done.attributedTargetText ?? AttributedString(done.targetText), as: sentence) {
-            return whole
-        }
-        // A link got lost: part by part it reads worse, but every link is there.
-        var parts = Sentence()
-        for part in sentence {
-            let isWords = part.text.contains(where: \.isLetter)
-            parts.append((part.index, isWords ? try await session.translate(part.text).targetText : part.text))
-        }
-        return spaced(parts, as: sentence)
-    }
-
-    /// The parts with the spaces around them that the page's own had.
-    private static func spaced(_ parts: Sentence, as sentence: Sentence) -> Sentence {
-        zip(parts, sentence).map { part, was in
-            let words = part.text.trimmingCharacters(in: .whitespaces)
-            guard !words.isEmpty else { return (part.index, was.text.contains(where: \.isLetter) ? "" : was.text) }
-            let lead = was.text.prefix { $0.isWhitespace }, tail = was.text.reversed().prefix { $0.isWhitespace }
-            return (part.index, lead + words + tail)
-        }
-    }
-
-    /// Cuts words into sentences, across their parts: in a long text the translation loses its links.
-    static func sentences(_ parts: [String]) -> [Sentence] {
-        let all = parts.joined(), tokenizer = NLTokenizer(unit: .sentence)
-        tokenizer.string = all
-        var ends = tokenizer.tokens(for: all.startIndex..<all.endIndex).map {
-            all.distance(from: all.startIndex, to: $0.upperBound)
-        }
-        if ends.last != all.count { ends = ends.dropLast() + [all.count] }
-        var found = [Sentence()], at = 0
-        for (index, part) in parts.enumerated() {
-            var rest = Substring(part)
-            while !rest.isEmpty {
-                let room = (ends.first ?? all.count) - at, piece = rest.prefix(room)
-                found[found.count - 1].append((index, String(piece)))
-                rest = rest.dropFirst(piece.count)
-                at += piece.count
-                if at == ends.first, at < all.count {
-                    ends.removeFirst()
-                    found.append([])
-                }
-            }
-        }
-        return found.filter { !$0.isEmpty }
-    }
-
-    /// The parts as one text, each marked with its number, which the translation keeps on the words it became.
-    static func join(_ sentence: Sentence) -> AttributedString {
-        sentence.reduce(into: AttributedString()) { all, part in
-            var text = AttributedString(part.text)
-            text.link = URL(string: "kelp:\(part.index)")
-            all += text
-        }
-    }
-    /// The parts again, or nil when one lost its words.
-    /// Limit: they stay in the page's order, also when the translation has them in another.
-    static func split(_ text: AttributedString, as sentence: Sentence) -> Sentence? {
-        guard var last = sentence.first?.index else { return nil }
-        var parts: [Int: String] = [:]
-        for run in text.runs {
-            if let mark = run.link?.absoluteString.split(separator: ":").last, let index = Int(mark) { last = index }
-            parts[last, default: ""] += String(text[run.range].characters)
-        }
-        let whole = sentence.allSatisfy { part in
-            !part.text.contains(where: \.isLetter) || parts[part.index]?.contains(where: \.isLetter) == true
-        }
-        return whole ? spaced(sentence.map { ($0.index, parts[$0.index] ?? "") }, as: sentence) : nil
-    }
-}
-
 @MainActor @Observable
 final class PageTranslation: NSObject, WKScriptMessageHandler {
     static let handler = "kelpWords"
@@ -153,6 +26,8 @@ final class PageTranslation: NSObject, WKScriptMessageHandler {
     @ObservationIgnored var engine = TranslationEngine.system
     @ObservationIgnored private weak var tab: BrowserTab?
     let button = IconButton(.symbol("character.bubble"), tip: "", target: nil, action: nil)
+    /// The language the tab's pages were translated from last.
+    @ObservationIgnored private var last: String?
     /// What waits to be translated, what came near the screen last at its start.
     @ObservationIgnored private var waiting: [TranslationEngine.Words] = []
     @ObservationIgnored private var working: Task<Void, Never>?
@@ -180,10 +55,11 @@ final class PageTranslation: NSObject, WKScriptMessageHandler {
         let chosen = tab?.app.settings[SettingKeys.translateInto] ?? "auto"
         return chosen == "auto" ? Locale.preferredLanguages.first ?? "en" : chosen
     }
-    /// Whether the page is in a language the user hasn't on their Mac's list.
+    /// Whether the page is in another language than it would be translated into, one the user reads too: a page in
+    /// Russian may be for someone who doesn't.
     var offers: Bool {
         guard engine != nil, let language else { return false }
-        return !([target] + Locale.preferredLanguages).map(Self.base).contains(Self.base(language))
+        return Self.base(language) != Self.base(target)
     }
     var name: String {
         on ? String(localized: "Show Original") : String(localized: "Translate into \(Self.name(target))")
@@ -214,7 +90,12 @@ final class PageTranslation: NSObject, WKScriptMessageHandler {
         guard let said = read as? [String], said.count == 2, web.url == url else { return }
         language = Self.language(said: said[0], text: said[1])
         let always = tab?.app.settings[SettingKeys.translateAlways] ?? []
-        if offers, on || language.map({ always.contains(Self.base($0)) }) == true { await begin() } else { on = false }
+        let goesOn = on && language.map { Self.goesOn(to: $0, after: last) } == true
+        if offers, goesOn || language.map({ always.contains(Self.base($0)) }) == true {
+            await begin()
+        } else {
+            on = false
+        }
     }
 
     func toggle() {
@@ -246,7 +127,7 @@ final class PageTranslation: NSObject, WKScriptMessageHandler {
             let words = String(localized: "macOS can’t translate \(Self.name(language)) into \(Self.name(target))")
             return Banner.show(words)
         }
-        on = true
+        (on, last) = (true, language)
         await tell(Self.script)
         await tell("kelpWords.start(into)", ["into": target])
     }
@@ -264,8 +145,14 @@ final class PageTranslation: NSObject, WKScriptMessageHandler {
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
         guard on, let list = message.body as? [[String: Any]] else { return }
         let words = list.compactMap { item -> TranslationEngine.Words? in
-            guard let id = item["id"] as? Int, let parts = item["parts"] as? [String] else { return nil }
-            return .init(id: id, parts: parts)
+            guard let id = item["id"] as? Int, let parts = item["parts"] as? [[String: Any]] else { return nil }
+            return .init(
+                id: id,
+                parts: parts.enumerated().map { index, part in
+                    .init(
+                        index: index, text: part["text"] as? String ?? "", held: part["held"] as? Bool ?? false,
+                        fixed: part["fixed"] as? Bool ?? false, named: part["named"] as? Bool ?? false)
+                })
         }
         waiting = words + waiting
         if working == nil { working = Task { await work() } }
@@ -279,7 +166,8 @@ final class PageTranslation: NSObject, WKScriptMessageHandler {
             do {
                 try await engine.run(now, language, target) { [weak self] done in
                     guard let self, on, !Task.isCancelled else { return }
-                    Task { _ = await self.tell("kelpWords?.put(id, parts)", ["id": done.id, "parts": done.parts]) }
+                    let parts: [[Any]] = done.parts.map { [$0.index, $0.text] }
+                    Task { _ = await self.tell("kelpWords?.put(id, parts)", ["id": done.id, "parts": parts]) }
                 }
             } catch {
                 guard !Task.isCancelled else { return }
@@ -311,6 +199,13 @@ final class PageTranslation: NSObject, WKScriptMessageHandler {
 
     // MARK: languages
 
+    /// Whether a tab that shows its pages translated does so with the next one: not with one in another language the
+    /// user reads.
+    nonisolated static func goesOn(
+        to language: String, after last: String?, _ mine: [String] = Locale.preferredLanguages
+    ) -> Bool {
+        last.map(base) == base(language) || !mine.map(base).contains(base(language))
+    }
     nonisolated static func base(_ language: String) -> String {
         String(language.lowercased().prefix { $0 != "-" && $0 != "_" })
     }

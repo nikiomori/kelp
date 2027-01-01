@@ -198,7 +198,7 @@ extension OneAtATime {
             defer { rig.end() }
             let translation = rig.tab.translation
             translation.engine = TranslationEngine(state: { _, _ in .ready }) { words, _, _, each in
-                for one in words { await each(.init(id: one.id, parts: one.parts.map { "«" + $0 + "»" })) }
+                for one in words { await each(one.told { "«" + $0 + "»" }) }
             }
             // Kelp's own look at the page: one that ends after Translate was pressed takes the translation back.
             #expect(try await waitFor(40) { translation.language == "en" })
