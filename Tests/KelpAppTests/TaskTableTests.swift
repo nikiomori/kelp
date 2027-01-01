@@ -422,7 +422,7 @@ extension OneAtATime {
         let chosen = try ["A", "D", "B", "C", "E"].map(row)
         let asking = windowAsking()
         let removing = Task { await TaskActions.remove(rig.app, chosen, question: "Remove 5 tasks?") }
-        #expect(try await waitFor(10) { asking() != nil })
+        #expect(try await waitFor(10) { asking() != nil }, "\(windowsAsking())")
         let parent = try #require(asking()), sheet = try #require(parent.attachedSheet)
         parent.endSheet(sheet, returnCode: .alertFirstButtonReturn)
         #expect(await removing.value)

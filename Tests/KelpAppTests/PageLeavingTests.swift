@@ -238,6 +238,37 @@ extension OneAtATime {
             #expect(rig.window.attachedSheet == nil)
         }
 
+        /// Nor is anyone once the page has said that it may go: at once, as one that WebKit closed does, before Kelp waits
+        /// for its word (`closed`); or just as the wait is over.
+        @Test(.timeLimit(minutes: 1), arguments: [false, true]) func aPageThatMayGoIsntAskedAboutLater(closed: Bool)
+            async throws
+        {
+            let (rig, server, _) = try await drafted(), tab = rig.tab, leaving = tab.asked.leaving
+            defer {
+                server.cancel()
+                rig.window.orderOut(nil)
+                if let pid = tab.webProcess { kill(pid, SIGKILL) }
+            }
+            try await type(on: tab)
+            if closed {
+                tab.web.perform(Selector(("_close")))
+            } else {
+                _ = try await tab.web.evaluateJavaScript("setTimeout(() => { for (;;); }, 0); 0")
+            }
+            let leaves = Task { await tab.mayLeave() }
+            if closed {
+                #expect(await leaves.value)
+                leaving.clock.flush()
+            } else {
+                #expect(try await waitFor { leaving.decides })
+                leaving.clock.flush()
+                leaving.answer(true)
+                #expect(await leaves.value)
+            }
+            await mainActorTurns()
+            #expect(rig.window.attachedSheet == nil)
+        }
+
         /// One that was silent for long, so that the user is asked for it, waits for them also once it answers.
         @Test(.timeLimit(minutes: 1)) func aPageThatWakesMeanwhileWaitsForTheAnswer() async throws {
             let (rig, server, address) = try await drafted(), place = rig.place, tab = rig.tab
