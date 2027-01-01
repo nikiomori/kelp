@@ -45,3 +45,17 @@ import Testing
     #expect(after.behind == 0 && after.ahead == 3)   // mine 1, mine 2 and the merge
     #expect(try Git.unsynced(repo, remotes: .none).incoming.isEmpty)
 }
+
+/// A merged pull request's branch is often deleted on GitHub while the checkout still follows it.
+@Test(arguments: [false, true]) func aPullOfABranchDeletedOnTheRemoteSaysSo(fetched: Bool) throws {
+    let repo = try tempRepo(), bare = tmp().path
+    try Git.run(["init", "-q", "--bare", "-b", "main"], cwd: bare, remotes: .none)
+    try Git.run(["remote", "add", "origin", bare], cwd: repo, remotes: .none)
+    try Git.run(["push", "-q", "-u", "origin", "main"], cwd: repo, remotes: .none)
+    try Git.run(["switch", "-q", "-c", "fix/tide"], cwd: repo, remotes: .none)
+    try Git.run(["push", "-q", "-u", "origin", "fix/tide"], cwd: repo, remotes: .none)
+    try Git.run(["branch", "-D", "fix/tide"], cwd: bare, remotes: .none)
+    if fetched { try Git.remote(repo, .fetch, remotes: .none) }   // Kelp's fetch in the background drops origin/fix/tide
+    let error = #expect(throws: GitError.self) { try Git.remote(repo, .pull, remotes: .none) }
+    #expect(error?.message == "“fix/tide” was deleted on the remote, so there is nothing to pull.")
+}
