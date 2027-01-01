@@ -1,3 +1,4 @@
+import CoreBasics
 import Foundation
 
 /// Where everything in a Markdown text is, so that the text can be shown and written on as a page: its rows, its
@@ -79,31 +80,19 @@ public struct PageMap: Equatable, Sendable {
 
     /// The row `location` is in: the one it starts, between two.
     public func row(at location: Int) -> Int {
-        let after = rows.firstIndex(past: { $0.range.location > location })
+        let after = rows.partitionPoint({ $0.range.location <= location })
         return max(0, after - 1)
     }
 
     /// Whether the character at `location` isn't shown.
     public func isHidden(_ location: Int) -> Bool {
-        let next = hidden.firstIndex(past: { NSMaxRange($0) > location })
+        let next = hidden.partitionPoint({ NSMaxRange($0) <= location })
         return next < hidden.count && hidden[next].location <= location
     }
 
     /// The hidden characters `location` is inside of or at an edge of.
     public func hidden(around location: Int) -> NSRange? {
-        let first = hidden.firstIndex(past: { NSMaxRange($0) >= location })
+        let first = hidden.partitionPoint({ NSMaxRange($0) < location })
         return first < hidden.count && hidden[first].location <= location ? hidden[first] : nil
-    }
-}
-
-extension Array {
-    /// The first index whose element is past a boundary `isAfter` tells, in an array sorted by it.
-    func firstIndex(past isAfter: (Element) -> Bool) -> Int {
-        var low = 0, high = count
-        while low < high {
-            let middle = (low + high) / 2
-            if isAfter(self[middle]) { high = middle } else { low = middle + 1 }
-        }
-        return low
     }
 }

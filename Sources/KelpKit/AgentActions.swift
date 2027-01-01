@@ -62,7 +62,7 @@ package struct AgentActions {
         let detail =
             (one ? String(localized: "Its session ends") : String(localized: "Their sessions end"))
             + ". " + String(localized: "Conversations can be resumed from Session History.")
-            + app.sessions.childrenWords(of: ids)
+            + Session.childrenWords(of: ids, in: app.sessions)
         // The button says what it stops, and it is red because the action is destructive.
         let action = one ? String(localized: "Stop Agent") : String(localized: "Stop \(ids.count) Agents")
         Task {

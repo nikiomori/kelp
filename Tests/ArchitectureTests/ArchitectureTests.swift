@@ -681,7 +681,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 /// a cleanup or a store change, which say what failed with `Log.attempt` instead. Each module's count is a ceiling.
 @Test func failuresAreNotSwallowed() throws {
     let ceilings = [
-        "Daemon": 37, "KelpKit": 36, "Core": 31, "CoreDatabases": 0, "CoreEvents": 0, "CoreMachines": 0,
+        "Daemon": 37, "KelpKit": 36, "Core": 25, "CoreBasics": 6, "CoreDatabases": 0, "CoreEvents": 0,
+        "CoreMachines": 0,
         "CorePasswords": 0, "CorePhone": 0, "CoreUsage": 0, "GitKit": 13, "AgentData": 4, "Agents": 13, "kelp": 10,
         "Builtins": 9,
         "Integrations": 7, "LSPKit": 2, "Markdown": 4, "TerminalKit": 3, "KelpVM": 9, "KelpGuest": 4, "EditorKit": 2,

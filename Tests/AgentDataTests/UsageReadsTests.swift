@@ -143,7 +143,7 @@ private func whole(_ log: Data, from: Double, to: Double) -> (calls: Int, tokens
         guard let call = UsageIndex.entry(Data(line)), call.time >= from, call.time <= to else { continue }
         if let id = call.id, !seen.insert(id).inserted { continue }
         calls += 1
-        tokens += call.tokens
+        tokens.add(call.tokens)
         cost += call.cost ?? 0
     }
     return (calls, tokens, cost)

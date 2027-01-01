@@ -332,7 +332,7 @@ func aDroppedConnectionIsNoRefusal(stderr: String, hadNoAnswer: Bool) {
     #expect(CIRuns.state([run("CI", "completed", "skipped"), run("Deploy", "completed", "cancelled")]) == nil)
     #expect(CIRuns.state(GitHub.PullRequest.Checks(passed: 3, failed: 0, pending: 1)) == .running)
     #expect(CIRuns.state(GitHub.PullRequest.Checks()) == nil)
-    #expect([CIRuns.State.running, .passed, .failed].max() == .failed)
+    #expect(CIRuns.State.worst(of: [.running, .passed, .failed]) == .failed)
 }
 
 @Test func gitlabIsRecognisedByTheHostNotAWordInThePath() {

@@ -35,7 +35,7 @@ extension ChatModel {
     var busy: Bool { isClaude && session?.status == .waiting }
 
     /// What is chosen and still to come, on its way or kept for the turn's end.
-    private var due: ChatChoice? { changing?.to ?? session?.due ?? conversation?.setup?.next }
+    private var due: ChatChoice? { changing?.to ?? session.flatMap(AgentTuning.due) ?? conversation?.setup?.next }
 
     /// What the chat runs with. A change shows at once, and an agent that is only starting says nothing yet.
     var setup: ChatSetup? {
@@ -150,7 +150,9 @@ extension ChatModel {
             if try await app.get(method) { return true }
             Banner.show(undone, style: .error)
         } catch is CancellationError {} catch {
-            if let why = Self.why(error, undone, due: session?.due != nil) { Banner.show(why, style: .error) }
+            if let why = Self.why(error, undone, due: session.flatMap(AgentTuning.due) != nil) {
+                Banner.show(why, style: .error)
+            }
         }
         return false
     }

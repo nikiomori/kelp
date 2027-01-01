@@ -757,7 +757,7 @@ extension AppModel {
         return untitled?[id]
     }
 
-    /// Returns the unfinished agents that `id` started, and the ones they started in turn (`[Session].children(of:)`,
+    /// Returns the unfinished agents that `id` started, and the ones they started in turn (`Session.children(of:in:)`,
     /// read from an index).
     func children(of id: String) -> [Session] {
         let all = sessions   // read through the observed property, as `worktree(_:)` does

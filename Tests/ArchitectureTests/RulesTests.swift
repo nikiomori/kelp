@@ -152,24 +152,38 @@ import Testing
     #expect(listed.subtracting(declared).sorted() == [], "listed but not an RPCEvent")
 }
 
-/// A part of Core (CoreDatabases, CorePhone…) is a module so that a change to it compiles again only the files that use
-/// it. Two things undo that, and nothing says so: an extension of a type from outside the part (`extension [Row]` is one
-/// of Array), even a private one, and an operator of its own (`<`, `+`, `==`). Each ties the part to every file that uses
-/// that type or operator: one `extension [DatabaseRun]` made a line in CoreDatabases compile 1,511 files, not 128.
-@Test func partsOfCoreReachOnlyThoseWhoUseThem() throws {
+/// A change to a module compiles again the files that use it. Two things make that far more files, and nothing says so:
+/// an extension of a type from outside the module (`extension [Row]` is one of Array), even a private one, and an
+/// operator of its own (`<`, `+`, `==`). Each ties the module to every file that uses that type or operator: one
+/// `extension [DatabaseRun]` made a line in CoreDatabases compile 1,511 files, not 128. What everyone's types need
+/// stands in CoreBasics, where nearly nothing changes. A part of Core extends nothing from outside it.
+@Test func sharedModulesReachOnlyThoseWhoUseThem() throws {
     let declaration = /(?m)^ *(?:[a-z()]+ )*(?:struct|enum|class|actor|protocol) (\w+)/
     let extended = /(?m)^ *(?:@\w+ )*(?:[a-z]+ )*extension ([^\s:{]+)/
     let ownOperator = /\bstatic func *[^\w\s(`]+/
-    for part in coreDirs where !["Sources/Core", "Sources/CoreEvents"].contains(part) {
-        let files = sources([part]).map { (path: $0.path, code: codeOnly($0.text)) }
-        #expect(!files.isEmpty, "\(part) wasn't found")
+    let everyones: Set = [
+        "String", "Substring", "StringProtocol", "Character", "Data", "Array", "Dictionary", "Set", "Sequence",
+        "Collection", "RandomAccessCollection", "Optional", "Result", "Bool", "Int", "Double", "CGFloat", "Error",
+        "Date",
+        "URL", "FileManager", "NSString", "NSRange", "NSRect", "NSAttributedString", "Logger", "JSONValue", "Session"
+    ]
+    let parts = coreDirs.filter { !["Sources/Core", "Sources/CoreBasics", "Sources/CoreEvents"].contains($0) }
+    let shared = ["Core", "Agents", "AgentData", "GitKit", "Integrations", "Markdown", "EditorKit"].map {
+        "Sources/" + $0
+    }
+    for module in parts + shared {
+        let files = sources([module]).map { (path: $0.path, code: codeOnly($0.text)) }
+        #expect(!files.isEmpty, "\(module) wasn't found")
         let own = Set(files.flatMap { $0.code.matches(of: declaration).map { String($0.1) } })
         for f in files {
-            let outside = f.code.matches(of: extended).map { String($0.1) }
-                .filter { !own.contains(String($0.prefix { $0 != "." && $0 != "<" })) }
+            let outside = f.code.matches(of: extended).map { String($0.1) }.filter { type in
+                let name = String(type.prefix { $0 != "." && $0 != "<" })
+                return !own.contains(name)
+                    && (parts.contains(module) || type.hasPrefix("[") || everyones.contains(name))
+            }
             #expect(
                 outside == [],
-                "\(f.path) extends a type from outside \(part): a function of the part's own type instead")
+                "\(f.path) extends a type from outside \(module): a function of the module's own type, or CoreBasics")
             #expect(
                 f.code.matches(of: ownOperator).map { String($0.0) } == [],
                 "\(f.path) has an operator of its own: a method with a name instead")

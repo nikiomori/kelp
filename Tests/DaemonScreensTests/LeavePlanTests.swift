@@ -146,7 +146,11 @@ private struct Planner {
         try await chat.turn("working")
         async let mode = c.call(SessionTune(id: id, mode: .auto))
         async let effort = c.call(SessionTune(id: id, effort: "low"))
-        #expect(try await waitFor { chat.session?.due?.mode == .auto && chat.session?.due?.effort == "low" })
+        #expect(
+            try await waitFor {
+                chat.session.flatMap(AgentTuning.due)?.mode == .auto
+                    && chat.session.flatMap(AgentTuning.due)?.effort == "low"
+            })
         try await chat.turn("waiting")
         _ = try await c.call(SessionWrite(id: id, text: "yes\r"))
         #expect(try await waitFor { try chat.noted().last == "yes (plan)" })

@@ -187,7 +187,7 @@ extension LiveSession.State {
         // A report's words for it stay, since the row and its banner say them already. Some say nothing, and fx's have
         // the answers in them: "Q1 of 2: Which order? [1] Old [2] New".
         let empty = [
-            "", ProgramStatus.ask("question"), ProgramStatus.ask("permission"), AgentMenu.crushsReport,
+            "", ProgramStatus.ask("question"), ProgramStatus.ask("permission"), AskLine.crushReport,
             AgentMenu.crushsQuestion, AgentMenu.groksPlanReport, AgentMenu.claudesReport
         ]
         if empty.contains(record.summary) || record.summary.contains(" [1] ") || kept.hostAsks.count > 1 {
@@ -284,7 +284,7 @@ extension LiveSession {
             ?? (told == nil
                 ? read.flatMap { Self.whole($0, callbacks.chatFile(self).map(OpenCall.commands) ?? []) }
                 : read?.command)
-        let isCut = front.map { !Hooks.shownWhole($0.says.summary ?? "") } ?? (read?.isCut == true)
+        let isCut = front.map { !AskLine.isWhole($0.says.summary ?? "") } ?? (read?.isCut == true)
         let isWhole = !isCut || command != nil
         let menu = isWhole ? read : told == nil && front == nil ? read?.cutShort : nil
         state.withLock { st in

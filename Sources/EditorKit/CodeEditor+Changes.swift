@@ -1,4 +1,5 @@
 import AppKit
+import CoreBasics
 
 /// The bars beside the line numbers, which show what differs from the last commit, as the file's tab tells it.
 extension CodeEditor {

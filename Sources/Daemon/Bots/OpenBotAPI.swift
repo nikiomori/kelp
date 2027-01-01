@@ -179,7 +179,7 @@ struct BotAsk: Sendable, Equatable {
         guard let tool else { return elsewhere(id, name) }
         let told = hook(tool.0, tool.1, cwd: asked["cwd"] ?? .null), question = Hooks.permissionAsk(told)
         // "Allow Bash?" says nothing of what would run: the place or the command came empty.
-        guard Hooks.shownWhole(question), question != "Allow \(tool.0.string ?? "")?" else {
+        guard AskLine.isWhole(question), question != "Allow \(tool.0.string ?? "")?" else {
             return elsewhere(id, name)
         }
         return BotAsk(id: id, kind: .permission, notification: told)

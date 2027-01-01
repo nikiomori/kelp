@@ -64,7 +64,7 @@ extension LiveSession.State {
     /// It is for the agent as it was chosen by then, so an agent about to be opened again gets it after.
     func takesNext() -> Bool {
         firstNext != nil && (turnEnded || nextIsDue) && pendingPrompts.isEmpty && lineSentUp == nil
-            && record.due == nil
+            && AgentTuning.due(record) == nil
             && (kept.boxEmpty || !typedYet) && readyForText(submits: true)
     }
 

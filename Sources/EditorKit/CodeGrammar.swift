@@ -1,5 +1,6 @@
 import AppKit
 @preconcurrency import CodeEditLanguages
+import CoreBasics
 @preconcurrency import SwiftTreeSitter
 
 /// A file's tree-sitter grammar for code drawn outside the editor (a diff's lines), so it colours as the editor does.

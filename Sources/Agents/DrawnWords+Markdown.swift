@@ -55,7 +55,7 @@ extension DrawnWords {
                 block(["---"])
             } else if let first = text.first(where: { $0 != " " }), "│>".contains(first) {
                 let quote = inset(row.blanks) + "> "
-                if let last = out.last, !last.isEmpty, !last.isQuote { out.append("") }
+                if let last = out.last, !last.isEmpty, !isQuote(last) { out.append("") }
                 out.append(quote + inline(row.words.dropping(1).words, open: open))
             } else if let mark = text.firstMatch(of: item.regex) {
                 // A list is no more of the paragraph above it, and only one that starts at 1 would show that itself.
@@ -70,7 +70,7 @@ extension DrawnWords {
                 // Under a quote it isn't more of that, nor of an item whose words start right of it. Grok's rows go on
                 // at the margin.
                 let isLeft = items.last.map { (1..<$0.words).contains(row.blanks) } == true
-                if let last = out.last, !last.isEmpty, isLeft || last.isQuote { out.append("") }
+                if let last = out.last, !last.isEmpty, isLeft || isQuote(last) { out.append("") }
                 var words = inline(row.words, open: open)
                 // What the window's edge broke in two is one again.
                 for mark in ["**", "`"] where out.last?.hasSuffix(mark) == true && words.hasPrefix(mark) {
@@ -173,7 +173,7 @@ extension DrawnRow {
                 from = from ?? index
                 to = index + 1
             }
-            column += character.isWide ? 2 : 1
+            column += Cells.width(character)
         }
         return self[(from ?? 0)..<to]
     }
@@ -185,30 +185,36 @@ extension DrawnRow {
     }
 }
 
-extension StringProtocol {
-    /// Whether it is a line of a quote in Markdown.
-    fileprivate var isQuote: Bool { first { $0 != " " } == ">" }
+/// How text stands in a terminal's columns. Functions, not an extension of `StringProtocol`: that would compile every
+/// file of Kelp with a string in it again after any change to Agents.
+enum Cells {
     /// How many columns of the screen it takes.
-    var columns: Int { utf8.allSatisfy { $0 < 0x80 } ? utf8.count : reduce(0) { $0 + ($1.isWide ? 2 : 1) } }
+    static func count(_ text: some StringProtocol) -> Int {
+        text.utf8.allSatisfy { $0 < 0x80 } ? text.utf8.count : text.reduce(0) { $0 + width($1) }
+    }
+
     /// The part of it in these columns.
-    func cells(_ range: Range<Int>) -> String {
+    static func cut(_ text: some StringProtocol, _ range: Range<Int>) -> String {
         var column = 0
         return String(
-            filter { character in
-                defer { column += character.isWide ? 2 : 1 }
+            text.filter { character in
+                defer { column += width(character) }
                 return range.contains(column)
             })
     }
-}
 
-extension Character {
-    /// Whether it takes two columns, as East Asian characters and emoji do.
-    fileprivate var isWide: Bool {
-        guard let scalar = unicodeScalars.first else { return false }
-        return scalar.properties.isEmojiPresentation || unicodeScalars.contains("\u{FE0F}")
+    /// Two columns for East Asian characters and emoji, one for any other.
+    static func width(_ character: Character) -> Int {
+        guard let scalar = character.unicodeScalars.first else { return 1 }
+        let isWide =
+            scalar.properties.isEmojiPresentation || character.unicodeScalars.contains("\u{FE0F}")
             || [
                 0x1100...0x115F, 0x2E80...0xA4CF, 0xAC00...0xD7A3, 0xF900...0xFAFF, 0xFE30...0xFE4F, 0xFF00...0xFF60,
                 0xFFE0...0xFFE6, 0x20000...0x3FFFD
             ].contains { $0.contains(scalar.value) }
+        return isWide ? 2 : 1
     }
 }
+
+/// Whether it is a line of a quote in Markdown.
+private func isQuote(_ line: String) -> Bool { line.first { $0 != " " } == ">" }

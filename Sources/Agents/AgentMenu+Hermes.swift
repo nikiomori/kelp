@@ -101,7 +101,7 @@ extension AgentMenu {
         }
         let words = own.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
         var menu = AgentMenu(options: found?.options ?? [])
-        menu.question = Hooks.asked(words)
+        menu.question = AskLine.short(words)
         menu.words = menu.question == words ? [] : [words]
         (menu.isForm, menu.isTyping) = (true, isTyping)
         // The last answer is one's own words.

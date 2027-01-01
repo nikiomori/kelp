@@ -146,7 +146,7 @@ extension OneAtATime {
             #expect(editor.face == face && view.selectedRange().location == 12)
             #expect(look("Plan", view).font == (face == .code ? CodeEditor.font : view.page.look.font(.heading(1))))
             #expect(look("# ", view).font?.pointSize == (face == .code ? CodeEditor.font.pointSize : 24))
-            let ground = view.textStorage?.attribute(.codeGround, at: 14, effectiveRange: nil)
+            let ground = view.textStorage?.attribute(PageKey.codeGround, at: 14, effectiveRange: nil)
             #expect((ground != nil) == (face == .written))
             #expect(view.visibleRect.minY == 0)   // at its top, it stays there
         }

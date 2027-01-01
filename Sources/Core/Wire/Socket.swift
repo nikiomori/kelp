@@ -175,11 +175,3 @@ public enum Unix {
         }
     }
 }
-
-extension String {
-    /// Reads the text a C call wrote into `buffer`, up to its NUL, because `String(cString:)` on an array is
-    /// deprecated.
-    package init(cBuffer buffer: [CChar]) {
-        self.init(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-    }
-}

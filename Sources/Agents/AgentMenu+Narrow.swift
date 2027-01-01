@@ -6,7 +6,7 @@ import Foundation
 
 extension AgentMenu {
     /// What is told of it when the whole of what it asks about isn't known: that there is more, as a hook's words say
-    /// (`Hooks.shownWhole`), and no answers.
+    /// (`AskLine.isWhole`), and no answers.
     public var cutShort: AgentMenu {
         let asks = command.map { command in
             let input = JSONValue.object(["command": .string(command + "\n…")])

@@ -1,3 +1,4 @@
+import CoreBasics
 import Foundation
 import SwiftMarkdown
 
@@ -297,8 +298,4 @@ struct PageReader {
         add(code: 1...end - 1, over: 0...end, indent: 0, Place())
         return end + 1
     }
-}
-
-extension Character {
-    var isBlank: Bool { self == " " || self == "\t" }
 }

@@ -51,12 +51,13 @@ public enum RunAgain: Equatable, Sendable {
 
     /// The file name of a line's program, past `NAME=value` words: "sudo" for `FOO=1 /usr/bin/sudo x`.
     static func program(_ line: String) -> String? {
-        line.split(whereSeparator: \.isWhitespace).first { !$0.contains("=") }.map { ($0 as Substring).lastPathPart }
+        line.split(whereSeparator: \.isWhitespace).first { !$0.contains("=") }.map(name)
     }
-}
 
-extension Substring {
-    fileprivate var lastPathPart: String { split(separator: "/").last.map(String.init) ?? String(self) }
+    /// A program's name, without the folders before it.
+    fileprivate static func name(_ path: Substring) -> String {
+        path.split(separator: "/").last.map(String.init) ?? String(path)
+    }
 }
 
 extension Session {
@@ -66,7 +67,7 @@ extension Session {
     public var runAgain: RunAgain? {
         guard isTerminal, status == .exited, let command = shellCommand, command.cut != nil else { return nil }
         if let resume, resume.at >= command.started, let first = resume.argv.first {
-            return RunAgain.elevating.contains(Substring(first).lastPathPart) ? nil : .argv(resume)
+            return RunAgain.elevating.contains(RunAgain.name(Substring(first))) ? nil : .argv(resume)
         }
         guard let program = RunAgain.program(command.line), !RunAgain.elevating.contains(program) else { return nil }
         return .line(command.line)

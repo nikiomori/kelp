@@ -1,4 +1,5 @@
 import AppKit
+import CoreBasics
 import DesignKit
 import Markdown
 
@@ -75,7 +76,7 @@ extension EditorTextView {
     /// Code in a line stands on a ground with its backticks, which has a little room at both ends: in a table there's
     /// none, as it would move the bars.
     private func styleCode(_ span: PageMap.Span, isMono: Bool, in storage: NSTextStorage) {
-        storage.addAttribute(.codeGround, value: isMono ? 0 : PageLook.codeEdge, range: span.range)
+        storage.addAttribute(PageKey.codeGround, value: isMono ? 0 : PageLook.codeEdge, range: span.range)
         guard !isMono, let font = storage.attribute(.font, at: span.range.location, effectiveRange: nil) as? NSFont
         else { return }
         storage.addAttribute(.font, value: PageLook.font(font, .code), range: span.range)
@@ -92,7 +93,7 @@ extension EditorTextView {
         guard line.length > 0 else { return }
         let hang = row.kind == .text ? hang(line, row, in: storage) : 0
         var style = storage.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle
-        let edge = storage.attribute(.codeGround, at: line.location, effectiveRange: nil) as? CGFloat ?? 0
+        let edge = storage.attribute(PageKey.codeGround, at: line.location, effectiveRange: nil) as? CGFloat ?? 0
         if hang > 0 || edge > 0, let own = style?.mutableCopy() as? NSMutableParagraphStyle {
             own.firstLineHeadIndent += edge   // no character before it has the room
             own.headIndent = min(hang, PageLook.column / 2)
@@ -102,7 +103,7 @@ extension EditorTextView {
         // Past this it's wider than any line that stays whole.
         let words = line.length > 1000 ? .infinity : storage.attributedSubstring(from: line).size().width
         let width = words.rounded(.up) + 1 + (style?.firstLineHeadIndent ?? 0) - (style?.tailIndent ?? 0)
-        storage.addAttribute(.writtenWidth, value: width, range: whole)
+        storage.addAttribute(PageKey.writtenWidth, value: width, range: whole)
     }
 
     /// How far a line's words are from its start. The spaces a line starts with, and a list's mark with the spaces
@@ -139,7 +140,7 @@ extension EditorTextView {
             width += wide
         }
         if end > line.location, end < NSMaxRange(line),
-            let edge = storage.attribute(.codeGround, at: end, effectiveRange: nil) as? CGFloat
+            let edge = storage.attribute(PageKey.codeGround, at: end, effectiveRange: nil) as? CGFloat
         {
             let last = NSRange(location: end - 1, length: 1)
             let kern = storage.attribute(.kern, at: last.location, effectiveRange: nil) as? CGFloat ?? 0
@@ -171,7 +172,7 @@ extension EditorTextView {
         }
         page.look.code.setFill()
         let origin = textContainerOrigin, height = page.look.sizes.codeGround
-        storage.enumerateAttribute(.codeGround, in: shown) { edge, range, _ in
+        storage.enumerateAttribute(PageKey.codeGround, in: shown) { edge, range, _ in
             guard let edge = edge as? CGFloat, folds.fold(at: range.location) == nil else { return }
             lm.enumerateEnclosingRects(
                 forGlyphRange: lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil),
@@ -193,7 +194,8 @@ extension EditorTextView {
         while from < rows[block.lowerBound].text.location, [10, 13].contains(text.character(at: from)) { from += 1 }
         while to > max(from + 1, NSMaxRange(words)), text.isBlank(NSRange(location: to - 1, length: 1)) { to -= 1 }
         var widest = min(PageLook.column, room)
-        storage.enumerateAttribute(.writtenWidth, in: NSRange(location: from, length: to - from)) { width, _, _ in
+        storage.enumerateAttribute(PageKey.writtenWidth, in: NSRange(location: from, length: to - from)) {
+            width, _, _ in
             if let width = width as? CGFloat, width <= room { widest = max(widest, width) }
         }
         let first = lm.lineFragmentRect(forGlyphAt: lm.glyphIndexForCharacter(at: from), effectiveRange: nil)
@@ -235,7 +237,9 @@ extension EditorTextView {
         if location > start, let own = textStorage?.attributes(at: location - 1, effectiveRange: nil) { look = own }
         let line = (look[.paragraphStyle] as? NSParagraphStyle)?.minimumLineHeight ?? page.look.sizes.line
         // These place words in their line, which whoever draws them does.
-        for own in [NSAttributedString.Key.paragraphStyle, .pageLift, .writtenWidth, .codeGround, .kern] {
+        for own in [
+            NSAttributedString.Key.paragraphStyle, PageKey.pageLift, PageKey.writtenWidth, PageKey.codeGround, .kern
+        ] {
             look[own] = nil
         }
         return (look, line)
@@ -250,19 +254,6 @@ extension PageLayout {
         while last + 1 < map.rows.count, case .code(_, last: false) = map.rows[last].kind { last += 1 }
         return first...last
     }
-}
-
-extension NSString {
-    fileprivate func isBlank(_ range: NSRange) -> Bool {
-        (range.location..<NSMaxRange(range)).allSatisfy { [9, 10, 13, 32].contains(character(at: $0)) }
-    }
-}
-
-extension NSAttributedString.Key {
-    /// How wide a line of written Markdown is unwrapped, with the room its paragraph has around it.
-    static let writtenWidth = NSAttributedString.Key("kelpWrittenWidth")
-    /// Code in a line: how far its ground goes past it.
-    static let codeGround = NSAttributedString.Key("kelpCodeGround")
 }
 
 extension PageLook {
@@ -289,7 +280,7 @@ extension PageLook {
         }
         let lift = max(0, ((height - (font.ascender - font.descender)) / 2).rounded())
         var look: [NSAttributedString.Key: Any] = [
-            .font: font, .foregroundColor: text, .paragraphStyle: style, .pageLift: lift
+            .font: font, .foregroundColor: text, .paragraphStyle: style, PageKey.pageLift: lift
         ]
         if case .heading = kind { look[.kern] = -0.01 * font.pointSize }
         return look

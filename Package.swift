@@ -40,8 +40,12 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-log.git", from: "1.5.3")
     ],
     targets: [
+        // Extensions of types everyone uses (String, Data, Array) and what they need. A module with one of those compiles
+        // every file with such a type again on any change, so they stand where nearly nothing changes.
+        .target(name: "CoreBasics"),
         .target(
             name: "Core",
+            dependencies: ["CoreBasics"],
             resources: [
                 .copy("Resources/extensions.md"), .copy("Resources/rpc.json"),   // docs link to both
                 // iOS machines' runner, an Xcode project of its own (IOSRunner)
@@ -54,7 +58,7 @@ let package = Package(
                 .copy("Resources/kelp-shell.fish")
             ]),
         // Parts of Core that few files use. Any change to what Core offers compiles everything above it again; one to a
-        // part, only the files that use it (`partsOfCoreReachOnlyThoseWhoUseThem` keeps it so).
+        // part, only the files that use it (`sharedModulesReachOnlyThoseWhoUseThem` keeps it so).
         .target(name: "CoreMachines", dependencies: ["Core"]),
         .target(name: "CorePhone", dependencies: ["Core"]),
         .target(name: "CoreDatabases", dependencies: ["Core"]),
@@ -98,6 +102,7 @@ let package = Package(
         .target(
             name: "Markdown",
             dependencies: [
+                "CoreBasics",
                 .product(name: "Markdown", package: "swift-markdown", moduleAliases: ["Markdown": "SwiftMarkdown"])
             ],   // cmark-gfm, as SwiftMarkdown
             resources: [

@@ -361,7 +361,7 @@ extension DrawnRow {
     }
     /// Whether the first word of `next` would have stood on this row as well, had the text gone on there.
     fileprivate func fits(_ next: DrawnRow, in columns: Int) -> Bool {
-        text.columns + 1 + next.words.text.prefix { $0 != " " }.columns <= columns
+        Cells.count(text) + 1 + Cells.count(next.words.text.prefix { $0 != " " }) <= columns
     }
     fileprivate var isPlain: Bool { kind == .words && !isBlank && pieces.allSatisfy { $0.look == Look() } }
 }

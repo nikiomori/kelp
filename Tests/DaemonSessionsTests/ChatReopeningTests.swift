@@ -150,7 +150,7 @@ private struct Chat {
         try await chat.turn("working", "done")
         let refused = try await chat.tuning("late")
         async let then = c.call(SessionTune(id: id, model: "b"))
-        #expect(try await waitFor { chat.session?.due?.model == "b" })
+        #expect(try await waitFor { chat.session.flatMap(AgentTuning.due)?.model == "b" })
         _ = try await c.call(SessionSend(id: id, text: "go on", enter: true))
         _ = try await c.call(SessionWrite(id: id, text: "\n"))
         await #expect(throws: RPCError.self) { try await refused.value }
@@ -209,7 +209,7 @@ private struct Chat {
         async let model = c.call(SessionTune(id: id, model: "a"))
         #expect(try await waitFor(20) { try chat.noted().contains("start debug models") })
         async let effort = c.call(SessionTune(id: id, effort: "high"))
-        #expect(try await waitFor { chat.session?.due?.effort == "high" })
+        #expect(try await waitFor { chat.session.flatMap(AgentTuning.due)?.effort == "high" })
         #expect(FileManager.default.createFile(atPath: chat.answers, contents: nil))
         let done = try await (model, effort)
         #expect(done == (true, true))
@@ -263,9 +263,9 @@ private struct Chat {
         defer { chat.d.stop() }
         try await chat.turn("working")
         async let first = c.call(SessionTune(id: id, model: "a"))
-        #expect(try await waitFor { chat.session?.due?.model == "a" })
+        #expect(try await waitFor { chat.session.flatMap(AgentTuning.due)?.model == "a" })
         async let then = c.call(SessionTune(id: id, model: "b"))
-        #expect(try await waitFor { chat.session?.due?.model == "b" })
+        #expect(try await waitFor { chat.session.flatMap(AgentTuning.due)?.model == "b" })
         _ = try await c.call(SessionNext(id: id, add: "the next one"))
         try await chat.turn("waiting", "working", "done")
         let done = try await (first, then)
@@ -301,7 +301,7 @@ private struct Chat {
         #expect(try await waitFor { chat.session?.argv.last == Chat.name })   // the conversation it wakes in
         chat.d.sessions.pauseOne(id)
         #expect(try await chat.c.call(SessionTune(id: id, model: "a")))
-        #expect(try chat.d.store.session(id)?.due?.model == "a")
+        #expect(try chat.d.store.session(id).flatMap(AgentTuning.due)?.model == "a")
         #expect(try chat.noted() == ["start "])   // nothing wakes for it
         _ = try chat.d.sessions.liveSession(id)
         #expect(try await waitFor(20) { try chat.noted() == ["start ", "start --resume \(Chat.name) --model a"] })
@@ -314,7 +314,7 @@ private struct Chat {
         defer { chat.d.stop() }
         try await chat.turn("working")
         let asked = Task { try await chat.c.call(SessionTune(id: id, model: "a")) }
-        #expect(try await waitFor { try chat.d.store.session(id)?.due != nil })
+        #expect(try await waitFor { try chat.d.store.session(id).flatMap(AgentTuning.due) != nil })
         let next = try Daemon(root: chat.root)
         try next.start(adopting: try #require(chat.d.handOver()) as Handover)
         defer { next.stop() }

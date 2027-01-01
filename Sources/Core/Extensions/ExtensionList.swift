@@ -77,20 +77,6 @@ public struct ExtensionAction: Decodable, Sendable {
     }
 }
 
-extension JSONValue {
-    /// The value as text: a string as it is, a whole number without ".0", null as nothing, anything else as JSON.
-    public var shown: String {
-        switch self {
-        case .string(let text): text
-        case .int(let number): String(number)
-        case .double(let number): String(format: number == number.rounded() ? "%.0f" : "%g", number)
-        case .bool(let flag): flag ? "true" : "false"
-        case .null: ""
-        default: (try? String(data: JSONEncoder().encode(self), encoding: .utf8)) ?? ""
-        }
-    }
-}
-
 /// Fills an extension's templates: `${Field}`, `${a.b}`, `${setting:key}`, and what `places` holds (`workspace.path`,
 /// `workspace.branch`, `workspace.name`, `project.path`, `file`).
 public struct ExtensionValues {

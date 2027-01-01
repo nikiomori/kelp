@@ -1,9 +1,9 @@
 import Core
 import Foundation
 
-extension Session {
-    /// What its agent is to be opened again with once the chat rests. nil for one that runs with its choice already.
-    public var due: ChatChoice? { AgentTuning(agent: agent) == nil ? nil : chosen }
+extension AgentTuning {
+    /// What `chat`'s agent is to be opened again with once it rests. nil for one that runs with its choice already.
+    public static func due(_ chat: Session) -> ChatChoice? { AgentTuning(agent: chat.agent) == nil ? nil : chat.chosen }
 }
 
 /// The line of its first screen where each agent says what it runs with.

@@ -46,7 +46,7 @@ extension SourceControlController {
         if let repos {
             out = repoSections(repos, &rows)
         } else {
-            let grouped = changes.grouped
+            let grouped = ChangeGroups(changes)
             section(.merge, grouped.merge)
             section(.staged, grouped.staged)
             section(.changes, grouped.changes)

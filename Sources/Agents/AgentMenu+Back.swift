@@ -25,18 +25,18 @@ extension AgentMenu {
         let rows = screen.split(separator: "\n", omittingEmptySubsequences: false)
         let hint = "  enter select · esc back"
         if let last = rows.lastIndex(where: { $0.contains(hint) }), let end = rows[last].range(of: hint),
-            case let edge = rows[last][..<end.lowerBound].columns, edge > 0
+            case let edge = Cells.count(rows[last][..<end.lowerBound]), edge > 0
         {
             // In a narrow window it leaves two columns at each side.
-            let own = rows[...last].map { $0.cells(edge..<edge + 72).replacing(/\ {3,}\S{1,2}$/, with: "") }
-            let wide = columns ?? rows.map(\.columns).max() ?? 0
+            let own = rows[...last].map { Cells.cut($0, edge..<edge + 72).replacing(/\ {3,}\S{1,2}$/, with: "") }
+            let wide = columns ?? rows.map { Cells.count($0) }.max() ?? 0
             return (own.joined(separator: "\n"), min(72, wide - 2 * edge))
         }
         guard let last = rows.lastIndex(where: { $0.contains(/╰─+╯/) }), let end = rows[last].firstRange(of: /╰─+╯/),
-            case let edge = rows[last][..<end.lowerBound].columns, case let width = rows[last][end].count,
-            let first = rows[..<last].lastIndex(where: { $0.cells(edge..<edge + width).contains(/^╭─.*╮$/) }),
-            rows[first...last].contains(where: { !$0.cells(0..<edge).allSatisfy(\.isWhitespace) })
+            case let edge = Cells.count(rows[last][..<end.lowerBound]), case let width = rows[last][end].count,
+            let first = rows[..<last].lastIndex(where: { Cells.cut($0, edge..<edge + width).contains(/^╭─.*╮$/) }),
+            rows[first...last].contains(where: { !Cells.cut($0, 0..<edge).allSatisfy(\.isWhitespace) })
         else { return nil }
-        return (rows[first...last].map { $0.cells(edge..<edge + width) }.joined(separator: "\n"), width)
+        return (rows[first...last].map { Cells.cut($0, edge..<edge + width) }.joined(separator: "\n"), width)
     }
 }

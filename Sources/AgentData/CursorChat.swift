@@ -199,11 +199,3 @@ public enum CursorChat {
         }
     }
 }
-
-extension Data {
-    /// The bytes that pairs of hexadecimal digits stand for.
-    fileprivate init(hex: String) {
-        let digits = hex.utf8.map { UInt8(Character(UnicodeScalar($0)).hexDigitValue ?? 0) }
-        self.init(stride(from: 0, to: digits.count - 1, by: 2).map { digits[$0] << 4 | digits[$0 + 1] })
-    }
-}

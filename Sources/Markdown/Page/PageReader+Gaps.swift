@@ -1,3 +1,4 @@
+import CoreBasics
 import Foundation
 import SwiftMarkdown
 
@@ -119,7 +120,7 @@ struct SourceLines {
         return part.dropLast(mark.count - 1).first { at in mark.indices.allSatisfy { units[at + $0] == mark[$0] } }
     }
     func text(_ line: Int) -> String { string(NSRange(location: starts[line], length: ends[line] - starts[line])) }
-    func line(at offset: Int) -> Int { starts.firstIndex(past: { $0 > offset }) - 1 }
+    func line(at offset: Int) -> Int { starts.partitionPoint({ $0 <= offset }) - 1 }
     /// Nothing but spaces and quote marks.
     func isBlank(_ line: Int) -> Bool {
         (starts[line]..<ends[line]).allSatisfy { [9, 32, 62].contains(units[$0]) }
@@ -225,18 +226,5 @@ struct SourceLines {
                 || ends[line] > starts[line] && (item(at: words(line + 1), line + 1)?.gap ?? 0) > 0
         else { return false }
         return text(line - 1).reversed().prefix { $0 == "\\" }.count % 2 == 1
-    }
-}
-
-extension NSRange {
-    /// `ranges` top to bottom, those that touch or overlap as one.
-    static func joined(_ ranges: [NSRange]) -> [NSRange] {
-        ranges.sorted { $0.location < $1.location }.reduce(into: []) { out, range in
-            if let last = out.last, range.location <= NSMaxRange(last) {
-                out[out.count - 1] = NSUnionRange(last, range)
-            } else {
-                out.append(range)
-            }
-        }
     }
 }

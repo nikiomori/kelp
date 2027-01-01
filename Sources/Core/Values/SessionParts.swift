@@ -91,16 +91,16 @@ extension Session {
     }
 }
 
-extension [Session] {
+extension Session {
     /// Returns the agents that `id` started and that haven't ended, plus the agents those started, all the way down.
-    public func children(of id: String) -> [Session] {
-        filter { $0.parent == id && $0.status != .exited }.flatMap { [$0] + children(of: $0.id) }
+    public static func children(of id: String, in all: [Session]) -> [Session] {
+        all.filter { $0.parent == id && $0.status != .exited }.flatMap { [$0] + children(of: $0.id, in: all) }
     }
 
     /// Returns a sentence for a question about ending `ids`, saying that the agents they started end with them. Empty
     /// when they started none.
-    public func childrenWords(of ids: [String]) -> String {
-        let startedCount = filter {
+    public static func childrenWords(of ids: [String], in all: [Session]) -> String {
+        let startedCount = all.filter {
             $0.parent.map(ids.contains) == true && $0.status != .exited && !ids.contains($0.id)
         }.count
         return startedCount == 0 ? "" : " " + String(localized: "\(startedCount) agents they started end too.")

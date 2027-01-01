@@ -365,7 +365,7 @@ private let up = "\u{1B}[A"
     ] as [(String, Int, Int?, String, Bool)])
 func theAnswersOfCrushsFormAreRead(_ screen: String, one: Int, at: Int?, own: String, isTyping: Bool) throws {
     let menu = try #require(AgentMenu.crushsForm(on: screen) { asked }), (question, about) = asked[one]
-    #expect(menu.question == Hooks.asked(question.question))
+    #expect(menu.question == AskLine.short(question.question))
     #expect(menu.words == (one == 1 ? [question.question] : about.isEmpty ? [] : [about]))
     #expect(menu.labels == question.options.map(\.label) && menu.options.map(\.note) == question.options.map(\.about))
     #expect(menu.options.firstIndex(where: \.marked) == at && menu.options.allSatisfy { $0.key == nil })

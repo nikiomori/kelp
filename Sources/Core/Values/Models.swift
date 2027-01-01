@@ -261,7 +261,7 @@ public struct Session: Codable, Sendable, Equatable, Revised {
     public var earlier: [EarlierChat]?
     /// What was chosen for the chat last (`session.tune`). Claude Code's file says nothing of it before the next
     /// answer, and Claude Code itself forgets the effort when the chat is opened again. For another agent it is still
-    /// to come (`Session.due`): its chat is opened again with it once it rests.
+    /// to come (`AgentTuning.due`): its chat is opened again with it once it rests.
     public var chosen: ChatChoice?
     /// True when the status is a guess read off the screen (an agent without hooks, or one whose hooks went silent). A
     /// guessed status never turns to Done on its own and never sends a notification for Done. nil means the agent

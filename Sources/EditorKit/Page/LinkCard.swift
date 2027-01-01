@@ -146,7 +146,9 @@ extension EditorTextView {
         }
         let card = linkCard ?? LinkCard(self)
         linkCard = card
-        card.show(span, under: lineRect(at: selectedRange().location).at(caretRect(at: selectedRange().location).minX))
+        var line = lineRect(at: selectedRange().location)
+        line.origin.x = caretRect(at: selectedRange().location).minX
+        card.show(span, under: line)
     }
 
     /// Makes the selection a link, or takes the link off words that are one. A new link's card opens for its address.
@@ -166,9 +168,4 @@ extension EditorTextView {
         page.settles = false
         linkCard?.edit()
     }
-}
-
-extension NSRect {
-    /// The same line, from `x` on.
-    fileprivate func at(_ x: CGFloat) -> NSRect { NSRect(x: x, y: minY, width: width, height: height) }
 }

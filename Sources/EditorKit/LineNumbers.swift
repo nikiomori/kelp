@@ -1,4 +1,5 @@
 import AppKit
+import CoreBasics
 import DesignKit
 
 /// Where lines start, found only as far as asked and forgotten past an edit, so a 5 MB file gets line numbers without

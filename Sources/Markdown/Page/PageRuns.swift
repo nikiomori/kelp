@@ -1,3 +1,4 @@
+import CoreBasics
 import Foundation
 
 /// A paragraph's words cut where their styles change, to be edited and written back as Markdown. The words are the
@@ -172,7 +173,7 @@ struct PageRuns {
             if let new { runs[index].styles.insert(new) }
             // Between the marks of code a backslash is a backslash, and outside them a star is a mark.
             if style == .code, isOn != code {
-                runs[index].words = isOn ? runs[index].words.plain : runs[index].words.escaped
+                runs[index].words = isOn ? runs[index].words.withoutEscapes : runs[index].words.markdownEscaped
             }
         }
     }
@@ -332,18 +333,6 @@ private struct RunWriter {
         if caret > count, caret <= count + length { place = start + caret - count }
         count += length
     }
-}
-
-extension Character {
-    /// A letter or a digit: what a mark can't tell itself from a word next to.
-    var isWordly: Bool { isLetter || isNumber }
-}
-
-extension String {
-    /// The words with their backslashes taken out, but for one before a bar, which keeps it from ending a table's cell;
-    /// and with a backslash before each character that could be a mark.
-    var plain: String { replacing(/\\([!-\/:-@\[-`{}~])/) { String($0.1) } }
-    var escaped: String { replacing(/[\\*_`~\[\]<]/) { "\\" + $0.output } }
 }
 
 extension PageMap.Style {

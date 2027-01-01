@@ -9,7 +9,7 @@ extension SessionSetup {
     /// comes back in its plan mode still is: it is opened again once it's out of that (`ChatReopening`).
     func resuming(_ rec: inout Session, _ manifest: AgentManifest) -> [String] {
         let argv = resumeArgv(rec, manifest)
-        guard let due = rec.due else { return argv }
+        guard let due = AgentTuning.due(rec) else { return argv }
         let plans =
             AgentTuning(agent: rec.agent)?.keepsPlanning(due) == true
             && agentUsage.conversations.chat(of: rec, live: nil, limit: nil)?.setup?.mode == .plan
@@ -20,7 +20,7 @@ extension SessionSetup {
     /// The argv that brings this session's own conversation back, as it ran, with what was chosen for it since.
     func resumeArgv(_ rec: Session, _ manifest: AgentManifest) -> [String] {
         let argv = goingOn(rec, manifest)
-        if let due = rec.due, let tuning = AgentTuning(agent: rec.agent) {
+        if let due = AgentTuning.due(rec), let tuning = AgentTuning(agent: rec.agent) {
             return tuning.argv(argv, conversation: nil, .init(due))
         }
         guard rec.agent == Session.claudeAgent, remotes.of(rec.cwd) == nil else { return argv }
