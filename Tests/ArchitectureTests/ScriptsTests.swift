@@ -220,7 +220,7 @@ struct RunAgain: Sendable, CustomTestStringConvertible {
 }
 
 /// A test that failed is run once more by itself, and passes only when it does then: told as flaky. Many failures, a
-/// run that quit, a second run without the test, and one with the sanitizer (nightly) fail as they did.
+/// run that quit, a second run without the test, and one with a data race (nightly) fail as they did.
 @Test(
     arguments: [
         RunAgain(testDescription: "passes by itself", passes: true),
@@ -235,7 +235,10 @@ struct RunAgain: Sendable, CustomTestStringConvertible {
         RunAgain(testDescription: "four failed", failed: ["a()", "b()", "c()", "d()"], triesAgain: false),
         RunAgain(testDescription: "no test failed", failed: [], triesAgain: false),
         RunAgain(testDescription: "another run quit", first: "◇ Test run started.", triesAgain: false),
-        RunAgain(testDescription: "with the sanitizer", sanitize: "thread", triesAgain: false)
+        RunAgain(testDescription: "with the sanitizer", sanitize: "thread", passes: true),
+        RunAgain(
+            testDescription: "the sanitizer saw a data race", first: "WARNING: ThreadSanitizer: data race (pid=1)",
+            sanitize: "thread", triesAgain: false)
     ])
 func aFailedTestIsRunOnceMoreByItself(run: RunAgain) throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("again-\(UUID().uuidString)")

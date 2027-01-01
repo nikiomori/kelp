@@ -8,7 +8,8 @@
 # hung is stopped after LIMIT seconds (scripts/within.pl), one that quit before its summary fails (scripts/whole-run.sh).
 # Up to three tests that failed in a run are run once more, by themselves: a busy runner stalls now and then, and a whole
 # job again costs half an hour and another wait for a Mac. One that passes then is told as flaky, in a warning on the pull
-# request. A run that crashed, hung or broke in more places fails at once, and so does every one with SANITIZE (nightly).
+# request. A run that crashed, hung or broke in more places fails at once, and so does one the sanitizer (SANITIZE,
+# nightly) saw a data race in.
 # One crash is WebKit's own: rarely, as a page closes, it ends the program that shows it. A run that this cut off starts
 # again from its first test, once and right away, and a warning says so.
 # SANITIZE=thread: the bundles were built with --sanitize=thread. KELP_TEST_HELPER: a stand-in for the helper, in tests.
@@ -80,7 +81,7 @@ cutOff() {
 # Whether the tests that failed in run $1 pass by themselves.
 again() {
     local log=$logs/$1 names count name
-    [ -z "$SANITIZE" ] && ! grep -q '^::error::' "$log" || return 1
+    ! grep -qE '^::error::|WARNING: ThreadSanitizer' "$log" || return 1
     names=$(sed $'s/\x1b\\[[0-9;]*m//g' "$log" \
         | sed -nE 's/^✘ Test ([A-Za-z0-9_]+)\(.*\) (with [0-9]+ test cases? )?failed after .*/\1/p' | sort -u)
     count=$(grep -c . <<< "$names")
