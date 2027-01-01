@@ -184577,36 +184577,138 @@
         }
       }
     },
-    "Kelp %@ is downloading. The pill says when it’s ready.": {
+    "Kelp %@ is downloading (%@). Keep Kelp open until it offers to restart.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kelp %@ загружается. Капсула над боковой панелью скажет, когда она будет готова."
+            "value": "Kelp %1$@ загружается (%2$@). Не закрывайте Kelp, пока он не предложит перезапуск."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kelp %@ wird geladen. Die Kapsel sagt, wann es bereit ist."
+            "value": "Kelp %1$@ wird geladen (%2$@). Lassen Sie Kelp geöffnet, bis ein Neustart angeboten wird."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kelp %@ se está descargando. La cápsula avisará cuando esté lista."
+            "value": "Kelp %1$@ se está descargando (%2$@). Deja Kelp abierto hasta que te ofrezca reiniciar."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kelp %@をダウンロードしています。準備ができたらピルでお知らせします。"
+            "value": "Kelp %1$@をダウンロードしています（%2$@）。再起動の案内が表示されるまで、Kelpを開いたままにしてください。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在下载 Kelp %@。准备好后，胶囊会提示你。"
+            "value": "正在下载 Kelp %1$@（%2$@）。请保持 Kelp 打开，直到它提示你重新启动。"
+          }
+        }
+      }
+    },
+    "Kelp %@ is ready.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp %@ готов."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp %@ ist bereit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp %@ está listo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp %@の準備ができました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp %@ 已就绪。"
+          }
+        }
+      }
+    },
+    "Restart to Update": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перезапустить и обновить"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Aktualisieren neu starten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reiniciar para actualizar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再起動してアップデート"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新启动以更新"
+          }
+        }
+      }
+    },
+    "Couldn’t update Kelp: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось обновить Kelp: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp konnte nicht aktualisiert werden: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo actualizar Kelp: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelpをアップデートできませんでした：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法更新 Kelp：%@"
           }
         }
       }
@@ -191327,36 +191429,36 @@
         }
       }
     },
-    "A page in a language you don’t use has a button for it. macOS translates on this Mac.": {
+    "A page in another language has a button for it. macOS translates on this Mac.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "На странице на чужом языке появляется кнопка перевода. Переводит сама macOS, на этом Mac."
+            "value": "На странице на другом языке появляется кнопка перевода. Переводит сама macOS, на этом Mac."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Seite in einer fremden Sprache hat dafür eine Taste. macOS übersetzt auf diesem Mac."
+            "value": "Eine Seite in einer anderen Sprache hat dafür eine Taste. macOS übersetzt auf diesem Mac."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una página en un idioma que no usas tiene un botón para ello. macOS traduce en este Mac."
+            "value": "Una página en otro idioma tiene un botón para ello. macOS traduce en este Mac."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "使っていない言語のページには翻訳ボタンが出ます。翻訳はこのMac上でmacOSが行います。"
+            "value": "別の言語のページには翻訳ボタンが出ます。翻訳はこのMac上でmacOSが行います。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用外语的页面会显示翻译按钮。翻译由 macOS 在这台 Mac 上完成。"
+            "value": "其他语言的页面会显示翻译按钮。翻译由 macOS 在这台 Mac 上完成。"
           }
         }
       }

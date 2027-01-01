@@ -24,7 +24,7 @@ extension Builtins {
                     "To read and close; ⌘O makes it a tab. A site with a space of its own opens there."),
                 s(
                     SettingKeys.translateInto, "Translate pages into", .enum,
-                    "A page in a language you don’t use has a button for it. macOS translates on this Mac.",
+                    "A page in another language has a button for it. macOS translates on this Mac.",
                     choices: SettingChoices(
                         options: { ["auto"] + BrowserSettings.languages },
                         name: {

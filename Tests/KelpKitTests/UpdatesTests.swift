@@ -1,5 +1,6 @@
 import Core
 import Foundation
+import Sparkle
 import TestSupport
 import Testing
 
@@ -29,16 +30,89 @@ import Testing
     #expect(u.installed(current: "9.9.0") == nil)
 }
 
-/// A check the user asked for answers in a banner's words: up to date with the version running, or the version that is
-/// downloading.
-@MainActor
-@Test(
-    arguments: [
-        (nil, "0.22.0", "Kelp is up to date: 0.22.0 is the newest."),
-        ("0.23.0", "0.22.0", "Kelp 0.23.0 is downloading. The pill says when it’s ready.")
-    ] as [(String?, String, String)])
-func aCheckTheUserAskedForAnswersInWords(found: String?, current: String, says: String) {
-    #expect(Updates.answer(found: found, current: current) == says)
+/// The user asked: they hear that it downloads, hear it again when they ask again, and hear that it's ready. Sparkle
+/// itself does nothing when asked again.
+@MainActor @Test func whoeverAsksIsToldAllTheWay() throws {
+    let u = try updates(), coming = Updates.Coming(version: "9.9.0", size: 132_000_000)
+    let ready = Updates.Ready(version: "9.9.0", notes: nil)
+    var told: [Updates.Answer] = []
+    u.tell = { told.append($0) }
+    u.check()
+    u.found(true, downloads: true)
+    u.downloading(coming)
+    u.check()
+    u.arrived(ready) {}
+    #expect(u.coming == nil)
+    u.check()
+    #expect(told == [.downloading(coming), .downloading(coming), .ready(ready), .ready(ready)])
+}
+
+/// An update nobody asked for comes and fails quietly, and asking while it downloads is asking for it.
+@MainActor @Test func anUpdateNobodyAskedForIsQuiet() throws {
+    let u = try updates(), coming = Updates.Coming(version: "9.9.0", size: 1)
+    var told: [Updates.Answer] = []
+    u.tell = { told.append($0) }
+    u.found(true, downloads: true)
+    u.downloading(coming)
+    #expect(!u.finished("The network connection was lost.") && told.isEmpty)
+    u.found(true, downloads: true)
+    u.downloading(coming)
+    u.check()
+    #expect(!u.finished("The network connection was lost."))
+    #expect(told == [.downloading(coming), .failed("The network connection was lost.", updating: true)])
+}
+
+/// An installer that fails after the click takes the offer back and says why, and the next quit asks as usual.
+@MainActor @Test func aFailedInstallTakesTheOfferBack() async throws {
+    let u = try updates(), app = AppModel(builtins: Builtins.all)
+    var told: [Updates.Answer] = []
+    u.tell = { told.append($0) }
+    u.arrived(.init(version: "9.9.0", notes: nil)) {}
+    await u.install(app)
+    #expect(!u.finished("No."))
+    #expect(u.ready == nil && !AppDelegate.quitChosen && told == [.failed("No.", updating: true)])
+}
+
+/// Where Sparkle's window offers or installs the update, no banner does too.
+@MainActor @Test func sparklesWindowSpeaksAlone() throws {
+    let u = try updates()
+    var told: [Updates.Answer] = []
+    u.tell = { told.append($0) }
+    u.check()   // background downloads are off
+    u.found(true, downloads: false)
+    #expect(u.finished(nil))
+    u.check()   // downloaded, then found again by the window that asks for a password
+    u.found(true, downloads: true)
+    u.downloading(.init(version: "9.9.0", size: 1))
+    u.found(true, downloads: true)
+    #expect(!u.finished("No.") && told.count == 1)
+}
+
+/// A quit loses the download. Without Sparkle's date of its last check the next launch starts over, not a day later.
+@MainActor @Test func aDownloadCutShortStartsOverAtTheNextLaunch() throws {
+    let defaults = try #require(preferences())
+    defaults.set(Date(), forKey: "SULastCheckTime")
+    Updates(defaults: defaults).downloading(.init(version: "9.9.0", size: 1))
+    #expect(defaults.object(forKey: "SULastCheckTime") == nil)
+}
+
+/// A failure says its cause and what to do. No update, and a cancelled one, are no failures.
+@Test func aFailureSaysWhatToDo() {
+    func error(_ code: SUError, _ info: [String: Any]) -> NSError {
+        NSError(domain: SUSparkleErrorDomain, code: Int(code.rawValue), userInfo: info)
+    }
+    let offline = NSError(domain: NSURLErrorDomain, code: -1009, userInfo: [NSLocalizedDescriptionKey: "Offline."])
+    #expect(
+        Updates.reason(error(.downloadError, [NSLocalizedDescriptionKey: "Later.", NSUnderlyingErrorKey: offline]))
+            == "Offline.")
+    #expect(
+        Updates.reason(
+            error(
+                .runningTranslocated,
+                [NSLocalizedDescriptionKey: "Can’t.", NSLocalizedRecoverySuggestionErrorKey: "Move it."]))
+            == "Can’t. Move it.")
+    #expect(Updates.reason(error(.noUpdateError, [:])) == nil)
+    #expect(Updates.reason(error(.installationCanceledError, [:])) == nil)
 }
 
 /// Copy Debug Info is one block for a bug report: Kelp, kelpd, macOS, then each agent found by name; what isn't known

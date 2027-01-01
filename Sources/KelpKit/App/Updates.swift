@@ -2,19 +2,42 @@ import AppKit
 import DesignKit
 import Sparkle
 
-/// An update that Sparkle downloaded by itself and has ready to go. Nothing interrupts the user: `UpdatePill` and the
-/// Kelp menu offer it, a click installs it and relaunches, and an ordinary quit installs it too.
+/// An update that Sparkle downloads by itself and has ready to go. Nothing interrupts the user: `UpdatePill` and the
+/// Kelp menu offer it, a click installs it and relaunches, and an ordinary quit installs it too. A user who asked for
+/// it (Check Now, Check for Updates) is told all the way: that it's downloading, then that it's ready or why not.
 @MainActor
 @Observable
 final class Updates: NSObject {
     struct Ready: Equatable { var version: String, notes: URL? }
 
+    /// An update on its way: `size` is its download's, in bytes.
+    struct Coming: Equatable {
+        var version: String, size: Int64
+        var megabytes: String { size.formatted(.byteCount(style: .file)) }
+    }
+    /// What a user who asked is told.
+    enum Answer: Equatable {
+        case upToDate, downloading(Coming), ready(Ready)
+        /// `updating` is false when the check itself failed.
+        case failed(String, updating: Bool)
+    }
+
     private(set) var ready: Ready?
+    /// The update being downloaded and unpacked in the background, until it's `ready` or fails.
+    private(set) var coming: Coming?
     /// Sparkle's controller, made by the app delegate. It is nil in a build without a feed (a debug build, Kelp Dev).
     @ObservationIgnored weak var controller: SPUStandardUpdaterController?
+    /// The app to restart from the banner, set with the controller.
+    @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored private var installNow: (() -> Void)?
-    /// Whether the user asked for the check under way (Check Now), which then answers with a banner.
+    /// Whether the user waits for an answer: they asked for the check under way, or clicked to install.
     @ObservationIgnored private var asked = false
+    /// Whether Sparkle's own window offers the update found, as it does with background downloads off.
+    @ObservationIgnored private var offer = false
+    /// Counts the answers shown, so each takes the place of the one before.
+    private var answers = 0
+    /// Shows an answer, as a banner unless a test listens.
+    @ObservationIgnored lazy var tell: (Answer) -> Void = { [weak self] in self?.show($0) }
     @ObservationIgnored private let defaults: UserDefaults
     private static let versionKey = "update.version", notesKey = "update.notes"
 
@@ -23,10 +46,15 @@ final class Updates: NSObject {
     /// Keeps the ready update, and records it for the next launch, which may be this update's. However the update got
     /// installed, that launch then says so.
     func arrived(_ update: Ready, install: @escaping () -> Void) {
+        coming = nil
         ready = update
         installNow = install
         defaults.set(update.version, forKey: Self.versionKey)
         defaults.set(update.notes?.absoluteString, forKey: Self.notesKey)
+        if asked {
+            asked = false
+            tell(.ready(update))
+        }
     }
 
     /// Returns the update this launch installed, only once. A newer download than the one that got installed waits for
@@ -52,51 +80,108 @@ final class Updates: NSObject {
     }
 
     /// Checks for an update because the user asked (Check Now, Check for Updates), and answers in a banner, not in
-    /// Sparkle's windows: Kelp is up to date, or the update is downloading and the pill will say when it's ready. With
-    /// background downloads off, an update found is offered by Sparkle, as before.
+    /// Sparkle's windows. With background downloads off, an update found is offered by Sparkle. An update already on
+    /// its way or ready is the answer: Sparkle does nothing when asked again then.
     func check() {
-        guard let controller, !controller.updater.sessionInProgress else {
-            controller?.checkForUpdates(nil)   // an update is on its way or ready: Sparkle says where it is, as before
-            return
-        }
+        if let ready { return tell(.ready(ready)) }
         asked = true
-        if controller.updater.automaticallyDownloadsUpdates {
-            controller.updater.checkForUpdatesInBackground()
+        if let coming { return tell(.downloading(coming)) }
+        guard let controller else { return }
+        let updater = controller.updater
+        if updater.sessionInProgress {
+            // Either Sparkle's window is up and comes to the front, or a scheduled check is under way and answers.
+            guard updater.canCheckForUpdates else { return }
+            asked = false
+            controller.checkForUpdates(nil)
+        } else if updater.automaticallyDownloadsUpdates {
+            updater.checkForUpdatesInBackground()
         } else {
-            controller.updater.checkForUpdateInformation()
+            updater.checkForUpdateInformation()
         }
     }
 
-    /// What a check the user asked for found: `version` is the update's, nil when there is none. With background
-    /// downloads off, Sparkle offers the update once the check is over (`finished`).
-    private func found(_ version: String?) {
-        guard asked else { return }
-        if version != nil, controller?.updater.automaticallyDownloadsUpdates == false {
+    /// What a check found. `downloads` is false when Sparkle offers the update in its window.
+    func found(_ any: Bool, downloads: Bool) {
+        if coming != nil {   // downloaded, but it needs a password to install: Sparkle's window takes over from here
+            coming = nil
+            asked = false
+        } else if asked, !any {
+            asked = false
+            tell(.upToDate)
+        } else if asked, !downloads {
             offer = true
-            return
         }
-        asked = false
-        Banner.show(Self.answer(found: version, current: Self.current))
     }
-    @ObservationIgnored private var offer = false
 
-    /// The end of a check the user asked for: an update to offer goes to Sparkle, as before, and a failure says why.
-    private func finished(_ failure: NSError?) {
-        guard asked else { return }
-        asked = false
-        if offer {
-            offer = false
-            controller?.checkForUpdates(nil)
-        } else if let failure {
+    /// Keeps the update whose background download begins. Sparkle dates its last check when the check starts, and waits
+    /// a day from then. A quit loses the download, so the date goes until the download ends (Sparkle writes it again),
+    /// and the next launch starts over at once.
+    func downloading(_ update: Coming) {
+        coming = update
+        defaults.removeObject(forKey: "SULastCheckTime")
+        if asked { tell(.downloading(update)) }
+    }
+
+    /// The end of a check, its download and its install, which comes only when nothing more will: an update that was
+    /// ready no longer is. Answers whether Sparkle has an update to offer in its window.
+    func finished(_ failure: String?) -> Bool {
+        defer { (asked, offer, coming, ready, installNow) = (false, false, nil, nil, nil) }
+        if ready != nil { AppDelegate.quitChosen = false }   // the click to install quits nothing now
+        if asked, !offer, let failure { tell(.failed(failure, updating: coming != nil || ready != nil)) }
+        return offer
+    }
+
+    /// Why an update failed, with what to do about it where Sparkle knows. A download's own error says only to try
+    /// later, and the one under it says why.
+    nonisolated static func reason(_ error: NSError) -> String? {
+        let silent = [SUError.noUpdateError, .installationCanceledError].map { Int($0.rawValue) }
+        if error.domain == SUSparkleErrorDomain, silent.contains(error.code) { return nil }
+        if error.code == Int(SUError.downloadError.rawValue),
+            let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        {
+            return cause.localizedDescription
+        }
+        return [error.localizedDescription, error.localizedRecoverySuggestion].compactMap(\.self).joined(separator: " ")
+    }
+
+    /// Shows an answer in a banner in place of the one before. What takes a while stays until it's over.
+    private func show(_ answer: Answer) {
+        answers += 1
+        let number = answers
+        let text = Self.words(answer, current: Self.current)
+        switch answer {
+        case .upToDate: Banner.show(text)
+        case .downloading:
+            Banner.show(text, stays: true, while: { [weak self] in self?.coming != nil && self?.answers == number })
+        case .ready:
             Banner.show(
-                String(localized: "Couldn’t check for updates: \(failure.localizedDescription)"), style: .error)
+                text, style: .done,
+                action: (String(localized: "Restart to Update"), { [weak self] in self?.restart() }), stays: true,
+                while: { [weak self] in self?.ready != nil && self?.answers == number })
+        case .failed:
+            Banner.show(
+                text, style: .error, action: (String(localized: "Try Again"), { [weak self] in self?.check() }))
         }
     }
 
-    /// The banner's words for what a check found: `found` is the update's version, nil when Kelp is up to date.
-    static func answer(found: String?, current: String) -> String {
-        guard let found else { return String(localized: "Kelp is up to date: \(current) is the newest.") }
-        return String(localized: "Kelp \(found) is downloading. The pill says when it’s ready.")
+    private func restart() {
+        guard let app else { return }
+        Task { await install(app) }
+    }
+
+    static func words(_ answer: Answer, current: String) -> String {
+        switch answer {
+        case .upToDate: String(localized: "Kelp is up to date: \(current) is the newest.")
+        case .downloading(let update):
+            String(
+                localized: """
+                    Kelp \(update.version) is downloading (\(update.megabytes)). \
+                    Keep Kelp open until it offers to restart.
+                    """)
+        case .ready(let update): String(localized: "Kelp \(update.version) is ready.")
+        case .failed(let why, updating: false): String(localized: "Couldn’t check for updates: \(why)")
+        case .failed(let why, updating: true): String(localized: "Couldn’t update Kelp: \(why)")
+        }
     }
     private static var current: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Kelp"
@@ -109,6 +194,7 @@ final class Updates: NSObject {
             return
         }
         AppDelegate.quitChosen = true
+        asked = true   // a failure from here on is the user's to know
         installNow?()
     }
 
@@ -144,18 +230,31 @@ extension Updates: SPUUpdaterDelegate {
     }
 
     nonisolated func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
-        let version = item.displayVersionString
-        MainActor.assumeIsolated { found(version) }   // Sparkle calls its delegate on the main thread
+        // Sparkle calls its delegate on the main thread
+        MainActor.assumeIsolated { found(true, downloads: updater.automaticallyDownloadsUpdates) }
     }
 
     nonisolated func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
-        MainActor.assumeIsolated { found(nil) }   // Sparkle calls its delegate on the main thread
+        // Sparkle calls its delegate on the main thread
+        MainActor.assumeIsolated { found(false, downloads: updater.automaticallyDownloadsUpdates) }
+    }
+
+    nonisolated func updater(
+        _ updater: SPUUpdater, willDownloadUpdate item: SUAppcastItem, with request: NSMutableURLRequest
+    ) {
+        let update = Coming(version: item.displayVersionString, size: Int64(item.contentLength))
+        MainActor.assumeIsolated {   // Sparkle calls its delegate on the main thread
+            guard updater.automaticallyDownloadsUpdates else { return }   // Sparkle's window shows the download
+            downloading(update)
+        }
     }
 
     nonisolated func updater(
         _ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?
     ) {
-        let failure = error.map { $0 as NSError }.flatMap { $0.code == Int(SUError.noUpdateError.rawValue) ? nil : $0 }
-        MainActor.assumeIsolated { finished(failure) }   // Sparkle calls its delegate on the main thread
+        let failure = error.flatMap { Self.reason($0 as NSError) }
+        MainActor.assumeIsolated {   // Sparkle calls its delegate on the main thread
+            if finished(failure), updateCheck == .updateInformation { controller?.checkForUpdates(nil) }
+        }
     }
 }

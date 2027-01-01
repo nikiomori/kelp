@@ -87,7 +87,7 @@ extension OneAtATime {
                 PageTranslation.script + """
 
                     kelpWords.start('en');
-                    for (let id = 1; id < 9; id++) kelpWords.put(id, ['Good morning']);
+                    for (let id = 1; id < 9; id++) kelpWords.put(id, [[-1, 'Good morning']]);
                     const read = [document.body.innerText.trim()];
                     dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
                     return [...read, document.body.innerText.trim(), String(kelpWords.into)];
