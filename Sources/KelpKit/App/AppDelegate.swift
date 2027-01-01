@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let controller = SPUStandardUpdaterController(
             startingUpdater: false, updaterDelegate: app.updates, userDriverDelegate: nil)
         app.updates.controller = controller   // Settings › General reads and sets the updater's schedule
+        app.updates.app = app
         return controller
     }()
 
