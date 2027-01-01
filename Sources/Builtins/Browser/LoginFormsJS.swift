@@ -1,4 +1,5 @@
 import Core
+import CorePasswords
 
 /// The scripts that find a page's login forms. They run in Kelp's world, where the page can't see or change them, and
 /// look at the document they run in only: the page's own, or that of a frame in it.

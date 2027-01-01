@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 /// The migration tools Kelp recognises: the table each keeps in the database, and where its migrations are in the

@@ -1,4 +1,5 @@
 import Core
+import CorePasswords
 import DesignKit
 import KelpKit
 import LocalAuthentication

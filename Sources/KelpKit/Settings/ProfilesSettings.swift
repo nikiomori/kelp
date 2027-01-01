@@ -1,6 +1,7 @@
 import Agents
 import AppKit
 import Core
+import CorePasswords
 import DesignKit
 import SwiftUI
 import WebKit

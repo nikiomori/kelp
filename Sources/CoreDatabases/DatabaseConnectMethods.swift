@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 // The methods behind the Add Database sheet: checking an address as it is typed, listing the servers running in Docker,

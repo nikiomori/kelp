@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// The passwords in a file another manager exported: the CSV that Bitwarden, 1Password, Chrome, Firefox and Apple

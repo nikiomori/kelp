@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 // The vm.* methods for machines, and how to reach a machine (VMConnection).

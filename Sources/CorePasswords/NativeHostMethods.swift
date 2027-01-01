@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 // A browser extension's app on this Mac: the app registers a helper with the browsers it knows ("native messaging"),

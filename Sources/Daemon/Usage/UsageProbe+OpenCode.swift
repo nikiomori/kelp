@@ -1,5 +1,6 @@
 import AgentData
 import Core
+import CoreUsage
 import Foundation
 
 /// OpenCode has no plan limit to show, so its row says what it spent, from its own `opencode stats` (no credentials

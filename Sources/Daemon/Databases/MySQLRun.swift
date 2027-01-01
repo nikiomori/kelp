@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 // Reads, writes and schema for MySQL inside a compose container, through the mysql batch client.

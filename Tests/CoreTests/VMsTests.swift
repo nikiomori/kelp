@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import Core
+@testable import CoreMachines
 
 @Test func machineNamesAreShortLowercaseAndSafeInPaths() {
     for good in ["debian", "dev-2", "a"] { #expect(VMs.isName(good), "\(good)") }

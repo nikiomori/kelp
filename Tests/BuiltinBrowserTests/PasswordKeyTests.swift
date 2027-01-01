@@ -4,6 +4,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinBrowser
 @testable import Core
+@testable import CorePasswords
 
 private func entry(
     maker: BrowserPasswords.Chat? = nil, purpose: String? = nil, used: Date? = nil,

@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 // Reads, writes and schema for Postgres inside a compose container, through psql.

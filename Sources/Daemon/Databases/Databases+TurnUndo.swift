@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 // Undoing an agent's turn puts back the databases it changed (`session.turnUndo`), and Redo takes that back.

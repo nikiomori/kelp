@@ -1,4 +1,5 @@
 import Core
+import CoreUsage
 
 /// A value the daemon pushes for a watched topic, as the app keeps it. The app keeps the latest value by `key` (a
 /// workspace, a session or a path, or "" for a topic with one value). How the app keeps it is the app's business, not

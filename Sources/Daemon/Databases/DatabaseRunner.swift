@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 /// A way Kelp runs statements on one database. Kelp runs the engine inside kelpd (SQLite), speaks the server's own

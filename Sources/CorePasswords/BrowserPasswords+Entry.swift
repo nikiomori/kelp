@@ -1,11 +1,16 @@
+import Core
 import Foundation
 
 // A saved password as it is listed, what agents may do with it, and a new one made up.
 extension BrowserPasswords {
     /// What agents may do with a login, the laxest first.
-    package enum Rule: Int, Codable, CaseIterable, Sendable, Comparable {
+    package enum Rule: Int, Codable, CaseIterable, Sendable {
         case use, ask, hidden
-        package static func < (a: Rule, b: Rule) -> Bool { a.rawValue < b.rawValue }
+        /// The strictest of them, nil of none. Not `Comparable`: a part's own `<` makes every file that compares
+        /// anything compile again.
+        package static func strictest(of rules: [Rule]) -> Rule? { rules.max { $0.rawValue < $1.rawValue } }
+        /// This rule, or `floor` where that is stricter.
+        package func atLeast(_ floor: Rule) -> Rule { rawValue < floor.rawValue ? floor : self }
     }
 
     /// The chat whose agent made a password or signed in with it.

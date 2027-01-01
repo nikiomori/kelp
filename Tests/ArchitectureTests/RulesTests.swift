@@ -83,7 +83,7 @@ import Testing
     let declaration = try NSRegularExpression(
         pattern: #"(?:struct|enum) (\w+): [^{\n]*\b(?:RPCMethod|InternalMethod)\b[^{]*\{"#)
     var methods: [String: String] = [:]   // type → wire name
-    for f in sources(["Sources/Core"]) {
+    for f in sources(coreDirs) {
         for m in declaration.matches(in: f.text, range: NSRange(f.text.startIndex..., in: f.text)) {
             guard let type = Range(m.range(at: 1), in: f.text), let end = Range(m.range, in: f.text) else { continue }
             let name = f.text[end.upperBound...].firstMatch(of: /static let name = "([^"]+)"/).map { String($0.1) }
@@ -139,17 +139,42 @@ import Testing
 @Test func everyEventIsListed() throws {
     let declaration = try NSRegularExpression(pattern: #"\b(?:struct|enum|extension) (\w+):[^{\n]*\bRPCEvent\b"#)
     var declared: Set<String> = []
-    for f in sources(["Sources/Core"]) {
+    for f in sources(coreDirs) {
         for m in declaration.matches(in: f.text, range: NSRange(f.text.startIndex..., in: f.text)) {
             if let type = Range(m.range(at: 1), in: f.text) { declared.insert(String(f.text[type])) }
         }
     }
-    let events = try #require(sources(["Sources/Core"]).first { $0.path.hasSuffix("/Events.swift") }?.text)
+    let events = try #require(sources(coreDirs).first { $0.path.hasSuffix("/AllEvents.swift") }?.text)
     let list = try #require(events.firstMatch(of: /rpcEvents: \[any RPCEvent\.Type\] = \[([^\]]*)\]/)?.1)
     let listed = Set(list.matches(of: /(\w+)\.self/).map { String($0.1) })
     #expect(declared.count > 20, "the events weren't found: \(declared.count)")
-    #expect(declared.subtracting(listed).sorted() == [], "add these to rpcEvents (Core/Wire/Events.swift)")
+    #expect(declared.subtracting(listed).sorted() == [], "add these to rpcEvents (CoreEvents/AllEvents.swift)")
     #expect(listed.subtracting(declared).sorted() == [], "listed but not an RPCEvent")
+}
+
+/// A part of Core (CoreDatabases, CorePhone…) is a module so that a change to it compiles again only the files that use
+/// it. Two things undo that, and nothing says so: an extension of a type from outside the part (`extension [Row]` is one
+/// of Array), even a private one, and an operator of its own (`<`, `+`, `==`). Each ties the part to every file that uses
+/// that type or operator: one `extension [DatabaseRun]` made a line in CoreDatabases compile 1,511 files, not 128.
+@Test func partsOfCoreReachOnlyThoseWhoUseThem() throws {
+    let declaration = /(?m)^ *(?:[a-z()]+ )*(?:struct|enum|class|actor|protocol) (\w+)/
+    let extended = /(?m)^ *(?:@\w+ )*(?:[a-z]+ )*extension ([^\s:{]+)/
+    let ownOperator = /\bstatic func *[^\w\s(`]+/
+    for part in coreDirs where !["Sources/Core", "Sources/CoreEvents"].contains(part) {
+        let files = sources([part]).map { (path: $0.path, code: codeOnly($0.text)) }
+        #expect(!files.isEmpty, "\(part) wasn't found")
+        let own = Set(files.flatMap { $0.code.matches(of: declaration).map { String($0.1) } })
+        for f in files {
+            let outside = f.code.matches(of: extended).map { String($0.1) }
+                .filter { !own.contains(String($0.prefix { $0 != "." && $0 != "<" })) }
+            #expect(
+                outside == [],
+                "\(f.path) extends a type from outside \(part): a function of the part's own type instead")
+            #expect(
+                f.code.matches(of: ownOperator).map { String($0.0) } == [],
+                "\(f.path) has an operator of its own: a method with a name instead")
+        }
+    }
 }
 
 /// "Is this path in that folder" is `Paths.inside`, which follows links and `..`: by hand (`a == b || a.hasPrefix(b +
@@ -171,7 +196,7 @@ import Testing
         "Sources/Core/System/Paths.swift": "`Paths.relative`, given a root it then drops",
         "Sources/Core/System/RemoteHost.swift": "a host's path, which this Mac can't resolve",
         "Sources/Core/Extensions/ExtensionFiles.swift": "both sides resolved first (`Paths.real`)",
-        "Sources/Core/VM/VMs.swift": "a standardized path against the home folder, then the part below it",
+        "Sources/CoreMachines/VMs.swift": "a standardized path against the home folder, then the part below it",
         "Sources/Builtins/Agents/Addons/AddonTexts.swift": "an item's path against folders built from the same root",
         "Sources/Builtins/Browser/BrowserHistory.swift": "addresses, not paths",
         "Sources/Builtins/Files/FilesPanel+Outline.swift": "the file tree's keys, all spelled from its root",
@@ -228,7 +253,7 @@ import Testing
 /// reaches whoever remembered to listen, and nothing says who didn't. The system's own (a window resized, the screen
 /// locked) aren't these.
 @Test func theAppSendsNoNotificationsOfItsOwn() throws {
-    let below = ["Sources/DesignKit", "Sources/EditorKit", "Sources/WorkbenchKit", "Sources/Core"]
+    let below = ["Sources/DesignKit", "Sources/EditorKit", "Sources/WorkbenchKit"] + coreDirs
     let names = try matches(#"Notification\.Name\((?!"com\.apple\.)"#, in: appDirs + below)
     #expect(names == [])
 }
@@ -327,7 +352,8 @@ import Testing
     // Builtins +1: the wait before Bitwarden closes, ended because it was used again or closed (`Bitwarden.used`).
     // Builtins +1: the wait before a host's file is copied for Quick Look, ended by the next file (`HostLooks`).
     let ceilings = [
-        "Daemon": 39, "Core": 17, "Builtins": 34, "KelpKit": 6, "DesignKit": 4, "EditorKit": 3, "kelp": 2, "KelpVM": 2,
+        "Daemon": 39, "Core": 14, "CoreMachines": 3, "Builtins": 34, "KelpKit": 6, "DesignKit": 4, "EditorKit": 3,
+        "kelp": 2, "KelpVM": 2,
         "Agents": 1, "LSPKit": 1, "GitKit": 1, "Integrations": 1
     ]
     let modules = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("Sources").path)

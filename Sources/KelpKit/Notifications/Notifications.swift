@@ -2,6 +2,7 @@
 import Agents
 import AppKit
 import Core
+import CoreDatabases
 @preconcurrency import UserNotifications   // the notification center and its settings aren't marked Sendable
 
 /// The notification calls that built-ins can make on the shell (`Notifier` does the work in the running app).

@@ -12,7 +12,7 @@ public final class RPCClient: Sendable {
         var pending: [Int: CheckedContinuation<Data, Error>] = [:]   // id → reply line; the caller decodes it
         var closed = false, readerDone = false
         var notificationHandler: (@Sendable (String, JSONValue) -> Void)?
-        var eventHandler: (@Sendable (any RPCEvent) -> Void)?
+        var eventHandler: (@Sendable (any RPCEvent) -> Void)?, eventTypes: [String: any RPCEvent.Type] = [:]
         var closeHandler: (@Sendable () -> Void)?
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -25,10 +25,13 @@ public final class RPCClient: Sendable {
         get { state.withLock { $0.notificationHandler } }
         set { state.withLock { $0.notificationHandler = newValue } }
     }
-    /// Called on the reader thread with each of the daemon's events (`rpcEvents`), as its own type.
-    public var onEvent: (@Sendable (any RPCEvent) -> Void)? {
-        get { state.withLock { $0.eventHandler } }
-        set { state.withLock { $0.eventHandler = newValue } }
+    /// What `hear` was given last.
+    public var eventHandler: (@Sendable (any RPCEvent) -> Void)? { state.withLock { $0.eventHandler } }
+    /// Calls `handler` on the reader thread with each of the daemon's events of `types`, as its own type. Most
+    /// want them all: `onEvent`, beside the list of them (CoreEvents).
+    public func hear(_ types: [any RPCEvent.Type], _ handler: (@Sendable (any RPCEvent) -> Void)?) {
+        let types = Dictionary(types.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        state.withLock { ($0.eventHandler, $0.eventTypes) = (handler, types) }
     }
     /// When this is set after the connection already dropped, it runs at once, so a caller that installs it late is
     /// still told.
@@ -95,9 +98,11 @@ public final class RPCClient: Sendable {
                     state.withLock { $0.pending.removeValue(forKey: id) }?.resume(returning: line)
                     continue
                 }
-                guard let envelope = try? JSONDecoder().decode(Envelope.self, from: line) else { continue }
+                let (typed, types, named) = state.withLock { ($0.eventHandler, $0.eventTypes, $0.notificationHandler) }
+                guard let envelope = try? JSONDecoder().decode(Envelope.self, from: line, configuration: types) else {
+                    continue
+                }
                 if let method = envelope.method {
-                    let (typed, named) = state.withLock { ($0.eventHandler, $0.notificationHandler) }
                     if let event = envelope.event { typed?(event) }
                     named?(method, (try? JSONDecoder().decode(Params.self, from: line))?.params ?? .null)
                 } else if let id = envelope.id {
@@ -219,20 +224,19 @@ public final class RPCClient: Sendable {
 }
 
 /// A line from the daemon, decoded only as far as the reader needs. That is a reply's id and error, or a
-/// notification's method and params. The params are decoded as the event's own type when the method is in
-/// `rpcEvents`.
-private struct Envelope: Decodable {
-    private static let events = Dictionary(rpcEvents.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+/// notification's method and params. The params are decoded as the event's own type when the client hears
+/// events of that name (`hear`).
+private struct Envelope: DecodableWithConfiguration {
     var id: Int?, method: String?, error: RPCError?, event: (any RPCEvent)?
     private enum Key: String, CodingKey { case id, method, params, error }
 
-    init(from decoder: Decoder) throws {
+    init(from decoder: Decoder, configuration types: [String: any RPCEvent.Type]) throws {
         let container = try decoder.container(keyedBy: Key.self)
         id = try container.decodeIfPresent(Int.self, forKey: .id)
         method = try container.decodeIfPresent(String.self, forKey: .method)
         error = try container.decodeIfPresent(RPCError.self, forKey: .error)
         // An event that doesn't decode (from a newer daemon) is dropped, because this client couldn't show it.
-        if let method, let type = Self.events[method] { event = try? Self.params(type, container) }
+        if let method, let type = types[method] { event = try? Self.params(type, container) }
     }
     private static func params<E: RPCEvent>(_: E.Type, _ container: KeyedDecodingContainer<Key>) throws -> E {
         try container.decode(E.self, forKey: .params)

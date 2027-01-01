@@ -1,6 +1,7 @@
 import Agents
 import AppKit
 import Core
+import CoreEvents
 import DesignKit
 import WorkbenchKit
 

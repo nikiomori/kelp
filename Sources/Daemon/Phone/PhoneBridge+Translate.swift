@@ -1,6 +1,7 @@
 import AgentData
 import Agents
 import Core
+import CorePhone
 import Foundation
 
 // A chat in the reader's language on the phone. macOS translates only for an app, so Kelp's window does it, and keeps

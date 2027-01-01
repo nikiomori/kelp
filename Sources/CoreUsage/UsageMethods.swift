@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 // The usage.* methods: plan limits per account, and what the agents used, by day, model and project.
@@ -184,11 +185,12 @@ public struct UsageAgents: InternalMethod {
             self.cacheWrite = cacheWrite
             self.cacheRead = cacheRead
         }
-        public static func + (lhs: Costs, rhs: Costs) -> Costs {
+        /// Both together. Not a `+`: that would compile every file with one again (Package.swift).
+        public func plus(_ other: Costs) -> Costs {
             Costs(
-                input: lhs.input + rhs.input, output: lhs.output + rhs.output,
-                cacheWrite: lhs.cacheWrite + rhs.cacheWrite,
-                cacheRead: lhs.cacheRead + rhs.cacheRead)
+                input: input + other.input, output: output + other.output,
+                cacheWrite: cacheWrite + other.cacheWrite,
+                cacheRead: cacheRead + other.cacheRead)
         }
     }
     /// One conversation over the span: what it used, and what it used since its agent's plan week began.

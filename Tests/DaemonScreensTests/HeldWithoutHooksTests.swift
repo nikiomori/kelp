@@ -1,5 +1,6 @@
 import Agents
 import Core
+import CoreEvents
 import Foundation
 import SQLite3
 import TestSupport

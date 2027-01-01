@@ -31,3 +31,13 @@ extension Session {
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 }
+
+extension Session {
+    /// Whether Kelp reads the turns of this agent's conversations.
+    public static func readsTurns(of agent: String?) -> Bool {
+        [
+            claudeAgent, codexAgent, "omp", "pi", "grok", "antigravity", "copilot", "opencode", "kilo", "droid", "qwen",
+            "crush", "cursor", "muse", "fx", "hermes"
+        ].contains(agent) || Bot.id(ofAgent: agent) != nil
+    }
+}

@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// What an agent's chat does with databases now: the ones it worked with this turn, and whether its changes go through

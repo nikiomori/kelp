@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 
 /// The Databases panel's rows in order, built from what the daemon listed and what the user folded or typed. First
 /// come an agent's questions, then the project with its databases (a branch's copy sits under the database it copies),

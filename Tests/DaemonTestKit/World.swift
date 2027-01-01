@@ -1,5 +1,6 @@
 import Agents
 import Core
+import CoreDatabases
 import Foundation
 import GitKit
 @_exported import TestSupport   // tmp() and the rest, for every file of these tests

@@ -1,6 +1,7 @@
 // An extension and its app on this Mac (Bitwarden's unlocks it with Touch ID). kelpd finds and runs the app's helper;
 // here are WebKit's two ways to reach it: one message with one answer, or a port that stays open.
 import Core
+import CorePasswords
 import DesignKit
 import Foundation
 import KelpKit

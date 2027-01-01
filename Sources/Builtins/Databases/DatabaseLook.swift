@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import CoreDatabases
 import DesignKit
 
 /// The words and marks a database shows with, the same in the panel and the tab.

@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import CoreUsage
 import KelpKit
 @preconcurrency import UserNotifications   // UserNotifications' types aren't marked Sendable
 

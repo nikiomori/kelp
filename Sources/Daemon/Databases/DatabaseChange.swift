@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 // Works out what an agent's change does to the rows it touches (`RowChange`), from the rows its trial returned. The

@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import CoreImage
+import CoreMachines
 import Virtualization
 
 /// A macOS machine's screen, seen from the Mac's side. Reading it takes what the machine's VZVirtualMachineView shows

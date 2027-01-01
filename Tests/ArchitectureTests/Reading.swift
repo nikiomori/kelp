@@ -4,11 +4,17 @@ import Foundation
 
 /// The app: its target (main.swift and the list of built-ins), the shell (KelpKit) and the built-ins' modules.
 let appDirs = ["Sources/KelpApp", "Sources/KelpKit", "Sources/Builtins"]
-/// The daemon and the modules it is built from.
-let daemonDirs = [
-    "Sources/Daemon", "Sources/Core", "Sources/GitKit", "Sources/LSPKit", "Sources/Agents", "Sources/AgentData",
-    "Sources/Integrations"
+/// What the app and the daemon say to each other: the core, and the parts of it few need (Package.swift).
+let coreDirs = [
+    "Sources/Core", "Sources/CoreDatabases", "Sources/CoreEvents", "Sources/CoreMachines", "Sources/CorePasswords",
+    "Sources/CorePhone", "Sources/CoreUsage"
 ]
+/// The daemon and the modules it is built from.
+let daemonDirs =
+    coreDirs + [
+        "Sources/Daemon", "Sources/GitKit", "Sources/LSPKit", "Sources/Agents", "Sources/AgentData",
+        "Sources/Integrations"
+    ]
 
 /// Every .swift file under these folders (relative to the repo), with its text. Each folder is read once a run: the
 /// rules read the same ones again and again.

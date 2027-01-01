@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// The browser's tabs as a paired phone shows them, read from what Kelp's window keeps (`StateKeys.browserSpaces`).

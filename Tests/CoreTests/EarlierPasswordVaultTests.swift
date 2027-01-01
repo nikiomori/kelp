@@ -3,6 +3,7 @@ import Security
 import Testing
 
 @testable import Core
+@testable import CorePasswords
 
 /// How Kelp 0.28.2 stores the passwords, word for word from Sources/Core/System/BrowserPasswords.swift at the tag
 /// v0.28.2, without the access levels, the initialisers of `Login` and `Chat`, and the names `Tag` gives its three.

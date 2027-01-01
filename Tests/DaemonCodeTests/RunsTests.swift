@@ -1,4 +1,5 @@
 import Core
+import CoreEvents
 import Foundation
 import Testing
 import os

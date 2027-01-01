@@ -1,5 +1,6 @@
 import Agents
 import Core
+import CoreDatabases
 import Foundation
 import GRDB
 import TestSupport
@@ -143,7 +144,7 @@ private func summary(_ w: World, _ id: String) throws -> String { try w.d.store.
     }
     #expect(try await waitFor { try await asking().count == 2 })
     let runs = try await asking()
-    #expect(runs.asked(by: agent.id)?.sql == "UPDATE orders SET status = 'paid'")
+    #expect(DatabaseRun.asked(runs, by: agent.id)?.sql == "UPDATE orders SET status = 'paid'")
     let newer = try #require(runs.first { $0.sql == "DELETE FROM users" })
     let question = try summary(w, agent.id)
     #expect(try await w.c.call(SessionChoose(id: agent.id, answer: "deny", question: question, run: newer.id)))

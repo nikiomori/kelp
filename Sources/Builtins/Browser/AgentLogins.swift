@@ -1,6 +1,7 @@
 // `kelp browser login` and `signup`: an agent's page signed in with a password the agent never sees.
 import AppKit
 import Core
+import CorePasswords
 import DesignKit
 import KelpKit
 import WebKit

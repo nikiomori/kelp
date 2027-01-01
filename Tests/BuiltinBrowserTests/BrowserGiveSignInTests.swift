@@ -1,5 +1,6 @@
 import AppKit
 import Core
+import CorePasswords
 import Foundation
 import Network
 import TestSupport

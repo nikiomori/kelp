@@ -2,6 +2,7 @@
 // card that asks whether to save what they signed in with.
 import AppKit
 import Core
+import CorePasswords
 import DesignKit
 import KelpKit
 import WebKit

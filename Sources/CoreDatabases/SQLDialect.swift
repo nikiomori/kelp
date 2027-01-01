@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 // The places where the engines' SQL differs, written once for both the app (the tab's edits, filters, plans) and kelpd

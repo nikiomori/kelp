@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 /// Import Connections copies the connections that the apps on this Mac keep (`ImportReaders`) into All my projects.

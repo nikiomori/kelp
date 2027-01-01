@@ -1,6 +1,7 @@
 // `kelp browser login` with a login the user is asked about first, in Kelp or in their password manager: the question,
 // and the sign-in once it's allowed.
 import Core
+import CorePasswords
 import DesignKit
 import KelpKit
 

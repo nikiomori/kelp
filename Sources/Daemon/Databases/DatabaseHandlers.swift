@@ -1,4 +1,5 @@
 import Core
+import CoreDatabases
 import Foundation
 
 // The db.* RPCs, each answered by Databases.

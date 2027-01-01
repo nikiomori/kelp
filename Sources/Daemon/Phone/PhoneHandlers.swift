@@ -1,4 +1,5 @@
 import Core
+import CorePhone
 import Foundation
 
 // The phone.* methods are how Settings › Phone asks the bridge. They are closed to agents (not in

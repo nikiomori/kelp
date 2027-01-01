@@ -2,6 +2,7 @@
 // its card, and the glow of the database's tab.
 import AppKit
 import Core
+import CoreDatabases
 import DesignKit
 import KelpKit
 import SwiftUI
