@@ -184577,36 +184577,138 @@
         }
       }
     },
-    "Kelp %@ is downloading. The pill says when it’s ready.": {
+    "Kelp %@ is downloading (%@). Keep Kelp open until it offers to restart.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kelp %@ загружается. Капсула над боковой панелью скажет, когда она будет готова."
+            "value": "Kelp %1$@ загружается (%2$@). Не закрывайте Kelp, пока он не предложит перезапуск."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kelp %@ wird geladen. Die Kapsel sagt, wann es bereit ist."
+            "value": "Kelp %1$@ wird geladen (%2$@). Lassen Sie Kelp geöffnet, bis ein Neustart angeboten wird."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kelp %@ se está descargando. La cápsula avisará cuando esté lista."
+            "value": "Kelp %1$@ se está descargando (%2$@). Deja Kelp abierto hasta que te ofrezca reiniciar."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kelp %@をダウンロードしています。準備ができたらピルでお知らせします。"
+            "value": "Kelp %1$@をダウンロードしています（%2$@）。再起動の案内が表示されるまで、Kelpを開いたままにしてください。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在下载 Kelp %@。准备好后，胶囊会提示你。"
+            "value": "正在下载 Kelp %1$@（%2$@）。请保持 Kelp 打开，直到它提示你重新启动。"
+          }
+        }
+      }
+    },
+    "Kelp %@ is ready.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp %@ готов."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp %@ ist bereit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp %@ está listo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp %@の準備ができました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp %@ 已就绪。"
+          }
+        }
+      }
+    },
+    "Restart to Update": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перезапустить и обновить"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Aktualisieren neu starten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reiniciar para actualizar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再起動してアップデート"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新启动以更新"
+          }
+        }
+      }
+    },
+    "Couldn’t update Kelp: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось обновить Kelp: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelp konnte nicht aktualisiert werden: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo actualizar Kelp: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kelpをアップデートできませんでした：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法更新 Kelp：%@"
           }
         }
       }
