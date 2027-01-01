@@ -19,6 +19,21 @@ import AppKit
     }
 }
 
+/// The windows on screen and what each asks, for a test whose own question didn't come up: a window that shows one
+/// already keeps the next waiting.
+@MainActor func windowsAsking() -> String {
+    func words(_ view: NSView) -> [String] {
+        [(view as? NSTextField)?.stringValue].compactMap(\.self) + view.subviews.flatMap(words)
+    }
+    return NSApp.windows.filter { $0.isVisible || $0.attachedSheet != nil }.map { window in
+        let asks = window.attachedSheet.map {
+            "\(type(of: $0)) " + ($0.contentView.map(words) ?? []).joined(separator: " ")
+        }
+        return "\(type(of: window)) “\(window.title)” visible \(window.isVisible), key \(window.isKeyWindow), "
+            + "main \(window.isMainWindow) or could be \(window.canBecomeMain), asks: \(asks ?? "nothing")"
+    }.joined(separator: "\n")
+}
+
 /// The Undo button on the banner that says `words`, in whichever window shows banners.
 @MainActor func undoButton(on words: String) -> NSButton? {
     func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
