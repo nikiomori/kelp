@@ -59,12 +59,15 @@ final class PageReader: NSObject, WKScriptMessageHandler {
     /// Another page is coming, and takes the view with it.
     func left() { (offers, on, page) = (false, false, nil) }
 
+    /// How long a script has to draw an article, in milliseconds from one look at the page to the next.
+    static var pauses = [0, 1000, 3000]
+
     /// The page is there.
     func arrived() async {
         page = Self.bare(tab?.web.url)
         let page = page
         await tell(Self.script)
-        let has = await tell("return await kelpRead?.waits()") as? Bool == true
+        let has = await tell("return await kelpRead?.waits(pauses)", ["pauses": Self.pauses]) as? Bool == true
         if self.page == page { offers = has }
     }
 

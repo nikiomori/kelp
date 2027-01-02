@@ -52,7 +52,10 @@ private struct Mac {
         }
         return Set(pages.filter { $0.project == nil }.map(\.id))
     }
-    var kept: [String] { space.sequence.filter { space.kept[$0] != nil } }
+    var kept: [String] {
+        let kept = space.kept   // made anew each time it is asked for
+        return space.sequence.filter { kept[$0] != nil }
+    }
     /// The names of what is kept, from the top, with what is in a folder after it.
     var names: [String] { kept.map { tabs.group($0)?.name ?? String(tabs[$0]?.pinnedAt?.last ?? "?") } }
 }
