@@ -20522,6 +20522,27 @@
       }
     },
     {
+      "description" : "The call is over.",
+      "name" : "session.hangUp",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
       "description" : "Returns the status changes of every session that changed since `since`, oldest first, read from the trail the daemon keeps beside each session's history (`session.trail`). The Agents Overview draws each chat's day from them and sums the week. A session lists the status it had at `since` as its first change, at `since`; one with no change since then isn't listed.",
       "name" : "session.history",
       "paramStructure" : "by-name",
@@ -21434,6 +21455,49 @@
         "name" : "result",
         "schema" : {
           "type" : "null"
+        }
+      },
+      "x-internal" : true
+    },
+    {
+      "description" : "Asks the one who speaks for an agent in a spoken call what to do and say about what just `happened`: a small, fast model of the agent's own, kept running through the call, which has only what it was told in it. Its words come as `AsideEvent`s while they are written. A newer question takes the place of one still being answered.",
+      "name" : "session.speak",
+      "paramStructure" : "by-name",
+      "params" : [
+        {
+          "name" : "ask",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "description" : "The call so far, for a model that starts anew in the middle of it.",
+          "name" : "before",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "happened",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        },
+        {
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }
+      ],
+      "result" : {
+        "name" : "result",
+        "schema" : {
+          "type" : "string"
         }
       },
       "x-internal" : true

@@ -22,6 +22,7 @@ extension ChatField {
         /// The one that takes what is typed over words of the page: the message being changed comes first.
         var written: Handle { changed ?? self }
         private(set) var hasKeys = false
+        var isOnScreen: Bool { prompt?.window != nil }
         var onKeys: ((Bool) -> Void)?
         /// The view behind the conversation (`ChatBehind`).
         weak var behind: ChatBehind.Inside?

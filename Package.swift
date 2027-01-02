@@ -3,6 +3,7 @@ import PackageDescription
 
 /// libghostty: Vendor/GhosttyKit.xcframework, built by scripts/build-ghostty.sh (too big for git), and beside it
 /// libghostty-vt (Vendor/GhosttyVt.xcframework), the terminal without a window, for the daemon's screen reads.
+/// What Kelp hears and speaks with: Vendor/KelpVoice.xcframework, built by scripts/build-voice.sh.
 let ghosttyLinks: [LinkerSetting] = [
     .linkedFramework("Metal"), .linkedFramework("MetalKit"), .linkedFramework("QuartzCore"),
     .linkedFramework("CoreText"),
@@ -134,12 +135,14 @@ let package = Package(
                 .copy("Resources/AppIcons"),   // scripts/icon/build.py
                 .copy("Resources/ProfileIcons")
             ]),   // the licences of the profile icons (Lucide, ISC; Feather, MIT)
+        // Speech on this Mac: what is said written down, a voice, and the microphone and loudspeaker for both.
+        .target(name: "SpeechKit", dependencies: ["KelpVoice"]),
         // The built-in extensions: each sees only what KelpKit declares `package`, never the shell's own parts, nor another.
         .target(
             name: "BuiltinAgents",
             dependencies: [
                 "KelpKit", "DesignKit", "Core", "CoreDatabases", "CorePhone", "CoreUsage", "Agents", "EditorKit",
-                "Markdown", "TerminalKit", "WorkbenchKit"
+                "Markdown", "TerminalKit", "WorkbenchKit", "SpeechKit"
             ],
             path: "Sources/Builtins/Agents"),
         .target(
@@ -269,6 +272,7 @@ let package = Package(
         .testTarget(name: "LSPKitTests", dependencies: ["LSPKit", "TestSupport"]),
         .testTarget(name: "IntegrationsTests", dependencies: ["Integrations", "TestSupport"]),
         .testTarget(name: "MarkdownTests", dependencies: ["Markdown"]),
+        .testTarget(name: "SpeechKitTests", dependencies: ["SpeechKit", "TestSupport"]),
         .testTarget(name: "WorkbenchKitTests", dependencies: ["WorkbenchKit", "Core", "TestSupport"]),
         .testTarget(name: "TerminalKitTests", dependencies: ["TerminalKit", "TestSupport"]),
         .testTarget(name: "KelpCLITests", dependencies: ["kelp", "Core", "CoreDatabases"]),   // the CLI's parsing and what it prints
@@ -360,7 +364,8 @@ let package = Package(
                 "DesignKit", "EditorKit", "GitKit", "KelpKit", "WorkbenchKit", "TestSupport"
             ]),
         .binaryTarget(name: "GhosttyKit", path: "Vendor/GhosttyKit.xcframework"),
-        .binaryTarget(name: "GhosttyVt", path: "Vendor/GhosttyVt.xcframework")
+        .binaryTarget(name: "GhosttyVt", path: "Vendor/GhosttyVt.xcframework"),
+        .binaryTarget(name: "KelpVoice", path: "Vendor/KelpVoice.xcframework")
     ]
 )
 

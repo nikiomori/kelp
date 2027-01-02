@@ -220,6 +220,29 @@ public struct SessionAsideStop: InternalMethod {
     public init(ask: String) { self.ask = ask }
 }
 
+/// Asks the one who speaks for an agent in a spoken call what to do and say about what just `happened`: a small, fast
+/// model of the agent's own, kept running through the call, which has only what it was told in it. Its words come as
+/// `AsideEvent`s while they are written. A newer question takes the place of one still being answered.
+public struct SessionSpeak: InternalMethod {
+    public static let name = "session.speak"
+    public typealias Result = String
+    public static var timeout: TimeInterval? { 30 }
+    public var id: String, ask: String, happened: String
+    /// The call so far, for a model that starts anew in the middle of it.
+    public var before: String
+    public init(id: String, ask: String, happened: String, before: String = "") {
+        (self.id, self.ask, self.happened, self.before) = (id, ask, happened, before)
+    }
+}
+
+/// The call is over.
+public struct SessionHangUp: InternalMethod {
+    public static let name = "session.hangUp"
+    public typealias Result = Done
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
 /// All that is said so far to a question asked aside, sent to the connection that asked.
 public struct AsideEvent: RPCEvent, Equatable {
     public static let name = "event.aside"

@@ -92,7 +92,9 @@ private final class ChatStartView: GrownView {
     /// The page goes, and may be made again at once: what is typed is kept without the moment's wait.
     override func viewWillMove(toWindow window: NSWindow?) {
         super.viewWillMove(toWindow: window)
-        if window == nil { model.keepDraft() }
+        guard window == nil else { return }
+        model.keepDraft()
+        model.voice.left(model)
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {

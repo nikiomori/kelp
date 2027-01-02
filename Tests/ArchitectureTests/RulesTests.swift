@@ -27,7 +27,11 @@ import Testing
         "Sources/Core/System/HeldRegex.swift: HeldRegex":
             "a regex only matched once made: the program it compiles on first use is stored atomically",
         "Sources/Builtins/Files/FileNode.swift: FileNode":
-            "a tree built off the main actor (`FileNode.update`) and handed over whole: read and changed on main only"
+            "a tree built off the main actor (`FileNode.update`) and handed over whole: read and changed on main only",
+        "Sources/SpeechKit/Ears.swift: Ears": "the recognizer's library, called on its own `queue` only",
+        "Sources/SpeechKit/Mouth.swift: Mouth": "the voice's library, called on its own `queue` only",
+        "Sources/SpeechKit/SoundLine.swift: SoundLine": "the audio engine and all that changes: `queue`'s alone",
+        "Sources/SpeechKit/SpeechModel.swift: Watch": "a closure that is Sendable, and nothing that changes"
     ]
     // Up to the declaration's brace, so a conformance wrapped onto a line of its own counts too.
     let declaration = try NSRegularExpression(
@@ -61,7 +65,9 @@ import Testing
             "NSCache is thread-safe; the forms it hands out aren't changed",
         "Sources/KelpKit/App/MenuLeaves.swift: bar": "the menu itself, asked for its keys on the main thread",
         "Sources/KelpKit/App/Updates.swift: install":
-            "Sparkle's block, called on the main thread where it was handed over"
+            "Sparkle's block, called on the main thread where it was handed over",
+        "Sources/SpeechKit/SoundLine.swift: left":
+            "one piece of sound, which the converter asks for at once and on the thread that called it"
     ]
     let unsafe = named(
         try NSRegularExpression(
@@ -309,8 +315,9 @@ import Testing
     // +4: the panel that was open beside the chats, and that the one beside a page was closed.
     // −3: the visited pages are read and written in one place.
     // +2: whether long lines of code wrap in the chats, for a block of code and for changed lines.
-    #expect(app.count <= 108, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
-    #expect(app.count >= 108, "\(app.count) now: lower this")
+    // +2: the language the microphone listens in, as the Mac's own dictation has it.
+    #expect(app.count <= 110, "names a workspace, session or project? UIState. A per-Mac preference: raise this")
+    #expect(app.count >= 110, "\(app.count) now: lower this")
     #expect(all.count == app.count, "defaults under the app: \(all.filter { !app.contains($0) })")
 }
 

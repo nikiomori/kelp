@@ -84,6 +84,7 @@ extension ChatModel {
 
     /// What the empty field says: what words do while the agent asks something, and else that they are a message.
     var fieldSays: String {
+        if let says = voice.fieldSays(self) { return says }
         let message =
             session?.role == .overview
             ? String(localized: "Write to the manager")

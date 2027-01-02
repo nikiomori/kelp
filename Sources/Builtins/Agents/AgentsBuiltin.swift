@@ -179,7 +179,17 @@ extension CommandsEvent: Pushed {
         else { return nil }
         return model
     }
+    let talking: @MainActor () -> ChatModel? = {
+        (app.workbench.focusedContent as? SessionTab)?.pane.chat.map(\.model)
+    }
     return [
+        .front(
+            id: "chat.dictate", title: "Dictate", key: "opt+cmd+v",
+            target: talking
+        ) { $0.voice.toggle($0) },
+        .front(id: "chat.call", title: "Talk to the Agent", key: "shift+opt+cmd+v", target: talking) {
+            $0.voice.toggleCall($0)
+        },
         .front(id: "chat.previousMessage", title: "Previous Message", key: "opt+up", target: marked) { $0.goes = -1 },
         .front(id: "chat.nextMessage", title: "Next Message", key: "opt+down", target: marked) { $0.goes = 1 },
         .front(id: "chat.model", title: "Change Model", key: "shift+cmd+m", target: chat) { $0.menu = .model },

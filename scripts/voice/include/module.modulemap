@@ -1,0 +1,6 @@
+module KelpVoice {
+  header "KelpVoice.h"
+  header "tinyasr.h"
+  link framework "Accelerate"
+  export *
+}

@@ -304,6 +304,29 @@ how to change it), and each built-in's own about its feature (the `skills` contr
 Settings › Agents removes it. Nothing is written to the agent's own config. The app reloads extensions when their
 files change.
 
+## Talking to agents
+`SpeechKit` hears and speaks, on this Mac and with nothing of Apple's speech services: `Ears` is TinyASR, `Mouth` is Pokka
+Mini, both Apache-2.0 and both behind one C library built by `scripts/build-voice.sh` (`Vendor/KelpVoice.xcframework`).
+Their models are files pinned by commit and checksum (`SpeechModel+Files.swift`), downloaded into `~/.kelp/voice` on first
+use. `SoundLine` is the microphone and the loudspeaker; in a call it takes what Kelp says out of what it hears.
+
+Dictation (`Builtins/Agents/Voice/Voice.swift`) writes what is heard in the chat's field and sends nothing.
+
+A call (`Call.swift`) has a layer between the person and the agent, because an agent takes minutes and writes for the eye:
+
+1. The recognizer tells a quarter of a second into a silence whether the person is through. `Call` asks right then, and drops
+   the answer if they go on.
+2. kelpd keeps one small Claude model running for the call (`Speakers.swift`, `session.speak`). It is told what was said and
+   what happened in the chat, and answers with one word of what to do and what to say (`CallReply`): wait, ignore, answer,
+   give the agent its work, change or stop that, be silent, hang up. It has no tools.
+3. The first sentence is spoken while the next is written. Sounds over it make it quieter; two words stop it, and the model
+   is told what wasn't heard.
+4. The agent's results, questions and long work come to the call as news, told when nobody speaks.
+
+Permissions are never given by voice: only a question the agent put in its own words is answered aloud
+(`ChatModel.needsClick`). An agent other than Claude Code, or one on another machine, has no such model: it gets the words as
+they are, and the start of each answer is read.
+
 ## UI ↔ daemon
 The app talks to the daemon only through JSON-RPC. IDE actions requested by agents go
 `kelp` → daemon `ui.*` → `event.ui` to the app. The app publishes what it shows with

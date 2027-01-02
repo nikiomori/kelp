@@ -102,6 +102,15 @@ jobs:
       - if: steps.ghostty.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with: { path: "Vendor/GhosttyKit.xcframework\nVendor/GhosttyVt.xcframework", key: "ghostty-${{ hashFiles('scripts/build-ghostty.sh', 'scripts/ghostty-patches/**') }}" }
+      # What Kelp hears and speaks with (KelpVoice): ~5 min in Rust, once per build-voice.sh, which pins both commits.
+      - id: voice
+        uses: actions/cache/restore@v6
+        with: { path: Vendor/KelpVoice.xcframework, key: "voice-${{ hashFiles('scripts/build-voice.sh', 'scripts/voice/**') }}" }
+      - if: steps.voice.outputs.cache-hit != 'true'
+        run: scripts/build-voice.sh
+      - if: steps.voice.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with: { path: Vendor/KelpVoice.xcframework, key: "voice-${{ hashFiles('scripts/build-voice.sh', 'scripts/voice/**') }}" }
       # The runner's image is in the key: GitHub rolls a new one out over days, and a build cached on the other rebuilt
       # most of the package (13 s on the same image, 199 s on the other, from one cache). The other image's is a fallback.
       - id: image
@@ -170,7 +179,7 @@ jobs:
             echo "$1=$run" | tee -a "$GITHUB_OUTPUT"
           }
           app='KelpKit|KelpApp|Builtins|DesignKit|EditorKit'
-          packages='AgentData|Agents|Core|GitKit|Integrations|KelpCLI|KelpGuest|KelpVM|LSPKit|TerminalKit|WorkbenchKit'
+          packages='AgentData|Agents|Core|GitKit|Integrations|KelpCLI|KelpGuest|KelpVM|LSPKit|SpeechKit|TerminalKit|WorkbenchKit'
           needs daemon Daemon "$app|TerminalKit|WorkbenchKit|Markdown|KelpVM|KelpGuest"
           needs packages "($packages)Tests" "$app|Daemon|kelpd|KelpResume|Markdown"
   # The daemon's tests and the packages' own, on one runner: each runner costs 1.5-4 min of cache and build before its
@@ -192,7 +201,7 @@ jobs:
               DaemonTests DaemonCodeTests DaemonDatabasesTests DaemonPhoneTests DaemonScreensTests DaemonSessionsTests
               DaemonUsageTests DaemonWorkTests kelp kelpd KelpResume
               AgentDataTests AgentsTests CoreTests GitKitTests IntegrationsTests
-              KelpCLITests KelpGuestTests KelpVMTests LSPKitTests TerminalKitTests WorkbenchKitTests
+              KelpCLITests KelpGuestTests KelpVMTests LSPKitTests SpeechKitTests TerminalKitTests WorkbenchKitTests
             # The daemon's PTY tests run the three programs, and tmux (Kelp's tmux terminals, a pane's caller: those tests
             # skip without it), which installs while the build runs.
             build: |

@@ -223,7 +223,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: how a page looks, small, which a chat shows by a link to it (`Workbench.preview`).
     // +1: a live picture of the page a chat works in, which the browser draws for a card about it (`chatPicture`).
     // +3: what the manager suggests (`AppModel.ideas`), pushed as its goals are.
-    #expect(declared == 828, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +2: words put in a message's field as they are heard (`StartPrompt.hear`), which is no typing (`isHearing`).
+    #expect(declared == 830, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -687,7 +688,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "Builtins": 9,
         "Integrations": 7, "LSPKit": 2, "Markdown": 4, "TerminalKit": 3, "KelpVM": 9, "KelpGuest": 4, "EditorKit": 2,
         "KelpResume": 0, "KelpDockTile": 0,
-        "WorkbenchKit": 0, "DesignKit": 0, "GrammarsLeftOut": 0
+        "WorkbenchKit": 0, "DesignKit": 0, "GrammarsLeftOut": 0, "SpeechKit": 1
     ]
     // Every module is in it: a new one gets its count here, not none.
     let modules = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("Sources").path)
