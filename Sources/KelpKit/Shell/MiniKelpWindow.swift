@@ -126,7 +126,7 @@ public final class MiniKelpWindow: NSWindowController, NSWindowDelegate, NSMenuI
         closeAsking()
         return false
     }
-    package func closeAsking() {
+    @_spi(Window) public func closeAsking() {
         Task {
             guard await content.close() else { return }
             dismiss()
@@ -140,7 +140,7 @@ public final class MiniKelpWindow: NSWindowController, NSWindowDelegate, NSMenuI
     }
 
     /// Window › Merge All Windows: puts every Mini window in this one's tabs.
-    @objc package func mergeMiniWindows(_ sender: Any?) {
+    @objc @_spi(Window) public func mergeMiniWindows(_ sender: Any?) {
         guard let window else { return }
         for other in app.workbench.miniWindows where other !== self {
             guard let tab = other.window, window.tabbedWindows?.contains(tab) != true else { continue }

@@ -24,7 +24,7 @@ package struct RowMark: Equatable {
     /// A key for what a `view` shows (CI's state), so a reader can tell when it changed.
     package let key: String
     /// Whether a small check stands after the symbol of a `tab` mark.
-    package let checked: Bool
+    let checked: Bool
     package init(
         _ place: Place, symbol: String? = nil, view: (@MainActor () -> NSView)? = nil, tint: NSColor? = nil,
         glow: NSColor? = nil, tip: String, lights: Set<String> = [], lightColor: NSColor? = nil, key: String = "",

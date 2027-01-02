@@ -7,7 +7,7 @@ import WorkbenchKit
 
 /// A web page that is one click away, by its site's icon.
 package struct PageSite: Equatable {
-    package let id: String, name: String, icon: NSImage, isOn: Bool
+    @_spi(Window) public let id: String, name: String, icon: NSImage, isOn: Bool
     package init(id: String, name: String, icon: NSImage, isOn: Bool) {
         (self.id, self.name, self.icon, self.isOn) = (id, name, icon, isOn)
     }

@@ -7,9 +7,9 @@ import Core
 @MainActor
 package struct ListedTasks {
     /// The Tasks tab's row for `row`, with `place` under its words; `fill` adds the list's own items to its menu.
-    package let cell: (_ row: TaskRow, _ place: String, _ fill: ((NSMenu) -> Void)?) -> NSView
+    let cell: (_ row: TaskRow, _ place: String, _ fill: ((NSMenu) -> Void)?) -> NSView
     /// The task's menu, the same in every list.
-    package let fill: (_ menu: NSMenu, _ row: TaskRow) -> Void
+    let fill: (_ menu: NSMenu, _ row: TaskRow) -> Void
     /// Opens the page the task grew into, or the page it is on at its line.
     package let open: (_ row: TaskRow) -> Void
     /// Starts the agent the last task went to on the task.

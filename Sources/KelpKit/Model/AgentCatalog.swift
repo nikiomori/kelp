@@ -83,7 +83,7 @@ package struct AgentCatalog {
     /// The agent's colour where it lights something (its pointer on a page, its mark on a tab).
     package func vivid(_ id: String?) -> NSColor { Self.vivid(color(id)) }
     /// Returns a colour that stands out on any page: the agent's own, unless it's grey, nearly black or nearly white.
-    package static func vivid(_ hex: String?) -> NSColor {
+    static func vivid(_ hex: String?) -> NSColor {
         guard let color = hex.flatMap(NSColor.init(hex:))?.usingColorSpace(.sRGB), color.saturationComponent > 0.3,
             (0.35...0.95).contains(color.brightnessComponent)
         else { return .systemPurple }

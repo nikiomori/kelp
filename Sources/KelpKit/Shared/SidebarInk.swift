@@ -8,7 +8,7 @@ import DesignKit
 /// system's label, which reads on the system's material in any appearance. A state that wants you is in orange or
 /// red, the system's text shades of them; an answer given while the agent's work still runs is in blue.
 package struct SidebarInk: Equatable {
-    package var fg: NSColor, bg: NSColor, font: NSFont
+    @_spi(Window) public var fg: NSColor, bg: NSColor, font: NSFont
     @MainActor @_spi(Window) public var news: NSFont { .ui(TextSize.row, weight: .news) }
     package func callAsFunction(_ shade: InkShade) -> NSColor { fg.ink(shade) }
     @_spi(Window) public static let asks = NSColor.textOrange, failed = NSColor.textRed, answered = NSColor.textBlue

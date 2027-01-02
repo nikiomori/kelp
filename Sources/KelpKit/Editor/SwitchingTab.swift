@@ -15,15 +15,15 @@ package protocol SwitchingTab: TabContent {
 
 /// A tab's own control, whole and in the small form a narrow strip has room for.
 package struct TabControl {
-    package let wide: NSView, narrow: NSView
+    let wide: NSView, narrow: NSView
     /// A setting in the whole form that is its sign alone once the tabs' names need its words' room.
-    package let setting: TextButton?
+    let setting: TextButton?
     package init(wide: NSView, narrow: NSView, setting: TextButton? = nil) {
         (self.wide, self.narrow, self.setting) = (wide, narrow, setting)
     }
 
     /// Shows the one that has room, and says whether that changed.
-    @MainActor @discardableResult package func fit(small: Bool) -> Bool {
+    @MainActor @discardableResult func fit(small: Bool) -> Bool {
         guard wide.isHidden != small || narrow.isHidden == small else { return false }
         (wide.isHidden, narrow.isHidden) = (small, !small)
         return true
