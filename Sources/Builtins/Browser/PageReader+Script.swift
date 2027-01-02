@@ -194,8 +194,8 @@ extension PageReader {
         const read = {
             box: null,
             /// Whether there is an article. One that a script draws comes a little after the page.
-            async waits() {
-                for (const wait of [0, 1000, 3000]) {
+            async waits(pauses) {
+                for (const wait of pauses) {
                     await new Promise(done => setTimeout(done, wait));
                     if (read.box || find()) return true;
                 }

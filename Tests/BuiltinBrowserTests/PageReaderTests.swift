@@ -91,6 +91,9 @@ extension OneAtATime {
         /// Which pages the bar has the button on.
         @Test(.timeLimit(minutes: 1), arguments: pages)
         func onlyAnArticleIsOffered(_ page: (name: String, html: String, has: Bool)) async throws {
+            let usual = PageReader.pauses
+            defer { PageReader.pauses = usual }
+            PageReader.pauses = [0, 100]
             let rig = try await ReadRig(page.html)
             defer { rig.end() }
             if page.has {
