@@ -7,7 +7,7 @@ import Testing
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// What Chrome wrote for the password "made-up-chrome-secret", with the key of its `--use-mock-keychain`.
 private let chromes = "763130448D62B9D80453245B5189925016F863FC56EA6D67A1A1496DAE0D25F1B69129"

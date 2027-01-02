@@ -7,7 +7,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The project's name in front of a title goes (the panel shows one project); a name that only starts the same stays.
 @Test func artifactTitlesLoseTheProjectsName() {

@@ -7,7 +7,8 @@ import Testing
 @testable import BuiltinFiles
 @testable import BuiltinIssues
 @testable import DesignKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // The marks every screen shares: one count, one check, one status mark by its place, one meter's tint.
 

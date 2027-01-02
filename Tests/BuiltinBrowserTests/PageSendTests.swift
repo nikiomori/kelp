@@ -9,7 +9,7 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // "Send to…" in a page's menu: its rows, the field it opens, and what the agent gets.
 

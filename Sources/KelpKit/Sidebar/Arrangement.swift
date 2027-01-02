@@ -6,12 +6,12 @@ import Foundation
 /// of the daemon.
 @MainActor
 @Observable
-final class Arrangement {
+@_spi(Window) public final class Arrangement {
     @ObservationIgnored unowned let app: AppModel
     init(app: AppModel) { self.app = app }
 
     /// Project and workspace ids in the order they were dragged into in the sidebar. Ids never moved come after them.
-    var order: [String] = [] {
+    package var order: [String] = [] {
         didSet {
             rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: min)
             app.uiState[StateKeys.sidebarOrder] = try? .from(order)
@@ -27,21 +27,21 @@ final class Arrangement {
         if order.contains(where: gone.contains) { order.removeAll(where: gone.contains) }
     }
     /// Muted rows: id → until when (`Mutes`).
-    var mutes: [String: Date] = [:] { didSet { app.uiState[StateKeys.muted] = Mutes.value(mutes) } }
+    package var mutes: [String: Date] = [:] { didSet { app.uiState[StateKeys.muted] = Mutes.value(mutes) } }
     /// Agents parked: id → until when (`Parking`).
-    var parked: [String: Date] = [:] {
+    package var parked: [String: Date] = [:] {
         didSet {
             app.uiState[Parking.key] = Mutes.value(parked)
             endParksOnTime()
         }
     }
     /// Why a parked agent came back. It shows on the agent's row until the agent is opened.
-    var parkedBack: [String: String] = [:]
+    package var parkedBack: [String: String] = [:]
     /// The runs failed at each folder's last CI reading (`followParked`), so only a run that newly failed brings an
     /// agent back. Kept past the reading being forgotten: the same old failure read again is no news.
     @ObservationIgnored var ciFailed: [String: Set<Int>] = [:]
     /// Each project's colour, by id.
-    var projectColors: [String: ProjectColor] = [:] {
+    package var projectColors: [String: ProjectColor] = [:] {
         didSet { app.uiState[ProjectColor.key] = ProjectColor.value(projectColors) }
     }
     /// The Kelp profile whose projects the sidebar lists while there are two or more (`AppModel.shownProfile`).
@@ -51,7 +51,7 @@ final class Arrangement {
     static let profileKey = "sidebar.profile"
     /// The Kelp profile of each project moved to one, as project id → profile id (`repo.profiles`). The rest belong to
     /// the default profile (`profileId(ofProject:)`).
-    var projectProfiles: [String: String] = [:]
+    package var projectProfiles: [String: String] = [:]
     /// The colour a project would get from the dot under the pointer in its menu. It is shown but not kept.
-    var colorPreview: (project: String, color: ProjectColor?)?
+    package var colorPreview: (project: String, color: ProjectColor?)?
 }

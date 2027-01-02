@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// One click goes on with an agent back at its prompt, done or failed; not with one that works, asks, or that a limit
 /// stopped.

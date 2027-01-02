@@ -7,7 +7,7 @@ import WebKit
 
 @testable import AppTestKit
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A design or dashboard may be a cloned repository's: shown in Kelp its own scripts, inline handlers and frames don't run,
 /// even behind a comment that once hid Kelp's policy (`<!--<head>-->`), and a meta refresh doesn't take the preview to a site,

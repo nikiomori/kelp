@@ -7,7 +7,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // A page's sound: the speaker on its tab, the tab's mute, and the sites that are always muted.
 

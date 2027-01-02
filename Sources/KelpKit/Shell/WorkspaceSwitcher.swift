@@ -10,7 +10,7 @@ import WorkbenchKit
 /// one line of what's there (what the agent says, or a server's load). Servers' pages and Agents Overview are
 /// screens too, and the web browser's tabs stand among them.
 @MainActor
-final class WorkspaceSwitcher {
+@_spi(Window) public final class WorkspaceSwitcher {
     let app: AppModel
     init(app: AppModel) { self.app = app }
     private var panel: NSPanel?
@@ -23,13 +23,13 @@ final class WorkspaceSwitcher {
     private var index = 0
     private var rows: [NSView] = []
     private var pointerFrom: NSPoint?
-    var isOpen: Bool { panel != nil }
+    @_spi(Window) public var isOpen: Bool { panel != nil }
     /// The key hints under the list, shown the first few times the switcher opens on this Mac.
     private static let hintsKey = "switcherHintsShown"
 
     /// Opens the switcher from the menu's ⌃Tab / ⌃⇧Tab. While the switcher is open its key monitor does the stepping,
     /// because the menu, which still gets the key, would step a second time.
-    func step(_ by: Int) {
+    @_spi(Window) public func step(_ by: Int) {
         guard panel == nil else { return }
         // ⌃⇧Tab can reach ⌃Tab's item (a menu matches Tab with ⇧ too), and the command runs after the key's event, so
         // whether ⇧ is still held says which way to go.
@@ -42,7 +42,7 @@ final class WorkspaceSwitcher {
     }
 
     /// Picks row `number` when 1–9 is pressed while the switcher is open (⌃1–9 too, when the menu gets the key first).
-    func pick(_ number: Int) {
+    @_spi(Window) public func pick(_ number: Int) {
         guard items.indices.contains(number) else { return NSSound.beep() }
         index = number
         commit()

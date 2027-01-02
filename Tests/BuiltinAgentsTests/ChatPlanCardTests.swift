@@ -4,7 +4,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private func waiting(_ summary: String, _ id: String = "s") -> Session {
     var made = Session(id: id, worktreeId: "w", cwd: "/r", command: "omp", agent: "omp", status: .waiting)

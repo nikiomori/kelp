@@ -6,7 +6,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // Up to four pages at once: columns of pages one above another, how they are kept, dragged, resized and let go of.
 

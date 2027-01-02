@@ -6,7 +6,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// A window with one screen, the chats `c1` and `c2` on it, and a page of the user's.
 @MainActor

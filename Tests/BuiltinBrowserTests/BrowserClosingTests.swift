@@ -9,7 +9,7 @@ import os
 @testable import AppTestKit
 @testable import BuiltinBrowser
 @testable import DesignKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension OneAtATime {
     /// What goes with a page, and what a page can't do on its own.

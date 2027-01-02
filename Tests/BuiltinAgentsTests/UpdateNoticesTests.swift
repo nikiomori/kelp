@@ -7,7 +7,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import Core
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The card that says agents on this Mac have a newer version, and updates them.
 

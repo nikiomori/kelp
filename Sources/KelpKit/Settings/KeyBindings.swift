@@ -11,7 +11,9 @@ extension KeySpec.Modifiers {
     ]
     /// The shortcut modifiers among `flags`; caps lock, fn and the like are dropped.
     init(_ flags: NSEvent.ModifierFlags) { self.init(Self.appKit.filter { flags.contains($0.1) }.map(\.0)) }
-    var flags: NSEvent.ModifierFlags { NSEvent.ModifierFlags(Self.appKit.filter { contains($0.0) }.map(\.1)) }
+    @_spi(Window) public var flags: NSEvent.ModifierFlags {
+        NSEvent.ModifierFlags(Self.appKit.filter { contains($0.0) }.map(\.1))
+    }
 }
 
 /// Settings › Keyboard, where any menu command's shortcut is set by pressing it. The menu is built with Kelp's
@@ -19,7 +21,7 @@ extension KeySpec.Modifiers {
 /// means none). Kelp's commands are named by their id, and the menu's other items (Copy, Minimize, the agents in New
 /// Tab) by their English path.
 @MainActor
-enum KeyBindings {
+@_spi(Window) public enum KeyBindings {
     struct Entry: Identifiable {
         let id: String
         let menu: String
@@ -34,7 +36,7 @@ enum KeyBindings {
 
     /// The shortcuts settings.json sets, by item. One Kelp can't read (`unreadable`) is left out, so the item keeps
     /// its own.
-    static func overrides(_ settings: SettingsStore) -> [String: String] {
+    package static func overrides(_ settings: SettingsStore) -> [String: String] {
         written(settings).filter { $0.value.isEmpty || KeySpec.readable($0.value) }
     }
     /// The shortcuts in settings.json Kelp can't read ("cmd+sihft+k"), as written there.
@@ -47,13 +49,13 @@ enum KeyBindings {
     }
 
     /// Names every item and applies the overrides. Runs while the titles are English.
-    static func apply(to menu: NSMenu, _ settings: SettingsStore) {
+    package static func apply(to menu: NSMenu, _ settings: SettingsStore) {
         let over = overrides(settings)
         for (item, path) in menu.leaves() {
             // An alternate (⌥ or ⌘ held) has its item's key, so it gets no shortcut of its own.
             guard let action = item.action, !item.isAlternate else { continue }
             // A command's item goes by the command id, the others by their English path ("Edit › Copy").
-            let command = action == #selector(AppDelegate.runCommand(_:)),
+            let command = action == #selector(AppActions.runCommand(_:)),
                 name = item.identifier?.rawValue ?? item.title
             // in English, so the id is the same in every language
             let id = command ? name : (path.map(\.title) + [item.title]).joined(separator: " › ")

@@ -3,7 +3,7 @@ import DesignKit
 
 /// A sheet on the main window (clone, SSH, first launch). `close()` ends it.
 @MainActor
-class SheetController: NSWindowController {
+@_spi(Window) public class SheetController: NSWindowController {
     let app: AppModel
     /// The line under the form: what the sheet is doing, or what went wrong (`say`).
     let status = NSTextField(wrappingLabelWithString: "")
@@ -39,5 +39,5 @@ class SheetController: NSWindowController {
         if resizes { SheetForm.fit(window) }
     }
 
-    override func close() { if let window { window.sheetParent?.endSheet(window) } }
+    public override func close() { if let window { window.sheetParent?.endSheet(window) } }
 }

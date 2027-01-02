@@ -8,7 +8,8 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // The browser beside what only the chats bring: Agents Overview, and the keys that are a terminal's there.
 extension OneAtATime {

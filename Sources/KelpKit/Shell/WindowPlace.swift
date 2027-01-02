@@ -27,9 +27,9 @@ package struct PageRoom: Equatable, Sendable {
     /// How wide a folded page's strip is, and an open one at the least.
     package static let strip: CGFloat = 36, least: CGFloat = 300
     /// How many of their columns can stand open, and how far the wall is pulled into the first of those that do.
-    package internal(set) var open = Int.max, pull: CGFloat = 0
+    package var open = Int.max, pull: CGFloat = 0
     /// The page in front has the window to itself (`Workbench.toggleZoom`).
-    package internal(set) var isZoomed = false
+    package var isZoomed = false
     package init() {}
 }
 
@@ -106,7 +106,7 @@ extension Workbench {
     package var inPlace: Bool { sight != .chats }
 
     /// Whether the chats are, or a group's own window has the keys.
-    var chatsInSight: Bool { sight != .web || inOwnWindow(workspaceId) }
+    @_spi(Window) public var chatsInSight: Bool { sight != .web || inOwnWindow(workspaceId) }
 
     /// Whether a web page stands beside panes that Kelp put side by side, each of which would be too narrow there.
     /// Their tabs are in one pane then (`hasOnePane`), unless the user asked for all of them.
@@ -128,13 +128,13 @@ extension Workbench {
     package func content(of uri: String) -> TabContent? { app.extensions.tabProvider(for: uri)?.make(uri) }
 
     /// What brings the pages, made when it's first needed. nil while its built-in is off.
-    @discardableResult func makePlace() -> WindowPlace? {
+    @discardableResult @_spi(Window) public func makePlace() -> WindowPlace? {
         if place == nil { place = app.extensions.all.place?() }
         return app.extensions.all.place == nil ? nil : place
     }
 
     /// Shows the window's halves as they were left.
-    func restoreHalves() { window?.restoreHalves() }
+    @_spi(Window) public func restoreHalves() { window?.restoreHalves() }
 
     /// Shows the chats, a page, or both.
     package func see(_ next: Sight) {
@@ -145,7 +145,7 @@ extension Workbench {
     }
 
     /// Whether a page or the chats have the window to themselves for a time.
-    var isZoomed: Bool { window?.halves.zoom != nil }
+    @_spi(Window) public var isZoomed: Bool { window?.halves.zoom != nil }
 
     /// Leaves the page in front alone in the window, the lists out of its way, or the chats when the keys are
     /// there. The same again puts everything back, and so does anything else that comes in sight.
@@ -157,7 +157,7 @@ extension Workbench {
         show(isPage ? .web : .chats, in: window)
     }
 
-    private func show(_ next: Sight, in window: MainWindowController) {
+    private func show(_ next: Sight, in window: any ShellWindow) {
         let wasAway = !inPlace
         if next != sight {
             sight = next
@@ -174,7 +174,7 @@ extension Workbench {
     /// Alone, a page has its tabs beside it, open or closed as they were left there. The chats get back the panel they
     /// had, unless another one was opened beside the page. While the wall is still pulled, either may come back. One
     /// that is alone only for a time leaves the panel as it is.
-    func changePanel() {
+    @_spi(Window) public func changePanel() {
         guard window?.halves.pulled == nil, !isZoomed else { return }
         if sight == .web, let tabs = app.extensions.all.panels.first(where: { $0.role == .pages }) {
             if panelOfChats == nil || hasOtherPanel {
@@ -220,7 +220,7 @@ extension Workbench {
         if !inOwnWindow(workspace ?? workspaceId) { showChats(keys: keys) }
     }
     /// Gives the keys to what the chats' half shows.
-    func focusChats() { if page == nil { focusTab() } else { window?.editors.page?.focus() } }
+    @_spi(Window) public func focusChats() { if page == nil { focusTab() } else { window?.editors.page?.focus() } }
 
     /// Goes from the chats to the page or back, also from a panel's list.
     package func switchPlace() {
@@ -231,7 +231,7 @@ extension Workbench {
 
     /// Opens a web page another app sent. While no built-in brings a browser it goes to another one: the Mac's own may
     /// be Kelp itself, which would be sent it again.
-    func open(fromApp address: String) {
+    @_spi(Window) public func open(fromApp address: String) {
         guard let place = makePlace() else { return URL(string: address).map(PreviewLinks.openInBrowser) ?? () }
         revealMain()
         if place.openAlone(address) { return }
@@ -252,7 +252,7 @@ extension Workbench {
     }
 
     /// Whether the menu item of `command` can be chosen while the page has the keys; nil leaves it to the command.
-    func placeAllows(_ command: String) -> Bool? {
+    @_spi(Window) public func placeAllows(_ command: String) -> Bool? {
         guard placeInFront else { return nil }
         if place?.name(of: command) != nil { return true }
         if let edge = Self.arrows[command] { return way(toward: edge) != nil }
@@ -266,7 +266,9 @@ extension Workbench {
         "view.paneLeft": .minX, "view.paneRight": .maxX, "view.paneAbove": .maxY, "view.paneBelow": .minY
     ]
     /// ⌥⌘ with an arrow gives the keys to what stands on that side of what has them.
-    func go(toward edge: NSRectEdge) { if let way = way(toward: edge) { way() } else { NSSound.beep() } }
+    @_spi(Window) public func go(toward edge: NSRectEdge) {
+        if let way = way(toward: edge) { way() } else { NSSound.beep() }
+    }
     /// The way to the nearest pane or page there, or round to the other end (`nearestPane`): the chats' panes and the
     /// pages beside them are one row. nil when there is none.
     private func way(toward edge: NSRectEdge) -> (() -> Void)? {
@@ -341,7 +343,7 @@ extension Workbench {
         button.toolTip = zooms ? words : app.extensions.hint(words, "browser.both")
     }
     /// What that button, and the menu's item, does from there.
-    func sightWords(over half: Sight) -> String {
+    @_spi(Window) public func sightWords(over half: Sight) -> String {
         guard sight == .both else {
             return half == .web ? String(localized: "With the Chat") : String(localized: "With a Page")
         }

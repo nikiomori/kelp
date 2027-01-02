@@ -7,7 +7,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // What the agent did, beside a chat's words or on a line under the message, and the field's one line.
 

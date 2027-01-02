@@ -9,7 +9,8 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // While the user is at a web page: a chat that asks shows its question beside its icon, and finished work is counted at
 // the top of the window.

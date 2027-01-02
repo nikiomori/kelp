@@ -7,7 +7,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 @Test(arguments: [
     ("whale songs", true), ("mötley", true),

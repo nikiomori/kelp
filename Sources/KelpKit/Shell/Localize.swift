@@ -12,10 +12,10 @@ func loc(_ english: String, in bundle: Bundle) -> String {
 }
 
 @MainActor
-enum Localize {
+@_spi(Window) public enum Localize {
     /// Translates a menu. The menu bar is built in English and shows the translation. An item without an identifier
     /// keeps its English title as its identifier (Settings › Keyboard names items by command id or English path).
-    static func menu(_ level: NSMenu) {
+    package static func menu(_ level: NSMenu) {
         for item in level.items where !item.isSeparatorItem {
             if item.identifier == nil { item.identifier = NSUserInterfaceItemIdentifier(item.title) }
             let indent = item.title.prefix { $0 == " " }   // the View menu's panel list is indented

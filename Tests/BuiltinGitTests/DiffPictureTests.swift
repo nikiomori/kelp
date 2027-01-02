@@ -8,7 +8,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinGit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A PNG of one colour, as a file has it.
 @MainActor private func png(_ color: NSColor, _ width: Int = 40, _ height: Int = 30) throws -> Data {

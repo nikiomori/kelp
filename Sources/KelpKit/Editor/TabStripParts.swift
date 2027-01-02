@@ -139,7 +139,7 @@ final class CapsuleSegment: PointerButton {
 
 extension NSView {
     /// Returns what the view shows now as an image (for a dragged tab or pane).
-    func snapshot() -> NSImage {
+    @_spi(Window) public func snapshot() -> NSImage {
         let img = NSImage(size: bounds.size)
         if let rep = bitmapImageRepForCachingDisplay(in: bounds) {
             cacheDisplay(in: bounds, to: rep)

@@ -10,15 +10,15 @@ extension SharedChatsEvent: Pushed {
 }
 
 @MainActor
-final class ChatSharing {
-    static func of(_ app: AppModel) -> ChatSharing { app.part { ChatSharing(app) } }
+@_spi(Window) public final class ChatSharing {
+    package static func of(_ app: AppModel) -> ChatSharing { app.part { ChatSharing(app) } }
 
     private unowned let app: AppModel
     private var watched: Watched?
     init(_ app: AppModel) { self.app = app }
 
     /// Starts following which chats are shared, once, as the sidebar comes up.
-    func follow() {
+    package func follow() {
         watched = Watched(.shares, in: app)
         watched?.key = ""
     }
@@ -28,7 +28,7 @@ final class ChatSharing {
     }
 
     /// What the mark of a shared chat says, or nil while the chat isn't shared.
-    func tip(_ sid: String) -> String? {
+    package func tip(_ sid: String) -> String? {
         shared(sid).map {
             let until = $0.until.formatted(date: .abbreviated, time: .shortened)
             return String(localized: "Anyone with the link can read this chat until \(until)")
@@ -36,7 +36,7 @@ final class ChatSharing {
     }
 
     /// Adds Share…, or Stop Sharing while a link shows the chat. An agent whose conversation Kelp can't read has none.
-    func addItem(to menu: NSMenu, _ sid: String) {
+    package func addItem(to menu: NSMenu, _ sid: String) {
         guard Session.readsTurns(of: app.session(sid)?.agent) else { return }
         if shared(sid) != nil {
             menu.add(String(localized: "Stop Sharing")) { [app] in Task { await app.call(PhoneUnshare(id: sid)) } }

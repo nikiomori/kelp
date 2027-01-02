@@ -325,5 +325,7 @@ extension Subagent {
     package var title: String { task ?? (kind.isEmpty ? String(localized: "Subagent") : kind) }
     /// The kind shown beside the task. It is nil for general-purpose, because nine in ten subagents are that kind and
     /// it tells them apart from nothing.
-    var shownKind: String? { task == nil || kind.isEmpty || kind == "general-purpose" ? nil : kind }
+    @_spi(Window) public var shownKind: String? {
+        task == nil || kind.isEmpty || kind == "general-purpose" ? nil : kind
+    }
 }

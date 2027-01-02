@@ -6,7 +6,8 @@ import Testing
 @testable import BuiltinBrowser
 @testable import BuiltinIssues
 @testable import Core
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // What opens, closes or moves goes by where it is heading. What it reads is from the last time the screen drew, and
 // behind a closed lid that is hours ago, while the agents go on.

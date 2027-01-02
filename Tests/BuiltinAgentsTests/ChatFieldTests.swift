@@ -8,7 +8,7 @@ import os
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // What the chat view's message field takes: tiles, what is picked in its lists (which rows they have: ChatPickTests), the
 // last message again, and the words left in it.

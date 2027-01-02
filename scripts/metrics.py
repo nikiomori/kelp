@@ -137,10 +137,15 @@ def keeps_sessions(code):
 
 def main():
     sources = swift_files("Sources")
-    kelpkit, builtins = count_loc("Sources/KelpKit"), count_loc("Sources/Builtins")
-    package = grep_count(r"\bpackage\s+(?:(?:internal|private|fileprivate)\(set\)|(?:static|final|override|lazy|nonisolated|convenience|required|func|var|let|class|struct|enum|protocol|typealias|subscript|actor|init)\b)",
-                         swift_files("Sources/KelpKit"))
-    app_ext = [p for p in swift_files("Sources/KelpKit", "Sources/Builtins")
+    kelpkit, builtins = count_loc("Sources/KelpKit", "Sources/KelpWindow"), count_loc("Sources/Builtins")
+    # As ArchitectureTests counts it: what a type of the window's alone (`@_spi(Window)`) holds, no built-in can reach.
+    shell = ["\n".join(code_lines(p)) for p in swift_files("Sources/KelpKit")]
+    spi = r"(?:@\w+ )*@_spi\(Window\) (?:public|open) (?:final |indirect )?(?:class|struct|enum|protocol) (\w+)"
+    hidden = "|".join(set(re.findall(rf"(?m)^ *{spi}", "\n".join(shell))))
+    opens = rf"(?:(?:@\w+ )*@_spi\(Window\) (?:public|open) [^\n]*|extension (?:{hidden})\b[^\n]*)"
+    bodies = re.compile(r"(?m)^( *)" + opens + r"\{\n(?:(?!\1\}).*\n)*?\1\}")
+    package = sum(len(re.findall(r"\bpackage\s+(?:(?:internal|private|fileprivate)\(set\)|(?:static|final|override|lazy|nonisolated|convenience|required|func|var|let|class|struct|enum|protocol|typealias|subscript|actor|init)\b)", bodies.sub("", code))) for code in shell)
+    app_ext = [p for p in swift_files("Sources/KelpKit", "Sources/KelpWindow", "Sources/Builtins")
                if p.name != "AppModel.swift" and re.search(r"^(@\w+ +)*(\w+ +)?extension AppModel\b", p.read_text(errors="replace"), re.M)]
     sessions_ext = grep_count(r"(?m)^extension Sessions\b", swift_files("Sources/Daemon"))
     # As ArchitectureTests counts them: a handler is a `handle(_:)` (or `handle(_:conn:)`) taking the service, counted

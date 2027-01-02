@@ -12,7 +12,7 @@ import Testing
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A preview's links open web pages, the repo's files and mail; an app shipped in a cloned repo, a folder or another
 /// app's scheme doesn't open from a click.

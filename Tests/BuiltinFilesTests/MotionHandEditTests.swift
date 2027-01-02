@@ -10,7 +10,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinFiles
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension OneAtATime {
     /// An element moved by hand on a motion page comes back with ⌘Z and goes again with ⇧⌘Z; a second ⌘Z with

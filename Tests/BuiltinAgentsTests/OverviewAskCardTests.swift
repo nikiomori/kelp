@@ -5,7 +5,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The card over Agents Overview's conversation comes for what Kelp asks for it (`OverviewAsk`): its other questions
 /// are the agent's own, and answered in its terminal.

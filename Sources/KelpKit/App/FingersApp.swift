@@ -3,7 +3,7 @@
 import AppKit
 
 @MainActor
-final class FingersApp: NSApplication {
+@_spi(Window) public final class FingersApp: NSApplication {
     /// Hears every move of two fingers, and what the trackpad tells beside it, and may hand on another in its place.
     static var onFingers: ((NSEvent) -> NSEvent)?
 
@@ -11,9 +11,9 @@ final class FingersApp: NSApplication {
         guard let onFingers = Self.onFingers, event.type == .scrollWheel || event.type == .gesture else { return event }
         return onFingers(event)
     }
-    override func sendEvent(_ event: NSEvent) { super.sendEvent(handOn(event)) }
+    public override func sendEvent(_ event: NSEvent) { super.sendEvent(handOn(event)) }
     /// What `run` takes out goes through `sendEvent`. AppKit takes the rest itself while it follows a swipe.
-    override func nextEvent(
+    public override func nextEvent(
         matching mask: NSEvent.EventTypeMask, until end: Date?, inMode mode: RunLoop.Mode, dequeue: Bool
     ) -> NSEvent? {
         let event = super.nextEvent(matching: mask, until: end, inMode: mode, dequeue: dequeue)

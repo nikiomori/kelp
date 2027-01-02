@@ -4,14 +4,14 @@ import Core
 import WorkbenchKit
 
 /// A tab of a workspace that shows in the pages' half.
-struct ChatPage: Equatable { let tab: String, workspace: String }
+@_spi(Window) public struct ChatPage: Equatable { package let tab: String, workspace: String }
 
 /// How the pages' half goes along with the chats.
-struct PageFollowing {
+@_spi(Window) public struct PageFollowing {
     /// Whether it does. The user's own tab stands in for a chat that has no page.
-    var isOn = false
+    @_spi(Window) public var isOn = false
     /// The chat used last, and where.
-    var chat: String?, workspace: String?
+    @_spi(Window) public var chat: String?, workspace: String?
     /// The page seen last with each chat.
     var seen: [String: String] = [:]
     /// The page the chat's link brought in sight while the chat had the window: that has it again once the page closes.
@@ -89,7 +89,7 @@ extension Workbench {
         put(pageOfChat(in: workspace), in: workspace)
     }
     /// The page of the chat in use that the pages' half shows with it.
-    func pageOfChat(in workspace: String) -> TabRef? {
+    @_spi(Window) public func pageOfChat(in workspace: String) -> TabRef? {
         let layout = layouts[workspace], inPanes = Set(layout.groups.values.compactMap { $0.selectedTab?.id })
         let pages = layout.allTabs.filter { isPage($0.uri) && !inPanes.contains($0.id) }
         let chats = ChatTabs(app: app), driven = ChatTabs.drivers(in: workspace, app)

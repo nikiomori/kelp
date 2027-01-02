@@ -7,7 +7,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinTasks
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// An app with one project: its list (a plain task, one that grew a page with two files, a proposal) and a group an
 /// agent proposed, with notes and a file.

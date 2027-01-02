@@ -5,7 +5,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinFiles
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The Markdown editor's formatting: a bar floats over a selection, the strip's buttons hide on the page.
 extension OneAtATime {

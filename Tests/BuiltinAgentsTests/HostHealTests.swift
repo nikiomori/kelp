@@ -7,7 +7,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A session in a project on "devbox" (a stand-in folder in the test home) whose connection dropped.
 @MainActor private func lostOnHost(_ app: AppModel, id: String) throws -> Session {

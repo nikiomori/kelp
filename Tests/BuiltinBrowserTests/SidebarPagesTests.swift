@@ -7,7 +7,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // A screen's open web pages in the sidebar: one row that folds them after the screen's files, and a row for each page
 // with the logo of the agent that has it and its speaker.

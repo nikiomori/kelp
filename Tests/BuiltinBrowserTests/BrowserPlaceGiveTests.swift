@@ -7,7 +7,8 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // A tab of the browser's own that an agent gets to use, as it gets a page beside it in a project.
 

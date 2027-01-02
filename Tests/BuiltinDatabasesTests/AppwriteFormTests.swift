@@ -3,7 +3,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinDatabases
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension AppOfItsOwn {
     /// Appwrite is a URL and a key: its form starts with an empty endpoint (not "localhost"), has no port beside it,

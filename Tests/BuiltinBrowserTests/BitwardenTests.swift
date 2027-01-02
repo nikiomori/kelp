@@ -8,7 +8,7 @@ import Testing
 @testable import BuiltinBrowser
 @testable import Core
 @testable import CorePasswords
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Which of Bitwarden's logins Kelp may type on a page: those saved for its site, over https, that don't want the
 /// master password each time.

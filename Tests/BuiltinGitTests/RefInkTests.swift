@@ -5,7 +5,8 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinGit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 private func contrast(_ a: NSColor, _ b: NSColor) -> Double {
     func luminance(_ color: NSColor) -> Double {

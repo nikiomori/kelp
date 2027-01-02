@@ -6,7 +6,7 @@ import WebKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // Pages given to every agent of a project: a folder of the browser's list that belongs to it.
 

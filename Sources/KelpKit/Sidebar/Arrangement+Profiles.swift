@@ -7,31 +7,31 @@ import Core
 @MainActor
 extension Arrangement {
     /// The profiles in Settings › Profiles, the default one first.
-    var profiles: [Profile] { Profile.list(stored: app.settings[SettingKeys.kelpProfiles]) }
+    package var profiles: [Profile] { Profile.list(stored: app.settings[SettingKeys.kelpProfiles]) }
     /// Whether profiles show anywhere (the sidebar's avatars, the title bar's, Profile ▸): once there's a second.
-    var showsProfiles: Bool { profiles.count > 1 }
+    @_spi(Window) public var showsProfiles: Bool { profiles.count > 1 }
 
     /// `id` while it names a profile, or else the default one (nil, or a profile that was deleted).
     private func listed(_ id: String?) -> String {
         id.flatMap { id in profiles.contains { $0.id == id } ? id : nil } ?? Profile.defaultId
     }
     /// The profile of project `id`: the one it was moved to, or the default one.
-    func profileId(ofProject id: String?) -> String { listed(id.flatMap { projectProfiles[$0] }) }
+    @_spi(Window) public func profileId(ofProject id: String?) -> String { listed(id.flatMap { projectProfiles[$0] }) }
     /// The profile a session runs as: its project's, or for a chat outside every project (No Project), the one it was
     /// started in.
-    func profileId(of session: Session) -> String {
+    @_spi(Window) public func profileId(of session: Session) -> String {
         let repo = app.worktree(session.worktreeId)?.repoId
         return NoProject.holds(app.repo(repo)) ? listed(session.kelpProfile) : profileId(ofProject: repo)
     }
 
     /// The profile `session` runs as, for what names it away from the list (a banner). Nil with one profile.
-    func profile(of session: Session) -> Profile? {
+    package func profile(of session: Session) -> Profile? {
         guard showsProfiles else { return nil }
         let id = profileId(of: session)
         return profiles.first { $0.id == id }
     }
     /// That profile when the sidebar lists another one's projects, for a chat named beside the list (a count's card).
-    func otherProfile(of session: Session) -> Profile? {
+    package func otherProfile(of session: Session) -> Profile? {
         profile(of: session).flatMap { $0.id == shownProfile ? nil : $0 }
     }
     /// Where a chat's banner says it is, the profile first: "Work · Fix login · Billing". `group` nil leaves that out.
@@ -44,21 +44,21 @@ extension Arrangement {
     }
 
     /// The profile the sidebar lists: the one shown last while it's there, and the default one with one profile.
-    var shownProfile: String { showsProfiles ? listed(profile) : Profile.defaultId }
+    @_spi(Window) public var shownProfile: String { showsProfiles ? listed(profile) : Profile.defaultId }
     /// The projects the sidebar lists: the shown profile's, and No Project, whose chats (Chats, under the projects) are
     /// every profile's.
-    var shownProjects: [Repo] {
+    @_spi(Window) public var shownProjects: [Repo] {
         guard showsProfiles else { return app.projects }
         let shown = shownProfile
         return app.projects.filter { NoProject.holds($0) || profileId(ofProject: $0.id) == shown }
     }
     /// Lists profile `id`'s projects in the sidebar. What the window shows stays.
-    func showProfile(_ id: String) {
+    @_spi(Window) public func showProfile(_ id: String) {
         if profile != id { profile = id }
     }
     /// Lists the profile after the one shown (`by` 1) or before it (-1), as a swipe across the sidebar does. Past the
     /// last or the first there is none.
-    func stepProfile(_ by: Int) {
+    @_spi(Window) public func stepProfile(_ by: Int) {
         let ids = profiles.map(\.id)
         guard let at = ids.firstIndex(of: shownProfile), ids.indices.contains(at + by) else { return }
         showProfile(ids[at + by])
@@ -80,7 +80,7 @@ extension Arrangement {
 
     /// Moves `project` to profile `id`. Its running sessions keep the profile they started in until they end, and a
     /// banner says so, because the project also leaves the list on screen.
-    func move(project: Repo, to id: String) async {
+    @_spi(Window) public func move(project: Repo, to id: String) async {
         guard profileId(ofProject: project.id) != id,
             let bound = await app.call(RepoSetProfile(id: project.id, profile: id == Profile.defaultId ? nil : id))
         else { return }

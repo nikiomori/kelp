@@ -3,7 +3,7 @@ import Network
 import TestSupport
 import Testing
 
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 func http(_ body: String, status: String = "200 OK", more: String = "") -> String {
     "HTTP/1.1 \(status)\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\n\(more)"

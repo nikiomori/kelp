@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinGit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A git step taken with Kelp's buttons says so in a banner whose Undo takes it back, as Source Control shows it: the
 /// real controller, a real daemon and a real git repository, in a window that's never shown.

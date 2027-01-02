@@ -9,7 +9,7 @@ extension WorkspaceActions {
     static let emptyKey = "workbench.emptySince"
 
     /// How long a group with nothing in it stays (Settings › Appearance › Close empty groups), or nil for Never.
-    var emptyFor: TimeInterval? {
+    @_spi(Window) public var emptyFor: TimeInterval? {
         switch app.settings[SettingKeys.closeEmptyGroups] {
         case "never": nil
         case "hour": 3600
@@ -41,7 +41,7 @@ extension WorkspaceActions {
     /// branch of a chat still open (whose agent works in that folder from another screen), or it's the project's own
     /// screen, or its branch holds work of its own as far as the list knows. Until the saved tabs are read, every group
     /// looks empty, so nothing closes then either.
-    func closesAt(_ group: Worktree) -> Date? {
+    @_spi(Window) public func closesAt(_ group: Worktree) -> Date? {
         guard let emptyFor, app.connected, app.uiState.loaded, !group.archived, !app.workbench.isOnScreen(group.id),
             app.workbench.layouts[group.id].allTabs.isEmpty,
             !app.sessions.contains(where: {
@@ -57,7 +57,7 @@ extension WorkspaceActions {
 
     /// Closes the groups whose time ran out (`closesAt`). One on a branch with work of its own stays, since nothing of
     /// it may go unasked. On a visible list the row's sand runs out first (`Workbench.timeUp`), then the row goes.
-    func closeIdle(now: Date = Date()) {
+    @_spi(Window) public func closeIdle(now: Date = Date()) {
         let due = app.worktrees.filter { closesAt($0).map { $0 <= now } == true }, going = Set(due.map(\.id))
         for group in due {
             // What was closed there goes to a group that stays, not to another one closing now.

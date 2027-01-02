@@ -4,7 +4,7 @@ import TestSupport
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension OneAtATime {
     /// Launch loads the extensions twice: before the daemon (the window is made of them) and once its state and settings

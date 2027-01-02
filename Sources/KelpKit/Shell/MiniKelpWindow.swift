@@ -7,7 +7,8 @@ import DesignKit
 /// its one button moves the file into the main window: into the project that holds it, or into the folder's project,
 /// added first.
 @MainActor
-final class MiniKelpWindow: NSWindowController, NSWindowDelegate, NSMenuItemValidation, NSToolbarDelegate {
+@_spi(Window)
+public final class MiniKelpWindow: NSWindowController, NSWindowDelegate, NSMenuItemValidation, NSToolbarDelegate {
     let content: TabContent
     let path: String
     private let app: AppModel
@@ -79,9 +80,9 @@ final class MiniKelpWindow: NSWindowController, NSWindowDelegate, NSMenuItemVali
     }
 
     private static let items: [NSToolbarItem.Identifier] = [.flexibleSpace, .init("move")]
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { Self.items }
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { Self.items }
-    func toolbar(
+    public func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { Self.items }
+    public func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { Self.items }
+    public func toolbar(
         _ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar: Bool
     ) -> NSToolbarItem? {
         let item = NSToolbarItem(itemIdentifier: id)
@@ -116,16 +117,16 @@ final class MiniKelpWindow: NSWindowController, NSWindowDelegate, NSMenuItemVali
 
     /// Whether the window has the keys, as AppKit last said (a test's window never gets them from the system).
     private(set) var hasKeys = false
-    func windowDidBecomeKey(_ notification: Notification) { hasKeys = true }
-    func windowDidResignKey(_ notification: Notification) { hasKeys = false }
-    func windowDidEndLiveResize(_ notification: Notification) { window?.saveFrame(usingName: Self.frameName) }
+    public func windowDidBecomeKey(_ notification: Notification) { hasKeys = true }
+    public func windowDidResignKey(_ notification: Notification) { hasKeys = false }
+    public func windowDidEndLiveResize(_ notification: Notification) { window?.saveFrame(usingName: Self.frameName) }
 
     /// The close button and ⌘W: the file's tab asks about unsaved changes (a sheet on this window) before it goes.
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
+    public func windowShouldClose(_ sender: NSWindow) -> Bool {
         closeAsking()
         return false
     }
-    func closeAsking() {
+    package func closeAsking() {
         Task {
             guard await content.close() else { return }
             dismiss()
@@ -139,14 +140,14 @@ final class MiniKelpWindow: NSWindowController, NSWindowDelegate, NSMenuItemVali
     }
 
     /// Window › Merge All Windows: puts every Mini window in this one's tabs.
-    @objc func mergeMiniWindows(_ sender: Any?) {
+    @objc package func mergeMiniWindows(_ sender: Any?) {
         guard let window else { return }
         for other in app.workbench.miniWindows where other !== self {
             guard let tab = other.window, window.tabbedWindows?.contains(tab) != true else { continue }
             window.addTabbedWindow(tab, ordered: .above)
         }
     }
-    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    public func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard item.action == #selector(mergeMiniWindows(_:)) else { return true }
         let tabs = window?.tabbedWindows?.count ?? 1
         return app.workbench.miniWindows.count > tabs

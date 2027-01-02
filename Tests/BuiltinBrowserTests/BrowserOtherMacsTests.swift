@@ -5,7 +5,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The tabs of the user's other Macs: what a Mac tells the others, what it takes from their files, and the way between
 // two of them over a folder.

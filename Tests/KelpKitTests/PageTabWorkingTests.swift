@@ -5,7 +5,7 @@ import TestSupport
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 @testable import WorkbenchKit
 
 // A page an agent drives shows on its tab that the agent is at work there, as the agent's own tab does.

@@ -23,7 +23,7 @@ extension EditorArea {
     /// is typed over a web page would go to a chat out of sight. A page that got them meanwhile keeps them, and a card
     /// over the tabs has them while it's there. After a change that nobody made by hand (`ifFree`) they stay with
     /// whoever has them: the tab gets them only when what had them went, and the user isn't at a page.
-    func focusSelected(ifFree: Bool = false) {
+    package func focusSelected(ifFree: Bool = false) {
         let hadPage = app.workbench.webHasKeys
         DispatchQueue.main.async { [weak self] in
             guard let self, !view.isHiddenOrHasHiddenAncestor, hadPage || !app.workbench.webHasKeys,
@@ -63,13 +63,13 @@ extension EditorArea {
 
 extension EditorArea: NSSplitViewDelegate {
     /// A divider dragged near the middle of its two panes snaps there (`EqualizingSplitView.snap`).
-    func splitView(
+    public func splitView(
         _ splitView: NSSplitView, constrainSplitPosition proposedPosition: CGFloat, ofSubviewAt dividerIndex: Int
     ) -> CGFloat {
         (splitView as? EqualizingSplitView)?.snap(proposedPosition, ofDividerAt: dividerIndex) ?? proposedPosition
     }
     /// A dragged divider stays where it was put: tab changes and relaunches rebuild the splits from these shares.
-    func splitViewDidResizeSubviews(_ notification: Notification) {
+    public func splitViewDidResizeSubviews(_ notification: Notification) {
         guard let sv = notification.object as? NSSplitView, sv.window != nil, let key = sv.identifier?.rawValue,
             sv.arrangedSubviews.count == key.split(separator: ",").count
         else { return }   // the split view is being taken apart, not resized by the user

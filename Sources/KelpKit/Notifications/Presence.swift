@@ -4,10 +4,10 @@ import Foundation
 /// Tells whether someone is at the Mac: a key was pressed or the pointer moved in the last three minutes, and the
 /// screen isn't locked. Only then does a finished agent count as read (`Glances`), so a window left open in an empty
 /// room marks nothing as read. When presence can't be told, it counts as away, because unread is the safe side.
-enum Presence {
+@_spi(Window) public enum Presence {
     static let recent: TimeInterval = 180
 
-    static func here() -> Bool {
+    package static func here() -> Bool {
         let idle = CGEventType(rawValue: ~0).map {
             CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0)
         }

@@ -6,7 +6,8 @@ import Testing
 import WorkbenchKit
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// Agents Overview is a screen of its own: one for every project, with a row over them while it's open.
 

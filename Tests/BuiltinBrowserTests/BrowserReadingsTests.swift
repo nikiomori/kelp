@@ -6,7 +6,7 @@ import WebKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // How a page runs: what reaches its tab, the bar's word, and the card's rows.
 

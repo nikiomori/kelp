@@ -27,7 +27,7 @@ extension Workbench {
 
 extension TabURI {
     /// A remote host's tab.
-    static func server(_ host: String) -> String { "host:" + host }
+    @_spi(Window) public static func server(_ host: String) -> String { "host:" + host }
 }
 
 extension Repo {

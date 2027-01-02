@@ -8,7 +8,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// An agent's terminal offers Send Selection to Agent, with its key, as a shell's does, so one agent's error goes to
 /// another; with nothing selected there is no item and ⌥⌘↩ has nothing to send.

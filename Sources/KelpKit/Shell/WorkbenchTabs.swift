@@ -59,7 +59,9 @@ extension Workbench {
     }
 
     /// `EditorArea.runURI`, for what Kelp itself asks to run.
-    func runURI(_ uri: String, split: SplitDirection? = nil, workspace: String? = nil, focus: Bool = true) {
+    @_spi(Window) public func runURI(
+        _ uri: String, split: SplitDirection? = nil, workspace: String? = nil, focus: Bool = true
+    ) {
         if !focus, let away = awayBehindPage(workspace) { return openInBackground(uri, workspace: away) }
         area(workspace)?.runURI(uri, split: split, focus: focus)
     }

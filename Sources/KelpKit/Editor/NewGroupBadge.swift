@@ -125,7 +125,7 @@ extension NSMenu {
     /// have the same key, and a key's ⌘ doesn't count, so `item` must have no key: its own ⌘ is cleared, and an item
     /// with a key gets no stand-in (nil).
     @MainActor @discardableResult
-    func addNewGroupAlternate(
+    @_spi(Window) public func addNewGroupAlternate(
         of item: NSMenuItem, agent name: String, column: CGFloat, _ action: @escaping @MainActor () -> Void
     ) -> NSMenuItem? {
         guard item.keyEquivalent.isEmpty else { return nil }
@@ -141,7 +141,9 @@ extension NSMenu {
         return alternate
     }
 
-    static func inNewGroup(_ agent: String) -> String { String(localized: "\(agent) in New Group") }
+    @_spi(Window) public static func inNewGroup(_ agent: String) -> String {
+        String(localized: "\(agent) in New Group")
+    }
 
     /// The note `titleWithNote` put after the tab in `item`'s title, with its colour.
     private static func note(of item: NSMenuItem) -> (text: String, color: NSColor)? {

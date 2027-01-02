@@ -7,7 +7,8 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // Beside a web page the tabs over the chats are chats and files, and a row under them has the pages of the chat in
 // front.

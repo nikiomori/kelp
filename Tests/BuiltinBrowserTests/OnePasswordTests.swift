@@ -7,7 +7,7 @@ import Testing
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// What 1Password's tool prints of a login: the list has the name and the addresses, the item itself all of it.
 @Test func aLoginIsReadAsOnePasswordsToolPrintsIt() throws {

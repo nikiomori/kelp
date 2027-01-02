@@ -10,7 +10,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// `kelp browser` on a real page, off screen: the snapshot lists what's shown with refs, typing and a click reach the
 /// page's own code, and a ref the page no longer has says so.

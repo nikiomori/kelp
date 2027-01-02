@@ -3,7 +3,9 @@ import AppKit
 import Core
 import DesignKit
 
-extension NSPasteboard.PasteboardType { static let kelpTab = NSPasteboard.PasteboardType("dev.kelp.tab") }
+extension NSPasteboard.PasteboardType {
+    @_spi(Window) public static let kelpTab = NSPasteboard.PasteboardType("dev.kelp.tab")
+}
 
 extension TabStrip {
     // MARK: drops between tabs
@@ -36,14 +38,14 @@ extension TabStrip {
             }
         }
     }
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+    public override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
+    public override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         guard let id = sender.draggingPasteboard.string(forType: .kelpTab) else { return [] }
         showInsertion(index(of: id, at: sender.draggingLocation))
         return .move
     }
-    override func draggingExited(_ sender: NSDraggingInfo?) { insertion.isHidden = true }
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    public override func draggingExited(_ sender: NSDraggingInfo?) { insertion.isHidden = true }
+    public override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         insertion.isHidden = true
         guard let id = sender.draggingPasteboard.string(forType: .kelpTab) else { return false }
         onDropTab?(id, index(of: id, at: sender.draggingLocation))
@@ -60,10 +62,10 @@ extension TabStrip: NSSpringLoadingDestination {
         else { return nil }
         return id
     }
-    func springLoadingEntered(_ draggingInfo: NSDraggingInfo) -> NSSpringLoadingOptions {
+    public func springLoadingEntered(_ draggingInfo: NSDraggingInfo) -> NSSpringLoadingOptions {
         springLoadingUpdated(draggingInfo)
     }
-    func springLoadingUpdated(_ draggingInfo: NSDraggingInfo) -> NSSpringLoadingOptions {
+    public func springLoadingUpdated(_ draggingInfo: NSDraggingInfo) -> NSSpringLoadingOptions {
         let tab = springTab(draggingInfo)
         if tab != springing {   // each tab waits its own moment
             springing = tab
@@ -71,11 +73,11 @@ extension TabStrip: NSSpringLoadingDestination {
         }
         return tab == nil ? .disabled : .enabled
     }
-    func springLoadingActivated(_ activated: Bool, draggingInfo: NSDraggingInfo) {
+    public func springLoadingActivated(_ activated: Bool, draggingInfo: NSDraggingInfo) {
         if activated, let tab = springTab(draggingInfo) { onSelect?(tab) }
     }
-    func springLoadingHighlightChanged(_ draggingInfo: NSDraggingInfo) {}   // the insertion mark shows; no blink
-    func springLoadingExited(_ draggingInfo: NSDraggingInfo) { springing = nil }
+    public func springLoadingHighlightChanged(_ draggingInfo: NSDraggingInfo) {}   // the insertion mark shows; no blink
+    public func springLoadingExited(_ draggingInfo: NSDraggingInfo) { springing = nil }
 }
 
 /// A file held over a tab brings it forward, as Finder's folders spring open: macOS's own spring-loading, its delay as

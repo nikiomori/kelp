@@ -7,7 +7,7 @@ import WebKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A package can't name a file outside itself, by a link or by a path: nothing there is read or written.
 @MainActor @Test(arguments: ["link", "linked folder", "path"]) func aPackageStaysInItsFolder(way: String) async throws {

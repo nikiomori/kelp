@@ -21,7 +21,7 @@ import Testing
     let callers = Set(try matches(#"\.runURI\("#, in: appDirs).map { String($0.split(separator: ":")[0]) })
     #expect(
         callers == [
-            "Sources/KelpKit/DevAids/DevAids.swift", "Sources/KelpKit/Editor/EditorArea.swift",
+            "Sources/KelpWindow/DevAids/DevAids.swift", "Sources/KelpKit/Editor/EditorArea.swift",
             "Sources/KelpKit/Extensions/ExtActions.swift",
             "Sources/KelpKit/QuickOpen/QuickOpenTmux.swift", "Sources/KelpKit/Shell/EditorHost.swift",
             "Sources/KelpKit/Shell/KelpLinks.swift", "Sources/KelpKit/Shell/WorkbenchTabs.swift"

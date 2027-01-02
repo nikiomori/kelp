@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 @MainActor private func ended(_ code: Int, _ summary: String, tmux: String? = nil) -> ChatModel {
     let app = BareApp().app

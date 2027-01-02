@@ -8,7 +8,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The keys of a chat's field beyond its words: a list goes on, ⇧⇥ goes to the next mode, Page Up and Page Down go
 // through the conversation, "@" finds folders too, and what a stopped agent kept is in the field again.

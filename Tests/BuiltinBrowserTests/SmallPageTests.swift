@@ -7,7 +7,8 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // The page an agent works in stands small over its chat: no pane moves for it, and it opens only when the user says so.
 

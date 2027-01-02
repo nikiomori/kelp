@@ -5,7 +5,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The menus of model, effort and mode of the agents that Kelp's plugin in them changes (`PluginTuning`).
 

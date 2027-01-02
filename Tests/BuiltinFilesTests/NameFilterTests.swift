@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 @Test func aNameSearchIsWordsAPathMustHold() {
     let f = NameFilter("swift daemon !test")

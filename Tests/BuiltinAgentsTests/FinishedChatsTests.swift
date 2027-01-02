@@ -9,7 +9,8 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import Daemon
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // A chat whose goal's task was merged: its tick in the sidebar, the strip over its field, and its row under Done Today.
 

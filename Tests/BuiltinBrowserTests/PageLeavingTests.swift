@@ -8,7 +8,7 @@ import WebKit
 @testable import AppTestKit
 @testable import BuiltinBrowser
 @testable import DesignKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A page with a text not saved: it asks before it goes, once the user did something on it.
 private let draft = """

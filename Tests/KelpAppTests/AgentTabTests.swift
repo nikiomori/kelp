@@ -7,7 +7,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // The user's agent at the edge of a page that is alone in the window.
 
@@ -112,17 +113,17 @@ extension OneAtATime {
         @Test func pointingAtItShowsItsCard() async throws {
             let rig = try await Rig(), tab = rig.tab, edge = rig.halves.main.left.edge
             defer { rig.halves.end() }
-            defer { tab.card.close() }
+            defer { tab.card?.close() }
             #expect(tab.trackingAreas.contains { $0.options.contains(.mouseMoved) })
             let beside = NSPoint(x: tab.solidInWindow.maxX + 4, y: rig.spot.y)
             tab.mouseEntered(with: rig.halves.hand.event(.mouseMoved, beside))
-            #expect(tab.card.awaited == nil)
+            #expect((tab.card as? HoverCard)?.awaited == nil)
             tab.mouseMoved(with: rig.halves.hand.event(.mouseMoved, rig.spot))
-            #expect(tab.card.awaited == .agent("s1"))
+            #expect((tab.card as? HoverCard)?.awaited == .agent("s1"))
             #expect(edge.isTaken(NSPoint(x: 1, y: rig.spot.y)) && !edge.isTaken(NSPoint(x: 1, y: 200)))
             rig.halves.main.peek(rig.halves.main.left)   // the list lies over it now
             tab.mouseMoved(with: rig.halves.hand.event(.mouseMoved, rig.spot))
-            #expect(tab.card.awaited == nil)
+            #expect((tab.card as? HoverCard)?.awaited == nil)
         }
 
         /// A paused chat whose tab isn't made yet isn't made for a drop: that would wake it.

@@ -7,7 +7,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // A link from another app in a small window of its own: read and closed there, or kept as a tab.
 

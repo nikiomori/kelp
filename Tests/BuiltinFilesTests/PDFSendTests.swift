@@ -9,7 +9,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension AppOfItsOwn {
     /// An agent is given the words selected in a PDF and the page they are on, or the file alone. The PDF's own menu

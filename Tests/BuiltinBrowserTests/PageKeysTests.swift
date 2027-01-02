@@ -6,7 +6,7 @@ import WebKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension OneAtATime {
     @MainActor @Suite(.serialized) struct PageKeysTests {

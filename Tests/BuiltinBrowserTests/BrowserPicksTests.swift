@@ -8,7 +8,8 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // Several tabs of the browser's list picked at once: moved, pinned, put in a folder and closed together.
 

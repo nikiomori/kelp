@@ -5,7 +5,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 @MainActor private func editor(_ text: String) -> CodeEditor {
     CodeEditor(text: text, url: URL(fileURLWithPath: "/find.txt"))

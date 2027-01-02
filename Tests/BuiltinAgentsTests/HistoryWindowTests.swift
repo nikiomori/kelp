@@ -4,7 +4,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Session History's wait and its empty state stand under the list's column titles: the wait's rows were drawn over
 /// them. The window is built, never shown.

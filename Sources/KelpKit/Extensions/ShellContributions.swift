@@ -43,7 +43,8 @@ package struct TabProvider {
     let makeIn: (@MainActor (_ uri: String, _ workspace: String) -> TabContent?)?
     /// What the provider's tab shows before the tab is built (a tab left in the background since launch). It works from
     /// the URI alone and must not do work. Without it, the tab shows the URI and a puzzle piece.
-    var placeholder: (@MainActor (_ uri: String) -> (title: String, icon: NSImage?, toolTip: String?))?
+    @_spi(Window) public var placeholder:
+        (@MainActor (_ uri: String) -> (title: String, icon: NSImage?, toolTip: String?))?
     /// The marks a tab shows while it isn't built, as the tab's own `badge` would show them (a session's state and
     /// context ring).
     var badge: (@MainActor (_ uri: String) -> TabBadge?)?
@@ -51,7 +52,7 @@ package struct TabProvider {
     /// and are built again when shown (`EditorRelease`). Meanwhile `placeholder` and `badge` stand in.
     let releasable: Bool
     /// Whether this provider's tabs are web pages, which the sidebar lists under their screen.
-    let isPage: Bool
+    @_spi(Window) public let isPage: Bool
     /// Whether this provider's page is about every project, so it is a screen of its own and never a tab of one
     /// project's (Agents Overview). There is one of it, with a row over the projects while it's open
     /// (`Workbench.screens`), named and drawn by `placeholder`.
@@ -72,7 +73,8 @@ package struct TabProvider {
     /// with the user's login. Such a tab wears the agent's logo and card, an outline with its pane while the agent has
     /// the page, and a person after its title for the login.
     /// This is read under observation, so it must not do work.
-    var driven: (@MainActor (_ workspace: String) -> [String: (session: String, hold: PageHold?, login: Bool)])?
+    @_spi(Window) public var driven:
+        (@MainActor (_ workspace: String) -> [String: (session: String, hold: PageHold?, login: Bool)])?
     /// The colour a tab glows in while an agent works with what it shows (a database), the tab otherwise as it is. Read
     /// under observation, so it must not do work.
     var glow: (@MainActor (_ uri: String) -> NSColor?)?
@@ -103,29 +105,30 @@ package struct BranchActions {
 /// read under observation, so it must not do work.
 package struct FolderCI {
     /// The CI mark of every folder, shown beside its row. The rows follow this map rather than each CI read.
-    let rows: @MainActor () -> [String: CIRuns.State]
-    let row: @MainActor (_ folder: String) -> CIRuns.State?
+    @_spi(Window) public let rows: @MainActor () -> [String: CIRuns.State]
+    @_spi(Window) public let row: @MainActor (_ folder: String) -> CIRuns.State?
     /// The mark on the branch chip, and whether it sits at the end of the title (otherwise in place of the branch
     /// glyph).
     let chip: @MainActor (_ folder: String) -> (state: CIRuns.State, atEnd: Bool)?
     /// "CI: Failed · Tests, Deploy", for tooltips and VoiceOver.
-    let line: @MainActor (_ folder: String) -> String?
-    let open: @MainActor (_ folder: String) -> Void
+    @_spi(Window) public let line: @MainActor (_ folder: String) -> String?
+    @_spi(Window) public let open: @MainActor (_ folder: String) -> Void
     /// Fills the branch chip's menu for the workspace on screen: Create Pull Request while its branch has none, and the
     /// CI items.
     let menu: @MainActor (_ menu: NSMenu, _ worktree: String?) -> Void
     /// The pull request of the folder's branch, shown beside the folder: "#12" in the colour of its state, its tooltip,
     /// the tab a click opens, and its page on the forge, which a ⌘-click opens in the browser.
-    let pr: @MainActor (_ folder: String) -> (title: NSAttributedString, tip: String, uri: String, page: URL?)?
+    @_spi(Window) public let pr:
+        @MainActor (_ folder: String) -> (title: NSAttributedString, tip: String, uri: String, page: URL?)?
     /// Makes a CI mark in the built-in's look (12 pt) for a row, the branch chip or a tile. It returns the view and a
     /// function that shows a state in it. `spelled` means the row is under the pointer, and the function returns how
     /// much wider than 12 pt the mark then is.
     let mark: @MainActor () -> (view: NSView, show: @MainActor (CIRuns.State?, _ spelled: Bool) -> CGFloat)
     /// The pull request in full, for the folder's hover card (nil when there is none).
-    let card: @MainActor (_ folder: String) -> AnyView?
+    @_spi(Window) public let card: @MainActor (_ folder: String) -> AnyView?
     /// Tells the built-in which folder's hover card is open (nil once it closes), so that folder's pull request is read
     /// while the card is open.
-    let carded: @MainActor (_ folder: String?) -> Void
+    @_spi(Window) public let carded: @MainActor (_ folder: String?) -> Void
     package init(
         rows: @escaping @MainActor () -> [String: CIRuns.State],
         row: @escaping @MainActor (String) -> CIRuns.State?,
@@ -155,11 +158,11 @@ package struct FolderCI {
 /// `foot` puts the block at the very bottom, under every other block (the plan limits). A block with a `title` and a
 /// `shown` setting has a check mark under View › Sidebar Blocks that shows or hides it.
 package struct SidebarSection {
-    let id: String
-    let foot: Bool
-    let title: String?
-    let shown: Setting<Bool>?
-    let make: @MainActor () -> NSView
+    @_spi(Window) public let id: String
+    @_spi(Window) public let foot: Bool
+    @_spi(Window) public let title: String?
+    @_spi(Window) public let shown: Setting<Bool>?
+    @_spi(Window) public let make: @MainActor () -> NSView
     package init(
         id: String, foot: Bool = false, title: String? = nil, shown: Setting<Bool>? = nil,
         make: @escaping @MainActor () -> NSView
@@ -230,16 +233,16 @@ package struct Contributions {
         (self.statistics, self.startField, self.place) = (statistics, startField, place)
     }
     package var panels: [PanelSpec] = []
-    var editors: [EditorSpec] = []
-    var commands: [CommandSpec] = []
+    @_spi(Window) public var editors: [EditorSpec] = []
+    @_spi(Window) public var commands: [CommandSpec] = []
     var settings: [SettingsSection] = []
     var themes: [Theme] = []
     var iconThemes: [IconThemeSpec] = []
     var agents: [AgentManifest] = []
-    var tabs: [TabProvider] = []
+    @_spi(Window) public var tabs: [TabProvider] = []
     /// The extension's own blocks in the sidebar under the projects (Machines), made when the sidebar is made and only
     /// while the extension is on.
-    var sidebarSections: [SidebarSection] = []
+    @_spi(Window) public var sidebarSections: [SidebarSection] = []
     /// Marks on rows (`RowMark`), such as an agent's row and its tile in the Dock strip. They are read under
     /// observation, so they must not do work.
     var rowMarks: [@MainActor (SidebarItem.Kind) -> [RowMark]] = []
@@ -248,7 +251,7 @@ package struct Contributions {
     var sessionHidden: [@MainActor () -> Set<String>] = []
     /// Items added at the top of a sidebar row's menu (a project's, a server's header…), each ending with its
     /// separator: for example a merged PR's "Switch to main and Pull", or a server's own items.
-    var rowMenu: [@MainActor (_ row: SidebarItem.Kind, _ menu: NSMenu) -> Void] = []
+    @_spi(Window) public var rowMenu: [@MainActor (_ row: SidebarItem.Kind, _ menu: NSMenu) -> Void] = []
     /// The branch chip's actions, from one built-in (the first that has them). Without them, the chip only shows the
     /// branch.
     var branch: BranchActions?
@@ -260,13 +263,13 @@ package struct Contributions {
     var pushed: [@MainActor (any Pushed) -> Void] = []
     /// What the plan limits say beside each agent where agents are chosen, under the first-task field, and about a
     /// session that a limit stopped. It comes from one built-in; without it, nothing about plans shows.
-    var plans: PlanWords?
+    @_spi(Window) public var plans: PlanWords?
     /// The sidebar's server cards, from one built-in (the first that has them). Without them, remote projects are plain
     /// rows.
-    var servers: ServerCards?
+    @_spi(Window) public var servers: ServerCards?
     /// Runs once when Kelp has started and its window is up, to start what a built-in keeps going by itself (the agent
     /// strip).
-    var launched: [@MainActor () -> Void] = []
+    @_spi(Window) public var launched: [@MainActor () -> Void] = []
     /// The extension's own items in the Dock icon's menu, under New Chat.
     var dockMenu: [@MainActor (NSMenu) -> Void] = []
     /// The Dock icon's face when it shows Plan Usage (nil when there is nothing to show). One built-in provides it;
@@ -274,14 +277,15 @@ package struct Contributions {
     var dockUsage: (@MainActor () -> DockFace?)?
     /// What runs in a workspace (its chip, the Run menu, its tabs and pages), from one built-in (the first that has
     /// it).
-    var runs: ProjectRuns?
+    @_spi(Window) public var runs: ProjectRuns?
     /// Languages in load order, so `LanguageSpec.find` lets a later language replace an earlier one with the same id.
     package var languages: [LanguageSpec] = []
     /// The skills the extension teaches agents (`AgentSkills`).
     var skills: [SkillSpec] = []
     /// The extension's part of an agent's hover card (such as the page the agent drives), shown under what the card
     /// says about the agent. `close` puts the card away. The part is made while the card is up.
-    var agentCards: [@MainActor (_ session: Session, _ close: @escaping @MainActor () -> Void) -> AnyView?] = []
+    @_spi(Window) public var agentCards:
+        [@MainActor (_ session: Session, _ close: @escaping @MainActor () -> Void) -> AnyView?] = []
     /// What a subagent's last command did, in the built-in's own words, for the agent's card (for a `kelp browser`
     /// command, the page's last step). Nil shows the command as it ran.
     var subagentSteps: [@MainActor (_ session: String, _ subagent: String, _ command: String) -> String?] = []
@@ -317,7 +321,7 @@ package struct Contributions {
     var startField: (@MainActor (StartFieldPlace) -> StartField)?
     /// Makes what brings the web pages beside the chats (`WindowPlace`), the first time one is shown. It comes from one
     /// built-in; without it the window has the chats alone.
-    var place: (@MainActor () -> WindowPlace)?
+    @_spi(Window) public var place: (@MainActor () -> WindowPlace)?
 
     /// Merges another extension's contributions after this one's (the registry merges them in load order): a list gets
     /// the other's items after these, and a single hook keeps the first extension's. A new field needs its own line

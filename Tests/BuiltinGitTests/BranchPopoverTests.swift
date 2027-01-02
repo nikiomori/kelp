@@ -5,7 +5,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinGit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private let repo = Repo(id: "r1", name: "Atlas", path: "/tmp/kelp-branch-popover")
 private let tree = Worktree(id: "w1", repoId: "r1", branch: "main", path: repo.path)

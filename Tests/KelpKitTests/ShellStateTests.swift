@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// What the shell keeps and asks while its calls to the daemon are under way, or failed.
 @MainActor @Suite(.serialized) struct ShellStateTests {

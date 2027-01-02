@@ -4,7 +4,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import DesignKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The design system's shared parts: the state table every control follows, and the parts built on it.
 

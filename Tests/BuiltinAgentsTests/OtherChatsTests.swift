@@ -8,7 +8,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // With several chats side by side, the controls of the ones you aren't in stand in fainter ink.
 

@@ -13,6 +13,7 @@ import BuiltinServers
 import BuiltinTasks
 import BuiltinWork
 import KelpKit
+import KelpWindow
 
 extension Builtins {
     /// Every built-in extension, in the order their contributions are taken.

@@ -8,7 +8,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinActivity
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The limit card under the sidebar opens by the hover card's rule: not the moment the pointer touches its row, at
 /// once when it's asked for, and a close puts it away.

@@ -8,7 +8,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinGit
 @testable import Daemon
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Kelp's background fetch, against a real daemon and a real remote: what it brings, how a failure shows, and when it
 /// holds back.

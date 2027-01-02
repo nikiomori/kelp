@@ -4,7 +4,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // What a message names besides files and chats: symbols and problems after "@", issues and pull requests after "#".
 

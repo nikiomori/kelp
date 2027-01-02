@@ -9,7 +9,7 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BuiltinFiles
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private let small = [
     ArchiveEntry(path: "b.txt", bytes: 5, source: "b.txt"), ArchiveEntry(path: "css/"),

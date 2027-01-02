@@ -6,7 +6,7 @@ import SwiftUI
 /// Settings › General, under Language: how Kelp updates itself, whether its agents outlive a quit (through the
 /// background service, which macOS allows in Login Items), and the kinds of link to another app that open without
 /// asking, each removable. It keeps what the Kelp menu and a banner say where the settings are.
-struct GeneralSettings: View {
+@_spi(Window) public struct GeneralSettings: View {
     @Environment(AppModel.self) private var app
     @State private var checks = false
     @State private var downloads = false
@@ -15,13 +15,13 @@ struct GeneralSettings: View {
     @State private var disk: DaemonDiskAccess.Result?
 
     /// The app's name and version, such as "Kelp 0.9.0 (10)". A build run from .build has no version, only its name.
-    nonisolated static let name: String = {
+    package nonisolated static let name: String = {
         let info = Bundle.main.infoDictionary ?? [:]
         guard let version = info["CFBundleShortVersionString"] as? String else { return "Kelp" }
         return (info["CFBundleVersion"] as? String).map { "Kelp \(version) (\($0))" } ?? "Kelp \(version)"
     }()
 
-    var body: some View {
+    public var body: some View {
         TitledSection("Updates") {
             if let controller = app.updates.controller {
                 Toggle(

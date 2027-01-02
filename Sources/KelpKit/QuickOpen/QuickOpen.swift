@@ -10,7 +10,8 @@ import WorkbenchKit
 /// on/off…) lists them right here, with the one in effect ticked. For looks, moving through them tries each one on,
 /// ↩ keeps it, and esc goes back.
 @MainActor
-final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
+@_spi(Window) public final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate
+{
     let app: AppModel
     init(app: AppModel) {
         self.app = app
@@ -71,7 +72,7 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     var tmuxLoad: Task<[Tmux.Session], Never>?
 
     /// Shows the palette. `text` is what the field starts with (":" for Go to Line).
-    func show(commandsOnly: Bool, text: String = "") {
+    @_spi(Window) public func show(commandsOnly: Bool, text: String = "") {
         if panel == nil { build() }
         self.commandsOnly = commandsOnly
         readSSHHosts()
@@ -258,7 +259,7 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
     }
 
     @objc private func filterAction() { filter() }
-    func controlTextDidChange(_ obj: Notification) {
+    public func controlTextDidChange(_ obj: Notification) {
         back = nil
         // A ">" first lists the commands, as in VS Code, matched against what follows it.
         if !commandsOnly, choosing == nil, own == nil, field.stringValue.hasPrefix(">") {
@@ -366,7 +367,7 @@ final class QuickOpen: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSS
         }
         tryOn()   // the same row index may hold another choice now, and no selection-change call comes
     }
-    func tableViewSelectionDidChange(_ notification: Notification) { tryOn() }
+    public func tableViewSelectionDidChange(_ notification: Notification) { tryOn() }
 
     /// The tallest the panel grows; past it, the list scrolls.
     static let tallest: CGFloat = 460

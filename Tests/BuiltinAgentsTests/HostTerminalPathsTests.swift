@@ -7,7 +7,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A remote project's terminal offers Open, Quick Look (⌘Y) and Copy Path on a path it printed, though the file is on
 /// the host, and no Reveal in Finder; Copy Path gives the path there. A word isn't a path, and a terminal on this Mac

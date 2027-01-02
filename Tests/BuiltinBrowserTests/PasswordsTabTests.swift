@@ -8,7 +8,8 @@ import Testing
 @testable import BuiltinBrowser
 @testable import Core
 @testable import CorePasswords
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 private typealias Login = BrowserPasswords.Login
 

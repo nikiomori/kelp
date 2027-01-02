@@ -4,13 +4,13 @@ import WorkbenchKit
 
 /// A group closed in the last minute: archived, and removed once the minute is over unless Undo or ⇧⌘T brought it
 /// back meanwhile.
-struct ClosedGroup: Equatable {
+@_spi(Window) public struct ClosedGroup: Equatable {
     let id: String, at: Date, wasOnScreen: Bool
 }
 
 extension Workbench {
     /// The group ⇧⌘T brings back: the last closed in the project on screen, still archived and within its minute.
-    var nextClosedGroup: ClosedGroup? {
+    @_spi(Window) public var nextClosedGroup: ClosedGroup? {
         guard let repo = app.worktree(workspaceId)?.repoId else { return nil }
         return closedGroups.last { app.worktree($0.id)?.repoId == repo && app.worktree($0.id)?.archived == true }
     }
@@ -18,7 +18,7 @@ extension Workbench {
 
 extension WorkspaceActions {
     /// ⇧⌘T: the group closed last in the project on screen when it closed after the last tab did, or else that tab.
-    func reopenClosed() {
+    @_spi(Window) public func reopenClosed() {
         let bench = app.workbench
         if let group = bench.nextClosedGroup, group.at > bench.nextClosedTab?.at ?? .distantPast {
             reopen(group)

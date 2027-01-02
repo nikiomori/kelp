@@ -4,7 +4,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private func chat(_ state: PRFollow.State, _ status: AgentStatus = .done, what: String? = "unit tests") -> Session {
     var s = Session(cwd: "/", command: "claude", agent: "claude", status: status)

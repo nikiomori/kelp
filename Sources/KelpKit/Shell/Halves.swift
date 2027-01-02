@@ -3,29 +3,29 @@ import AppKit
 import DesignKit
 
 @MainActor
-final class Halves: NSViewController {
+@_spi(Window) public final class Halves: NSViewController {
     let editors: EditorHost
     /// The wall, in the gap between the two cards.
-    let grip = SideGrip()
-    private(set) var sight = Sight.chats
+    package let grip = SideGrip()
+    package private(set) var sight = Sight.chats
     /// The rules of the room, and what came of them when they were asked last (`MainWindowController.followWall`).
-    private(set) var rules = Wall(window: 0), stand = Wall.Stand()
+    package private(set) var rules = Wall(window: 0), stand = Wall.Stand()
     /// The side column the user opened last, and whether it stays (`Wall`).
-    var last = Wall.Edge.panel, isHeld = false
+    package var last = Wall.Edge.panel, isHeld = false
     /// Whether the panels stepped aside, icons and all.
-    var isAside = false
+    package var isAside = false
     /// Set while one half has the window to itself for a time (`Workbench.toggleZoom`): what was in sight before, and
     /// which side column was held open.
-    private(set) var zoom: (sight: Sight, last: Wall.Edge, isHeld: Bool)?
+    package private(set) var zoom: (sight: Sight, last: Wall.Edge, isHeld: Bool)?
     /// How wide the user made the chats, by how many columns of pages stood open, and how wide they are pulled now.
-    var own: [Int: CGFloat] = [:], pulled: CGFloat?
+    package var own: [Int: CGFloat] = [:], pulled: CGFloat?
     /// Waits for a pulled wall to rest.
-    let rest = Debounce()
-    private(set) var page: NSView?
+    package let rest = Debounce()
+    package private(set) var page: NSView?
     /// Runs once the halves have their places.
-    var onLayout: () -> Void = {}
+    package var onLayout: () -> Void = {}
     /// The window's own buttons, which stay over the halves as these change.
-    var buttons: [NSView] = []
+    package var buttons: [NSView] = []
     /// How things stood in the window before this turn's change: the edge beside the list, where each card started, and
     /// how the half looked that goes. The turn's last layout says where they go.
     private struct Before {
@@ -39,7 +39,7 @@ final class Halves: NSViewController {
     /// How far one goes out of the other's way as they swap.
     private static let aside: CGFloat = 14
 
-    init(_ editors: EditorHost) {
+    package init(_ editors: EditorHost) {
         self.editors = editors
         super.init(nibName: nil, bundle: nil)
     }
@@ -54,7 +54,7 @@ final class Halves: NSViewController {
         }
     }
 
-    override func loadView() {
+    public override func loadView() {
         let root = Root()
         root.clipsToBounds = true
         root.onLayout = { [weak self] in self?.lay() }
@@ -82,7 +82,7 @@ final class Halves: NSViewController {
     }
 
     /// Shows one half, the other, or both.
-    func show(_ sight: Sight, page: NSView?) {
+    package func show(_ sight: Sight, page: NSView?) {
         if sight != self.sight { noteStarts(leaving: sight == .web ? editors.view : sight == .chats ? self.page : nil) }
         self.sight = sight
         editors.view.isHidden = sight == .web
@@ -96,7 +96,7 @@ final class Halves: NSViewController {
         view.needsLayout = true
     }
 
-    func follow(_ rules: Wall, _ stand: Wall.Stand) {
+    package func follow(_ rules: Wall, _ stand: Wall.Stand) {
         if stand != self.stand { noteStarts() }
         (self.rules, self.stand) = (rules, stand)
         view.needsLayout = true
@@ -106,11 +106,11 @@ final class Halves: NSViewController {
         rules.chat(in: middle, pages: stand.pages, own: pulled ?? own[stand.pages])
     }
     /// Where the wall stands in a middle so wide.
-    func wall(in middle: CGFloat) -> CGFloat {
+    package func wall(in middle: CGFloat) -> CGFloat {
         sight == .chats ? middle : min(chats(in: middle) + 2 * Card.gap, max(middle - Card.gap, 0))
     }
     /// How far it stands from its place by the rules.
-    var pull: CGFloat {
+    package var pull: CGFloat {
         let middle = view.bounds.width
         return sight == .both ? chats(in: middle) - rules.widths(in: middle, pages: stand.pages).chat : 0
     }

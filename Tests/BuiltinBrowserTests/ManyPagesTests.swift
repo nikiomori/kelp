@@ -8,7 +8,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // More pages at once than the window has room for: those used last stand open, and the others are strips in their
 // places.

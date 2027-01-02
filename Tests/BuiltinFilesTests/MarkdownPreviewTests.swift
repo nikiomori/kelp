@@ -7,7 +7,7 @@ import WebKit
 @testable import AppTestKit
 @testable import BuiltinFiles
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A window the preview sits in: kept, as a view only holds its window weakly.
 @MainActor private enum PreviewWindow { static var kept: [NSWindow] = [] }

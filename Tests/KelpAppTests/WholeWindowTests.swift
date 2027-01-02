@@ -9,7 +9,8 @@ import WorkbenchKit
 @testable import BuiltinBrowser
 @testable import BuiltinFiles
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // A click on a chat shows the chat, and a click on a tab its page: one that has the window hands it over, and side by
 // side each keeps its half. Nothing that opens by itself takes the window from either.

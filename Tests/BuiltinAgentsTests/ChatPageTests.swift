@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The chat view's page: what stands under an answer, what find goes to, the files an answer names, and the way back to
 // the end.

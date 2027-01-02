@@ -5,7 +5,7 @@ import TestSupport
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// kelpd outside the app's process group (`ServiceHost`). That launchd starts it and a Force Quit leaves it alone can only
 /// be seen with a bundled app: `make dev`.

@@ -101,7 +101,7 @@ jobs:
   tsan:
     if: github.ref == 'refs/heads/main'
     name: ${{ matrix.name }}
-    timeout-minutes: 30
+    timeout-minutes: 45   # 26 with nothing of the build cached: the daemon's modules run one after another
     strategy:
       matrix:
         include:

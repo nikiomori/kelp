@@ -2,7 +2,7 @@ import AppKit
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A peeking sidebar lies over the tabs in the same window, and a tab's tracking area fires under it: the tab isn't
 /// hovered there (its agent card would hang off the panel's row). Where nothing covers it, it is.

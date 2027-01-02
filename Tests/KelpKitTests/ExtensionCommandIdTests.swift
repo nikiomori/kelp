@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension OneAtATime {
     /// An extension can't claim a command id agents may run (`UICommand.forAgents`): `ui.command` would hand agents what its

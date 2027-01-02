@@ -7,7 +7,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // A web page beside the chats: the wall between them, and the chats' list as a strip.
 

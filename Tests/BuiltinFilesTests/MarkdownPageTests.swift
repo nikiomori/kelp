@@ -9,7 +9,7 @@ import WorkbenchKit
 @testable import BuiltinFiles
 @testable import DesignKit
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A Markdown file's tab, which opens on the page it reads as.
 extension OneAtATime {

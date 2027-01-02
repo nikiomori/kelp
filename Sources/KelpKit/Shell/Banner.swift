@@ -159,10 +159,10 @@ package enum Banner {
         (stack?.arrangedSubviews ?? []).compactMap { $0 as? BannerCard }.filter { !$0.leaving }
     }
     /// Whether a banner shows, which is when Dismiss Banner can be chosen.
-    static var showing: Bool { !cards.isEmpty }
+    @_spi(Window) public static var showing: Bool { !cards.isEmpty }
     /// Closes the newest banner, for the keyboard: a banner's ✕ shows only under the pointer, and one that stays until
     /// closed had no other way out.
-    static func dismissTop() { cards.first?.dismiss() }
+    @_spi(Window) public static func dismissTop() { cards.first?.dismiss() }
 
     private static func find(_ id: NSUserInterfaceItemIdentifier, in view: NSView) -> NSView? {
         if view.identifier == id { return view }

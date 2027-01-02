@@ -8,7 +8,7 @@ import WebKit
 
 @testable import AppTestKit
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A Word file's bar has its zoom, which changes the page Quick Look draws. Its lines break anew as it grows, so it has
 /// no Fit.

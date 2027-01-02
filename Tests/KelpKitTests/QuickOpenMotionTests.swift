@@ -4,7 +4,7 @@ import TestSupport
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Quick Open comes in growing a little about its top as its window fades in, shadow and all, and goes quicker,
 /// shrinking a little as it fades out, and only then leaves the screen. Its field takes the keys at once, and opening it

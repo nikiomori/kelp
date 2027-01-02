@@ -8,7 +8,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinTasks
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A task's notes and steps are written on its page in place (`TaskWords`), over a real daemon and its files.
 extension AppOfItsOwn {

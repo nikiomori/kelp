@@ -8,7 +8,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinServers
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// This Mac's projects under its heading: one with a chat (Atlas), one with nothing under it (Beta); then a folded
 /// server (beet) whose project doesn't show, and a server (kale) with its project showing; and Chats in its own list

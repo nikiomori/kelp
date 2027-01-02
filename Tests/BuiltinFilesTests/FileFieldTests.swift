@@ -9,7 +9,7 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BuiltinFiles
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The words of a page written on inside another built-in's page (`FileField`), over a real daemon: the first ones make
 /// the file, they save themselves, and what an agent writes meanwhile comes in.

@@ -5,9 +5,9 @@ import DesignKit
 import SwiftUI
 import WorkbenchKit
 
-struct ExtensionInfo: Identifiable {
-    let id: String, name: String, description: String, version: String, icon: String
-    let builtin: Bool
+@_spi(Window) public struct ExtensionInfo: Identifiable {
+    @_spi(Window) public let id: String, name: String, description: String, version: String, icon: String
+    @_spi(Window) public let builtin: Bool
     /// Whether the extension can't be turned off (because the IDE needs it).
     var essential = false
     var path: URL?
@@ -35,17 +35,17 @@ package final class ExtensionRegistry {
         self.app = app
         follow()
     }
-    private(set) var extensions: [ExtensionInfo] = []
+    package private(set) var extensions: [ExtensionInfo] = []
     private(set) package var all = Contributions()
     /// Every setting's row, by its key (when two sections declare a setting, the first section's row). Anything that
     /// needs a setting's default, range, names or choices reads it here.
     private(set) var specs: [String: SettingSpec] = [:]
     /// Bumped on every reload so views can refresh.
-    private(set) var revision = 0
+    package private(set) var revision = 0
     private(set) var disabledLoaded: Set<String> = []
     @ObservationIgnored private var watcher: FileWatcher?
 
-    static var userDir: URL { Paths.extensions }
+    @_spi(Window) public static var userDir: URL { Paths.extensions }
     /// Whether the daemon found each required tool (`requires`) on its login-shell PATH, as command → found. A tool not
     /// asked about yet counts as there, because the daemon may still be reading that PATH, which takes seconds. Each
     /// reload asks again, so a tool installed meanwhile counts, and an answer that changes anything reloads.
@@ -72,7 +72,7 @@ package final class ExtensionRegistry {
     /// extension that runs commands waited.
     private(set) var loadedWithoutState = false
 
-    func reload() {
+    @_spi(Window) public func reload() {
         loadedWithoutState = !app.uiState.loaded
         var infos: [ExtensionInfo] = []
         var merged = Contributions()
@@ -187,7 +187,7 @@ package final class ExtensionRegistry {
     }
 
     /// Live reload while someone (often an agent) edits an extension.
-    func watch() {
+    @_spi(Window) public func watch() {
         try? FileManager.default.createDirectory(at: Self.userDir, withIntermediateDirectories: true)
         let pending = Debounce()
         // FileWatcher delivers on the main thread
@@ -212,14 +212,14 @@ package final class ExtensionRegistry {
     /// Every built-in's marks on a row (`RowMark`), in load order.
     package func rowMarks(_ row: SidebarItem.Kind) -> [RowMark] { all.rowMarks.flatMap { $0(row) } }
 
-    func tabProvider(for uri: String) -> TabProvider? {
+    @_spi(Window) public func tabProvider(for uri: String) -> TabProvider? {
         let scheme = TabURI.scheme(uri)
         if scheme == "ext", viewInfo(uri) == nil { return nil }   // its extension is off or gone
         return all.tabs.first { $0.schemes.contains(scheme) }
     }
 
     /// The name and icon of a page that is a screen of its own (`TabProvider.ownScreen`); nil for any other page.
-    func ownScreen(_ uri: String) -> (title: String, icon: NSImage?)? {
+    @_spi(Window) public func ownScreen(_ uri: String) -> (title: String, icon: NSImage?)? {
         guard let provider = tabProvider(for: uri), provider.ownScreen else { return nil }
         let look = provider.placeholder?(uri)
         return (look?.title ?? uri, look?.icon)
@@ -237,7 +237,7 @@ package final class ExtensionRegistry {
         }
     }
 
-    func command(_ id: String) -> CommandSpec? { all.commands.first { $0.id == id } }
+    @_spi(Window) public func command(_ id: String) -> CommandSpec? { all.commands.first { $0.id == id } }
     /// Returns the key for command `id`. settings.json's `keys` override the command's own (`""` means no key), and
     /// `fallback` serves an id that isn't a registered command (the menus' own items). Every menu and list that shows a
     /// key reads it here, so a rebound key shows the same everywhere.

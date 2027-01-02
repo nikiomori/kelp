@@ -5,7 +5,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private func chat(_ id: String, in workspace: String, at: TimeInterval, allows: String? = "npm test commands")
     -> Session

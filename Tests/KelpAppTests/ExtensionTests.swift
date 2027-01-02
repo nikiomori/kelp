@@ -12,7 +12,7 @@ import WorkbenchKit
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private func folder(_ files: [String: String]) throws -> URL {
     _ = testHome

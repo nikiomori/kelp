@@ -9,7 +9,7 @@ import Testing
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinTasks
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // How the inspector panels' parts answer the pointer and keep their room.
 

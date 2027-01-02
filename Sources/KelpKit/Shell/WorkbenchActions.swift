@@ -14,9 +14,9 @@ extension Workbench {
     /// The editor area that has the keyboard, which is the one of the workspace on screen. It is nil while a page is on
     /// screen or a page's own window, a Mini window or the web page beside the chats has the keyboard. Then whatever
     /// acts on tabs waits until a workspace is back, instead of reaching into another window.
-    var editor: EditorArea? { placeInFront ? nil : editorInSight }
+    @_spi(Window) public var editor: EditorArea? { placeInFront ? nil : editorInSight }
     /// The same, also while the web page beside it has the keyboard.
-    var editorInSight: EditorArea? { chatsInSight ? editorOnScreen : nil }
+    @_spi(Window) public var editorInSight: EditorArea? { chatsInSight ? editorOnScreen : nil }
     /// The same, also while a web page has the window to itself.
     private var editorOnScreen: EditorArea? {
         keyPageWindow == nil && keyMini == nil && (page == nil || inOwnWindow(workspaceId))
@@ -71,7 +71,7 @@ extension Workbench {
 
     /// With `comes` false the chats stay out of sight behind a page that has the window: the user didn't ask for the
     /// workspace, but the one there closed.
-    func show(workspace id: String, remember: Bool = true, comes: Bool = true) {
+    @_spi(Window) public func show(workspace id: String, remember: Bool = true, comes: Bool = true) {
         revealMain()
         let own = inOwnWindow(id)
         if comes { showChats(of: id) }
@@ -103,7 +103,7 @@ extension Workbench {
     }
     func go(to index: Int) { go(history.go(to: index)) }
 
-    func goBack(_ step: Int) {
+    @_spi(Window) public func goBack(_ step: Int) {
         guard let index = visit(step) else {
             NSSound.beep()
             return
@@ -210,7 +210,7 @@ extension Workbench {
         return new > old
     }
 
-    func showWorkspace(offset: Int) {
+    @_spi(Window) public func showWorkspace(offset: Int) {
         let all = workspacesInOrder
         guard !all.isEmpty else {
             NSSound.beep()
@@ -220,7 +220,7 @@ extension Workbench {
         show(workspace: all[index].id)
     }
 
-    func showWorkspace(number: Int) {
+    @_spi(Window) public func showWorkspace(number: Int) {
         let all = workspacesInOrder
         guard all.indices.contains(number - 1) else {
             NSSound.beep()
@@ -230,7 +230,7 @@ extension Workbench {
     }
 
     /// Closes the chat, wherever it is. The screen you're on stays.
-    func closeChat(session id: String) {
+    @_spi(Window) public func closeChat(session id: String) {
         if let wid = app.session(id)?.worktreeId { window?.editors.closeChat(id, workspace: wid) }
     }
 
@@ -261,7 +261,7 @@ extension Workbench {
 
     /// The sessions the sidebar lists. A session a built-in keeps out of sight (a run hidden in the Run menu) isn't
     /// listed.
-    var shownSessions: [Session] {
+    @_spi(Window) public var shownSessions: [Session] {
         let hidden = keptHidden, inTab = Set(app.uiState.strings(Session.inTabKey))
         return app.sessions.filter { !hidden.contains($0.id) && !isOnLine($0, inTab: inTab) }
     }
@@ -296,7 +296,7 @@ extension Workbench {
         open(TabURI.session(sid), workspace: app.session(sid)?.worktreeId)
     }
 
-    func addProject() {
+    @_spi(Window) public func addProject() {
         // A new folder made here becomes a new project (Kelp asks whether to `git init` it). Clone and SSH are their
         // own commands.
         let panel = NSOpenPanel()
@@ -327,7 +327,7 @@ extension Workbench {
 
     /// Shows the project for a folder dropped on the Dock icon or the sidebar, opened with `open -a Kelp .`, or picked
     /// in Add Project. A new project is added first, and a folder inside a repository adds the repository.
-    func addProject(path: String, profile: String? = nil) {
+    @_spi(Window) public func addProject(path: String, profile: String? = nil) {
         Task { await add(path: path, profile: profile) }
     }
 

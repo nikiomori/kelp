@@ -2,7 +2,7 @@ import AppKit
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Recording a shortcut takes only the keys typed in Settings: a key for another window goes there and ends the
 /// recording, and so does Settings stop being key. Neither window is ever shown.

@@ -37,7 +37,7 @@ extension Workbench {
 
     /// ⌘N. At a web page it asks for the task first, on the line that finds pages and chats too, where Return alone
     /// starts the chat as ever. With the keys in the chats, or with nothing to start, it doesn't ask.
-    func askNewChat() {
+    @_spi(Window) public func askNewChat() {
         guard placeInFront, !app.repos.isEmpty, app.catalog.startable != nil, let place else { return newChat() }
         place.newChat()
     }
@@ -45,7 +45,7 @@ extension Workbench {
     /// ⇧⌘N makes a group: a screen of its own under a heading, with nothing on it yet. Its empty screen offers an
     /// agent, a terminal or a file, as "+" does. The group lives while it's on screen (`WorkspaceActions.left`), and
     /// its first prompt names it.
-    func newGroup(repo: String? = nil) {
+    @_spi(Window) public func newGroup(repo: String? = nil) {
         Task {
             guard let rid = await project(repo) else { return }
             if let id = await app.call(WorkspaceCreate(repoId: rid))?.id { show(workspace: id) }
@@ -54,7 +54,7 @@ extension Workbench {
 
     /// New Chat in New Group, and a click on an agent with ⌘ held (`EditorArea.startAgent`): the group ⇧⌘N makes with
     /// the agent already started in it, one step where there were two.
-    func newChatInGroup(repo: String? = nil, agent: String? = nil) {
+    @_spi(Window) public func newChatInGroup(repo: String? = nil, agent: String? = nil) {
         Task { await newChatInGroup(repo: repo, (agent ?? app.catalog.startable).map { StartOrder(agent: $0) }) }
     }
     /// The same with what the empty workspace's page asks for. Returns whether its agent started.
@@ -67,7 +67,7 @@ extension Workbench {
     /// ⌃⌘N, and Own Branch on a group's empty screen, make the same with code of its own: a new branch from the
     /// project's base, in its own folder. The first prompt names both. A .kelp.yaml not yet trusted asks once the
     /// screen is there, so its setup waits for nobody.
-    func newBranch(repo: String? = nil) {
+    @_spi(Window) public func newBranch(repo: String? = nil) {
         Task {
             guard let rid = await project(repo), let made = await app.call(WorktreeCreate(repoId: rid)) else { return }
             let id = made.worktree.id
@@ -78,7 +78,7 @@ extension Workbench {
 
     /// ⌥⌃⌘N, "New Group on Branch…", shows the sheet (`NewChatSheet`) that picks a new branch by name, an existing
     /// branch, or a pull request, and the agent to start on it.
-    func newBranchAsking(repo: String? = nil) {
+    @_spi(Window) public func newBranchAsking(repo: String? = nil) {
         Task {
             guard let rid = await project(repo) else { return }
             let worktree = app.openWorkspaces.first { $0.repoId == rid }, base = app.repo(rid)?.baseBranch ?? "main"

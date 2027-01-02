@@ -7,7 +7,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 extension OneAtATime {
     /// Once the panes are yours, a file ⌘-clicked in a terminal opens as a tab in the pane on the terminal's right: the

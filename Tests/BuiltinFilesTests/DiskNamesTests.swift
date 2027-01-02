@@ -5,7 +5,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A remote project's disk is its host's, and what's chosen there goes aside on it: the Disk Usage tab doesn't say
 /// "this Mac" or "Trash" of it.

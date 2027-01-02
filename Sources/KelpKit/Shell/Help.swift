@@ -198,7 +198,7 @@ package enum Help {
 
     /// The guide's file. It is written next to the user's settings when opened, so it always matches this version, its
     /// language and its keys. When it can't be written, the old file opens as it was, with a banner saying why.
-    static func file(_ keys: ExtensionRegistry) -> URL {
+    @_spi(Window) public static func file(_ keys: ExtensionRegistry) -> URL {
         do { try guide(keys).write(to: location, atomically: true, encoding: .utf8) } catch {
             let why = error.localizedDescription
             Banner.show(String(localized: "Couldn’t write \(location.path): \(why)"), style: .error)

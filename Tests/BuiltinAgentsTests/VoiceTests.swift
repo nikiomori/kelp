@@ -7,7 +7,7 @@ import os
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // Talking with an agent: what is heard in the field, and how a call goes. The microphone, the voice and who speaks
 // for the agent are stand-ins: nothing here listens or makes a sound.

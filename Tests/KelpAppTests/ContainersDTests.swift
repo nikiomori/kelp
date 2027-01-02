@@ -7,7 +7,7 @@ import Testing
 @testable import BuiltinAgents
 @testable import BuiltinFiles
 @testable import BuiltinTasks
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// An account's row says whether it is logged in, from what each agent leaves in the account's folder: Codex its
 /// auth.json, Claude Code its account named in .claude.json. Another agent's, or an empty folder, isn't.

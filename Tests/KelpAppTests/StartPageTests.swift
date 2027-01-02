@@ -5,7 +5,7 @@ import SwiftUI
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A part of the start page that hides (Templates once the last is deleted, the plan warning, Run) leaves its picture
 /// fading where it stood while the parts after it slide up; one that stays leaves none, and under Reduce Motion

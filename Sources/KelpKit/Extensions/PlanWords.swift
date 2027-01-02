@@ -15,9 +15,9 @@ package struct PlanWords {
     let warning: @MainActor (_ agent: String, _ name: String, _ others: [String]) -> (text: String, instead: String?)?
     /// The second line on the row of a session that a plan limit stopped, or that goes on at the reset ("Limit:",
     /// "resets 3pm").
-    let rowLine: @MainActor (Session) -> (word: String, text: String)?
+    @_spi(Window) public let rowLine: @MainActor (Session) -> (word: String, text: String)?
     /// The session's title where it's listed under the chat that started it: "Claude Code hit its 5-hour limit".
-    let title: @MainActor (_ name: String, Session) -> String
+    @_spi(Window) public let title: @MainActor (_ name: String, Session) -> String
     /// The text of its notification, such as "5 hours · resets 3:40pm".
     let banner: @MainActor (LimitHit) -> String
 

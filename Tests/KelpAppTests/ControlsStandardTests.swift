@@ -7,7 +7,7 @@ import Testing
 @testable import BuiltinAgents
 @testable import BuiltinFiles
 @testable import DesignKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // Controls where they're used: a segmented choice dips where it's pressed, a filter field follows Text size.
 

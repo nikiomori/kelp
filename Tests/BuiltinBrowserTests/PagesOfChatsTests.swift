@@ -7,7 +7,8 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // Each chat keeps the pages it opened, as tabs beside it. One of them shows in the pages' half once it's chosen, and
 // that half goes along with the chats from then on. The user's own tabs are in a list of their own.

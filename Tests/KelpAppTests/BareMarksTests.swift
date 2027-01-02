@@ -8,7 +8,8 @@ import Testing
 @testable import BuiltinDatabases
 @testable import BuiltinIssues
 @testable import BuiltinWork
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 @MainActor private func tree(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(tree) }
 

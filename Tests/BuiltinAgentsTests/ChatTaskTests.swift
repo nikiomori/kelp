@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private let brief = TaskBrief(title: "Share a station", words: "Send it as a link.", wrote: "let’s share them")
 private let told = "It is done when: it opens.\n\nkelp tree draft \"Where?\""

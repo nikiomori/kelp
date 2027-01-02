@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinBots
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The window that helps with OpenBot's switch, which stays over OpenBot.
 

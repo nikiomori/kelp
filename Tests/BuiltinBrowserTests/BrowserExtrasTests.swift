@@ -9,7 +9,8 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 @MainActor private func browser() throws -> (AppModel, MainWindowController, BrowserPlace) {
     _ = testHome

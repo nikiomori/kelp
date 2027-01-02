@@ -274,7 +274,7 @@ final class TabButton: NSControl, NSDraggingSource {
         // A run's tab has its icon in the run's colour (from the Run menu), since the tab has no capsule to light.
         face.logo.contentTintColor = item?.run ?? quiet(selected || lit ? .labelColor : .secondaryLabelColor)
         speaker.contentTintColor = quiet(selected && item?.sound == .playing ? .labelColor : .secondaryLabelColor)
-        face.alphaValue = status == .paused ? SidebarCell.pausedLogo : 1
+        face.alphaValue = status == .paused ? RowMarks.pausedLogo : 1
         showGlow()   // else no plate, under the pointer either: the title brightens
         if let content {
             line.show(selected ? (groupFocused ? .solid : .dotted) : item?.line ?? .none, under: title, in: content)

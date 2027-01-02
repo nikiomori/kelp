@@ -7,11 +7,11 @@ import WorkbenchKit
 /// `kelp://` links (from a browser, a script, another app). Looking things up is free; adding a project, or opening a
 /// file outside them, asks first.
 @MainActor
-struct KelpLinks {
+@_spi(Window) public struct KelpLinks {
     let app: AppModel
-    init(_ app: AppModel) { self.app = app }
+    package init(_ app: AppModel) { self.app = app }
 
-    func handle(_ url: URL) {
+    package func handle(_ url: URL) {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let id = url.pathComponents.dropFirst().first ?? ""
         switch url.host {
@@ -132,7 +132,7 @@ struct UIRequests {
                 guard path.lowercased().hasSuffix(".png") else {
                     return Banner.show(String(localized: "A window’s picture is a .png file."), style: .error)
                 }
-                AppDelegate.snap(shotWindow, to: path, covering: PrivateView.places(in: shotWindow))
+                WindowShot.save(shotWindow, to: path, covering: PrivateView.places(in: shotWindow))
                 return
             }
             guard let command = app.extensions.command(id) else {

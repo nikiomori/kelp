@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Text for "the agent" (Send to Agent, Fix with Agent, findings) goes by one rule: agents only, never a reviewer
 /// (marked by its role, whatever its title says), the one the user was last with, else the only one.

@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// While a terminal's program waits for a password, typing there is hidden from other apps and a lock at the pane's top
 /// right says so; once the line is sent both go. A terminal made while it waits (shown again after it let go) hides

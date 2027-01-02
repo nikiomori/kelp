@@ -30,7 +30,7 @@ package struct FileHome: Equatable {
     }
 
     /// Whether `path` is a folder (true), a file (false), or nothing there (nil): what Finder or a drop hands Kelp.
-    static func isFolder(_ path: String) -> Bool? {
+    @_spi(Window) public static func isFolder(_ path: String) -> Bool? {
         var folder: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &folder) ? folder.boolValue : nil
     }

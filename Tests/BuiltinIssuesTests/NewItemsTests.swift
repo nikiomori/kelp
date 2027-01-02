@@ -6,7 +6,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinIssues
 @testable import DesignKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // New pull requests and issues: what counts as new, until when, and where the panel shows it.
 

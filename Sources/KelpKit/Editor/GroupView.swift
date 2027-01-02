@@ -3,12 +3,12 @@ import DesignKit
 
 /// One editor group: its tab strip over the selected tab's content. Dropping a tab on an edge splits the group.
 @MainActor
-final class GroupView: NSView {
-    let groupId: String
+@_spi(Window) public final class GroupView: NSView {
+    package let groupId: String
     let strip = TabStrip()
     let pages = PagesRow()   // the web pages of the chat in front
     var strips: [TabStrip] { [strip, pages.strip] }
-    let container = NSView()   // what shows the selected tab
+    package let container = NSView()   // what shows the selected tab
     let hint = DropHint()
     private(set) weak var shown: NSView?
     /// A glow along the inside of the content's edges when the tab's agent calls for you (it clears once you've looked
@@ -74,7 +74,7 @@ final class GroupView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    override func layout() {
+    public override func layout() {
         super.layout()
         outline.needsDisplay = true
     }
@@ -135,13 +135,13 @@ final class GroupView: NSView {
     /// A file dropped on a tab of this group (`TabButton`) or on its agent's sidebar row. On the tab in front, which
     /// spring-loading brings a held one to, it lands as on the pane: the pane's own drop when it takes one (an agent's
     /// types the path), else the group's. On another tab it lands on the group, where it opens, as it did before.
-    func drop(_ drag: NSDraggingInfo, inFront: Bool) -> Bool {
+    package func drop(_ drag: NSDraggingInfo, inFront: Bool) -> Bool {
         let carried = Set(drag.draggingPasteboard.types ?? [])
         let pane = inFront ? shown.flatMap { carried.isDisjoint(with: $0.registeredDraggedTypes) ? nil : $0 } : nil
         return (pane ?? self).performDragOperation(drag)
     }
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+    public override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
+    public override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         guard sender.draggingPasteboard.string(forType: .kelpTab) != nil else {
             guard !sender.draggingPasteboard.fileURLs.isEmpty else { return [] }
             showHint(nil)
@@ -157,11 +157,11 @@ final class GroupView: NSView {
         showHint(side, side == nil ? giftTab?(sender.draggingPasteboard) : nil)
         return .move
     }
-    override func draggingExited(_ sender: NSDraggingInfo?) {
+    public override func draggingExited(_ sender: NSDraggingInfo?) {
         hint.hide()
         showOuterHint?(nil)
     }
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    public override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         hint.hide()
         showOuterHint?(nil)
         guard let id = sender.draggingPasteboard.string(forType: .kelpTab) else {
@@ -217,7 +217,7 @@ package final class DropHint: NSView {
         show(Self.across(pane.bounds), as: look)
     }
 
-    func show(_ place: NSRect, as look: Look = .over) {
+    @_spi(Window) public func show(_ place: NSRect, as look: Look = .over) {
         leaving = false
         if isHidden || look != self.look { colour(look, at: isHidden ? 0 : Motion.fast) }
         if isHidden {

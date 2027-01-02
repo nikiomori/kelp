@@ -255,7 +255,7 @@ private struct RelaunchRow: View {
                         Banner.show(String(localized: "Save your files, then relaunch."))
                         return
                     }
-                    AppDelegate.relaunch()
+                    NSApp.sendAction(#selector(AppActions.relaunch), to: nil, from: nil)
                 }
             }
         }

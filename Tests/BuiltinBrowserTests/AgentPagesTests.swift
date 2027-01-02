@@ -6,7 +6,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// An agent's page marks its row: lit after an action, in the agent's colour; grey once that's past; the user's when
 /// they take it; gone with the page. A subagent's lights its dot and its tab.

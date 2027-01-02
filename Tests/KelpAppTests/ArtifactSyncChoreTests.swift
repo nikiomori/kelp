@@ -9,7 +9,7 @@ import WorkbenchKit
 @testable import BuiltinAgents
 @testable import BuiltinFiles
 @testable import BuiltinRoutines
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The nightly artifact sync is Kelp's own chore: it shows in no project's list and on no Routines tab, Artifacts
 // Overview's bar says how it went, and its chat opens where you are.

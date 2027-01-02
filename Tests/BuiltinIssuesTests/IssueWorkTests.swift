@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension AppOfItsOwn {
     /// An issue started on a branch of its own gets the project's .kelp.yaml setup as New Group on Branch… does: not

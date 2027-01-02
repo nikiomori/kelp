@@ -5,7 +5,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// WebKit pages load slowly under a parallel run's load, so this one runs alone, as the other pages' tests do.
 extension OneAtATime {

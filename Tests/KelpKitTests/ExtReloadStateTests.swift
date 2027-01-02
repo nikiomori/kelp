@@ -4,7 +4,7 @@ import TestSupport
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension OneAtATime {
     /// What `kelp ext reload` reads back: each load of the extensions is counted, and an extension that runs commands

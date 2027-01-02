@@ -9,7 +9,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import DesignKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// What was used on each of the last `days`: more models, projects and chats than there are colours, the first the
 /// most, some of them too little for a colour, and one that has no price. One more model was not used at all.

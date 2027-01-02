@@ -10,7 +10,7 @@ import Testing
 @testable import BuiltinAgents
 @testable import BuiltinFiles
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A model with every built-in's settings, for Settings' screens drawn in a window.
 @MainActor private func settingsModel() -> AppModel {

@@ -3,13 +3,13 @@ import Foundation
 
 extension Workbench {
     /// Closes a web page's tab from its row, the same way. It goes by the tab's id, because two tabs can show one page.
-    func closePage(_ tab: String, workspace: String) {
+    @_spi(Window) public func closePage(_ tab: String, workspace: String) {
         (window?.editors.area(workspace) ?? area(workspace))?.closeTab(tab)
     }
 
     /// Brings a web page's tab to the front (a click on its row), with the keys in the page. While web pages are in
     /// sight without the chats it has the window to itself, unless only its pane can show it.
-    func showPage(_ tab: String, workspace: String) {
+    @_spi(Window) public func showPage(_ tab: String, workspace: String) {
         let isWhole = hasPageBeside(workspace)
         if sight == .both { webHasKeys = false }   // its group's chat won't take the keys back from it a turn later
         area(workspace, comes: !isWhole)?.select(tab)
@@ -23,7 +23,7 @@ extension Workbench {
     package func showSmallPage(_ tab: String, workspace: String) { editors?.area(workspace)?.select(tab) }
 
     /// Mutes or unmutes a web page from its row.
-    func toggleSound(page tab: String, workspace: String) {
+    @_spi(Window) public func toggleSound(page tab: String, workspace: String) {
         window?.editors.area(workspace)?.toggleSound(tab)
     }
 

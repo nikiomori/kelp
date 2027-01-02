@@ -9,7 +9,7 @@ import WebKit
 @testable import AppTestKit
 @testable import BuiltinBrowser
 @testable import Daemon
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private let store = "ponmlkjihgfedcbaponmlkjihgfedcbb"
 

@@ -53,7 +53,7 @@ extension Workbench {
     }
 
     /// What `pasteboard` brings a chat: what is dragged now, or the page whose tab it is.
-    func gift(on pasteboard: NSPasteboard) -> ChatGift? {
+    @_spi(Window) public func gift(on pasteboard: NSPasteboard) -> ChatGift? {
         if pasteboard.types?.contains(.chatGift) == true { return gift }
         return pasteboard.string(forType: .kelpTab).flatMap { editor?.contents[$0] as? ChatGift }
     }

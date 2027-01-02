@@ -7,7 +7,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private let pages = [["Alpha beta", "gamma delta"], ["Nothing here"], ["ALPHA again", "f(x) + a.b"]]
 

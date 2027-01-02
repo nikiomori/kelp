@@ -4,12 +4,12 @@ import AppKit
 import DesignKit
 
 @MainActor
-final class PullSign: NSView {
+@_spi(Window) public final class PullSign: NSView {
     /// Where it comes from: the page's left edge, where the agent's logo stands, or the chats' right one.
-    enum Side { case left, right }
+    @_spi(Window) public enum Side: Sendable { case left, right }
 
     /// How far it is pulled, and how much of its name shows.
-    struct Stand: Equatable {
+    @_spi(Window) public struct Stand: Equatable {
         /// The fingers' way after which letting go goes there: about twice that of a swipe back.
         static let enough: CGFloat = 320
         /// Back under this it no longer would, so a finger that trembles at the end doesn't switch it.
@@ -35,14 +35,14 @@ final class PullSign: NSView {
     private static let radius: CGFloat = 24, reach: CGFloat = 64, nameAt: CGFloat = 20, mostName: CGFloat = 200
     /// Its ring, in from its edge, and what its shadow needs round it.
     private static let ringIn: CGFloat = 3.5, room: CGFloat = 14
-    static let size = CGSize(
+    package static let size = CGSize(
         width: Card.gap + reach * 1.04 + 2 * nameAt + mostName + room, height: 2 * (radius + room))
 
     private let side: Side
     private let disc = CALayer(), tint = CALayer(), lit = CALayer(), track = CAShapeLayer(), ring = CAShapeLayer()
     private let icon = NSImageView(), name = NSTextField(labelWithString: "")
     /// Goes where it says, and hears how it stands with each frame.
-    var go: () -> Void = {}, onMove: (Stand) -> Void = { _ in }
+    package var go: () -> Void = {}, onMove: (Stand) -> Void = { _ in }
     var haptics: NSHapticFeedbackPerformer = NSHapticFeedbackManager.defaultPerformer
     /// Whether the fingers have it, whether letting go now goes there, and whether the trackpad told so.
     private(set) var isPulled = false, isReady = false
@@ -51,7 +51,7 @@ final class PullSign: NSView {
     private(set) var shown = Stand() { didSet { if shown != oldValue { place() } } }
     private var aim = Stand(), ticks: CADisplayLink?, ticked: CFTimeInterval = 0
 
-    init(_ side: Side) {
+    package init(_ side: Side) {
         self.side = side
         super.init(frame: NSRect(origin: .zero, size: Self.size))
         wantsLayer = true
@@ -74,10 +74,10 @@ final class PullSign: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
     /// What is under it is the page's, or the chat's.
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    public override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     /// Where it goes: a chat or a page. `isDimmed`: as a paused agent's logo is.
-    func show(_ image: NSImage?, _ words: String, isDimmed: Bool = false) {
+    package func show(_ image: NSImage?, _ words: String, isDimmed: Bool = false) {
         icon.image = image
         icon.alphaValue = isDimmed ? Metrics.unavailable : 1
         name.stringValue = words
@@ -87,7 +87,7 @@ final class PullSign: NSView {
     // MARK: the fingers
 
     /// They went so far since they came down.
-    func pull(by travel: CGFloat) {
+    package func pull(by travel: CGFloat) {
         isPulled = true
         let was = isReady
         isReady = travel >= (was ? Stand.less : Stand.enough)
@@ -99,7 +99,7 @@ final class PullSign: NSView {
         move(to: Stand(travel: travel, label: isReady ? 1 : 0))
     }
     /// They let go: far enough out, it goes there, or else it springs back.
-    func letGo() {
+    package func letGo() {
         guard isPulled else { return }
         guard isReady else {
             isPulled = false
@@ -194,8 +194,8 @@ final class PullSign: NSView {
         name.alphaValue = stand.label
         icon.contentTintColor = stand.label > 0.5 ? .cardGround : .labelColor   // a symbol, on the ground it has then
     }
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() {
+    public override var wantsUpdateLayer: Bool { true }
+    public override func updateLayer() {
         let floats = NSShadow.floating
         CATransaction.still {
             disc.backgroundColor = NSColor.cardGround.cgColor
@@ -208,7 +208,7 @@ final class PullSign: NSView {
             ring.strokeColor = NSColor.inkGround.cgColor
         }
     }
-    override func viewDidChangeEffectiveAppearance() {
+    public override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
     }

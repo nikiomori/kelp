@@ -8,9 +8,9 @@ import DesignKit
 package final class DockIcon {
     private let app: AppModel
     private let view = DockFaceView()
-    init(app: AppModel) { self.app = app }
+    @_spi(Window) public init(app: AppModel) { self.app = app }
 
-    func start() {
+    @_spi(Window) public func start() {
         if AppIcon.canChoose { followChoice() }
         track(owner: self) { [app] in
             Self.face(app)
@@ -51,7 +51,7 @@ package final class DockIcon {
 
     /// Returns the menu shown on a right-click on the icon, which lists the agents waiting for you, as Mail's Dock menu
     /// offers what's new. A permission can be answered from here without Kelp coming forward, as from its banner.
-    func menu() -> NSMenu {
+    @_spi(Window) public func menu() -> NSMenu {
         let menu = NSMenu()
         for s in AttentionQueue(app).sessions { add(s, to: menu) }
         let busy = Self.onSidebar(app).filter { $0.isChat && $0.shownStatus == .working }.count

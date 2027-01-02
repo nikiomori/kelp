@@ -5,7 +5,7 @@ import DesignKit
 /// Clones a repository by URL in a sheet that does the work in place. The sheet shows git's progress and its error,
 /// and Cancel stops the clone and removes the half-made folder.
 @MainActor
-final class CloneSheet: SheetController, NSTextFieldDelegate {
+@_spi(Window) public final class CloneSheet: SheetController, NSTextFieldDelegate {
     private let field = NSTextField()
     private let dest = NSTextField()
     private lazy var choose = NSButton(title: String(localized: "Choose…"), target: self, action: #selector(pick))
@@ -21,7 +21,7 @@ final class CloneSheet: SheetController, NSTextFieldDelegate {
 
     /// Shows the sheet. With `start`, it is filled in and begun at once (for the snapshot dev aid, because a background
     /// app's sheet gets no keys).
-    static func show(_ app: AppModel, start text: String? = nil) {
+    package static func show(_ app: AppModel, start text: String? = nil) {
         let sheet = CloneSheet(app: app)
         guard sheet.begin(ended: { shown = nil }) else { return }
         shown = sheet
@@ -79,7 +79,7 @@ final class CloneSheet: SheetController, NSTextFieldDelegate {
         window?.initialFirstResponder = field
     }
 
-    func controlTextDidChange(_ notification: Notification) {
+    public func controlTextDidChange(_ notification: Notification) {
         if notification.object as? NSTextField === dest { destEdited = !dest.stringValue.isEmpty } else { fill() }
     }
 

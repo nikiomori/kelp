@@ -2,7 +2,7 @@ import Foundation
 
 @testable import AppTestKit
 @testable import BuiltinRoutines
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The shell and routines.
 @objc(TestedApp) private final class TestedApp: NSObject, TestedFeatures {

@@ -298,7 +298,7 @@ struct InspectorPanelsRow: View {
     var body: some View {
         let settings = app.settings
         let hidden = Set(settings[SettingKeys.hiddenPanels] ?? [])
-        let panels = InspectorController.ordered(app)
+        let panels = PanelSpec.ordered(app)
         VStack(alignment: .leading, spacing: Metrics.gapWide) {
             title
             ForEach(panels, id: \.id) { panel in

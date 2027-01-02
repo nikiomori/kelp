@@ -7,7 +7,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The chat for who doesn't see it or doesn't point: what an assistive app reads, and what a right click offers.
 

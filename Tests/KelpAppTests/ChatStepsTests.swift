@@ -7,7 +7,7 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // What a run of tools leads to in the chat view: the pictures the agent looked at, and the artifact pages it used.
 

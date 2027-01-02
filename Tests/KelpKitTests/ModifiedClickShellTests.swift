@@ -6,7 +6,7 @@ import Testing
 import WorkbenchKit
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A tab with nothing in it, which closes when asked.
 @MainActor private final class PlainTab: TabContent {

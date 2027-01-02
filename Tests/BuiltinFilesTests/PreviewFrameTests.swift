@@ -9,7 +9,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// Views in windows that are never shown, kept, as a view only holds its window weakly.
 @MainActor

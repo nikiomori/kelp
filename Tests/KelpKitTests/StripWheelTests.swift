@@ -2,7 +2,7 @@ import AppKit
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A mouse wheel's turn over a tab strip that overflows moves its tabs sideways: down to the right, up to the left,
 /// never past either end. A strip whose tabs all fit doesn't move.

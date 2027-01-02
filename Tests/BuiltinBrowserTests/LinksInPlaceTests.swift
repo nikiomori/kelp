@@ -7,7 +7,7 @@ import WebKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // A link that wants a new tab, on one of several pages shown together, opens in that page's place, and Back brings the
 // page back there.

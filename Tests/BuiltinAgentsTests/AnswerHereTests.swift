@@ -6,7 +6,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 private func chat(
     _ id: String, _ status: AgentStatus = .waiting, asks summary: String = "", choices: [String]? = nil,

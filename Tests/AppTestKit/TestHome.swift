@@ -4,7 +4,7 @@ import GitKit
 import TestSupport
 
 @testable import Daemon
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// KelpApp code reads `Paths` (scratch, extensions, skills) and agents' folders: the process is isolated (TestIsolation).
 let testHome: String = {

@@ -8,7 +8,7 @@ import os
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The end of a turn on the page, which the agent's status and its file tell of, one after the other.
 

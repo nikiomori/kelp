@@ -9,7 +9,8 @@ import WorkbenchKit
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 private func size(_ bytes: Int) -> String { DesignKit.bytes(bytes, file: true) }
 

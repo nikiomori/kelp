@@ -7,7 +7,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// A session of the workspace, known to the app.
 @MainActor private func session(_ rig: AppRig, _ p: SessionCreate) async throws -> Session {

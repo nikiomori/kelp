@@ -3,7 +3,7 @@ import DesignKit
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension OneAtATime {
     /// Make's words at the foot of the start page's field, after a "Make" caption: each keeps its whole width, a gap

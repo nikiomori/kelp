@@ -8,7 +8,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// An agent's page keeps nothing once its tab closes, a chat's own included: a store per chat would make each chat a new
 /// device to a site, which asks again for codes and captchas. The user's own page keeps their cookies.

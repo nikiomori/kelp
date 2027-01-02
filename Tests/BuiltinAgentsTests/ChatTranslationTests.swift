@@ -7,7 +7,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private typealias Turn = SessionConversation.Turn
 private let french = "La file d’attente était bloquée. **Les tests passent**, voir `Queue.swift`."

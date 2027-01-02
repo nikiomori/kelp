@@ -8,8 +8,9 @@ import os
 /// A template is saved from a group's row and listed on a group's empty screen. A click on it there arranges the group
 /// as the template says.
 @MainActor
-struct LayoutTemplates {
-    let app: AppModel
+@_spi(Window) public struct LayoutTemplates {
+    package let app: AppModel
+    package init(app: AppModel) { self.app = app }
 
     func all(_ repoId: String) -> [LayoutTemplate] {
         guard let saved = app.uiState[Self.key(repoId)] else { return [] }
@@ -30,7 +31,7 @@ struct LayoutTemplates {
     /// Save Layout as Template… on a group's row. It saves the group's panes and what runs in them, under a name, and
     /// replaces a template of that name (which is how a template is changed: arrange a group, save it again). A group
     /// in its own window now makes a template that opens in its own window.
-    func save(from id: String) async {
+    package func save(from id: String) async {
         guard let worktree = app.worktree(id) else { return }
         let layout = app.workbench.layouts[id]
         guard !layout.allTabs.isEmpty,

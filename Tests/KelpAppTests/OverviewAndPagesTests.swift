@@ -10,7 +10,8 @@ import WorkbenchKit
 @testable import BrowserTestKit
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // From Agents Overview to a page and back to it, by each way that goes from a project's chat and back.
 

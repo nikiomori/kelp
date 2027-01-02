@@ -6,7 +6,7 @@ import DesignKit
 
 /// Posts a banner and sets the Dock badge when an agent finishes or waits; clicking the banner opens the agent's pane.
 @MainActor
-final class Notifier: NSObject, UNUserNotificationCenterDelegate {
+@_spi(Window) public final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// Whether macOS lets Kelp show banners (false when they're turned off in System Settings).
     var allowed = true
     let center: UNUserNotificationCenter? = Bundle.main.bundleIdentifier != nil ? .current() : nil   // needs an app bundle
@@ -15,12 +15,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     var opens: [String: @MainActor () -> Void] = [:]
     /// The banner category for several sessions: Continue tells each session to go on (`notifyUser`'s `goingOn`).
     static let goOnCategory = "continueAll"
-    init(app: AppModel) {
+    package init(app: AppModel) {
         self.app = app
         super.init()
     }
 
-    func start() {
+    package func start() {
         center?.delegate = self
         // The user can answer a permission request from the banner itself, and tell an agent at its prompt what to do.
         let allow = UNNotificationAction(identifier: "allow", title: String(localized: "Allow"))
@@ -134,7 +134,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Posts what was held, the agents in one banner, after 20 s with no key, when Kelp goes back or a workspace opens.
-    func releaseHeld() {
+    package func releaseHeld() {
         quietWait?.cancel()
         quietWait = nil
         let alerts = heldAlerts

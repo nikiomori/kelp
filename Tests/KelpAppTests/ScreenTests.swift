@@ -13,7 +13,8 @@ import WorkbenchKit
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// What a window would show, without showing one: the real controllers, filled from the model, laid out in a window that
 /// is never ordered on screen. The rows are read back out of the outline the user would be looking at.

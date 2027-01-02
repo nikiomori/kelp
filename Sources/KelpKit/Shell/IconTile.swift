@@ -152,13 +152,13 @@ package enum IconTile {
     }
 
     /// A tile's colours in both appearances: the letter (at least 4.5:1 against the tint) and the tint under it.
-    struct Hue {
+    @_spi(Window) public struct Hue {
         let dark: Int, light: Int, gray: Bool
         func ink(_ dark: Bool) -> NSColor {
             NSColor(hex: dark ? self.dark : light)
         }
         /// The letter's colour in whichever appearance it's drawn in.
-        var color: NSColor { .dynamic(light: ink(false), dark: ink(true)) }
+        @_spi(Window) public var color: NSColor { .dynamic(light: ink(false), dark: ink(true)) }
         func tint(_ dark: Bool) -> NSColor {
             gray
                 ? (dark ? NSColor.white.withAlphaComponent(0.1) : NSColor.black.withAlphaComponent(0.08))
@@ -188,7 +188,7 @@ extension NSImage {
 
 extension NSImage {
     /// A copy drawn at `side` points square.
-    func resized(_ side: CGFloat) -> NSImage {
+    @_spi(Window) public func resized(_ side: CGFloat) -> NSImage {
         let img = copy() as? NSImage ?? self
         img.size = NSSize(width: side, height: side)
         return img

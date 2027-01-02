@@ -10,9 +10,9 @@ import DesignKit
 package final class GitFolders {
     private let app: AppModel
     /// Worktree id → changes (observed through AppModel).
-    var stats: [String: LineStats] { app.latest(GitEvent.self).byKey.compactMapValues(\.stats) }
+    @_spi(Window) public var stats: [String: LineStats] { app.latest(GitEvent.self).byKey.compactMapValues(\.stats) }
     /// Folder `id`'s changes, read alone: a row asks for its own, not for every folder's.
-    func stats(_ id: String) -> LineStats? { app.latest(GitEvent.self, id)?.stats }
+    @_spi(Window) public func stats(_ id: String) -> LineStats? { app.latest(GitEvent.self, id)?.stats }
     private let following: WatchedSet
     /// Each folder's changed and branch files as a set, with the lists it was made from. Every sidebar row asks
     /// `shared` on each update, so a set is made again only when its folder's status brings new lists.
@@ -49,12 +49,12 @@ package final class GitFolders {
 
     /// The branch folder `id` has out, as its last git status said. It is nil while HEAD is detached or before the
     /// status comes.
-    func branch(_ id: String) -> String? { app.latest(GitEvent.self).byKey[id]?.branches?.current }
+    @_spi(Window) public func branch(_ id: String) -> String? { app.latest(GitEvent.self).byKey[id]?.branches?.current }
 
     /// Returns the work that only a branch group's folder holds, as the daemon read it (`GitEvent.only`, `dirty`):
     /// commits that no other branch or remote has, and files not committed. It is nil when the folder isn't a branch's
     /// folder or hasn't been read yet.
-    func ownWork(_ id: String) -> (commits: Int, files: Int)? {
+    @_spi(Window) public func ownWork(_ id: String) -> (commits: Int, files: Int)? {
         guard let git = app.latest(GitEvent.self).byKey[id], let only = git.only, let dirty = git.dirty else {
             return nil
         }
@@ -65,7 +65,7 @@ package final class GitFolders {
     /// another folder of the same project changes too, each with the other folders' branches. This shows two chats
     /// building one thing two ways before their merge does. Only folders the sidebar watches count (Settings ›
     /// Appearance › Changes and pull requests).
-    func shared(_ id: String) -> [String: [String]] {
+    @_spi(Window) public func shared(_ id: String) -> [String: [String]] {
         let events = app.latest(GitEvent.self).byKey
         guard let me = app.worktree(id) else { return [:] }
         let mine = touched(id, events[id])
@@ -94,7 +94,7 @@ package final class GitFolders {
     }
 
     /// Returns a tip such as "Also changed on fix-login: App.swift, Login.swift and 2 more", one line per branch.
-    static func sharedTip(_ shared: [String: [String]]) -> String? {
+    @_spi(Window) public static func sharedTip(_ shared: [String: [String]]) -> String? {
         guard !shared.isEmpty else { return nil }
         var byBranch: [String: [String]] = [:]
         for (path, branches) in shared { for b in branches { byBranch[b, default: []].append(path) } }
@@ -151,7 +151,7 @@ extension AppModel {
         return worktrees.first { $0.repoId == id && $0.path == repo.path && !$0.archived }
     }
     /// The workspace's own git folder, when it is on a branch of its own; nil when it shares its project's folder.
-    func gitFolder(workspace id: String) -> Worktree? {
+    @_spi(Window) public func gitFolder(workspace id: String) -> Worktree? {
         guard let worktree = worktree(id), !worktree.archived, worktree.path != repo(worktree.repoId)?.path else {
             return nil
         }

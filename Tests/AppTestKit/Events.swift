@@ -1,7 +1,7 @@
 import AppKit
 import Testing
 
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 @MainActor func press(_ code: UInt16, _ letter: String, on view: NSView) throws {
     let key = try #require(

@@ -9,21 +9,23 @@ import WorkbenchKit
 @MainActor
 @Observable
 package final class Workbench {
-    @ObservationIgnored let app: AppModel
+    @ObservationIgnored @_spi(Window) public let app: AppModel
     /// The main window, once it's made (it hands itself over). Only Workbench*.swift reaches it, and the rest of the
     /// shell goes through the ways below (ArchitectureTests).
-    @ObservationIgnored weak var window: MainWindowController?
+    @ObservationIgnored @_spi(Window) public weak var window: (any ShellWindow)?
     /// Brings the sidebar in sight for a name to be typed in it.
-    func bringList() { window?.bringList() }
+    @_spi(Window) public func bringList() { window?.bringList() }
+    /// The card that says in full what a row or a tab holds (`ShellWindow.card`).
+    func card(underTabs: Bool = false) -> (any RowCard)? { window?.card(underTabs: underTabs) }
     /// The main window's editor areas, one per recent workspace.
-    var editors: EditorHost? { window?.editors }
+    @_spi(Window) public var editors: EditorHost? { window?.editors }
     /// The main window itself, which sheets, menus and the agents' cards hang off.
     package var mainWindow: NSWindow? { window?.window }
     /// Focus Mode puts the side panels away, and also what a tab adds over its content (breadcrumbs).
-    package internal(set) var inFocusMode = false
+    package var inFocusMode = false
     /// What is in sight of the window's two halves, and whether the page's has the keys while both are.
     package internal(set) var sight = Sight.chats
-    package internal(set) var webHasKeys = false {
+    package var webHasKeys = false {
         didSet {
             if webHasKeys, chatPage == nil { following.isOn = false }   // the user is at a tab of their own
             guard webHasKeys != oldValue else { return }
@@ -37,13 +39,13 @@ package final class Workbench {
     @ObservationIgnored private(set) var used: [String: Date] = [:]
     private func noteUsed() { if let id = page ?? workspaceId { used[id] = .now } }
     /// The chat's page that shows in the pages' half in place of the user's own tab (ChatPages.swift).
-    var chatPage: ChatPage?
-    @ObservationIgnored var following = PageFollowing()
+    package var chatPage: ChatPage?
+    @ObservationIgnored @_spi(Window) public var following = PageFollowing()
     /// What brings the pages, once made (`makePlace`).
-    var place: WindowPlace?
+    package var place: WindowPlace?
     /// The empty groups whose time ran out and that are closing (`WorkspaceActions.closeIdle`). Their rows show the
     /// sand running out before they go.
-    var timeUp: Set<String> = []
+    package var timeUp: Set<String> = []
     /// The sessions whose tabs are closing together (`EditorArea.closeTogether`): one banner speaks for them all.
     package internal(set) var closingTogether: Set<String> = []
 
@@ -58,9 +60,9 @@ package final class Workbench {
     /// The window the workspace on screen is in: a group's own window, or else the main window. Sheets hang off it.
     var activeWindow: NSWindow? { window?.editors.ownWindow(workspaceId) ?? window?.window }
     /// Shows an inspector panel by its id ("files", "ci"…).
-    package func showPanel(_ id: String) { window?.showInspector(panel: id) }
+    package func showPanel(_ id: String) { window?.showInspector(panel: id, keys: false) }
     /// The panel's controller once the inspector has built it. It is nil before the panel is first shown.
-    package func builtPanel(_ id: String) -> NSViewController? { window?.inspector.built(id) }
+    package func builtPanel(_ id: String) -> NSViewController? { window?.builtPanel(id) }
     /// Shows the panel `id` with `path` lit among its rows (`RevealsPath`): a folder an agent named, in Files. The
     /// inspector builds the panel on the next run-loop turn.
     package func reveal(_ path: String, inPanel id: String) {
@@ -68,7 +70,7 @@ package final class Workbench {
         DispatchQueue.main.async { [self] in (builtPanel(id) as? RevealsPath)?.reveal(path) }
     }
     /// Whether a second click on its icon closed the panel, which leaves the column of icons (`iconsAlone`).
-    var panelClosed = UserDefaults.standard.bool(forKey: "inspector.panelClosed") {
+    package var panelClosed = UserDefaults.standard.bool(forKey: "inspector.panelClosed") {
         didSet { UserDefaults.standard.set(panelClosed, forKey: "inspector.panelClosed") }
     }
     /// The panel the chats had when a page took the window, with "closed" after it when it was (`changePanel`), and
@@ -81,26 +83,26 @@ package final class Workbench {
     }
     /// Whether the icons have a column of their own to stay in: not in a row over or under the panel, nor in an
     /// inspector put away at the window's edge, which comes in whole.
-    var hasIconColumn: Bool {
+    @_spi(Window) public var hasIconColumn: Bool {
         let settings = app.settings
         return settings[SettingKeys.inspectorIconsPosition] == "side" && !settings[SettingKeys.inspectorAutoHide]
             && !inFocusMode
     }
-    var iconsAlone: Bool { (panelClosed || panelGivesWay) && hasIconColumn }
+    @_spi(Window) public var iconsAlone: Bool { (panelClosed || panelGivesWay) && hasIconColumn }
     /// Whether the panel has its icons alone, or nothing, because the pages need its room (the window's rules say).
-    var panelGivesWay = false
+    package var panelGivesWay = false
     /// The user opens the panel, or closes it by a second click on its icon. One over the page only goes.
-    func setPanel(open: Bool) {
-        if !open, let window, window.panelOver.isUp { return window.endPeek() }
+    @_spi(Window) public func setPanel(open: Bool) {
+        if !open, window?.putPanelAway() == true { return }
         panelClosed = !open
         if sight == .web, !hasOtherPanel { tabsClosed = !open }
         if open { window?.panelChosen() } else { window?.followWall() }
     }
     /// True when the inspector is in its column beside the editors, not hidden or only peeking over them (the window
     /// sets this).
-    var inspectorDocked = false
+    package var inspectorDocked = false
     /// The workspace the main window shows. `workspaceId` differs while a group's own window has the keys.
-    var mainWorkspaceId: String?
+    package var mainWorkspaceId: String?
     package var workspaceId: String? {
         didSet {
             app.uiState["workbench.lastWorkspace"] = workspaceId.map(JSONValue.string)
@@ -120,7 +122,7 @@ package final class Workbench {
     package internal(set) var page: String?
     /// The screens of their own that are open (`TabProvider.ownScreen`), on screen or behind a workspace. Each has a
     /// row over the projects until it's closed (`close(screen:)`).
-    var screens: [String] = []
+    package var screens: [String] = []
     /// The chat with Agents Overview's agent while it is asked for on the page (nil while closed), which shows it
     /// (`OverviewTab`).
     package var chatOnPage: String?
@@ -142,10 +144,10 @@ package final class Workbench {
         chatsInSight ? workspaceId.flatMap { layouts[$0].focusedGroup?.selectedTab?.uri } : nil
     }
     /// The id of that tab: two pages can show one address.
-    var focusedTabId: String? { workspaceId.flatMap { layouts[$0].focusedGroup?.selectedTab?.id } }
+    @_spi(Window) public var focusedTabId: String? { workspaceId.flatMap { layouts[$0].focusedGroup?.selectedTab?.id } }
     /// What the web pages' tabs show, by tab id, for their rows in the sidebar. An editor area writes it as it makes a
     /// page and as the page changes. A page let go of keeps its name here until its tab closes.
-    var pageLooks: [String: TabLook] = [:]
+    package var pageLooks: [String: TabLook] = [:]
     /// What is dragged now that only a chat takes (ChatGift.swift), and its drag, which AppKit doesn't keep.
     package internal(set) var gift: ChatGift?
     @ObservationIgnored var giftDrag: GiftDrag?
@@ -167,7 +169,7 @@ package final class Workbench {
     }
     /// The chat the pointer rests on: its tab, its row, or a tab it opened (`point(at:)`). Its tabs are lit in place of
     /// the chat in front's while the pointer stays.
-    var pointed: String?
+    package var pointed: String?
     /// Waits for the pointer to rest before the light moves (`point(at:)`).
     @ObservationIgnored let pointing = Debounce()
     /// When the pointer last left a chat, so the next one lights sooner, as the next hover card opens.
@@ -209,17 +211,18 @@ package final class Workbench {
         followChat()
         app.publishUIState()
     }
-    var inspectorPanel: String = UserDefaults.standard.string(forKey: "inspectorPanel") ?? "" {   // "": the first one
+    /// "": the first one.
+    package var inspectorPanel: String = UserDefaults.standard.string(forKey: "inspectorPanel") ?? "" {
         didSet { UserDefaults.standard.set(inspectorPanel, forKey: "inspectorPanel") }
     }
     /// Files opened from Finder, each in a small window of its own (`openMini`), oldest first.
     @ObservationIgnored var miniWindows: [MiniKelpWindow] = []
     /// Shows the main window, while Kelp started for a file from Finder shows only its Mini window (`revealMain`).
-    @ObservationIgnored var mainWaits: (@MainActor () -> Void)?
+    @ObservationIgnored @_spi(Window) public var mainWaits: (@MainActor () -> Void)?
     /// Server and machine pages in windows of their own, by URI (`openInOwnWindow`).
-    @ObservationIgnored var pageWindows: [String: OwnWindow] = [:]
+    @ObservationIgnored @_spi(Window) public var pageWindows: [String: OwnWindow] = [:]
     /// Every workspace's layout, loaded or not (`WorkspaceLayouts`).
-    @ObservationIgnored lazy var layouts = WorkspaceLayouts(state: app.uiState)
+    @ObservationIgnored @_spi(Window) public lazy var layouts = WorkspaceLayouts(state: app.uiState)
     /// What ⇧⌘T brings back. It lives here, not in `EditorArea`, because an area not seen lately leaves memory.
     var closedTabs = ClosedTabs()
     /// The groups closed in the last minute, latest last, which ⇧⌘T brings back too (`nextClosedGroup`).

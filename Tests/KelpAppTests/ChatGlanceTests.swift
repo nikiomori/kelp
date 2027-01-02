@@ -9,7 +9,7 @@ import Testing
 @testable import BrowserTestKit
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A chat with one text in it, in a field as SwiftUI makes them for Kelp (`ChatSelectionTests` says why by hand).
 @MainActor private struct Rig {

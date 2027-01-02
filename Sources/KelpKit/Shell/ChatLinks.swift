@@ -10,7 +10,7 @@ struct CopiedChat {
 
 /// Giving a chat to another: Copy Link on the one, and the paste into the other that lets its agent read it.
 extension AgentActions {
-    func copyLink(_ sid: String) {
+    @_spi(Window) public func copyLink(_ sid: String) {
         guard let chat = app.session(sid) else { return }
         copyText(ChatLink.text(title: chat.displayTitle, id: sid))
         app.workbench.copiedChat = CopiedChat(id: sid, change: NSPasteboard.general.changeCount)

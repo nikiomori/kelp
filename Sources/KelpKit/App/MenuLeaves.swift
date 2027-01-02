@@ -3,7 +3,7 @@ import AppKit
 extension NSMenu {
     /// Every item that does something, each with the items whose submenus lead to it, outermost first. The system's
     /// Services are left out: they are other apps' actions, not Kelp's commands.
-    @MainActor func leaves() -> [(item: NSMenuItem, path: [NSMenuItem])] {
+    @MainActor @_spi(Window) public func leaves() -> [(item: NSMenuItem, path: [NSMenuItem])] {
         items.filter { !$0.isSeparatorItem }.flatMap { item -> [(item: NSMenuItem, path: [NSMenuItem])] in
             guard let submenu = item.submenu else { return [(item, [])] }
             guard submenu !== NSApp.servicesMenu else { return [] }
@@ -15,8 +15,8 @@ extension NSMenu {
 /// The menu bar. A key may stand on several items, where it means something else in each place (⌘S is Save in a tab
 /// that saves and Show Sidebar elsewhere): the first that can run has it. NSMenu gives it to the first of all, which
 /// then does nothing.
-final class MenuBar: NSMenu {
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+@_spi(Window) public final class MenuBar: NSMenu {
+    public override func performKeyEquivalent(with event: NSEvent) -> Bool {
         nonisolated(unsafe) let bar = self, event = event   // AppKit asks on the main thread
         let ran = MainActor.assumeIsolated { () -> Bool in
             let having = bar.leaves().map(\.item).filter { $0.answers(event) }

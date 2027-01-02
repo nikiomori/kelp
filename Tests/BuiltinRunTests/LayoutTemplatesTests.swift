@@ -6,7 +6,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinRun
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension AppOfItsOwn {
     /// A .kelp.yaml's templates are listed before the file is trusted (a file of layouts alone was never asked about, so

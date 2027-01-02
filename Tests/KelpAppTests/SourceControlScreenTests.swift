@@ -14,7 +14,7 @@ import Testing
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Source Control as the user sees it: the real controller, a real daemon and a real git repository, in a window that's
 /// never shown. Rows are read back out of its outline.

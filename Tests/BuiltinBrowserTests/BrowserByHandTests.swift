@@ -7,7 +7,8 @@ import Testing
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // The browser used with the mouse, in Kelp's own window: each press goes to what is under the pointer (Hand.swift), so
 // what lies over a row or an edge and takes its clicks is found here.

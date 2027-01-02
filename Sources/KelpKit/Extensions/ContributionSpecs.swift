@@ -12,7 +12,7 @@ package struct IDEContext {
     var focusedFile: String?
 
     /// Returns the context of what is on screen in `app`.
-    static func of(_ app: AppModel) -> IDEContext {
+    @_spi(Window) public static func of(_ app: AppModel) -> IDEContext {
         let worktree = app.worktree(app.workbench.workspaceId)
         return IDEContext(
             workspace: worktree, project: app.repo(worktree?.repoId), focusedFile: app.workbench.focusedFile)
@@ -43,20 +43,20 @@ package struct PanelSpec: Identifiable {
     package let id: String, title: String, icon: String, extensionId: String
     package let role: PanelRole?
     /// The mark on the panel's icon (nil for none). It is read under observation, so it must not build the panel.
-    var badge: (@MainActor () -> PanelBadge?)?
+    @_spi(Window) public var badge: (@MainActor () -> PanelBadge?)?
     /// Keeps `badge` current while the inspector lists the panel (an extension's badge command). A rebuild cancels it.
-    var poll: (@MainActor () async -> Void)?
-    let make: @MainActor () -> NSViewController
+    @_spi(Window) public var poll: (@MainActor () async -> Void)?
+    @_spi(Window) public let make: @MainActor () -> NSViewController
 }
 
 /// The mark on a panel's icon: a number for what is left to go through (changed files), or a dot for something that
 /// happened (a failed run). It is grey, or red for a failure. A dot goes away once its panel has been shown while the
 /// dot had the same `key`.
 package struct PanelBadge: Equatable {
-    var count = 0, alert = false
-    var key = ""
+    @_spi(Window) public var count = 0, alert = false
+    @_spi(Window) public var key = ""
     /// What a count is of, in words, for the icon's tooltip and VoiceOver; nil says the number.
-    var words: String?
+    @_spi(Window) public var words: String?
 
     /// Reads what an extension's badge command prints (or what a page passes to `kelp.badge`). A number gives a count,
     /// and any other text gives a dot whose key is that text; a leading "!" makes the badge red. Nothing or 0 gives no
@@ -110,7 +110,7 @@ package struct EditorSpec: Identifiable {
     /// offered only where there is a database.
     let available: (@MainActor (IDEContext) -> Bool)?
 
-    @MainActor func open(_ ctx: IDEContext, in app: AppModel) {
+    @MainActor @_spi(Window) public func open(_ ctx: IDEContext, in app: AppModel) {
         if let target = uri(ctx) { app.workbench.open(target) }
     }
 }
@@ -134,21 +134,21 @@ package struct CommandSpec: Identifiable {
         self.run = run
     }
     package let id: String, title: String
-    var key: String?
+    @_spi(Window) public var key: String?
     /// Other words people use for the command ("zoom" for Bigger Text), which the command palette finds it by.
-    var keywords: [String] = []
+    @_spi(Window) public var keywords: [String] = []
     /// What the palette shows for a command whose menu doesn't say what it does: a line saying it, in place of the
     /// menu's name, and its symbol. The line is read each time the palette lists the command.
     package var palette: (detail: @MainActor () -> String, icon: String)?
     /// The menu bar menu the command goes in when Kelp's own layout (`AppDelegate.buildMenu`) doesn't place it; nil
     /// means Tools.
-    var menu: String?
+    @_spi(Window) public var menu: String?
     /// The shell's command that does the same while a web page is in front: its item makes way then, and its key shows
     /// on this one's.
     package var standsFor: String?
     /// Whether the command's menu item can be chosen now (Stop only while something runs); nil means always.
-    let enabled: (@MainActor () -> Bool)?
-    let run: @MainActor ([String: JSONValue]) -> Void
+    @_spi(Window) public let enabled: (@MainActor () -> Bool)?
+    @_spi(Window) public let run: @MainActor ([String: JSONValue]) -> Void
 
     /// A command for the thing in front (`target`), enabled while there is one and `when` holds for it; with none it
     /// beeps.
@@ -164,7 +164,7 @@ package struct CommandSpec: Identifiable {
 
 /// One setting in Settings and settings.json.
 package struct SettingSpec: Codable, Identifiable {
-    var key: String
+    @_spi(Window) public var key: String
     var title: String
     var type: SettingType
     var `default`: JSONValue?
@@ -176,7 +176,7 @@ package struct SettingSpec: Codable, Identifiable {
     var options: [String]?
     /// The name each option shows where it's chosen ("needed" → "When Needed"), given where the setting is declared.
     /// An option not named here shows as its value, capitalized.
-    var labels: [String: String]?
+    @_spi(Window) public var labels: [String: String]?
     /// How the options show (`SettingLook`); nil means a menu.
     var look: SettingLook?
     /// The `[lowest, highest]` a number can be. The stepper stops at these, and a value outside them in settings.json

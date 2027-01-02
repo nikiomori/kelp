@@ -5,7 +5,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinRoutines
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // What Agents Overview comes back to by itself, on its page.
 

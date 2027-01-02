@@ -9,7 +9,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinFiles
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A PowerPoint of pictures has its parts: a slide and a picture for each, each slide in the deck's list and in the
 /// package's types.

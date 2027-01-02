@@ -8,7 +8,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinTasks
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The Tasks tab over a real daemon: lines written through it land on the project's list, the tab reads them back
 /// through the project's watch, a chat's work moves a line into Now (its question first), the board puts each line in

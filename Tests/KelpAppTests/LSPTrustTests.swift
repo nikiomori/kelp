@@ -13,7 +13,7 @@ import os
 @testable import BuiltinGit
 @testable import BuiltinIssues
 @testable import Daemon
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Language servers run a project's own code (build scripts, Package.swift, its node_modules' TypeScript): none starts
 /// in a project until the user trusts it, and the tabs that wanted one start it then.

@@ -4,7 +4,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinRun
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 @MainActor private func row(
     _ name: String, _ command: String, kind: String = "other", file: String = "", folder: String = ""

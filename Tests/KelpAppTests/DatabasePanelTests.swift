@@ -6,7 +6,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinDatabases
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private func db(
     _ name: String, _ engine: DatabaseInfo.Engine = .postgres, host: String? = nil, database: String? = nil,

@@ -45,7 +45,7 @@ extension AgentStatus {
     }
     /// The states, most urgent first. A workspace with several agents shows the most urgent one.
     static let urgency: [AgentStatus] = [.waiting, .error, .working, .done, .idle, .paused, .exited]
-    static func mostUrgent(_ statuses: [AgentStatus]) -> AgentStatus? {
+    @_spi(Window) public static func mostUrgent(_ statuses: [AgentStatus]) -> AgentStatus? {
         statuses.min { (urgency.firstIndex(of: $0) ?? 9) < (urgency.firstIndex(of: $1) ?? 9) }
     }
 }
@@ -73,14 +73,14 @@ package final class StatusMark: NSView {
     // runs too.
     package var status: AgentStatus? { didSet { if status != oldValue { changed() } } }
     /// True while a done agent hasn't been looked at, which shows the outlined ✓. Once it is seen, there is no mark.
-    var unread = true { didSet { if unread != oldValue { changed() } } }
+    @_spi(Window) public var unread = true { didSet { if unread != oldValue { changed() } } }
     /// True while the agent shrinks its conversation (Claude's compaction), shown as a slow pulse instead of the spin.
     var compacting = false { didSet { if compacting != oldValue { update() } } }
     /// True when the agent's turn is over and it waits for its command to end (`Session.waitsForCommand`). It shows a
     /// slow ring of dots, a shape of its own, so it still says so where nothing moves.
     var waitsForCommand = false { didSet { if waitsForCommand != oldValue { update() } } }
     /// True when a plan limit stopped the agent, read or not. It shows a clock until the agent does something else.
-    var limited = false { didSet { if limited != oldValue { changed() } } }
+    @_spi(Window) public var limited = false { didSet { if limited != oldValue { changed() } } }
     /// True when Kelp's going down cut the paused agent's turn short and it hasn't been looked at
     /// (`Session.showsInterrupted`). It shows a turning-back arrow instead of the moon.
     var interrupted = false { didSet { if interrupted != oldValue { changed() } } }
@@ -92,7 +92,7 @@ package final class StatusMark: NSView {
     var progress: Double? { didSet { if progress != oldValue { update() } } }
     /// Whether VoiceOver reads the mark on its own. It is off where the row says the state in its own label (a sidebar
     /// agent).
-    var announces = true { didSet { if announces != oldValue { update() } } }
+    @_spi(Window) public var announces = true { didSet { if announces != oldValue { update() } } }
     private let track = CAShapeLayer(), bar = CAShapeLayer()
 
     /// Sets how the mark draws `session` at work: a ring of dots while it waits for its command, dashes for a guess, a

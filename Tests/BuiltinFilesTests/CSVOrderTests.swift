@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// More rows than are sorted at once: their order is found off the main thread.
 private let many = RowsOrder.few + 500

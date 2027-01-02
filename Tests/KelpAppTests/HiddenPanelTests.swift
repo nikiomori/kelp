@@ -10,7 +10,7 @@ import Testing
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A panel swapped out of the inspector, or under a collapsed one, rebuilds nothing on each change: what came meanwhile
 /// shows, the latest of it, once the panel does.

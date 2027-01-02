@@ -8,7 +8,7 @@ import os
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The private space is one, never written down, and gone with its last tab.
 @Test func thePrivateSpaceIsNeverKept() throws {

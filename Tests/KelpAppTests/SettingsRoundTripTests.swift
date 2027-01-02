@@ -14,7 +14,7 @@ import Testing
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Settings as the app and everything else share them: a change made in the app lands in settings.json through the
 /// daemon, and one made elsewhere (`kelp settings set`, an agent) shows in the app without a restart.

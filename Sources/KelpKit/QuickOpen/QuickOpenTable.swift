@@ -4,7 +4,7 @@ import Core
 import DesignKit
 
 extension QuickOpen {
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+    public func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
         command(sel, event: NSApp.currentEvent)
     }
     /// The field's command `sel`, from the key `event`. ⌘↑ and ⌘↓ go to the list's ends, and ⌥↑ and ⌥↓ a page, which
@@ -132,15 +132,15 @@ extension QuickOpen {
         panel.floatAway()
     }
 
-    func numberOfRows(in table: NSTableView) -> Int { rows.count }
-    func tableView(_ table: NSTableView, shouldSelectRow row: Int) -> Bool {
+    public func numberOfRows(in table: NSTableView) -> Int { rows.count }
+    public func tableView(_ table: NSTableView, shouldSelectRow row: Int) -> Bool {
         if case .item = rows[row] { true } else { false }
     }
-    func tableView(_ table: NSTableView, heightOfRow row: Int) -> CGFloat {
+    public func tableView(_ table: NSTableView, heightOfRow row: Int) -> CGFloat {
         guard case .item(let it) = rows[row] else { return TextSize.of(Metrics.rowSection) }
         return TextSize.of(it.line == nil ? Metrics.rowMenu : Metrics.rowTwoLine)
     }
-    func tableView(_ table: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+    public func tableView(_ table: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard case .item(let it) = rows[row] else {
             guard case .heading(let group) = rows[row] else { return nil }
             // The symbols being read have a spinner beside their heading.

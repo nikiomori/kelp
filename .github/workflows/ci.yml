@@ -47,7 +47,8 @@ jobs:
           - name: App tests and UI smoke
             cache: app
             targets: >-
-              KelpAppTests KelpKitTests BuiltinAgentsTests BuiltinBrowserTests BuiltinFilesTests BuiltinGitTests
+              KelpAppTests KelpKitTests KelpWindowTests BuiltinAgentsTests BuiltinBrowserTests BuiltinFilesTests
+              BuiltinGitTests
               BuiltinBotsTests BuiltinDatabasesTests BuiltinIssuesTests BuiltinMachinesTests BuiltinRoutinesTests
               BuiltinRunTests BuiltinServersTests BuiltinTasksTests BuiltinWorkTests
               ArchitectureTests MarkdownTests KelpApp kelp kelpd
@@ -61,7 +62,7 @@ jobs:
               scripts/test-bundles.sh MarkdownTests || failed=1
               node --test Tests/Phone/*.test.mjs || failed=1   # the phone page's own code; this job runs for every change of it
               # The modules with the most tests in thirds, one module after another; the small ones three or four at once.
-              for bundle in KelpAppTests KelpKitTests BuiltinAgentsTests BuiltinBrowserTests BuiltinFilesTests; do
+              for bundle in KelpAppTests KelpKitTests KelpWindowTests BuiltinAgentsTests BuiltinBrowserTests BuiltinFilesTests; do
                 LIMIT=1800 scripts/test-bundles.sh "$bundle/3 --no-parallel" || failed=1
               done
               together() { scripts/test-bundles.sh "${@/%/ --no-parallel}" || failed=1; }
@@ -178,7 +179,7 @@ jobs:
             then run=false; fi
             echo "$1=$run" | tee -a "$GITHUB_OUTPUT"
           }
-          app='KelpKit|KelpApp|Builtins|DesignKit|EditorKit'
+          app='KelpKit|KelpWindow|KelpApp|Builtins|DesignKit|EditorKit'
           packages='AgentData|Agents|Core|GitKit|Integrations|KelpCLI|KelpGuest|KelpVM|LSPKit|SpeechKit|TerminalKit|WorkbenchKit'
           needs daemon Daemon "$app|TerminalKit|WorkbenchKit|Markdown|KelpVM|KelpGuest"
           needs packages "($packages)Tests" "$app|Daemon|kelpd|KelpResume|Markdown"

@@ -4,20 +4,20 @@ import DesignKit
 /// A chat's name that, squeezed, shows as many whole words as its room holds (`TitleWords`) instead of being cut with
 /// "…", on its tab and its sidebar row. It asks for the width of the whole name. The words that go fade where they
 /// stood and blur while the rest slide into their place (`play`).
-class WordsLabel: NSTextField {
+@_spi(Window) open class WordsLabel: NSTextField {
     /// The whole name while the field shows it by words; nil while it shows `stringValue`, cut with "…".
-    private(set) var whole: String?
+    package private(set) var whole: String?
     /// Called once the words shown changed, for what lies over them (the line under them, the working light).
-    var onWords: (() -> Void)?
+    package var onWords: (() -> Void)?
     /// The pictures of the words while they move (`play`).
     private var moving: CALayer?
 
-    override var intrinsicContentSize: NSSize {
+    public override var intrinsicContentSize: NSSize {
         var size = super.intrinsicContentSize
         if let whole { size.width = width(of: whole) }
         return size
     }
-    override var font: NSFont? {
+    open override var font: NSFont? {
         didSet {
             guard font != oldValue else { return }   // a tab sets it at every update, and fitting measures each form
             fitWords(animated: false)
@@ -27,7 +27,7 @@ class WordsLabel: NSTextField {
 
     /// The working light fits the ground. A row or a tab learns of a new look before its name does, and fitted it to
     /// the old one.
-    override func viewDidChangeEffectiveAppearance() {
+    public override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         refitShimmer()
     }
@@ -41,7 +41,7 @@ class WordsLabel: NSTextField {
     }
 
     /// Shows `title` by whole words, or, with nil, `stringValue` as it is set.
-    func showWords(_ title: String?) {
+    package func showWords(_ title: String?) {
         guard title != whole else { return }
         stop()
         whole = title
@@ -61,7 +61,7 @@ class WordsLabel: NSTextField {
         if animated { play(from: was, to: shown) }
     }
 
-    override func setFrameSize(_ newSize: NSSize) {
+    public override func setFrameSize(_ newSize: NSSize) {
         let was = frame.width
         super.setFrameSize(newSize)
         if newSize.width != was { fitWords(animated: was > 0) }

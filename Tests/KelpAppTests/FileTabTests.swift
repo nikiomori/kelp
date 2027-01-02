@@ -13,7 +13,8 @@ import WorkbenchKit
 @testable import BuiltinGit
 @testable import BuiltinIssues
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// Windows the tabs sit in for a test: kept, as a view only holds its window weakly.
 @MainActor private enum TabWindows { static var kept: [NSWindow] = [] }

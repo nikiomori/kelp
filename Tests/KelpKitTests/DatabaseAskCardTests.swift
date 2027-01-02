@@ -5,7 +5,7 @@ import DesignKit
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A change's rows as the trial run left them: `total` rows of orders, `before` the first ones.
 private func refund(total: Int) -> QueryResult {

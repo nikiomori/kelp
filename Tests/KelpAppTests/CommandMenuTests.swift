@@ -8,7 +8,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// A tab with nothing in it, which stands in for a chat's terminal.
 @MainActor private final class EmptyTab: TabContent {

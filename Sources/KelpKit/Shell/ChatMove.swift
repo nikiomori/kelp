@@ -53,7 +53,7 @@ struct ChatMove: Equatable {
 extension WorkspaceActions {
     /// The groups a chat can move to: the others on its project's folder, the project's own screen first. A group on a
     /// branch has other files, and a running agent keeps its folder; a chat of no project has no groups.
-    func places(for chat: String) -> [Worktree] {
+    @_spi(Window) public func places(for chat: String) -> [Worktree] {
         guard let worktree = app.worktree(app.session(chat)?.worktreeId), let repo = app.repo(worktree.repoId),
             worktree.path == repo.path, !NoProject.holds(repo)
         else { return [] }
@@ -64,7 +64,7 @@ extension WorkspaceActions {
 
     /// Moves chats to the group `id` with what they opened (`ChatMove`), agents running. The screen goes along only
     /// when it showed one of them.
-    func move(_ chats: [String], to id: String) async {
+    @_spi(Window) public func move(_ chats: [String], to id: String) async {
         let moves = ChatMove.plan(chats, to: id, in: app), editors = app.workbench.editors
         let followed = moves.first { isInFront($0) }?.chat
         // Everything changes place at once, before the daemon answers: moved one by one, a helper would get a row of

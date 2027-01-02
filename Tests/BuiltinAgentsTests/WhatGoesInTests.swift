@@ -10,7 +10,7 @@ import os
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// What a person drags or copies into a chat, as the program it comes from puts it on the pasteboard.
 enum GivenFrom: String, CaseIterable, Sendable {

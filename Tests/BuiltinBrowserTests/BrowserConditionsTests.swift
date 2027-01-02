@@ -8,7 +8,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // What a page is tested under: each condition on a real page, how far it reaches, and who may change what.
 

@@ -3,7 +3,7 @@ import DesignKit
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A modified click (⌘ on a row's PR or CI mark, a CI run, an item in Issues & PRs; ⌥ on a chat's row) counts only
 /// with exactly its keys held and only for a left click: ⌘⇧ is a list's pick, and a key press with ⌘ is a shortcut.

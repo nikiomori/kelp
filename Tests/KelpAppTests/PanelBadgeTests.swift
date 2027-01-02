@@ -7,7 +7,7 @@ import Testing
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// What an extension's badge command prints, as the panel's icon shows it.
 @Test func aBadgeCommandsOutputReadsAsANumberOrADot() {

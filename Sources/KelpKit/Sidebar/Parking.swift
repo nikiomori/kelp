@@ -6,11 +6,11 @@ import DesignKit
 /// sidebar and send no Done notifications. A parked agent comes back by itself, with a "Back:" line saying why, when it
 /// asks, fails, or CI fails in its folder. Parks are kept in the daemon's UI state the way `Mutes` keeps mutes (seconds
 /// since 1970, and "until it needs me" is the far future).
-enum Parking {
+@_spi(Window) public enum Parking {
     static let key = "sessions.parked"
 
     /// The choices in the Park ▸ menu: each title and the date the park lasts until.
-    static func choices(now: Date = Date(), calendar: Calendar = .current) -> [(title: String, until: Date)] {
+    package static func choices(now: Date = Date(), calendar: Calendar = .current) -> [(title: String, until: Date)] {
         let morning =
             calendar.date(bySettingHour: 9, minute: 0, second: 0, of: now.addingTimeInterval(86400))
             ?? now.addingTimeInterval(86400)
@@ -22,7 +22,7 @@ enum Parking {
     }
 
     /// The time on a parked row, which says how long the agent stays out of the way.
-    static func until(_ d: Date) -> String {
+    package static func until(_ d: Date) -> String {
         d == Mutes.forever
             ? String(localized: "until it calls")
             : String(localized: "till \(d.formatted(date: .omitted, time: .shortened))")
@@ -31,10 +31,10 @@ enum Parking {
 
 extension Arrangement {
     /// The agents parked now. A park that ran out no longer counts.
-    var parkedIds: Set<String> { Set(parked.filter { $0.value > Date() }.keys) }
-    func isParked(_ id: String) -> Bool { parked[id].map { $0 > Date() } ?? false }
+    @_spi(Window) public var parkedIds: Set<String> { Set(parked.filter { $0.value > Date() }.keys) }
+    @_spi(Window) public func isParked(_ id: String) -> Bool { parked[id].map { $0 > Date() } ?? false }
 
-    func park(_ id: String, until: Date) {
+    @_spi(Window) public func park(_ id: String, until: Date) {
         parked = parked.filter { $0.value > Date() && app.session($0.key) != nil }.merging([
             id: until
         ]) { $1 }
@@ -52,7 +52,7 @@ extension Arrangement {
     }
 
     /// Puts an agent back in its project. `back` says why, on the agent's row, until the agent is opened.
-    func unpark(_ id: String, back: String? = nil) {
+    @_spi(Window) public func unpark(_ id: String, back: String? = nil) {
         guard parked[id] != nil else { return }
         parked[id] = nil
         parkedBack[id] = back
@@ -81,7 +81,7 @@ extension Arrangement {
 
 /// The "Parked" heading above the parked agents, with their count on its capsule. VoiceOver reads it as one line.
 @MainActor
-func parkedHeader(count: Int) -> SectionHeading {
+@_spi(Window) public func parkedHeader(count: Int) -> SectionHeading {
     let heading = SectionHeading(String(localized: "Parked"), count: count)
     heading.setAccessibilityElement(true)
     heading.setAccessibilityRole(.staticText)

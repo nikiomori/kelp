@@ -8,7 +8,7 @@ import WebKit
 @testable import AppTestKit
 @testable import BuiltinFiles
 @testable import Daemon
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Pages from claude.ai in a tab: which open there, what the bar says at each step, and the page editor's own bar once
 /// Kelp has dressed it.

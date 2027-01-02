@@ -5,7 +5,7 @@ import WebKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The small window an extension opens for a page of its own, as Bitwarden does when a site asks for a passkey.
 

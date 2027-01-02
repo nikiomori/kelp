@@ -7,7 +7,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// What a tab says of a file it can't show, and the buttons it offers.
 @MainActor private func offered(_ view: NSView) -> (words: [String], buttons: [String]) {

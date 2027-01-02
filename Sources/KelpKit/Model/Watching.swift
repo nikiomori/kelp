@@ -93,7 +93,7 @@ extension AppModel {
     /// Keeps `e` as the latest of its kind if it differs (each change re-renders its readers), and returns whether it
     /// did. Only what the daemon pushed (`watched`) and the shell's own refresh land here. A built-in asks again
     /// (`watchAgain`) rather than writing its own copy, so the store holds one source.
-    @discardableResult func land<E: Pushed>(_ event: E) -> Bool {
+    @discardableResult @_spi(Window) public func land<E: Pushed>(_ event: E) -> Bool {
         let box = latest(E.self)
         guard event.replaces(box.byKey[event.key]) else { return false }
         box.byKey[event.key] = event

@@ -7,7 +7,8 @@ import Testing
 import WorkbenchKit
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// An agent's news (a few a second while it works) redraws what shows it, not everything that reads the sessions.
 /// The probes below are values a redraw would put back: still there, nothing was redrawn.

@@ -11,7 +11,8 @@ import Testing
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // The window's small parts as they stand: the title bar, the tab strip, the inspector's icons and its panels' bars and
 // empty states.

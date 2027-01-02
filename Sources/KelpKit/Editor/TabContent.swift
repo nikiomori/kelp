@@ -40,11 +40,11 @@ package protocol TabContent: AnyObject {
 
 /// What a tab shows of itself. Its parts are observed state (`@Observable` tabs, or the app's models they read), and
 /// the shell follows them with `track`, so a tab doesn't have to report a change.
-struct TabLook: Equatable {
-    let uri: String, title: String, toolTip: String?, isEdited: Bool, badge: TabBadge?, icon: NSImage?
-    var sound: TabSound?
+@_spi(Window) public struct TabLook: Equatable {
+    package let uri: String, title: String, toolTip: String?, isEdited: Bool, badge: TabBadge?, icon: NSImage?
+    package var sound: TabSound?
     /// What a page on screen weighs, and whether the page sleeps.
-    var weight: String?, asleep = false
+    @_spi(Window) public var weight: String?, asleep = false
     @MainActor init(_ tabContent: TabContent) {
         uri = tabContent.uri
         title = tabContent.title

@@ -8,7 +8,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 @MainActor @Test func aPickerListsAValueFromOutsideItsChoices() {
     #expect(SettingRow.shown(["block", "bar"], "bar") == ["block", "bar"])
