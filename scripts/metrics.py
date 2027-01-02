@@ -144,25 +144,27 @@ def main():
     hidden = "|".join(set(re.findall(rf"(?m)^ *{spi}", "\n".join(shell))))
     opens = rf"(?:(?:@\w+ )*@_spi\(Window\) (?:public|open) [^\n]*|extension (?:{hidden})\b[^\n]*)"
     bodies = re.compile(r"(?m)^( *)" + opens + r"\{\n(?:(?!\1\}).*\n)*?\1\}")
-    package = sum(len(re.findall(r"\bpackage\s+(?:(?:internal|private|fileprivate)\(set\)|(?:static|final|override|lazy|nonisolated|convenience|required|func|var|let|class|struct|enum|protocol|typealias|subscript|actor|init)\b)", bodies.sub("", code))) for code in shell)
+    package = sum(len(re.findall(r"\bpackage\s+(?:(?:internal|private|fileprivate)\(set\)|(?:static|final|override|lazy|nonisolated|convenience|required|mutating|nonmutating|weak|unowned|dynamic|indirect|func|var|let|class|struct|enum|protocol|typealias|subscript|actor|init)\b)|\bpackage\(set\)", bodies.sub("", code))) for code in shell)
     app_ext = [p for p in swift_files("Sources/KelpKit", "Sources/KelpWindow", "Sources/Builtins")
                if p.name != "AppModel.swift" and re.search(r"^(@\w+ +)*(\w+ +)?extension AppModel\b", p.read_text(errors="replace"), re.M)]
     sessions_ext = grep_count(r"(?m)^extension Sessions\b", swift_files("Sources/Daemon"))
     # As ArchitectureTests counts them: a handler is a `handle(_:)` (or `handle(_:conn:)`) taking the service, counted
-    # for each of the daemon's own (`daemon.sessions`) its service is handed in Handlers.swift, and for Sessions when
+    # for each of the daemon's own (`daemon.sessions`) its service is handed in Services.swift, and for Sessions when
     # its service keeps all of `Sessions` (`keepsSessions`). The one `SessionInput` has for its methods counts once for
     # each of them.
     daemon = "\n".join(p.read_text(errors="replace") for p in swift_files("Sources/Daemon"))
     keeping = keeps_sessions(re.sub(r"//[^\n]*", "", daemon))
     handlers = re.findall(r"func handle\(_ \w+: (\w+)(?:, conn: Int)?\)", daemon)
     handlers += ["Sessions"] * (len(re.findall(r"(?m)^extension \w+: SessionInput\b", daemon)) - 1)
-    handing, by_root = Path("Sources/Daemon/Server/Handlers.swift").read_text(), {}
+    handing, by_root = Path("Sources/Daemon/Server/Services.swift").read_text(), {}
     for m in re.finditer(r"extension (\w+): DaemonService \{", handing):
         depth, end = 1, m.end()
         while depth:
             depth += {"{": 1, "}": -1}.get(handing[end], 0)
             end += 1
-        roots = set(re.findall(r"daemon\??\.(\w+)(?![\w.(])", handing[m.end():end]))
+        body = handing[m.end():end]
+        name = re.search(r"\bof\(_ (\w+): Daemon\)", body).group(1)   # each names the daemon as it likes
+        roots = set(re.findall(rf"\b{name}\.(\w+)(?![\w.(])", body))
         if m.group(1) in keeping:
             roots.add("sessions")
         for root in roots:

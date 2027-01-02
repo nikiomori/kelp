@@ -35,6 +35,15 @@ import Testing
     #expect(missing == [], "add to Resources/Localizable.xcstrings")
 }
 
+/// The catalog stands in order, each phrase once. New phrases all added at its end kept two branches from being merged.
+@Test func theCatalogIsInOrder() throws {
+    let text = try String(contentsOf: root.appendingPathComponent("Resources/Localizable.xcstrings"), encoding: .utf8)
+    let keys = text.split(separator: "\n").filter { $0.hasPrefix("    \"") && $0.hasSuffix("\": {") }
+    #expect(keys.count > 5000, "\(keys.count): the phrases weren't found")
+    let late = zip(keys, keys.dropFirst()).filter { !$0.unicodeScalars.lexicographicallyPrecedes($1.unicodeScalars) }
+    #expect(late.map(\.1) == [], "run scripts/strings.sh sort")
+}
+
 /// The German texts say Sie to the user, and call an agent's turn a Runde.
 @Test func theGermanTextsSpeakInOneVoice() throws {
     let file = root.appendingPathComponent("Resources/Localizable.xcstrings")
