@@ -45,7 +45,11 @@ extension GitHubPRMerge: AsyncHandled {
             throw RPCError.invalidParams(
                 "This workspace has no pull request: create one first (`kelp github pr-create`).")
         }
-        let how = method ?? "squash", mergeMethod = GitHub.MergeMethod(rawValue: how) ?? .squash
+        // A joint pull request goes in with a merge commit whoever asks, and however: squashed, it would leave those it
+        // took in open.
+        let isJoint = try forges.store.joint(workspace.repoId)?.number == number
+        let how = isJoint ? "merge" : method ?? "squash"
+        let mergeMethod = GitHub.MergeMethod(rawValue: how) ?? .squash
         let forge = try await forges.offloads.run { forges.forge(workspace.path) }
         var head = head
         if case .some(let session) = forges.store.agent(origin: Sessions.asker) {

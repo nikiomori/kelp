@@ -201,8 +201,9 @@ final class OverviewNews: Sendable {
 
     // MARK: What Kelp sees
 
-    /// What stands in the projects of the last week's chats, read again after `every`. The pull requests of
-    /// its goals are left out: those go in by themselves. One that can't be read (offline, signed out) says nothing.
+    /// What stands in the projects of the last week's chats, read again after `every`. The pull requests of its goals
+    /// are left out, and a joint one with those it took: all of them go in by themselves. One that can't be read
+    /// (offline, signed out) says nothing.
     func facts(now: Date = Date()) async -> [OverviewFact] {
         let (read, last) = state.withLock { ($0.read, $0.facts) }
         guard now.timeIntervalSince(read) >= Self.every else { return last }
@@ -222,6 +223,9 @@ final class OverviewNews: Sendable {
             for task in tree.tasks {
                 if let number = task.number { managed.insert("\(tree.project(of: task)) \(number)") }
             }
+        }
+        for joint in store.look("the joint merges", { try $0.joints() }) ?? [] {
+            for number in [joint.number] + joint.taken.map(\.number) { managed.insert("\(joint.repoId) \(number)") }
         }
         var found: [OverviewFact] = []
         for (id, _) in used.sorted(by: { $0.value > $1.value }).prefix(Self.projects) {

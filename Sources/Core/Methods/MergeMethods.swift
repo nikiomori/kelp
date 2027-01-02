@@ -1,9 +1,9 @@
 import Foundation
 
-/// Merges a PR. `method` is squash (the default), merge or rebase. `pr` defaults to the workspace's linked PR. `head`
-/// is the commit that was on screen, and GitHub merges only while it is still the PR's head. Agents Overview's agent
-/// may ask for a merge too: its row asks the user, for up to `answerWithin`, and only the commit they were asked about
-/// lands.
+/// Merges a PR. `method` is squash (the default), merge or rebase, and a joint pull request (`GitHubMergeAll`) is
+/// always merged with a merge commit. `pr` defaults to the workspace's linked PR. `head` is the commit that was on
+/// screen, and GitHub merges only while it is still the PR's head. Agents Overview's agent may ask for a merge too:
+/// its row asks the user, for up to `answerWithin`, and only the commit they were asked about lands.
 public struct GitHubPRMerge: RPCMethod {
     public static let name = "github.pr-merge"
     public typealias Result = Done

@@ -427,6 +427,21 @@ private let fakeGlab: String = {
     #expect(calls(r).filter { $0.hasPrefix("pr merge") } == ["pr merge 8 --squash --match-head-commit abc"])
 }
 
+/// A joint pull request goes in with a merge commit whatever way was asked for: squashed, it would leave those it took
+/// in open. Any other goes in as asked.
+@Test func aJointPullRequestIsNeverSquashed() async throws {
+    let r = try await rig()
+    defer { r.d.stop() }
+    let wt = try await firstWorkspace(r)
+    try r.d.store.save(JointMerge(repoId: r.repo.id, number: 8, head: "abc", taken: [], leftOut: [], checks: []))
+    for (number, method) in [(8, nil), (8, "squash"), (8, "rebase"), (8, "merge"), (7, nil), (7, "rebase")] {
+        _ = try await r.c.call(GitHubPRMerge(worktreeId: wt.id, pr: number, method: method))
+    }
+    #expect(
+        calls(r).filter { $0.hasPrefix("pr merge") }
+            == Array(repeating: "pr merge 8 --merge", count: 4) + ["pr merge 7 --squash", "pr merge 7 --rebase"])
+}
+
 /// Failed checks run again for Overview only once the user allows it, told which; their own call isn't asked about.
 @Test func overviewRunsFailedChecksAgainWhenTheUserAllowsIt() async throws {
     _ = fakeGh
