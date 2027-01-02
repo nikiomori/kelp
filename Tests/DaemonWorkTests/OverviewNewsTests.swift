@@ -136,8 +136,8 @@ func theManagerIsLeftAlone(why: String) async throws {
     _ = try await n.w.c.call(OverviewFacts())   // without GitHub it answers as well
 }
 
-/// A goal's own pull requests go in by themselves, so they are none of the facts.
-@Test func aGoalsPullRequestIsNoFact() async throws {
+/// A goal's own pull requests go in by themselves, as does a joint one with those it took: none of them is a fact.
+@Test func whatGoesInByItselfIsNoFact() async throws {
     let n = try await News()
     defer { n.w.d.stop() }
     var tree = TaskTree(repoId: n.repo, words: "A dial")
@@ -145,8 +145,11 @@ func theManagerIsLeftAlone(why: String) async throws {
     (task.state, task.number) = (.ready, 12)
     tree.tasks = [task]
     try n.w.d.store.save(tree)
+    let taken = JointMerge.Part(number: 14, title: "P", branch: "p")
+    try n.w.d.store.save(
+        JointMerge(repoId: n.repo, number: 15, head: "h", taken: [taken], leftOut: [], checks: []))
     n.sees.withLock {
-        $0 = [.init(repoId: n.repo, kind: .ready, pulls: [12, 13].map { .init(number: $0, title: "P", head: "h") })]
+        $0 = [.init(repoId: n.repo, kind: .ready, pulls: (12...15).map { .init(number: $0, title: "P", head: "h") })]
     }
     #expect(await n.news.facts().flatMap(\.pulls).map(\.number) == [13])
 }

@@ -7227,7 +7227,7 @@
           },
           "chosen" : {
             "$ref" : "#/components/schemas/ChatChoice",
-            "description" : "What was chosen for the chat last (`session.tune`). Claude Code's file says nothing of it before the next answer, and Claude Code itself forgets the effort when the chat is opened again. For another agent it is still to come (`Session.due`): its chat is opened again with it once it rests."
+            "description" : "What was chosen for the chat last (`session.tune`). Claude Code's file says nothing of it before the next answer, and Claude Code itself forgets the effort when the chat is opened again. For another agent it is still to come (`AgentTuning.due`): its chat is opened again with it once it rests."
           },
           "codexThread" : {
             "description" : "The current Codex thread reported by a host hook, kept after the terminal closes or its log is trimmed.",
@@ -16028,7 +16028,7 @@
       }
     },
     {
-      "description" : "Merges a PR. `method` is squash (the default), merge or rebase. `pr` defaults to the workspace's linked PR. `head` is the commit that was on screen, and GitHub merges only while it is still the PR's head. Agents Overview's agent may ask for a merge too: its row asks the user, for up to `answerWithin`, and only the commit they were asked about lands.",
+      "description" : "Merges a PR. `method` is squash (the default), merge or rebase, and a joint pull request (`GitHubMergeAll`) is always merged with a merge commit. `pr` defaults to the workspace's linked PR. `head` is the commit that was on screen, and GitHub merges only while it is still the PR's head. Agents Overview's agent may ask for a merge too: its row asks the user, for up to `answerWithin`, and only the commit they were asked about lands.",
       "name" : "github.pr-merge",
       "paramStructure" : "by-name",
       "params" : [
