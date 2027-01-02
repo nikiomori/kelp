@@ -23,7 +23,7 @@ extension Bots {
                     if answer != nil { state.begins(bot.id) }
                 }
                 guard let answer else { return }   // over, or a day went by: a look that still finds it shows it again
-                await give(answer, to: ask, of: bot.id, api(sessions))
+                await give(answer, to: ask, of: bot.id, api(sessions.agentUsage))
                 state.withLock { $0.ends(bot.id) }
             }
         }
@@ -76,7 +76,7 @@ extension Bots {
     }
 
     private func deliver(_ text: String, _ asked: BotAsk?, in id: String, to bot: String, _ sessions: Sessions) async {
-        let api = api(sessions), message = UUID().uuidString
+        let api = api(sessions.agentUsage), message = UUID().uuidString
         do {
             if let asked, case .question(let parts) = asked.kind, let first = parts.first {
                 state.withLock { _ = $0.answered.insert(asked.id) }
@@ -147,7 +147,7 @@ extension Bots.State {
 /// What a call to OpenBot itself takes.
 struct BotDoor {
     let bots: Bots, api: OpenBotAPI
-    init(_ sessions: Sessions) { (bots, api) = (sessions.bots, sessions.bots.api(sessions)) }
+    init(_ bots: Bots, _ usage: AgentUsage) { (self.bots, api) = (bots, bots.api(usage)) }
 }
 
 extension BotsRunRoutine: AsyncHandled {

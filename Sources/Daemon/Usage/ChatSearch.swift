@@ -7,8 +7,6 @@ struct ChatSearch: Sendable {
     let setup: SessionSetup, start: @Sendable (String, AgentManifest, String?, Sessions.Launch) throws -> Session
     private var usage: AgentUsage { setup.agentUsage }
 
-    init(_ sessions: Sessions) { (setup, start) = (sessions.setup, sessions.spawn) }
-
     func find(_ query: String, whole: Bool) async throws -> ChatFind.Result {
         guard query.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count >= ChatIndex.shortest else {
             return .init(chats: [], isReading: false)

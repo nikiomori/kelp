@@ -261,7 +261,7 @@ Markdown, so undo, find, autosave and an agent's edits don't know the difference
   handle in the margin (`PageHandle`), its menu (`PageBlockMenu`), "Text ▾" over a selection and ⌥↑ ⌥↓ all go through
   `PageWriter`: turn, move, duplicate, delete, insert.
 - A pasted, dropped or chosen picture is written beside the file (`MarkdownTab.savePicture`) and linked by a relative path.
-- Tables, pictures, diagrams, formulas and HTML are pictures taken of one web page off screen (`Builtins/Files/PageDrawer`),
+- Tables, pictures, diagrams, formulas and HTML are pictures taken of one web page off screen (`KelpKit/Shared/PageDrawer`),
   in the look of the preview; a click shows their Markdown.
 - A click on a table opens its cells instead. `PageTable` finds them in the text, each is written in as a paragraph of its
   own by the same `PageWriter`, and `PageGrid` puts their words side by side as lines of the one text view.
@@ -391,11 +391,12 @@ else a `NotificationCenter` name.
   branches they follow, the `.kelp.yaml` files the user trusts), `SourceControl` (git, the files lists and review
   comments: the records, the hosts, what a discard threw away for its Undo), `Watches` (what clients watch, read through
   a hook the daemon sets), `Sessions` (which run, starting, waking, pausing and deleting them, their tmux, keeping the Mac
-  awake). `Sessions` holds its parts, each one a service of its own for the handlers that use only it: `SessionSetup`
+  awake), `Callers` (who calls), `PRFollows` (pull requests seen through to their merge, and with them the task trees,
+  `Trees`). `Sessions` holds its parts, each one a service of its own for the handlers that use only it: `SessionSetup`
   (what a session starts with: its manifest, command line, environment, hooks, account, Kelp's skills),
   `SessionProcesses` (what runs under the sessions: ports, CPU and memory, a remote project's forwarded ports, a host's
   load), `Turns` (the snapshot each agent's turn began with, for its diff, undo and redo), `PermissionWaits` (a
-  permission question's hook waiting for Allow or Deny); and `Callers` (who calls), `ExtensionEvents` (what extensions
+  permission question's hook waiting for Allow or Deny); and `ExtensionEvents` (what extensions
   run and the phone hears when an agent asks, finishes or fails), `PhoneBridge` (the agents on a paired phone: it serves
   the phone's page itself on a port of localhost (`PhoneServer`, which Tailscale or the user's own tunnel brings the
   phone to), or keeps a connection to a relay that passes the phone's sealed calls; it answers them as the user (the

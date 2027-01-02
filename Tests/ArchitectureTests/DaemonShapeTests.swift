@@ -52,17 +52,20 @@ import Testing
     #expect(onThePool == [], "a program run in an async function, outside `offload`")
 }
 
-/// Handlers counted by what their service reaches of the daemon (`daemon.sessions`, as Handlers.swift hands it): one
+/// Handlers counted by what their service reaches of the daemon (`daemon.sessions`, as Services.swift hands it): one
 /// handed all of `Sessions` (`AgentAddons(sessions:)` was), or keeping all of it (`let sessions: Sessions`), answers for
 /// Sessions by another name; one handed a part of it (`daemon.sessions.setup`) reaches only that part.
 func handlersByRoot(_ byService: [String: Int]) throws -> [String: Int] {
     let daemon = sources(["Sources/Daemon"])
-    let handing = try #require(daemon.first { $0.path == "Sources/Daemon/Server/Handlers.swift" })
+    let handing = try #require(daemon.first { $0.path == "Sources/Daemon/Server/Services.swift" })
     let keeping = Set(daemon.flatMap { keepsSessions(codeOnly($0.text)) })
     var byRoot: [String: Int] = [:]
     for service in handing.text.matches(of: #/extension (\w+): DaemonService \{/#) {
         let body = handing.text[service.range.upperBound..<closing(handing.text, from: service.range.upperBound)]
-        var roots = Set(body.matches(of: #/daemon\??\.(\w+)(?![\w.(])/#).map { String($0.1) })
+        // `of(_ d: Daemon)` names the daemon as it likes.
+        let name = try #require(body.firstMatch(of: #/\bof\(_ (\w+): Daemon\)/#)).1
+        let reached = try Regex("\\b\(name)\\.(\\w+)(?![\\w.(])", as: (Substring, Substring).self)
+        var roots = Set(body.matches(of: reached).map { String($0.1) })
         if keeping.contains(String(service.1)) { roots.insert("sessions") }
         for root in roots { byRoot[root, default: 0] += byService[String(service.1)] ?? 0 }
     }

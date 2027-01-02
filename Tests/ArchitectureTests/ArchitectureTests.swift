@@ -144,102 +144,12 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // A `package extension` makes each member it holds `package` unsaid, where the count doesn't see them.
     let wholesale = try matches(#"\bpackage\s+extension\b"#, in: ["Sources/KelpKit"])
     #expect(wholesale == [], "mark each member `package` instead, so each is counted")
-    // Raised with the feature that needs it, the reason in its commit: `git log -S'declared ==' -- Tests` tells each.
-    // +4: Agents Overview's own chat, whether it's open beside the board, whether it has news and its pane's edge.
-    // +2: the shared chats as the sidebar marks them (`Pushed` asks both of every kind the daemon pushes).
-    // +2: a file's event, which its tab (Files) and a picture in a diff (Git) both follow.
-    // +26: the prompt field as a chat's own (`StartPrompt`), a tab's control in its strip (`SwitchingTab`), and what the
-    // chat view shows of a session and the theme (its step, its plan, the terminal's colours).
-    // +2: whether a chat has news and how far its plan is, on a row of Agents Overview.
-    // +4: merging a pull request, with its question, from Issues & PRs and from Agents Overview (`PRMerging`).
-    // +9: what a chat's rows of artifact pages do (`ListedPages`), forking a chat, and undoing a turn (`TurnUndo`).
-    // +1: a tab's control in its wide or narrow form, in a tab strip and in Agents Overview's pane (`TabControl.fit`).
-    // +8: the comments that wait in a chat's field, which the diff (Git) and the chat (Agents) share (`ReviewComments`),
-    // and a group's only chat, whose name stands for it.
-    // +11: the window's other place, which a built-in brings (`WindowPlace`, the browser): going there and back, its
-    // card and its title bar, a chat started without leaving it, and a sound's icon and action on its tabs.
-    // +5: the sidebar's list with its sideways swipe, which goes between the browser's spaces too.
-    // +1: the Mac's other browser, which a page opens in when Kelp is the Mac's own (`PreviewLinks.otherBrowser`).
-    // +1: whether a project is on this Mac, for what mustn't reach a host by itself (`Repo.isOnThisMac`).
-    // +1: what a tab's address shows, which the browser puts beside a page.
-    // +1: taking a notification back, as a web page does with its own (`Notifications.takeBack`).
-    // +6: a subagent at work, on its agent's card and in the chat (`SubagentWork`), and a step in words.
-    // +1: whether a plan limit stopped a chat and nobody has said how it goes on (`Session.stoppedAtLimit`).
-    // +3: what a chat says of its followed pull request, on its row and card, and since when (`Session.since`).
-    // +8: the words of a page as a field on another built-in's page (`PageField`), which Files makes and Tasks shows.
-    // +1: a banner with content of its own, for the agents to update (`Banner.show(_:spoken:closed:)`).
-    // +3: when a routine runs, in words, and what Agents Overview tells by itself, which its page and Routines share.
-    // +17: the window's two halves (`Sight`) and what brings one in sight, the card a page stands on (`Card`), and a
-    // page's icon among the panels (`PageSite`).
-    // +2: a chat's page in the browser's half: closing it, and going back to the user's own tab.
-    // +1: a new chat that starts with its first task, which the browser's line gives it (`newChat`).
-    // +3: an agent's card beside a page: where its chat stands at the window's side (`AnswerPlace`), said aloud.
-    // +1: the shell's command a page's own stands for (`CommandSpec.standsFor`).
-    // +5: the room the window gives the pages in sight (`PageRoom`), and asking for it anew.
-    // +2: a page alone in the window for a time, and back (`toggleZoom`, `PageRoom.isZoomed`).
-    // +1: the main window, which the agents' card at a page hangs on.
-    // +5: a chat's web link beside it, at the words it leads to (`Workbench.takesLinks`, `follow`).
-    // +1: asking a message another way in a new chat (`AgentActions.ask`).
-    // +7: what a chat's message can name: a project's open issues, whose they are (`Viewer`) and the open files' problems.
-    // +3: whether a page has the window's keys (`placeInFront`, `placeHasKeys`), and what `kelp shot` paints over.
-    // +3: the user's OpenBot bots (`BotsEvent`), which name and draw their chats, and going to one in OpenBot.
-    // +4: the pages an agent works in, small over its chat: opening one, what stands there, showing it, and the corner.
-    // +2: a subagent's journal opened by its id, from its row in the chat (`SubagentWork.open`).
-    // +6: a plan's step and its mark, drawn the same on a hover card and in the chat (`PlanRow`).
-    // +1: opening a version the chat left, from the line under the changed message (`AgentActions.openEarlier`).
-    // +6: the pages open in the browser, and what one says, for a chat's message to name (`PageText`, `pagesToName`).
-    // +3: whether Back leads from a page to the user's agent, going there, and two fingers pulling its tab.
-    // +6: the line under a name, solid where the keys are and dotted where it is only in sight (`NameLine`), which the
-    // browser's tabs have as the chats do.
-    // +1: what came of asking the pages whether Kelp may quit (`QuitAnswer`).
-    // +2: how every web view is set up, so all share one of WebKit's process pools (`WKWebViewConfiguration.pooled`).
-    // +2: a page an agent made, in its chat (`ListedPages.view`), and how it stands there.
-    // +13: what is asked about a login of the user's password manager (`LoginAsks`), which the browser knows and the
-    // card over the agent's terminal shows.
-    // +1: whether Kelp itself started kelpd, whose programs 1Password would then let in with it (`isDaemonsParent`).
-    // +1: whether the manager asks the user itself, so the card has no field (`LoginAsks.Ask.asksItself`).
-    // +4: an agent's page on a card over the chats (`Workbench.look`), until it ends; and whether a page stands small,
-    // or beside the chats, where it opens in place of that one.
-    // +2: two fingers that rest on a swipe back: a page hears them before AppKit does, and fills the agent's sign.
-    // +4: a host's file copied here (`HostCopy`), for Files as well as for a terminal, and downloaded from its tab.
-    // +4: which files are shown rather than read as text (`FilePreviews`), which tabs, chats and panels all ask.
-    // +5: a document that is no file yet, which a chat opens as (`NewDocument`, `Workbench.openDocument`).
-    // +4: the app a file opens in by itself (`WorkspaceActions.ownApp`), first in Open In and in a preview's bar.
-    // +1: a tab's own zoom, which most tabs don't have (`TabContent.zoomContent`).
-    // +2: whether a link to another app is Kelp's, clicked on a page or the page's own (`AppLinkSource`), as each is
-    // asked about differently; and that the page whose matches the find card counted is gone (`WebFind.left`).
-    // +9: what waits for the user in every project (`OverviewNeed`), which Agents Overview shows and its row in the
-    // sidebar counts, the goals behind it, and the chat that works on a goal's task.
-    // +1: when a paste is more than words (`StartPrompt.isMuch`), one rule for the start page and a chat's field.
-    // +1: the steps ⌘Z takes back in a field for words to an agent, which go with it (`StartPrompt.undoManager`).
-    // +2: when a previewed page has come whole (`PreviewLinks.onShown`), so its tab doesn't flash white before that.
-    // +1: whether a link was the user's own click (`WKNavigationAction.isUsers`), for the browser and a claude.ai page.
-    // +2: the servers that don't answer (`Workbench.unreachable`), as their terminals find out: the panes follow it.
-    // +2: whether what waits is new tasks, which the chat shows and the page's list names, and a project's icon, which
-    // stands beside each of them.
-    // +2: Close Chat over a finished chat's field, which closes it with its workspace (`WorkspaceActions.archive`).
-    // +1: the database card gives its link its place itself, and an override is `package` as its class is.
-    // +3: how often the user gave each agent something to hear (`AppModel.given`), which takes its chat to the end.
-    // +1: whether a closed tab can still come back (`Workbench.areClosed`): its banner's Undo goes once it can't.
-    // +1: a question in the language its chat is read in (`AppModel.asks`), which rows and cards quote.
-    // +2: what a chat says where no Markdown is drawn (`Session.says`, `plain`): the strip, a tab's tip, a row.
-    // +2: what a request that fails says, and when it is sent again (`Failing.words`, `next`): the strip and the chat.
-    // +2: what a chat's message takes of a drag (`toAMessage`), and pasted words without their signs for pictures.
-    // +2: a step of ⌘Z that isn't typing (`onUndo`, a file taken off a message), and words put after those typed.
-    // +6: the keys go to what asked for them before it was there, unless someone types elsewhere by then (`LateKeys`),
-    // a file goes to its line without them, and a click on the prompt's grey words is one in its text.
-    // +1: how often a turn was undone or redone (`AppModel.turnsPutBack`), in a diff too: the chat says so.
-    // +2: what an agent left running, pushed as every topic is (`RunningEvent`).
-    // +9: the field of an empty workspace's page (`StartField`), which the chats' built-in makes: where it is, and the
-    // chat it asks for (`StartOrder`).
-    // +2: how high a message's field may grow, which its pane says (`StartPrompt.most`), and how large its text is.
-    // +4: the web page that draws a Markdown page's tables, diagrams and formulas, for the chats' too (`PageDrawer`).
-    // +1: how a page looks, small, which a chat shows by a link to it (`Workbench.preview`).
-    // +1: a live picture of the page a chat works in, which the browser draws for a card about it (`chatPicture`).
-    // +3: what the manager suggests (`AppModel.ideas`), pushed as its goals are.
-    // +2: words put in a message's field as they are heard (`StartPrompt.hear`), which is no typing (`isHearing`).
-    // +22: what the window sets or follows of the shell's observed state (`@Observable` takes no `@_spi`).
-    #expect(declared == 852, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // A band, not the exact number: nearly every pull request with a feature changes the number, and two of them that
+    // both wrote it here couldn't be merged. Past the top, take something back or say in the commit why it grows.
+    // Limit: two that each just fit can pass the top together; the next pull request's checks tell.
+    #expect(
+        declared <= 870, "\(declared) package declarations in KelpKit: what can go back to private or to a built-in?")
+    #expect(declared > 840, "\(declared) package declarations in KelpKit: fewer now, lower the band")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -662,13 +572,13 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 
 /// A method's handler is handed one service (`Handled.Service`), never the daemon, so it reaches only what that service
 /// holds; and a service gets what it uses at init instead of reaching back. So only the daemon's own files name it: the
-/// class, its connections (Server.swift), the dispatch with each service's projection (Handlers.swift), and the watch
+/// class, its connections (Server.swift), the dispatch (Handlers.swift) with each service's projection (Services.swift), and the watch
 /// reader, which answers methods as a client would (WatchHandlers.swift). Everything else (handlers, services, their
 /// helpers) doesn't.
 @Test func handlersAreHandedAServiceNotTheDaemon() throws {
     let own: Set<String> = [
         "Sources/Daemon/Daemon.swift", "Sources/Daemon/Server/Handlers.swift", "Sources/Daemon/Server/Server.swift",
-        "Sources/Daemon/Server/WatchHandlers.swift"
+        "Sources/Daemon/Server/Services.swift", "Sources/Daemon/Server/WatchHandlers.swift"
     ]
     let naming = sources(["Sources/Daemon"]).filter { f in
         !own.contains(f.path) && codeOnly(f.text).range(of: #"\bDaemon\b"#, options: .regularExpression) != nil

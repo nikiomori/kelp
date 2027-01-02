@@ -60,13 +60,13 @@ final class Bots: Sendable {
 
     var topic: Watches.Topic { Watches.Topic { [self] _ in (event.flatMap(Watches.line), nil) } }
 
-    func api(_ sessions: Sessions) -> OpenBotAPI {
-        OpenBotAPI(root: sessions.agentUsage.conversations.openBot.withLock { $0 }, http: http)
+    func api(_ usage: AgentUsage) -> OpenBotAPI {
+        OpenBotAPI(root: usage.conversations.openBot.withLock { $0 }, http: http)
     }
 
     /// Looks when there may be something new, once a second at most. Runs on the ticker, where it costs a few `stat`s.
     func tick(_ sessions: Sessions, now: Date = Date()) {
-        let root = api(sessions).root, door = root.appendingPathComponent("automation/url").path
+        let root = api(sessions.agentUsage).root, door = root.appendingPathComponent("automation/url").path
         let sees = "\(OpenBot.version(of: root)) \(FileManager.default.modified(door)?.timeIntervalSince1970 ?? 0)"
         let due = state.withLock { state -> Bool in
             guard !state.looking, now >= state.next, state.busy || state.saw != sees else { return false }
@@ -82,7 +82,7 @@ final class Bots: Sendable {
 
     /// Reads what every bot does and asks, and brings the chats to it.
     func look(_ sessions: Sessions) async throws {
-        let api = api(sessions)
+        let api = api(sessions.agentUsage)
         var version = OpenBot.version(of: api.root)
         // The sends before the jobs: a message that turns out to be a job's in between makes this look out of date.
         let (sends, known) = state.withLock { [version] in ($0.sends, $0.version == version ? $0.found : nil) }
