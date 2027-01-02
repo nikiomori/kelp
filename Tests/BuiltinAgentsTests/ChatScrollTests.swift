@@ -5,7 +5,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // What a page asks for as it is scrolled, and where it stays.
 

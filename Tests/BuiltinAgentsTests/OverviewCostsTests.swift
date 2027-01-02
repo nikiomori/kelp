@@ -7,7 +7,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private let week = (16...22).map { "2026-12-\($0)" }
 private func day(_ name: String) -> Date {

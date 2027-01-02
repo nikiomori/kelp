@@ -14,12 +14,12 @@ package struct RowMark: Equatable {
     package let place: Place
     /// An SF Symbol name. When it is nil, `view` makes a mark the built-in draws itself (Git's CI mark) when the mark
     /// is shown.
-    let symbol: String?
+    @_spi(Window) public let symbol: String?
     package let view: (@MainActor () -> NSView)?
-    let tint: NSColor?, glow: NSColor?
+    @_spi(Window) public let tint: NSColor?, glow: NSColor?
     package let tip: String
     /// The subagents whose dots the mark lights on the agent's row (those acting on a page), and the colour it uses.
-    let lights: Set<String>, lightColor: NSColor?
+    @_spi(Window) public let lights: Set<String>, lightColor: NSColor?
     package let open: (@MainActor () -> Void)?
     /// A key for what a `view` shows (CI's state), so a reader can tell when it changed.
     package let key: String

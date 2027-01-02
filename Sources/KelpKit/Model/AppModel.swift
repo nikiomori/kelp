@@ -15,7 +15,7 @@ package final class AppModel {
     /// (`app.workbench`…) to the window, to the built-ins' contributions and to their views. The built-in extensions
     /// come from the app's target, which lists them, so KelpKit names none of them.
     @ObservationIgnored let builtins: [Builtin]
-    init(builtins: [Builtin] = []) {
+    @_spi(Window) public init(builtins: [Builtin] = []) {
         self.builtins = builtins
         activated = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
@@ -61,7 +61,7 @@ package final class AppModel {
     @ObservationIgnored private(set) package lazy var workbench = Workbench(app: self)
     @ObservationIgnored private(set) package lazy var settings = SettingsStore(app: self)
     @ObservationIgnored private(set) package lazy var extensions = ExtensionRegistry(app: self)
-    @ObservationIgnored private(set) lazy var gitState = GitFolders(app: self)
+    @ObservationIgnored @_spi(Window) public private(set) lazy var gitState = GitFolders(app: self)
     @ObservationIgnored private(set) package lazy var uiState = UIState(app: self)
     @ObservationIgnored package let reviewComments = ReviewComments()
     @ObservationIgnored package let given = Given()
@@ -70,20 +70,20 @@ package final class AppModel {
     /// The rest of what the app is made of, each made when first used.
     @ObservationIgnored private(set) package lazy var themes = ThemeManager(app: self)
     @ObservationIgnored private(set) package lazy var availability = AgentAvailability(app: self)
-    @ObservationIgnored private(set) lazy var agentIcons = AgentIcons()
+    @ObservationIgnored @_spi(Window) public private(set) lazy var agentIcons = AgentIcons()
     /// The agents the app offers (see `AgentCatalog`) and the file icons in the chosen icon theme. Both are views
     /// over the parts above.
     package var catalog: AgentCatalog { AgentCatalog(app: self) }
     package var fileIcons: FileIcon { FileIcon(app: self) }
-    @ObservationIgnored private(set) lazy var quickOpen = QuickOpen(app: self)
-    @ObservationIgnored private(set) lazy var noProject = NoProject(app: self)
-    @ObservationIgnored private(set) lazy var switcher = WorkspaceSwitcher(app: self)
+    @ObservationIgnored @_spi(Window) public private(set) lazy var quickOpen = QuickOpen(app: self)
+    @ObservationIgnored @_spi(Window) public private(set) lazy var noProject = NoProject(app: self)
+    @ObservationIgnored @_spi(Window) public private(set) lazy var switcher = WorkspaceSwitcher(app: self)
     /// The objects a built-in keeps once per app, such as its windows or what it asked about. Each is made when first
     /// asked for, and the app holds them by type without naming them (see `part`).
     @ObservationIgnored private var parts: [ObjectIdentifier: AnyObject] = [:]
     /// Shows banners and the dock badge. The app delegate sets it in the running app; tests have none.
-    @ObservationIgnored var notifier: Notifier?
-    @ObservationIgnored let updates = Updates()
+    @ObservationIgnored @_spi(Window) public var notifier: Notifier?
+    @ObservationIgnored @_spi(Window) public let updates = Updates()
     /// Returns the app's one `T`, made by `make` the first time it is asked for.
     package func part<T: AnyObject>(_ make: () -> T) -> T {
         if let existing = parts[ObjectIdentifier(T.self)] as? T { return existing }
@@ -93,7 +93,7 @@ package final class AppModel {
     }
 
     /// The connection to kelpd. `DaemonLink` opens it, watches it and restarts it.
-    @ObservationIgnored private(set) lazy var daemon = DaemonLink(app: self)
+    @ObservationIgnored @_spi(Window) public private(set) lazy var daemon = DaemonLink(app: self)
     /// The connection that calls go through (from `daemon`), or nil while there is none.
     var client: RPCClient? { daemon.client }
     /// Whether there's a connection to the daemon now (calls fail at once without one).
@@ -111,7 +111,7 @@ package final class AppModel {
     package var repos: [Repo] = [] { didSet { reposChanged() } }
     /// The paths of project folders that are missing (moved, deleted, or on an unplugged disk). They are looked for off
     /// the main thread when the projects change and when Kelp comes to the front, not by each row on each update.
-    private(set) var missingFolders: Set<String> = []
+    package private(set) var missingFolders: Set<String> = []
     package var worktrees: [Worktree] = [] { didSet { worktreeBy = nil } }
     package var sessions: [Session] = [] {
         didSet {
@@ -174,7 +174,7 @@ package final class AppModel {
     /// Returns a project's workspaces in the order they were opened (Workspace 1, 2, 3…, including older ones on their
     /// own branch), unless the user dragged them into another order in the sidebar. The groups of Kelp's own chores
     /// aren't the project's, so they aren't among them.
-    func workspaces(of repo: Repo) -> [Worktree] {
+    @_spi(Window) public func workspaces(of repo: Repo) -> [Worktree] {
         ordered(openWorkspaces.filter { $0.repoId == repo.id }.sorted { $0.createdAt < $1.createdAt })
     }
 
@@ -198,7 +198,7 @@ package final class AppModel {
 
     /// How the user arranged the sidebar. It is its own observed model (`Arrangement`), not part of the daemon's
     /// mirror.
-    @ObservationIgnored private(set) lazy var arrangement = Arrangement(app: self)
+    @ObservationIgnored @_spi(Window) public private(set) lazy var arrangement = Arrangement(app: self)
     /// Returns sessions in about the order the sidebar lists them: by project and workspace, then as dragged among
     /// their siblings, then oldest first.
     package func inSidebarOrder(_ sessions: [Session]) -> [Session] {
@@ -212,7 +212,9 @@ package final class AppModel {
     }
 
     /// Puts the given sibling ids in the given order.
-    func reorder(_ ids: [String]) { arrangement.order = ids + arrangement.order.filter { !ids.contains($0) } }
+    @_spi(Window) public func reorder(_ ids: [String]) {
+        arrangement.order = ids + arrangement.order.filter { !ids.contains($0) }
+    }
     private func ordered<T: Identifiable>(_ xs: [T]) -> [T] where T.ID == String {
         let rank = arrangement.rank
         return xs.enumerated().sorted { (rank[$0.1.id] ?? .max, $0.0) < (rank[$1.1.id] ?? .max, $1.0) }.map(\.1)
@@ -240,7 +242,7 @@ package final class AppModel {
 
     /// Tells the daemon what's on screen, so agents can ask (`kelp ui state`). Every tab and focus change calls it:
     /// a burst sends one notification, and only when the state differs from the last one sent.
-    func publishUIState() {
+    @_spi(Window) public func publishUIState() {
         guard !publishQueued else { return }
         publishQueued = true
         DispatchQueue.main.async { [self] in
@@ -296,7 +298,7 @@ package final class AppModel {
     @ObservationIgnored private var declared: [String: SettingKind]?
 
     /// Waits up to ~5 s for the first connection (and the lists it brings), for things asked for at launch.
-    func waitForConnection() async {
+    @_spi(Window) public func waitForConnection() async {
         for _ in 0..<50 where !connected { try? await Task.sleep(for: .milliseconds(100)) }
     }
 
@@ -608,7 +610,7 @@ package final class AppModel {
     }
 
     /// Sends what `notify` queued right now, so the last layout or state write goes out before the process ends.
-    func flush() { client?.flush() }
+    @_spi(Window) public func flush() { client?.flush() }
 
     package func worktree(_ id: String?) -> Worktree? {
         let all = worktrees   // read through the observed property, so a `track` that asks follows them all
@@ -617,7 +619,7 @@ package final class AppModel {
     }
     /// A folder the git marks name by id: a workspace, or a chat's own branch folder (`Session.branchKey`), made up
     /// here as the daemon makes it up for its reads (`Store.gitPlace`). Only marks and their reads take it: no group.
-    func gitPlace(_ id: String?) -> Worktree? {
+    @_spi(Window) public func gitPlace(_ id: String?) -> Worktree? {
         guard let id, id.hasPrefix(Session.branchKeyPrefix) else { return worktree(id) }
         guard let chat = session(String(id.dropFirst(Session.branchKeyPrefix.count))), let folder = chat.branchFolder,
             let home = worktree(chat.worktreeId)
@@ -656,7 +658,7 @@ package final class AppModel {
     }
 
     /// The chats running in a workspace (not exited), in `sessions`' order.
-    func liveChats(in worktreeId: String) -> [Session] {
+    @_spi(Window) public func liveChats(in worktreeId: String) -> [Session] {
         let all = sessions   // read through the observed property, as `worktree(_:)` does
         if sessionsIn == nil { sessionsIn = Dictionary(grouping: all) { $0.worktreeId ?? "" } }
         return (sessionsIn?[worktreeId] ?? []).filter { $0.status != .exited && $0.isChat }
@@ -681,7 +683,7 @@ package final class AppModel {
     }
 
     /// Returns the group `session` is alone in; nil for a project's own screen, which the project's row stands for.
-    func groupAlone(_ session: Session) -> Worktree? {
+    @_spi(Window) public func groupAlone(_ session: Session) -> Worktree? {
         guard let group = worktree(session.worktreeId), groupName(group) != nil, onlyChat(in: group.id) == session
         else { return nil }
         return group
@@ -713,7 +715,7 @@ package final class AppModel {
     }
     /// The project's place, and the branch its own folder is on while that isn't the project's base: an agent may have
     /// checked another out there.
-    func projectPlaceAndBranch(_ repo: Repo) -> String {
+    @_spi(Window) public func projectPlaceAndBranch(_ repo: Repo) -> String {
         let branch = gitFolder(project: repo.id).flatMap { gitState.branch($0.id) }.flatMap {
             $0 == repo.baseBranch ? nil : String(localized: "branch \($0)")
         }
@@ -759,7 +761,7 @@ extension AppModel {
 
     /// Returns the unfinished agents that `id` started, and the ones they started in turn (`Session.children(of:in:)`,
     /// read from an index).
-    func children(of id: String) -> [Session] {
+    @_spi(Window) public func children(of id: String) -> [Session] {
         let all = sessions   // read through the observed property, as `worktree(_:)` does
         if startedBy == nil {
             startedBy = Dictionary(grouping: all.filter { $0.parent != nil && $0.status != .exited }) {

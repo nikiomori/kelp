@@ -11,7 +11,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import Daemon
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private typealias Turn = SessionConversation.Turn
 

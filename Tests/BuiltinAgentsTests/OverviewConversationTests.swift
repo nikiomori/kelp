@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The conversations of Agents Overview's page, put together of what the agents' own chats and the goals keep.
 

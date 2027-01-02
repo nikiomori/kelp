@@ -10,7 +10,7 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The errors of the user's own page: read from what it prints, counted in its bar, and sent with their file and line.
 

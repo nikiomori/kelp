@@ -9,7 +9,7 @@ import WebKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The reading view: which pages have an article, what of it is shown, and that the page is as it was after it.
 

@@ -9,9 +9,9 @@ import DesignKit
 /// red, the system's text shades of them; an answer given while the agent's work still runs is in blue.
 package struct SidebarInk: Equatable {
     package var fg: NSColor, bg: NSColor, font: NSFont
-    @MainActor var news: NSFont { .ui(TextSize.row, weight: .news) }
+    @MainActor @_spi(Window) public var news: NSFont { .ui(TextSize.row, weight: .news) }
     package func callAsFunction(_ shade: InkShade) -> NSColor { fg.ink(shade) }
-    static let asks = NSColor.textOrange, failed = NSColor.textRed, answered = NSColor.textBlue
+    @_spi(Window) public static let asks = NSColor.textOrange, failed = NSColor.textRed, answered = NSColor.textBlue
 
     /// The ink of the theme on show now. A view that draws with it follows `of(_:)` with `track`.
     @MainActor package static func of(_ app: AppModel) -> SidebarInk {

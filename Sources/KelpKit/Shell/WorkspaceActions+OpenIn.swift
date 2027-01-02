@@ -119,7 +119,7 @@ extension WorkspaceActions {
 
     /// Adds "Open in VS Code"… for whatever editors this Mac has, like "Open With" in Finder: over them, a file has its
     /// own app.
-    static func addOpenIn(
+    @_spi(Window) public static func addOpenIn(
         to menu: NSMenu, path: @escaping @MainActor () -> String?, prefix: String = String(localized: "Open in "),
         opens: @MainActor (URL) -> URL? = { NSWorkspace.shared.urlForApplication(toOpen: $0) }
     ) {
@@ -169,7 +169,7 @@ extension WorkspaceActions {
     }
 
     /// Copies where a file or a folder is: its path, or host:path for a remote project's, as scp and rsync name it.
-    static func copyPath(_ path: String) {
+    @_spi(Window) public static func copyPath(_ path: String) {
         copyText(onHost(path).map { "\($0.host):\($0.path)" } ?? path)
     }
 }

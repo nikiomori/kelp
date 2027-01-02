@@ -8,7 +8,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The chat in a narrow pane: what is said there keeps its room, and the buttons beside it go under it instead.
 

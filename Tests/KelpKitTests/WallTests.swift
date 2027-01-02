@@ -2,7 +2,7 @@ import AppKit
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The rules of the room beside web pages: one page and the chats have theirs before the panel and the list. More pages
 // have the chats get narrower, then the panel and the list give way, then a page folds.

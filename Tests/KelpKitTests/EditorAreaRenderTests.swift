@@ -6,7 +6,7 @@ import Testing
 import WorkbenchKit
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension OneAtATime {
     /// A tab opened or closed in a pane leaves the panes where they stand: building them again moved every pane into new

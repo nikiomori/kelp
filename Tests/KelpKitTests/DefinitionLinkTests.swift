@@ -4,7 +4,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Windows the editors sit in for a test: kept, as a view only holds its window weakly.
 @MainActor private enum Kept { static var windows: [NSWindow] = [] }

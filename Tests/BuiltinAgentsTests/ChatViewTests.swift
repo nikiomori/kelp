@@ -9,7 +9,7 @@ import os
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // A Claude Code or Codex chat as Kelp draws it: its words laid out, which view it opens in, what it asks, and the
 // switch in its strip.

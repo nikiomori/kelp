@@ -7,7 +7,7 @@ import WebKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 @MainActor @Test func whereATabWasIsKeptAndForgotten() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: "states-\(UUID().uuidString)")

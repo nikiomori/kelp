@@ -4,7 +4,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private func row(_ title: String, _ section: ChatPick.Section) -> ChatPick.Row {
     .init(title: title, note: "", insert: title + " ", section: section)

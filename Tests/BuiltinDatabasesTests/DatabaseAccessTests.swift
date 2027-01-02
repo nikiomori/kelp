@@ -8,7 +8,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinDatabases
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // What agents may do with a project's database, at the end of its row: a Read | Ask | Free switch, or a word.
 

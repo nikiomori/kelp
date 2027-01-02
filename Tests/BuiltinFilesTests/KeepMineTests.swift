@@ -7,7 +7,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension AppOfItsOwn {
     /// A file that is no longer text on disk is asked about, one version at a time. Another is saved while the sheet is

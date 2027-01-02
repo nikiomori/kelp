@@ -39,18 +39,18 @@ extension ProjectColor {
 }
 
 /// How a project's colour shows (Appearance › Sidebar › Project color).
-enum ProjectColorStyle: String {
+@_spi(Window) public enum ProjectColorStyle: String, Sendable {
     case icon, card
 }
 
 /// The colour settings that the views showing a project follow.
-struct ProjectLook: Equatable {
-    var style: ProjectColorStyle
-    var colors: [String: ProjectColor]
+@_spi(Window) public struct ProjectLook: Equatable {
+    @_spi(Window) public var style: ProjectColorStyle
+    package var colors: [String: ProjectColor]
 }
 
 extension Arrangement {
-    var projectLook: ProjectLook {
+    @_spi(Window) public var projectLook: ProjectLook {
         var colors = projectColors
         if let preview = colorPreview { colors[preview.project] = preview.color }
         return ProjectLook(
@@ -60,7 +60,7 @@ extension Arrangement {
 
     /// Returns the colour the icon of the project in this folder takes, wherever it shows. It has one only in the Icon
     /// style.
-    func iconColor(folder: String) -> ProjectColor? {
+    package func iconColor(folder: String) -> ProjectColor? {
         let look = projectLook
         guard look.style == .icon, let id = app.repos.first(where: { $0.path == folder })?.id else { return nil }
         return look.colors[id]

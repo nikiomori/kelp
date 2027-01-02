@@ -7,7 +7,7 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Every text colour a view's labels draw in, its own and its subviews'.
 @MainActor private func textColors(_ view: NSView) -> [NSColor] {

@@ -8,7 +8,7 @@ extension Notifier {
     /// Checks whether macOS switched Kelp's banners off (System Settings › Notifications), and says so once instead of
     /// failing silently.
     /// Called at launch and when Kelp comes to the front.
-    func checkAllowed() {
+    package func checkAllowed() {
         center?.getNotificationSettings { settings in
             let off = settings.authorizationStatus == .denied || settings.alertSetting == .disabled
             Task { @MainActor in
@@ -42,7 +42,7 @@ extension Notifier {
 
     /// Sends the banner for "Send Test Notification" in Settings › Notifications, or calls back `false` when macOS has
     /// notifications turned off for Kelp.
-    func sendTest(_ done: @escaping @MainActor (Bool) -> Void) {
+    package func sendTest(_ done: @escaping @MainActor (Bool) -> Void) {
         guard let center else {
             done(false)
             return

@@ -8,7 +8,7 @@ import WorkbenchKit
 @MainActor
 extension Workbench {
     /// Opens what Finder hands Kelp: a folder becomes a project in the main window, and a file opens in a Mini window.
-    func openFromFinder(_ urls: [URL]) {
+    @_spi(Window) public func openFromFinder(_ urls: [URL]) {
         for url in urls {
             guard let folder = FileHome.isFolder(url.path) else { continue }
             if folder {
@@ -65,7 +65,7 @@ extension Workbench {
 
     /// The Mini window that has the keys. While there is one, no editor area has the keyboard (`editor`): ⌘S saves its
     /// file and ⌘W closes it.
-    var keyMini: MiniKelpWindow? { miniWindows.first(where: \.hasKeys) }
+    @_spi(Window) public var keyMini: MiniKelpWindow? { miniWindows.first(where: \.hasKeys) }
 
     /// The Mini window's button: the file moves into the main window as a tab of its project (added first when Kelp
     /// doesn't have it), with its unsaved edits, cursor and undo, and the Mini window closes.
@@ -91,7 +91,7 @@ extension Workbench {
 
     /// Shows the main window, when Kelp started for a file from Finder and showed only its Mini window. Anything that
     /// shows a workspace, or the main window, calls this first.
-    func revealMain() {
+    @_spi(Window) public func revealMain() {
         let reveal = mainWaits
         mainWaits = nil
         reveal?()

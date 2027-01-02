@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinTasks
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private func chat(_ status: AgentStatus) -> Session {
     var s = Session(cwd: "/tmp", command: "claude")

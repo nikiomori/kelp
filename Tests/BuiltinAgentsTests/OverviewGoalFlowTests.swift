@@ -9,7 +9,8 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import Daemon
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // A goal from the page's field to the user's OK: the page in its window, over a daemon of the test's own.
 

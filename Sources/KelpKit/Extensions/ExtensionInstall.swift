@@ -34,7 +34,7 @@ extension ExtensionRegistry {
     /// Installs an extension from GitHub (the library's `source`, or any GitHub folder). It downloads the extension,
     /// then installs it once the user has seen what it runs. Returns false when the user said no or it failed (a banner
     /// says why). `files` holds the library's SHA-256 of each file, which the download must match.
-    func install(source: String, files: [String: String]? = nil) async -> Bool {
+    @_spi(Window) public func install(source: String, files: [String: String]? = nil) async -> Bool {
         guard let fetched = await app.call(ExtensionFetch(source: source, files: files)) else { return false }
         let folder = URL(fileURLWithPath: fetched.folder), dir = Self.userDir,
             shown = ExtensionFiles.extensionFiles(folder)

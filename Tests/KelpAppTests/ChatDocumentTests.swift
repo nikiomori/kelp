@@ -10,7 +10,8 @@ import WorkbenchKit
 @testable import BuiltinAgents
 @testable import BuiltinFiles
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 private typealias Turn = SessionConversation.Turn
 private func said(_ role: SessionConversation.Role, _ text: String) -> Turn {

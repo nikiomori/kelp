@@ -5,7 +5,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // A pull request's row in Issues & PRs and its tab's bar: the one line under the title, the grey marks, "ready", and
 // Merge in both places.

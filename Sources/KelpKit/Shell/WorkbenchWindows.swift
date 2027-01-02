@@ -6,7 +6,7 @@ import Core
 /// command follow it.
 @MainActor
 extension Workbench {
-    func inOwnWindow(_ id: String?) -> Bool { window?.editors.ownWindow(id) != nil }
+    @_spi(Window) public func inOwnWindow(_ id: String?) -> Bool { window?.editors.ownWindow(id) != nil }
 
     /// Whether the workspace is shown somewhere: in the main window (not under a page) or in a window of its own.
     func isOnScreen(_ id: String) -> Bool {
@@ -22,7 +22,7 @@ extension Workbench {
     /// Adds the window items to a group heading's menu, to a project row's menu (for the project's own screen) and to
     /// a chat's (for its group): "Open in Own Window" (ticked while the group is in its own window, with `tip` under
     /// it), and keeping its layout as a template.
-    func addWindowItems(to menu: NSMenu, workspace id: String?, tip: String? = nil) {
+    @_spi(Window) public func addWindowItems(to menu: NSMenu, workspace id: String?, tip: String? = nil) {
         guard let id else { return }
         let app = self.app
         let own = menu.add(String(localized: "Open in Own Window")) { app.workbench.toggleOwnWindow(id) }
@@ -33,7 +33,7 @@ extension Workbench {
         }
     }
 
-    func moveToOwnWindow(_ id: String) {
+    @_spi(Window) public func moveToOwnWindow(_ id: String) {
         guard let editors = window?.editors, app.worktree(id) != nil else { return }
         // The main window shows what was there before, instead of nothing.
         let next = recentWorkspaces.first { $0 != id && !inOwnWindow($0) && app.worktree($0) != nil }
@@ -65,7 +65,7 @@ extension Workbench {
     /// Called when the main window got the keyboard back from a group's own window, or when that group went away with
     /// its window (because it was removed elsewhere, see `EditorHost.refresh`). The main window's workspace is then the
     /// one on screen.
-    func mainWindowBecameKey() {
+    @_spi(Window) public func mainWindowBecameKey() {
         guard inOwnWindow(workspaceId) || app.worktree(workspaceId) == nil else { return }
         window?.editors.becameKey(nil)
         guard let main = mainWorkspaceId else { return }
@@ -76,7 +76,7 @@ extension Workbench {
 
     /// Reopens the groups that were in windows of their own. It runs at launch, after the main window shows its
     /// workspace.
-    func reopenOwnWindows() {
+    @_spi(Window) public func reopenOwnWindows() {
         for id in app.uiState.strings(Self.ownWindowsKey) where app.worktree(id) != nil { moveToOwnWindow(id) }
         for uri in app.uiState.strings(Self.pageWindowsKey) { openInOwnWindow(uri) }
     }
@@ -111,13 +111,13 @@ extension Workbench {
 
     /// The page window that has the keys. While there is one, no editor area has the keyboard (`editor`), and ⌘W closes
     /// the page window.
-    var keyPageWindow: OwnWindow? { pageWindows.values.first(where: \.hasKeys) }
+    @_spi(Window) public var keyPageWindow: OwnWindow? { pageWindows.values.first(where: \.hasKeys) }
 
     /// Called when one of Kelp's windows was covered, minimized or seen again. Kelp counts as away (`AppModel.setAway`)
     /// only while no window that shows a workspace or a page is seen: the main window, a group's own window, or a
     /// server's or machine's page window.
     /// `seen` lets a test say what is seen (its windows are never on screen).
-    func sightChanged(seen: (NSWindow) -> Bool = { $0.occlusionState.contains(.visible) }) {
+    @_spi(Window) public func sightChanged(seen: (NSWindow) -> Bool = { $0.occlusionState.contains(.visible) }) {
         let groups = window?.editors.ownWindowIds.map { window?.editors.ownWindow($0) } ?? []
         let places = [window?.window] + groups + pageWindows.values.map(\.window)
         app.setAway(!places.contains { $0.map(seen) ?? false })

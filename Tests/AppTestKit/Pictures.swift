@@ -4,7 +4,7 @@ import SwiftUI
 import TestSupport
 import Testing
 
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The window the user works in: a switch that is on is blue there.
 final class WindowInUse: NSWindow { override var isKeyWindow: Bool { true } }

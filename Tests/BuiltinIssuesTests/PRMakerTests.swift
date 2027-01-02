@@ -5,7 +5,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The agent that made a pull request: its logo and name in the row's line and on the pull request's page.
 

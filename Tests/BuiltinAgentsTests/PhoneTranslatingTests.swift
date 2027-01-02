@@ -7,7 +7,8 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import Daemon
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 extension OneAtATime {
     /// The phone's switch is the one in the chat's tab, whether that is open or not, and it is saved once the phone has

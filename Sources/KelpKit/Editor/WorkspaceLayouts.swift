@@ -9,7 +9,7 @@ import WorkbenchKit
 /// of every layout: an editor area draws its workspace's layout from here and follows it (`track`), and a tab opened,
 /// closed or replaced in a workspace that isn't on screen lands here too, whether that workspace is loaded or not.
 @MainActor
-final class WorkspaceLayouts {
+@_spi(Window) public final class WorkspaceLayouts {
     /// One workspace's layout, observed on its own, so a change to it wakes only what shows that workspace.
     @MainActor @Observable
     final class Entry {
@@ -24,7 +24,7 @@ final class WorkspaceLayouts {
 
     init(state: UIState) { self.state = state }
 
-    subscript(id: String) -> WorkspaceLayout {
+    @_spi(Window) public subscript(id: String) -> WorkspaceLayout {
         get { entry(id).layout }
         set {
             let entry = entry(id)
@@ -43,7 +43,7 @@ final class WorkspaceLayouts {
     }
 
     /// Saves now what is waiting out the pause, for quitting (a tab moved in the last half second).
-    func save() {
+    @_spi(Window) public func save() {
         saveWork.cancel()
         for id in unsaved { entries[id]?.layout.save(id, to: state) }
         unsaved = []

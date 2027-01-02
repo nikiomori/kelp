@@ -4,7 +4,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Settings › Editor › Wrap long lines: new editors start with it, and open ones follow when it changes.
 extension OneAtATime {

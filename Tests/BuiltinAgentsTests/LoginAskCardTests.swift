@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The agent's row only says a question; the card over its terminal is where the login question is answered. It comes
 /// for that question alone and goes when the row asks something else or nothing.

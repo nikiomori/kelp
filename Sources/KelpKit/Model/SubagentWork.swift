@@ -38,7 +38,7 @@ package struct SubagentWork {
     }
 
     /// Whether what the subagents on `agent`'s row do can be read, step by step.
-    static func isKept(by agent: Session, in app: AppModel) -> Bool {
+    @_spi(Window) public static func isKept(by agent: Session, in app: AppModel) -> Bool {
         app.catalog.manifest(agent.agent)?.transcript == .claude
             || [Session.codexAgent, "opencode", "kilo", "grok", "qwen", "crush"].contains(agent.agent)
     }

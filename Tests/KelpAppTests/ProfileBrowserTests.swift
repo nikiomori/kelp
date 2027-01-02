@@ -10,7 +10,8 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // A profile's browser: with "Own logins and cookies" on, the browser tabs of its projects keep a WebKit store of their
 // own, the same one at every launch, which goes with the profile. Usage groups the plans by profile once there are two.

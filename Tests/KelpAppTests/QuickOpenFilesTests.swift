@@ -5,7 +5,7 @@ import TestSupport
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension AppOfItsOwn {
     /// ⌘P lists the files the Files panel was last told (the daemon's push) instead of asking git for them on every

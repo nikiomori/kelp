@@ -7,7 +7,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The message has the address, never the site's title, and the chat reads the page back from what went with it.
 @Test func aPageGoesWithTheMessage() {

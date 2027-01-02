@@ -82,7 +82,7 @@ extension EditorArea {
     /// The other tabs of the row that tab `id` is in, or with `toRight` only those after it. Close Other Tabs and Close
     /// Tabs to the Right take these, from a tab's own menu and as commands on the focused tab. The pages a chat lists
     /// go with it.
-    func tabs(beside id: String, toRight: Bool = false) -> [TabRef] {
+    package func tabs(beside id: String, toRight: Bool = false) -> [TabRef] {
         guard let group = layout.group(of: id).flatMap({ layout.groups[$0] }) else { return [] }
         let lists = lists(in: group), row = group.tabs.filter { lists[$0.id] == lists[id] }
         let gone = toRight ? Array(row.drop { $0.id != id }.dropFirst()) : row.filter { $0.id != id }
@@ -92,7 +92,7 @@ extension EditorArea {
 
     /// The tab `offset` steps along the strip. A page that shows in the pages' half is no step: this pane would stay
     /// where it is.
-    func cycleTab(_ offset: Int) {
+    package func cycleTab(_ offset: Int) {
         guard let group = layout.focusedGroup else { return }
         var steps = layout
         steps.groups[group.id]?.tabs = rows(of: group).strip.filter {
@@ -100,7 +100,7 @@ extension EditorArea {
         }
         if let id = steps.tab(cycling: offset) { select(id) }
     }
-    func selectTab(index: Int) {
+    package func selectTab(index: Int) {
         guard let tabs = layout.focusedGroup.map({ rows(of: $0).strip }), tabs.indices.contains(index) else { return }
         select(tabs[index].id)
     }

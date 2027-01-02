@@ -223,11 +223,17 @@ Built-ins (Agents, Files, Run, Git, Issues, Browser, Activity, Routines, Machine
 module of its own (`Sources/Builtins/<Feature>`, target `Builtin<Feature>`) that depends on KelpKit — the shell — and on
 no other built-in. It sees only what KelpKit declares `package`: the contribution types (`TabContent`, `PanelSpec`,
 `CommandSpec`…), `AppModel` and its one error path, `app.workbench` (open a URI, show a panel), shared views and
-helpers. The window, the sidebar and the inspector stay the shell's, so the compiler, not a convention, keeps a
-feature from reaching into them, and the shell can't name a built-in either: the app's target alone lists them
-(`Builtins.all`, handed to `runApp`). Kelp ships no example
-extensions: user extensions live in `~/.kelp/extensions/<id>/` — see [extensions.md](extensions.md) — and can be
-turned off or removed.
+helpers. The shell can't name a built-in either: the app's target alone lists them (`Builtins.all`, handed to `runApp`).
+
+The main window stands above both, in `KelpWindow`: the sidebar, the inspector, the columns, the menu bar and the app's
+delegate. No built-in depends on it, so the compiler keeps a feature from reaching into it, and a new declaration in the
+sidebar compiles the window's own files again and no feature's. The shell reaches it through `Workbench` alone, as a
+`ShellWindow`. What only the window has of KelpKit is marked `@_spi(Window) public` there, and a built-in that names one
+doesn't compile. (A property of an `@Observable` type can't be marked so and is `package`.) A test that looks inside the
+shell writes `@_spi(Window) @testable import KelpKit`.
+
+Kelp ships no example extensions: user extensions live in `~/.kelp/extensions/<id>/` — see
+[extensions.md](extensions.md) — and can be turned off or removed.
 
 What every view is drawn with is DesignKit, a module the shell, EditorKit and the built-ins share (it doesn't count
 against KelpKit's `package` ceiling): the design system's sizes (`Metrics`, `Motion`: `Motion.duration` is

@@ -7,7 +7,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A prompt handed over by an agent: closing puts the text back and says so beside the file; Cancel only says so.
 extension AppOfItsOwn {

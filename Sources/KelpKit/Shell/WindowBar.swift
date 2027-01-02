@@ -7,21 +7,21 @@ import DesignKit
 /// window controller puts the panel toggles in the corners, Back / Forward (`nav`) beside the sidebar's, and lines the
 /// workspace up with the editor area. The tab strips of the panes are the second row.
 @MainActor
-final class WindowBar: NSView {
+@_spi(Window) public final class WindowBar: NSView {
     /// The height of the system title bar (28 pt before macOS 26, 32 after). The traffic lights sit on its centre line.
-    static let height = Metrics.titleBar
+    package static let height = Metrics.titleBar
     /// The widest the branch's chip gets: about twenty-four letters with its glyph and counts.
     static let branchMost: CGFloat = 180
 
     /// The icon, name, folder, branch and pull request. It is hidden when there is no workspace.
-    let context = NSStackView()
+    package let context = NSStackView()
     let icon = NSImageView(), profileIcon = NSImageView()   // the project's, and its profile's mark (`placeProfile`)
     let name = NSTextField(labelWithString: "")
     /// The workspace the bar showed last, to tell a switch from another change (`showIcon`).
     var shown: Worktree?
     let folder = WindowBar.chip(nil), branch = WindowBar.chip("arrow.triangle.branch"),
         pr = WindowBar.chip("arrow.triangle.pull")
-    let search: SearchPill
+    package let search: SearchPill
     /// The tools to the right of the search: the run parts (`ProjectRuns.bar`), the cup and side by side (`extras`),
     /// and what shows a page beside the chats.
     let tools = NSStackView(), extras = NSStackView()
@@ -38,10 +38,10 @@ final class WindowBar: NSView {
     /// Whether the branch has something to say, and whether a narrow half has no room for it (`fitHalf`).
     var hasBranch = false, isBranchCut = false
     let app: AppModel
-    let back = NSButton.titlebar("chevron.left", String(localized: "Back"), tip: "")
-    let forward = NSButton.titlebar("chevron.right", String(localized: "Forward"), tip: "")
+    package let back = NSButton.titlebar("chevron.left", String(localized: "Back"), tip: "")
+    package let forward = NSButton.titlebar("chevron.right", String(localized: "Forward"), tip: "")
     /// Back and Forward, which stand over the sidebar.
-    private(set) lazy var nav = NSStackView(views: [back, forward])
+    package private(set) lazy var nav = NSStackView(views: [back, forward])
     let awake = NSButton.titlebar("cup", String(localized: "Keep Mac Awake"), tip: "")
     let sideBySide = NSButton.titlebar("rectangle.split.3x1", String(localized: "Agents Side by Side"), tip: "")
     /// The branch chip's data: the on-screen workspace's git state, as the daemon pushes it (ChangedFiles watches it).
@@ -77,7 +77,7 @@ final class WindowBar: NSView {
     static let chipPadding = Metrics.gap
     /// How firmly the search keeps to the window's centre: over the names' hold on their width and the search's on its
     /// own, under the hold of the columns beside the bar on theirs (`MainWindowController.columnHold`).
-    static let centred: Float = 470
+    package static let centred: Float = 470
     /// The CI mark and its place, from the CI built-in (`FolderCI`). Without that built-in the chip shows no CI.
     private var ci: (state: CIRuns.State, atEnd: Bool)? { badgeFolder.flatMap { app.extensions.all.ci?.chip($0.id) } }
     /// The branch's pull request, from the CI built-in (`FolderCI`). Without that built-in there is no PR chip.
@@ -87,7 +87,7 @@ final class WindowBar: NSView {
     /// "CI: Failed · Tests" for the tooltip and VoiceOver, whatever the chip shows.
     private var ciLine: String? { badgeFolder.flatMap { app.extensions.all.ci?.line($0.id) } }
 
-    init(app: AppModel) {
+    package init(app: AppModel) {
         self.app = app
         ciMark = CIMarkSlot(app)
         search = SearchPill(app: app)
@@ -227,7 +227,7 @@ final class WindowBar: NSView {
 
     /// When room is short, the parts that can shorten themselves do (the page's address comes down to its port). They
     /// do it before they are placed, so the bar is right at each step of a wall that is pulled.
-    override func layout() {
+    public override func layout() {
         fitHalf()
         super.layout()
     }
@@ -280,7 +280,7 @@ final class WindowBar: NSView {
         pr.fade(in: badge != nil)
         if let badge {
             pr.attributedTitle = badge.title
-            pr.toolTip = badge.tip + "\n" + SidebarCell.onGitHub
+            pr.toolTip = badge.tip + "\n" + RowMarks.onGitHub
         }
     }
 
@@ -310,7 +310,7 @@ final class WindowBar: NSView {
         }
         if dirty {
             title.append(NSAttributedString(string: "  ", attributes: [.font: font]))
-            title.append(SidebarCell.dot(shared: false))   // the sidebar's changes dot, drawn
+            title.append(RowMarks.dot(shared: false))   // the sidebar's changes dot, drawn
         }
         let trouble = fetchTrouble
         if let mark = trouble?.mark {   // the background fetch has failed for an hour: grey, a shape, not a colour
@@ -369,11 +369,11 @@ final class WindowBar: NSView {
 }
 
 extension WindowBar: NSPopoverDelegate {
-    func popoverDidClose(_ notification: Notification) { closedAt = Date() }
+    public func popoverDidClose(_ notification: Notification) { closedAt = Date() }
 }
 
 extension WindowBar: NSMenuDelegate {
-    func menuNeedsUpdate(_ menu: NSMenu) {
+    public func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         if menu === branch.menu { branchItems(menu) } else { placeItems(menu, step: menu === back.menu ? -1 : 1) }
     }

@@ -8,7 +8,8 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // A tab of the user's given to a chat, by a drag from the list or from its menu.
 

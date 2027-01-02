@@ -4,10 +4,10 @@ import DesignKit
 /// What goes on beside an agent, shown after its name: a symbol, and a count from two on. It has no fill and no words,
 /// so it takes only the room of its symbol, on a row or a tab, and the tooltip says the rest.
 @MainActor
-final class Chip: NSView {
+@_spi(Window) public final class Chip: NSView {
     private let icon = NSImageView(), count = NSTextField(labelWithString: "")
 
-    init() {
+    package init() {
         super.init(frame: .zero)
         icon.symbolConfiguration = .chrome(Metrics.iconSmall)
         icon.contentTintColor = .secondaryLabelColor
@@ -24,7 +24,7 @@ final class Chip: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ symbol: String, count number: Int = 1) {
+    package func show(_ symbol: String, count number: Int = 1) {
         icon.image = .symbol(symbol, size: Metrics.iconSmall)
         if !count.isHidden, let old = Int(count.stringValue), number >= 2, old != number {
             count.roll(up: number > old)

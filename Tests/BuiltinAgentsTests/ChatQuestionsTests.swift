@@ -7,7 +7,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import Daemon
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private func question(_ words: String, several: Bool = false) -> SessionQuestion {
     .init(question: words, options: ["a", "b", "c"].map { .init(label: $0) }, several: several)

@@ -2,8 +2,10 @@ import Foundation
 
 // How the rules read the sources: each folder once a run, each file's code once.
 
-/// The app: its target (main.swift and the list of built-ins), the shell (KelpKit) and the built-ins' modules.
-let appDirs = ["Sources/KelpApp", "Sources/KelpKit", "Sources/Builtins"]
+/// The shell (KelpKit), and the window above it and the built-ins (KelpWindow).
+let shellDirs = ["Sources/KelpKit", "Sources/KelpWindow"]
+/// The app: its target (main.swift and the list of built-ins), the shell and the built-ins' modules.
+let appDirs = shellDirs + ["Sources/KelpApp", "Sources/Builtins"]
 /// What the app and the daemon say to each other: the core, and the parts of it few need (Package.swift).
 let coreDirs = [
     "Sources/Core", "Sources/CoreDatabases", "Sources/CoreEvents", "Sources/CoreMachines", "Sources/CorePasswords",

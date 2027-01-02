@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 @Test func aServersAddressIsAPageUnlessItIsNone() {
     func command(_ ports: [(Int, String)]) -> ChatCommand {

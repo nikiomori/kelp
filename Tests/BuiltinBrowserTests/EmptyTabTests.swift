@@ -8,7 +8,7 @@ import os
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The browser's empty tab: the line in its page, and New Tab as its row in the list.
 

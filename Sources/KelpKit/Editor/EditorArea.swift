@@ -8,11 +8,11 @@ package enum SplitDirection: String { case right, down }
 /// One workspace's editor area: groups of tabs in a split tree. The tabs are made by the providers that extensions
 /// register.
 @MainActor
-final class EditorArea: NSViewController {
+@_spi(Window) public final class EditorArea: NSViewController {
     let app: AppModel
     let workspaceId: String
     /// The workspace's layout, kept by `Workbench.layouts`. A change the area makes to it is drawn at once.
-    var layout: WorkspaceLayout {
+    package var layout: WorkspaceLayout {
         get { app.workbench.layouts[workspaceId] }
         set {
             drawn = newValue
@@ -21,17 +21,17 @@ final class EditorArea: NSViewController {
     }
     /// The layout as this area last drew it. A layout that differs was changed elsewhere (a tab opened off screen).
     private var drawn: WorkspaceLayout
-    var contents: [String: TabContent] = [:] {   // by tab id
+    package var contents: [String: TabContent] = [:] {   // by tab id
         didSet { for id in oldValue.keys where contents[id] == nil { app.workbench.silence(page: id) } }
     }
     var recent: [String] = []   // tab ids by when last shown, newest last (EditorRelease)
     var hiddenAt: [String: Date] = [:]   // since when each built tab is off screen (EditorRelease)
-    var groupViews: [String: GroupView] = [:]
+    package var groupViews: [String: GroupView] = [:]
     /// Groups whose tabs changed while the area was off screen (`refreshShown`).
     var unshown: Set<String> = []
     /// The card under an agent's tab, shared by all of this workspace's strips, so moving the pointer along the tabs
     /// goes from card to card.
-    private lazy var tabCard = HoverCard(app: app, underTabs: true)
+    private lazy var tabCard = app.workbench.card(underTabs: true)
     private var renders = 0
     var start: StartView?
     private var responderObservation: NSKeyValueObservation?
@@ -53,7 +53,7 @@ final class EditorArea: NSViewController {
     /// The chats whose page asks the user in front of a pane here (`pagesAsking`), as the panes were last drawn.
     var asking: Set<String> = []
 
-    var worktree: Worktree? { app.worktree(workspaceId) }
+    package var worktree: Worktree? { app.worktree(workspaceId) }
 
     init(app: AppModel, workspaceId: String) {
         self.app = app
@@ -63,7 +63,7 @@ final class EditorArea: NSViewController {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    override func loadView() {
+    public override func loadView() {
         let app = self.app
         let area = AreaView()
         area.cameBack = { [weak self] in self?.refreshUnshown() }
@@ -187,13 +187,13 @@ final class EditorArea: NSViewController {
         render()
     }
 
-    override func viewDidAppear() {
+    public override func viewDidAppear() {
         super.viewDidAppear()
         responderObservation = view.window?.observe(\.firstResponder, options: [.new]) { [weak self] w, _ in
             MainActor.assumeIsolated { self?.responderChanged(w.firstResponder) }   // the first responder changes on main
         }
     }
-    override func viewWillDisappear() {
+    public override func viewWillDisappear() {
         super.viewWillDisappear()
         responderObservation = nil
     }
@@ -209,7 +209,7 @@ final class EditorArea: NSViewController {
     /// Draws the panes anew when the zoom has gone to another, or is over.
     func redraw() { if let shownRoot, shownRoot != shape { render() } }
     /// Makes one of the panes as a web page comes beside them, and brings them back once it's gone.
-    func reshape() { if let shownRoot, arrange() || shownRoot != shape { render() } }
+    package func reshape() { if let shownRoot, arrange() || shownRoot != shape { render() } }
     func render() {
         if let pane = zoomed {
             if layout.groups[pane] == nil || layout.root?.sessions.count == 1 {
@@ -311,7 +311,7 @@ final class EditorArea: NSViewController {
     }
 
     /// View › Equalize Panes: every split back to equal shares.
-    func equalizePanes() {
+    package func equalizePanes() {
         guard layout.sizes != nil else { return }
         layout.sizes = nil
         render()
@@ -459,7 +459,7 @@ final class EditorArea: NSViewController {
     /// Shows unsaved files as the dot in the window's close button (and on their tabs), as in any Mac document app. In
     /// the main window the dot counts every loaded workspace, so switching away from one with unsaved files keeps the
     /// dot (quitting asks).
-    func showEdited() {
+    package func showEdited() {
         let all = app.workbench.mainWindow.flatMap { $0 === view.window ? app.workbench.editedFiles : nil }
         view.window?.isDocumentEdited = !(all ?? editedFiles).isEmpty
     }
@@ -520,7 +520,7 @@ final class EditorArea: NSViewController {
     }
 
     /// A click with ⌘ alone held, which does the same thing in another place (the design system's rule for ⌘).
-    static var commandClick: Bool { NSApp.currentEvent?.isClick(with: .command) == true }
+    package static var commandClick: Bool { NSApp.currentEvent?.isClick(with: .command) == true }
     /// What a click on an agent does (the button at the end of the tabs, "+", the empty screen): it starts here, and
     /// with ⌘ held (`elsewhere`) in a new group of this project.
     func startAgent(_ agent: String? = nil, elsewhere: Bool = EditorArea.commandClick) {

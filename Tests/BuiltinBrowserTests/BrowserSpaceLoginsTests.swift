@@ -7,7 +7,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // A space with logins of its own: which store its pages use, and what happens to open ones when that changes.
 

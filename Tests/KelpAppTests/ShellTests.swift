@@ -13,7 +13,8 @@ import WorkbenchKit
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// A project's icon is looked for off the main thread: its initial shows at once, the icon once it's found.
 @MainActor @Test func aProjectsIconIsFoundOffTheMainThread() async throws {

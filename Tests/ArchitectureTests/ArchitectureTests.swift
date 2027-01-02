@@ -78,20 +78,21 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 }
 
 /// A built-in is a module of its own (`Sources/Builtins/<Feature>`): it reaches the shell only through what KelpKit
-/// declares `package` (tabs, panels, commands, `app.workbench`…, never the window, the sidebar or the inspector), and
-/// the shell can't name it. The compiler holds that once the targets are wired so: the shell and every built-in depend
-/// on no built-in, and only the app's target lists them.
+/// declares `package` (tabs, panels, commands, `app.workbench`…), and the shell can't name it. The window (the sidebar,
+/// the inspector, the columns) stands above both in KelpWindow, so an edit to it compiles no feature again. The compiler
+/// holds that once the targets are wired so: the shell and every built-in depend on no built-in and not on the window,
+/// and only the app's target lists them.
 @Test func builtinsAreModulesTheShellCantName() throws {
     let folders = try FileManager.default.contentsOfDirectory(
         atPath: root.appendingPathComponent("Sources/Builtins").path
     ).filter { !$0.hasPrefix(".") }
-    let modules = folders.map { "Builtin" + $0 }
+    let modules = folders.map { "Builtin" + $0 }, above = modules + ["KelpWindow"]
     #expect(modules.contains("BuiltinAgents") && modules.contains("BuiltinFiles"), "\(modules)")   // the scan finds them
     let importing = sources(["Sources/KelpKit", "Sources/Builtins"]).filter { f in
         let code = codeOnly(f.text)
-        return code.matches(of: #/\bimport\s+(\w+)\b/#).contains { modules.contains(String($0.1)) }
+        return code.matches(of: #/\bimport\s+(\w+)\b/#).contains { above.contains(String($0.1)) }
     }
-    #expect(importing.map(\.path) == [], "a built-in imported by the shell or by another built-in")
+    #expect(importing.map(\.path) == [], "a built-in or the window imported by the shell or by a built-in")
     // Each target of the shell or a built-in, read whole to its closing parenthesis: its dependencies can go on over
     // lines (KelpKit's do).
     let manifest = try String(contentsOf: root.appendingPathComponent("Package.swift"), encoding: .utf8)
@@ -105,15 +106,17 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             end = manifest.index(after: end)
         }
         let target = manifest[start.range.lowerBound..<end]
-        #expect(!modules.contains { $0 != start.1 && target.contains("\"\($0)\"") }, "depends on a built-in: \(target)")
+        #expect(
+            !above.contains { $0 != start.1 && target.contains("\"\($0)\"") }, "depends on what's above it: \(target)")
         checked.append(String(start.1))
     }
     #expect(Set(checked) == Set(modules + ["KelpKit"]), "the targets weren't all found: \(checked)")
-    // The window's own parts stay the shell's: nothing in them is declared for a built-in to reach.
-    let windowParts =
-        sources(["Sources/KelpKit/Sidebar", "Sources/KelpKit/Inspector"])
-        + sources(["Sources/KelpKit/Shell"]).filter { ($0.path as NSString).lastPathComponent.hasPrefix("MainWindow") }
-    #expect(windowParts.filter { codeOnly($0.text).contains("package ") }.map(\.path) == [])
+    // What only the window has of the shell is `@_spi(Window)`: no built-in asks for it, and every test that looks inside
+    // the shell does (`@testable` alone doesn't see it, and the compiler says only "inaccessible").
+    #expect(try matches(#"@_spi\("#, in: ["Sources/Builtins"]) == [])
+    #expect(
+        try matches(#"(?m)^@testable import KelpKit$"#, in: ["Tests"]) == [],
+        "write @_spi(Window) @testable import KelpKit")
     // What the built-ins may reach of the shell. It goes down when a built-in stops using one (that goes too), and up only
     // with a built-in feature that needs the shell, said beside the number: what the feature does itself stays in its
     // module, and the number counts what the shell had to open, not a goal it's kept under.
@@ -123,8 +126,19 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         pattern:
             #"\bpackage\s+(?:(?:internal|private|fileprivate)\(set\)|(?:static|final|override|lazy|nonisolated|convenience|required|init|mutating|nonmutating|weak|unowned|dynamic|indirect|prefix|postfix|infix)\b|(?:func|var|let|class|struct|enum|protocol|typealias|subscript|actor|macro)\b|init\b)|\bpackage\(set\)"#
     )
-    let declared = sources(["Sources/KelpKit"]).map { f in
-        let code = codeOnly(f.text)
+    // A type that is the window's alone can't be named by a built-in, so what it holds isn't counted.
+    let windows =
+        /(?m)^( *)(?:@\w+ )*@_spi\(Window\) (?:public|open) (?:final |indirect )?(?:class|struct|enum|protocol) (\w+)/
+    let shell = sources(["Sources/KelpKit"]).map { codeOnly($0.text) }
+    let hidden = Set(shell.flatMap { $0.matches(of: windows).map { String($0.2) } })
+    #expect(hidden.count > 40, "the window's types weren't found: \(hidden.count)")
+    let bodies = try NSRegularExpression(
+        pattern: #"(?m)^( *)(?:@\w+ )*(?:@_spi\(Window\) (?:public|open) [^\n]*|extension (?:"#
+            + hidden.joined(separator: "|")
+            + #")\b[^\n]*)\{\n(?:(?!\1\}).*\n)*?\1\}"#)
+    let declared = shell.map { text in
+        let code = bodies.stringByReplacingMatches(
+            in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "")
         return token.numberOfMatches(in: code, range: NSRange(code.startIndex..., in: code))
     }.reduce(0, +)
     // A `package extension` makes each member it holds `package` unsaid, where the count doesn't see them.
@@ -224,7 +238,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // +1: a live picture of the page a chat works in, which the browser draws for a card about it (`chatPicture`).
     // +3: what the manager suggests (`AppModel.ideas`), pushed as its goals are.
     // +2: words put in a message's field as they are heard (`StartPrompt.hear`), which is no typing (`isHearing`).
-    #expect(declared == 830, "\(declared) package declarations in KelpKit: fewer now, lower the count")
+    // +22: what the window sets or follows of the shell's observed state (`@Observable` takes no `@_spi`).
+    #expect(declared == 852, "\(declared) package declarations in KelpKit: fewer now, lower the count")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's
@@ -263,7 +278,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     #expect(try matches(#"runAsSheet|NSApp\.runModal\(for"#, in: appDirs) == [])
     #expect(
         try matches(#"DispatchSemaphore"#, in: appDirs).filter {
-            !$0.hasPrefix("Sources/KelpKit/DevAids/DevAids.swift")
+            !$0.hasPrefix("Sources/KelpWindow/DevAids/DevAids.swift")
         } == [])
     // Until a `.terminateLater` reply AppKit runs a modal mode in which the main actor's tasks don't run: an async
     // question asked from there never shows (quitting with an unsaved file closed nothing and asked nothing).
@@ -271,7 +286,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // One loop of its own, on purpose: a logout's quit needs its answer before applicationShouldTerminate returns.
     #expect(
         try matches(#"nextEvent\(matching: \.any"#, in: appDirs).map { $0.split(separator: ":")[0] } == [
-            "Sources/KelpKit/App/AppDelegate+Quit.swift"
+            "Sources/KelpWindow/App/AppDelegate+Quit.swift"
         ])
 }
 
@@ -345,7 +360,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // DaemonLink and ServiceHost start kelpd, which starts everything else.
     let allowed = [
         "Sources/KelpKit/Model/DaemonLink.swift", "Sources/KelpKit/App/ServiceHost.swift",
-        "Sources/KelpKit/App/FreezeWatch.swift", "Sources/Builtins/Browser/Bitwarden/BitwardenTool.swift",
+        "Sources/KelpWindow/App/FreezeWatch.swift", "Sources/Builtins/Browser/Bitwarden/BitwardenTool.swift",
         "Sources/Builtins/Browser/OnePassword/OnePasswordTool.swift"
     ]
     let starter =
@@ -434,10 +449,12 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             2, "`patienceRanOut`: a wait shows only once it passes a second; `held`: a shown wait's least time"
         ),
         "DesignKit/LoadingView.swift": (1, "how long the loading note can stay"),
-        "KelpKit/App/AppDelegate.swift": (1, "a finished agent counts as read after a second on screen"),
-        "KelpKit/App/FreezeWatch.swift": (1, "whether the main thread answers, while Kelp is in front: asks no daemon"),
-        "KelpKit/App/AppDelegate+Opening.swift": (1, "a 30 ms wait for the window at launch"),
-        "KelpKit/Sidebar/SidebarController.swift": (1, "relative times on the rows (\"now\" becomes \"1m\")"),
+        "KelpWindow/App/AppDelegate.swift": (1, "a finished agent counts as read after a second on screen"),
+        "KelpWindow/App/FreezeWatch.swift": (
+            1, "whether the main thread answers, while Kelp is in front: asks no daemon"
+        ),
+        "KelpWindow/App/AppDelegate+Opening.swift": (1, "a 30 ms wait for the window at launch"),
+        "KelpWindow/Sidebar/SidebarController.swift": (1, "relative times on the rows (\"now\" becomes \"1m\")"),
         "KelpKit/Model/AppModel.swift": (1, "things asked for at launch wait for the first connection, up to 5 s"),
         "KelpKit/Model/DaemonLink.swift": (
             6, "connecting: the socket, retries, backoff; a look every 30 s for a hung kelpd"
@@ -446,7 +463,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
             3,
             "a notification's summary waits a moment for the agent's last line; a question is reminded of once, minutes later"
         ),
-        "KelpKit/DevAids/DevAids.swift": (1, "a snapshot waits for the window to draw (debug builds only)"),
+        "KelpWindow/DevAids/DevAids.swift": (1, "a snapshot waits for the window to draw (debug builds only)"),
         "Builtins/Agents/Usage/LimitStrip.swift": (
             1, "\"in 38 min\" counts down to a limit's reset, which nothing announces"
         ),
@@ -664,7 +681,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 /// Snapshots and the input they drive (KELP_SNAPSHOT, KELP_CLICK, KELP_TYPE) are a debug build's: in a release, any
 /// program could start the real app and have it press its own buttons (Trust) as the window `onlyFromKelp` trusts.
 @Test func devAidsAreDebugOnly() throws {
-    let text = try #require(sources(["Sources/KelpKit"]).first { $0.path.hasSuffix("/AppDelegate.swift") }?.text)
+    let text = try #require(sources(["Sources/KelpWindow"]).first { $0.path.hasSuffix("/AppDelegate.swift") }?.text)
     let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
     let calls = lines.indices.filter {
         lines[$0].contains("snapshotLater(") && !lines[$0].contains("func snapshotLater")
@@ -682,7 +699,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 /// a cleanup or a store change, which say what failed with `Log.attempt` instead. Each module's count is a ceiling.
 @Test func failuresAreNotSwallowed() throws {
     let ceilings = [
-        "Daemon": 37, "KelpKit": 36, "Core": 25, "CoreBasics": 6, "CoreDatabases": 0, "CoreEvents": 0,
+        "Daemon": 37, "KelpKit": 31, "KelpWindow": 5, "Core": 25, "CoreBasics": 6, "CoreDatabases": 0, "CoreEvents": 0,
         "CoreMachines": 0,
         "CorePasswords": 0, "CorePhone": 0, "CoreUsage": 0, "GitKit": 13, "AgentData": 4, "Agents": 13, "kelp": 10,
         "Builtins": 9,
@@ -753,8 +770,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         "KelpKit/Model/AgentIcons.swift": (4, "agents' icons, cached in Kelp's home"),
         "KelpKit/Model/AppModel.swift": (1, "whether the projects' folders are there, off the main thread"),
         "KelpKit/Model/DaemonLink.swift": (2, "why kelpd didn't start, in Kelp's home; the bundled kelpd's date"),
-        "KelpKit/DevAids/DevAids.swift": (1, "snapshots for tests"),
-        "KelpKit/DevAids/DevAids+Snapshot.swift": (2, "snapshots for tests"),
+        "KelpWindow/DevAids/DevAids.swift": (1, "snapshots for tests"),
+        "KelpKit/Shell/WindowShot.swift": (2, "a window's picture, in the .png that was asked for"),
         "KelpKit/Sheets/CloneSheet.swift": (2, "whether the folder new projects go in is there"),
         "KelpKit/Settings/IconTheme.swift": (2, "an icon theme an extension brings"),
         "KelpKit/Settings/ExtensionsSettings.swift": (1, "an extension's own folder"),
@@ -837,7 +854,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         ),
         "Builtins/Files/Artifacts/Overview/ArtifactPictures.swift": (2, "pages' pictures, kept in Kelp's home"),
         "Builtins/Databases/DatabaseTab+Copy.swift": (1, "rows exported to a file the user picked in a save panel"),
-        "KelpKit/App/FreezeWatch.swift": (4, "the reports of Kelp's freezes, in Kelp's home"),
+        "KelpWindow/App/FreezeWatch.swift": (4, "the reports of Kelp's freezes, in Kelp's home"),
         "KelpKit/App/ServiceHost.swift": (1, "launchd's job for kelpd, in the temporary folder: no kelpd runs yet"),
         "KelpKit/Shell/Halftone.swift": (1, "the desktop's picture macOS shows, read to draw it in dots")
     ]
@@ -864,7 +881,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 @Test func theAppIsHandedItsModel() throws {
     let made = try matches(#"^\s*(?:@\w+\s+)*(?:private\s+|fileprivate\s+)?static (?:let|var) shared\b"#, in: appDirs)
     #expect(made == [], "a singleton of the app's own: make it the app's (`AppModel`) and hand it down")
-    let starts = ["Sources/KelpApp/main.swift", "Sources/KelpKit/App/AppDelegate.swift"]
+    let starts = ["Sources/KelpApp/main.swift", "Sources/KelpWindow/App/AppDelegate.swift"]
     let reach = try NSRegularExpression(
         pattern: #"\bWorkbench\.(?!files\b)[a-z]\w*|\bIDEContext\.current\b|\bNSApp(?:lication\.shared)?\.delegate\b"#)
     let found = sources(appDirs).filter { !starts.contains($0.path) }.flatMap { f in
@@ -884,7 +901,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 /// only read the daemon's records (the watch, a workspace's git folder, the projects by server, the goals and the chats
 /// at their tasks).
 @Test func appModelIsTheDaemonsMirror() {
-    let names = sources(["Sources/KelpKit", "Sources/Builtins"]).filter { file in
+    let names = sources(shellDirs + ["Sources/Builtins"]).filter { file in
         !file.path.hasSuffix("/AppModel.swift")
             // however it's spelled: `package extension AppModel`, `@MainActor extension AppModel`
             && file.text.range(of: #"(?m)^(@\w+ +)*(\w+ +)?extension AppModel\b"#, options: .regularExpression)
@@ -943,9 +960,9 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
         }
     }
     #expect(names.count > 50, "the built-ins' names weren't found: \(names.count)")
-    let layout: Set<String> = ["Sources/KelpKit/App/MainMenu.swift", "Sources/KelpKit/App/AppDelegate.swift"]
+    let layout: Set<String> = ["Sources/KelpWindow/App/MainMenu.swift", "Sources/KelpWindow/App/AppDelegate.swift"]
     var named: [String] = []
-    for f in sources(["Sources/KelpKit"]) where !layout.contains(f.path) {
+    for f in sources(shellDirs) where !layout.contains(f.path) {
         // Strings kept (they're what's looked for), comments not.
         let code = f.text.components(separatedBy: "\n").map { $0.components(separatedBy: "// ").first ?? "" }.joined(
             separator: "\n")
@@ -975,7 +992,7 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 /// duration of 0, a shadow, a stroke, a drawn icon, a grid's own densities, a title, a big number.
 /// Settings' pictures draw mock windows and aren't chrome.
 @Test func designValuesComeFromDesignKit() throws {
-    let chromeDirs = ["Sources/KelpKit", "Sources/Builtins"]
+    let chromeDirs = shellDirs + ["Sources/Builtins"]
     func exactly(_ found: [String], _ count: Int, _ what: String) {
         #expect(found.count <= count, "\(what) typed by hand: \(found)")
         #expect(found.count >= count, "\(what): fewer now (\(found.count)): lower the ceiling")

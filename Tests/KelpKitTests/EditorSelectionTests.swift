@@ -4,7 +4,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension OneAtATime {
     private func editor(_ text: String, _ name: String = "sel.swift", at i: Int) -> CodeEditor {

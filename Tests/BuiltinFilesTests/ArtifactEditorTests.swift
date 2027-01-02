@@ -10,7 +10,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinFiles
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension OneAtATime {
     /// A grown page's Linked block names the line's place as text: a heading on the list (an agent may write one) is

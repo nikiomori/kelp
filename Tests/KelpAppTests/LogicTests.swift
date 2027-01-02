@@ -17,7 +17,8 @@ import WorkbenchKit
 @testable import Core
 @testable import CoreUsage
 @testable import DesignKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 private func session(_ status: AgentStatus, unread: Bool = false, agent: String? = "claude", summary: String = "")
     -> Session

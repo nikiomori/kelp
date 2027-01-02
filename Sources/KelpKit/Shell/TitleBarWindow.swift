@@ -4,7 +4,7 @@ import AppKit
 /// bar lies behind the content there, so it never sees a double-click on it: the window takes one on the title bar's
 /// empty part itself and does what System Settings › Desktop & Dock says, as other apps' title bars do.
 @MainActor
-final class TitleBarWindow: NSWindow {
+@_spi(Window) public final class TitleBarWindow: NSWindow {
     /// What a double-click on a title bar does, from the system's setting (`AppleActionOnDoubleClick`).
     enum DoubleClick: Equatable {
         case zoom, minimize, nothing
@@ -20,7 +20,7 @@ final class TitleBarWindow: NSWindow {
         }
     }
 
-    override func sendEvent(_ event: NSEvent) {
+    public override func sendEvent(_ event: NSEvent) {
         if event.type == .leftMouseDown, event.clickCount == 2, isEmptyTitleBar(at: event.locationInWindow) {
             switch DoubleClick(setting: UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")) {
             case .zoom: performZoom(nil)

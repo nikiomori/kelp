@@ -5,7 +5,7 @@ import TestSupport
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// An app's folder with a name and a bundle id, standing in for the one macOS would open a file with.
 private func standIn(_ name: String, _ bundle: String, in folder: URL) throws -> URL {

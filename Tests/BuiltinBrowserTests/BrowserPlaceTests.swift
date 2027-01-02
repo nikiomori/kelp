@@ -8,7 +8,8 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // The browser in the window: its tabs as data, going there and back, and what a page is sent with.
 

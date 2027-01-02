@@ -2,7 +2,7 @@ import AppKit
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A paused agent's icon is the same picture without its colour: every pixel grey, as light as its colour was, its
 /// see-through parts kept and its size the same.

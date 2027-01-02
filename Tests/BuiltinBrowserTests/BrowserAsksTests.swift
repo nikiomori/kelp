@@ -9,7 +9,8 @@ import WebKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
 @testable import DesignKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 @MainActor struct AskRig {
     let app: AppModel, main: MainWindowController, place: BrowserPlace, tab: BrowserTab, window: NSWindow

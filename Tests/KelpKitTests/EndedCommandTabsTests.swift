@@ -6,7 +6,7 @@ import Testing
 import WorkbenchKit
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The tab of a command an agent ran in it, once the command ended.
 

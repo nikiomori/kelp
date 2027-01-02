@@ -8,7 +8,8 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BuiltinBrowser
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // What comes in sight, and who has the keys, when something is opened, closed or left with a web page beside the chats.
 

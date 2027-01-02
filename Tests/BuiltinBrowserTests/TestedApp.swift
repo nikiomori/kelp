@@ -3,7 +3,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The shell and the browser, and what stands for other features beside them: two panels and a file's tab, all empty.
 @objc(TestedApp) private final class TestedApp: NSObject, TestedFeatures {

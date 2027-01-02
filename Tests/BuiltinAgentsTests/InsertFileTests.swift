@@ -7,7 +7,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// Insert File… types the chosen files' paths into the pane as a drop of them does, and nothing when the picker is
 /// cancelled. The picker is asked over the pane's window; a test answers for it, so no panel shows.

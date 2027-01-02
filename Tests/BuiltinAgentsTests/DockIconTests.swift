@@ -6,7 +6,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import KelpDockTile
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private func session(_ status: AgentStatus, unread: Bool = false, parent: String? = nil, agent: String = "claude")
     -> Session

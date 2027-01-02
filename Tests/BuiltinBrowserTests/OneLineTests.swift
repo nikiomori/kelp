@@ -9,7 +9,8 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // The one line over the window (⌘T, ⌘N): it finds pages and chats, and gives an agent what is typed as its task.
 

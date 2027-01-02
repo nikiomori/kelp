@@ -9,7 +9,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// An agent's page that no pane shows runs as one on screen while the agent works in it: it draws frames, its CSS
 /// transitions end, and it says it's visible. Once the agent has stopped, it rests as hidden pages do.

@@ -21,31 +21,31 @@ extension SettingKeys {
     static let awakeButton = Setting("workbench.awakeButton", true)
     @MainActor static let iconTheme = Setting("workbench.iconTheme", FileIcon.standard)
     static let language = Setting("workbench.language", "system")
-    static let confirmQuit = Setting("workbench.confirmQuit", false)
+    @_spi(Window) public static let confirmQuit = Setting("workbench.confirmQuit", false)
     /// Keyboard shortcuts set by hand, as command id → key ("" for none). They are set on their own page, Settings ›
     /// Keyboard, not in a row.
-    static let keys = Setting<JSONValue?>("keys", nil)
+    @_spi(Window) public static let keys = Setting<JSONValue?>("keys", nil)
 
     /// The panels whose icons are hidden. With nil, every panel's icon shows.
-    static let hiddenPanels = Setting<[String]?>("workbench.inspector.hiddenPanels", nil)
+    @_spi(Window) public static let hiddenPanels = Setting<[String]?>("workbench.inspector.hiddenPanels", nil)
     /// The order of the inspector's icons as they were dragged. Panels it doesn't name follow in the registry's order.
     /// This isn't a row.
-    static let panelOrder = Setting<[String]>("workbench.inspector.panelOrder", [])
-    static let inspectorIconsPosition = Setting("workbench.inspectorIconsPosition", "top")
-    static let inspectorIcons = Setting("workbench.inspectorIcons", "center")
-    static let inspectorAutoHide = Setting("workbench.inspector.autoHide", false)
+    @_spi(Window) public static let panelOrder = Setting<[String]>("workbench.inspector.panelOrder", [])
+    @_spi(Window) public static let inspectorIconsPosition = Setting("workbench.inspectorIconsPosition", "top")
+    @_spi(Window) public static let inspectorIcons = Setting("workbench.inspectorIcons", "center")
+    @_spi(Window) public static let inspectorAutoHide = Setting("workbench.inspector.autoHide", false)
 
-    static let sidebarAutoHide = Setting("workbench.sidebar.autoHide", false)
-    static let rowHeight = Setting("workbench.sidebar.rowHeight", "system")
-    static let agentDetail = Setting("workbench.sidebar.agentDetail", "needsYou")
-    static let projectColor = Setting("workbench.sidebar.projectColor", "icon")
-    static let sidebarOrder = Setting("workbench.sidebar.order", "manual")
+    @_spi(Window) public static let sidebarAutoHide = Setting("workbench.sidebar.autoHide", false)
+    @_spi(Window) public static let rowHeight = Setting("workbench.sidebar.rowHeight", "system")
+    @_spi(Window) public static let agentDetail = Setting("workbench.sidebar.agentDetail", "needsYou")
+    @_spi(Window) public static let projectColor = Setting("workbench.sidebar.projectColor", "icon")
+    @_spi(Window) public static let sidebarOrder = Setting("workbench.sidebar.order", "manual")
     /// "all" lists every project; "recent" folds the quiet ones not opened for a week into one row (`SidebarTree`).
-    static let sidebarProjects = Setting("workbench.sidebar.projects", "all")
+    @_spi(Window) public static let sidebarProjects = Setting("workbench.sidebar.projects", "all")
     /// Whether the bar of the projects' icons sits over the list (`ProjectsBar`). Off, Add Project sits over it.
-    static let projectsBar = Setting("workbench.sidebar.projectsBar", false)
+    @_spi(Window) public static let projectsBar = Setting("workbench.sidebar.projectsBar", false)
     /// How long a group with no tab and no agent stays before it closes by itself: "hour", "day", "week" or "never".
-    static let closeEmptyGroups = Setting("workbench.emptyGroups.close", "day")
+    @_spi(Window) public static let closeEmptyGroups = Setting("workbench.emptyGroups.close", "day")
 }
 
 /// The shell's rows in Settings, beside its keys: what each row is called, its choices and its help.
@@ -165,7 +165,7 @@ extension Builtins {
 
     /// The rows of Appearance › Inspector: its panels and where their icons sit. They show here and in the icons' own
     /// right-click menu.
-    static let inspectorRows = [
+    @_spi(Window) public static let inspectorRows = [
         s(
             SettingKeys.hiddenPanels, "Panels", .panels, "Drag an icon in the inspector to move it.",
             group: "Inspector"),

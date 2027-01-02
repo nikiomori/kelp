@@ -4,7 +4,8 @@ import DesignKit
 import Testing
 import WorkbenchKit
 
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// A window that is never shown, with its pointer where the test puts it: nowhere near, until then. The Mac's own is in
 /// the user's hand, which may move it while the test runs.

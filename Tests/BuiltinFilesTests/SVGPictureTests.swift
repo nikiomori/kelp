@@ -8,7 +8,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private func svg(_ wide: Int, _ high: Int) -> String {
     #"<svg xmlns="http://www.w3.org/2000/svg" width="\#(wide)" height="\#(high)"><rect width="5" height="5"/></svg>"#

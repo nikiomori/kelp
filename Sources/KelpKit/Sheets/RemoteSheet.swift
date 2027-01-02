@@ -19,7 +19,8 @@ extension RemoteHost {
 /// Open takes the selected folder, else the one listed. A folder that isn't in a repository yet gets `git init` first,
 /// and the button says so.
 @MainActor
-final class RemoteSheet: SheetController, NSComboBoxDelegate, NSTableViewDataSource, NSTableViewDelegate {
+@_spi(Window)
+public final class RemoteSheet: SheetController, NSComboBoxDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private static let listHeight: CGFloat = 220   // the folders' list
     /// The host, written as after `ssh`, with the hosts in ~/.ssh/config to pick from.
     private let host = NSComboBox()
@@ -41,7 +42,7 @@ final class RemoteSheet: SheetController, NSComboBoxDelegate, NSTableViewDataSou
 
     /// Shows the sheet. With `start` ("host" or "host:/path"), it connects at once (for the snapshot dev aid, because a
     /// background app's sheet gets no keys). With `host`, the host is filled in, waiting for Connect.
-    static func show(_ app: AppModel, start text: String? = nil, host typed: String? = nil) {
+    package static func show(_ app: AppModel, start text: String? = nil, host typed: String? = nil) {
         let sheet = RemoteSheet(app: app)
         guard sheet.begin(ended: { shown = nil }) else { return }
         shown = sheet
@@ -125,12 +126,12 @@ final class RemoteSheet: SheetController, NSComboBoxDelegate, NSTableViewDataSou
         return (Self.join(current.path, rows[row].name), current.repo || rows[row].git)
     }
 
-    func tableViewSelectionDidChange(_ notification: Notification) { update() }
+    public func tableViewSelectionDidChange(_ notification: Notification) { update() }
 
-    func controlTextDidChange(_ notification: Notification) {
+    public func controlTextDidChange(_ notification: Notification) {
         if notification.object as? NSComboBox === host { hostEdited() }
     }
-    func comboBoxSelectionDidChange(_ notification: Notification) { hostEdited() }
+    public func comboBoxSelectionDidChange(_ notification: Notification) { hostEdited() }
     private func hostEdited() {
         guard listed != nil else { return }
         listed = nil
@@ -243,11 +244,11 @@ final class RemoteSheet: SheetController, NSComboBoxDelegate, NSTableViewDataSou
 
     // MARK: list
 
-    func numberOfRows(in table: NSTableView) -> Int { rows.count }
+    public func numberOfRows(in table: NSTableView) -> Int { rows.count }
     /// A list's row: the hover grey under the pointer, the selection on the same plate.
-    func tableView(_ table: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { table.listRowView() }
+    public func tableView(_ table: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { table.listRowView() }
 
-    func tableView(_ table: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+    public func tableView(_ table: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let folder = rows[row], up = folder.name == ".."
         let icon = NSImageView(
             image: .symbol(up ? "arrow.turn.left.up" : folder.git ? "arrow.triangle.branch" : "folder"))

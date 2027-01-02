@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension Table {
     fileprivate var titles: [String] { table.tableColumns.map(\.title) }

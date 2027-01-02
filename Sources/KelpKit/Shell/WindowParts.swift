@@ -6,11 +6,11 @@ import SwiftUI
 /// The window's split view. Its dividers aren't drawn, because the panels and the gap round the card are one surface,
 /// and each divider can be dragged across that gap too, not only at the panel's edge.
 @MainActor
-final class ShellSplit: NSSplitViewController {
+@_spi(Window) public final class ShellSplit: NSSplitViewController {
     /// Runs once a dragged divider is let go.
-    var onDivider: () -> Void = {}
+    package var onDivider: () -> Void = {}
 
-    init() {
+    package init() {
         super.init(nibName: nil, bundle: nil)
         let seamless = Seamless()
         seamless.onDivider = { [weak self] in self?.onDivider() }
@@ -19,7 +19,7 @@ final class ShellSplit: NSSplitViewController {
         splitView = seamless
     }
     required init?(coder: NSCoder) { fatalError() }
-    override func splitView(
+    public override func splitView(
         _ split: NSSplitView, effectiveRect proposed: NSRect, forDrawnRect drawn: NSRect, ofDividerAt index: Int
     ) -> NSRect {
         var rect = super.splitView(split, effectiveRect: proposed, forDrawnRect: drawn, ofDividerAt: index)
@@ -45,11 +45,11 @@ final class ShellSplit: NSSplitViewController {
 /// the pointer reaches the window's edge, brings it in over the editor area with rounded corners and a shadow, as Arc's
 /// sidebar does. The panel sits `inset` from the window's edges.
 @MainActor
-final class Floater: NSView {
+@_spi(Window) public final class Floater: NSView {
     private static let radius = Metrics.radiusXL
-    let inset: CGFloat
+    package let inset: CGFloat
     /// What holds the panel, with the theme's colour (`tint`) under it.
-    let box = NSView()
+    package let box = NSView()
     let tint = NSView()
     /// The material under `box`: the window's surface, as the panel has docked, so it is one panel docked or not. A
     /// theme with a colour of its own covers it with that colour (`tint`).
@@ -60,15 +60,15 @@ final class Floater: NSView {
     private var slides = 0
     /// Where the floater's width is kept between launches. The column it took the width from starts collapsed when the
     /// panel hides.
-    let autosave: String
-    var width: CGFloat {
+    package let autosave: String
+    package var width: CGFloat {
         didSet {
             widthC?.constant = width
             UserDefaults.standard.set(Double(width), forKey: autosave)
         }
     }
 
-    init(width: CGFloat, inset: CGFloat, autosave: String) {
+    package init(width: CGFloat, inset: CGFloat, autosave: String) {
         let saved = UserDefaults.standard.double(forKey: autosave)
         self.width = saved > 0 ? saved : width
         self.autosave = autosave
@@ -95,13 +95,13 @@ final class Floater: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ look: WindowLook) {
+    package func show(_ look: WindowLook) {
         tint.layer?.backgroundColor = look.surface?.cgColor
     }
 
     /// Attaches the floater to the window's leading or trailing edge, at full height. It is out of sight until it
     /// slides in.
-    func attach(leading: Bool) {
+    package func attach(leading: Bool) {
         guard let parent = superview else { return }
         self.leading = leading
         let pinned =
@@ -120,7 +120,7 @@ final class Floater: NSView {
     /// edge and back, because when its constraint moved it, the window was laid out again for every frame of the way.
     /// It comes in on a spring (`Motion.slideIn`) and goes out in `Motion.fast`. `carrying` travel on it the same way
     /// (the traffic lights on the sidebar, as Arc's do), and are hidden with it.
-    func slide(in on: Bool, animated: Bool = true, carrying: [NSView] = []) {
+    package func slide(in on: Bool, animated: Bool = true, carrying: [NSView] = []) {
         guard let layer, widthC != nil, on != shown else { return }
         shown = on
         slides += 1
@@ -163,17 +163,17 @@ final class Floater: NSView {
         CATransaction.commit()
     }
     /// Whether `view` is travelling with a floater now, so nothing else moves or fades it meanwhile.
-    static func carries(_ view: NSView) -> Bool { view.layer?.animation(forKey: "slide") != nil }
+    package static func carries(_ view: NSView) -> Bool { view.layer?.animation(forKey: "slide") != nil }
 
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() {
+    public override var wantsUpdateLayer: Bool { true }
+    public override func updateLayer() {
         material.layer?.borderColor = NSColor.separatorColor.cgColor
         layer?.shadowColor = NSColor.shadowColor.cgColor
         layer?.shadowOpacity = 0.3
         layer?.shadowRadius = 14
         layer?.shadowOffset = .zero
     }
-    override func layout() {
+    public override func layout() {
         super.layout()
         layer?.shadowPath = CGPath(
             roundedRect: bounds, cornerWidth: Self.radius, cornerHeight: Self.radius, transform: nil)
@@ -250,7 +250,7 @@ package final class Card: NSView {
 extension NSButton {
     /// An icon button for the title bar: the 22 pt square of every other bar's icon buttons (`IconButton`), greyed in
     /// under the pointer, with a 14 pt glyph in the label's colour.
-    static func titlebar(_ symbol: String, _ label: String, tip: String) -> IconButton {
+    @_spi(Window) public static func titlebar(_ symbol: String, _ label: String, tip: String) -> IconButton {
         let button = IconButton(.symbol(symbol, label, size: Metrics.segmentPoint), tip: tip, target: nil, action: nil)
         button.size = .window
         button.contentTintColor = nil   // the title bar's glyphs aren't the quieter grey of a panel's
@@ -274,45 +274,45 @@ extension NSView {
 /// A strip at the window's edge that reports the pointer resting there (focus mode's way back to the panels). The
 /// pointer stays `Motion.edgeRest` before it counts, so passing over the edge on the way elsewhere brings nothing.
 @MainActor
-final class EdgeTrigger: NSView {
-    var onEnter: (() -> Void)?
+@_spi(Window) public final class EdgeTrigger: NSView {
+    package var onEnter: (() -> Void)?
     /// Whether something else at the edge has the pointer there (the agent's tab).
-    var isTaken: (NSPoint) -> Bool = { _ in false }
+    package var isTaken: (NSPoint) -> Bool = { _ in false }
     private let rest = Debounce()
     override init(frame: NSRect) {
         super.init(frame: frame)
         registerForDraggedTypes([.chatGift])   // for a chat in the list
     }
     required init?(coder: NSCoder) { fatalError() }
-    override func updateTrackingAreas() {
+    public override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(
             NSTrackingArea(
                 rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow], owner: self))
     }
-    override func mouseEntered(with event: NSEvent) {
+    public override func mouseEntered(with event: NSEvent) {
         isFree = nil   // an exit isn't always told, as when the window loses the keys
         mouseMoved(with: event)
     }
-    override func mouseMoved(with event: NSEvent) {
+    public override func mouseMoved(with event: NSEvent) {
         let taken = isTaken(event.locationInWindow)
         if taken { rest.cancel() } else if isFree != true { wait() }
         isFree = !taken
     }
     /// Whether the pointer is on the strip with nothing else there. nil: it isn't on it.
     private var isFree: Bool?
-    override func mouseExited(with event: NSEvent) {
+    public override func mouseExited(with event: NSEvent) {
         isFree = nil
         rest.cancel()
     }
-    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+    public override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         wait()
         return []
     }
-    override func draggingExited(_ sender: (any NSDraggingInfo)?) { rest.cancel() }
+    public override func draggingExited(_ sender: (any NSDraggingInfo)?) { rest.cancel() }
     private func wait() { rest.after(Motion.edgeRest) { [weak self] in self?.onEnter?() } }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }   // clicks go to whatever is under it
+    public override func hitTest(_ point: NSPoint) -> NSView? { nil }   // clicks go to whatever is under it
 }
 
 extension WindowLook {
@@ -326,10 +326,10 @@ extension WindowLook {
 /// Files and folders dropped where nothing else takes them (the empty workspace, the window bar, the inspector) are
 /// handled as if dropped on the Dock icon.
 @MainActor
-final class DropRoot: NSVisualEffectView {
+@_spi(Window) public final class DropRoot: NSVisualEffectView {
     private let app: AppModel
     private let backdrop = Backdrop()
-    init(app: AppModel) {
+    package init(app: AppModel) {
         self.app = app
         super.init(frame: .zero)
         material = .sidebar
@@ -339,14 +339,14 @@ final class DropRoot: NSVisualEffectView {
         registerForDraggedTypes([.fileURL])
     }
     required init?(coder: NSCoder) { fatalError() }
-    func show(_ look: WindowLook) {
+    package func show(_ look: WindowLook) {
         backdrop.show(look)
         state = look.surfaceState
     }
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+    public override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         sender.draggingPasteboard.fileURLs.isEmpty ? [] : .copy
     }
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    public override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let files = sender.draggingPasteboard.fileURLs
         app.workbench.open(files: files)
         return !files.isEmpty

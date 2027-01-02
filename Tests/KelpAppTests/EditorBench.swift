@@ -13,7 +13,7 @@ import WorkbenchKit
 @testable import BuiltinGit
 @testable import BuiltinIssues
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// What typing, saving and the language server's copy of the text cost the main thread in a file near the editable
 /// limit. Opt-in, it takes seconds: KELP_BENCH=1 swift test --filter editorBench

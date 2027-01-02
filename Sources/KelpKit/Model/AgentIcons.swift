@@ -8,7 +8,7 @@ import os
 /// tile so they show in light and dark mode. Until an icon is found (or if none is), the agent's SF Symbol stands in.
 @MainActor
 @Observable
-final class AgentIcons {
+@_spi(Window) public final class AgentIcons {
     private(set) var images: [String: NSImage] = [:]
     @ObservationIgnored private var asked = Set<String>()
 
@@ -18,7 +18,7 @@ final class AgentIcons {
     /// each sidebar pass.
     @ObservationIgnored private var greys: [ObjectIdentifier: (image: NSImage, grey: NSImage)] = [:]
 
-    func grey(_ image: NSImage) -> NSImage {
+    @_spi(Window) public func grey(_ image: NSImage) -> NSImage {
         if let known = greys[ObjectIdentifier(image)] { return known.grey }
         let grey = image.grayscale
         greys[ObjectIdentifier(image)] = (image, grey)   // holding the image keeps its identifier from being reused

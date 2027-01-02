@@ -3,7 +3,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinServers
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The shell and servers.
 @objc(TestedApp) private final class TestedApp: NSObject, TestedFeatures {

@@ -2,7 +2,7 @@ import AppKit
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Hears the ticks a split plays.
 private final class Ticks: NSObject, NSHapticFeedbackPerformer {

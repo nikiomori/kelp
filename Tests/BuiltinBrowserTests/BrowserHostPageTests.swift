@@ -8,7 +8,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A page an agent on a host drives is on the host's network: its loads go through the host's proxy, the host shows
 /// before the address, and this Mac's own loopback is closed to it but for the ports forwarded from the host.

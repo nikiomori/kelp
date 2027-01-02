@@ -5,7 +5,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // Pull requests that go in together: the list's Ready part with Merge All…, the sheet that asks, and the joint pull
 // request with what it takes in and what it left out.

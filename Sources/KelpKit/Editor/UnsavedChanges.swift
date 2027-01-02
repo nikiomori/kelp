@@ -3,10 +3,10 @@ import DesignKit
 
 /// Unsaved files ask before what would drop them: quitting, or closing, archiving or removing their workspace.
 @MainActor
-enum UnsavedChanges {
+@_spi(Window) public enum UnsavedChanges {
     /// The alert that asks: Save (or Save All), Cancel when `canCancel` (not once the workspace is already gone), and
     /// Don't Save.
-    static func alert(_ edited: [SavableTab], quitting: Bool, canCancel: Bool = true) -> NSAlert {
+    package static func alert(_ edited: [SavableTab], quitting: Bool, canCancel: Bool = true) -> NSAlert {
         let alert = NSAlert()
         alert.messageText =
             edited.count == 1
@@ -23,7 +23,8 @@ enum UnsavedChanges {
 
     /// Returns true to go on: every file was saved, or the user chose to lose the changes. A save still on its way
     /// counts as saved here, so await `written` before whatever would end it.
-    static func settle(_ edited: [SavableTab], _ answer: NSApplication.ModalResponse, canCancel: Bool = true) async
+    package static func settle(_ edited: [SavableTab], _ answer: NSApplication.ModalResponse, canCancel: Bool = true)
+        async
         -> Bool
     {
         if answer == .alertFirstButtonReturn {
@@ -44,7 +45,7 @@ enum UnsavedChanges {
     }
 
     /// Waits for saves still on their way (remote files), and returns true when nothing is left unsaved.
-    static func written(_ tabs: [SavableTab]) async -> Bool {
+    package static func written(_ tabs: [SavableTab]) async -> Bool {
         for tab in tabs { await tab.pendingSave?.value }
         return tabs.allSatisfy { !$0.isEdited }
     }

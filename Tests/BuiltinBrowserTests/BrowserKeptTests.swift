@@ -5,7 +5,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A list of tabs that can't be read, as a newer Kelp wrote it, isn't saved over by the empty one that Kelp starts
 /// with. It is back once it can be read, before the tabs opened meanwhile.

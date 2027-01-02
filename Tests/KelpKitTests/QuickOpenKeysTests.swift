@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import DesignKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// ⌘P with its panel built, not shown, listing the settings (no menu bar in a test).
 @MainActor private func palette() -> QuickOpen {

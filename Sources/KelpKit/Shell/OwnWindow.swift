@@ -6,12 +6,12 @@ import DesignKit
 /// The window opens where it was last (`name`), or otherwise on a display the main window isn't on. What its close
 /// button does is up to its owner (`closed`): a group goes back to the main window, and a page closes.
 @MainActor
-final class OwnWindow: NSWindowController, NSWindowDelegate {
+@_spi(Window) public final class OwnWindow: NSWindowController, NSWindowDelegate {
     private let card = Card()
     private let surface: DropRoot
     private let becameKey: () -> Void
     /// What the window's close button does, and ⌘W while the window has the keys.
-    let closed: () -> Void
+    @_spi(Window) public let closed: () -> Void
 
     init(
         app: AppModel, name: String, content: NSView, beside main: NSWindow?, title: @escaping @MainActor () -> String?,
@@ -73,14 +73,14 @@ final class OwnWindow: NSWindowController, NSWindowDelegate {
     /// Whether the window has the keys, as AppKit last said. It is kept from AppKit's calls, because a test's window
     /// never gets the keys from the system.
     private(set) var hasKeys = false
-    func windowDidBecomeKey(_ notification: Notification) {
+    public func windowDidBecomeKey(_ notification: Notification) {
         hasKeys = true
         becameKey()
     }
-    func windowDidResignKey(_ notification: Notification) { hasKeys = false }
+    public func windowDidResignKey(_ notification: Notification) { hasKeys = false }
 
     /// Handles the close button. The owner closes the window, once what's in it is put away.
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
+    public func windowShouldClose(_ sender: NSWindow) -> Bool {
         closed()
         return false
     }

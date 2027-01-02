@@ -65,7 +65,7 @@ extension AppModel {
     package var ideas: [OverviewIdea] { latest(OverviewIdeasEvent.self)?.ideas ?? [] }
 
     /// Whether what `chat` drew waits for the user, as its question would.
-    func waitsWithDraft(_ chat: Session) -> Bool {
+    @_spi(Window) public func waitsWithDraft(_ chat: Session) -> Bool {
         trees.contains { tree in
             tree.tasks.contains {
                 tree.asksDraft($0, in: workbench.overviewChat) && self.chat(of: $0)?.id == chat.id

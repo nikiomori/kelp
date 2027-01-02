@@ -8,7 +8,8 @@ import WebKit
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinGit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // ⌘Z where words are typed. The steps are the field's or the page's own: one that the window still had for a field that
 // is gone would end the process, and Kelp with every chat in it.

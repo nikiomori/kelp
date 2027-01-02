@@ -5,7 +5,7 @@ import AppKit
 extension NSWindow {
     /// Moves and shrinks the window into its display's visible part (the main display's when it is on none). A window
     /// in full screen is left alone.
-    func keepOnScreen() {
+    @_spi(Window) public func keepOnScreen() {
         guard !styleMask.contains(.fullScreen), let visible = (screen ?? NSScreen.main)?.visibleFrame else { return }
         let fitted = Self.fitted(frame, in: visible)
         if fitted != frame { setFrame(fitted, display: isVisible) }
@@ -14,7 +14,7 @@ extension NSWindow {
     /// `frame` within `visible`: no larger than it, its top kept where it can be, then moved in from any edge.
     /// A display unplugged or set to a smaller resolution leaves windows larger than the one they land on: each is
     /// fitted again, for as long as the observer returned is held.
-    static func keptOnScreen() -> NSObjectProtocol {
+    @_spi(Window) public static func keptOnScreen() -> NSObjectProtocol {
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { _ in

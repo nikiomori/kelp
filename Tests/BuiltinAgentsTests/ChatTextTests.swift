@@ -7,7 +7,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension OneAtATime {
     /// ⌘+, ⌘− and ⌘0 in a chat change the text of all chats, by a point and not without end. Its terminal leaves them

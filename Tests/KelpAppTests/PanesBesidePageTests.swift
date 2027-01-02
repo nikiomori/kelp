@@ -6,7 +6,8 @@ import Testing
 import WorkbenchKit
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // A web page beside the chats leaves them half of the window: of the panes that Kelp put side by side, the one in use
 // shows there alone.

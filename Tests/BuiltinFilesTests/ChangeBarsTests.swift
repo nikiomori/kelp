@@ -8,7 +8,7 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BuiltinFiles
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension OneAtATime {
     /// A file an agent changed shows what differs from HEAD; a commit clears it. Nothing else is asked of the tab.

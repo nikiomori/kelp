@@ -11,7 +11,7 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private let adas = "pa+ss wörd&1"
 private let waiting = "Claude Code gets this page once you’re signed in"

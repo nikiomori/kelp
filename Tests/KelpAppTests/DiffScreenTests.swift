@@ -16,7 +16,7 @@ import WorkbenchKit
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 @MainActor private func buttons(in v: NSView) -> [NSButton] {
     ((v as? NSButton).map { [$0] } ?? []) + v.subviews.flatMap(buttons)

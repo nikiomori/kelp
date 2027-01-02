@@ -145,7 +145,7 @@ extension EditorArea {
     }
 
     /// The group with agent `sid`'s tab in front, if one has: a file dropped on the agent's sidebar row lands there.
-    func front(session sid: String) -> GroupView? {
+    package func front(session sid: String) -> GroupView? {
         guard let tab = layout.tab(uri: TabURI.session(sid)), let gid = layout.group(of: tab.id),
             layout.groups[gid]?.selectedTab?.id == tab.id
         else { return nil }

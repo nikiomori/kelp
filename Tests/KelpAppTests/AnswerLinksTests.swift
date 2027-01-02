@@ -10,7 +10,7 @@ import WorkbenchKit
 @testable import BrowserTestKit
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // A web link in a chat's answer: beside the chat, at the words it leads to.
 

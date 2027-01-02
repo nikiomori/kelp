@@ -8,7 +8,7 @@ import WorkbenchKit
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The grammars that have no highlight query aren't in the app; the languages that colour keep theirs.
 @Test(arguments: [

@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The agents on a pull request: the chats in its folder, on a line of their own in the PR's row and as the first
 // button of its tab, in the sidebar's ink. And how the list's rows follow them, the project's tasks and its groups.

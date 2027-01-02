@@ -49,18 +49,20 @@ struct Theme: Codable, Identifiable, Equatable {
 }
 
 /// The window as the chosen theme draws it. A nil part means the system's.
-struct WindowLook: Equatable {
+@_spi(Window) public struct WindowLook: Equatable {
     struct Ambient: Equatable {
         enum Kind: String { case grid, halftone }
         var kind: Kind, colors: [NSColor]
     }
-    var surface: NSColor?, card: NSColor?, border: NSColor?
-    var borderWidth: CGFloat = 1, radius = Metrics.radiusLG
+    package var surface: NSColor?, card: NSColor?, border: NSColor?
+    package var borderWidth: CGFloat = 1, radius = Metrics.radiusLG
     var ambient: Ambient?
     /// Whether the terminals show what's under them.
-    var seeThrough = false
+    package var seeThrough = false
     /// Whether nothing shows through the surface, so macOS needn't blur the desktop for it.
     var solid: Bool { surface?.alphaComponent == 1 }
+    /// The system's.
+    package static var plain: Self { .init() }
 }
 
 /// Applies the chosen theme and fonts to the window, terminals and editors whenever settings change.
@@ -76,11 +78,11 @@ package final class ThemeManager {
     /// Counts the changes of the editors' look (`CodeEditor.apply(look:)`, which Observation can't see), for code
     /// shown in that look outside an editor (a diff, a page's preview). The editors themselves follow on their own.
     private(set) package var editorRevision = 0
-    private(set) var look = WindowLook()
+    package private(set) var look = WindowLook()
     /// Whether the look painted last is a dark one: what `isDark` was then, which Observation can follow.
     private(set) var paintedDark = false
     /// The font of the chrome's text, which panels rebuild for: the size from Text Size and the theme's font.
-    private(set) var chromeText = " "
+    package private(set) var chromeText = " "
     private(set) package var chromeDesign = Font.Design.default
 
     static let builtin: [Theme] = [
@@ -157,7 +159,7 @@ package final class ThemeManager {
     func fitting(dark: Bool) -> [Theme] { themes.filter { $0.appearance != (dark ? "light" : "dark") } }
 
     /// The theme setting, with a theme Kelp no longer has read as the one that took its place.
-    var chosen: String {
+    @_spi(Window) public var chosen: String {
         let id = app.settings[SettingKeys.theme]
         return Self.removed[id] ?? id
     }
@@ -166,10 +168,10 @@ package final class ThemeManager {
     /// A font setting's family, or nil when the setting is empty, which means the theme's or the system's font.
     private static func named(_ family: String) -> String? { family.isEmpty ? nil : family }
 
-    var isDark: Bool { NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
+    @_spi(Window) public var isDark: Bool { NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
 
     /// Paints once at launch, and again whenever settings.json or the themes the extensions bring change.
-    func follow() {
+    @_spi(Window) public func follow() {
         track(owner: self) { [weak self] in
             self.map { Painted(settings: $0.app.settings.values, themes: $0.app.extensions.all.themes) }
         } changed: { [weak self] _ in
@@ -183,7 +185,7 @@ package final class ThemeManager {
 
     /// Starts libghostty (loading its config and fonts on the main thread) before the first terminal asks for it, with
     /// the terminal look from settings.json already applied.
-    static func warmTerminals() { _ = GhosttyRuntime.shared }
+    @_spi(Window) public static func warmTerminals() { _ = GhosttyRuntime.shared }
 
     func apply() {
         if chosen != "auto" { flipped = nil }
@@ -212,7 +214,7 @@ package final class ThemeManager {
 
     /// Switch to Dark (or Light) Appearance: Kelp alone takes the other look until it is switched back, and the setting
     /// stays Match System. Switching back follows macOS again. The colors follow the appearance (`apply`).
-    func switchAppearance() {
+    @_spi(Window) public func switchAppearance() {
         guard chosen == "auto" else { return }
         let dark = !isDark
         flipped = nil

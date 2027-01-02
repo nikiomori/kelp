@@ -9,7 +9,7 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // Two fingers that go back a page, and pull on or rest on the way: they lead to the user's agent.
 

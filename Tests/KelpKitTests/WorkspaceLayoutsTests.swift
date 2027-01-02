@@ -6,7 +6,7 @@ import Testing
 import WorkbenchKit
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A workspace's layout has one owner whether or not its editor area is loaded (`Workbench.layouts`): what's done to a
 /// workspace off screen lands there, and is saved.

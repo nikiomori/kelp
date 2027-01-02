@@ -5,7 +5,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // A space that is the same on several Macs: what each takes from the others' lists, and that no tab is lost by it.
 

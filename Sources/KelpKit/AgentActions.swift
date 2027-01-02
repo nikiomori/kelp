@@ -10,7 +10,7 @@ package struct AgentActions {
     let app: AppModel
     package init(_ app: AppModel) { self.app = app }
 
-    func rename(_ sid: String) {
+    @_spi(Window) public func rename(_ sid: String) {
         let cur = app.session(sid)?.title ?? ""
         Task {
             guard
@@ -113,7 +113,7 @@ package struct AgentActions {
     /// Builds the "Hand Off to ▸ Codex" menu. A new agent in the same workspace gets what this one did (its
     /// conversation, or the terminal's text) as a brief typed into its prompt but not sent. ⌥ hands over the full
     /// transcript instead of the latest part.
-    func handoffMenu(_ sid: String) -> NSMenu {
+    @_spi(Window) public func handoffMenu(_ sid: String) -> NSMenu {
         let menu = NSMenu()
         for agent in app.catalog.installed {
             menu.add(agent.name) { handoff(sid, to: agent.id, full: false) }.show(app.catalog.icon(agent.id))
@@ -151,7 +151,7 @@ package struct AgentActions {
 
     /// Adds "Fork Chat" for an agent that can fork. It opens a new chat beside this one that goes on from a copy of its
     /// conversation. Under it "Fork After" lists the chat's earlier turns, to go on from one of them instead.
-    func addFork(to menu: NSMenu, _ sid: String) {
+    @_spi(Window) public func addFork(to menu: NSMenu, _ sid: String) {
         guard canFork(sid) else { return }
         menu.add(String(localized: "Fork Chat")) { fork(sid) }
         let turns = NSMenu(), item = menu.add(String(localized: "Fork After"), submenu: turns)
@@ -194,7 +194,7 @@ package struct AgentActions {
     /// Adds "Continue On ▸ box". The chat goes on in a copy of its project on another machine (a server, or this Mac),
     /// in a branch worktree there with its commits and uncommitted changes, briefed as Hand Off does. The chat here
     /// pauses. The copies are the projects with the same name, and the daemon checks they share their first commit.
-    func addMove(to m: NSMenu, _ sid: String) {
+    @_spi(Window) public func addMove(to m: NSMenu, _ sid: String) {
         guard let worktree = app.worktree(app.session(sid)?.worktreeId), let mine = app.repo(worktree.repoId) else {
             return
         }
@@ -233,16 +233,16 @@ package struct AgentActions {
     }
 
     /// Marks a chat unread by hand, so its row asks for a look again.
-    func markUnread(_ sid: String) { Task { await app.call(SessionMarkUnread(id: sid)) } }
+    @_spi(Window) public func markUnread(_ sid: String) { Task { await app.call(SessionMarkUnread(id: sid)) } }
 
     /// Adds Open as Markdown, which opens all that was said in the chat as a document beside it. As with Share…, an
     /// agent whose conversation Kelp can't read has none.
-    func addDocument(to menu: NSMenu, _ sid: String) {
+    @_spi(Window) public func addDocument(to menu: NSMenu, _ sid: String) {
         guard Session.readsTurns(of: app.session(sid)?.agent), let open = app.workbench.openDocument else { return }
         menu.add(String(localized: "Open as Markdown")) { open(sid) }
     }
 
-    func copyContext(_ sid: String) {
+    @_spi(Window) public func copyContext(_ sid: String) {
         Task {
             guard let context = await app.call(SessionContext(id: sid)) else { return }
             copyText(context)

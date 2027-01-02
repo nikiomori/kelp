@@ -6,7 +6,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinGit
 @testable import DesignKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private func row(
     _ hash: String = "h", lane: Int = 0, top: [[Int]] = [], bottom: [[Int]] = [], line: Int? = 0,

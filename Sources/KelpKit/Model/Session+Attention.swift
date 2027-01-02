@@ -40,11 +40,11 @@ extension Session {
     }
     /// Whether the agent is at work now, which its name's light says. One that has answered while its tests run isn't:
     /// its name is blue, with a glint for the tests.
-    var worksNow: Bool { shownStatus == .working && !answeredAtWork }
+    @_spi(Window) public var worksNow: Bool { shownStatus == .working && !answeredAtWork }
     /// Whether the agent's turn was cut short when Kelp went down (`interruptedAt`), and it waits to go on.
     package var interrupted: Bool { status == .paused && interruptedAt != nil }
     /// Whether the row says the agent was cut short: its mark and a bold name, until it is looked at or goes on.
-    var showsInterrupted: Bool { interrupted && unread }
+    @_spi(Window) public var showsInterrupted: Bool { interrupted && unread }
     /// The status in words, such as "Working · 40 %" when the session says how far it got.
     /// A session whose connection to its host dropped says so, because "Ended" would read as finished.
     package var statusWords: String {
@@ -55,7 +55,7 @@ extension Session {
         if commandMark == .error, let code = shellCommand?.exit { return String(localized: "Failed · exit \(code)") }
         return shown == .working ? progress.map { "\(shown.words) · \($0) %" } ?? shown.words : shown.words
     }
-    static var answeredWords: String { String(localized: "Answered, work still runs") }
+    @_spi(Window) public static var answeredWords: String { String(localized: "Answered, work still runs") }
     /// What a working agent's tool does now, in words ("Editing callback.ts", "Reading 3 files"), from its hooks. nil
     /// when they don't say, while its turn is over and it waits for a command, and when the words would repeat the
     /// title.
@@ -78,7 +78,7 @@ extension Session {
         return plan.now.map { "\(count) · \($0.text)" } ?? count
     }
     /// "Reported by codex": the program that says itself how the session is doing (`reportedBy`), on its hover card.
-    var reporterLine: String? { reportedBy.map { String(localized: "Reported by \($0)") } }
+    @_spi(Window) public var reporterLine: String? { reportedBy.map { String(localized: "Reported by \($0)") } }
     /// "Works in .claude/worktrees/fix-login" when the agent went out of the folder it started in.
     package var workingElsewhere: String? {
         guard let dir = workDir else { return nil }
@@ -106,11 +106,11 @@ extension ConversationEvent.Failing {
 
 /// Agents waiting for the user, in the order to visit them: questions and failures before finished work, oldest first.
 @MainActor
-struct AttentionQueue {
+@_spi(Window) public struct AttentionQueue {
     let app: AppModel
-    init(_ app: AppModel) { self.app = app }
+    package init(_ app: AppModel) { self.app = app }
 
-    var sessions: [Session] {
+    package var sessions: [Session] {
         app.sessions
             .filter(\.wantsYou)   // what the summary counts, including a paused agent's unread result
             // A chore's result is put away, not looked at; only its question or failure is for you.
@@ -132,7 +132,7 @@ struct AttentionQueue {
 
     /// Returns the session after `current` in `queue` (wrapping). It is the first one when `current` isn't in the
     /// queue, and nil when `current` is alone there.
-    static func next(in queue: [Session], after current: String?) -> Session? {
+    package static func next(in queue: [Session], after current: String?) -> Session? {
         guard let index = queue.firstIndex(where: { $0.id == current }) else { return queue.first }
         return queue.count > 1 ? queue[(index + 1) % queue.count] : nil
     }
@@ -147,7 +147,7 @@ extension Session {
     /// `back` is why a parked agent came back (`Arrangement.parkedBack`), shown when nothing more urgent is. `plans`
     /// gives the words for a plan limit that stopped an agent (`Contributions.plans`), and `asks` a question in the
     /// reader's language (`AppModel.asks`).
-    @MainActor func rowLine(
+    @MainActor package func rowLine(
         mode: String, children: [Session], back: String? = nil, plans: PlanWords? = nil,
         asks: (Session) -> String? = { _ in nil }
     ) -> (prefix: (String, NSColor)?, text: String)? {
@@ -170,7 +170,7 @@ extension Session {
     /// as "Asks: may I run npm test?" or "Failed: rate limit until 14:00". With `always`, every agent says what it is
     /// working on: why its request to the model fails, else how far through its plan (`planWords`), else the step its
     /// tool takes when its hooks say (`stepWords`), else its status.
-    @MainActor func askLine(
+    @MainActor package func askLine(
         mode: String, plans: PlanWords? = nil, asks: (Session) -> String? = { _ in nil }
     ) -> (prefix: (String, NSColor)?, text: String)? {
         let st = shownStatus
@@ -194,7 +194,7 @@ extension Session {
     }
     /// `words` of its own for a place that draws no Markdown. What it asks to be allowed stays as it would run.
     package func plain(_ words: String) -> String { asksToRun ? words : words.withoutMarkdown }
-    var asksToRun: Bool { asksPermission || asksWhole != nil }
+    @_spi(Window) public var asksToRun: Bool { asksPermission || asksWhole != nil }
 
     /// Whether the chat is asking for you, has failed, or has finished and you haven't looked yet.
     package var wantsYou: Bool {
@@ -205,7 +205,7 @@ extension Session {
     /// Whether looking at the chat reads it: a result not looked at, including one whose agent was paused since
     /// (`shownStatus`), an answer given while its work goes on, a terminal's command that passed, or a program that
     /// ended by itself without an error. A question, a failure and a turn cut short stay until they are dealt with.
-    var readOnSight: Bool {
+    @_spi(Window) public var readOnSight: Bool {
         unread
             && (shownStatus == .done || answeredAtWork || commandMark == .done
                 || (status == .exited && !endedWithError))

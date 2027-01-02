@@ -8,7 +8,7 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BuiltinFiles
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension Table {
     /// Opens ⌘F over the table and looks for `words`.

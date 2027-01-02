@@ -3,7 +3,8 @@ import Testing
 import WorkbenchKit
 
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 extension PlaceTabs.Split {
     /// Two tabs side by side.
@@ -19,10 +20,10 @@ extension PlaceTabs.Split {
     /// left it, smaller or with its panels put away.
     @discardableResult func openBrowser(width: CGFloat = 1440) throws -> BrowserPlace {
         mainWindow?.setContentSize(NSSize(width: width, height: 900))
-        window?.right.item.isCollapsed = false   // open at once: the slide that opens it takes its time
+        shell?.right.item.isCollapsed = false   // open at once: the slide that opens it takes its time
         see(.web)
         showPanel(BrowserPlace.panel)
-        window?.inspector.showSelected()   // now: it hears of the choice a turn later
+        shell?.inspector.showSelected()   // now: it hears of the choice a turn later
         mainWindow?.contentView?.layoutSubtreeIfNeeded()
         return try #require(place as? BrowserPlace)
     }

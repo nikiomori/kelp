@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinDatabases
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The arrows of a key cell, by row: shown or not.
 @MainActor private func arrows(_ grid: ResultGrid) -> [Bool] {

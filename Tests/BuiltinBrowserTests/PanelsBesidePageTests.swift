@@ -6,7 +6,8 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // The inspector beside a web page: the pages' tabs among its panels, their sites under its icons, and the icons alone.
 
@@ -21,7 +22,7 @@ func theTabsLeadTheIcons(order: [String], at place: Int) {
     let app = AppModel(builtins: Builtins.tested)
     app.extensions.reload()
     app.settings.apply([SettingKeys.panelOrder.key: .array(order.map(JSONValue.string))])
-    #expect(InspectorController.ordered(app).firstIndex { $0.id == BrowserPlace.panel } == place)
+    #expect(PanelSpec.ordered(app).firstIndex { $0.id == BrowserPlace.panel } == place)
 }
 
 /// The tabs aren't what opens by itself while no panel was ever chosen.
@@ -31,7 +32,7 @@ func theTabsLeadTheIcons(order: [String], at place: Int) {
     app.extensions.reload()
     app.settings.apply([SettingKeys.panelOrder.key: .array([])])
     let inspector = InspectorController(app: app)
-    inspector.panels = InspectorController.ordered(app)
+    inspector.panels = PanelSpec.ordered(app)
     app.workbench.inspectorPanel = ""
     #expect(inspector.panels.first?.id == BrowserPlace.panel && inspector.shown?.id == inspector.panels[1].id)
     app.workbench.inspectorPanel = BrowserPlace.panel

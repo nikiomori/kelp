@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 @MainActor private func agent(_ id: String, in wid: String, parent: String? = nil) -> Session {
     var s = Session(id: id, worktreeId: wid, cwd: "/", command: "claude", agent: "claude", status: .working)

@@ -9,7 +9,7 @@ package struct QuickReply: Identifiable {
     package var id: String { text }
 
     package static let goOn = QuickReply(title: String(localized: "Continue"), text: "continue")
-    static let all = [
+    @_spi(Window) public static let all = [
         goOn, QuickReply(title: String(localized: "Looks Good, Go On"), text: "Looks good, go on.")
     ]
 

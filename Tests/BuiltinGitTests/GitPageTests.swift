@@ -8,7 +8,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinGit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 private func commit(
     _ hash: String, _ subject: String = "Fix", title: String? = nil, lane: Int = 0, refs: [String] = []

@@ -7,7 +7,7 @@ import WebKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // How a site looks here: parts of it hidden by a click, its font, and always dark, with its own colours or its light ones
 // turned over.

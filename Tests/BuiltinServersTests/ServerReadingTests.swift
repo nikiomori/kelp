@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinServers
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A server's readings as its header, card and tab say them: a used amount in its total's unit, a rate, ps's percent,
 /// the load averages, and orange from 90 %.

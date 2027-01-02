@@ -77,7 +77,7 @@ extension EditorArea {
     /// Closes several tabs one after another (Close Other Tabs, Close Tabs to the Right), so a tab that asks first asks
     /// alone. Sessions among them make one banner instead of one each: it names what went, and its Undo brings every
     /// tab back in its place.
-    func closeTabs(_ gone: [TabRef]) { Task { await closeTogether(gone) } }
+    package func closeTabs(_ gone: [TabRef]) { Task { await closeTogether(gone) } }
 
     /// Closes the tabs and returns what one Undo brings back, the last closed first: files and pages, and sessions held
     /// for the minute (`AgentActions.hold`), each still running. Agents in the middle of a turn are asked about once
@@ -211,7 +211,9 @@ extension Workbench {
     }
 
     /// The tab ⇧⌘T brings back: the last one closed in the workspace on screen.
-    var nextClosedTab: ClosedTab? { reopenableTabs.first { $0.workspace == workspaceId && editor?.shows($0) != true } }
+    @_spi(Window) public var nextClosedTab: ClosedTab? {
+        reopenableTabs.first { $0.workspace == workspaceId && editor?.shows($0) != true }
+    }
 
     /// ⇧⌘T: the last tab closed here, or the whole set closed with it (Close Other Tabs), as the banner's Undo does.
     func reopenClosedTab() {
@@ -259,12 +261,12 @@ extension Workbench {
 
 /// File › Recently Closed, made as it opens.
 @MainActor
-final class RecentlyClosedMenu: NSObject, NSMenuDelegate {
+@_spi(Window) public final class RecentlyClosedMenu: NSObject, NSMenuDelegate {
     private static let shown = 10
     private let app: AppModel
-    init(app: AppModel) { self.app = app }
+    package init(app: AppModel) { self.app = app }
 
-    func menuNeedsUpdate(_ menu: NSMenu) {
+    public func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let list = app.workbench.reopenableTabs.prefix(Self.shown)
         guard !list.isEmpty else {

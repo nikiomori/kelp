@@ -8,7 +8,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// Talking to Agents Overview: what is typed on the page, the keys on its stage, the chat there, and the row that says
 /// how it's doing.

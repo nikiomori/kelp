@@ -6,7 +6,8 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// ⌘P's lines of what was said in any chat.
 @MainActor

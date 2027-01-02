@@ -13,7 +13,7 @@ import Testing
 @testable import BuiltinGit
 @testable import BuiltinIssues
 @testable import BuiltinTasks
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// An inspector list's rows stand on the panel's grid: they start where the header's first item does, a row's trailing
 /// text ends as far in from the right edge, and its trailing icon button where a bar's last one does.

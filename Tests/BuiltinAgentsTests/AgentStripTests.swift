@@ -6,7 +6,8 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 private let places: [(id: String, name: String, repo: String?)] = [
     ("a", "kelp", nil), ("b", "site", nil), ("c", "docs", nil)

@@ -8,7 +8,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The manager's look at the pull requests and their merges, on Agents Overview's page: the lists, the page of merges,
 // and a task's whole way.

@@ -2,7 +2,7 @@ import AppKit
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The page an agent has in the chosen tab is edged round its pane; a page behind another tab, the user's, or a tab
 /// with no page has none.

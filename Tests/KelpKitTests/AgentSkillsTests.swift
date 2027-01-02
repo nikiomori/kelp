@@ -2,7 +2,7 @@ import Foundation
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 @Test func skillDescriptionIsQuotedYAML() throws {
     let description = "Use when you run tests in Kelp, the IDE: a build, \"quotes\" and a \\ too"

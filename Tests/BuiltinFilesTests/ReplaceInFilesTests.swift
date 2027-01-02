@@ -7,7 +7,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 @Test func aReplacementSaysWhatEachLineBecomes() throws {
     var o = FindOptions()

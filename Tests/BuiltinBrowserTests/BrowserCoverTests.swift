@@ -9,7 +9,7 @@ import os
 @testable import AppTestKit
 @testable import BuiltinBrowser
 @testable import DesignKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension OneAtATime {
     /// WebKit's white of a page that hasn't drawn yet never shows: the card's own colour is over it till then.

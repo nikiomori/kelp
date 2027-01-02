@@ -15,7 +15,7 @@ import Testing
         "Sources/Daemon/Daemon.swift: Running": "the sources, set up and cancelled under `running`'s lock",
         "Sources/Daemon/Sessions/Live/PTY.swift: PTY":
             "its phases under `phase`'s lock, the read source (set on `queue`) too",
-        "Sources/KelpKit/App/FreezeWatch.swift: FreezeWatch": "what changes is touched on its own `queue` alone",
+        "Sources/KelpWindow/App/FreezeWatch.swift: FreezeWatch": "what changes is touched on its own `queue` alone",
         "Sources/EditorKit/SyntaxHighlighter.swift: Worker":
             "the parser and its tree: the main thread's for a short text, `queue`'s alone once long",
         "Sources/EditorKit/SyntaxHighlighter.swift: Held": "the main thread or `queue`, one after the other: handed on",
@@ -248,7 +248,7 @@ import Testing
 /// over (MainWindow.swift), the one place outside that names it.
 @Test func theWindowIsReachedThroughTheWorkbench() throws {
     let reach = try NSRegularExpression(pattern: #"\bworkbench\.window\b(?!\s*=\s*self\b)"#)
-    let found = sources(["Sources/KelpKit", "Sources/Builtins"]).filter {
+    let found = sources(shellDirs + ["Sources/Builtins"]).filter {
         !(($0.path as NSString).lastPathComponent.hasPrefix("Workbench") && $0.path.contains("/Shell/"))
     }.flatMap { f in
         let code = codeOnly(f.text)

@@ -4,7 +4,7 @@ import DesignKit
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // A tab's title in the ink its chat's name has in the sidebar: chosen or not, the line under it says where you are.
 

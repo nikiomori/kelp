@@ -7,7 +7,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A PDF of one page, `size` points large.
 private func pdf(_ size: CGSize = CGSize(width: 300, height: 400)) throws -> Data {

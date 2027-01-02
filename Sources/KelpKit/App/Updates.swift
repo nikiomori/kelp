@@ -7,8 +7,11 @@ import Sparkle
 /// it (Check Now, Check for Updates) is told all the way: that it's downloading, then that it's ready or why not.
 @MainActor
 @Observable
-final class Updates: NSObject {
-    struct Ready: Equatable { var version: String, notes: URL? }
+@_spi(Window) public final class Updates: NSObject {
+    @_spi(Window) public struct Ready: Equatable {
+        package var version: String, notes: URL?
+        package init(version: String, notes: URL?) { (self.version, self.notes) = (version, notes) }
+    }
 
     /// An update on its way: `size` is its download's, in bytes.
     struct Coming: Equatable {
@@ -22,13 +25,13 @@ final class Updates: NSObject {
         case failed(String, updating: Bool)
     }
 
-    private(set) var ready: Ready?
+    package private(set) var ready: Ready?
     /// The update being downloaded and unpacked in the background, until it's `ready` or fails.
     private(set) var coming: Coming?
     /// Sparkle's controller, made by the app delegate. It is nil in a build without a feed (a debug build, Kelp Dev).
-    @ObservationIgnored weak var controller: SPUStandardUpdaterController?
+    @ObservationIgnored package weak var controller: SPUStandardUpdaterController?
     /// The app to restart from the banner, set with the controller.
-    @ObservationIgnored weak var app: AppModel?
+    @ObservationIgnored package weak var app: AppModel?
     @ObservationIgnored private var installNow: (() -> Void)?
     /// Whether the user waits for an answer: they asked for the check under way, or clicked to install.
     @ObservationIgnored private var asked = false
@@ -45,7 +48,7 @@ final class Updates: NSObject {
 
     /// Keeps the ready update, and records it for the next launch, which may be this update's. However the update got
     /// installed, that launch then says so.
-    func arrived(_ update: Ready, install: @escaping () -> Void) {
+    package func arrived(_ update: Ready, install: @escaping () -> Void) {
         coming = nil
         ready = update
         installNow = install
@@ -68,7 +71,7 @@ final class Updates: NSObject {
         return Ready(version: current, notes: defaults.string(forKey: Self.notesKey).flatMap(URL.init(string:)))
     }
 
-    func sayInstalled() {
+    package func sayInstalled() {
         guard let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
             let update = installed(current: current)
         else { return }
@@ -82,7 +85,7 @@ final class Updates: NSObject {
     /// Checks for an update because the user asked (Check Now, Check for Updates), and answers in a banner, not in
     /// Sparkle's windows. With background downloads off, an update found is offered by Sparkle. An update already on
     /// its way or ready is the answer: Sparkle does nothing when asked again then.
-    func check() {
+    package func check() {
         if let ready { return tell(.ready(ready)) }
         asked = true
         if let coming { return tell(.downloading(coming)) }
@@ -126,7 +129,7 @@ final class Updates: NSObject {
     /// ready no longer is. Answers whether Sparkle has an update to offer in its window.
     func finished(_ failure: String?) -> Bool {
         defer { (asked, offer, coming, ready, installNow) = (false, false, nil, nil, nil) }
-        if ready != nil { AppDelegate.quitChosen = false }   // the click to install quits nothing now
+        if ready != nil { Quitting.isChosen = false }   // the click to install quits nothing now
         if asked, !offer, let failure { tell(.failed(failure, updating: coming != nil || ready != nil)) }
         return offer
     }
@@ -189,11 +192,11 @@ final class Updates: NSObject {
 
     /// Relaunches into the update, and unsaved files ask first, as for any quit. Without permission to run in the
     /// background, macOS ends the agents with the app, so the user must agree to that first.
-    func install(_ app: AppModel) async {
+    package func install(_ app: AppModel) async {
         if app.sessions.contains(where: { $0.status != .exited }), await BackgroundItem.blocked, await !agentsMayEnd() {
             return
         }
-        AppDelegate.quitChosen = true
+        Quitting.isChosen = true
         asked = true   // a failure from here on is the user's to know
         installNow?()
     }
@@ -219,7 +222,7 @@ final class Updates: NSObject {
 extension Updates: SPUUpdaterDelegate {
     /// Called when an update is downloaded and unpacked. Answering true holds the update here until the block runs,
     /// and Sparkle looks for no newer one meanwhile. The block may run again after a quit that unsaved files cancelled.
-    nonisolated func updater(
+    public nonisolated func updater(
         _ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
         immediateInstallationBlock install: @escaping () -> Void
     ) -> Bool {
@@ -229,17 +232,17 @@ extension Updates: SPUUpdaterDelegate {
         return true
     }
 
-    nonisolated func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+    public nonisolated func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
         // Sparkle calls its delegate on the main thread
         MainActor.assumeIsolated { found(true, downloads: updater.automaticallyDownloadsUpdates) }
     }
 
-    nonisolated func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
+    public nonisolated func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
         // Sparkle calls its delegate on the main thread
         MainActor.assumeIsolated { found(false, downloads: updater.automaticallyDownloadsUpdates) }
     }
 
-    nonisolated func updater(
+    public nonisolated func updater(
         _ updater: SPUUpdater, willDownloadUpdate item: SUAppcastItem, with request: NSMutableURLRequest
     ) {
         let update = Coming(version: item.displayVersionString, size: Int64(item.contentLength))
@@ -249,7 +252,7 @@ extension Updates: SPUUpdaterDelegate {
         }
     }
 
-    nonisolated func updater(
+    public nonisolated func updater(
         _ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?
     ) {
         let failure = error.flatMap { Self.reason($0 as NSError) }

@@ -6,7 +6,7 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import Core
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // Agents Kelp's going down cut short: what offers to continue them, and how their pane and mark show them.
 

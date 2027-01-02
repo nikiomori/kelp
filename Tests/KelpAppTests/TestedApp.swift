@@ -3,7 +3,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import KelpApp
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Every feature, as Kelp has: for what only shows with several of them, or the whole window.
 @objc(TestedApp) private final class TestedApp: NSObject, TestedFeatures {

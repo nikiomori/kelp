@@ -42,7 +42,7 @@ extension WindowBar {
 
     /// Beside a page the inspector's button isn't over this bar, and the names keep their room before the search: when
     /// it comes to that, the branch is cut before the project's name.
-    func stands(besidePage: Bool) {
+    package func stands(besidePage: Bool) {
         isHalf = besidePage
         toolsEnd.constant = besidePage ? -Card.gap : -Metrics.toggleRoom
         searchWide.priority = .init(besidePage ? 280 : 460)

@@ -7,12 +7,12 @@ import Foundation
 /// whole group: a Kelp that hung took every agent along. Under launchd kelpd has a group of its own. It runs under
 /// Kelp's program, not by itself, because macOS gives folder access to the program it holds responsible: that stays
 /// Kelp.
-enum ServiceHost {
+@_spi(Window) public enum ServiceHost {
     private static let flag = "--service"
-    static var isAsked: Bool { CommandLine.arguments.contains(flag) }
+    package static var isAsked: Bool { CommandLine.arguments.contains(flag) }
 
     /// Runs kelpd until it ends, and then ends as it did. Past an update it goes on with the kelpd it had (`moveOn`).
-    static func run() -> Never {
+    package static func run() -> Never {
         signal(SIGTERM, SIG_IGN)   // launchd's word to stop, passed on: kelpd puts its agents away first
         let started = Process(), kept = CommandLine.arguments.firstIndex(of: keeping)
         if kept == nil {

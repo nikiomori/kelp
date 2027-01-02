@@ -6,12 +6,13 @@ import Foundation
 import WorkbenchKit
 
 @MainActor
-struct ChatTabs {
-    let app: AppModel
+@_spi(Window) public struct ChatTabs {
+    package let app: AppModel
+    package init(app: AppModel) { self.app = app }
 
     /// The chat a session counts with: itself, or for a helper an agent started, the chat that started it (whose row it
     /// shares).
-    func chat(of id: String) -> String {
+    package func chat(of id: String) -> String {
         var id = id, seen: Set<String> = []
         while seen.insert(id).inserted, let parent = app.session(id)?.parent { id = parent }
         return id
@@ -38,7 +39,7 @@ struct ChatTabs {
     }
 
     /// Whether the tab is `chat`'s: its own (or a helper's) tab, or one it opened.
-    func belongs(_ tab: TabRef, to chat: String, driven: [String: String] = [:]) -> Bool {
+    package func belongs(_ tab: TabRef, to chat: String, driven: [String: String] = [:]) -> Bool {
         if TabURI.scheme(tab.uri) == "session", self.chat(of: TabURI.body(tab.uri)) == chat { return true }
         return openers(tab, driven: driven).contains(chat)
     }
@@ -50,7 +51,7 @@ struct ChatTabs {
     }
 
     /// The chats driving pages in a workspace, by tab id (`TabProvider.driven`).
-    static func drivers(in workspace: String, _ app: AppModel) -> [String: String] {
+    package static func drivers(in workspace: String, _ app: AppModel) -> [String: String] {
         app.extensions.all.tabs.compactMap(\.driven).reduce(into: [:]) { all, driven in
             all.merge(driven(workspace).mapValues(\.session)) { first, _ in first }
         }
@@ -62,7 +63,7 @@ extension Workbench {
     /// The pointer came to rest on `chat` (its tab, its row, or a tab it opened), or left (nil). The light moves to
     /// that chat's tabs once the pointer rests as long as a hover card waits (sooner right after another), so a pointer
     /// passing over makes nothing blink, and goes back to the chat in front when it leaves.
-    func point(at chat: String?) {
+    @_spi(Window) public func point(at chat: String?) {
         guard let chat else {
             guard pointed != nil else { return pointing.cancel() }
             pointing.after(Motion.hoverClose) { [weak self] in

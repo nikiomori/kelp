@@ -15,7 +15,7 @@ import os
 @testable import BuiltinIssues
 @testable import BuiltinMachines
 @testable import BuiltinServers
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The built-ins' small decisions, without a window: how they word and sort what they show.
 

@@ -5,7 +5,8 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinGit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // Rows and bars line up what they show, not the frames of their controls: a glyph or words without a plate end on the
 // row's edge, as a label's words do.

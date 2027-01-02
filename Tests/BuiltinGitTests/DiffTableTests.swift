@@ -5,7 +5,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinGit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A review's table in a window that's never shown, filling it: such a window doesn't lay out the split view around it.
 @MainActor private func diffInAWindow() -> (DiffViewController, NSWindow) {

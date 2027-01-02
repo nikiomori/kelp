@@ -11,7 +11,7 @@ import WorkbenchKit
 @testable import BuiltinBrowser
 @testable import Core
 @testable import CorePasswords
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension OneAtATime {
     /// The chat the page was given to drives it as it is: what's typed there stays, also when the chat opens the

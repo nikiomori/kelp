@@ -7,7 +7,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinGit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private func comment(_ file: String, in workspace: String = "w", author: String? = nil) -> DiffComment {
     var comment = DiffComment(worktreeId: workspace, file: file, startLine: 3, endLine: 3, quote: "", text: "why?")

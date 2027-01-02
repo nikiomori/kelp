@@ -7,11 +7,11 @@ import SwiftUI
 /// server cards, a remote project is a row like any other.
 package struct ServerCards {
     /// Makes the header's row. The sidebar brings it up to date as the server's rows and the card's look change.
-    let header: @MainActor (_ host: String, _ row: ServerRow) -> SidebarRow
+    @_spi(Window) public let header: @MainActor (_ host: String, _ row: ServerRow) -> SidebarRow
     /// The part a remote project's hover card shows under its title; `close` puts the card away.
-    let section: @MainActor (_ host: String, _ close: @escaping () -> Void) -> AnyView
+    @_spi(Window) public let section: @MainActor (_ host: String, _ close: @escaping () -> Void) -> AnyView
     /// Tells the built-in which hosts the sidebar lists, each time the sidebar builds its rows.
-    let listed: @MainActor (_ hosts: Set<String>) -> Void
+    @_spi(Window) public let listed: @MainActor (_ hosts: Set<String>) -> Void
     package init(
         header: @escaping @MainActor (String, ServerRow) -> SidebarRow,
         section: @escaping @MainActor (String, @escaping () -> Void) -> AnyView,
@@ -31,6 +31,12 @@ package struct ServerRow {
     package let fold: @MainActor () -> Void
     package let held: @MainActor () -> [Session]
     package let ink: @MainActor () -> (color: NSColor, font: NSFont)
+    @_spi(Window) public init(
+        folded: @escaping @MainActor () -> Bool, fold: @escaping @MainActor () -> Void,
+        held: @escaping @MainActor () -> [Session], ink: @escaping @MainActor () -> (color: NSColor, font: NSFont)
+    ) {
+        (self.folded, self.fold, self.held, self.ink) = (folded, fold, held, ink)
+    }
 }
 
 /// A row a built-in makes for the sidebar (a server's header). `update` makes the row show the current state of what it

@@ -5,7 +5,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinGit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private func pr(_ n: Int, _ state: String) -> GitHub.PullRequest {
     GitHub.PullRequest(

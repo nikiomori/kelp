@@ -6,7 +6,7 @@ import WorkbenchKit
 @MainActor
 extension Workbench {
     /// Shows a page in place of the workspace (`page`).
-    func show(page uri: String) {
+    @_spi(Window) public func show(page uri: String) {
         guard !raiseOwnWindow(uri) else { return }
         showChats()
         guard page != uri, window?.showPage(uri) == true else { return }
@@ -17,18 +17,18 @@ extension Workbench {
 
     /// The screens with a row over the projects: the open ones, and Agents Overview, open or not, unless the user hid
     /// its row. Hidden, it still comes back while its chat needs the user, because the row is where it says so.
-    var screenRows: [String] {
+    @_spi(Window) public var screenRows: [String] {
         let stays =
             (app.settings[SettingKeys.overviewRow] || overviewChat?.wantsYou == true)
             && app.extensions.ownScreen(TabURI.overview) != nil
         return stays && !screens.contains(TabURI.overview) ? [TabURI.overview] + screens : screens
     }
     /// Whether a screen's row goes when it's closed (`screenRows`).
-    func closes(screen uri: String) -> Bool {
+    @_spi(Window) public func closes(screen uri: String) -> Bool {
         uri != TabURI.overview || !app.settings[SettingKeys.overviewRow]
     }
     /// Takes Agents Overview's row out of the sidebar, its page with it, or keeps it there again.
-    func keep(overviewRow on: Bool) {
+    @_spi(Window) public func keep(overviewRow on: Bool) {
         app.settings.set(SettingKeys.overviewRow, on)
         if !on { close(screen: TabURI.overview) }
     }
@@ -55,7 +55,7 @@ extension Workbench {
     }
 
     /// The chats being looked at in the window in front, or nil when it shows none, or has a page over them.
-    func attendedInFront() -> [String]? {
+    @_spi(Window) public func attendedInFront() -> [String]? {
         guard chatsInSight else { return nil }
         if let editor = editorInFront() { return editor.sessionsInSight }
         // The page's foot says Overview's last words, so its chat is looked at there too.
@@ -73,7 +73,7 @@ extension Workbench {
     }
 
     /// Closes a screen of its own: its row goes, and the workspace behind it is back.
-    func close(screen uri: String) {
+    @_spi(Window) public func close(screen uri: String) {
         screens.removeAll { $0 == uri }
         window?.editors.screens[uri] = nil
         guard page == uri else { return }

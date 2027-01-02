@@ -8,7 +8,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A folder an agent printed is found as a file is: from the terminal's folder, from the home, without a diff's "a/",
 /// or in the one other project that has it. A file, a word or a page is no folder.

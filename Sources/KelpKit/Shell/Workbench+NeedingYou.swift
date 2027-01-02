@@ -47,7 +47,7 @@ extension Workbench {
     /// With the list out of sight, the place under the agents' pill.
     package func sideOnScreen(_ id: String) -> NSRect? {
         guard let main = window, let frame = main.window else { return nil }
-        return frame.convertToScreen(main.sideRow(of: id) ?? main.sideEdge)
+        return frame.convertToScreen(main.sidePlace(of: id))
     }
 
     /// Where the pane in front shows its tab on screen, under its tabs. Nil while no workspace is on screen.
@@ -77,7 +77,7 @@ extension Workbench {
 
     /// The title of ⇧⌘U's menu item, which names the agent it goes back to when none needs you, as Undo names what
     /// it undoes.
-    var needingYouTitle: String {
+    @_spi(Window) public var needingYouTitle: String {
         guard let target = needingYouTarget(), target.back else { return String(localized: "Show Agent Needing You") }
         let name = app.catalog.displayName(target.session)
         guard let project = app.repo(app.worktree(target.session.worktreeId)?.repoId)?.name else {

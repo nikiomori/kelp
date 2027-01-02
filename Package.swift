@@ -137,6 +137,15 @@ let package = Package(
             ]),   // the licences of the profile icons (Lucide, ISC; Feather, MIT)
         // Speech on this Mac: what is said written down, a voice, and the microphone and loudspeaker for both.
         .target(name: "SpeechKit", dependencies: ["KelpVoice"]),
+        // The main window above the features: the sidebar, the inspector, the columns, the menus, the app's delegate. No
+        // feature can name it, so an edit here compiles none of them again. What only it has of KelpKit is marked
+        // `@_spi(Window)` there.
+        .target(
+            name: "KelpWindow",
+            dependencies: [
+                "KelpKit", "DesignKit", "Core", "CoreEvents", "CorePhone", "CoreUsage", "Agents", "TerminalKit",
+                "EditorKit", "Markdown", "WorkbenchKit", .product(name: "Sparkle", package: "Sparkle")
+            ]),
         // The built-in extensions: each sees only what KelpKit declares `package`, never the shell's own parts, nor another.
         .target(
             name: "BuiltinAgents",
@@ -188,7 +197,8 @@ let package = Package(
         .executableTarget(
             name: "KelpApp",
             dependencies: [
-                "KelpKit", "BuiltinAgents", "BuiltinFiles", "BuiltinGit", "BuiltinBrowser", "BuiltinIssues",
+                "KelpKit", "KelpWindow", "BuiltinAgents", "BuiltinFiles", "BuiltinGit", "BuiltinBrowser",
+                "BuiltinIssues",
                 "BuiltinActivity",
                 "BuiltinRoutines", "BuiltinBots", "BuiltinServers", "BuiltinMachines", "BuiltinRun", "BuiltinDatabases",
                 "BuiltinWork", "BuiltinTasks", "GhosttyKit"
@@ -281,13 +291,15 @@ let package = Package(
         .target(
             name: "AppTestKit",
             dependencies: [
-                "KelpKit", "DesignKit", "EditorKit", "WorkbenchKit", "Core", "GitKit", "Daemon", "TestSupport"
+                "KelpKit", "KelpWindow", "DesignKit", "EditorKit", "WorkbenchKit", "Core", "GitKit", "Daemon",
+                "TestSupport"
             ],
             path: "Tests/AppTestKit"),
         .target(
             name: "BrowserTestKit",
             dependencies: [
-                "AppTestKit", "BuiltinBrowser", "KelpKit", "DesignKit", "WorkbenchKit", "Core", "TestSupport"
+                "AppTestKit", "BuiltinBrowser", "KelpKit", "KelpWindow", "DesignKit", "WorkbenchKit", "Core",
+                "TestSupport"
             ],
             path: "Tests/BrowserTestKit"),
         // A feature's tests, with the shell and that feature: KELP_BUILD=BuiltinBrowserTests builds no other feature.
@@ -299,11 +311,17 @@ let package = Package(
                 "WorkbenchKit", "TestSupport"
             ]),
         .testTarget(
+            name: "KelpWindowTests",
+            dependencies: [
+                "KelpWindow", "KelpKit", "AppTestKit", "Agents", "Core", "CoreDatabases", "CorePhone", "DesignKit",
+                "EditorKit", "GitKit", "Markdown", "WorkbenchKit", "TestSupport"
+            ]),
+        .testTarget(
             name: "BuiltinAgentsTests",
             dependencies: [
                 "BuiltinAgents", "AppTestKit", "AgentData", "Agents", "Core", "CoreDatabases", "CorePhone", "CoreUsage",
                 "Daemon", "DesignKit", "EditorKit",
-                "KelpDockTile", "KelpKit", "TerminalKit", "WorkbenchKit", "TestSupport"
+                "KelpDockTile", "KelpKit", "KelpWindow", "TerminalKit", "WorkbenchKit", "TestSupport"
             ]),
         .testTarget(
             name: "BuiltinBotsTests",
@@ -312,7 +330,7 @@ let package = Package(
             name: "BuiltinBrowserTests",
             dependencies: [
                 "BuiltinBrowser", "AppTestKit", "BrowserTestKit", "Agents", "Core", "CorePasswords", "CorePhone",
-                "Daemon", "DesignKit", "KelpKit",
+                "Daemon", "DesignKit", "KelpKit", "KelpWindow",
                 "WorkbenchKit", "TestSupport"
             ]),
         .testTarget(
@@ -323,13 +341,14 @@ let package = Package(
         .testTarget(
             name: "BuiltinFilesTests",
             dependencies: [
-                "BuiltinFiles", "AppTestKit", "Core", "Daemon", "DesignKit", "EditorKit", "KelpKit", "Markdown",
+                "BuiltinFiles", "AppTestKit", "Core", "Daemon", "DesignKit", "EditorKit", "KelpKit", "KelpWindow",
+                "Markdown",
                 "WorkbenchKit", "TestSupport"
             ]),
         .testTarget(
             name: "BuiltinGitTests",
             dependencies: [
-                "BuiltinGit", "AppTestKit", "Agents", "Core", "Daemon", "DesignKit", "GitKit", "KelpKit",
+                "BuiltinGit", "AppTestKit", "Agents", "Core", "Daemon", "DesignKit", "GitKit", "KelpKit", "KelpWindow",
                 "WorkbenchKit", "TestSupport"
             ]),
         .testTarget(
@@ -342,11 +361,14 @@ let package = Package(
             name: "BuiltinRoutinesTests", dependencies: ["BuiltinRoutines", "AppTestKit", "Core", "TestSupport"]),
         .testTarget(
             name: "BuiltinRunTests",
-            dependencies: ["BuiltinRun", "AppTestKit", "Core", "DesignKit", "KelpKit", "WorkbenchKit", "TestSupport"]),
+            dependencies: [
+                "BuiltinRun", "AppTestKit", "Core", "DesignKit", "KelpKit", "KelpWindow", "WorkbenchKit", "TestSupport"
+            ]),
         .testTarget(
             name: "BuiltinServersTests",
             dependencies: [
-                "BuiltinServers", "AppTestKit", "Core", "DesignKit", "KelpKit", "WorkbenchKit", "TestSupport"
+                "BuiltinServers", "AppTestKit", "Core", "DesignKit", "KelpKit", "KelpWindow", "WorkbenchKit",
+                "TestSupport"
             ]),
         .testTarget(
             name: "BuiltinTasksTests",
@@ -361,7 +383,7 @@ let package = Package(
                 "BuiltinBrowser", "BuiltinDatabases", "BuiltinFiles", "BuiltinGit", "BuiltinIssues", "BuiltinMachines",
                 "BuiltinRoutines", "BuiltinRun", "BuiltinServers", "BuiltinTasks", "BuiltinWork", "Core", "CoreEvents",
                 "CoreDatabases", "CoreMachines", "CorePasswords", "CorePhone", "CoreUsage", "Daemon",
-                "DesignKit", "EditorKit", "GitKit", "KelpKit", "WorkbenchKit", "TestSupport"
+                "DesignKit", "EditorKit", "GitKit", "KelpKit", "KelpWindow", "WorkbenchKit", "TestSupport"
             ]),
         .binaryTarget(name: "GhosttyKit", path: "Vendor/GhosttyKit.xcframework"),
         .binaryTarget(name: "GhosttyVt", path: "Vendor/GhosttyVt.xcframework"),

@@ -8,7 +8,7 @@ import WebKit
 @testable import AppTestKit
 @testable import BuiltinFiles
 @testable import Daemon
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// What is left on a canvas goes to an agent only once the user has read it in Kelp: a canvas's own code can leave a
 /// comment, change a board and open a link as the user does.

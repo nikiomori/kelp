@@ -5,7 +5,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // A window that isn't in front: its chrome (tabs, the bars' icon buttons) goes a step quieter, its state colours stay.
 

@@ -7,7 +7,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import DesignKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The light on a working chat's name: always somewhere on the words, as wide on a short name as on a long one, brighter
 // than the ink, and standing still on the left of the name under Reduce Motion.

@@ -7,7 +7,7 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // ⌃Tab, and ⌥⌘ with an arrow, go through the chats and the pages beside them as one row.
 

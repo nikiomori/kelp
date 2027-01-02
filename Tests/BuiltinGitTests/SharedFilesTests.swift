@@ -4,7 +4,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinGit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A file two folders of one project change (not committed, or on a branch since its base) is marked in both, with the
 /// other's branch; another project's files and a second workspace on the same folder don't count.

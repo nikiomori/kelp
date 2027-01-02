@@ -3,7 +3,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinGit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The shell and Git.
 @objc(TestedApp) private final class TestedApp: NSObject, TestedFeatures {

@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Space on a file of a project on a host: the panel waits (nil) until the file is copied here, then shows the copy.
 /// Files passed by with ↓ aren't copied, one that couldn't be isn't asked for again and again, and opening the panel

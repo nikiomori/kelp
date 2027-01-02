@@ -10,7 +10,8 @@ import WorkbenchKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // What stands beside a page in the browser: the chat it's asked about, or a note of the tab's own, and the bar over it.
 

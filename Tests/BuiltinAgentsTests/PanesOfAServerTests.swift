@@ -7,7 +7,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // The panes of a server's chats while its connection is down: they stand still until the server is known not to answer,
 // are one until it does, and then stand as before. What a terminal does to reach it moves nothing.

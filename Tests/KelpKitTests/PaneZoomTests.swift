@@ -5,7 +5,7 @@ import Testing
 import WorkbenchKit
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // Each pane's strip ends with a zoom button while the area has more than one pane: it lets that pane fill the area,
 // growing out of its place, and the same button brings the other panes back, a picture of the pane shrinking into it.

@@ -6,11 +6,11 @@ import WorkbenchKit
 
 @MainActor
 package struct WorkspaceActions {
-    let app: AppModel
+    @_spi(Window) public let app: AppModel
     package init(_ app: AppModel) { self.app = app }
 
     /// Reveals the focused tab's file or else the workspace's folder (Xcode's "Show in Finder" works on the selection).
-    func revealCurrent() {
+    @_spi(Window) public func revealCurrent() {
         // Nothing of a remote project is in the Finder (its folder here holds only its marker).
         let path = app.workbench.editor?.focusedContent?.fileURL?.path ?? app.worktree(app.workbench.workspaceId)?.path
         guard let path, Self.onHost(path) == nil else {
@@ -46,7 +46,7 @@ package struct WorkspaceActions {
         return Work(dirty: dirty, commits: commits)
     }
 
-    func delete(_ worktree: Worktree) {
+    @_spi(Window) public func delete(_ worktree: Worktree) {
         Task {
             let pages = await pages(in: worktree)
             guard let (alert, work) = await deleteQuestion(worktree) else { return }
@@ -93,11 +93,11 @@ package struct WorkspaceActions {
     }
 
     /// Whether Remove Clean Worktrees… is offered: not on another machine, where the worktrees aren't looked at.
-    static func cleansWorktrees(_ repo: Repo) -> Bool { repo.isOnThisMac }
+    @_spi(Window) public static func cleansWorktrees(_ repo: Repo) -> Bool { repo.isOnThisMac }
 
     /// Removes the project's other git worktrees with nothing uncommitted (agents leave them in `.claude/worktrees`),
     /// after one question. Git itself keeps any that changed meanwhile, and Kelp's own workspaces aren't among them.
-    func removeCleanWorktrees(_ repo: Repo) {
+    @_spi(Window) public func removeCleanWorktrees(_ repo: Repo) {
         Task {
             guard let all = await app.call(RepoWorktreeSizes(id: repo.id)) else { return }
             let clean = all.filter(\.removable), alert = NSAlert()
@@ -152,7 +152,7 @@ package struct WorkspaceActions {
     /// agents paused, its folder, branch and tabs kept) while a banner offers Undo, and is removed once a minute is
     /// over, which ⇧⌘T can undo too. Only what couldn't come back is asked first: work on its branch that is nowhere
     /// else, its pages, unsaved files. A project's own screen stays.
-    func close(_ worktree: Worktree) {
+    @_spi(Window) public func close(_ worktree: Worktree) {
         guard let repo = app.repo(worktree.repoId),
             worktree.id != mainWorkspace(of: repo, among: app.workspaces(of: repo))?.id
         else {
@@ -238,7 +238,7 @@ package struct WorkspaceActions {
     }
 
     /// Lets the user pick the project's folder again after it was moved or renamed. Its workspaces follow.
-    func relocate(_ repo: Repo) {
+    @_spi(Window) public func relocate(_ repo: Repo) {
         Task {
             guard
                 let url = await chooseFolder(
@@ -250,7 +250,7 @@ package struct WorkspaceActions {
     }
 
     /// Moves chats into a group of their own, named after the first chat. Their agents go on where they are.
-    func newGroup(from chats: [String]) async {
+    @_spi(Window) public func newGroup(from chats: [String]) async {
         guard let first = chats.first.flatMap(app.session), let worktree = app.worktree(first.worktreeId),
             let made = await app.call(WorkspaceCreate(repoId: worktree.repoId))
         else { return }
@@ -260,7 +260,7 @@ package struct WorkspaceActions {
 
     /// Closes several workspaces at once (sidebar multi-selection) with one question; each project keeps at least one.
     /// A workspace on its own branch goes if nothing is only there, and is archived otherwise, so nothing is lost.
-    func close(_ ws: [Worktree]) {
+    @_spi(Window) public func close(_ ws: [Worktree]) {
         let model = app
         let plan = WorkspaceClosing(picked: ws, open: model.openWorkspaces, repos: model.repos),
             closing = plan.ids
@@ -332,14 +332,14 @@ package struct WorkspaceActions {
         app.workbench.show(workspace: other.id, comes: false)
     }
 
-    func unarchive(_ id: String) {
+    @_spi(Window) public func unarchive(_ id: String) {
         Task {
             await app.call(WorktreeUnarchive(id: id))
             app.workbench.show(workspace: id)
         }
     }
 
-    func removeProject(_ repo: Repo) {
+    @_spi(Window) public func removeProject(_ repo: Repo) {
         let branches = app.worktrees.filter { $0.repoId == repo.id && $0.path != repo.path }
         let detail = [
             String(localized: "Its agents stop, and its chats and routines leave Kelp for good."),

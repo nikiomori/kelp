@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private let patch = """
     diff --git a/Sources/Queue.swift b/Sources/Queue.swift

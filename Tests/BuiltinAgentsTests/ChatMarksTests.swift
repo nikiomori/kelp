@@ -10,7 +10,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import Daemon
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // Code in the editor's colours, a changed file's lines in the chat, and the marks for the user's messages.
 

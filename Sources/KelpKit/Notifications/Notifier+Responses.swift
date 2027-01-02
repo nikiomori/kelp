@@ -19,7 +19,7 @@ extension Notifier {
         return session.allowsForSession == nil ? "permission" : sessionCategory
     }
 
-    nonisolated func userNotificationCenter(
+    public nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     )
         async
@@ -84,7 +84,7 @@ extension Notifier {
             }
         }
     }
-    nonisolated func userNotificationCenter(
+    public nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async
         -> UNNotificationPresentationOptions

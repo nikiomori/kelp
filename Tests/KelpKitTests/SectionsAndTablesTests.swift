@@ -3,7 +3,7 @@ import DesignKit
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // A list's section headings and a page's tables of data: each built one way.
 

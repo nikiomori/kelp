@@ -6,7 +6,7 @@ import WebKit
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // A space that opens only for the Mac's owner: what of it can be seen while it is shut, and when it shuts.
 

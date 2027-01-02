@@ -11,17 +11,20 @@ package enum Sight: String { case chats, both, web }
 /// Of more pages as many stand open as have a width to read at, and the others are strips. The chats get narrower for
 /// them, down to a width to read and write at, and before a page folds the panel does, and then the list.
 @MainActor
-struct Wall {
-    enum Edge { case list, panel }
+@_spi(Window) public struct Wall {
+    @_spi(Window) public enum Edge: Sendable { case list, panel }
     /// The panels' column: how wide it is whole, and what is left of it folded (their icons, or nothing). `isWanted`:
     /// the user has it whole.
-    struct Column {
-        var whole: CGFloat = 0, folded: CGFloat = 0, isWanted = false
+    @_spi(Window) public struct Column {
+        package var whole: CGFloat = 0, folded: CGFloat = 0, isWanted = false
+        package init(whole: CGFloat = 0, folded: CGFloat = 0, isWanted: Bool = false) {
+            (self.whole, self.folded, self.isWanted) = (whole, folded, isWanted)
+        }
     }
     /// What comes of the rules: whether the list is whole, how the panel is, and how many columns of pages stand open.
-    struct Stand: Equatable {
-        enum Panel { case whole, folded, away }
-        var list = true, panel = Panel.whole, pages = 1
+    @_spi(Window) public struct Stand: Equatable {
+        @_spi(Window) public enum Panel: Sendable { case whole, folded, away }
+        package var list = true, panel = Panel.whole, pages = 1
     }
 
     /// The least the chats and a page have by the rules, a gap beside each counted in: 440 and 560. And the least the
@@ -35,22 +38,32 @@ struct Wall {
     /// The least the middle of the window needs for both halves, and for the chats alone beside the panels: their tabs
     /// need that much.
     static let least = leastChat + PageRoom.least + 3 * Card.gap, leastAlone: CGFloat = 640
+    /// The least the chats alone have beside a panel the user opened.
+    package static let leastMiddle: CGFloat = 420
     /// The least it has all the same, in a narrower window or once the user opened a column by hand.
-    static let tightest = least - foldsWeb / 2
+    package static let tightest = least - foldsWeb / 2
 
-    let window: CGFloat
+    package let window: CGFloat
     /// How wide the chats' list is, nothing while it isn't there.
-    var list: CGFloat = 0
-    var panel = Column(), sight = Sight.both
+    package var list: CGFloat = 0
+    package var panel = Column(), sight = Sight.both
     /// Whether one page has the window to itself: the side columns fold for it, unless they are opened again.
-    var isZoomed = false
+    package var isZoomed = false
     /// How many columns of pages there are, and what a note beside them takes.
-    var columns = 1, note: CGFloat = 0
+    package var columns = 1, note: CGFloat = 0
     /// The side column the user opened last, and whether it stays for that.
-    var last = Edge.panel, isHeld = false
+    package var last = Edge.panel, isHeld = false
+
+    package init(
+        window: CGFloat, list: CGFloat = 0, panel: Column = Column(), sight: Sight = .both, isZoomed: Bool = false,
+        columns: Int = 1, note: CGFloat = 0, last: Edge = .panel, isHeld: Bool = false
+    ) {
+        (self.window, self.list, self.panel, self.sight) = (window, list, panel, sight)
+        (self.isZoomed, self.columns, self.note, self.last, self.isHeld) = (isZoomed, columns, note, last, isHeld)
+    }
 
     /// How wide the middle of the window is then.
-    func middle(_ stand: Stand) -> CGFloat {
+    package func middle(_ stand: Stand) -> CGFloat {
         let panels = stand.panel == .whole ? panel.whole : stand.panel == .folded ? panel.folded : 0
         return window - (stand.list ? list : 0) - panels
     }
@@ -62,13 +75,13 @@ struct Wall {
     /// Whether it is one page beside the chats, which has its room before the side columns.
     private var isPair: Bool { sight == .both && columns == 1 }
     /// How much more that is than so many open pages need, and the chats beside them.
-    func spare(_ stand: Stand, _ open: Int) -> CGFloat {
+    @_spi(Window) public func spare(_ stand: Stand, _ open: Int) -> CGFloat {
         let free = free(in: middle(stand), open)
         if isPair { return free - Self.roomy - Self.desktop }
         return free - (sight == .both ? Self.chat : 0) - Self.page * CGFloat(open)
     }
 
-    var stand: Stand {
+    package var stand: Stand {
         if sight == .chats { return alone }
         let one = !isHeld || last == .list   // the panel goes first: its icons stay
         let all = [(true, true), (one, !one), (false, false)].map { list, panel in
@@ -90,7 +103,7 @@ struct Wall {
     /// Alone in sight, the chats have their list whole. In a narrow window the panels step aside, icons and all.
     private var alone: Stand {
         let all = Stand(panel: panel.isWanted ? .whole : .folded), stays = isHeld && last == .panel
-        return middle(all) < (stays ? MainWindowController.leastMiddle : Self.leastAlone) ? Stand(panel: .away) : all
+        return middle(all) < (stays ? Self.leastMiddle : Self.leastAlone) ? Stand(panel: .away) : all
     }
 
     /// How wide the chats and each open page are in a middle so wide. The pages have whole points, all as many: one
@@ -107,13 +120,13 @@ struct Wall {
     }
     /// The chats' width with the wall where the user put it (`own`), as far as the page beside it keeps its least. In a
     /// middle too narrow for both, the chats keep theirs first.
-    func chat(in middle: CGFloat, pages open: Int, own: CGFloat? = nil) -> CGFloat {
+    @_spi(Window) public func chat(in middle: CGFloat, pages open: Int, own: CGFloat? = nil) -> CGFloat {
         let (chat, page) = widths(in: middle, pages: open)
         return max(min(own ?? chat, chat + page - PageRoom.least), Self.leastChat)
     }
 
     /// What the wall pulled to `x`, from the window's left edge, leaves in sight, and how wide the chats are then.
-    func pulled(to x: CGFloat) -> (sight: Sight, chat: CGFloat) {
+    package func pulled(to x: CGFloat) -> (sight: Sight, chat: CGFloat) {
         var both = self
         // A half that goes takes a column with it, and the wall would swing between the two. A page alone does as well.
         (both.sight, both.isZoomed) = (.both, false)

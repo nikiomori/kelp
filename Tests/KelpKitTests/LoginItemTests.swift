@@ -3,7 +3,7 @@ import ServiceManagement
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A stand-in for macOS's login items, so a test never registers the app it runs in. Turned on, it is `turnedOn`:
 /// enabled, or waiting for approval in Login Items.

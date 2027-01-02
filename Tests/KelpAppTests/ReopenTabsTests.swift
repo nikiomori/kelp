@@ -9,7 +9,8 @@ import WorkbenchKit
 @testable import BuiltinFiles
 @testable import Daemon
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 extension OneAtATime {
     /// A tab chosen in the workspace on screen is a place Back goes to: after a file opens from the agent's tab, Back

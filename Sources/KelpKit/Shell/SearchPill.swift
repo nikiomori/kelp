@@ -5,7 +5,7 @@ import DesignKit
 
 /// Open Quickly as a place to click: it looks like a search field and opens the ⌘P palette (files, agents, commands).
 @MainActor
-final class SearchPill: PointerControl {
+@_spi(Window) public final class SearchPill: PointerControl {
     private let glass = NSImageView(image: .symbol("magnifyingglass", ""))
     private let label = NSTextField(labelWithString: ""), key = NSTextField.keyHint("")
     private let full = String(localized: "Files, agents, commands"), short = String(localized: "Search")
@@ -54,7 +54,7 @@ final class SearchPill: PointerControl {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    override func layout() {
+    public override func layout() {
         super.layout()
         layer?.cornerRadius = bounds.height / 2
         // When room is short, show "Search" instead of "Files, a…". The room measured is the pill's own, so the choice
@@ -66,11 +66,11 @@ final class SearchPill: PointerControl {
         if label.stringValue != text { label.stringValue = text }
     }
     /// The whole pill takes the click, because in the title bar its label would move the window instead.
-    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+    public override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
     /// The palettes grow out of the pill (QuickOpen.present).
-    override func viewDidMoveToWindow() {
+    public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window != nil { app.quickOpen.anchor = self }
     }
-    override func clicked() { app.quickOpen.show(commandsOnly: false) }
+    public override func clicked() { app.quickOpen.show(commandsOnly: false) }
 }

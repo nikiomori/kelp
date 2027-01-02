@@ -9,7 +9,7 @@ import Testing
 @testable import BuiltinFiles
 @testable import BuiltinGit
 @testable import BuiltinIssues
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A session list that was on its way while an event about a session came doesn't take that session back: the event
 /// (sent after the list was read, or as it was) wins; the others come from the list.

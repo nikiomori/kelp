@@ -6,7 +6,7 @@ import Testing
 import os
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 @MainActor @Test func theFirstCharacterSaysWhatQuickOpenLists() {
     #expect(QuickOpen.Prefix(":120") == .line(120))

@@ -7,7 +7,7 @@ import Testing
 import WorkbenchKit
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The banner after a group closed says what went with it, and that its agents are paused, not ended.
 @MainActor

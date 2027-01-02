@@ -7,7 +7,8 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinRun
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 @MainActor private func find<Part: NSView>(_ type: Part.Type, in view: NSView) -> Part? {
     (view as? Part) ?? view.subviews.compactMap { find(type, in: $0) }.first

@@ -68,7 +68,7 @@ package enum ProjectIcon {
     /// back from wherever it had got to when the pointer leaves. It spreads along the row more than up and down,
     /// because the list clips at its top and the first project's glow was cut off there. It is a layer of its own,
     /// because the icon fades out under the pointer for the row's chevron while the glow stays.
-    static func glow(_ glow: CALayer, color: ProjectColor, _ on: Bool) {
+    @_spi(Window) public static func glow(_ glow: CALayer, color: ProjectColor, _ on: Bool) {
         let side = glow.bounds.width
         let shape = on ? glow.bounds.insetBy(dx: -side * 0.6, dy: -side * 0.2) : glow.bounds.insetBy(dx: 2, dy: 2)
         let corner = shape.height / 2
@@ -110,7 +110,7 @@ package enum ProjectIcon {
 
     /// `image` without its colours, as light and dark as it was. It is drawn again for each screen and appearance, as
     /// `image` is. (Grey laid over it by the saturation blend left white and blue violet on a wide-gamut screen.)
-    static func greyed(_ image: NSImage) -> NSImage {
+    @_spi(Window) public static func greyed(_ image: NSImage) -> NSImage {
         if let made = greys.object(forKey: image) { return made }
         let made = NSImage(size: image.size, flipped: false) { rect in
             image.grayscale.draw(in: rect)

@@ -6,7 +6,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import Daemon
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The button that helps depends on what ended the turn, and on what the agent can do about it.
 @Test(

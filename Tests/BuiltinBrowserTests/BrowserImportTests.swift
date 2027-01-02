@@ -6,7 +6,7 @@ import Testing
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private typealias Folder = BrowserImport.Folder
 private typealias Link = BrowserImport.Link

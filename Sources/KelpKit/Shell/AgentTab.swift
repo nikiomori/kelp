@@ -6,7 +6,7 @@ import DesignKit
 import WorkbenchKit
 
 @MainActor
-final class AgentTab: NSView {
+@_spi(Window) public final class AgentTab: NSView {
     /// How far it comes out over the page and how tall it is, at rest and with something it takes over it.
     nonisolated static let rest = CGSize(width: 20, height: 68)
     private static let open = CGSize(width: 32, height: 82)
@@ -30,18 +30,18 @@ final class AgentTab: NSView {
     private let catcher = Catcher()
     private let logo = NSImageView(), mark = StatusMark(.corner)
     private let outline = NSView()   // a view: a layer alone would lie under the ground
-    private(set) lazy var card = HoverCard(app: app)
-    private(set) var agent: Session?
+    private(set) lazy var card = app.workbench.card()
+    package private(set) var agent: Session?
     /// The screen it leads back to in place of a chat; `agent` is then the one that screen talks through, if any.
     private(set) var screen: String?
     private var down: NSEvent?, pulls = false
     private(set) var isOpen = false { didSet { if isOpen != oldValue { shape() } } }
 
     /// What two fingers pull out of it with the logo, and how much of the bulge is left meanwhile.
-    let sign = PullSign(.left)
+    package let sign = PullSign(.left)
     private var left: CGFloat = 1 { didSet { if left != oldValue { shape(fades: false) } } }
 
-    init(app: AppModel, grip: SideGrip) {
+    package init(app: AppModel, grip: SideGrip) {
         (self.app, self.grip) = (app, grip)
         super.init(frame: NSRect(origin: .zero, size: Self.size))
         wantsLayer = true
@@ -83,7 +83,7 @@ final class AgentTab: NSView {
 
     private func show(_ next: Session?, _ screen: String?) {
         let isOther = next?.id != agent?.id || screen != self.screen
-        if isOther { card.close() }
+        if isOther { card?.close() }
         let was = agent?.shownStatus, wasHidden = isHidden, look = screen.flatMap(app.extensions.ownScreen)
         (agent, self.screen) = (next, screen)
         isHidden = next == nil && look == nil
@@ -167,7 +167,7 @@ final class AgentTab: NSView {
         mark.alphaValue = k
     }
     private var bulge: CGSize { isOpen ? Self.open : Self.rest }
-    override func viewDidChangeEffectiveAppearance() {
+    public override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         shape()
     }
@@ -177,41 +177,41 @@ final class AgentTab: NSView {
         return NSRect(x: 0, y: bounds.midY - size.height / 2, width: Card.gap + size.width, height: size.height)
     }
     /// Whether a place in the window is on it.
-    func holds(_ point: NSPoint) -> Bool { !isHidden && solid.contains(convert(point, from: nil)) }
-    var solidInWindow: NSRect { convert(solid, to: nil) }
+    package func holds(_ point: NSPoint) -> Bool { !isHidden && solid.contains(convert(point, from: nil)) }
+    package var solidInWindow: NSRect { convert(solid, to: nil) }
 
     /// Two fingers went so far to the right since they came down.
     func pull(by travel: CGFloat) {
         guard !isHidden else { return }
-        if !sign.isPulled { card.close() }
+        if !sign.isPulled { card?.close() }
         sign.pull(by: travel)
     }
 
     // MARK: the pointer
 
-    override var mouseDownCanMoveWindow: Bool { false }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func hitTest(_ point: NSPoint) -> NSView? {
+    public override var mouseDownCanMoveWindow: Bool { false }
+    public override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    public override func hitTest(_ point: NSPoint) -> NSView? {
         guard let superview, !isHidden else { return nil }
         return solid.contains(convert(point, from: superview)) ? self : nil
     }
-    override func resetCursorRects() { addCursorRect(solid, cursor: .pointingHand) }
-    override func mouseMoved(with event: NSEvent) { point(event) }
-    override func mouseEntered(with event: NSEvent) { point(event) }
-    override func mouseExited(with event: NSEvent) { card.hover(nil, rect: .zero, in: self) }
+    public override func resetCursorRects() { addCursorRect(solid, cursor: .pointingHand) }
+    public override func mouseMoved(with event: NSEvent) { point(event) }
+    public override func mouseEntered(with event: NSEvent) { point(event) }
+    public override func mouseExited(with event: NSEvent) { card?.hover(nil, rect: .zero, in: self) }
     private func point(_ event: NSEvent) {
         // The list slid out lies over it, and its rows have cards of their own.
         let isOn = window?.contentView?.superview?.hitTest(event.locationInWindow) === self
         let kind = isOn && screen == nil ? agent.map { SidebarItem.Kind.agent($0.id) } : nil
-        card.hover(kind, rect: solid, in: self)
+        card?.hover(kind, rect: solid, in: self)
     }
 
-    override func mouseDown(with event: NSEvent) {
-        card.close()
+    public override func mouseDown(with event: NSEvent) {
+        card?.close()
         (down, pulls) = (event, false)
     }
     /// Pulled, it is the wall: the chat comes beside the page.
-    override func mouseDragged(with event: NSEvent) {
+    public override func mouseDragged(with event: NSEvent) {
         guard let down else { return }
         if !pulls {
             guard abs(event.locationInWindow.x - down.locationInWindow.x) > Self.slack else { return }
@@ -220,12 +220,12 @@ final class AgentTab: NSView {
         }
         grip.mouseDragged(with: event)
     }
-    override func mouseUp(with event: NSEvent) {
+    public override func mouseUp(with event: NSEvent) {
         defer { (down, pulls) = (nil, false) }
         if pulls { return grip.mouseUp(with: event) }
         if down != nil, holds(event.locationInWindow) { go(beside: event.modifierFlags.contains(.option)) }
     }
-    override func accessibilityPerformPress() -> Bool {
+    public override func accessibilityPerformPress() -> Bool {
         go(beside: false)
         return true
     }
@@ -296,7 +296,7 @@ extension Workbench {
     }
     /// The chat whose state the tab at the page's edge shows: the user's agent, or the one Agents Overview talks
     /// through.
-    var chatAtEdge: Session? { screenAtEdge == TabURI.overview ? overviewChat : agentAtEdge }
+    @_spi(Window) public var chatAtEdge: Session? { screenAtEdge == TabURI.overview ? overviewChat : agentAtEdge }
     /// The user's agent while a page alone in the main window hides its chat: the one used last there.
     var agentAtEdge: Session? {
         guard sight == .web, screenAtEdge == nil, let main = mainWorkspaceId else { return nil }

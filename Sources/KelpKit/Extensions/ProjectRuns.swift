@@ -12,7 +12,7 @@ package struct ProjectRuns {
     /// The items to the right of the search in the window bar, before the cup.
     let bar: @MainActor () -> [any WindowBarItem]
     /// The Run menu's delegate, which puts the project's other commands between the menu's separators as it opens.
-    let menu: any NSMenuDelegate
+    @_spi(Window) public let menu: any NSMenuDelegate
     /// How a run's tab looks among the terminals: the symbol of its purpose in grey, with no glow (a purpose's colour
     /// lives in the Run menu while it runs). nil for any other session.
     let look: @MainActor (Session) -> (icon: NSImage?, glow: NSColor?)?
@@ -27,7 +27,7 @@ package struct ProjectRuns {
     let choices: @MainActor (_ workspace: String) -> [NewTabChoices.Action]
     /// Opens a page that the hover card lists, in a pane to the right, without taking the keys. For a page that isn't
     /// a web page, its address is copied instead.
-    let open: @MainActor (ServedPage, _ workspace: String) -> Void
+    @_spi(Window) public let open: @MainActor (ServedPage, _ workspace: String) -> Void
     /// Starts a .kelp.yaml command the way Run starts one: an earlier copy is ended, the new one is kept as the
     /// workspace's run, and it is put away in the Run menu if its last copy was. Its trust has been asked already
     /// (`KelpFile`), and opening its tab is left to the caller.

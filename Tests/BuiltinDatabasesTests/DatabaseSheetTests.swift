@@ -7,7 +7,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinDatabases
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension AppOfItsOwn {
     /// Add Database closed (Cancel, or Add) while its check still waits for the server: the late answer lands nowhere,

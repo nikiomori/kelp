@@ -7,9 +7,9 @@ import WorkbenchKit
 
 /// Holds one editor area per recently used workspace, so switching back is instant (terminals stay attached).
 @MainActor
-final class EditorHost: NSViewController {
+@_spi(Window) public final class EditorHost: NSViewController {
     let app: AppModel
-    init(app: AppModel) {
+    package init(app: AppModel) {
         self.app = app
         super.init(nibName: nil, bundle: nil)
     }
@@ -20,14 +20,14 @@ final class EditorHost: NSViewController {
     /// The main window's areas, latest first. An area in a window of its own isn't counted (it stays loaded).
     private var recent: [String] = []
     /// The editor area that has the keyboard: the main window's area, or that of a group in a window of its own.
-    private(set) var current: EditorArea?
+    package private(set) var current: EditorArea?
     /// The area the main window's card shows.
-    private(set) var mainArea: EditorArea? {
+    package private(set) var mainArea: EditorArea? {
         didSet { app.workbench.mainWorkspaceId = mainArea?.workspaceId }
     }
     /// Groups in windows of their own (`OwnWindow`).
     private var own: [String: OwnWindow] = [:]
-    func ownWindow(_ id: String?) -> NSWindow? { id.flatMap { own[$0]?.window } }
+    package func ownWindow(_ id: String?) -> NSWindow? { id.flatMap { own[$0]?.window } }
     var ownWindowIds: [String] { Array(own.keys) }
     /// A workspace's editor area while it's loaded (because it was shown lately), on screen or not.
     func area(_ id: String) -> EditorArea? { areas[id] }
@@ -40,7 +40,7 @@ final class EditorHost: NSViewController {
     private var welcome: NSView?
     private static let keep = 4
 
-    override func loadView() {
+    public override func loadView() {
         let app = self.app
         view = NSView()
         view.pin(card, inset: NSEdgeInsets(top: WindowBar.height, left: Card.gap, bottom: Card.gap, right: Card.gap))
@@ -69,20 +69,20 @@ final class EditorHost: NSViewController {
     /// old width, its terminals rewrapped after the panel had stopped, a beat late. `trailing` is the edge that stays
     /// (the panel on the other side is moving).
     private var held: [WidthHold] = []
-    func holdWidth(trailing: Bool, by change: CGFloat = 0) {
+    package func holdWidth(trailing: Bool, by change: CGFloat = 0) {
         letWidthGo()   // a slide cut short by another: the new one's width
         held = card.subviews.filter { $0.frame.width > 0 }.compactMap {
             WidthHold($0, in: card, edge: trailing ? .leading : .trailing, width: max(1, $0.frame.width + change))
         }
     }
-    func letWidthGo() {
+    package func letWidthGo() {
         held.forEach { $0.release() }
         held = []
     }
 
     /// Gives `id` the keyboard. A group in a window of its own comes to the front there. Any other workspace goes into
     /// the main window's card, and the main window comes to the front if a group's own window had the keys.
-    func show(_ id: String?) {
+    package func show(_ id: String?) {
         if let id, let window = own[id], let area = areas[id] {
             current = area
             window.showWindow(nil)
@@ -196,11 +196,11 @@ final class EditorHost: NSViewController {
     func becameKey(_ id: String?) { current = id.flatMap { own[$0] != nil ? areas[$0] : nil } ?? mainArea }
 
     /// What `showPage` shows in place of the workspace's area, which stays loaded behind it.
-    private(set) var page: TabContent?
+    package private(set) var page: TabContent?
     var screens: [String: TabContent] = [:]   // `Workbench.screens`, as they were left; a server's page is made anew
 
     /// Shows a page made by its extension's tab provider, filling the card. Returns nil when no provider makes it.
-    func showPage(_ uri: String) -> TabContent? {
+    package func showPage(_ uri: String) -> TabContent? {
         guard let provider = app.extensions.tabProvider(for: uri), let made = screens[uri] ?? provider.make(uri)
         else { return nil }
         if provider.ownScreen { screens[uri] = made }
@@ -227,7 +227,7 @@ final class EditorHost: NSViewController {
     /// Adds a tab to the layout of a workspace that isn't on screen (`Workbench.layouts`), and the workspace's editor
     /// area follows it if loaded. A tab already open there is brought to the front of its pane. A tab that runs
     /// something starts only in a loaded area.
-    func openInBackground(_ uri: String, workspace id: String) {
+    package func openInBackground(_ uri: String, workspace id: String) {
         guard !TabURI.runs(uri) else {
             areas[id]?.runURI(uri, focus: false)
             return

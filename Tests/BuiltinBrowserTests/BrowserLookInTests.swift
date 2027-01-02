@@ -7,7 +7,7 @@ import WebKit
 @testable import AppTestKit
 @testable import BuiltinBrowser
 @testable import DesignKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // The card that shows a pinned tab's page while the pointer rests on the tab.
 

@@ -4,7 +4,7 @@ import DesignKit
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The context pie is grey from its first level and takes colour only when it's time to compact (orange) and just
 /// before the agent compacts by itself (red). The hover card's words change at the same tokens, in the text shades.

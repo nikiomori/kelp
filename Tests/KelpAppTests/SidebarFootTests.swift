@@ -10,7 +10,8 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinMachines
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // The blocks under the sidebar's list (Machines, the plan limits) stand on the list's columns. What they draw is read
 // from their pixels and set against where a project's row puts its icon, its name and its last mark.

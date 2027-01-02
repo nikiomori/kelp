@@ -9,7 +9,7 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BuiltinFiles
 @testable import EditorKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Someone else saves a file that has unsaved edits here.
 extension AppOfItsOwn {

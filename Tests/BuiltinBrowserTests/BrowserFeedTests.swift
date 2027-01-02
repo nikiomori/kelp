@@ -7,7 +7,8 @@ import WebKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // Folders of a site's news: reading its feed, and a tab for each new article until the user closes it.
 

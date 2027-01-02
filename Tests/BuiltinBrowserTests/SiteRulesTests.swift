@@ -8,7 +8,7 @@ import os
 
 @testable import AppTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 @MainActor
 @Test(arguments: [

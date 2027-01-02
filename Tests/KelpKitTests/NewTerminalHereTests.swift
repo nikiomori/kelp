@@ -4,7 +4,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import Core
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A new terminal (⌘T, "+", New Terminal to the Right) asks to start where the terminal in front is; with an agent in
 /// front, or nothing, it starts at the workspace's root.

@@ -10,7 +10,8 @@ import WorkbenchKit
 @testable import BrowserTestKit
 @testable import BuiltinAgents
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // A part of a page, or the page by its tab, dragged onto a chat.
 

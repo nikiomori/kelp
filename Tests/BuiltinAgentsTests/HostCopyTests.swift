@@ -4,7 +4,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The banners standing in the app's windows, with the views they hold.
 @MainActor private func copyBanners() -> [(text: String, views: [NSView])] {

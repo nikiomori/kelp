@@ -12,7 +12,7 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// What the Mac can show is shown, and what may be text is tried as text first: a private key isn't a Keynote, a
 /// TypeScript file no film.

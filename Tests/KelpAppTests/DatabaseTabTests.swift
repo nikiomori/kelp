@@ -6,7 +6,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinDatabases
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Edited cells become one UPDATE a row, found by the primary key as read; NULL and quotes are written as SQL.
 @Test func editedCellsBecomeUpdatesByPrimaryKey() {

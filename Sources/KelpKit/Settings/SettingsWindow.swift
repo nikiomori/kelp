@@ -6,14 +6,14 @@ import SwiftUI
 /// The Settings window. Every section comes from an extension's settings schema (plus custom views), and all of it is
 /// searchable, like VS Code.
 @MainActor
-enum SettingsWindow {
-    private(set) static var window: NSWindow?
+@_spi(Window) public enum SettingsWindow {
+    package private(set) static var window: NSWindow?
     /// The workbench language when the window first opened, which is what this launch runs in unless it changed before
     /// that.
     private(set) static var language: String?
     /// Opens Settings at `section`, scrolled to `group`, or to the row of setting `row`, which lights up for a moment
     /// (not under Reduce Motion) so the eye finds it.
-    static func show(_ app: AppModel, section: String? = nil, group: String? = nil, row: String? = nil) {
+    package static func show(_ app: AppModel, section: String? = nil, group: String? = nil, row: String? = nil) {
         if let section { UserDefaults.standard.set(section, forKey: "settings.section") }
         UserDefaults.standard.set(row ?? group ?? "", forKey: "settings.group")
         let fresh = window == nil

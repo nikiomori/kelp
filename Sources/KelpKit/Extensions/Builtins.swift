@@ -41,7 +41,7 @@ package enum Builtins {
         return command
     }
     /// Returns the editor area on screen, and beeps when there is none.
-    static func editor(_ app: AppModel) -> EditorArea? {
+    @_spi(Window) public static func editor(_ app: AppModel) -> EditorArea? {
         if app.workbench.editor == nil { NSSound.beep() }
         return app.workbench.editor
     }

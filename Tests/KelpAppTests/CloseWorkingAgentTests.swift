@@ -7,7 +7,7 @@ import Testing
 import WorkbenchKit
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The questions are sheets on the front window, so the tests that answer one take turns.
 extension OneAtATime {

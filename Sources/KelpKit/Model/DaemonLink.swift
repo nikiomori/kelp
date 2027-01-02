@@ -6,7 +6,7 @@ import DesignKit
 /// ended or hung, and handles a kelpd update and restart. What a new connection reads is up to the model
 /// (`AppModel.opened`).
 @MainActor
-final class DaemonLink {
+@_spi(Window) public final class DaemonLink {
     unowned let app: AppModel
     init(app: AppModel) { self.app = app }
 
@@ -17,7 +17,7 @@ final class DaemonLink {
 
     /// Connects to kelpd, one connection at a time. Launch, a dropped connection and Restart Background Service all
     /// come through here.
-    func connect() async {
+    @_spi(Window) public func connect() async {
         if client != nil { return }
         if let running = connecting { return await running.value }
         let task = Task { await open() }
@@ -198,14 +198,14 @@ final class DaemonLink {
 
     /// Restarts the background service with every agent still running, by having kelpd run itself again in place
     /// (`daemon.upgrade`). When kelpd can't, this throws the reason and nothing has changed.
-    func upgrade() async throws {
+    @_spi(Window) public func upgrade() async throws {
         guard let old = client else { throw RPCError.internalError(Self.noService) }
         _ = try await old.call(DaemonUpgrade())
         await reconnect(after: detach())
     }
 
     /// Restarts the background service by stopping and starting it, which ends the agents.
-    func restart() async {
+    @_spi(Window) public func restart() async {
         let old = detach()
         // A hung daemon that doesn't answer is stopped by signal, or else the reconnect finds it again, still holding
         // the socket.

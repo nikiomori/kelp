@@ -8,7 +8,7 @@ import WorkbenchKit
 @testable import AppTestKit
 @testable import BrowserTestKit
 @testable import BuiltinBrowser
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // "Send Part of This Page…": the frame the user drags, the field under it, and the picture the agent gets.
 

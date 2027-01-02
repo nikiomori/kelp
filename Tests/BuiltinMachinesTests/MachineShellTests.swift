@@ -4,7 +4,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinMachines
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A machine's terminal opens in the folder of the project on screen. It opens in the machine's home when that folder
 /// can't be shared or there is none, and for a project on a host too, run from this Mac.

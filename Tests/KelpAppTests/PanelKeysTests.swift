@@ -3,7 +3,8 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 /// Notes which item ran, and says whether an item is enabled.
 @MainActor private final class Target: NSObject, NSMenuItemValidation {

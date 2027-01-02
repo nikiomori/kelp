@@ -6,7 +6,8 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinRun
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
+@testable import KelpWindow
 
 // The window's bar over the chats' half, beside a page.
 

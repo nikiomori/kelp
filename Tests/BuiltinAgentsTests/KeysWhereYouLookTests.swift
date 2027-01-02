@@ -6,7 +6,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // What is typed goes to an agent, so the keys are where you look: a tab that goes gives them back to where you were, and
 // what comes by itself leaves them with whoever types.

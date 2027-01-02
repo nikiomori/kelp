@@ -6,11 +6,11 @@ import DesignKit
 /// The top panes' strips make the window's second row, under the window bar, level with the sidebar's search and the
 /// inspector's panel icons.
 @MainActor
-final class TabStrip: NSView {
+@_spi(Window) public final class TabStrip: NSView {
     /// Room around the tabs, so they don't run into the strip's edges or the pane dividers: 40 pt, or 32 compact, for
     /// normal text, growing with the text size. The band of the sidebar and the inspector in the same row is as tall.
     static func height(compact: Bool) -> CGFloat { TextSize.of(compact ? 32 : 40) }
-    @MainActor static func height(_ settings: SettingsStore) -> CGFloat {
+    @MainActor package static func height(_ settings: SettingsStore) -> CGFloat {
         height(compact: settings[SettingKeys.tabHeight] == "compact")
     }
     /// Settings › Appearance › Tab height: Compact, 24 pt tabs in a 32 pt strip.
@@ -57,7 +57,7 @@ final class TabStrip: NSView {
     /// no app to ask for the keys, and until then the tooltips name none.
     var hint: ((String, String) -> String)? { didSet { showTips() } }
     /// Shows `Item.card` under a tab the pointer rests on.
-    var hoverCard: HoverCard?
+    var hoverCard: (any RowCard)?
     /// The area has more than one pane, so this one can fill it: the zoom button shows at the strip's end.
     var canZoom = false {
         didSet {
@@ -373,7 +373,7 @@ final class TabStrip: NSView {
         }
     }
 
-    override func layout() {
+    public override func layout() {
         // In the strip, not the button, which cut it off. No gap is cut in the button: its hover fill would break.
         newGroup.pin(to: newAgent, side: Metrics.appIcon, in: self, cut: false)
         fitControl()
@@ -559,10 +559,10 @@ final class TabStrip: NSView {
     }
 
     /// A right-click on the empty strip shows what the + offers.
-    override func menu(for event: NSEvent) -> NSMenu? { addMenu?() }
+    public override func menu(for event: NSEvent) -> NSMenu? { addMenu?() }
 
     /// Double-click on the empty strip: new tab, like Safari's tab bar.
-    override func mouseDown(with event: NSEvent) {
+    public override func mouseDown(with event: NSEvent) {
         guard event.clickCount == 2, let menu = addMenu?() else {
             super.mouseDown(with: event)
             return

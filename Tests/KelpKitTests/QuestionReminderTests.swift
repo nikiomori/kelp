@@ -2,7 +2,7 @@ import Core
 import Foundation
 import Testing
 
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 @Test func aReminderIsForTheQuestionItWasSetFor() {
     let at = Date()

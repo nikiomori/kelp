@@ -6,7 +6,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinGit
 @testable import DesignKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The latency rule's waits, made short: a wait shows past `patience` and stays `held`.
 @MainActor private func shortWaits() {

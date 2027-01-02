@@ -6,7 +6,7 @@ import Testing
 import os
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// The chat's menu offers Fork After only once the chat turns out to have an earlier turn, each named by its prompt,
 /// and no more than the last 20.

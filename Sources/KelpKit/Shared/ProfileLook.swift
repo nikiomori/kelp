@@ -8,7 +8,7 @@ extension Profile {
     package var title: String { isDefault && name == Profile.personal.name ? loc(name) : name }
 
     /// Its colour's shades: the colour it was given, or else the one its name always gets.
-    @MainActor var hue: IconTile.Hue { color.flatMap(ProjectColor.init)?.hue ?? IconTile.hue(title) }
+    @MainActor package var hue: IconTile.Hue { color.flatMap(ProjectColor.init)?.hue ?? IconTile.hue(title) }
 
     /// Its avatar: its icon or initials in its colour on a tint of it, round where a picture stands for a profile
     /// (menus, Settings' tiles, Usage), so it reads apart from a project's icon, a rounded square, beside it.
@@ -27,7 +27,7 @@ extension Profile {
     /// `glyph` in the middle of a square of `side`, cut away around `mark`, a state's mark on its corner, with a clear
     /// ring as a chat's logo has (`AgentFace.cut`). The cut is in the picture, not a mask on the button, because the
     /// mark stands in the button and a mask would cut it too.
-    @MainActor func glyph(in side: CGFloat, around mark: NSRect) -> NSImage {
+    @MainActor @_spi(Window) public func glyph(in side: CGFloat, around mark: NSRect) -> NSImage {
         let glyph = glyph
         let img = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             let size = glyph.size
@@ -46,7 +46,7 @@ extension Profile {
     /// Its icon, or its initials, alone, for a button or the title bar to tint in its colour (the sidebar's switcher).
     /// The initials are words, so they grow with Text size where the icon doesn't; two letters are a step smaller than
     /// one, as a tile's are.
-    @MainActor var glyph: NSImage {
+    @MainActor @_spi(Window) public var glyph: NSImage {
         if let glyph = icon.flatMap({ Self.icon($0) }) {
             glyph.accessibilityDescription = title
             return glyph

@@ -31,7 +31,7 @@ package enum Mutes {
     }
 
     /// The line the hover card shows for a muted row.
-    static func line(until: Date) -> String {
+    @_spi(Window) public static func line(until: Date) -> String {
         until == forever
             ? String(localized: "Notifications muted")
             : String(localized: "Notifications muted until \(until.formatted(date: .omitted, time: .shortened))")
@@ -39,7 +39,7 @@ package enum Mutes {
 
     /// Adds Mute Notifications ▸ with how long to mute, or Unmute once the ids are muted, to a row's menu or a
     /// terminal's tab's. A new mute goes on the first id, which is the row or the tab itself.
-    @MainActor static func addItem(to menu: NSMenu, _ ids: [String], in app: AppModel) {
+    @MainActor @_spi(Window) public static func addItem(to menu: NSMenu, _ ids: [String], in app: AppModel) {
         if app.arrangement.mutedUntil(ids) != nil {
             menu.add(String(localized: "Unmute Notifications")) { app.arrangement.mute(ids, until: nil) }
             return
@@ -63,11 +63,13 @@ package enum Mutes {
 
 extension Arrangement {
     /// Returns when the rows' own mute ends, or nil when they aren't muted.
-    func mutedUntil(_ ids: [String]) -> Date? { ids.compactMap { mutes[$0] }.filter { $0 > Date() }.max() }
+    @_spi(Window) public func mutedUntil(_ ids: [String]) -> Date? {
+        ids.compactMap { mutes[$0] }.filter { $0 > Date() }.max()
+    }
 
     /// Mutes the rows until `until`, and nil unmutes them. Each change also drops mutes that ran out and mutes of rows
     /// that are gone (a closed workspace, an ended agent).
-    func mute(_ ids: [String], until: Date?) {
+    @_spi(Window) public func mute(_ ids: [String], until: Date?) {
         var kept = mutes.filter { id, end in
             end > Date() && (app.session(id) != nil || app.worktree(id) != nil || app.repo(id) != nil)
         }

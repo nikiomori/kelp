@@ -4,7 +4,7 @@ import DesignKit
 extension NSTextField {
     /// How much of a working name shows between the lights, of the ink it is drawn in (`lit`), so the name is read
     /// wherever the light is. Of a glint's pale copy nothing shows there.
-    var shimmerRest: Double { self is GlintLabel ? 0 : InkShade.working(dark: onDark).rest }
+    @_spi(Window) public var shimmerRest: Double { self is GlintLabel ? 0 : InkShade.working(dark: onDark).rest }
     /// How far the light reaches each side of its middle, the same on a short name and a long one. A glint on a light
     /// ground pales the letters under it, so it is narrow: two or three at a time.
     var shimmerReach: CGFloat { onDark ? 30 : 24 }
@@ -25,7 +25,7 @@ extension NSTextField {
     /// A `glint` is the same light on a name in blue, which stays whole between the lights: the agent has answered, and
     /// its work still runs. A mask can't brighten letters, so on a dark ground the light is a pale copy of the words
     /// over them. A name being renamed, and any under Reduce Motion, has none.
-    func shimmer(_ on: Bool, quiet: Bool = false, glint: Bool = false) {
+    @_spi(Window) public func shimmer(_ on: Bool, quiet: Bool = false, glint: Bool = false) {
         let on = on && !(glint && (Motion.reduced || isEditable)), copy = glintCopy
         if on, glint, onDark {
             dropShimmer()
@@ -79,7 +79,7 @@ extension NSTextField {
 
     /// Fits the light to the words again after the field changed size (the name was cut shorter or has more room) or
     /// went from a light ground to a dark one.
-    func refitShimmer() {
+    @_spi(Window) public func refitShimmer() {
         guard glintCopy == nil else { return shimmer(true, glint: true) }
         guard let mask = layer?.mask, mask.name == Self.shimmerName else { return }
         let said = { mask.value(forKey: $0) as? Bool ?? false }
@@ -121,7 +121,7 @@ extension NSTextField {
     /// with `color`'s own alpha, so the light has all the room there is. It is chosen anew in each look it is drawn in:
     /// a row or a tab learns of a new look before the name inside it does. The same ink has the same name, so it is
     /// equal to one asked for before.
-    func lit(_ color: NSColor) -> NSColor {
+    @_spi(Window) public func lit(_ color: NSColor) -> NSColor {
         NSColor(name: "lit \(color)") { @Sendable look in
             var rgba: [CGFloat] = [1, 1, 1, 1]
             look.performAsCurrentDrawingAppearance {   // a system colour takes this look

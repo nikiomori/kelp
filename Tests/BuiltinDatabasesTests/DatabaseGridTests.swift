@@ -7,7 +7,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinDatabases
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A grid of `rows` in a window, as a tab shows it, with its cells editable.
 @MainActor func editableGrid(_ rows: [[String?]]) -> (ResultGrid, NSWindow) {

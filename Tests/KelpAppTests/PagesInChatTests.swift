@@ -9,7 +9,7 @@ import WebKit
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import BuiltinFiles
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Each page an agent made is drawn once in its chat, where it changed it last. One it is changing now stays where its
 /// picture stood until then, if it had one, as do all its turn changed while it isn't known which that is. What an agent

@@ -12,7 +12,7 @@ import DesignKit
 /// window at 100k, 130k and 150k (under Claude Code's own compaction).
 package final class ContextMeter: NSView {
     private let track = CAShapeLayer(), fill = CAShapeLayer()
-    var usage: SessionContextWindow.Usage? {
+    @_spi(Window) public var usage: SessionContextWindow.Usage? {
         didSet {
             isHidden = !Self.shows(usage)
             update()
@@ -36,7 +36,7 @@ package final class ContextMeter: NSView {
     package static func textColor(_ level: Int) -> NSColor {
         [NSColor.secondaryLabelColor, .textOrange, .textRed][max(0, level - 1)]
     }
-    init() {
+    @_spi(Window) public init() {
         super.init(frame: .zero)
         wantsLayer = true
         isHidden = true

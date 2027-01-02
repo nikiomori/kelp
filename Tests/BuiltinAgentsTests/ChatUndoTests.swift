@@ -8,7 +8,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import Daemon
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // Which answers offer Undo Turn, and what it takes back.
 

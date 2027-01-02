@@ -88,18 +88,18 @@ package enum CIRunLook {
 /// The CI built-in's mark (`FolderCI.mark`) where the shell shows one: a sidebar row, the branch chip. The mark is made
 /// once there is a state to show, so a built-in switched on later still marks a row or chip made before.
 @MainActor
-final class CIMarkSlot {
+@_spi(Window) public final class CIMarkSlot {
     /// Where the mark sits, a row's mark square (`side`). Clicks go through it to the chip or badge it's on.
-    let view: NSView = PassThrough()
+    package let view: NSView = PassThrough()
     private let app: AppModel
     private var mark: (view: NSView, show: @MainActor (CIRuns.State?, Bool) -> CGFloat)?
-    var state: CIRuns.State? { didSet { if state != oldValue { refresh() } } }
+    package var state: CIRuns.State? { didSet { if state != oldValue { refresh() } } }
     /// True under the pointer (on a sidebar row's CI badge). A failure then says "CI" where its dot was.
-    var spelled = false { didSet { if spelled != oldValue { refresh() } } }
+    package var spelled = false { didSet { if spelled != oldValue { refresh() } } }
     /// How much wider than its square the mark is now, which is the room a row must keep for it.
-    private(set) var overhang: CGFloat = 0
+    package private(set) var overhang: CGFloat = 0
 
-    init(_ app: AppModel) {
+    package init(_ app: AppModel) {
         self.app = app
         view.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -123,7 +123,7 @@ final class CIMarkSlot {
     }
 
     /// An empty image that holds the mark's place in a button's title or image slot.
-    static func room(_ side: CGFloat = side) -> NSImage {
+    package static func room(_ side: CGFloat = side) -> NSImage {
         NSImage(size: NSSize(width: side, height: side), flipped: false) { _ in true }
     }
 

@@ -7,7 +7,7 @@ import WorkbenchKit
 
 @testable import AppTestKit
 @testable import Core
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private let t0 = Date(timeIntervalSince1970: 1_000_000)
 

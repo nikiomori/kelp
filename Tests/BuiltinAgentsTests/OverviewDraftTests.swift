@@ -8,7 +8,7 @@ import Testing
 @testable import AppTestKit
 @testable import BuiltinAgents
 @testable import Daemon
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 // A task's draft on Agents Overview's page: where it is listed, and the pictures it is compared by.
 

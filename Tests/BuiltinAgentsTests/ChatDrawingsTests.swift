@@ -9,7 +9,7 @@ import os
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private let formulas: [(text: String, among: [String], alone: [String])] = [
     ("$$a_1 * b$$", [], ["a_1 * b"]),

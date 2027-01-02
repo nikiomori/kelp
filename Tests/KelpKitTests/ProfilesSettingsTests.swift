@@ -1,7 +1,7 @@
 import Core
 import Testing
 
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// Settings › Profiles' Edit… sheet: one NAME=value a line, in order, the last line of a name winning, and a line that
 /// names no variable left out.

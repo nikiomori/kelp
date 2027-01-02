@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinDatabases
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 extension OneAtATime {
     /// A statement that runs past a second (`LoadingView.patience`, shortened here) shows Stop where Run is, with ⌘.;

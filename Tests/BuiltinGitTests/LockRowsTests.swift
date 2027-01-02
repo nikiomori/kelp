@@ -8,7 +8,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinGit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 private func change(_ name: String, _ old: String?, _ new: String?, _ chosen: Bool? = false) -> PackageChange {
     PackageChange(name: name, old: old, new: new, chosen: chosen)

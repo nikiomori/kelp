@@ -7,17 +7,19 @@ import DesignKit
 /// (~/.kelp/scratch) where each agent gets a folder of its own for its task: a quick question, a one-off script,
 /// something in Downloads. ⌃⌥⌘K from any app starts one in the main window.
 @MainActor
-final class NoProject: NSObject {
+@_spi(Window) public final class NoProject: NSObject {
     let app: AppModel
     init(app: AppModel) {
         self.app = app
         super.init()
     }
-    lazy var hotKey = GlobalHotKey(key: kVK_ANSI_K, signature: OSType(0x4B524C4C)) { [weak self] in self?.newChat() }
+    package lazy var hotKey = GlobalHotKey(key: kVK_ANSI_K, signature: OSType(0x4B524C4C)) { [weak self] in
+        self?.newChat()
+    }
 
     /// The path of the No Project project, so lists of projects can tell it apart.
     static let path = resolved(Paths.scratch.path)
-    static func holds(_ repo: Repo?) -> Bool { repo.map { holds(path: $0.path) } ?? false }
+    package static func holds(_ repo: Repo?) -> Bool { repo.map { holds(path: $0.path) } ?? false }
     static func holds(path candidate: String) -> Bool { resolved(candidate) == path }
     /// Each path without its symlinks, asked of the disk once. Every project's name asks whether it's this project, for
     /// every row and tile drawn, and two walks of the disk each time held the main thread through a sidebar's pass.
@@ -30,12 +32,12 @@ final class NoProject: NSObject {
     }
 
     /// Makes the daemon's No Project project the first time, so the row is there before anyone asks.
-    func ensure() async {
+    package func ensure() async {
         if !app.repos.contains(where: Self.holds) { _ = await app.quiet(ScratchEnsure()) }
     }
 
     /// Starts a new chat with no project, in the main window, from wherever you are.
-    func newChat() {
+    package func newChat() {
         NSApp.activate()
         app.workbench.bringToFront()
         Task {
@@ -46,7 +48,7 @@ final class NoProject: NSObject {
 
     /// Starts a chat already working in a folder you pick (Downloads, a game, photos). The folder stays as it is and
     /// doesn't become a project.
-    func newChat(inFolderOf repo: Repo) {
+    package func newChat(inFolderOf repo: Repo) {
         Task {
             guard
                 let url = await chooseFolder(

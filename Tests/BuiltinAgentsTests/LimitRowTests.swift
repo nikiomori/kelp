@@ -4,7 +4,7 @@ import Testing
 
 @testable import AppTestKit
 @testable import BuiltinAgents
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A limit goes by its window's name wherever it stands alone, whatever its agent calls it, and in a sentence a model's
 /// name in it stays.

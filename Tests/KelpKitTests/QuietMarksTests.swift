@@ -4,7 +4,7 @@ import DesignKit
 import Testing
 
 @testable import AppTestKit
-@testable import KelpKit
+@_spi(Window) @testable import KelpKit
 
 /// A tab shows the context pie only from its first level on (half the window), and a tab's title keeps about twelve
 /// letters.

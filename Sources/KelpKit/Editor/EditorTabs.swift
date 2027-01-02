@@ -67,7 +67,7 @@ extension EditorArea {
 
     /// Returns a path as the disk has it (/tmp/x is /private/tmp/x), so one file has one tab however it was reached. A
     /// path that isn't there (yet) comes back as given.
-    static func realPath(_ path: String) -> String { Paths.real(path) ?? path }
+    package static func realPath(_ path: String) -> String { Paths.real(path) ?? path }
 
     /// Opens a URI in the focused group (or a new group to the right / below), reusing a tab already showing it. It
     /// only shows things, because callers hand it links from a forge or a tracker, and one saying `terminal:?cmd=…`
@@ -243,13 +243,15 @@ extension EditorArea {
         layout.attendedTabs(zoomed: zoomed).map(\.uri).filter { TabURI.scheme($0) == "session" }.map(TabURI.body)
     }
 
-    var focusedContent: TabContent? { look?.page ?? layout.focusedGroup?.selectedTab.flatMap { contents[$0.id] } }
+    package var focusedContent: TabContent? {
+        look?.page ?? layout.focusedGroup?.selectedTab.flatMap { contents[$0.id] }
+    }
 
-    func closeFocusedTab() {
+    package func closeFocusedTab() {
         if look != nil { endLook() } else if let tab = layout.focusedGroup?.selectedTab { closeTab(tab.id) }
     }
 
-    func focusGroup(_ offset: Int) {
+    package func focusGroup(_ offset: Int) {
         zoomed = nil
         if let id = layout.tabInGroup(cycling: offset) { select(id) }
     }
