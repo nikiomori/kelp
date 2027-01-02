@@ -28,9 +28,9 @@ package struct StartFieldPlace {
 /// agent may read then, and what it runs with. nil leaves the agent to its own settings.
 package struct StartOrder {
     package var agent: String, prompt: String?, pasted: [String]?, given: [String] = []
-    package var model: String?, effort: String?, mode: ChatSetup.Mode?
+    var model: String?, effort: String?, mode: ChatSetup.Mode?
     /// In a new group of the project, not here.
-    package var elsewhere: Bool
+    var elsewhere: Bool
     package init(
         agent: String, prompt: String? = nil, pasted: [String]? = nil, model: String? = nil, effort: String? = nil,
         mode: ChatSetup.Mode? = nil, elsewhere: Bool = false

@@ -1,20 +1,21 @@
 import AppKit
 import Core
 import DesignKit
+import KelpKit
 
 /// The user's merge of a pull request, offered beside it wherever it's shown.
 @MainActor
-package struct PRMerging {
+struct PRMerging {
     let app: AppModel, repoId: String, pr: GitHub.PullRequest, folder: String?
 
     /// `folder` is the pull request's own workspace, if it has one. gh needs a checkout of the project, any one.
-    package init(app: AppModel, repoId: String, pr: GitHub.PullRequest, folder: String? = nil) {
+    init(app: AppModel, repoId: String, pr: GitHub.PullRequest, folder: String? = nil) {
         (self.app, self.repoId, self.pr, self.folder) = (app, repoId, pr, folder)
     }
 
     /// GitHub's three ways to merge, as a menu. The commit on screen is the one that lands (`--match-head-commit`).
     /// Each item ends in "…", because it asks before it merges.
-    package func menu(done: @escaping () -> Void) -> NSMenu {
+    func menu(done: @escaping () -> Void) -> NSMenu {
         let menu = NSMenu()
         // A joint pull request goes in with a merge commit only: squashed, it would leave those it took in open.
         let joint = app.latest(PRsEvent.self, repoId)?.joint?.number == pr.number

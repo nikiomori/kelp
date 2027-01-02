@@ -58,7 +58,7 @@ package final class NameLine: CAShapeLayer {
     }
 
     /// Puts the line under the title's words where they are now.
-    @MainActor package func place(under title: NSTextField, in row: NSView) {
+    @MainActor func place(under title: NSTextField, in row: NSView) {
         let place = title.convert(title.bounds, to: row)
         let words = min(title.attributedStringValue.size().width, place.width - 4)   // the cell's inset, each side
         let y = place.minY + title.lastBaselineOffsetFromBottom + (title.font?.descender ?? -3) - 0.5

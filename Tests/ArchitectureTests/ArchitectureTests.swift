@@ -148,8 +148,8 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
     // both wrote it here couldn't be merged. Past the top, take something back or say in the commit why it grows.
     // Limit: two that each just fit can pass the top together; the next pull request's checks tell.
     #expect(
-        declared <= 870, "\(declared) package declarations in KelpKit: what can go back to private or to a built-in?")
-    #expect(declared > 840, "\(declared) package declarations in KelpKit: fewer now, lower the band")
+        declared <= 810, "\(declared) package declarations in KelpKit: what can go back to private or to a built-in?")
+    #expect(declared > 780, "\(declared) package declarations in KelpKit: fewer now, lower the band")
 }
 
 /// What the shell asks of every tab stays short: a question only one kind of tab answers is that tab's own (its provider's

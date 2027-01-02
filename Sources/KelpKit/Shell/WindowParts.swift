@@ -184,7 +184,7 @@ import SwiftUI
 /// bar share.
 @MainActor
 package final class Card: NSView {
-    package static let gap: CGFloat = 8
+    @_spi(Window) public static let gap: CGFloat = 8
     var look = WindowLook() { didSet { needsDisplay = true } }
     /// Without its edge and its corners, where what holds it has them (another card, a window of its own).
     package var isFlat = false { didSet { needsDisplay = true } }
@@ -193,13 +193,13 @@ package final class Card: NSView {
     /// Watches the window move, change screens and come back to the front, for the dots to line up with the desktop
     /// (and take a new picture). The observers are removed with the window or the view.
     private var observers: [NSObjectProtocol] = []
-    override package init(frame: NSRect) {
+    override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
     }
-    required package init?(coder: NSCoder) { fatalError() }
+    required init?(coder: NSCoder) { fatalError() }
     isolated deinit { observers.forEach(NotificationCenter.default.removeObserver) }
     override package var wantsUpdateLayer: Bool { true }
     override package func updateLayer() {

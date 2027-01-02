@@ -5,7 +5,7 @@ import DesignKit
 /// lay across the right edge of the project cards. The knob stands in the room to the right of the cards when the
 /// sidebar has some (`SidebarController.gutter`), or else on the cards' own right margin, clear of their text.
 package final class SidebarScrollView: NSScrollView {
-    package override init(frame: NSRect) {
+    override init(frame: NSRect) {
         super.init(frame: frame)
         verticalScroller = SidebarScroller()
         hasVerticalScroller = true

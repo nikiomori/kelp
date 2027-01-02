@@ -4,7 +4,7 @@ import Core
 import WorkbenchKit
 
 /// A tab of a workspace that shows in the pages' half.
-@_spi(Window) public struct ChatPage: Equatable { package let tab: String, workspace: String }
+@_spi(Window) public struct ChatPage: Equatable { @_spi(Window) public let tab: String, workspace: String }
 
 /// How the pages' half goes along with the chats.
 @_spi(Window) public struct PageFollowing {

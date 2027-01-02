@@ -72,7 +72,7 @@ extension Session {
     }
     /// "3/7 · Running tests": how far a working agent is through its plan, then the step it is on in the plan's words.
     /// nil without a plan.
-    package var planWords: String? {
+    var planWords: String? {
         guard let plan = shownPlan else { return nil }
         let count = "\(plan.done)/\(plan.items.count)"
         return plan.now.map { "\(count) · \($0.text)" } ?? count
@@ -80,7 +80,7 @@ extension Session {
     /// "Reported by codex": the program that says itself how the session is doing (`reportedBy`), on its hover card.
     @_spi(Window) public var reporterLine: String? { reportedBy.map { String(localized: "Reported by \($0)") } }
     /// "Works in .claude/worktrees/fix-login" when the agent went out of the folder it started in.
-    package var workingElsewhere: String? {
+    @_spi(Window) public var workingElsewhere: String? {
         guard let dir = workDir else { return nil }
         let inside = Paths.relative(dir, to: cwd) ?? (dir as NSString).abbreviatingWithTildeInPath
         return String(localized: "Works in \(inside)")
@@ -140,7 +140,7 @@ extension ConversationEvent.Failing {
 
 extension Session {
     /// The chats the sidebar counts as needing you, and the results not looked at after them, each oldest first.
-    @MainActor package static func needingYou(_ app: AppModel) -> [Session] { AttentionQueue(app).sessions }
+    @MainActor static func needingYou(_ app: AppModel) -> [Session] { AttentionQueue(app).sessions }
 
     /// Returns a row's second line. It is what the row's own agent asks, or else what one of its children asks, under
     /// that child's name. `children` holds the agents it started and the ones they started (`AppModel.children(of:)`).
@@ -197,7 +197,7 @@ extension Session {
     @_spi(Window) public var asksToRun: Bool { asksPermission || asksWhole != nil }
 
     /// Whether the chat is asking for you, has failed, or has finished and you haven't looked yet.
-    package var wantsYou: Bool {
+    var wantsYou: Bool {
         let st = shownStatus
         return isChat && (st == .waiting || st == .error || (st == .done && unread && !followed))
     }
